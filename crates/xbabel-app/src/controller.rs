@@ -1,4 +1,4 @@
-use chrono::{Datelike, Duration, Local, Months, NaiveDate, TimeZone, Utc, Weekday};
+use chrono::{DateTime, Datelike, Duration, Local, Months, NaiveDate, TimeZone, Utc, Weekday};
 use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 use xbabel_calendar::caldav::{CalDavEventWrite, DiscoveredCalendar};
@@ -51,6 +51,42 @@ pub enum CalendarView {
     Week,
     Month,
     Agenda,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum QuickCommand {
+    NewEvent,
+    JoinNextMeeting,
+    SwitchContext(ContextFilter),
+    SyncNow,
+    JumpToday,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum PaletteItem {
+    Command {
+        id: &'static str,
+        label: &'static str,
+        hint: &'static str,
+        action: QuickCommand,
+    },
+    Event {
+        event_id: String,
+        title: String,
+        subtitle: String,
+        has_meeting_link: bool,
+    },
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum PaletteOutcome {
+    OpenNewEventEditor,
+    JoinedMeeting(String),
+    SwitchedContext(ContextFilter),
+    TriggerSync,
+    JumpedToEvent(String),
+    JumpedToday,
+    NoNextMeeting,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -589,50 +625,74 @@ impl HubController {
     }
 
     pub fn visible_events(&self) -> Vec<&UnifiedEvent> {
-        let account_contexts: HashMap<&AccountId, ContextKind> = self
-            .config
-            .accounts
-            .iter()
-            .map(|acc| (&acc.id, acc.context))
-            .collect();
-        let disabled_sources: HashSet<&str> = self
-            .config
-            .calendar_sources
-            .iter()
-            .filter(|s| !s.enabled)
-            .map(|s| s.id.as_str())
-            .collect();
-        let known_sources: HashSet<&str> = self
-            .config
-            .calendar_sources
-            .iter()
-            .map(|s| s.id.as_str())
-            .collect();
+        let account_contexts = self.account_context_map();
+        let disabled_sources = self.disabled_source_set();
+        let known_sources = self.known_source_set();
 
         self.cached_events
             .iter()
             .filter(|ev| {
-                if !ev.source_ids.is_empty()
-                    && ev.source_ids.iter().all(|id| known_sources.contains(id.as_str()))
-                    && ev.source_ids.iter().all(|id| disabled_sources.contains(id.as_str()))
-                {
-                    return false;
-                }
-
-                if self.context_filter == ContextFilter::All {
-                    return true;
-                }
-                if ev.source_accounts.is_empty() {
-                    return true;
-                }
-                ev.source_accounts.iter().any(|acc_id| {
-                    account_contexts
-                        .get(acc_id)
-                        .copied()
-                        .is_some_and(|ctx| self.context_filter.matches(ctx))
-                })
+                self.event_visible_with_lookup(
+                    ev,
+                    &account_contexts,
+                    &disabled_sources,
+                    &known_sources,
+                )
             })
             .collect()
+    }
+
+    fn account_context_map(&self) -> HashMap<&AccountId, ContextKind> {
+        self.config
+            .accounts
+            .iter()
+            .map(|acc| (&acc.id, acc.context))
+            .collect()
+    }
+
+    fn disabled_source_set(&self) -> HashSet<&str> {
+        self.config
+            .calendar_sources
+            .iter()
+            .filter(|s| !s.enabled)
+            .map(|s| s.id.as_str())
+            .collect()
+    }
+
+    fn known_source_set(&self) -> HashSet<&str> {
+        self.config
+            .calendar_sources
+            .iter()
+            .map(|s| s.id.as_str())
+            .collect()
+    }
+
+    fn event_visible_with_lookup(
+        &self,
+        ev: &UnifiedEvent,
+        account_contexts: &HashMap<&AccountId, ContextKind>,
+        disabled_sources: &HashSet<&str>,
+        known_sources: &HashSet<&str>,
+    ) -> bool {
+        if !ev.source_ids.is_empty()
+            && ev.source_ids.iter().all(|id| known_sources.contains(id.as_str()))
+            && ev.source_ids.iter().all(|id| disabled_sources.contains(id.as_str()))
+        {
+            return false;
+        }
+
+        if self.context_filter == ContextFilter::All {
+            return true;
+        }
+        if ev.source_accounts.is_empty() {
+            return true;
+        }
+        ev.source_accounts.iter().any(|acc_id| {
+            account_contexts
+                .get(acc_id)
+                .copied()
+                .is_some_and(|ctx| self.context_filter.matches(ctx))
+        })
     }
 
     pub fn select_event(&mut self, event_id: &str) {
@@ -935,6 +995,252 @@ impl HubController {
             })
         })
     }
+
+    pub fn search_palette(&self, query: &str) -> Result<Vec<PaletteItem>, StoreError> {
+        let trimmed = query.trim();
+        let needle = trimmed.to_lowercase();
+
+        let catalog: [(&'static str, &'static str, &'static str, &'static str, QuickCommand); 7] = [
+            (
+                "cmd-new-event",
+                "Neuer Termin",
+                "Kalender · New Event",
+                "neuer termin new event create erstellen",
+                QuickCommand::NewEvent,
+            ),
+            (
+                "cmd-join-next",
+                "Nächstes Meeting beitreten",
+                "Smart-Join · Join Next",
+                "naechstes nächstes meeting join beitreten call stage",
+                QuickCommand::JoinNextMeeting,
+            ),
+            (
+                "cmd-sync-now",
+                "Kalender jetzt syncen",
+                "Sync Now",
+                "sync aktualisieren refresh kalender",
+                QuickCommand::SyncNow,
+            ),
+            (
+                "cmd-jump-today",
+                "Heute anzeigen",
+                "Navigation · Jump Today",
+                "heute today jump",
+                QuickCommand::JumpToday,
+            ),
+            (
+                "cmd-ctx-all",
+                "Kontext: Alle",
+                "Switch Context",
+                "kontext context alle all switch",
+                QuickCommand::SwitchContext(ContextFilter::All),
+            ),
+            (
+                "cmd-ctx-work",
+                "Kontext: Arbeit",
+                "Switch Context",
+                "kontext context arbeit work switch",
+                QuickCommand::SwitchContext(ContextFilter::Work),
+            ),
+            (
+                "cmd-ctx-personal",
+                "Kontext: Privat",
+                "Switch Context",
+                "kontext context privat personal switch",
+                QuickCommand::SwitchContext(ContextFilter::Personal),
+            ),
+        ];
+
+        let mut command_items: Vec<PaletteItem> = catalog
+            .into_iter()
+            .filter(|(_, label, hint, keywords, _)| {
+                needle.is_empty()
+                    || label.to_lowercase().contains(&needle)
+                    || hint.to_lowercase().contains(&needle)
+                    || keywords.contains(&needle)
+            })
+            .map(|(id, label, hint, _, action)| PaletteItem::Command {
+                id,
+                label,
+                hint,
+                action,
+            })
+            .collect();
+
+        let account_contexts = self.account_context_map();
+        let disabled_sources = self.disabled_source_set();
+        let known_sources = self.known_source_set();
+
+        let mut event_candidates: Vec<UnifiedEvent> = if trimmed.is_empty() {
+            let now_secs = Utc::now().timestamp();
+            let mut upcoming: Vec<UnifiedEvent> = self
+                .cached_events
+                .iter()
+                .filter(|ev| ev.end_epoch_secs >= now_secs)
+                .filter(|ev| {
+                    self.event_visible_with_lookup(
+                        ev,
+                        &account_contexts,
+                        &disabled_sources,
+                        &known_sources,
+                    )
+                })
+                .cloned()
+                .collect();
+            upcoming.sort_by_key(|ev| ev.start_epoch_secs);
+            if upcoming.is_empty() {
+                upcoming = self
+                    .cached_events
+                    .iter()
+                    .filter(|ev| {
+                        self.event_visible_with_lookup(
+                            ev,
+                            &account_contexts,
+                            &disabled_sources,
+                            &known_sources,
+                        )
+                    })
+                    .cloned()
+                    .collect();
+                upcoming.sort_by_key(|ev| std::cmp::Reverse(ev.start_epoch_secs));
+            }
+            upcoming.truncate(6);
+            upcoming
+        } else {
+            let mut hits: Vec<UnifiedEvent> = self
+                .store
+                .search_events(trimmed)?
+                .into_iter()
+                .filter(|ev| {
+                    self.event_visible_with_lookup(
+                        ev,
+                        &account_contexts,
+                        &disabled_sources,
+                        &known_sources,
+                    )
+                })
+                .collect();
+            hits.sort_by_key(|ev| {
+                let lower = ev.title.to_lowercase();
+                let rank = if lower == needle {
+                    0u8
+                } else if lower.starts_with(&needle) {
+                    1u8
+                } else {
+                    2u8
+                };
+                (rank, ev.start_epoch_secs)
+            });
+            hits.truncate(12);
+            hits
+        };
+
+        let mut results = Vec::new();
+        if trimmed.is_empty() {
+            results.append(&mut command_items);
+            for ev in event_candidates.drain(..) {
+                results.push(event_to_palette_item(&ev));
+            }
+        } else {
+            for ev in event_candidates.drain(..) {
+                results.push(event_to_palette_item(&ev));
+            }
+            results.append(&mut command_items);
+        }
+        Ok(results)
+    }
+
+    pub fn execute_palette_item(
+        &mut self,
+        item: &PaletteItem,
+        now_epoch_secs: i64,
+    ) -> Result<PaletteOutcome, ProviderError> {
+        match item {
+            PaletteItem::Event { event_id, .. } => {
+                let ev = self
+                    .visible_events()
+                    .into_iter()
+                    .find(|ev| &ev.id == event_id)
+                    .cloned()
+                    .ok_or_else(|| {
+                        ProviderError::new(format!("Termin '{event_id}' nicht sichtbar"))
+                    })?;
+                if let Some(date) = event_local_date(&ev) {
+                    self.anchor_date = date;
+                }
+                self.section = HubSection::Calendar;
+                self.select_event(event_id);
+                Ok(PaletteOutcome::JumpedToEvent(event_id.clone()))
+            }
+            PaletteItem::Command { action, .. } => match action {
+                QuickCommand::NewEvent => {
+                    self.section = HubSection::Calendar;
+                    Ok(PaletteOutcome::OpenNewEventEditor)
+                }
+                QuickCommand::SyncNow => Ok(PaletteOutcome::TriggerSync),
+                QuickCommand::JumpToday => {
+                    self.section = HubSection::Calendar;
+                    self.jump_today();
+                    Ok(PaletteOutcome::JumpedToday)
+                }
+                QuickCommand::SwitchContext(filter) => {
+                    self.set_context_filter(*filter);
+                    Ok(PaletteOutcome::SwitchedContext(*filter))
+                }
+                QuickCommand::JoinNextMeeting => {
+                    let mut upcoming: Vec<UnifiedEvent> = self
+                        .visible_events()
+                        .into_iter()
+                        .filter(|ev| ev.end_epoch_secs >= now_epoch_secs && !ev.meeting_links.is_empty())
+                        .cloned()
+                        .collect();
+                    upcoming.sort_by_key(|ev| ev.start_epoch_secs);
+                    let Some(next) = upcoming.into_iter().next() else {
+                        return Ok(PaletteOutcome::NoNextMeeting);
+                    };
+                    if let Some(date) = event_local_date(&next) {
+                        self.anchor_date = date;
+                    }
+                    self.section = HubSection::Calendar;
+                    self.select_event(&next.id);
+                    self.join_event_meeting(&next.id, now_epoch_secs)?;
+                    Ok(PaletteOutcome::JoinedMeeting(next.id))
+                }
+            },
+        }
+    }
+}
+
+fn event_to_palette_item(ev: &UnifiedEvent) -> PaletteItem {
+    PaletteItem::Event {
+        event_id: ev.id.clone(),
+        title: ev.title.clone(),
+        subtitle: format_palette_subtitle(ev),
+        has_meeting_link: !ev.meeting_links.is_empty(),
+    }
+}
+
+fn event_local_date(ev: &UnifiedEvent) -> Option<NaiveDate> {
+    if let Some(day_str) = &ev.all_day_date
+        && let Ok(date) = NaiveDate::parse_from_str(day_str, "%Y-%m-%d")
+    {
+        return Some(date);
+    }
+    DateTime::from_timestamp(ev.start_epoch_secs, 0).map(|dt| dt.with_timezone(&Local).date_naive())
+}
+
+fn format_palette_subtitle(ev: &UnifiedEvent) -> String {
+    if let Some(day) = &ev.all_day_date {
+        return format!("Ganztägig ({day})");
+    }
+    let start = DateTime::from_timestamp(ev.start_epoch_secs, 0)
+        .map(|dt| dt.with_timezone(&Local).format("%d.%m.%Y %H:%M").to_string())
+        .unwrap_or_else(|| ev.start_epoch_secs.to_string());
+    let end = DateTime::from_timestamp(ev.end_epoch_secs, 0)
+        .map(|dt| dt.with_timezone(&Local).format("%H:%M").to_string())
+        .unwrap_or_else(|| ev.end_epoch_secs.to_string());
+    format!("{start}–{end}")
 }
 
 #[cfg(test)]
@@ -1528,5 +1834,264 @@ mod tests {
         let due_morning = hub.poll_reminders(19_800, 9);
         assert_eq!(due_morning.len(), 1);
         assert_eq!(due_morning[0].event_id, "ev-w");
+    }
+
+    #[test]
+    fn command_palette_searches_events_offline_via_fts5_respecting_context() {
+        let config = HubConfig {
+            accounts: vec![
+                AccountConfig {
+                    id: AccountId("work-cal".into()),
+                    display_name: "Work".into(),
+                    provider: ProviderKind::ExternalPlugin("caldav".into()),
+                    context: ContextKind::Work,
+                },
+                AccountConfig {
+                    id: AccountId("pers-cal".into()),
+                    display_name: "Personal".into(),
+                    provider: ProviderKind::ExternalPlugin("caldav".into()),
+                    context: ContextKind::Personal,
+                },
+            ],
+            ..HubConfig::default()
+        };
+
+        let mut store = SqliteHubStore::open_in_memory().expect("open store");
+        let work_arch = UnifiedEvent {
+            id: "ev-arch-work".into(),
+            title: "Architecture Review".into(),
+            start_epoch_secs: 30_000,
+            end_epoch_secs: 33_600,
+            source_accounts: vec![AccountId("work-cal".into())],
+            ..UnifiedEvent::default()
+        };
+        let pers_arch = UnifiedEvent {
+            id: "ev-arch-pers".into(),
+            title: "Archery Practice".into(),
+            start_epoch_secs: 40_000,
+            end_epoch_secs: 43_600,
+            source_accounts: vec![AccountId("pers-cal".into())],
+            ..UnifiedEvent::default()
+        };
+        let lunch = UnifiedEvent {
+            id: "ev-lunch".into(),
+            title: "Team Lunch".into(),
+            start_epoch_secs: 50_000,
+            end_epoch_secs: 53_600,
+            source_accounts: vec![AccountId("work-cal".into())],
+            ..UnifiedEvent::default()
+        };
+        store.upsert_unified_event(&work_arch).unwrap();
+        store.upsert_unified_event(&pers_arch).unwrap();
+        store.upsert_unified_event(&lunch).unwrap();
+
+        let mut hub = HubController::boot(config, Box::new(store)).expect("boot");
+
+        let all_hits = hub.search_palette("arch").expect("search all");
+        let event_ids: Vec<&str> = all_hits
+            .iter()
+            .filter_map(|item| match item {
+                PaletteItem::Event { event_id, .. } => Some(event_id.as_str()),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(event_ids, vec!["ev-arch-work", "ev-arch-pers"]);
+
+        hub.set_context_filter(ContextFilter::Work);
+        let work_hits = hub.search_palette("arch").expect("search work");
+        let work_ids: Vec<&str> = work_hits
+            .iter()
+            .filter_map(|item| match item {
+                PaletteItem::Event { event_id, .. } => Some(event_id.as_str()),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(work_ids, vec!["ev-arch-work"]);
+
+        hub.set_context_filter(ContextFilter::Personal);
+        let pers_hits = hub.search_palette("arch").expect("search personal");
+        let pers_ids: Vec<&str> = pers_hits
+            .iter()
+            .filter_map(|item| match item {
+                PaletteItem::Event { event_id, .. } => Some(event_id.as_str()),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(pers_ids, vec!["ev-arch-pers"]);
+
+        let sync_hits = hub.search_palette("sync").expect("search sync");
+        assert!(sync_hits.iter().any(|item| matches!(
+            item,
+            PaletteItem::Command {
+                action: QuickCommand::SyncNow,
+                ..
+            }
+        )));
+
+        let empty_hits = hub.search_palette("").expect("empty query");
+        assert!(empty_hits.iter().any(|i| matches!(i, PaletteItem::Command { .. })));
+        assert!(empty_hits.iter().any(|i| matches!(i, PaletteItem::Event { .. })));
+    }
+
+    #[test]
+    fn command_palette_selecting_event_jumps_anchor_date_and_opens_inspector() {
+        let mut store = SqliteHubStore::open_in_memory().expect("open store");
+        let target_dt = Utc.with_ymd_and_hms(2026, 12, 18, 14, 0, 0).unwrap();
+        let ev = UnifiedEvent {
+            id: "ev-target".into(),
+            title: "Year-End Retro".into(),
+            start_epoch_secs: target_dt.timestamp(),
+            end_epoch_secs: target_dt.timestamp() + 3600,
+            ..UnifiedEvent::default()
+        };
+        store.upsert_unified_event(&ev).unwrap();
+
+        let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+        hub.set_section(HubSection::Settings);
+        hub.set_anchor_date(NaiveDate::from_ymd_opt(2026, 12, 1).unwrap());
+
+        let hits = hub.search_palette("Retro").expect("search retro");
+        let ev_item = hits
+            .iter()
+            .find(|item| matches!(item, PaletteItem::Event { event_id, .. } if event_id == "ev-target"))
+            .expect("found target event");
+
+        let outcome = hub
+            .execute_palette_item(ev_item, target_dt.timestamp() - 1000)
+            .expect("execute event item");
+        assert_eq!(outcome, PaletteOutcome::JumpedToEvent("ev-target".into()));
+        assert_eq!(hub.section(), HubSection::Calendar);
+        assert_eq!(
+            hub.anchor_date(),
+            target_dt.with_timezone(&Local).date_naive()
+        );
+        assert_eq!(hub.selected_event().map(|e| e.id.as_str()), Some("ev-target"));
+    }
+
+    #[test]
+    fn command_palette_dispatches_quick_commands_including_join_next_meeting() {
+        let opened = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
+        let muted = std::rc::Rc::new(std::cell::RefCell::new(false));
+        let closed = std::rc::Rc::new(std::cell::RefCell::new(0));
+
+        let mut store = SqliteHubStore::open_in_memory().expect("open store");
+        let past_meeting = UnifiedEvent {
+            id: "ev-past".into(),
+            title: "Past Call".into(),
+            start_epoch_secs: 1_000,
+            end_epoch_secs: 2_000,
+            meeting_links: vec![MeetingLink {
+                platform: MeetingPlatform::Jitsi,
+                url: "https://meet.jit.si/past".into(),
+            }],
+            ..UnifiedEvent::default()
+        };
+        let next_no_link = UnifiedEvent {
+            id: "ev-no-link".into(),
+            title: "Focus Block".into(),
+            start_epoch_secs: 10_100,
+            end_epoch_secs: 11_000,
+            ..UnifiedEvent::default()
+        };
+        let next_meeting = UnifiedEvent {
+            id: "ev-next".into(),
+            title: "Next Sprint Call".into(),
+            start_epoch_secs: 10_300,
+            end_epoch_secs: 11_500,
+            meeting_links: vec![MeetingLink {
+                platform: MeetingPlatform::GoogleMeet,
+                url: "https://meet.google.com/abc-defg-hij".into(),
+            }],
+            ..UnifiedEvent::default()
+        };
+        let later_meeting = UnifiedEvent {
+            id: "ev-later".into(),
+            title: "Later Sync".into(),
+            start_epoch_secs: 12_000,
+            end_epoch_secs: 13_000,
+            meeting_links: vec![MeetingLink {
+                platform: MeetingPlatform::Jitsi,
+                url: "https://meet.jit.si/later".into(),
+            }],
+            ..UnifiedEvent::default()
+        };
+        store.upsert_unified_event(&past_meeting).unwrap();
+        store.upsert_unified_event(&next_no_link).unwrap();
+        store.upsert_unified_event(&next_meeting).unwrap();
+        store.upsert_unified_event(&later_meeting).unwrap();
+
+        let stage = FakeStage {
+            opened: std::rc::Rc::clone(&opened),
+            muted,
+            closed,
+        };
+        let mut hub = HubController::boot_with_stage(
+            HubConfig::default(),
+            None,
+            Box::new(store),
+            Box::new(InMemorySecretStore::default()),
+            Box::new(stage),
+        )
+        .expect("boot with stage");
+
+        let join_cmd = PaletteItem::Command {
+            id: "cmd-join-next",
+            label: "Nächstes Meeting beitreten",
+            hint: "Smart-Join",
+            action: QuickCommand::JoinNextMeeting,
+        };
+        assert_eq!(
+            hub.execute_palette_item(&join_cmd, 10_000).unwrap(),
+            PaletteOutcome::JoinedMeeting("ev-next".into())
+        );
+        assert_eq!(
+            hub.active_stage().map(|s| s.event_id.as_str()),
+            Some("ev-next")
+        );
+
+        let switch_cmd = PaletteItem::Command {
+            id: "cmd-ctx-work",
+            label: "Kontext: Arbeit",
+            hint: "Kontext",
+            action: QuickCommand::SwitchContext(ContextFilter::Work),
+        };
+        assert_eq!(
+            hub.execute_palette_item(&switch_cmd, 10_000).unwrap(),
+            PaletteOutcome::SwitchedContext(ContextFilter::Work)
+        );
+        assert_eq!(hub.context_filter(), ContextFilter::Work);
+
+        let sync_cmd = PaletteItem::Command {
+            id: "cmd-sync",
+            label: "Jetzt syncen",
+            hint: "Kalender",
+            action: QuickCommand::SyncNow,
+        };
+        assert_eq!(
+            hub.execute_palette_item(&sync_cmd, 10_000).unwrap(),
+            PaletteOutcome::TriggerSync
+        );
+
+        let new_cmd = PaletteItem::Command {
+            id: "cmd-new",
+            label: "Neuer Termin",
+            hint: "Kalender",
+            action: QuickCommand::NewEvent,
+        };
+        assert_eq!(
+            hub.execute_palette_item(&new_cmd, 10_000).unwrap(),
+            PaletteOutcome::OpenNewEventEditor
+        );
+
+        let today_cmd = PaletteItem::Command {
+            id: "cmd-today",
+            label: "Heute",
+            hint: "Navigation",
+            action: QuickCommand::JumpToday,
+        };
+        assert_eq!(
+            hub.execute_palette_item(&today_cmd, 10_000).unwrap(),
+            PaletteOutcome::JumpedToday
+        );
     }
 }

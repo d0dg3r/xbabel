@@ -4,9 +4,9 @@
 
 **Blocked by:** 01, 03, 04
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] Pressing `Ctrl+K` opens the command palette overlay from any view and focuses the search input immediately.
-- [ ] Typing filters cached **`UnifiedEvent`**s via SQLite FTS5 offline and ranks matching events alongside quick commands.
-- [ ] Selecting an event jumps the calendar date/view to that event and opens it in the right inspector panel; selecting a quick command executes it directly.
-- [ ] `HubController` command-palette tests verify FTS5 search ranking, **Context** awareness, and action dispatch without requiring a GUI window.
+- [x] Pressing `Ctrl+K` opens the command palette overlay from any view and focuses the search input immediately.
+- [x] Typing filters cached **`UnifiedEvent`**s via SQLite FTS5 offline and ranks matching events alongside quick commands.
+- [x] Selecting an event jumps the calendar date/view to that event and opens it in the right inspector panel; selecting a quick command executes it directly.
+- [x] `HubController` command-palette tests verify FTS5 search ranking, **Context** awareness, and action dispatch without requiring a GUI window.
