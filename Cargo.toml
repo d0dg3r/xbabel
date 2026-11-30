@@ -1,0 +1,16 @@
+[workspace]
+members = ["crates/*"]
+exclude = ["spikes/*"]
+resolver = "2"
+
+[workspace.package]
+edition = "2024"
+version = "0.1.0"
+license = "MIT"
+publish = false
+
+[workspace.dependencies]
+xbabel-core = { path = "crates/xbabel-core" }
+xbabel-calendar = { path = "crates/xbabel-calendar" }
+xbabel-teams = { path = "crates/xbabel-teams" }
+xbabel-stage = { path = "crates/xbabel-stage" }

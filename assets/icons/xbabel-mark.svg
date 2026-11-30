@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+  <!-- Standalone xbabel X-Fisch mark on transparent background -->
+  <g transform="translate(8, 0)" fill="#F5C542" fill-rule="evenodd">
+    <path d="M 332 282
+             C 226 346, 172 426, 172 512
+             C 172 598, 226 678, 332 742
+             L 470 512 Z
+             M 340 456
+             A 38 38 0 1 0 264 456
+             A 38 38 0 1 0 340 456 Z" />
+    <polygon points="363,257 455,257 562,435.33 669,257 761,257 608,512 761,767 669,767 562,588.67 455,767 363,767 516,512" />
+    <polygon points="747.6,356 835.6,356 742,512 835.6,668 747.6,668 654,512" />
+  </g>
+</svg>

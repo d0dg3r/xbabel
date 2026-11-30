@@ -1,0 +1,52 @@
+//! Hybrid calling & embedded Chromium `MeetingStage` routing boundaries (ADR-0003).
+
+use xbabel_core::{AccountId, MeetingLink, MeetingPlatform, ProviderError};
+
+/// Determines whether a meeting runs on native Rust WebRTC/RTP or the embedded Chromium `MeetingStage`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum StageRoute {
+    NativeCall,
+    EmbeddedChromium,
+}
+
+/// Routes a `MeetingPlatform` according to ADR-0003.
+pub fn route_meeting(platform: MeetingPlatform) -> StageRoute {
+    match platform {
+        MeetingPlatform::Teams | MeetingPlatform::Sip => StageRoute::NativeCall,
+        MeetingPlatform::Jitsi
+        | MeetingPlatform::GoogleMeet
+        | MeetingPlatform::Zoom
+        | MeetingPlatform::NextcloudTalk
+        | MeetingPlatform::BigBlueButton => StageRoute::EmbeddedChromium,
+    }
+}
+
+/// Lifecycle handle for an active embedded `MeetingStage`.
+pub trait MeetingStageController {
+    fn open_stage(&mut self, account_id: &AccountId, link: &MeetingLink)
+    -> Result<(), ProviderError>;
+    fn close_stage(&mut self) -> Result<(), ProviderError>;
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn routes_native_and_embedded_platforms_per_adr_0003() {
+        assert_eq!(route_meeting(MeetingPlatform::Teams), StageRoute::NativeCall);
+        assert_eq!(route_meeting(MeetingPlatform::Sip), StageRoute::NativeCall);
+        assert_eq!(
+            route_meeting(MeetingPlatform::GoogleMeet),
+            StageRoute::EmbeddedChromium
+        );
+        assert_eq!(
+            route_meeting(MeetingPlatform::Jitsi),
+            StageRoute::EmbeddedChromium
+        );
+        assert_eq!(
+            route_meeting(MeetingPlatform::Zoom),
+            StageRoute::EmbeddedChromium
+        );
+    }
+}

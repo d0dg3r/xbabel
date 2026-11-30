@@ -1,0 +1,12 @@
+[package]
+name = "xbabel-app"
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+xbabel-core = { workspace = true }
+xbabel-calendar = { workspace = true }
+xbabel-teams = { workspace = true }
+xbabel-stage = { workspace = true }

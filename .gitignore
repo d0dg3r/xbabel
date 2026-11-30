@@ -1,0 +1,20 @@
+# Build artifacts
+/target
+**/*.rs.bk
+
+# Environment and local secrets
+.env
+.env.*
+!.env.example
+
+# Local runtime databases & caches
+*.sqlite
+*.sqlite-*
+*.db
+
+# Scratch & temporary files
+.scratch/
+*.swp
+*.swo
+*~
+.DS_Store
