@@ -31,8 +31,8 @@ impl TeamsSessionSpec {
 
     pub fn entry_url(&self) -> &'static str {
         match self.kind {
-            TeamsAccountKind::Org => "https://teams.microsoft.com",
-            TeamsAccountKind::Personal => "https://teams.live.com",
+            TeamsAccountKind::Org => "https://teams.cloud.microsoft/",
+            TeamsAccountKind::Personal => "https://teams.live.com/",
         }
     }
 }

@@ -10,3 +10,11 @@ All configured `Account`s run concurrently in isolated runtime sessions without 
 ## Consequences
 
 Spike B (`spikes/teams-dual-session`) must verify running isolated browser/WebView profiles for a work tenant and a personal Microsoft (`teams.live.com`) account simultaneously.
+
+## Validation
+
+Validated via Spike B (archived on branch `spike/teams-dual-session`, commit `ade17a8`):
+
+- **Concurrent isolation:** Teams Org (`https://teams.cloud.microsoft/`) and Teams Personal (`https://teams.live.com/v2/`) run concurrently in separate Chromium `--user-data-dir` profiles on independent ephemeral CDP ports with zero cross-account leakage.
+- **Uniform Teams v2 + MSAL architecture:** Both Org and Personal run the Teams v2 `react-web-client` with MSAL `localStorage` token caches and the `msal.cache.encryption` session cookie, confirming that the in-page token execution and MSAL encryption-cookie persistence pattern applies uniformly to both account kinds.
+- **Implementation guardrails:** (1) Chromium's CDP `/json/list` keeps HTTP/1.1 keep-alive open despite `Connection: close`, so CDP HTTP clients must read strictly by `Content-Length`; (2) session readiness checks must wait for MSAL hydration (`msal` keys + `msal.cache.encryption` cookie), not just initial URL navigation.
