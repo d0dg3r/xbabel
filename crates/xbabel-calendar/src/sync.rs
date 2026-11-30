@@ -1,6 +1,10 @@
 //! Multi-source calendar sync engine (-30 to +90 days), read-only guards, and write/RSVP dispatch.
 
 use crate::caldav::{CalDavEventWrite, fetch_caldav_events, put_caldav_event, rsvp_caldav_event};
+use crate::google::{
+    GoogleEventWrite, GoogleOAuthSecret, GoogleWriteResult, fetch_google_events, google_secret_key,
+    refresh_access_token, rsvp_google_event, split_google_calendar_source_url, upsert_google_event,
+};
 use crate::ics_feed::fetch_ics_feed;
 use crate::{SourceEventRecord, merge_calendar_events};
 use xbabel_core::{AccountId, CalendarSourceKind, RsvpStatus, UnifiedEvent};
@@ -76,7 +80,10 @@ pub fn fetch_all_enabled_sources(
                 window_start,
                 window_end,
             ),
-            CalendarSourceKind::GoogleCalendar | CalendarSourceKind::OutlookTeams => continue,
+            CalendarSourceKind::GoogleCalendar => {
+                sync_fetch_google(source, secrets, window_start, window_end)
+            }
+            CalendarSourceKind::OutlookTeams => continue,
         };
 
         match fetch_res {
@@ -144,11 +151,96 @@ pub fn write_event_to_source(
                 })?;
             put_caldav_event(&source.url, username, &password, event)
         }
+        CalendarSourceKind::GoogleCalendar => {
+            let event_id = event
+                .remote_href
+                .as_deref()
+                .and_then(|href| href.rsplit_once("/events/").map(|(_, id)| id.to_string()));
+            let res = write_google_event_to_source(
+                source,
+                secrets,
+                &GoogleEventWrite {
+                    event_id,
+                    ical_uid: event.uid.clone(),
+                    title: event.title.clone(),
+                    start_epoch_secs: event.start_epoch_secs,
+                    end_epoch_secs: event.end_epoch_secs,
+                    description: event.description.clone(),
+                    location: event.location.clone(),
+                    create_meet_link: false,
+                },
+            )?;
+            Ok(Some(res.remote_href))
+        }
         _ => Err(format!(
             "write_event_to_source not yet implemented for {:?}",
             source.kind
         )),
     }
+}
+
+pub fn write_google_event_to_source(
+    source: &CalendarSourceConfig,
+    secrets: &dyn SecretStore,
+    event: &GoogleEventWrite,
+) -> Result<GoogleWriteResult, String> {
+    if !source.writable || source.kind != CalendarSourceKind::GoogleCalendar {
+        return Err(format!(
+            "CalendarSource '{}' unterstützt keine beschreibbare Google Calendar API",
+            source.name
+        ));
+    }
+    let (api_base, calendar_id) = split_google_calendar_source_url(&source.url).ok_or_else(|| {
+        format!(
+            "Ungültige Google Calendar Source-URL '{}'",
+            source.url
+        )
+    })?;
+    let access_token = load_google_access_token(source, secrets)?;
+    upsert_google_event(&api_base, &calendar_id, &access_token, event)
+}
+
+fn load_google_access_token(
+    source: &CalendarSourceConfig,
+    secrets: &dyn SecretStore,
+) -> Result<String, String> {
+    let raw = secrets
+        .get_secret(&google_secret_key(&source.account_id))
+        .map_err(|e| e.to_string())?
+        .ok_or_else(|| {
+            format!(
+                "missing Google OAuth credential in keyring for {}",
+                source.account_id.0
+            )
+        })?;
+    let oauth_secret: GoogleOAuthSecret = serde_json::from_str(&raw)
+        .map_err(|e| format!("Google OAuth-Secret ungültig: {e}"))?;
+    let token_resp = refresh_access_token(&oauth_secret)?;
+    Ok(token_resp.access_token)
+}
+
+fn sync_fetch_google(
+    source: &CalendarSourceConfig,
+    secrets: &dyn SecretStore,
+    window_start: i64,
+    window_end: i64,
+) -> Result<Vec<SourceEventRecord>, String> {
+    let (api_base, calendar_id) = split_google_calendar_source_url(&source.url).ok_or_else(|| {
+        format!(
+            "Ungültige Google Calendar Source-URL '{}'",
+            source.url
+        )
+    })?;
+    let access_token = load_google_access_token(source, secrets)?;
+    fetch_google_events(
+        &api_base,
+        &calendar_id,
+        &access_token,
+        &source.account_id,
+        &source.id,
+        window_start,
+        window_end,
+    )
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -194,6 +286,26 @@ pub fn rsvp_on_source(
                 attendee_email,
                 status,
             )
+        }
+        CalendarSourceKind::GoogleCalendar => {
+            let (api_base, calendar_id) =
+                split_google_calendar_source_url(&source.url).ok_or_else(|| {
+                    format!("Ungültige Google Calendar Source-URL '{}'", source.url)
+                })?;
+            let access_token = load_google_access_token(source, secrets)?;
+            let event_id = remote_href
+                .and_then(|href| href.rsplit_once("/events/").map(|(_, id)| id))
+                .unwrap_or(uid);
+            let email = source.username.as_deref().unwrap_or(attendee_email);
+            let updated_href = rsvp_google_event(
+                &api_base,
+                &calendar_id,
+                &access_token,
+                event_id,
+                email,
+                status,
+            )?;
+            Ok(Some(updated_href))
         }
         _ => Err(format!(
             "rsvp_on_source not yet implemented for {:?}",

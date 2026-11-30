@@ -8743,6 +8743,7 @@ dependencies = [
  "chrono",
  "gpui-kit",
  "notify-rust",
+ "serde_json",
  "tempfile",
  "xbabel-calendar",
  "xbabel-core",
@@ -8754,9 +8755,15 @@ dependencies = [
 name = "xbabel-calendar"
 version = "0.1.0"
 dependencies = [
+ "base64 0.22.1",
  "chrono",
+ "rand 0.9.5",
  "reqwest",
  "roxmltree 0.21.2",
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
+ "url",
  "xbabel-core",
  "xbabel-store",
 ]

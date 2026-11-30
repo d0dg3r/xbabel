@@ -13,6 +13,7 @@ xbabel-stage = { workspace = true }
 chrono = { workspace = true }
 gpui-kit = { workspace = true }
 notify-rust = { workspace = true }
+serde_json = { workspace = true }
 
 [dev-dependencies]
 tempfile = "3"

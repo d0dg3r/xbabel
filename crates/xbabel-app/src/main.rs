@@ -20,6 +20,10 @@ use gpui_kit::*;
 use std::path::PathBuf;
 use std::time::Duration as StdDuration;
 use xbabel_calendar::caldav::{CalDavPreset, discover_caldav_sources};
+use xbabel_calendar::google::{
+    GOOGLE_CALENDAR_API_BASE, GOOGLE_TOKEN_URL, GoogleOAuthSecret, OAuthLoopbackListener,
+    PkceSession, discover_google_calendars, exchange_pkce_code, resolve_google_client_credentials,
+};
 use xbabel_calendar::layout::{SimpleRepeat, layout_day_events};
 use xbabel_calendar::sync::{SYNC_INTERVAL_SECS, fetch_all_enabled_sources};
 use xbabel_core::{ContextFilter, ContextKind, MeetingPlatform, RsvpStatus, UnifiedEvent};
@@ -49,6 +53,7 @@ enum OnboardingMode {
     AppleIcloud,
     Nextcloud,
     CustomCaldav,
+    GoogleCalendar,
     IcsFeed,
 }
 
@@ -56,6 +61,7 @@ enum OnboardingMode {
 enum EditorLinkMode {
     None,
     Jitsi,
+    GoogleMeet,
     Custom,
 }
 
@@ -348,6 +354,10 @@ impl XbabelHubView {
                 self.ed_link_mode = EditorLinkMode::Jitsi;
                 self.ed_custom_link_input
                     .update(cx, |i, cx| i.set_value("", window, cx));
+            } else if link.platform == MeetingPlatform::GoogleMeet {
+                self.ed_link_mode = EditorLinkMode::GoogleMeet;
+                self.ed_custom_link_input
+                    .update(cx, |i, cx| i.set_value("", window, cx));
             } else {
                 self.ed_link_mode = EditorLinkMode::Custom;
                 self.ed_custom_link_input
@@ -402,6 +412,7 @@ impl XbabelHubView {
         let meeting_link = match self.ed_link_mode {
             EditorLinkMode::None => MeetingLinkChoice::None,
             EditorLinkMode::Jitsi => MeetingLinkChoice::Jitsi,
+            EditorLinkMode::GoogleMeet => MeetingLinkChoice::GoogleMeet,
             EditorLinkMode::Custom => {
                 MeetingLinkChoice::Custom(self.ed_custom_link_input.read(cx).value().to_string())
             }
@@ -444,10 +455,19 @@ impl XbabelHubView {
             OnboardingMode::AppleIcloud => CalDavPreset::AppleIcloud.default_url(),
             OnboardingMode::Nextcloud => CalDavPreset::Nextcloud.default_url(),
             OnboardingMode::CustomCaldav => CalDavPreset::Custom.default_url(),
+            OnboardingMode::GoogleCalendar => GOOGLE_CALENDAR_API_BASE,
             OnboardingMode::IcsFeed => "https://example.com/calendar.ics",
         };
         self.url_input
             .update(cx, |input, cx| input.set_value(default_url, window, cx));
+        if mode == OnboardingMode::GoogleCalendar {
+            let env_id = std::env::var("XBABEL_GOOGLE_CLIENT_ID").unwrap_or_default();
+            let env_secret = std::env::var("XBABEL_GOOGLE_CLIENT_SECRET").unwrap_or_default();
+            self.username_input
+                .update(cx, |input, cx| input.set_value(env_id, window, cx));
+            self.password_input
+                .update(cx, |input, cx| input.set_value(env_secret, window, cx));
+        }
     }
 
     fn submit_onboarding(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -455,6 +475,100 @@ impl XbabelHubView {
         let raw_url = self.url_input.read(cx).value().trim().to_string();
         let username = self.username_input.read(cx).value().trim().to_string();
         let password = self.password_input.read(cx).value().trim().to_string();
+
+        if self.onboarding_mode == OnboardingMode::GoogleCalendar {
+            let (client_id, client_secret) =
+                match resolve_google_client_credentials(Some(&username), Some(&password)) {
+                    Ok(creds) => creds,
+                    Err(err) => {
+                        self.onboarding_status = Some(err);
+                        return;
+                    }
+                };
+            let listener = match OAuthLoopbackListener::bind() {
+                Ok(l) => l,
+                Err(err) => {
+                    self.onboarding_status = Some(err);
+                    return;
+                }
+            };
+            let redirect_uri = listener.redirect_uri();
+            let pkce = PkceSession::generate();
+            let auth_url = pkce.authorize_url(&client_id, &redirect_uri);
+            let _ = std::process::Command::new("xdg-open").arg(&auth_url).spawn();
+
+            let display = if name.is_empty() {
+                String::from("Google Calendar")
+            } else {
+                name
+            };
+            let context = self.onboarding_context;
+            self.onboarding_status = Some(
+                "Browser geöffnet — bitte Google OAuth im Browser bestätigen (Timeout 120s)…".into(),
+            );
+
+            cx.spawn(async move |this, cx| {
+                let result = cx
+                    .background_executor()
+                    .spawn(async move {
+                        let code = listener.wait_for_code(&pkce.state, StdDuration::from_secs(120))?;
+                        let tokens = exchange_pkce_code(
+                            GOOGLE_TOKEN_URL,
+                            &client_id,
+                            client_secret.as_deref(),
+                            &code,
+                            &redirect_uri,
+                            &pkce.verifier,
+                        )?;
+                        let refresh_token = tokens.refresh_token.ok_or_else(|| {
+                            String::from("Google hat keinen Refresh-Token zurückgegeben")
+                        })?;
+                        let calendars =
+                            discover_google_calendars(GOOGLE_CALENDAR_API_BASE, &tokens.access_token)?;
+                        let oauth_secret = GoogleOAuthSecret {
+                            client_id,
+                            client_secret,
+                            refresh_token,
+                            token_endpoint: None,
+                        };
+                        Ok::<_, String>((oauth_secret, calendars))
+                    })
+                    .await;
+
+                let _ = this.update(cx, |view, cx| {
+                    match result {
+                        Ok((oauth_secret, calendars)) => {
+                            let count = calendars.len();
+                            match view.hub.add_google_calendar_sources(
+                                display.clone(),
+                                None,
+                                context,
+                                &oauth_secret,
+                                GOOGLE_CALENDAR_API_BASE,
+                                calendars,
+                            ) {
+                                Ok(_) => {
+                                    view.onboarding_status = Some(format!(
+                                        "{count} Google-Kalender für '{display}' verbunden (Refresh-Token im SecretStore)."
+                                    ));
+                                    view.trigger_sync(cx);
+                                }
+                                Err(err) => {
+                                    view.onboarding_status =
+                                        Some(format!("Google-Speichern fehlgeschlagen: {err}"));
+                                }
+                            }
+                        }
+                        Err(err) => {
+                            view.onboarding_status = Some(format!("Google OAuth fehlgeschlagen: {err}"));
+                        }
+                    }
+                    cx.notify();
+                });
+            })
+            .detach();
+            return;
+        }
 
         if raw_url.is_empty() {
             self.onboarding_status = Some("Bitte eine URL eingeben.".into());
@@ -494,7 +608,7 @@ impl XbabelHubView {
             OnboardingMode::AppleIcloud => CalDavPreset::AppleIcloud,
             OnboardingMode::Nextcloud => CalDavPreset::Nextcloud,
             OnboardingMode::CustomCaldav => CalDavPreset::Custom,
-            OnboardingMode::IcsFeed => return,
+            OnboardingMode::GoogleCalendar | OnboardingMode::IcsFeed => return,
         };
         let normalized_url = preset.normalize_url(&raw_url);
         let display = if name.is_empty() {
@@ -907,6 +1021,13 @@ impl XbabelHubView {
                         cx,
                     ))
                     .child(Self::pill_button(
+                        "ed-link-meet",
+                        "Google Meet",
+                        self.ed_link_mode == EditorLinkMode::GoogleMeet,
+                        |this, _, _| this.ed_link_mode = EditorLinkMode::GoogleMeet,
+                        cx,
+                    ))
+                    .child(Self::pill_button(
                         "ed-link-custom",
                         "Eigene URL",
                         self.ed_link_mode == EditorLinkMode::Custom,
@@ -1298,10 +1419,14 @@ impl XbabelHubView {
     fn render_settings(&self, cx: &mut Context<Self>) -> impl IntoElement {
         let mode = self.onboarding_mode;
         let is_ics = mode == OnboardingMode::IcsFeed;
+        let is_google = mode == OnboardingMode::GoogleCalendar;
         let hint = match mode {
             OnboardingMode::AppleIcloud => CalDavPreset::AppleIcloud.guidance_hint(),
             OnboardingMode::Nextcloud => CalDavPreset::Nextcloud.guidance_hint(),
             OnboardingMode::CustomCaldav => CalDavPreset::Custom.guidance_hint(),
+            OnboardingMode::GoogleCalendar => {
+                "OAuth 2.0 Desktop PKCE (Client-ID/Secret hier oder via XBABEL_GOOGLE_CLIENT_ID / XBABEL_GOOGLE_CLIENT_SECRET)."
+            }
             OnboardingMode::IcsFeed => "Schreibgeschützter ICS-Kalender-Feed (.ics HTTP/HTTPS URL).",
         };
 
@@ -1368,6 +1493,19 @@ impl XbabelHubView {
                                 cx,
                             ))
                             .child(Self::pill_button(
+                                "preset-google",
+                                "Google Calendar",
+                                mode == OnboardingMode::GoogleCalendar,
+                                |this, window, cx| {
+                                    this.select_onboarding_mode(
+                                        OnboardingMode::GoogleCalendar,
+                                        window,
+                                        cx,
+                                    )
+                                },
+                                cx,
+                            ))
+                            .child(Self::pill_button(
                                 "preset-ics",
                                 "ICS-Abo",
                                 mode == OnboardingMode::IcsFeed,
@@ -1384,17 +1522,19 @@ impl XbabelHubView {
                             .child(div().text_xs().text_color(rgb(TEXT_MUTED)).child("Name"))
                             .child(Input::new(&self.name_input)),
                     )
-                    .child(
-                        v_flex()
-                            .gap_1()
-                            .child(
-                                div()
-                                    .text_xs()
-                                    .text_color(rgb(TEXT_MUTED))
-                                    .child("Server- / Feed-URL"),
-                            )
-                            .child(Input::new(&self.url_input)),
-                    )
+                    .when(!is_google, |el| {
+                        el.child(
+                            v_flex()
+                                .gap_1()
+                                .child(
+                                    div()
+                                        .text_xs()
+                                        .text_color(rgb(TEXT_MUTED))
+                                        .child("Server- / Feed-URL"),
+                                )
+                                .child(Input::new(&self.url_input)),
+                        )
+                    })
                     .when(!is_ics, |el| {
                         el.child(
                             v_flex()
@@ -1403,7 +1543,11 @@ impl XbabelHubView {
                                     div()
                                         .text_xs()
                                         .text_color(rgb(TEXT_MUTED))
-                                        .child("Benutzername / Apple-ID"),
+                                        .child(if is_google {
+                                            "Google OAuth Client-ID"
+                                        } else {
+                                            "Benutzername / Apple-ID"
+                                        }),
                                 )
                                 .child(Input::new(&self.username_input)),
                         )
@@ -1414,7 +1558,11 @@ impl XbabelHubView {
                                     div()
                                         .text_xs()
                                         .text_color(rgb(TEXT_MUTED))
-                                        .child("Passwort / App-Passwort"),
+                                        .child(if is_google {
+                                            "Google Client-Secret (optional)"
+                                        } else {
+                                            "Passwort / App-Passwort"
+                                        }),
                                 )
                                 .child(Input::new(&self.password_input).mask_toggle()),
                         )
@@ -1479,6 +1627,8 @@ impl XbabelHubView {
                                 "onb-submit",
                                 if is_ics {
                                     "ICS-Abo hinzufügen"
+                                } else if is_google {
+                                    "Google OAuth starten"
                                 } else {
                                     "Verbinden & Kalender entdecken"
                                 },

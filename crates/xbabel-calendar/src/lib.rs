@@ -1,6 +1,7 @@
 //! Multi-source calendar aggregation, Smart-Join link extraction, and event deduplication.
 
 pub mod caldav;
+pub mod google;
 pub mod ics;
 pub mod ics_feed;
 pub mod layout;

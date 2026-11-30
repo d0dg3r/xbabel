@@ -4,9 +4,9 @@
 
 **Blocked by:** 01, 03
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] Accounts dialog launches Google OAuth Desktop PKCE on an ephemeral `127.0.0.1` callback port and stores refresh tokens strictly in `SecretStore`.
-- [ ] Discovered Google calendars appear as toggleable, color-coded **`CalendarSource`**s synced into **`UnifiedEvent`**s and deduplicated via iCal UID / join URL.
-- [ ] Creating, editing, and RSVPing to Google events writes to Google Calendar API v3 and supports generating Google Meet links via `conferenceData`.
-- [ ] Connector tests verify OAuth PKCE state validation, Google event mapping (timed UTC vs all-day `NaiveDate`), and conference link creation against a local test HTTP server.
+- [x] Accounts dialog launches Google OAuth Desktop PKCE on an ephemeral `127.0.0.1` callback port and stores refresh tokens strictly in `SecretStore`.
+- [x] Discovered Google calendars appear as toggleable, color-coded **`CalendarSource`**s synced into **`UnifiedEvent`**s and deduplicated via iCal UID / join URL.
+- [x] Creating, editing, and RSVPing to Google events writes to Google Calendar API v3 and supports generating Google Meet links via `conferenceData`.
+- [x] Connector tests verify OAuth PKCE state validation, Google event mapping (timed UTC vs all-day `NaiveDate`), and conference link creation against a local test HTTP server.

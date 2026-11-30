@@ -26,3 +26,7 @@ keyring = { version = "3", features = ["apple-native", "windows-native", "sync-s
 tungstenite = "0.26"
 xbabel-stage = { path = "crates/xbabel-stage" }
 notify-rust = "4"
+sha2 = "0.10"
+base64 = "0.22"
+rand = "0.9"
+url = "2"

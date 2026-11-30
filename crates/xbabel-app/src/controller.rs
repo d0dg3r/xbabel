@@ -2,10 +2,14 @@ use chrono::{DateTime, Datelike, Duration, Local, Months, NaiveDate, TimeZone, U
 use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 use xbabel_calendar::caldav::{CalDavEventWrite, DiscoveredCalendar};
+use xbabel_calendar::google::{
+    GoogleCalendarInfo, GoogleEventWrite, GoogleOAuthSecret, google_calendar_source_url,
+    google_secret_key,
+};
 use xbabel_calendar::layout::{SimpleRepeat, conflicting_events, generate_jitsi_room_url};
 use xbabel_calendar::sync::{
     SYNC_INTERVAL_SECS, SourceSyncError, SyncReport, caldav_secret_key, rsvp_on_source,
-    sync_calendar_sources, write_event_to_source,
+    sync_calendar_sources, write_event_to_source, write_google_event_to_source,
 };
 use xbabel_core::{
     AccountId, CalendarSourceKind, ContextFilter, ContextKind, MeetingLink, MeetingPlatform,
@@ -22,6 +26,7 @@ use xbabel_store::{
 pub enum MeetingLinkChoice {
     None,
     Jitsi,
+    GoogleMeet,
     Custom(String),
 }
 
@@ -373,6 +378,7 @@ impl HubController {
                     url,
                 });
             }
+            MeetingLinkChoice::GoogleMeet => {}
             MeetingLinkChoice::Custom(raw) => {
                 let trimmed = raw.trim().to_string();
                 if !trimmed.is_empty() {
@@ -388,6 +394,7 @@ impl HubController {
             }
         }
 
+        let want_meet = draft.meeting_link == MeetingLinkChoice::GoogleMeet;
         let mut remote_href = None;
         let mut etag = None;
         for src in &targets {
@@ -410,6 +417,42 @@ impl HubController {
                             remote_href =
                                 Some(format!("{}/{}.ics", src.url.trim_end_matches('/'), uid));
                             etag = new_etag;
+                        }
+                    }
+                    Err(msg) => {
+                        self.last_sync_errors.push(SourceSyncError {
+                            source_id: src.id.clone(),
+                            source_name: src.name.clone(),
+                            message: msg,
+                        });
+                    }
+                }
+            } else if src.kind == CalendarSourceKind::GoogleCalendar && !src.url.is_empty() {
+                let g_write = GoogleEventWrite {
+                    event_id: None,
+                    ical_uid: uid.clone(),
+                    title: draft.title.clone(),
+                    start_epoch_secs: draft.start_epoch_secs,
+                    end_epoch_secs: draft.end_epoch_secs,
+                    description: draft.description.clone(),
+                    location: location.clone(),
+                    create_meet_link: want_meet,
+                };
+                match write_google_event_to_source(src, &*self.secrets, &g_write) {
+                    Ok(res) => {
+                        if remote_href.is_none() {
+                            remote_href = Some(res.remote_href);
+                        }
+                        if let Some(meet_url) = res.meet_url
+                            && !meeting_links.iter().any(|l| l.url == meet_url)
+                        {
+                            if location.as_deref().unwrap_or("").is_empty() {
+                                location = Some(meet_url.clone());
+                            }
+                            meeting_links.push(MeetingLink {
+                                platform: MeetingPlatform::GoogleMeet,
+                                url: meet_url,
+                            });
                         }
                     }
                     Err(msg) => {
@@ -487,6 +530,7 @@ impl HubController {
                     url,
                 }];
             }
+            MeetingLinkChoice::GoogleMeet => {}
             MeetingLinkChoice::Custom(raw) => {
                 let trimmed = raw.trim().to_string();
                 if !trimmed.is_empty() {
@@ -499,31 +543,69 @@ impl HubController {
             }
         }
 
+        let want_meet = draft.meeting_link == MeetingLinkChoice::GoogleMeet;
         let uid = updated.ical_uid.clone().unwrap_or_else(|| updated.id.clone());
-        for src_id in &updated.source_ids {
+        let target_src_ids = updated.source_ids.clone();
+        for src_id in &target_src_ids {
             if let Some(src) = self.config.calendar_sources.iter().find(|s| &s.id == src_id)
                 && src.writable
-                && src.kind == CalendarSourceKind::CalDav
                 && !src.url.is_empty()
             {
-                let write = CalDavEventWrite {
-                    uid: uid.clone(),
-                    title: updated.title.clone(),
-                    start_epoch_secs: updated.start_epoch_secs,
-                    end_epoch_secs: updated.end_epoch_secs,
-                    description: updated.description.clone(),
-                    location: updated.location.clone(),
-                    attendee_email: src.username.clone(),
-                    rsvp_status: updated.rsvp_status,
-                    remote_href: updated.remote_href.clone(),
-                    rrule: draft.repeat.to_rrule().map(ToString::to_string),
-                };
-                if let Err(msg) = write_event_to_source(src, &*self.secrets, &write) {
-                    self.last_sync_errors.push(SourceSyncError {
-                        source_id: src.id.clone(),
-                        source_name: src.name.clone(),
-                        message: msg,
-                    });
+                if src.kind == CalendarSourceKind::CalDav {
+                    let write = CalDavEventWrite {
+                        uid: uid.clone(),
+                        title: updated.title.clone(),
+                        start_epoch_secs: updated.start_epoch_secs,
+                        end_epoch_secs: updated.end_epoch_secs,
+                        description: updated.description.clone(),
+                        location: updated.location.clone(),
+                        attendee_email: src.username.clone(),
+                        rsvp_status: updated.rsvp_status,
+                        remote_href: updated.remote_href.clone(),
+                        rrule: draft.repeat.to_rrule().map(ToString::to_string),
+                    };
+                    if let Err(msg) = write_event_to_source(src, &*self.secrets, &write) {
+                        self.last_sync_errors.push(SourceSyncError {
+                            source_id: src.id.clone(),
+                            source_name: src.name.clone(),
+                            message: msg,
+                        });
+                    }
+                } else if src.kind == CalendarSourceKind::GoogleCalendar {
+                    let event_id = updated
+                        .remote_href
+                        .as_deref()
+                        .and_then(|href| href.rsplit_once("/events/").map(|(_, id)| id.to_string()));
+                    let g_write = GoogleEventWrite {
+                        event_id,
+                        ical_uid: uid.clone(),
+                        title: updated.title.clone(),
+                        start_epoch_secs: updated.start_epoch_secs,
+                        end_epoch_secs: updated.end_epoch_secs,
+                        description: updated.description.clone(),
+                        location: updated.location.clone(),
+                        create_meet_link: want_meet,
+                    };
+                    match write_google_event_to_source(src, &*self.secrets, &g_write) {
+                        Ok(res) => {
+                            updated.remote_href = Some(res.remote_href);
+                            if let Some(meet_url) = res.meet_url
+                                && !updated.meeting_links.iter().any(|l| l.url == meet_url)
+                            {
+                                updated.meeting_links.push(MeetingLink {
+                                    platform: MeetingPlatform::GoogleMeet,
+                                    url: meet_url,
+                                });
+                            }
+                        }
+                        Err(msg) => {
+                            self.last_sync_errors.push(SourceSyncError {
+                                source_id: src.id.clone(),
+                                source_name: src.name.clone(),
+                                message: msg,
+                            });
+                        }
+                    }
                 }
             }
         }
@@ -781,6 +863,53 @@ impl HubController {
         }
         self.persist_config()?;
         Ok(added_ids)
+    }
+
+    pub fn add_google_calendar_sources(
+        &mut self,
+        display_name: String,
+        email: Option<String>,
+        context: ContextKind,
+        secret: &GoogleOAuthSecret,
+        api_base: &str,
+        discovered: Vec<GoogleCalendarInfo>,
+    ) -> Result<Vec<CalendarSourceConfig>, StoreError> {
+        let idx = self.config.accounts.len() + 1;
+        let account_id = AccountId(format!("google-{idx}"));
+        let secret_key = google_secret_key(&account_id);
+        let serialized_secret = serde_json::to_string(secret)
+            .map_err(|err| StoreError::new(format!("serialize google secret failed: {err}")))?;
+        self.secrets.set_secret(&secret_key, &serialized_secret)?;
+
+        self.config.accounts.push(AccountConfig {
+            id: account_id.clone(),
+            display_name,
+            provider: ProviderKind::ExternalPlugin("google-calendar".into()),
+            context,
+        });
+
+        let mut added = Vec::new();
+        for cal in discovered {
+            let src_idx = self.config.calendar_sources.len() + 1;
+            let cfg = CalendarSourceConfig {
+                id: format!("src-google-{src_idx}"),
+                account_id: account_id.clone(),
+                kind: CalendarSourceKind::GoogleCalendar,
+                context,
+                name: cal.summary,
+                color_hex: cal
+                    .background_color
+                    .unwrap_or_else(|| String::from("#4285F4")),
+                enabled: true,
+                writable: cal.writable,
+                url: google_calendar_source_url(api_base, &cal.id),
+                username: email.clone(),
+            };
+            self.config.calendar_sources.push(cfg.clone());
+            added.push(cfg);
+        }
+        self.persist_config()?;
+        Ok(added)
     }
 
     pub fn toggle_calendar_source(&mut self, source_id: &str, enabled: bool) -> Result<(), StoreError> {
@@ -2092,6 +2221,124 @@ mod tests {
         assert_eq!(
             hub.execute_palette_item(&today_cmd, 10_000).unwrap(),
             PaletteOutcome::JumpedToday
+        );
+    }
+
+    #[test]
+    fn adds_google_sources_storing_refresh_token_only_in_secret_store_and_creates_meet_event() {
+        use std::io::{Read, Write};
+        use std::net::TcpListener;
+        use std::thread;
+        use xbabel_calendar::google::{GoogleCalendarInfo, GoogleOAuthSecret, google_secret_key};
+
+        let listener = TcpListener::bind("127.0.0.1:0").expect("bind mock gcal server");
+        let port = listener.local_addr().unwrap().port();
+        let base_url = format!("http://127.0.0.1:{port}");
+
+        let srv = thread::spawn(move || {
+            for _ in 0..2 {
+                let (mut stream, _) = listener.accept().unwrap();
+                let mut buf = [0u8; 8192];
+                let n = stream.read(&mut buf).unwrap();
+                let req = String::from_utf8_lossy(&buf[..n]).to_string();
+                let first_line = req.lines().next().unwrap_or("");
+
+                let body = if first_line.contains("/token") {
+                    serde_json::json!({
+                        "access_token": "ya29.mock-access",
+                        "expires_in": 3600,
+                        "token_type": "Bearer"
+                    })
+                    .to_string()
+                } else {
+                    serde_json::json!({
+                        "id": "g-ev-ctrl-1",
+                        "hangoutLink": "https://meet.google.com/ctrl-meet-xyz"
+                    })
+                    .to_string()
+                };
+                let resp = format!(
+                    "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+                    body.len(),
+                    body
+                );
+                stream.write_all(resp.as_bytes()).unwrap();
+            }
+        });
+
+        let dir = tempfile::tempdir().expect("tempdir");
+        let config_path = dir.path().join("config.toml");
+        let store = SqliteHubStore::open_in_memory().expect("open store");
+        let mut hub = HubController::boot_with_secrets(
+            HubConfig::default(),
+            Some(config_path.clone()),
+            Box::new(store),
+            Box::new(InMemorySecretStore::default()),
+        )
+        .expect("boot");
+
+        let oauth_secret = GoogleOAuthSecret {
+            client_id: "gcal-client-id".into(),
+            client_secret: Some("super-secret-client-secret".into()),
+            refresh_token: "1//super-secret-refresh-token".into(),
+            token_endpoint: Some(format!("{base_url}/token")),
+        };
+        let discovered = vec![GoogleCalendarInfo {
+            id: "primary".into(),
+            summary: "Google Arbeit".into(),
+            primary: true,
+            writable: true,
+            background_color: Some("#4285F4".into()),
+        }];
+
+        let added = hub
+            .add_google_calendar_sources(
+                "Google Work".into(),
+                Some("joe@work.example".into()),
+                ContextKind::Work,
+                &oauth_secret,
+                &base_url,
+                discovered,
+            )
+            .expect("add google sources");
+        assert_eq!(added.len(), 1);
+        assert_eq!(added[0].kind, CalendarSourceKind::GoogleCalendar);
+
+        let config_text = std::fs::read_to_string(&config_path).expect("read config.toml");
+        assert!(!config_text.contains("super-secret-refresh-token"));
+        assert!(!config_text.contains("super-secret-client-secret"));
+
+        let acc_id = &added[0].account_id;
+        let stored_secret = hub
+            .secrets()
+            .get_secret(&google_secret_key(acc_id))
+            .unwrap()
+            .expect("secret stored");
+        assert!(stored_secret.contains("super-secret-refresh-token"));
+
+        hub.set_context_filter(ContextFilter::Work);
+        let start = Utc.with_ymd_and_hms(2026, 12, 4, 15, 0, 0).unwrap().timestamp();
+        let created = hub
+            .create_event(EventDraft {
+                title: "Google Meet Design".into(),
+                start_epoch_secs: start,
+                end_epoch_secs: start + 1800,
+                location: None,
+                description: None,
+                repeat: SimpleRepeat::None,
+                meeting_link: MeetingLinkChoice::GoogleMeet,
+                extra_target_source_ids: Vec::new(),
+            })
+            .expect("create google meet event");
+
+        srv.join().unwrap();
+        assert_eq!(
+            created.meeting_links.first().map(|l| l.platform),
+            Some(MeetingPlatform::GoogleMeet)
+        );
+        assert_eq!(
+            created.meeting_links.first().map(|l| l.url.as_str()),
+            Some("https://meet.google.com/ctrl-meet-xyz")
         );
     }
 }

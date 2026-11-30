@@ -447,7 +447,7 @@ fn expand_occurrences(
     result
 }
 
-fn extract_urls_from_text(text: &str, out: &mut Vec<String>) {
+pub(crate) fn extract_urls_from_text(text: &str, out: &mut Vec<String>) {
     for token in text.split_whitespace() {
         let cleaned = token.trim_matches(|c: char| matches!(c, '<' | '>' | '"' | '\'' | '(' | ')' | ',' | ';'));
         let lower = cleaned.to_ascii_lowercase();
