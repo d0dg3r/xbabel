@@ -142,7 +142,7 @@ impl XbabelHubView {
         let name = self.name_input.read(cx).value().trim().to_string();
         let raw_url = self.url_input.read(cx).value().trim().to_string();
         let username = self.username_input.read(cx).value().trim().to_string();
-        let password = self.password_input.read(cx).value().to_string();
+        let password = self.password_input.read(cx).value().trim().to_string();
 
         if raw_url.is_empty() {
             self.onboarding_status = Some("Bitte eine URL eingeben.".into());
@@ -503,11 +503,46 @@ impl XbabelHubView {
                             )),
                     )
                     .child(div().text_xs().text_color(rgb(TEXT_MUTED)).child(hint))
-                    .child(Input::new(&self.name_input))
-                    .child(Input::new(&self.url_input))
+                    .child(
+                        v_flex()
+                            .gap_1()
+                            .child(div().text_xs().text_color(rgb(TEXT_MUTED)).child("Name"))
+                            .child(Input::new(&self.name_input)),
+                    )
+                    .child(
+                        v_flex()
+                            .gap_1()
+                            .child(
+                                div()
+                                    .text_xs()
+                                    .text_color(rgb(TEXT_MUTED))
+                                    .child("Server- / Feed-URL"),
+                            )
+                            .child(Input::new(&self.url_input)),
+                    )
                     .when(!is_ics, |el| {
-                        el.child(Input::new(&self.username_input))
-                            .child(Input::new(&self.password_input))
+                        el.child(
+                            v_flex()
+                                .gap_1()
+                                .child(
+                                    div()
+                                        .text_xs()
+                                        .text_color(rgb(TEXT_MUTED))
+                                        .child("Benutzername / Apple-ID"),
+                                )
+                                .child(Input::new(&self.username_input)),
+                        )
+                        .child(
+                            v_flex()
+                                .gap_1()
+                                .child(
+                                    div()
+                                        .text_xs()
+                                        .text_color(rgb(TEXT_MUTED))
+                                        .child("Passwort / App-Passwort"),
+                                )
+                                .child(Input::new(&self.password_input)),
+                        )
                     })
                     .child(
                         h_flex()
@@ -1052,6 +1087,7 @@ fn main() {
         .with_assets(gpui_kit::assets::Assets)
         .run(move |cx| {
             gpui_kit::init(cx);
+            gpui_kit::component::Theme::change(gpui_kit::component::ThemeMode::Dark, None, cx);
             let mut hub_opt = Some(hub);
             let paths_clone = paths.clone();
             gpui_kit::open_window(WindowOptions::default(), cx, move |window, cx| {

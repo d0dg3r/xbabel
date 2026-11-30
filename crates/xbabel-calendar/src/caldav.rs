@@ -86,6 +86,7 @@ pub struct CalDavEventWrite {
 
 fn build_client() -> Result<Client, String> {
     Client::builder()
+        .user_agent("xbabel/0.1 (CalDAV)")
         .redirect(Policy::none())
         .timeout(Duration::from_secs(20))
         .build()
@@ -104,11 +105,13 @@ fn send_webdav_with_redirects(
     body: &str,
 ) -> Result<(String, reqwest::blocking::Response), String> {
     let mut current_url = start_url.to_string();
+    let user = username.trim();
+    let pass = password.trim();
 
     for _ in 0..5 {
         let mut req = client
             .request(method.clone(), &current_url)
-            .basic_auth(username, Some(password))
+            .basic_auth(user, Some(pass))
             .header("Content-Type", content_type);
         if let Some(d) = depth {
             req = req.header("Depth", d);
@@ -140,37 +143,31 @@ pub fn discover_caldav_sources(
 ) -> Result<Vec<DiscoveredCalendar>, String> {
     let client = build_client()?;
     let trimmed = base_url.trim().trim_end_matches('/');
-
-    let entry_url = if trimmed.contains("/remote.php/dav") || trimmed.ends_with("/dav/") {
-        trimmed.to_string()
-    } else {
-        format!("{trimmed}/.well-known/caldav")
-    };
+    let direct_url = format!("{trimmed}/");
 
     let principal_req = r#"<?xml version="1.0" encoding="utf-8"?>
 <d:propfind xmlns:d="DAV:">
   <d:prop><d:current-user-principal/></d:prop>
 </d:propfind>"#;
 
-    let (resolved_entry, resp) = send_webdav_with_redirects(
-        &client,
-        Method::from_bytes(b"PROPFIND").expect("valid PROPFIND"),
-        &entry_url,
-        username,
-        password,
-        Some("0"),
-        "application/xml; charset=utf-8",
-        principal_req,
-    )?;
+    let well_known_url = if trimmed.contains("/remote.php/dav") || trimmed.ends_with("/dav") {
+        None
+    } else {
+        Some(join_well_known(trimmed)?)
+    };
 
-    if !resp.status().is_success() && resp.status().as_u16() != 207 {
-        return Err(format!("CalDAV discovery HTTP {}", resp.status().as_u16()));
-    }
-    let principal_xml = resp
-        .text()
-        .map_err(|err| format!("read principal response failed: {err}"))?;
-    let principal_href = extract_nested_href(&principal_xml, "current-user-principal")
-        .ok_or_else(|| "CalDAV server did not return current-user-principal".to_string())?;
+    let (resolved_entry, principal_href) = match well_known_url {
+        Some(wk) => match fetch_current_user_principal(&client, &wk, username, password, principal_req)
+        {
+            Ok(found) => found,
+            Err(_) => {
+                fetch_current_user_principal(&client, &direct_url, username, password, principal_req)?
+            }
+        },
+        None => {
+            fetch_current_user_principal(&client, &direct_url, username, password, principal_req)?
+        }
+    };
     let principal_url = resolve_href(&resolved_entry, &principal_href)?;
 
     let home_req = r#"<?xml version="1.0" encoding="utf-8"?>
@@ -489,6 +486,52 @@ fn normalize_color_hex(raw: &str) -> String {
     } else {
         "#F5C542".to_string()
     }
+}
+
+fn join_well_known(url: &str) -> Result<String, String> {
+    let mut parsed = reqwest::Url::parse(url)
+        .map_err(|err| format!("invalid CalDAV URL {url}: {err}"))?;
+    parsed.set_path("/.well-known/caldav");
+    parsed.set_query(None);
+    parsed.set_fragment(None);
+    Ok(parsed.to_string())
+}
+
+fn fetch_current_user_principal(
+    client: &Client,
+    url: &str,
+    username: &str,
+    password: &str,
+    body: &str,
+) -> Result<(String, String), String> {
+    let (resolved, resp) = send_webdav_with_redirects(
+        client,
+        Method::from_bytes(b"PROPFIND").expect("valid PROPFIND"),
+        url,
+        username,
+        password,
+        Some("0"),
+        "application/xml; charset=utf-8",
+        body,
+    )?;
+
+    let status = resp.status();
+    if status.as_u16() == 401 {
+        return Err(
+            "CalDAV discovery HTTP 401 (Benutzername/Apple-ID oder App-spezifisches Passwort prüfen)"
+                .into(),
+        );
+    }
+    if !status.is_success() && status.as_u16() != 207 {
+        return Err(format!("CalDAV discovery HTTP {}", status.as_u16()));
+    }
+
+    let xml = resp
+        .text()
+        .map_err(|err| format!("read principal response failed: {err}"))?;
+    let href = extract_nested_href(&xml, "current-user-principal")
+        .ok_or_else(|| "CalDAV server did not return current-user-principal".to_string())?;
+    Ok((resolved, href))
 }
 
 fn resolve_href(base_url: &str, href: &str) -> Result<String, String> {

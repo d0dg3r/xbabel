@@ -286,3 +286,77 @@ END:VCALENDAR</c:calendar-data>
 
     handle.join().expect("mock join");
 }
+
+#[test]
+fn falls_back_from_well_known_401_to_base_url_for_icloud_style_discovery() {
+    let (base, handle) = spawn_http_mock(4, |method, path, body| {
+        if method == "PROPFIND" && path == "/.well-known/caldav" {
+            return (401, vec![], "Unauthorized".into());
+        }
+        if method == "PROPFIND" && path == "/" && body.contains("current-user-principal") {
+            return (
+                207,
+                vec![("Content-Type", "application/xml")],
+                r#"<?xml version="1.0" encoding="utf-8"?>
+<d:multistatus xmlns:d="DAV:">
+  <d:response>
+    <d:href>/</d:href>
+    <d:propstat>
+      <d:prop>
+        <d:current-user-principal><d:href>/12345/principal/</d:href></d:current-user-principal>
+      </d:prop>
+    </d:propstat>
+  </d:response>
+</d:multistatus>"#
+                    .into(),
+            );
+        }
+        if method == "PROPFIND" && path == "/12345/principal/" {
+            return (
+                207,
+                vec![("Content-Type", "application/xml")],
+                r#"<?xml version="1.0" encoding="utf-8"?>
+<d:multistatus xmlns:d="DAV:" xmlns:c="urn:ietf:params:xml:ns:caldav">
+  <d:response>
+    <d:href>/12345/principal/</d:href>
+    <d:propstat>
+      <d:prop>
+        <c:calendar-home-set><d:href>/12345/calendars/</d:href></c:calendar-home-set>
+      </d:prop>
+    </d:propstat>
+  </d:response>
+</d:multistatus>"#
+                    .into(),
+            );
+        }
+        if method == "PROPFIND" && path == "/12345/calendars/" {
+            return (
+                207,
+                vec![("Content-Type", "application/xml")],
+                r##"<?xml version="1.0" encoding="utf-8"?>
+<d:multistatus xmlns:d="DAV:" xmlns:c="urn:ietf:params:xml:ns:caldav" xmlns:a="http://apple.com/ns/ical/">
+  <d:response>
+    <d:href>/12345/calendars/home/</d:href>
+    <d:propstat>
+      <d:prop>
+        <d:resourcetype><d:collection/><c:calendar/></d:resourcetype>
+        <d:displayname>Privat</d:displayname>
+        <a:calendar-color>#F5C542</a:calendar-color>
+      </d:prop>
+    </d:propstat>
+  </d:response>
+</d:multistatus>"##
+                    .into(),
+            );
+        }
+        (500, vec![], format!("unexpected {method} {path}"))
+    });
+
+    let sources = discover_caldav_sources(&base, "joe@icloud.example.com", "abcd-efgh-ijkl-mnop")
+        .expect("discovery should fall back from .well-known 401 to base URL");
+    handle.join().expect("mock join");
+
+    assert_eq!(sources.len(), 1);
+    assert_eq!(sources[0].name, "Privat");
+    assert!(sources[0].url.ends_with("/12345/calendars/home/"));
+}
