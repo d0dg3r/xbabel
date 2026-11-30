@@ -43,7 +43,7 @@ _Avoid_: Browser tab, popup, iframe, external browser
 ### Calendar & Scheduling
 
 **CalendarSource**:
-An external schedule feed connected to an **Account** (Outlook/Teams, Google Calendar, CalDAV/iCloud, or read-only ICS).
+A toggleable, color-coded external schedule feed exposed by an **Account** (Outlook/Teams, Google Calendar, CalDAV/iCloud, or read-only ICS), carrying its own read/write capability.
 _Avoid_: Calendar provider, feed
 
 **UnifiedEvent**:
