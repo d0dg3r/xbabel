@@ -4,9 +4,9 @@
 
 **Blocked by:** None (can start immediately)
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] SQLite store persists and queries **`UnifiedEvent`**s by time range and supports FTS5 prefix search that stays accurate across upserts.
-- [ ] XDG `config.toml` loads sensible defaults when missing, round-trips **Account**s, **`CalendarSource`**s, and **Context** quiet hours, and never stores secrets; `SecretStore` provides both an in-memory test implementation and an OS-keyring implementation.
-- [ ] Headless `HubController` boots from SQLite cache, filters **`UnifiedEvent`**s by active **Context**, switches sections/views, and tracks the selected event cleanly.
-- [ ] GPUI binary launches the 3-zone **Hub** shell (left rail with xbabel icon & **Context** filter, center calendar list/header, right inspector panel) and supports a non-GUI `--check` smoke flag.
+- [x] SQLite store persists and queries **`UnifiedEvent`**s by time range and supports FTS5 prefix search that stays accurate across upserts.
+- [x] XDG `config.toml` loads sensible defaults when missing, round-trips **Account**s, **`CalendarSource`**s, and **Context** quiet hours, and never stores secrets; `SecretStore` provides both an in-memory test implementation and an OS-keyring implementation.
+- [x] Headless `HubController` boots from SQLite cache, filters **`UnifiedEvent`**s by active **Context**, switches sections/views, and tracks the selected event cleanly.
+- [x] GPUI binary launches the 3-zone **Hub** shell (left rail with xbabel icon & **Context** filter, center calendar list/header, right inspector panel) and supports a non-GUI `--check` smoke flag.

@@ -1,5 +1,16 @@
 //! Local SQLite and full-text search cache boundaries for xbabel.
 
+pub mod config;
+pub mod secrets;
+pub mod sqlite;
+
+pub use config::{
+    AccountConfig, CalendarSourceConfig, HubConfig, QuietHoursConfig, XdgPaths, load_config,
+    save_config,
+};
+pub use secrets::{InMemorySecretStore, OsKeyringSecretStore, SecretStore};
+pub use sqlite::SqliteHubStore;
+
 use std::fmt;
 use xbabel_core::{ConversationSummary, UnifiedEvent};
 
@@ -33,4 +44,5 @@ pub trait HubStore {
         from_epoch_secs: i64,
         to_epoch_secs: i64,
     ) -> Result<Vec<UnifiedEvent>, StoreError>;
+    fn search_events(&self, query: &str) -> Result<Vec<UnifiedEvent>, StoreError>;
 }

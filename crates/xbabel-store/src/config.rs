@@ -1,0 +1,111 @@
+//! XDG paths and non-secret `config.toml` persistence for xbabel.
+
+use crate::StoreError;
+use directories::ProjectDirs;
+use serde::{Deserialize, Serialize};
+use std::path::{Path, PathBuf};
+use xbabel_core::{AccountId, CalendarSourceKind, ContextKind, ProviderKind};
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct XdgPaths {
+    pub config_file: PathBuf,
+    pub sqlite_db: PathBuf,
+    pub profiles_dir: PathBuf,
+}
+
+impl XdgPaths {
+    pub fn resolve() -> Result<Self, StoreError> {
+        let proj = ProjectDirs::from("dev", "xbabel", "xbabel")
+            .ok_or_else(|| StoreError::new("unable to resolve XDG project directories"))?;
+        Ok(Self {
+            config_file: proj.config_dir().join("config.toml"),
+            sqlite_db: proj.data_local_dir().join("hub.sqlite"),
+            profiles_dir: proj.data_local_dir().join("profiles"),
+        })
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct QuietHoursConfig {
+    pub enabled: bool,
+    pub active_start_hour: u8,
+    pub active_end_hour: u8,
+}
+
+impl Default for QuietHoursConfig {
+    fn default() -> Self {
+        Self {
+            enabled: true,
+            active_start_hour: 8,
+            active_end_hour: 18,
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AccountConfig {
+    pub id: AccountId,
+    pub display_name: String,
+    pub provider: ProviderKind,
+    pub context: ContextKind,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct CalendarSourceConfig {
+    pub id: String,
+    pub account_id: AccountId,
+    pub kind: CalendarSourceKind,
+    pub context: ContextKind,
+    pub name: String,
+    pub color_hex: String,
+    pub enabled: bool,
+    pub writable: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct HubConfig {
+    pub default_jitsi_base_url: String,
+    pub work_default_calendar_id: Option<String>,
+    pub personal_default_calendar_id: Option<String>,
+    pub work_quiet_hours: QuietHoursConfig,
+    #[serde(default)]
+    pub accounts: Vec<AccountConfig>,
+    #[serde(default)]
+    pub calendar_sources: Vec<CalendarSourceConfig>,
+}
+
+impl Default for HubConfig {
+    fn default() -> Self {
+        Self {
+            default_jitsi_base_url: "https://meet.jit.si".into(),
+            work_default_calendar_id: None,
+            personal_default_calendar_id: None,
+            work_quiet_hours: QuietHoursConfig::default(),
+            accounts: Vec::new(),
+            calendar_sources: Vec::new(),
+        }
+    }
+}
+
+pub fn load_config(path: &Path) -> Result<HubConfig, StoreError> {
+    match std::fs::read_to_string(path) {
+        Ok(raw) => toml::from_str(&raw)
+            .map_err(|err| StoreError::new(format!("parse config {} failed: {err}", path.display()))),
+        Err(err) if err.kind() == std::io::ErrorKind::NotFound => Ok(HubConfig::default()),
+        Err(err) => Err(StoreError::new(format!(
+            "read config {} failed: {err}",
+            path.display()
+        ))),
+    }
+}
+
+pub fn save_config(path: &Path, config: &HubConfig) -> Result<(), StoreError> {
+    if let Some(parent) = path.parent() {
+        std::fs::create_dir_all(parent)
+            .map_err(|err| StoreError::new(format!("create config dir failed: {err}")))?;
+    }
+    let body = toml::to_string_pretty(config)
+        .map_err(|err| StoreError::new(format!("serialize config failed: {err}")))?;
+    std::fs::write(path, body)
+        .map_err(|err| StoreError::new(format!("write config {} failed: {err}", path.display())))
+}

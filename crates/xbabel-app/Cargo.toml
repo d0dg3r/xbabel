@@ -7,6 +7,5 @@ publish.workspace = true
 
 [dependencies]
 xbabel-core = { workspace = true }
-xbabel-calendar = { workspace = true }
-xbabel-teams = { workspace = true }
-xbabel-stage = { workspace = true }
+xbabel-store = { workspace = true }
+gpui-kit = { workspace = true }

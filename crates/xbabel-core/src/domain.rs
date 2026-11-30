@@ -1,18 +1,20 @@
 //! Canonical domain types aligned with `GLOSSARY.md`.
 
+use serde::{Deserialize, Serialize};
+
 /// Unique identifier for a configured `Account` on a `Provider`.
-#[derive(Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
 pub struct AccountId(pub String);
 
 /// Context assigned to an `Account` or `CalendarSource`.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum ContextKind {
     Work,
     Personal,
 }
 
 /// Active context filter in the Hub UI.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum ContextFilter {
     All,
     Work,
@@ -31,7 +33,7 @@ impl ContextFilter {
 }
 
 /// Supported communication and meeting providers.
-#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum ProviderKind {
     TeamsOrg,
     TeamsPersonal,
@@ -48,7 +50,7 @@ pub enum ProviderKind {
 }
 
 /// Supported calendar feed kinds.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum CalendarSourceKind {
     OutlookTeams,
     GoogleCalendar,
@@ -57,7 +59,7 @@ pub enum CalendarSourceKind {
 }
 
 /// Detected video/voice platform for Smart-Join routing.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum MeetingPlatform {
     Teams,
     Jitsi,
@@ -69,7 +71,7 @@ pub enum MeetingPlatform {
 }
 
 /// Normalized join target attached to a `UnifiedEvent`.
-#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub struct MeetingLink {
     pub platform: MeetingPlatform,
     pub url: String,
@@ -113,7 +115,7 @@ pub struct ConversationSummary {
 }
 
 /// Deduplicated calendar entry merged across one or more `CalendarSource`s.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct UnifiedEvent {
     pub id: String,
     pub ical_uid: Option<String>,

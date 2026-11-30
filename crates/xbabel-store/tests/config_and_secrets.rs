@@ -1,0 +1,77 @@
+use xbabel_core::{AccountId, CalendarSourceKind, ContextKind, ProviderKind};
+use xbabel_store::{
+    AccountConfig, CalendarSourceConfig, HubConfig, InMemorySecretStore, QuietHoursConfig,
+    SecretStore, load_config, save_config,
+};
+
+#[test]
+fn missing_config_returns_defaults_and_round_trips_without_secrets() {
+    let dir = tempfile::tempdir().expect("create tempdir");
+    let config_path = dir.path().join("xbabel/config.toml");
+
+    let defaults = load_config(&config_path).expect("load missing config");
+    assert_eq!(defaults.default_jitsi_base_url, "https://meet.jit.si");
+    assert!(defaults.accounts.is_empty());
+    assert!(defaults.calendar_sources.is_empty());
+    assert_eq!(defaults.work_quiet_hours.active_start_hour, 8);
+    assert_eq!(defaults.work_quiet_hours.active_end_hour, 18);
+
+    let custom = HubConfig {
+        default_jitsi_base_url: "https://meet.example.lan".into(),
+        work_default_calendar_id: Some("src-work-caldav".into()),
+        personal_default_calendar_id: Some("src-personal-icloud".into()),
+        work_quiet_hours: QuietHoursConfig {
+            enabled: true,
+            active_start_hour: 9,
+            active_end_hour: 17,
+        },
+        accounts: vec![AccountConfig {
+            id: AccountId("work-teams".into()),
+            display_name: "Acme Work".into(),
+            provider: ProviderKind::TeamsOrg,
+            context: ContextKind::Work,
+        }],
+        calendar_sources: vec![CalendarSourceConfig {
+            id: "src-work-caldav".into(),
+            account_id: AccountId("work-caldav".into()),
+            kind: CalendarSourceKind::CalDav,
+            context: ContextKind::Work,
+            name: "Work Calendar".into(),
+            color_hex: "#F5C542".into(),
+            enabled: true,
+            writable: true,
+        }],
+    };
+
+    save_config(&config_path, &custom).expect("save config");
+    let raw_toml = std::fs::read_to_string(&config_path).expect("read saved config.toml");
+    assert!(!raw_toml.contains("password"));
+    assert!(!raw_toml.contains("secret"));
+    assert!(!raw_toml.contains("token"));
+
+    let reloaded = load_config(&config_path).expect("reload config");
+    assert_eq!(reloaded, custom);
+}
+
+#[test]
+fn in_memory_secret_store_sets_gets_and_deletes() {
+    let mut secrets = InMemorySecretStore::default();
+    assert_eq!(
+        secrets.get_secret("caldav:work").expect("get missing"),
+        None
+    );
+
+    secrets
+        .set_secret("caldav:work", "app-specific-pass")
+        .expect("set secret");
+    assert_eq!(
+        secrets.get_secret("caldav:work").expect("get saved"),
+        Some("app-specific-pass".into())
+    );
+
+    secrets.delete_secret("caldav:work").expect("delete secret");
+    assert_eq!(
+        secrets.get_secret("caldav:work").expect("get deleted"),
+        None
+    );
+}
