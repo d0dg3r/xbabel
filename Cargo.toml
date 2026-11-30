@@ -23,3 +23,6 @@ toml = "0.8"
 directories = "6"
 rusqlite = { version = "0.37", features = ["bundled"] }
 keyring = { version = "3", features = ["apple-native", "windows-native", "sync-secret-service", "crypto-rust"] }
+tungstenite = "0.26"
+xbabel-stage = { path = "crates/xbabel-stage" }
+notify-rust = "4"

@@ -9,8 +9,10 @@ use xbabel_calendar::sync::{
 };
 use xbabel_core::{
     AccountId, CalendarSourceKind, ContextFilter, ContextKind, MeetingLink, MeetingPlatform,
-    ProviderKind, RsvpStatus, UnifiedEvent, detect_meeting_platform,
+    ProviderError, ProviderKind, RsvpStatus, UnifiedEvent, detect_meeting_platform,
 };
+use xbabel_stage::reminders::{DueReminder, QuietHoursWindow, ReminderScheduler};
+use xbabel_stage::MeetingStageController;
 use xbabel_store::{
     AccountConfig, CalendarSourceConfig, HubConfig, HubStore, InMemorySecretStore, SecretStore,
     StoreError, save_config,
@@ -51,11 +53,47 @@ pub enum CalendarView {
     Agenda,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ActiveStageInfo {
+    pub event_id: String,
+    pub title: String,
+    pub account_id: AccountId,
+    pub context: ContextKind,
+    pub link: MeetingLink,
+    pub started_epoch_secs: i64,
+    pub muted: bool,
+}
+
+#[derive(Default)]
+struct NoopStageController;
+
+impl MeetingStageController for NoopStageController {
+    fn open_stage(
+        &mut self,
+        _account_id: &AccountId,
+        _link: &MeetingLink,
+    ) -> Result<(), ProviderError> {
+        Ok(())
+    }
+
+    fn toggle_mute(&mut self) -> Result<String, ProviderError> {
+        Ok(String::from("noop"))
+    }
+
+    fn close_stage(&mut self) -> Result<(), ProviderError> {
+        Ok(())
+    }
+}
+
 pub struct HubController {
     config: HubConfig,
     config_path: Option<PathBuf>,
     store: Box<dyn HubStore>,
     secrets: Box<dyn SecretStore>,
+    stage: Box<dyn MeetingStageController>,
+    active_stage: Option<ActiveStageInfo>,
+    reminders: ReminderScheduler,
+    pending_reminders: Vec<DueReminder>,
     section: HubSection,
     context_filter: ContextFilter,
     calendar_view: CalendarView,
@@ -77,11 +115,28 @@ impl HubController {
         )
     }
 
+    #[allow(dead_code)]
     pub fn boot_with_secrets(
         config: HubConfig,
         config_path: Option<PathBuf>,
         store: Box<dyn HubStore>,
         secrets: Box<dyn SecretStore>,
+    ) -> Result<Self, StoreError> {
+        Self::boot_with_stage(
+            config,
+            config_path,
+            store,
+            secrets,
+            Box::new(NoopStageController),
+        )
+    }
+
+    pub fn boot_with_stage(
+        config: HubConfig,
+        config_path: Option<PathBuf>,
+        store: Box<dyn HubStore>,
+        secrets: Box<dyn SecretStore>,
+        stage: Box<dyn MeetingStageController>,
     ) -> Result<Self, StoreError> {
         let cached_events = store.list_events_in_range(i64::MIN / 2, i64::MAX / 2)?;
         Ok(Self {
@@ -89,6 +144,10 @@ impl HubController {
             config_path,
             store,
             secrets,
+            stage,
+            active_stage: None,
+            reminders: ReminderScheduler::default(),
+            pending_reminders: Vec::new(),
             section: HubSection::Calendar,
             context_filter: ContextFilter::All,
             calendar_view: CalendarView::Week,
@@ -741,6 +800,141 @@ impl HubController {
         }
         Ok(())
     }
+
+    pub fn active_stage(&self) -> Option<&ActiveStageInfo> {
+        self.active_stage.as_ref()
+    }
+
+    pub fn join_event_meeting(
+        &mut self,
+        event_id: &str,
+        now_epoch_secs: i64,
+    ) -> Result<&ActiveStageInfo, ProviderError> {
+        let event = self
+            .cached_events
+            .iter()
+            .find(|ev| ev.id == event_id)
+            .cloned()
+            .ok_or_else(|| ProviderError::new(format!("Termin '{event_id}' nicht gefunden")))?;
+        let link = event
+            .meeting_links
+            .first()
+            .cloned()
+            .ok_or_else(|| ProviderError::new("Termin enthält keinen erkannten Meeting-Link"))?;
+        let context = self.resolve_event_context(&event);
+        let account_id = self.resolve_stage_account(&event, link.platform, context);
+
+        self.stage
+            .open_stage_in_context(&account_id, context, &link)?;
+        self.reminders.dismiss(&event.id);
+        self.pending_reminders.retain(|rem| rem.event_id != event.id);
+
+        self.active_stage = Some(ActiveStageInfo {
+            event_id: event.id,
+            title: event.title,
+            account_id,
+            context,
+            link,
+            started_epoch_secs: now_epoch_secs,
+            muted: false,
+        });
+        Ok(self.active_stage.as_ref().expect("just set"))
+    }
+
+    pub fn toggle_stage_mute(&mut self) -> Result<String, ProviderError> {
+        let status = self.stage.toggle_mute()?;
+        if let Some(stage) = self.active_stage.as_mut() {
+            stage.muted = !stage.muted;
+        }
+        Ok(status)
+    }
+
+    pub fn leave_stage(&mut self) -> Result<(), ProviderError> {
+        self.stage.close_stage()?;
+        self.active_stage = None;
+        Ok(())
+    }
+
+    pub fn poll_reminders(&mut self, now_epoch_secs: i64, local_hour: u8) -> Vec<DueReminder> {
+        let with_context: Vec<(UnifiedEvent, ContextKind)> = self
+            .cached_events
+            .iter()
+            .map(|ev| (ev.clone(), self.resolve_event_context(ev)))
+            .collect();
+        let quiet = QuietHoursWindow {
+            enabled: self.config.work_quiet_hours.enabled,
+            active_start_hour: self.config.work_quiet_hours.active_start_hour,
+            active_end_hour: self.config.work_quiet_hours.active_end_hour,
+        };
+        let due = self
+            .reminders
+            .poll(&with_context, now_epoch_secs, local_hour, quiet);
+        self.pending_reminders.retain(|rem| {
+            let until = rem.start_epoch_secs - now_epoch_secs;
+            until >= -60
+        });
+        for item in &due {
+            if !self
+                .pending_reminders
+                .iter()
+                .any(|existing| existing.event_id == item.event_id)
+            {
+                self.pending_reminders.push(item.clone());
+            }
+        }
+        due
+    }
+
+    pub fn active_reminder(&self) -> Option<&DueReminder> {
+        self.pending_reminders.first()
+    }
+
+    pub fn dismiss_reminder(&mut self, event_id: &str) {
+        self.reminders.dismiss(event_id);
+        self.pending_reminders.retain(|rem| rem.event_id != event_id);
+    }
+
+    fn resolve_event_context(&self, event: &UnifiedEvent) -> ContextKind {
+        for acc_id in &event.source_accounts {
+            if let Some(acc) = self.config.accounts.iter().find(|a| &a.id == acc_id) {
+                return acc.context;
+            }
+        }
+        for src_id in &event.source_ids {
+            if let Some(src) = self.config.calendar_sources.iter().find(|s| &s.id == src_id) {
+                return src.context;
+            }
+        }
+        ContextKind::Personal
+    }
+
+    fn resolve_stage_account(
+        &self,
+        event: &UnifiedEvent,
+        platform: MeetingPlatform,
+        context: ContextKind,
+    ) -> AccountId {
+        if platform == MeetingPlatform::Teams {
+            let preferred_provider = match context {
+                ContextKind::Work => ProviderKind::TeamsOrg,
+                ContextKind::Personal => ProviderKind::TeamsPersonal,
+            };
+            if let Some(acc) = self
+                .config
+                .accounts
+                .iter()
+                .find(|a| a.provider == preferred_provider)
+            {
+                return acc.id.clone();
+            }
+        }
+        event.source_accounts.first().cloned().unwrap_or_else(|| {
+            AccountId(match context {
+                ContextKind::Work => String::from("stage:work"),
+                ContextKind::Personal => String::from("stage:personal"),
+            })
+        })
+    }
 }
 
 #[cfg(test)]
@@ -1158,5 +1352,181 @@ mod tests {
             hub.selected_event().and_then(|e| e.rsvp_status),
             Some(RsvpStatus::Accepted)
         );
+    }
+
+    struct FakeStage {
+        opened: std::rc::Rc<std::cell::RefCell<Vec<(AccountId, ContextKind, String)>>>,
+        muted: std::rc::Rc<std::cell::RefCell<bool>>,
+        closed: std::rc::Rc<std::cell::RefCell<usize>>,
+    }
+
+    impl xbabel_stage::MeetingStageController for FakeStage {
+        fn open_stage(
+            &mut self,
+            account_id: &AccountId,
+            link: &MeetingLink,
+        ) -> Result<(), xbabel_core::ProviderError> {
+            self.open_stage_in_context(account_id, ContextKind::Personal, link)
+        }
+
+        fn open_stage_in_context(
+            &mut self,
+            account_id: &AccountId,
+            context: ContextKind,
+            link: &MeetingLink,
+        ) -> Result<(), xbabel_core::ProviderError> {
+            self.opened
+                .borrow_mut()
+                .push((account_id.clone(), context, link.url.clone()));
+            Ok(())
+        }
+
+        fn toggle_mute(&mut self) -> Result<String, xbabel_core::ProviderError> {
+            let mut muted = self.muted.borrow_mut();
+            *muted = !*muted;
+            Ok(if *muted {
+                "muted".to_string()
+            } else {
+                "unmuted".to_string()
+            })
+        }
+
+        fn close_stage(&mut self) -> Result<(), xbabel_core::ProviderError> {
+            *self.closed.borrow_mut() += 1;
+            Ok(())
+        }
+    }
+
+    #[test]
+    fn joins_event_into_stage_tracks_active_state_and_leaves_cleanly() {
+        let opened = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
+        let muted = std::rc::Rc::new(std::cell::RefCell::new(false));
+        let closed = std::rc::Rc::new(std::cell::RefCell::new(0));
+
+        let config = HubConfig {
+            accounts: vec![AccountConfig {
+                id: AccountId("work-teams".into()),
+                display_name: "Work".into(),
+                provider: ProviderKind::TeamsOrg,
+                context: ContextKind::Work,
+            }],
+            ..HubConfig::default()
+        };
+
+        let mut store = SqliteHubStore::open_in_memory().expect("open store");
+        let ev = UnifiedEvent {
+            id: "ev-join".into(),
+            title: "Architecture Sync".into(),
+            start_epoch_secs: 10_000,
+            end_epoch_secs: 11_800,
+            source_accounts: vec![AccountId("work-teams".into())],
+            meeting_links: vec![MeetingLink {
+                platform: MeetingPlatform::Teams,
+                url: "https://teams.microsoft.com/l/meetup-join/arch".into(),
+            }],
+            ..UnifiedEvent::default()
+        };
+        store.upsert_unified_event(&ev).expect("seed join event");
+
+        let stage = FakeStage {
+            opened: std::rc::Rc::clone(&opened),
+            muted: std::rc::Rc::clone(&muted),
+            closed: std::rc::Rc::clone(&closed),
+        };
+        let mut hub = HubController::boot_with_stage(
+            config,
+            None,
+            Box::new(store),
+            Box::new(InMemorySecretStore::default()),
+            Box::new(stage),
+        )
+        .expect("boot with stage");
+
+        assert!(hub.active_stage().is_none());
+        let active = hub
+            .join_event_meeting("ev-join", 10_005)
+            .expect("join meeting")
+            .clone();
+        assert_eq!(active.event_id, "ev-join");
+        assert_eq!(active.title, "Architecture Sync");
+        assert_eq!(active.link.platform, MeetingPlatform::Teams);
+        assert_eq!(active.started_epoch_secs, 10_005);
+        assert_eq!(opened.borrow().len(), 1);
+        assert_eq!(opened.borrow()[0].1, ContextKind::Work);
+
+        let mute_res = hub.toggle_stage_mute().expect("toggle mute");
+        assert_eq!(mute_res, "muted");
+        assert!(hub.active_stage().unwrap().muted);
+
+        hub.leave_stage().expect("leave stage");
+        assert!(hub.active_stage().is_none());
+        assert_eq!(*closed.borrow(), 1);
+    }
+
+    #[test]
+    fn polls_pre_join_reminders_respecting_work_quiet_hours() {
+        let mut config = HubConfig {
+            accounts: vec![
+                AccountConfig {
+                    id: AccountId("work-cal".into()),
+                    display_name: "Work".into(),
+                    provider: ProviderKind::ExternalPlugin("caldav".into()),
+                    context: ContextKind::Work,
+                },
+                AccountConfig {
+                    id: AccountId("pers-cal".into()),
+                    display_name: "Personal".into(),
+                    provider: ProviderKind::ExternalPlugin("caldav".into()),
+                    context: ContextKind::Personal,
+                },
+            ],
+            ..HubConfig::default()
+        };
+        config.work_quiet_hours.enabled = true;
+        config.work_quiet_hours.active_start_hour = 8;
+        config.work_quiet_hours.active_end_hour = 18;
+
+        let mut store = SqliteHubStore::open_in_memory().expect("open store");
+        let work_ev = UnifiedEvent {
+            id: "ev-w".into(),
+            title: "Work Standup".into(),
+            start_epoch_secs: 20_000,
+            end_epoch_secs: 21_800,
+            source_accounts: vec![AccountId("work-cal".into())],
+            meeting_links: vec![MeetingLink {
+                platform: MeetingPlatform::Jitsi,
+                url: "https://meet.jit.si/work-standup".into(),
+            }],
+            ..UnifiedEvent::default()
+        };
+        let pers_ev = UnifiedEvent {
+            id: "ev-p".into(),
+            title: "Dentist Call".into(),
+            start_epoch_secs: 20_000,
+            end_epoch_secs: 21_800,
+            source_accounts: vec![AccountId("pers-cal".into())],
+            ..UnifiedEvent::default()
+        };
+        store.upsert_unified_event(&work_ev).unwrap();
+        store.upsert_unified_event(&pers_ev).unwrap();
+
+        let mut hub = HubController::boot(config, Box::new(store)).expect("boot");
+
+        // At 21:00 only Personal reminder triggers; Work stays silent.
+        let due_evening = hub.poll_reminders(19_800, 21);
+        assert_eq!(due_evening.len(), 1);
+        assert_eq!(due_evening[0].event_id, "ev-p");
+        assert_eq!(
+            hub.active_reminder().map(|r| r.event_id.as_str()),
+            Some("ev-p")
+        );
+
+        hub.dismiss_reminder("ev-p");
+        assert!(hub.active_reminder().is_none());
+
+        // At 09:00 Work reminder triggers cleanly.
+        let due_morning = hub.poll_reminders(19_800, 9);
+        assert_eq!(due_morning.len(), 1);
+        assert_eq!(due_morning[0].event_id, "ev-w");
     }
 }

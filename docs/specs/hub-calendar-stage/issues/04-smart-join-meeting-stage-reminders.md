@@ -4,9 +4,9 @@
 
 **Blocked by:** 01, 03
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] Smart-Join renders direct Join buttons for Teams, Google Meet, Jitsi, Zoom, Nextcloud Talk, BigBlueButton, and SIP links on **`UnifiedEvent`**s (routing Teams to **`MeetingStage`** in the matching Teams profile during Feature #1).
-- [ ] Active-stage bar in the **Hub** shows current meeting title, elapsed call duration, working CDP mute toggle, and Leave button that cleanly terminates the stage process.
-- [ ] Pre-join scheduler triggers an in-app banner and desktop notification 5 minutes before upcoming meetings unless suppressed by the event **Context**'s quiet hours.
-- [ ] CDP HTTP and WebSocket tests verify `Content-Length` keep-alive reads, navigate/mute commands, and child cleanup against local test servers.
+- [x] Smart-Join renders direct Join buttons for Teams, Google Meet, Jitsi, Zoom, Nextcloud Talk, BigBlueButton, and SIP links on **`UnifiedEvent`**s (routing Teams to **`MeetingStage`** in the matching Teams profile during Feature #1).
+- [x] Active-stage bar in the **Hub** shows current meeting title, elapsed call duration, working CDP mute toggle, and Leave button that cleanly terminates the stage process.
+- [x] Pre-join scheduler triggers an in-app banner and desktop notification 5 minutes before upcoming meetings unless suppressed by the event **Context**'s quiet hours.
+- [x] CDP HTTP and WebSocket tests verify `Content-Length` keep-alive reads, navigate/mute commands, and child cleanup against local test servers.

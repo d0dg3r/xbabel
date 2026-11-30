@@ -2,7 +2,10 @@
 
 mod controller;
 
-use chrono::{DateTime, Datelike, Duration, Local, NaiveDate, NaiveDateTime, NaiveTime, TimeZone, Utc, Weekday};
+use chrono::{
+    DateTime, Datelike, Duration, Local, NaiveDate, NaiveDateTime, NaiveTime, TimeZone, Timelike,
+    Utc, Weekday,
+};
 use controller::{CalendarView, EventDraft, HubController, HubSection, MeetingLinkChoice};
 use gpui_kit::component::{
     StyledExt as _, h_flex,
@@ -17,6 +20,7 @@ use xbabel_calendar::caldav::{CalDavPreset, discover_caldav_sources};
 use xbabel_calendar::layout::{SimpleRepeat, layout_day_events};
 use xbabel_calendar::sync::{SYNC_INTERVAL_SECS, fetch_all_enabled_sources};
 use xbabel_core::{ContextFilter, ContextKind, MeetingPlatform, RsvpStatus, UnifiedEvent};
+use xbabel_stage::chromium::ChromiumStageController;
 use xbabel_store::{
     CalendarSourceConfig, HubConfig, OsKeyringSecretStore, SecretStore, SqliteHubStore, XdgPaths,
     load_config,
@@ -66,6 +70,7 @@ struct XbabelHubView {
     username_input: Entity<InputState>,
     password_input: Entity<InputState>,
     sync_in_flight: bool,
+    stage_status: Option<String>,
     // Event editor state
     editor_open: bool,
     editing_event_id: Option<String>,
@@ -128,6 +133,7 @@ impl XbabelHubView {
             username_input,
             password_input,
             sync_in_flight: false,
+            stage_status: None,
             editor_open: false,
             editing_event_id: None,
             ed_title_input,
@@ -145,6 +151,7 @@ impl XbabelHubView {
         if !view.hub.config().calendar_sources.is_empty() {
             view.trigger_sync(cx);
         }
+        view.poll_and_notify_reminders(cx);
         cx.spawn(async move |this, cx| {
             loop {
                 cx.background_executor()
@@ -154,6 +161,29 @@ impl XbabelHubView {
                     .update(cx, |view, cx| {
                         if !view.hub.config().calendar_sources.is_empty() {
                             view.trigger_sync(cx);
+                        }
+                    })
+                    .is_ok();
+                if !keep_going {
+                    break;
+                }
+            }
+        })
+        .detach();
+        cx.spawn(async move |this, cx| {
+            let mut ticks: u64 = 0;
+            loop {
+                cx.background_executor()
+                    .timer(StdDuration::from_secs(1))
+                    .await;
+                ticks = ticks.wrapping_add(1);
+                let keep_going = this
+                    .update(cx, |view, cx| {
+                        if view.hub.active_stage().is_some() {
+                            cx.notify();
+                        }
+                        if ticks.is_multiple_of(15) {
+                            view.poll_and_notify_reminders(cx);
                         }
                     })
                     .is_ok();
@@ -455,10 +485,58 @@ impl XbabelHubView {
                 let _ = view
                     .hub
                     .apply_fetched_sync(events, synced, errors, now_secs);
+                view.poll_and_notify_reminders(cx);
                 cx.notify();
             });
         })
         .detach();
+    }
+
+    fn join_meeting(&mut self, event_id: &str, cx: &mut Context<Self>) {
+        self.hub.select_event(event_id);
+        let now_secs = Utc::now().timestamp();
+        match self.hub.join_event_meeting(event_id, now_secs) {
+            Ok(_) => self.stage_status = None,
+            Err(err) => self.stage_status = Some(err.to_string()),
+        }
+        cx.notify();
+    }
+
+    fn toggle_stage_mute(&mut self, cx: &mut Context<Self>) {
+        match self.hub.toggle_stage_mute() {
+            Ok(status) => self.stage_status = Some(format!("Mikrofon: {status}")),
+            Err(err) => self.stage_status = Some(err.to_string()),
+        }
+        cx.notify();
+    }
+
+    fn leave_stage(&mut self, cx: &mut Context<Self>) {
+        match self.hub.leave_stage() {
+            Ok(()) => self.stage_status = None,
+            Err(err) => self.stage_status = Some(err.to_string()),
+        }
+        cx.notify();
+    }
+
+    fn poll_and_notify_reminders(&mut self, cx: &mut Context<Self>) {
+        let now_secs = Utc::now().timestamp();
+        let local_hour = Local::now().hour() as u8;
+        let due = self.hub.poll_reminders(now_secs, local_hour);
+        for rem in &due {
+            let mins = (rem.seconds_until_start + 59) / 60;
+            let body = if let Some(link) = &rem.primary_link {
+                format!("Beginnt in ~{mins} Min ({})", platform_label(link.platform))
+            } else {
+                format!("Beginnt in ~{mins} Min")
+            };
+            let _ = notify_rust::Notification::new()
+                .summary(&format!("xbabel: {}", rem.title))
+                .body(&body)
+                .show();
+        }
+        if !due.is_empty() || self.hub.active_reminder().is_some() {
+            cx.notify();
+        }
     }
 
     fn pill_button<
@@ -1029,11 +1107,12 @@ impl XbabelHubView {
                 .enumerate()
                 .map(|(idx, ev)| {
                     let ev_id = ev.id.clone();
+                    let join_ev_id = ev.id.clone();
                     let is_selected = selected_id == Some(ev.id.as_str());
                     let border = if is_selected { GOLD } else { BORDER_HEX };
-                    let platform_badge = ev
-                        .meeting_links
-                        .first()
+                    let first_link = ev.meeting_links.first().cloned();
+                    let platform_badge = first_link
+                        .as_ref()
                         .map(|l| platform_label(l.platform))
                         .unwrap_or("Kalender");
                     let time_summary = format_event_time(ev);
@@ -1054,6 +1133,7 @@ impl XbabelHubView {
                             h_flex()
                                 .items_center()
                                 .justify_between()
+                                .gap_2()
                                 .child(
                                     div()
                                         .text_sm()
@@ -1061,14 +1141,41 @@ impl XbabelHubView {
                                         .child(ev.title.clone()),
                                 )
                                 .child(
-                                    div()
-                                        .px_2()
-                                        .py_1()
-                                        .rounded_sm()
-                                        .bg(rgb(CARD_BG))
-                                        .text_xs()
-                                        .text_color(rgb(TEAL))
-                                        .child(platform_badge),
+                                    h_flex()
+                                        .items_center()
+                                        .gap_2()
+                                        .child(
+                                            div()
+                                                .px_2()
+                                                .py_1()
+                                                .rounded_sm()
+                                                .bg(rgb(CARD_BG))
+                                                .text_xs()
+                                                .text_color(rgb(TEAL))
+                                                .child(platform_badge),
+                                        )
+                                        .when_some(first_link, |el, link| {
+                                            el.child(
+                                                div()
+                                                    .id(("agenda-join", idx))
+                                                    .px_2()
+                                                    .py_1()
+                                                    .rounded_sm()
+                                                    .bg(rgb(GOLD))
+                                                    .text_color(rgb(BG_NAVY))
+                                                    .text_xs()
+                                                    .font_semibold()
+                                                    .cursor_pointer()
+                                                    .on_click(cx.listener(move |this, _, _, cx| {
+                                                        cx.stop_propagation();
+                                                        this.join_meeting(&join_ev_id, cx);
+                                                    }))
+                                                    .child(format!(
+                                                        "Beitreten ({})",
+                                                        platform_label(link.platform)
+                                                    )),
+                                            )
+                                        }),
                                 ),
                         )
                         .child(
@@ -1549,6 +1656,10 @@ impl XbabelHubView {
                 .into_any_element(),
         };
 
+        let active_stage = self.hub.active_stage().cloned();
+        let active_reminder = self.hub.active_reminder().cloned();
+        let stage_status = self.stage_status.clone();
+
         v_flex()
             .flex_1()
             .h_full()
@@ -1556,6 +1667,142 @@ impl XbabelHubView {
             .p_5()
             .gap_4()
             .child(header)
+            .when_some(active_stage, |el, stage| {
+                let elapsed = Utc::now()
+                    .timestamp()
+                    .saturating_sub(stage.started_epoch_secs);
+                let timer_str = format!("{:02}:{:02}", elapsed / 60, elapsed % 60);
+                let mute_label = if stage.muted {
+                    "Unmute (CDP)"
+                } else {
+                    "Mute (CDP)"
+                };
+                let status_line = stage_status.clone();
+                el.child(
+                    h_flex()
+                        .p_3()
+                        .rounded_md()
+                        .bg(rgb(PANEL_BG))
+                        .border_1()
+                        .border_color(rgb(TEAL))
+                        .items_center()
+                        .justify_between()
+                        .gap_3()
+                        .child(
+                            h_flex()
+                                .items_center()
+                                .gap_2()
+                                .child(
+                                    div()
+                                        .px_2()
+                                        .py_1()
+                                        .rounded_sm()
+                                        .bg(rgb(CARD_BG))
+                                        .text_xs()
+                                        .font_bold()
+                                        .text_color(rgb(TEAL))
+                                        .child(format!(
+                                            "LIVE · {} · {timer_str}",
+                                            platform_label(stage.link.platform)
+                                        )),
+                                )
+                                .child(
+                                    div()
+                                        .text_xs()
+                                        .font_semibold()
+                                        .child(stage.title),
+                                )
+                                .when_some(status_line, |el, msg| {
+                                    el.child(div().text_xs().text_color(rgb(TEXT_MUTED)).child(msg))
+                                }),
+                        )
+                        .child(
+                            h_flex()
+                                .gap_2()
+                                .child(Self::pill_button(
+                                    "stage-mute",
+                                    mute_label,
+                                    stage.muted,
+                                    |this, _, cx| this.toggle_stage_mute(cx),
+                                    cx,
+                                ))
+                                .child(Self::pill_button(
+                                    "stage-leave",
+                                    "Verlassen",
+                                    false,
+                                    |this, _, cx| this.leave_stage(cx),
+                                    cx,
+                                )),
+                        ),
+                )
+            })
+            .when_some(active_reminder, |el, rem| {
+                let rem_join_id = rem.event_id.clone();
+                let rem_dismiss_id = rem.event_id.clone();
+                let rem_has_link = rem.primary_link.is_some();
+                let mins = (rem.seconds_until_start.max(0) + 59) / 60;
+                let plat_txt = rem
+                    .primary_link
+                    .as_ref()
+                    .map(|l| format!(" ({})", platform_label(l.platform)))
+                    .unwrap_or_default();
+                el.child(
+                    h_flex()
+                        .p_3()
+                        .rounded_md()
+                        .bg(rgb(AMBER_WARN_BG))
+                        .border_1()
+                        .border_color(rgb(GOLD))
+                        .items_center()
+                        .justify_between()
+                        .gap_3()
+                        .child(
+                            div()
+                                .text_xs()
+                                .font_semibold()
+                                .text_color(rgb(AMBER_WARN_TEXT))
+                                .child(format!(
+                                    "Erinnerung: \"{}\" startet in {mins} Min{plat_txt}",
+                                    rem.title
+                                )),
+                        )
+                        .child(
+                            h_flex()
+                                .gap_2()
+                                .when(rem_has_link, |el| {
+                                    el.child(Self::pill_button(
+                                        "rem-join",
+                                        "Jetzt beitreten",
+                                        true,
+                                        move |this, _, cx| this.join_meeting(&rem_join_id, cx),
+                                        cx,
+                                    ))
+                                })
+                                .child(Self::pill_button(
+                                    "rem-dismiss",
+                                    "Ausblenden",
+                                    false,
+                                    move |this, _, _| this.hub.dismiss_reminder(&rem_dismiss_id),
+                                    cx,
+                                )),
+                        ),
+                )
+            })
+            .when_some(
+                self.stage_status
+                    .clone()
+                    .filter(|_| self.hub.active_stage().is_none()),
+                |el, err_msg| {
+                    el.child(
+                        div()
+                            .p_2()
+                            .rounded_md()
+                            .bg(rgb(DANGER_BG))
+                            .text_xs()
+                            .child(format!("MeetingStage-Hinweis: {err_msg}")),
+                    )
+                },
+            )
             .when(!sync_errors.is_empty(), |el| {
                 let msg = sync_errors
                     .iter()
@@ -1605,6 +1852,9 @@ impl XbabelHubView {
                     .collect::<Vec<_>>()
                     .join(", ");
 
+                let ev_join_id = ev.id.clone();
+                let first_link = ev.meeting_links.first().cloned();
+
                 v_flex()
                     .gap_3()
                     .child(
@@ -1620,6 +1870,26 @@ impl XbabelHubView {
                             .text_color(rgb(TEXT_MUTED))
                             .child(format_event_time(ev)),
                     )
+                    .when_some(first_link, |el, link| {
+                        let join_id = ev_join_id.clone();
+                        el.child(
+                            v_flex()
+                                .gap_1()
+                                .child(Self::pill_button(
+                                    "insp-join",
+                                    format!("Beitreten ({})", platform_label(link.platform)),
+                                    true,
+                                    move |this, _, cx| this.join_meeting(&join_id, cx),
+                                    cx,
+                                ))
+                                .child(
+                                    div()
+                                        .text_xs()
+                                        .text_color(rgb(TEAL))
+                                        .child(link.url),
+                                ),
+                        )
+                    })
                     .when(!conflicts.is_empty(), |el| {
                         el.child(
                             div()
@@ -1861,11 +2131,12 @@ fn main() {
     let paths = XdgPaths::resolve().expect("resolve XDG paths");
     let config = load_config(&paths.config_file).expect("load hub config");
     let store = SqliteHubStore::open(&paths.sqlite_db).expect("open sqlite store");
-    let hub = HubController::boot_with_secrets(
+    let hub = HubController::boot_with_stage(
         config,
         Some(paths.config_file.clone()),
         Box::new(store),
         Box::new(OsKeyringSecretStore),
+        Box::new(ChromiumStageController::new(paths.profiles_dir.clone())),
     )
     .expect("boot hub controller");
 

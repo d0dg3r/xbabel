@@ -1,6 +1,10 @@
 //! Hybrid calling & embedded Chromium `MeetingStage` routing boundaries (ADR-0003).
 
-use xbabel_core::{AccountId, MeetingLink, MeetingPlatform, ProviderError};
+pub mod cdp;
+pub mod chromium;
+pub mod reminders;
+
+use xbabel_core::{AccountId, ContextKind, MeetingLink, MeetingPlatform, ProviderError};
 
 /// Determines whether a meeting runs on native Rust WebRTC/RTP or the embedded Chromium `MeetingStage`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -25,6 +29,20 @@ pub fn route_meeting(platform: MeetingPlatform) -> StageRoute {
 pub trait MeetingStageController {
     fn open_stage(&mut self, account_id: &AccountId, link: &MeetingLink)
     -> Result<(), ProviderError>;
+
+    /// Opens a meeting stage partitioned for `context` (Work vs Personal) when applicable.
+    fn open_stage_in_context(
+        &mut self,
+        account_id: &AccountId,
+        _context: ContextKind,
+        link: &MeetingLink,
+    ) -> Result<(), ProviderError> {
+        self.open_stage(account_id, link)
+    }
+
+    /// Best-effort microphone mute toggle for the currently active MeetingStage.
+    fn toggle_mute(&mut self) -> Result<String, ProviderError>;
+
     fn close_stage(&mut self) -> Result<(), ProviderError>;
 }
 
