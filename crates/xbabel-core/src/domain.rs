@@ -114,15 +114,42 @@ pub struct ConversationSummary {
     pub unread_count: u32,
 }
 
+/// Attendance response status for an invited `UnifiedEvent`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum RsvpStatus {
+    NeedsAction,
+    Accepted,
+    Tentative,
+    Declined,
+}
+
 /// Deduplicated calendar entry merged across one or more `CalendarSource`s.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
 pub struct UnifiedEvent {
     pub id: String,
     pub ical_uid: Option<String>,
     pub title: String,
     pub start_epoch_secs: i64,
     pub end_epoch_secs: i64,
+    #[serde(default)]
+    pub all_day_date: Option<String>,
+    #[serde(default)]
+    pub all_day_end_date: Option<String>,
+    #[serde(default)]
+    pub description: Option<String>,
+    #[serde(default)]
+    pub location: Option<String>,
     pub source_accounts: Vec<AccountId>,
+    #[serde(default)]
+    pub source_ids: Vec<String>,
+    #[serde(default)]
+    pub read_only: bool,
+    #[serde(default)]
+    pub rsvp_status: Option<RsvpStatus>,
+    #[serde(default)]
+    pub remote_href: Option<String>,
+    #[serde(default)]
+    pub etag: Option<String>,
     pub meeting_links: Vec<MeetingLink>,
 }
 

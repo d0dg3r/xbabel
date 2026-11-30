@@ -60,6 +60,10 @@ pub struct CalendarSourceConfig {
     pub color_hex: String,
     pub enabled: bool,
     pub writable: bool,
+    #[serde(default)]
+    pub url: String,
+    #[serde(default)]
+    pub username: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

@@ -1,0 +1,458 @@
+//! RFC 5545 iCalendar parsing, `RRULE` expansion, and VEVENT serialization.
+
+use crate::SourceEventRecord;
+use chrono::{DateTime, Duration, Months, NaiveDate, NaiveDateTime, TimeZone, Utc};
+use xbabel_core::{AccountId, CalendarSourceKind, RsvpStatus};
+
+type IcsParam = (String, String);
+type IcsProp = (String, Vec<IcsParam>, String);
+
+#[allow(clippy::too_many_arguments)]
+pub fn parse_ics_events(
+    raw_ics: &str,
+    account_id: &AccountId,
+    source_calendar_id: &str,
+    source_kind: CalendarSourceKind,
+    read_only: bool,
+    remote_href: Option<&str>,
+    etag: Option<&str>,
+    window_start_secs: i64,
+    window_end_secs: i64,
+) -> Vec<SourceEventRecord> {
+    let unfolded = unfold_lines(raw_ics);
+    let mut records = Vec::new();
+    let mut in_vevent = false;
+    let mut props: Vec<IcsProp> = Vec::new();
+
+    for line in unfolded {
+        let trimmed = line.trim();
+        if trimmed.eq_ignore_ascii_case("BEGIN:VEVENT") {
+            in_vevent = true;
+            props.clear();
+            continue;
+        }
+        if trimmed.eq_ignore_ascii_case("END:VEVENT") {
+            if in_vevent {
+                expand_vevent(
+                    &props,
+                    account_id,
+                    source_calendar_id,
+                    source_kind,
+                    read_only,
+                    remote_href,
+                    etag,
+                    window_start_secs,
+                    window_end_secs,
+                    &mut records,
+                );
+            }
+            in_vevent = false;
+            props.clear();
+            continue;
+        }
+        if in_vevent && let Some(parsed) = parse_property_line(&line) {
+            props.push(parsed);
+        }
+    }
+
+    records
+}
+
+#[allow(clippy::too_many_arguments)]
+pub fn render_vevent_ics(
+    uid: &str,
+    title: &str,
+    start_epoch_secs: i64,
+    end_epoch_secs: i64,
+    description: Option<&str>,
+    location: Option<&str>,
+    attendee_email: Option<&str>,
+    partstat: Option<RsvpStatus>,
+) -> String {
+    let start_dt = Utc
+        .timestamp_opt(start_epoch_secs, 0)
+        .single()
+        .unwrap_or_else(Utc::now);
+    let end_dt = Utc
+        .timestamp_opt(end_epoch_secs, 0)
+        .single()
+        .unwrap_or(start_dt + Duration::hours(1));
+
+    let mut lines = vec![
+        "BEGIN:VCALENDAR".to_string(),
+        "VERSION:2.0".to_string(),
+        "PRODID:-//xbabel//CalDAV//EN".to_string(),
+        "BEGIN:VEVENT".to_string(),
+        format!("UID:{uid}"),
+        format!("DTSTAMP:{}", Utc::now().format("%Y%m%dT%H%M%SZ")),
+        format!("DTSTART:{}", start_dt.format("%Y%m%dT%H%M%SZ")),
+        format!("DTEND:{}", end_dt.format("%Y%m%dT%H%M%SZ")),
+        format!("SUMMARY:{}", escape_ics_text(title)),
+    ];
+    if let Some(desc) = description.filter(|d| !d.is_empty()) {
+        lines.push(format!("DESCRIPTION:{}", escape_ics_text(desc)));
+    }
+    if let Some(loc) = location.filter(|l| !l.is_empty()) {
+        lines.push(format!("LOCATION:{}", escape_ics_text(loc)));
+    }
+    if let Some(email) = attendee_email {
+        let status = match partstat.unwrap_or(RsvpStatus::NeedsAction) {
+            RsvpStatus::NeedsAction => "NEEDS-ACTION",
+            RsvpStatus::Accepted => "ACCEPTED",
+            RsvpStatus::Tentative => "TENTATIVE",
+            RsvpStatus::Declined => "DECLINED",
+        };
+        lines.push(format!("ATTENDEE;PARTSTAT={status}:mailto:{email}"));
+    }
+    lines.push("END:VEVENT".to_string());
+    lines.push("END:VCALENDAR".to_string());
+    lines.join("\r\n") + "\r\n"
+}
+
+fn escape_ics_text(raw: &str) -> String {
+    raw.replace('\\', "\\\\")
+        .replace('\n', "\\n")
+        .replace(',', "\\,")
+        .replace(';', "\\;")
+}
+
+fn unescape_ics_text(raw: &str) -> String {
+    raw.replace("\\n", "\n")
+        .replace("\\N", "\n")
+        .replace("\\,", ",")
+        .replace("\\;", ";")
+        .replace("\\\\", "\\")
+}
+
+fn unfold_lines(raw: &str) -> Vec<String> {
+    let mut out: Vec<String> = Vec::new();
+    for raw_line in raw.replace("\r\n", "\n").split('\n') {
+        let line = raw_line.strip_suffix('\r').unwrap_or(raw_line);
+        if let Some(rest) = line.strip_prefix(' ').or_else(|| line.strip_prefix('\t')) {
+            if let Some(last) = out.last_mut() {
+                last.push_str(rest);
+            }
+        } else if !line.is_empty() {
+            out.push(line.to_string());
+        }
+    }
+    out
+}
+
+fn parse_property_line(line: &str) -> Option<IcsProp> {
+    let (left, value) = line.split_once(':')?;
+    let mut parts = left.split(';');
+    let name = parts.next()?.trim().to_ascii_uppercase();
+    let mut params = Vec::new();
+    for param in parts {
+        if let Some((k, v)) = param.split_once('=') {
+            params.push((k.trim().to_ascii_uppercase(), v.trim().to_string()));
+        }
+    }
+    Some((name, params, value.to_string()))
+}
+
+#[allow(clippy::too_many_arguments)]
+fn expand_vevent(
+    props: &[IcsProp],
+    account_id: &AccountId,
+    source_calendar_id: &str,
+    source_kind: CalendarSourceKind,
+    read_only: bool,
+    remote_href: Option<&str>,
+    etag: Option<&str>,
+    window_start_secs: i64,
+    window_end_secs: i64,
+    out: &mut Vec<SourceEventRecord>,
+) {
+    let uid = find_prop(props, "UID").map(|(_, v)| v.trim().to_string());
+    let title = find_prop(props, "SUMMARY")
+        .map(|(_, v)| unescape_ics_text(v))
+        .unwrap_or_else(|| "(Untitled)".into());
+    let description = find_prop(props, "DESCRIPTION").map(|(_, v)| unescape_ics_text(v));
+    let location = find_prop(props, "LOCATION").map(|(_, v)| unescape_ics_text(v));
+    let rsvp_status = find_prop(props, "ATTENDEE").and_then(|(params, _)| {
+        params
+            .iter()
+            .find(|(k, _)| k == "PARTSTAT")
+            .and_then(|(_, v)| match v.to_ascii_uppercase().as_str() {
+                "ACCEPTED" => Some(RsvpStatus::Accepted),
+                "TENTATIVE" => Some(RsvpStatus::Tentative),
+                "DECLINED" => Some(RsvpStatus::Declined),
+                "NEEDS-ACTION" => Some(RsvpStatus::NeedsAction),
+                _ => None,
+            })
+    });
+
+    let Some((dtstart_params, dtstart_val)) = find_prop(props, "DTSTART") else {
+        return;
+    };
+    let Some(parsed_start) = parse_ics_datetime(dtstart_params, dtstart_val) else {
+        return;
+    };
+
+    let parsed_end = find_prop(props, "DTEND").and_then(|(p, v)| parse_ics_datetime(p, v));
+
+    let mut raw_urls = Vec::new();
+    if let Some((_, url_val)) = find_prop(props, "URL") {
+        raw_urls.push(url_val.trim().to_string());
+    }
+    if let Some(loc) = &location {
+        extract_urls_from_text(loc, &mut raw_urls);
+    }
+    if let Some(desc) = &description {
+        extract_urls_from_text(desc, &mut raw_urls);
+    }
+
+    let (base_start_secs, duration_secs, is_all_day, base_date, end_date) = match parsed_start {
+        IcsDateTime::Date(start_d) => {
+            let end_d = match parsed_end {
+                Some(IcsDateTime::Date(d)) => d,
+                _ => start_d + Duration::days(1),
+            };
+            let start_ts = start_d
+                .and_hms_opt(0, 0, 0)
+                .map(|ndt| Utc.from_utc_datetime(&ndt).timestamp())
+                .unwrap_or(0);
+            let end_ts = end_d
+                .and_hms_opt(0, 0, 0)
+                .map(|ndt| Utc.from_utc_datetime(&ndt).timestamp())
+                .unwrap_or(start_ts + 86_400);
+            (
+                start_ts,
+                (end_ts - start_ts).max(86_400),
+                true,
+                Some(start_d),
+                Some(end_d),
+            )
+        }
+        IcsDateTime::DateTime(start_dt) => {
+            let end_ts = match parsed_end {
+                Some(IcsDateTime::DateTime(dt)) => dt.timestamp(),
+                _ => start_dt.timestamp() + 3600,
+            };
+            (
+                start_dt.timestamp(),
+                (end_ts - start_dt.timestamp()).max(0),
+                false,
+                None,
+                None,
+            )
+        }
+    };
+
+    let rrule_val = find_prop(props, "RRULE").map(|(_, v)| v);
+    let occurrences = match rrule_val.and_then(parse_rrule) {
+        Some(rule) => expand_occurrences(
+            base_start_secs,
+            base_date,
+            &rule,
+            window_start_secs,
+            window_end_secs,
+        ),
+        None => {
+            let end_secs = base_start_secs + duration_secs;
+            if end_secs >= window_start_secs && base_start_secs <= window_end_secs {
+                vec![(base_start_secs, base_date)]
+            } else {
+                Vec::new()
+            }
+        }
+    };
+
+    let uid_base = uid
+        .clone()
+        .unwrap_or_else(|| format!("{source_calendar_id}:{base_start_secs}:{title}"));
+
+    for (idx, (occ_start_secs, occ_date)) in occurrences.into_iter().enumerate() {
+        let occ_end_secs = occ_start_secs + duration_secs;
+        let (all_day_date, all_day_end_date) = if is_all_day {
+            let span_days = match (base_date, end_date) {
+                (Some(s), Some(e)) => (e - s).num_days().max(1),
+                _ => 1,
+            };
+            let start_str = occ_date.map(|d| d.format("%Y-%m-%d").to_string());
+            let end_str = occ_date.map(|d| (d + Duration::days(span_days)).format("%Y-%m-%d").to_string());
+            (start_str, end_str)
+        } else {
+            (None, None)
+        };
+
+        let instance_uid = if rrule_val.is_some() {
+            Some(format!("{uid_base}#{occ_start_secs}"))
+        } else {
+            uid.clone()
+        };
+
+        out.push(SourceEventRecord {
+            source_id: format!("{source_calendar_id}:{uid_base}:{idx}:{occ_start_secs}"),
+            source_calendar_id: source_calendar_id.to_string(),
+            account_id: account_id.clone(),
+            source_kind,
+            ical_uid: instance_uid,
+            title: title.clone(),
+            start_epoch_secs: occ_start_secs,
+            end_epoch_secs: occ_end_secs,
+            all_day_date,
+            all_day_end_date,
+            description: description.clone(),
+            location: location.clone(),
+            read_only,
+            rsvp_status,
+            remote_href: remote_href.map(ToString::to_string),
+            etag: etag.map(ToString::to_string),
+            raw_urls: raw_urls.clone(),
+        });
+    }
+}
+
+fn find_prop<'a>(props: &'a [IcsProp], name: &str) -> Option<(&'a [IcsParam], &'a str)> {
+    props
+        .iter()
+        .find(|(n, _, _)| n == name)
+        .map(|(_, params, val)| (params.as_slice(), val.as_str()))
+}
+
+enum IcsDateTime {
+    Date(NaiveDate),
+    DateTime(DateTime<Utc>),
+}
+
+fn parse_ics_datetime(params: &[(String, String)], raw: &str) -> Option<IcsDateTime> {
+    let val = raw.trim();
+    let is_date_param = params
+        .iter()
+        .any(|(k, v)| k == "VALUE" && v.eq_ignore_ascii_case("DATE"));
+
+    if is_date_param || (val.len() == 8 && val.chars().all(|c| c.is_ascii_digit())) {
+        let d = NaiveDate::parse_from_str(val, "%Y%m%d").ok()?;
+        return Some(IcsDateTime::Date(d));
+    }
+
+    if let Some(stripped) = val.strip_suffix('Z')
+        && let Ok(ndt) = NaiveDateTime::parse_from_str(stripped, "%Y%m%dT%H%M%S")
+    {
+        return Some(IcsDateTime::DateTime(Utc.from_utc_datetime(&ndt)));
+    }
+
+    if let Ok(ndt) = NaiveDateTime::parse_from_str(val, "%Y%m%dT%H%M%S") {
+        return Some(IcsDateTime::DateTime(Utc.from_utc_datetime(&ndt)));
+    }
+
+    None
+}
+
+enum Freq {
+    Daily,
+    Weekly,
+    Monthly,
+}
+
+struct RRule {
+    freq: Freq,
+    interval: u32,
+    count: Option<usize>,
+    until_secs: Option<i64>,
+}
+
+fn parse_rrule(raw: &str) -> Option<RRule> {
+    let mut freq = None;
+    let mut interval = 1u32;
+    let mut count = None;
+    let mut until_secs = None;
+
+    for part in raw.trim().split(';') {
+        let Some((k, v)) = part.split_once('=') else {
+            continue;
+        };
+        match k.trim().to_ascii_uppercase().as_str() {
+            "FREQ" => {
+                freq = match v.trim().to_ascii_uppercase().as_str() {
+                    "DAILY" => Some(Freq::Daily),
+                    "WEEKLY" => Some(Freq::Weekly),
+                    "MONTHLY" => Some(Freq::Monthly),
+                    _ => None,
+                };
+            }
+            "INTERVAL" => {
+                interval = v.trim().parse::<u32>().ok().unwrap_or(1).max(1);
+            }
+            "COUNT" => {
+                count = v.trim().parse::<usize>().ok();
+            }
+            "UNTIL" => {
+                until_secs = match parse_ics_datetime(&[], v) {
+                    Some(IcsDateTime::DateTime(dt)) => Some(dt.timestamp()),
+                    Some(IcsDateTime::Date(d)) => d
+                        .and_hms_opt(23, 59, 59)
+                        .map(|ndt| Utc.from_utc_datetime(&ndt).timestamp()),
+                    None => None,
+                };
+            }
+            _ => {}
+        }
+    }
+
+    Some(RRule {
+        freq: freq?,
+        interval,
+        count,
+        until_secs,
+    })
+}
+
+fn expand_occurrences(
+    base_start_secs: i64,
+    base_date: Option<NaiveDate>,
+    rule: &RRule,
+    window_start_secs: i64,
+    window_end_secs: i64,
+) -> Vec<(i64, Option<NaiveDate>)> {
+    let mut result = Vec::new();
+    let base_dt = Utc
+        .timestamp_opt(base_start_secs, 0)
+        .single()
+        .unwrap_or_else(Utc::now);
+
+    let max_iterations = rule.count.unwrap_or(400).min(400);
+    for step in 0..max_iterations {
+        let occ_dt = match rule.freq {
+            Freq::Daily => base_dt + Duration::days(i64::from(step as u32 * rule.interval)),
+            Freq::Weekly => base_dt + Duration::weeks(i64::from(step as u32 * rule.interval)),
+            Freq::Monthly => base_dt + Months::new(step as u32 * rule.interval),
+        };
+        let occ_ts = occ_dt.timestamp();
+
+        if let Some(until) = rule.until_secs
+            && occ_ts > until
+        {
+            break;
+        }
+        if occ_ts > window_end_secs {
+            break;
+        }
+        if occ_ts >= window_start_secs {
+            let occ_date = base_date.map(|d| match rule.freq {
+                Freq::Daily => d + Duration::days(i64::from(step as u32 * rule.interval)),
+                Freq::Weekly => d + Duration::weeks(i64::from(step as u32 * rule.interval)),
+                Freq::Monthly => d + Months::new(step as u32 * rule.interval),
+            });
+            result.push((occ_ts, occ_date));
+        }
+    }
+    result
+}
+
+fn extract_urls_from_text(text: &str, out: &mut Vec<String>) {
+    for token in text.split_whitespace() {
+        let cleaned = token.trim_matches(|c: char| matches!(c, '<' | '>' | '"' | '\'' | '(' | ')' | ',' | ';'));
+        let lower = cleaned.to_ascii_lowercase();
+        if lower.starts_with("https://")
+            || lower.starts_with("http://")
+            || lower.starts_with("sip:")
+            || lower.starts_with("sips:")
+        {
+            out.push(cleaned.to_string());
+        }
+    }
+}

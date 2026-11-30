@@ -1,7 +1,12 @@
 //! Multi-source calendar aggregation, Smart-Join link extraction, and event deduplication.
 
+pub mod caldav;
+pub mod ics;
+pub mod ics_feed;
+pub mod sync;
+
 use xbabel_core::{
-    AccountId, CalendarSourceKind, MeetingLink, UnifiedEvent, detect_meeting_platform,
+    AccountId, CalendarSourceKind, MeetingLink, RsvpStatus, UnifiedEvent, detect_meeting_platform,
     normalize_join_url,
 };
 
@@ -9,13 +14,46 @@ use xbabel_core::{
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SourceEventRecord {
     pub source_id: String,
+    pub source_calendar_id: String,
     pub account_id: AccountId,
     pub source_kind: CalendarSourceKind,
     pub ical_uid: Option<String>,
     pub title: String,
     pub start_epoch_secs: i64,
     pub end_epoch_secs: i64,
+    pub all_day_date: Option<String>,
+    pub all_day_end_date: Option<String>,
+    pub description: Option<String>,
+    pub location: Option<String>,
+    pub read_only: bool,
+    pub rsvp_status: Option<RsvpStatus>,
+    pub remote_href: Option<String>,
+    pub etag: Option<String>,
     pub raw_urls: Vec<String>,
+}
+
+impl Default for SourceEventRecord {
+    fn default() -> Self {
+        Self {
+            source_id: String::new(),
+            source_calendar_id: String::new(),
+            account_id: AccountId(String::new()),
+            source_kind: CalendarSourceKind::CalDav,
+            ical_uid: None,
+            title: String::new(),
+            start_epoch_secs: 0,
+            end_epoch_secs: 0,
+            all_day_date: None,
+            all_day_end_date: None,
+            description: None,
+            location: None,
+            read_only: false,
+            rsvp_status: None,
+            remote_href: None,
+            etag: None,
+            raw_urls: Vec::new(),
+        }
+    }
 }
 
 /// Merges calendar records across multiple `CalendarSource`s into deduplicated `UnifiedEvent`s.
@@ -53,6 +91,27 @@ pub fn merge_calendar_events(records: Vec<SourceEventRecord>) -> Vec<UnifiedEven
                 if !target.source_accounts.contains(&record.account_id) {
                     target.source_accounts.push(record.account_id);
                 }
+                if !record.source_calendar_id.is_empty()
+                    && !target.source_ids.contains(&record.source_calendar_id)
+                {
+                    target.source_ids.push(record.source_calendar_id);
+                }
+                if target.read_only && !record.read_only {
+                    target.read_only = false;
+                }
+                if target.description.is_none() {
+                    target.description = record.description;
+                }
+                if target.location.is_none() {
+                    target.location = record.location;
+                }
+                if target.rsvp_status.is_none() {
+                    target.rsvp_status = record.rsvp_status;
+                }
+                if target.remote_href.is_none() {
+                    target.remote_href = record.remote_href;
+                    target.etag = record.etag;
+                }
                 for link in detected_links {
                     let norm = normalize_join_url(&link.url);
                     let already_present = target
@@ -70,7 +129,20 @@ pub fn merge_calendar_events(records: Vec<SourceEventRecord>) -> Vec<UnifiedEven
                 title: record.title,
                 start_epoch_secs: record.start_epoch_secs,
                 end_epoch_secs: record.end_epoch_secs,
+                all_day_date: record.all_day_date,
+                all_day_end_date: record.all_day_end_date,
+                description: record.description,
+                location: record.location,
                 source_accounts: vec![record.account_id],
+                source_ids: if record.source_calendar_id.is_empty() {
+                    Vec::new()
+                } else {
+                    vec![record.source_calendar_id]
+                },
+                read_only: record.read_only,
+                rsvp_status: record.rsvp_status,
+                remote_href: record.remote_href,
+                etag: record.etag,
                 meeting_links: detected_links,
             }),
         }
@@ -84,10 +156,17 @@ fn extract_meeting_links(raw_urls: &[String]) -> Vec<MeetingLink> {
     let mut links = Vec::new();
     for raw in raw_urls {
         if let Some(platform) = detect_meeting_platform(raw) {
-            links.push(MeetingLink {
-                platform,
-                url: raw.trim().to_string(),
-            });
+            let trimmed = raw.trim();
+            let norm = normalize_join_url(trimmed);
+            if !links
+                .iter()
+                .any(|existing: &MeetingLink| normalize_join_url(&existing.url) == norm)
+            {
+                links.push(MeetingLink {
+                    platform,
+                    url: trimmed.to_string(),
+                });
+            }
         }
     }
     links
@@ -118,6 +197,7 @@ mod tests {
                 start_epoch_secs: 1_700_000_000,
                 end_epoch_secs: 1_700_001_800,
                 raw_urls: vec!["https://teams.microsoft.com/l/meetup-join/19%3ameeting_1".into()],
+                ..SourceEventRecord::default()
             },
             SourceEventRecord {
                 source_id: "google-1".into(),
@@ -128,6 +208,7 @@ mod tests {
                 start_epoch_secs: 1_700_000_000,
                 end_epoch_secs: 1_700_001_800,
                 raw_urls: vec![],
+                ..SourceEventRecord::default()
             },
         ];
 
@@ -150,6 +231,7 @@ mod tests {
                 start_epoch_secs: 1_700_003_600,
                 end_epoch_secs: 1_700_004_500,
                 raw_urls: vec!["https://meet.google.com/abc-defg-hij?authuser=0".into()],
+                ..SourceEventRecord::default()
             },
             SourceEventRecord {
                 source_id: "google-2".into(),
@@ -160,6 +242,7 @@ mod tests {
                 start_epoch_secs: 1_700_003_600,
                 end_epoch_secs: 1_700_004_500,
                 raw_urls: vec!["https://meet.google.com/abc-defg-hij/?authuser=1".into()],
+                ..SourceEventRecord::default()
             },
         ];
 

@@ -9,7 +9,7 @@ pub use contracts::{
 };
 pub use domain::{
     AccountId, CalendarSourceKind, CallState, ContextFilter, ContextKind, ConversationSummary,
-    DraftProposal, MeetingLink, MeetingPlatform, PresenceStatus, ProviderKind, SessionHealth,
-    UnifiedEvent,
+    DraftProposal, MeetingLink, MeetingPlatform, PresenceStatus, ProviderKind, RsvpStatus,
+    SessionHealth, UnifiedEvent,
 };
 pub use meeting_link::{detect_meeting_platform, normalize_join_url};

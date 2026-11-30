@@ -1,0 +1,500 @@
+//! CalDAV presets, `.well-known/caldav` discovery, `REPORT` fetch, and `PUT` write/RSVP.
+
+use crate::SourceEventRecord;
+use crate::ics::{parse_ics_events, render_vevent_ics};
+use chrono::{TimeZone, Utc};
+use reqwest::Method;
+use reqwest::blocking::Client;
+use reqwest::header::LOCATION;
+use reqwest::redirect::Policy;
+use roxmltree::{Document, Node};
+use std::time::Duration;
+use xbabel_core::{AccountId, CalendarSourceKind, RsvpStatus};
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CalDavPreset {
+    AppleIcloud,
+    Nextcloud,
+    Custom,
+}
+
+impl CalDavPreset {
+    pub fn default_url(self) -> &'static str {
+        match self {
+            Self::AppleIcloud => "https://caldav.icloud.com",
+            Self::Nextcloud => "https://cloud.example.com",
+            Self::Custom => "https://caldav.example.com",
+        }
+    }
+
+    pub fn guidance_hint(self) -> &'static str {
+        match self {
+            Self::AppleIcloud => {
+                "Apple iCloud benötigt ein App-spezifisches Passwort (account.apple.com) + deine Apple-ID."
+            }
+            Self::Nextcloud => {
+                "Gib deine Nextcloud-Basis-URL ein; `/remote.php/dav` wird automatisch ergänzt."
+            }
+            Self::Custom => {
+                "Basis-URL oder CalDAV-Endpunkt; `.well-known/caldav` wird automatisch aufgelöst."
+            }
+        }
+    }
+
+    pub fn normalize_url(self, raw: &str) -> String {
+        let trimmed = raw.trim().trim_end_matches('/');
+        match self {
+            Self::AppleIcloud => {
+                if trimmed.is_empty() {
+                    Self::AppleIcloud.default_url().to_string()
+                } else {
+                    trimmed.to_string()
+                }
+            }
+            Self::Nextcloud => {
+                if trimmed.contains("/remote.php/dav") {
+                    trimmed.to_string()
+                } else {
+                    format!("{trimmed}/remote.php/dav")
+                }
+            }
+            Self::Custom => trimmed.to_string(),
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DiscoveredCalendar {
+    pub name: String,
+    pub url: String,
+    pub color_hex: String,
+    pub writable: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CalDavEventWrite {
+    pub uid: String,
+    pub title: String,
+    pub start_epoch_secs: i64,
+    pub end_epoch_secs: i64,
+    pub description: Option<String>,
+    pub location: Option<String>,
+    pub attendee_email: Option<String>,
+    pub rsvp_status: Option<RsvpStatus>,
+    pub remote_href: Option<String>,
+}
+
+fn build_client() -> Result<Client, String> {
+    Client::builder()
+        .redirect(Policy::none())
+        .timeout(Duration::from_secs(20))
+        .build()
+        .map_err(|err| format!("build http client failed: {err}"))
+}
+
+#[allow(clippy::too_many_arguments)]
+fn send_webdav_with_redirects(
+    client: &Client,
+    method: Method,
+    start_url: &str,
+    username: &str,
+    password: &str,
+    depth: Option<&str>,
+    content_type: &str,
+    body: &str,
+) -> Result<(String, reqwest::blocking::Response), String> {
+    let mut current_url = start_url.to_string();
+
+    for _ in 0..5 {
+        let mut req = client
+            .request(method.clone(), &current_url)
+            .basic_auth(username, Some(password))
+            .header("Content-Type", content_type);
+        if let Some(d) = depth {
+            req = req.header("Depth", d);
+        }
+        if !body.is_empty() {
+            req = req.body(body.to_string());
+        }
+
+        let resp = req
+            .send()
+            .map_err(|err| format!("CalDAV request {method} {current_url} failed: {err}"))?;
+
+        if matches!(resp.status().as_u16(), 301 | 302 | 303 | 307 | 308)
+            && let Some(loc) = resp.headers().get(LOCATION).and_then(|v| v.to_str().ok())
+        {
+            current_url = resolve_href(&current_url, loc)?;
+            continue;
+        }
+        return Ok((current_url, resp));
+    }
+
+    Err(format!("too many redirects for {start_url}"))
+}
+
+pub fn discover_caldav_sources(
+    base_url: &str,
+    username: &str,
+    password: &str,
+) -> Result<Vec<DiscoveredCalendar>, String> {
+    let client = build_client()?;
+    let trimmed = base_url.trim().trim_end_matches('/');
+
+    let entry_url = if trimmed.contains("/remote.php/dav") || trimmed.ends_with("/dav/") {
+        trimmed.to_string()
+    } else {
+        format!("{trimmed}/.well-known/caldav")
+    };
+
+    let principal_req = r#"<?xml version="1.0" encoding="utf-8"?>
+<d:propfind xmlns:d="DAV:">
+  <d:prop><d:current-user-principal/></d:prop>
+</d:propfind>"#;
+
+    let (resolved_entry, resp) = send_webdav_with_redirects(
+        &client,
+        Method::from_bytes(b"PROPFIND").expect("valid PROPFIND"),
+        &entry_url,
+        username,
+        password,
+        Some("0"),
+        "application/xml; charset=utf-8",
+        principal_req,
+    )?;
+
+    if !resp.status().is_success() && resp.status().as_u16() != 207 {
+        return Err(format!("CalDAV discovery HTTP {}", resp.status().as_u16()));
+    }
+    let principal_xml = resp
+        .text()
+        .map_err(|err| format!("read principal response failed: {err}"))?;
+    let principal_href = extract_nested_href(&principal_xml, "current-user-principal")
+        .ok_or_else(|| "CalDAV server did not return current-user-principal".to_string())?;
+    let principal_url = resolve_href(&resolved_entry, &principal_href)?;
+
+    let home_req = r#"<?xml version="1.0" encoding="utf-8"?>
+<d:propfind xmlns:d="DAV:" xmlns:c="urn:ietf:params:xml:ns:caldav">
+  <d:prop><c:calendar-home-set/></d:prop>
+</d:propfind>"#;
+
+    let (resolved_principal, resp) = send_webdav_with_redirects(
+        &client,
+        Method::from_bytes(b"PROPFIND").expect("valid PROPFIND"),
+        &principal_url,
+        username,
+        password,
+        Some("0"),
+        "application/xml; charset=utf-8",
+        home_req,
+    )?;
+    if !resp.status().is_success() && resp.status().as_u16() != 207 {
+        return Err(format!(
+            "CalDAV calendar-home-set HTTP {}",
+            resp.status().as_u16()
+        ));
+    }
+    let home_xml = resp
+        .text()
+        .map_err(|err| format!("read home-set response failed: {err}"))?;
+    let home_href = extract_nested_href(&home_xml, "calendar-home-set")
+        .ok_or_else(|| "CalDAV server did not return calendar-home-set".to_string())?;
+    let home_url = resolve_href(&resolved_principal, &home_href)?;
+
+    let list_req = r#"<?xml version="1.0" encoding="utf-8"?>
+<d:propfind xmlns:d="DAV:" xmlns:c="urn:ietf:params:xml:ns:caldav" xmlns:a="http://apple.com/ns/ical/">
+  <d:prop>
+    <d:resourcetype/>
+    <d:displayname/>
+    <a:calendar-color/>
+  </d:prop>
+</d:propfind>"#;
+
+    let (resolved_home, resp) = send_webdav_with_redirects(
+        &client,
+        Method::from_bytes(b"PROPFIND").expect("valid PROPFIND"),
+        &home_url,
+        username,
+        password,
+        Some("1"),
+        "application/xml; charset=utf-8",
+        list_req,
+    )?;
+    if !resp.status().is_success() && resp.status().as_u16() != 207 {
+        return Err(format!("CalDAV list HTTP {}", resp.status().as_u16()));
+    }
+    let list_xml = resp
+        .text()
+        .map_err(|err| format!("read calendar list failed: {err}"))?;
+
+    parse_calendar_collections(&resolved_home, &list_xml)
+}
+
+#[allow(clippy::too_many_arguments)]
+pub fn fetch_caldav_events(
+    calendar_url: &str,
+    username: &str,
+    password: &str,
+    account_id: &AccountId,
+    source_calendar_id: &str,
+    source_kind: CalendarSourceKind,
+    window_start_secs: i64,
+    window_end_secs: i64,
+) -> Result<Vec<SourceEventRecord>, String> {
+    let client = build_client()?;
+    let start_str = Utc
+        .timestamp_opt(window_start_secs, 0)
+        .single()
+        .unwrap_or_else(Utc::now)
+        .format("%Y%m%dT%H%M%SZ");
+    let end_str = Utc
+        .timestamp_opt(window_end_secs, 0)
+        .single()
+        .unwrap_or_else(Utc::now)
+        .format("%Y%m%dT%H%M%SZ");
+
+    let report_body = format!(
+        r#"<?xml version="1.0" encoding="utf-8"?>
+<c:calendar-query xmlns:d="DAV:" xmlns:c="urn:ietf:params:xml:ns:caldav">
+  <d:prop>
+    <d:getetag/>
+    <c:calendar-data/>
+  </d:prop>
+  <c:filter>
+    <c:comp-filter name="VCALENDAR">
+      <c:comp-filter name="VEVENT">
+        <c:time-range start="{start_str}" end="{end_str}"/>
+      </c:comp-filter>
+    </c:comp-filter>
+  </c:filter>
+</c:calendar-query>"#
+    );
+
+    let (resolved_cal, resp) = send_webdav_with_redirects(
+        &client,
+        Method::from_bytes(b"REPORT").expect("valid REPORT"),
+        calendar_url,
+        username,
+        password,
+        Some("1"),
+        "application/xml; charset=utf-8",
+        &report_body,
+    )?;
+
+    if !resp.status().is_success() && resp.status().as_u16() != 207 {
+        return Err(format!("CalDAV REPORT HTTP {}", resp.status().as_u16()));
+    }
+
+    let xml = resp
+        .text()
+        .map_err(|err| format!("read REPORT response failed: {err}"))?;
+
+    parse_report_multistatus(
+        &resolved_cal,
+        &xml,
+        account_id,
+        source_calendar_id,
+        source_kind,
+        window_start_secs,
+        window_end_secs,
+    )
+}
+
+pub fn put_caldav_event(
+    calendar_url: &str,
+    username: &str,
+    password: &str,
+    event: &CalDavEventWrite,
+) -> Result<Option<String>, String> {
+    let client = build_client()?;
+    let target_url = match &event.remote_href {
+        Some(href) => resolve_href(calendar_url, href)?,
+        None => format!("{}/{}.ics", calendar_url.trim_end_matches('/'), event.uid),
+    };
+
+    let ics = render_vevent_ics(
+        &event.uid,
+        &event.title,
+        event.start_epoch_secs,
+        event.end_epoch_secs,
+        event.description.as_deref(),
+        event.location.as_deref(),
+        event.attendee_email.as_deref(),
+        event.rsvp_status,
+    );
+
+    let (_, resp) = send_webdav_with_redirects(
+        &client,
+        Method::PUT,
+        &target_url,
+        username,
+        password,
+        None,
+        "text/calendar; charset=utf-8",
+        &ics,
+    )?;
+
+    if !resp.status().is_success() {
+        return Err(format!("CalDAV PUT HTTP {}", resp.status().as_u16()));
+    }
+
+    let etag = resp
+        .headers()
+        .get("etag")
+        .and_then(|v| v.to_str().ok())
+        .map(ToString::to_string);
+    Ok(etag)
+}
+
+#[allow(clippy::too_many_arguments)]
+pub fn rsvp_caldav_event(
+    event_href_url: &str,
+    username: &str,
+    password: &str,
+    uid: &str,
+    title: &str,
+    start_epoch_secs: i64,
+    end_epoch_secs: i64,
+    attendee_email: &str,
+    status: RsvpStatus,
+) -> Result<Option<String>, String> {
+    put_caldav_event(
+        event_href_url,
+        username,
+        password,
+        &CalDavEventWrite {
+            uid: uid.to_string(),
+            title: title.to_string(),
+            start_epoch_secs,
+            end_epoch_secs,
+            description: None,
+            location: None,
+            attendee_email: Some(attendee_email.to_string()),
+            rsvp_status: Some(status),
+            remote_href: Some(event_href_url.to_string()),
+        },
+    )
+}
+
+fn parse_calendar_collections(
+    base_url: &str,
+    xml: &str,
+) -> Result<Vec<DiscoveredCalendar>, String> {
+    let doc = Document::parse(xml).map_err(|err| format!("parse CalDAV XML failed: {err}"))?;
+    let mut calendars = Vec::new();
+
+    for response in doc
+        .descendants()
+        .filter(|n| n.is_element() && n.tag_name().name().eq_ignore_ascii_case("response"))
+    {
+        let has_calendar = response.descendants().any(|n| {
+            n.is_element() && n.tag_name().name().eq_ignore_ascii_case("calendar")
+        });
+        if !has_calendar {
+            continue;
+        }
+
+        let Some(href) = first_child_text(response, "href") else {
+            continue;
+        };
+        let url = resolve_href(base_url, href.trim())?;
+        let name = find_descendant_text(response, "displayname")
+            .unwrap_or("Calendar")
+            .trim()
+            .to_string();
+        let color_hex = find_descendant_text(response, "calendar-color")
+            .map(|c| normalize_color_hex(c.trim()))
+            .unwrap_or_else(|| "#F5C542".to_string());
+
+        calendars.push(DiscoveredCalendar {
+            name,
+            url,
+            color_hex,
+            writable: true,
+        });
+    }
+
+    Ok(calendars)
+}
+
+fn parse_report_multistatus(
+    base_url: &str,
+    xml: &str,
+    account_id: &AccountId,
+    source_calendar_id: &str,
+    source_kind: CalendarSourceKind,
+    window_start_secs: i64,
+    window_end_secs: i64,
+) -> Result<Vec<SourceEventRecord>, String> {
+    let doc = Document::parse(xml).map_err(|err| format!("parse REPORT XML failed: {err}"))?;
+    let mut all_records = Vec::new();
+
+    for response in doc
+        .descendants()
+        .filter(|n| n.is_element() && n.tag_name().name().eq_ignore_ascii_case("response"))
+    {
+        let href = first_child_text(response, "href")
+            .map(str::trim)
+            .and_then(|h| resolve_href(base_url, h).ok());
+        let etag = find_descendant_text(response, "getetag").map(|s| s.trim().to_string());
+        let Some(ics_data) = find_descendant_text(response, "calendar-data") else {
+            continue;
+        };
+
+        let mut records = parse_ics_events(
+            ics_data,
+            account_id,
+            source_calendar_id,
+            source_kind,
+            false,
+            href.as_deref(),
+            etag.as_deref(),
+            window_start_secs,
+            window_end_secs,
+        );
+        all_records.append(&mut records);
+    }
+
+    Ok(all_records)
+}
+
+fn extract_nested_href(xml: &str, container_local_name: &str) -> Option<String> {
+    let doc = Document::parse(xml).ok()?;
+    let container = doc.descendants().find(|n| {
+        n.is_element()
+            && n.tag_name()
+                .name()
+                .eq_ignore_ascii_case(container_local_name)
+    })?;
+    find_descendant_text(container, "href").map(|s| s.trim().to_string())
+}
+
+fn first_child_text<'a>(node: Node<'a, 'a>, local_name: &str) -> Option<&'a str> {
+    node.children()
+        .find(|n| n.is_element() && n.tag_name().name().eq_ignore_ascii_case(local_name))
+        .and_then(|n| n.text())
+}
+
+fn find_descendant_text<'a>(node: Node<'a, 'a>, local_name: &str) -> Option<&'a str> {
+    node.descendants()
+        .find(|n| n.is_element() && n.tag_name().name().eq_ignore_ascii_case(local_name))
+        .and_then(|n| n.text())
+}
+
+fn normalize_color_hex(raw: &str) -> String {
+    if raw.starts_with('#') && raw.len() == 9 {
+        raw[..7].to_string()
+    } else if raw.starts_with('#') && raw.len() == 7 {
+        raw.to_string()
+    } else {
+        "#F5C542".to_string()
+    }
+}
+
+fn resolve_href(base_url: &str, href: &str) -> Result<String, String> {
+    let base = reqwest::Url::parse(base_url)
+        .map_err(|err| format!("invalid base URL {base_url}: {err}"))?;
+    base.join(href)
+        .map(|u| u.to_string())
+        .map_err(|err| format!("resolve href {href} against {base_url} failed: {err}"))
+}

@@ -8,4 +8,9 @@ publish.workspace = true
 [dependencies]
 xbabel-core = { workspace = true }
 xbabel-store = { workspace = true }
+xbabel-calendar = { workspace = true }
+chrono = { workspace = true }
 gpui-kit = { workspace = true }
+
+[dev-dependencies]
+tempfile = "3"

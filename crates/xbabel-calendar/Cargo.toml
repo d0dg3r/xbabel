@@ -7,3 +7,7 @@ publish.workspace = true
 
 [dependencies]
 xbabel-core = { workspace = true }
+xbabel-store = { workspace = true }
+chrono = { workspace = true }
+reqwest = { workspace = true }
+roxmltree = { workspace = true }

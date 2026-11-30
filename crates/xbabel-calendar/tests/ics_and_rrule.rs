@@ -1,0 +1,123 @@
+use chrono::{TimeZone, Utc};
+use xbabel_calendar::ics::parse_ics_events;
+use xbabel_core::{AccountId, CalendarSourceKind, MeetingPlatform};
+
+#[test]
+fn parses_timed_and_all_day_ics_events_with_line_unfolding_and_smart_join() {
+    let ics = "\
+BEGIN:VCALENDAR\r\n\
+VERSION:2.0\r\n\
+BEGIN:VEVENT\r\n\
+UID:arch-sync@xbabel\r\n\
+SUMMARY:Arch Sync\r\n\
+DTSTART:20261201T090000Z\r\n\
+DTEND:20261201T100000Z\r\n\
+LOCATION:https://meet.jit.si/xbabel-arch\r\n\
+DESCRIPTION:Join call at https://meet.google.com/abc-\r\n defg-hij\r\n\
+END:VEVENT\r\n\
+BEGIN:VEVENT\r\n\
+UID:holiday@xbabel\r\n\
+SUMMARY:Company Holiday\r\n\
+DTSTART;VALUE=DATE:20261201\r\n\
+DTEND;VALUE=DATE:20261202\r\n\
+END:VEVENT\r\n\
+END:VCALENDAR\r\n";
+
+    let window_start = Utc.with_ymd_and_hms(2026, 11, 1, 0, 0, 0).unwrap().timestamp();
+    let window_end = Utc.with_ymd_and_hms(2027, 1, 1, 0, 0, 0).unwrap().timestamp();
+
+    let records = parse_ics_events(
+        ics,
+        &AccountId("nextcloud".into()),
+        "src-nc",
+        CalendarSourceKind::CalDav,
+        false,
+        None,
+        None,
+        window_start,
+        window_end,
+    );
+
+    assert_eq!(records.len(), 2);
+
+    let timed = &records[0];
+    assert_eq!(timed.ical_uid.as_deref(), Some("arch-sync@xbabel"));
+    assert_eq!(timed.title, "Arch Sync");
+    assert_eq!(
+        timed.start_epoch_secs,
+        Utc.with_ymd_and_hms(2026, 12, 1, 9, 0, 0).unwrap().timestamp()
+    );
+    assert_eq!(
+        timed.end_epoch_secs,
+        Utc.with_ymd_and_hms(2026, 12, 1, 10, 0, 0).unwrap().timestamp()
+    );
+    assert_eq!(timed.all_day_date, None);
+    assert!(timed.raw_urls.iter().any(|u| u.contains("meet.jit.si/xbabel-arch")));
+    assert!(timed.raw_urls.iter().any(|u| u.contains("meet.google.com/abc-defg-hij")));
+
+    let all_day = &records[1];
+    assert_eq!(all_day.title, "Company Holiday");
+    assert_eq!(all_day.all_day_date.as_deref(), Some("2026-12-01"));
+    assert_eq!(all_day.all_day_end_date.as_deref(), Some("2026-12-02"));
+
+    let merged = xbabel_calendar::merge_calendar_events(records);
+    let arch_merged = merged
+        .iter()
+        .find(|ev| ev.ical_uid.as_deref() == Some("arch-sync@xbabel"))
+        .expect("arch sync merged");
+    assert_eq!(arch_merged.meeting_links[0].platform, MeetingPlatform::Jitsi);
+    assert_eq!(arch_merged.meeting_links[1].platform, MeetingPlatform::GoogleMeet);
+}
+
+#[test]
+fn expands_daily_weekly_and_monthly_rrules_within_sync_window() {
+    let ics = "\
+BEGIN:VCALENDAR\r\n\
+VERSION:2.0\r\n\
+BEGIN:VEVENT\r\n\
+UID:weekly@xbabel\r\n\
+SUMMARY:Weekly Standup\r\n\
+DTSTART:20261201T090000Z\r\n\
+DTEND:20261201T093000Z\r\n\
+RRULE:FREQ=WEEKLY;INTERVAL=1;COUNT=4\r\n\
+END:VEVENT\r\n\
+BEGIN:VEVENT\r\n\
+UID:daily@xbabel\r\n\
+SUMMARY:Daily Check\r\n\
+DTSTART:20261201T080000Z\r\n\
+DTEND:20261201T081500Z\r\n\
+RRULE:FREQ=DAILY;UNTIL=20261203T235959Z\r\n\
+END:VEVENT\r\n\
+BEGIN:VEVENT\r\n\
+UID:monthly@xbabel\r\n\
+SUMMARY:Monthly Retro\r\n\
+DTSTART:20261205T140000Z\r\n\
+DTEND:20261205T150000Z\r\n\
+RRULE:FREQ=MONTHLY;COUNT=2\r\n\
+END:VEVENT\r\n\
+END:VCALENDAR\r\n";
+
+    let window_start = Utc.with_ymd_and_hms(2026, 12, 1, 0, 0, 0).unwrap().timestamp();
+    let window_end = Utc.with_ymd_and_hms(2027, 1, 20, 0, 0, 0).unwrap().timestamp();
+
+    let records = parse_ics_events(
+        ics,
+        &AccountId("work".into()),
+        "src-work",
+        CalendarSourceKind::CalDav,
+        false,
+        None,
+        None,
+        window_start,
+        window_end,
+    );
+
+    let weekly: Vec<_> = records.iter().filter(|r| r.title == "Weekly Standup").collect();
+    let daily: Vec<_> = records.iter().filter(|r| r.title == "Daily Check").collect();
+    let monthly: Vec<_> = records.iter().filter(|r| r.title == "Monthly Retro").collect();
+
+    assert_eq!(weekly.len(), 4);
+    assert_eq!(daily.len(), 3);
+    assert_eq!(monthly.len(), 2);
+    assert_ne!(weekly[0].source_id, weekly[1].source_id);
+}

@@ -2,8 +2,9 @@
 
 use crate::{HubStore, StoreError};
 use rusqlite::{Connection, params};
+use std::collections::HashSet;
 use std::path::Path;
-use xbabel_core::{AccountId, ConversationSummary, MeetingLink, UnifiedEvent};
+use xbabel_core::{AccountId, ConversationSummary, MeetingLink, RsvpStatus, UnifiedEvent};
 
 pub struct SqliteHubStore {
     conn: Connection,
@@ -42,7 +43,16 @@ impl SqliteHubStore {
                     start_epoch_secs INTEGER NOT NULL,
                     end_epoch_secs INTEGER NOT NULL,
                     source_accounts_json TEXT NOT NULL,
-                    meeting_links_json TEXT NOT NULL
+                    meeting_links_json TEXT NOT NULL,
+                    all_day_date TEXT,
+                    all_day_end_date TEXT,
+                    description TEXT,
+                    location TEXT,
+                    source_ids_json TEXT NOT NULL DEFAULT '[]',
+                    read_only INTEGER NOT NULL DEFAULT 0,
+                    rsvp_status_json TEXT,
+                    remote_href TEXT,
+                    etag TEXT
                 );
                 CREATE INDEX IF NOT EXISTS idx_unified_events_range
                     ON unified_events (start_epoch_secs, end_epoch_secs);
@@ -52,7 +62,49 @@ impl SqliteHubStore {
                 );
                 ",
             )
-            .map_err(|err| StoreError::new(format!("init schema failed: {err}")))
+            .map_err(|err| StoreError::new(format!("init schema failed: {err}")))?;
+
+        self.ensure_columns()?;
+        Ok(())
+    }
+
+    fn ensure_columns(&self) -> Result<(), StoreError> {
+        let mut stmt = self
+            .conn
+            .prepare("PRAGMA table_info(unified_events)")
+            .map_err(|err| StoreError::new(format!("pragma table_info failed: {err}")))?;
+        let cols: HashSet<String> = stmt
+            .query_map([], |row| row.get::<_, String>(1))
+            .map_err(|err| StoreError::new(format!("query table_info failed: {err}")))?
+            .collect::<Result<HashSet<_>, _>>()
+            .map_err(|err| StoreError::new(format!("collect table_info failed: {err}")))?;
+
+        let migrations = [
+            ("all_day_date", "ALTER TABLE unified_events ADD COLUMN all_day_date TEXT"),
+            ("all_day_end_date", "ALTER TABLE unified_events ADD COLUMN all_day_end_date TEXT"),
+            ("description", "ALTER TABLE unified_events ADD COLUMN description TEXT"),
+            ("location", "ALTER TABLE unified_events ADD COLUMN location TEXT"),
+            (
+                "source_ids_json",
+                "ALTER TABLE unified_events ADD COLUMN source_ids_json TEXT NOT NULL DEFAULT '[]'",
+            ),
+            (
+                "read_only",
+                "ALTER TABLE unified_events ADD COLUMN read_only INTEGER NOT NULL DEFAULT 0",
+            ),
+            ("rsvp_status_json", "ALTER TABLE unified_events ADD COLUMN rsvp_status_json TEXT"),
+            ("remote_href", "ALTER TABLE unified_events ADD COLUMN remote_href TEXT"),
+            ("etag", "ALTER TABLE unified_events ADD COLUMN etag TEXT"),
+        ];
+
+        for (col, sql) in migrations {
+            if !cols.contains(col) {
+                self.conn
+                    .execute(sql, [])
+                    .map_err(|err| StoreError::new(format!("migrate column {col} failed: {err}")))?;
+            }
+        }
+        Ok(())
     }
 }
 
@@ -66,20 +118,38 @@ impl HubStore for SqliteHubStore {
             .map_err(|err| StoreError::new(format!("serialize accounts failed: {err}")))?;
         let links_json = serde_json::to_string(&event.meeting_links)
             .map_err(|err| StoreError::new(format!("serialize links failed: {err}")))?;
+        let source_ids_json = serde_json::to_string(&event.source_ids)
+            .map_err(|err| StoreError::new(format!("serialize source_ids failed: {err}")))?;
+        let rsvp_status_json = event
+            .rsvp_status
+            .map(|r| serde_json::to_string(&r))
+            .transpose()
+            .map_err(|err| StoreError::new(format!("serialize rsvp failed: {err}")))?;
 
         self.conn
             .execute(
                 "INSERT INTO unified_events (
                     id, ical_uid, title, start_epoch_secs, end_epoch_secs,
-                    source_accounts_json, meeting_links_json
-                 ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)
+                    source_accounts_json, meeting_links_json,
+                    all_day_date, all_day_end_date, description, location,
+                    source_ids_json, read_only, rsvp_status_json, remote_href, etag
+                 ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16)
                  ON CONFLICT(id) DO UPDATE SET
                     ical_uid = excluded.ical_uid,
                     title = excluded.title,
                     start_epoch_secs = excluded.start_epoch_secs,
                     end_epoch_secs = excluded.end_epoch_secs,
                     source_accounts_json = excluded.source_accounts_json,
-                    meeting_links_json = excluded.meeting_links_json",
+                    meeting_links_json = excluded.meeting_links_json,
+                    all_day_date = excluded.all_day_date,
+                    all_day_end_date = excluded.all_day_end_date,
+                    description = excluded.description,
+                    location = excluded.location,
+                    source_ids_json = excluded.source_ids_json,
+                    read_only = excluded.read_only,
+                    rsvp_status_json = excluded.rsvp_status_json,
+                    remote_href = excluded.remote_href,
+                    etag = excluded.etag",
                 params![
                     event.id,
                     event.ical_uid,
@@ -88,6 +158,15 @@ impl HubStore for SqliteHubStore {
                     event.end_epoch_secs,
                     accounts_json,
                     links_json,
+                    event.all_day_date,
+                    event.all_day_end_date,
+                    event.description,
+                    event.location,
+                    source_ids_json,
+                    i64::from(event.read_only),
+                    rsvp_status_json,
+                    event.remote_href,
+                    event.etag,
                 ],
             )
             .map_err(|err| StoreError::new(format!("upsert event failed: {err}")))?;
@@ -118,7 +197,9 @@ impl HubStore for SqliteHubStore {
             .conn
             .prepare(
                 "SELECT id, ical_uid, title, start_epoch_secs, end_epoch_secs,
-                        source_accounts_json, meeting_links_json
+                        source_accounts_json, meeting_links_json,
+                        all_day_date, all_day_end_date, description, location,
+                        source_ids_json, read_only, rsvp_status_json, remote_href, etag
                  FROM unified_events
                  WHERE end_epoch_secs >= ?1 AND start_epoch_secs <= ?2
                  ORDER BY start_epoch_secs ASC, title ASC",
@@ -145,7 +226,9 @@ impl HubStore for SqliteHubStore {
             .conn
             .prepare(
                 "SELECT e.id, e.ical_uid, e.title, e.start_epoch_secs, e.end_epoch_secs,
-                        e.source_accounts_json, e.meeting_links_json
+                        e.source_accounts_json, e.meeting_links_json,
+                        e.all_day_date, e.all_day_end_date, e.description, e.location,
+                        e.source_ids_json, e.read_only, e.rsvp_status_json, e.remote_href, e.etag
                  FROM events_fts f
                  JOIN unified_events e ON e.id = f.event_id
                  WHERE events_fts MATCH ?1
@@ -187,12 +270,30 @@ fn build_fts_prefix_query(raw: &str) -> Option<String> {
 fn row_to_event(row: &rusqlite::Row<'_>) -> rusqlite::Result<UnifiedEvent> {
     let accounts_json: String = row.get(5)?;
     let links_json: String = row.get(6)?;
+    let source_ids_json: String = row.get(11)?;
+    let read_only_int: i64 = row.get(12)?;
+    let rsvp_json: Option<String> = row.get(13)?;
+
     let source_accounts: Vec<AccountId> = serde_json::from_str(&accounts_json).map_err(|err| {
         rusqlite::Error::FromSqlConversionFailure(5, rusqlite::types::Type::Text, Box::new(err))
     })?;
     let meeting_links: Vec<MeetingLink> = serde_json::from_str(&links_json).map_err(|err| {
         rusqlite::Error::FromSqlConversionFailure(6, rusqlite::types::Type::Text, Box::new(err))
     })?;
+    let source_ids: Vec<String> = serde_json::from_str(&source_ids_json).map_err(|err| {
+        rusqlite::Error::FromSqlConversionFailure(11, rusqlite::types::Type::Text, Box::new(err))
+    })?;
+    let rsvp_status: Option<RsvpStatus> = rsvp_json
+        .map(|raw| {
+            serde_json::from_str(&raw).map_err(|err| {
+                rusqlite::Error::FromSqlConversionFailure(
+                    13,
+                    rusqlite::types::Type::Text,
+                    Box::new(err),
+                )
+            })
+        })
+        .transpose()?;
 
     Ok(UnifiedEvent {
         id: row.get(0)?,
@@ -202,5 +303,14 @@ fn row_to_event(row: &rusqlite::Row<'_>) -> rusqlite::Result<UnifiedEvent> {
         end_epoch_secs: row.get(4)?,
         source_accounts,
         meeting_links,
+        all_day_date: row.get(7)?,
+        all_day_end_date: row.get(8)?,
+        description: row.get(9)?,
+        location: row.get(10)?,
+        source_ids,
+        read_only: read_only_int != 0,
+        rsvp_status,
+        remote_href: row.get(14)?,
+        etag: row.get(15)?,
     })
 }

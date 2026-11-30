@@ -16,6 +16,7 @@ fn persists_and_queries_unified_events_by_time_range() {
             platform: MeetingPlatform::Jitsi,
             url: "https://meet.jit.si/xbabel-arch".into(),
         }],
+        ..UnifiedEvent::default()
     };
     let out_of_range = UnifiedEvent {
         id: "ev-2".into(),
@@ -25,6 +26,7 @@ fn persists_and_queries_unified_events_by_time_range() {
         end_epoch_secs: 1_700_503_600,
         source_accounts: vec![AccountId("personal-icloud".into())],
         meeting_links: vec![],
+        ..UnifiedEvent::default()
     };
 
     store.upsert_unified_event(&in_range).expect("upsert ev-1");
@@ -49,6 +51,7 @@ fn searches_events_with_fts_and_updates_on_upsert() {
         end_epoch_secs: 1_700_004_600,
         source_accounts: vec![AccountId("work-teams".into())],
         meeting_links: vec![],
+        ..UnifiedEvent::default()
     };
     let dentist = UnifiedEvent {
         id: "ev-dentist".into(),
@@ -58,6 +61,7 @@ fn searches_events_with_fts_and_updates_on_upsert() {
         end_epoch_secs: 1_700_013_600,
         source_accounts: vec![AccountId("personal-icloud".into())],
         meeting_links: vec![],
+        ..UnifiedEvent::default()
     };
 
     store.upsert_unified_event(&arch).expect("upsert arch");

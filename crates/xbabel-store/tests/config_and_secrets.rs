@@ -40,6 +40,8 @@ fn missing_config_returns_defaults_and_round_trips_without_secrets() {
             color_hex: "#F5C542".into(),
             enabled: true,
             writable: true,
+            url: "https://cloud.example.lan/remote.php/dav/calendars/joe/work/".into(),
+            username: Some("joe".into()),
         }],
     };
 
