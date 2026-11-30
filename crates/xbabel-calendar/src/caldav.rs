@@ -517,10 +517,9 @@ fn fetch_current_user_principal(
 
     let status = resp.status();
     if status.as_u16() == 401 {
-        return Err(
-            "CalDAV discovery HTTP 401 (Benutzername/Apple-ID oder App-spezifisches Passwort prüfen)"
-                .into(),
-        );
+        return Err(format!(
+            "CalDAV discovery HTTP 401 auf {resolved} (bei iCloud: primäre Apple-ID + 19-stelliges App-Passwort xxxx-xxxx-xxxx-xxxx von account.apple.com nutzen)"
+        ));
     }
     if !status.is_success() && status.as_u16() != 207 {
         return Err(format!("CalDAV discovery HTTP {}", status.as_u16()));

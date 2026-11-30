@@ -541,7 +541,7 @@ impl XbabelHubView {
                                         .text_color(rgb(TEXT_MUTED))
                                         .child("Passwort / App-Passwort"),
                                 )
-                                .child(Input::new(&self.password_input)),
+                                .child(Input::new(&self.password_input).mask_toggle()),
                         )
                     })
                     .child(
