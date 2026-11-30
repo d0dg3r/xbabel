@@ -173,6 +173,7 @@ fn syncs_window_merges_into_sqlite_skips_disabled_and_guards_read_only() {
             attendee_email: None,
             rsvp_status: None,
             remote_href: None,
+            rrule: None,
         },
     )
     .expect_err("ics write must fail");

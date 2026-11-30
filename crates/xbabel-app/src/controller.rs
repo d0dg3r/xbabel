@@ -1,16 +1,39 @@
+use chrono::{Datelike, Duration, Local, Months, NaiveDate, TimeZone, Utc, Weekday};
 use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
-use xbabel_calendar::caldav::DiscoveredCalendar;
+use xbabel_calendar::caldav::{CalDavEventWrite, DiscoveredCalendar};
+use xbabel_calendar::layout::{SimpleRepeat, conflicting_events, generate_jitsi_room_url};
 use xbabel_calendar::sync::{
-    SYNC_INTERVAL_SECS, SourceSyncError, SyncReport, caldav_secret_key, sync_calendar_sources,
+    SYNC_INTERVAL_SECS, SourceSyncError, SyncReport, caldav_secret_key, rsvp_on_source,
+    sync_calendar_sources, write_event_to_source,
 };
 use xbabel_core::{
-    AccountId, CalendarSourceKind, ContextFilter, ContextKind, ProviderKind, UnifiedEvent,
+    AccountId, CalendarSourceKind, ContextFilter, ContextKind, MeetingLink, MeetingPlatform,
+    ProviderKind, RsvpStatus, UnifiedEvent, detect_meeting_platform,
 };
 use xbabel_store::{
     AccountConfig, CalendarSourceConfig, HubConfig, HubStore, InMemorySecretStore, SecretStore,
     StoreError, save_config,
 };
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum MeetingLinkChoice {
+    None,
+    Jitsi,
+    Custom(String),
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct EventDraft {
+    pub title: String,
+    pub start_epoch_secs: i64,
+    pub end_epoch_secs: i64,
+    pub location: Option<String>,
+    pub description: Option<String>,
+    pub repeat: SimpleRepeat,
+    pub meeting_link: MeetingLinkChoice,
+    pub extra_target_source_ids: Vec<String>,
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum HubSection {
@@ -36,6 +59,7 @@ pub struct HubController {
     section: HubSection,
     context_filter: ContextFilter,
     calendar_view: CalendarView,
+    anchor_date: NaiveDate,
     cached_events: Vec<UnifiedEvent>,
     selected_event_id: Option<String>,
     last_sync_epoch_secs: Option<i64>,
@@ -68,6 +92,7 @@ impl HubController {
             section: HubSection::Calendar,
             context_filter: ContextFilter::All,
             calendar_view: CalendarView::Week,
+            anchor_date: Local::now().date_naive(),
             cached_events,
             selected_event_id: None,
             last_sync_epoch_secs: None,
@@ -112,6 +137,396 @@ impl HubController {
 
     pub fn set_calendar_view(&mut self, view: CalendarView) {
         self.calendar_view = view;
+    }
+
+    pub fn anchor_date(&self) -> NaiveDate {
+        self.anchor_date
+    }
+
+    #[cfg_attr(not(test), allow(dead_code))]
+    pub fn set_anchor_date(&mut self, date: NaiveDate) {
+        self.anchor_date = date;
+    }
+
+    pub fn step_period(&mut self, delta: i32) {
+        self.anchor_date = match self.calendar_view {
+            CalendarView::Day | CalendarView::Agenda => {
+                self.anchor_date + Duration::days(i64::from(delta))
+            }
+            CalendarView::Week => self.anchor_date + Duration::days(i64::from(delta) * 7),
+            CalendarView::Month => {
+                let first = NaiveDate::from_ymd_opt(self.anchor_date.year(), self.anchor_date.month(), 1)
+                    .unwrap_or(self.anchor_date);
+                if delta >= 0 {
+                    first
+                        .checked_add_months(Months::new(delta as u32))
+                        .unwrap_or(first)
+                } else {
+                    first
+                        .checked_sub_months(Months::new((-delta) as u32))
+                        .unwrap_or(first)
+                }
+            }
+        };
+    }
+
+    pub fn jump_today(&mut self) {
+        self.anchor_date = Local::now().date_naive();
+    }
+
+    pub fn events_for_active_view(&self) -> Vec<&UnifiedEvent> {
+        let visible = self.visible_events();
+        let (range_start, range_end) = self.active_date_range();
+
+        visible
+            .into_iter()
+            .filter(|ev| {
+                if let Some(day_str) = &ev.all_day_date
+                    && let Ok(start_d) = NaiveDate::parse_from_str(day_str, "%Y-%m-%d")
+                {
+                    let end_d = ev
+                        .all_day_end_date
+                        .as_deref()
+                        .and_then(|s| NaiveDate::parse_from_str(s, "%Y-%m-%d").ok())
+                        .unwrap_or_else(|| start_d + Duration::days(1));
+                    return match range_end {
+                        Some(r_end) => start_d <= r_end && end_d > range_start,
+                        None => end_d > range_start,
+                    };
+                }
+
+                let start_ts = range_start
+                    .and_hms_opt(0, 0, 0)
+                    .map(|ndt| Utc.from_utc_datetime(&ndt).timestamp())
+                    .unwrap_or(0);
+                match range_end {
+                    Some(r_end) => {
+                        let end_ts = r_end
+                            .and_hms_opt(23, 59, 59)
+                            .map(|ndt| Utc.from_utc_datetime(&ndt).timestamp())
+                            .unwrap_or(i64::MAX);
+                        ev.end_epoch_secs >= start_ts && ev.start_epoch_secs <= end_ts
+                    }
+                    None => ev.end_epoch_secs >= start_ts,
+                }
+            })
+            .collect()
+    }
+
+    pub fn active_date_range(&self) -> (NaiveDate, Option<NaiveDate>) {
+        match self.calendar_view {
+            CalendarView::Day => (self.anchor_date, Some(self.anchor_date)),
+            CalendarView::Week => {
+                let week = self.anchor_date.week(Weekday::Mon);
+                (week.first_day(), Some(week.last_day()))
+            }
+            CalendarView::Month => {
+                let start = NaiveDate::from_ymd_opt(self.anchor_date.year(), self.anchor_date.month(), 1)
+                    .unwrap_or(self.anchor_date);
+                let next_month = start.checked_add_months(Months::new(1)).unwrap_or(start);
+                let end = next_month - Duration::days(1);
+                (start, Some(end))
+            }
+            CalendarView::Agenda => (self.anchor_date, None),
+        }
+    }
+
+    pub fn selected_event_conflicts(&self) -> Vec<&UnifiedEvent> {
+        let Some(selected) = self.selected_event() else {
+            return Vec::new();
+        };
+        let visible = self.visible_events();
+        conflicting_events(selected, &visible)
+    }
+
+    pub fn writable_sources_for_active_context(&self) -> Vec<&CalendarSourceConfig> {
+        self.config
+            .calendar_sources
+            .iter()
+            .filter(|s| s.enabled && s.writable && self.context_filter.matches(s.context))
+            .collect()
+    }
+
+    pub fn create_event(&mut self, draft: EventDraft) -> Result<UnifiedEvent, StoreError> {
+        let targets = self.resolve_write_targets(&draft.extra_target_source_ids);
+        let source_ids: Vec<String> = targets.iter().map(|s| s.id.clone()).collect();
+        let mut source_accounts: Vec<AccountId> = Vec::new();
+        for src in &targets {
+            if !source_accounts.contains(&src.account_id) {
+                source_accounts.push(src.account_id.clone());
+            }
+        }
+
+        let stamp = Utc::now().timestamp_nanos_opt().unwrap_or(draft.start_epoch_secs);
+        let uid = format!("xbabel-{}@xbabel.local", stamp.abs());
+
+        let mut meeting_links = Vec::new();
+        let mut location = draft.location.clone();
+        match &draft.meeting_link {
+            MeetingLinkChoice::None => {}
+            MeetingLinkChoice::Jitsi => {
+                let url = generate_jitsi_room_url(
+                    &self.config.default_jitsi_base_url,
+                    &draft.title,
+                    stamp.unsigned_abs(),
+                );
+                if location.as_deref().unwrap_or("").is_empty() {
+                    location = Some(url.clone());
+                }
+                meeting_links.push(MeetingLink {
+                    platform: MeetingPlatform::Jitsi,
+                    url,
+                });
+            }
+            MeetingLinkChoice::Custom(raw) => {
+                let trimmed = raw.trim().to_string();
+                if !trimmed.is_empty() {
+                    if location.as_deref().unwrap_or("").is_empty() {
+                        location = Some(trimmed.clone());
+                    }
+                    let platform = detect_meeting_platform(&trimmed).unwrap_or(MeetingPlatform::Jitsi);
+                    meeting_links.push(MeetingLink {
+                        platform,
+                        url: trimmed,
+                    });
+                }
+            }
+        }
+
+        let mut remote_href = None;
+        let mut etag = None;
+        for src in &targets {
+            if src.kind == CalendarSourceKind::CalDav && !src.url.is_empty() {
+                let write = CalDavEventWrite {
+                    uid: uid.clone(),
+                    title: draft.title.clone(),
+                    start_epoch_secs: draft.start_epoch_secs,
+                    end_epoch_secs: draft.end_epoch_secs,
+                    description: draft.description.clone(),
+                    location: location.clone(),
+                    attendee_email: src.username.clone(),
+                    rsvp_status: None,
+                    remote_href: None,
+                    rrule: draft.repeat.to_rrule().map(ToString::to_string),
+                };
+                match write_event_to_source(src, &*self.secrets, &write) {
+                    Ok(new_etag) => {
+                        if remote_href.is_none() {
+                            remote_href =
+                                Some(format!("{}/{}.ics", src.url.trim_end_matches('/'), uid));
+                            etag = new_etag;
+                        }
+                    }
+                    Err(msg) => {
+                        self.last_sync_errors.push(SourceSyncError {
+                            source_id: src.id.clone(),
+                            source_name: src.name.clone(),
+                            message: msg,
+                        });
+                    }
+                }
+            }
+        }
+
+        let event = UnifiedEvent {
+            id: uid.clone(),
+            ical_uid: Some(uid),
+            title: draft.title,
+            start_epoch_secs: draft.start_epoch_secs,
+            end_epoch_secs: draft.end_epoch_secs,
+            all_day_date: None,
+            all_day_end_date: None,
+            description: draft.description,
+            location,
+            source_accounts,
+            source_ids,
+            read_only: false,
+            rsvp_status: None,
+            remote_href,
+            etag,
+            meeting_links,
+        };
+
+        self.store.upsert_unified_event(&event)?;
+        self.refresh_from_store()?;
+        self.selected_event_id = Some(event.id.clone());
+        Ok(event)
+    }
+
+    pub fn update_event(
+        &mut self,
+        event_id: &str,
+        draft: EventDraft,
+    ) -> Result<UnifiedEvent, StoreError> {
+        let existing = self
+            .cached_events
+            .iter()
+            .find(|e| e.id == event_id)
+            .cloned()
+            .ok_or_else(|| StoreError::new(format!("event {event_id} not found")))?;
+
+        if existing.read_only {
+            return Err(StoreError::new(
+                "Event is read-only and cannot be modified",
+            ));
+        }
+
+        let mut updated = existing;
+        updated.title = draft.title;
+        updated.start_epoch_secs = draft.start_epoch_secs;
+        updated.end_epoch_secs = draft.end_epoch_secs;
+        updated.location = draft.location;
+        updated.description = draft.description;
+
+        match &draft.meeting_link {
+            MeetingLinkChoice::None => {}
+            MeetingLinkChoice::Jitsi => {
+                let stamp = Utc::now().timestamp_nanos_opt().unwrap_or(draft.start_epoch_secs);
+                let url = generate_jitsi_room_url(
+                    &self.config.default_jitsi_base_url,
+                    &updated.title,
+                    stamp.unsigned_abs(),
+                );
+                updated.meeting_links = vec![MeetingLink {
+                    platform: MeetingPlatform::Jitsi,
+                    url,
+                }];
+            }
+            MeetingLinkChoice::Custom(raw) => {
+                let trimmed = raw.trim().to_string();
+                if !trimmed.is_empty() {
+                    let platform = detect_meeting_platform(&trimmed).unwrap_or(MeetingPlatform::Jitsi);
+                    updated.meeting_links = vec![MeetingLink {
+                        platform,
+                        url: trimmed,
+                    }];
+                }
+            }
+        }
+
+        let uid = updated.ical_uid.clone().unwrap_or_else(|| updated.id.clone());
+        for src_id in &updated.source_ids {
+            if let Some(src) = self.config.calendar_sources.iter().find(|s| &s.id == src_id)
+                && src.writable
+                && src.kind == CalendarSourceKind::CalDav
+                && !src.url.is_empty()
+            {
+                let write = CalDavEventWrite {
+                    uid: uid.clone(),
+                    title: updated.title.clone(),
+                    start_epoch_secs: updated.start_epoch_secs,
+                    end_epoch_secs: updated.end_epoch_secs,
+                    description: updated.description.clone(),
+                    location: updated.location.clone(),
+                    attendee_email: src.username.clone(),
+                    rsvp_status: updated.rsvp_status,
+                    remote_href: updated.remote_href.clone(),
+                    rrule: draft.repeat.to_rrule().map(ToString::to_string),
+                };
+                if let Err(msg) = write_event_to_source(src, &*self.secrets, &write) {
+                    self.last_sync_errors.push(SourceSyncError {
+                        source_id: src.id.clone(),
+                        source_name: src.name.clone(),
+                        message: msg,
+                    });
+                }
+            }
+        }
+
+        self.store.upsert_unified_event(&updated)?;
+        self.refresh_from_store()?;
+        Ok(updated)
+    }
+
+    pub fn rsvp_selected_event(&mut self, status: RsvpStatus) -> Result<(), StoreError> {
+        let mut selected = self
+            .selected_event()
+            .cloned()
+            .ok_or_else(|| StoreError::new("no event selected"))?;
+
+        if selected.read_only {
+            return Err(StoreError::new(
+                "Event is read-only and does not support RSVP",
+            ));
+        }
+
+        selected.rsvp_status = Some(status);
+        let uid = selected.ical_uid.clone().unwrap_or_else(|| selected.id.clone());
+
+        for src_id in &selected.source_ids {
+            if let Some(src) = self.config.calendar_sources.iter().find(|s| &s.id == src_id)
+                && src.writable
+                && src.kind == CalendarSourceKind::CalDav
+                && !src.url.is_empty()
+            {
+                let attendee = src.username.as_deref().unwrap_or("user@xbabel.local");
+                if let Err(msg) = rsvp_on_source(
+                    src,
+                    &*self.secrets,
+                    &uid,
+                    &selected.title,
+                    selected.start_epoch_secs,
+                    selected.end_epoch_secs,
+                    attendee,
+                    status,
+                    selected.remote_href.as_deref(),
+                ) {
+                    self.last_sync_errors.push(SourceSyncError {
+                        source_id: src.id.clone(),
+                        source_name: src.name.clone(),
+                        message: msg,
+                    });
+                }
+            }
+        }
+
+        self.store.upsert_unified_event(&selected)?;
+        self.refresh_from_store()?;
+        Ok(())
+    }
+
+    fn resolve_write_targets(&self, extra_ids: &[String]) -> Vec<CalendarSourceConfig> {
+        let preferred_default = match self.context_filter {
+            ContextFilter::Work => self.config.work_default_calendar_id.as_deref(),
+            ContextFilter::Personal => self.config.personal_default_calendar_id.as_deref(),
+            ContextFilter::All => self
+                .config
+                .work_default_calendar_id
+                .as_deref()
+                .or(self.config.personal_default_calendar_id.as_deref()),
+        };
+
+        let mut selected: Vec<CalendarSourceConfig> = Vec::new();
+        if let Some(default_id) = preferred_default
+            && let Some(src) = self
+                .config
+                .calendar_sources
+                .iter()
+                .find(|s| s.id == default_id && s.enabled && s.writable)
+        {
+            selected.push(src.clone());
+        } else if let Some(first_writable) = self
+            .config
+            .calendar_sources
+            .iter()
+            .find(|s| s.enabled && s.writable && self.context_filter.matches(s.context))
+        {
+            selected.push(first_writable.clone());
+        }
+
+        for extra_id in extra_ids {
+            if let Some(src) = self
+                .config
+                .calendar_sources
+                .iter()
+                .find(|s| &s.id == extra_id && s.enabled && s.writable)
+                && !selected.iter().any(|existing| existing.id == src.id)
+            {
+                selected.push(src.clone());
+            }
+        }
+
+        selected
     }
 
     pub fn visible_events(&self) -> Vec<&UnifiedEvent> {
@@ -543,5 +958,205 @@ mod tests {
         assert_eq!(hub.last_sync_errors().len(), 1);
         assert_eq!(hub.visible_events().len(), 1);
         assert_eq!(hub.visible_events()[0].title, "Cached Meeting");
+    }
+
+    #[test]
+    fn navigates_anchor_date_and_filters_events_per_view() {
+        use chrono::{NaiveDate, TimeZone, Utc};
+
+        let mut store = SqliteHubStore::open_in_memory().expect("open store");
+        let day1 = Utc.with_ymd_and_hms(2026, 12, 1, 9, 0, 0).unwrap().timestamp();
+        let day5 = Utc.with_ymd_and_hms(2026, 12, 5, 11, 0, 0).unwrap().timestamp();
+        let next_month = Utc.with_ymd_and_hms(2027, 1, 10, 14, 0, 0).unwrap().timestamp();
+
+        for (id, title, start) in [
+            ("d1", "Day 1", day1),
+            ("d5", "Day 5", day5),
+            ("m2", "Next Month", next_month),
+        ] {
+            store
+                .upsert_unified_event(&UnifiedEvent {
+                    id: id.into(),
+                    title: title.into(),
+                    start_epoch_secs: start,
+                    end_epoch_secs: start + 3600,
+                    ..UnifiedEvent::default()
+                })
+                .expect("seed");
+        }
+
+        let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+        hub.set_anchor_date(NaiveDate::from_ymd_opt(2026, 12, 1).unwrap());
+
+        hub.set_calendar_view(CalendarView::Day);
+        assert_eq!(hub.events_for_active_view().len(), 1);
+        assert_eq!(hub.events_for_active_view()[0].id, "d1");
+
+        hub.set_calendar_view(CalendarView::Week);
+        assert_eq!(hub.events_for_active_view().len(), 2);
+
+        hub.set_calendar_view(CalendarView::Month);
+        assert_eq!(hub.events_for_active_view().len(), 2);
+
+        hub.step_period(1);
+        assert_eq!(hub.anchor_date(), NaiveDate::from_ymd_opt(2027, 1, 1).unwrap());
+        assert_eq!(hub.events_for_active_view().len(), 1);
+        assert_eq!(hub.events_for_active_view()[0].id, "m2");
+
+        hub.set_calendar_view(CalendarView::Agenda);
+        hub.set_anchor_date(NaiveDate::from_ymd_opt(2026, 12, 1).unwrap());
+        assert_eq!(hub.events_for_active_view().len(), 3);
+    }
+
+    #[test]
+    fn creates_event_in_context_default_calendar_with_jitsi_link_and_extra_targets() {
+        use chrono::{NaiveDate, TimeZone, Utc};
+        use xbabel_calendar::layout::SimpleRepeat;
+        use xbabel_core::MeetingPlatform;
+
+        let config = HubConfig {
+            work_default_calendar_id: Some("src-work".into()),
+            accounts: vec![
+                AccountConfig {
+                    id: AccountId("acc-work".into()),
+                    display_name: "Work".into(),
+                    provider: ProviderKind::ExternalPlugin("caldav".into()),
+                    context: ContextKind::Work,
+                },
+                AccountConfig {
+                    id: AccountId("acc-work-2".into()),
+                    display_name: "Work 2".into(),
+                    provider: ProviderKind::ExternalPlugin("caldav".into()),
+                    context: ContextKind::Work,
+                },
+                AccountConfig {
+                    id: AccountId("acc-ics".into()),
+                    display_name: "Work ICS".into(),
+                    provider: ProviderKind::ExternalPlugin("ics".into()),
+                    context: ContextKind::Work,
+                },
+            ],
+            calendar_sources: vec![
+                CalendarSourceConfig {
+                    id: "src-work".into(),
+                    account_id: AccountId("acc-work".into()),
+                    kind: CalendarSourceKind::CalDav,
+                    context: ContextKind::Work,
+                    name: "Work Main".into(),
+                    color_hex: "#F5C542".into(),
+                    enabled: true,
+                    writable: true,
+                    url: String::new(),
+                    username: None,
+                },
+                CalendarSourceConfig {
+                    id: "src-work-2".into(),
+                    account_id: AccountId("acc-work-2".into()),
+                    kind: CalendarSourceKind::CalDav,
+                    context: ContextKind::Work,
+                    name: "Work Team".into(),
+                    color_hex: "#2DD4BF".into(),
+                    enabled: true,
+                    writable: true,
+                    url: String::new(),
+                    username: None,
+                },
+                CalendarSourceConfig {
+                    id: "src-ics".into(),
+                    account_id: AccountId("acc-ics".into()),
+                    kind: CalendarSourceKind::IcsFeed,
+                    context: ContextKind::Work,
+                    name: "Read Only ICS".into(),
+                    color_hex: "#94A3B8".into(),
+                    enabled: true,
+                    writable: false,
+                    url: String::new(),
+                    username: None,
+                },
+            ],
+            ..HubConfig::default()
+        };
+
+        let mut store = SqliteHubStore::open_in_memory().expect("open store");
+        store
+            .upsert_unified_event(&UnifiedEvent {
+                id: "ev-ro".into(),
+                title: "Holiday ICS".into(),
+                start_epoch_secs: 100,
+                end_epoch_secs: 200,
+                read_only: true,
+                source_ids: vec!["src-ics".into()],
+                source_accounts: vec![AccountId("acc-ics".into())],
+                ..UnifiedEvent::default()
+            })
+            .expect("seed read-only");
+
+        let mut hub = HubController::boot(config, Box::new(store)).expect("boot");
+        hub.set_context_filter(ContextFilter::Work);
+
+        let start = Utc.with_ymd_and_hms(2026, 12, 2, 10, 0, 0).unwrap().timestamp();
+        let created = hub
+            .create_event(EventDraft {
+                title: "Design Review".into(),
+                start_epoch_secs: start,
+                end_epoch_secs: start + 3600,
+                location: None,
+                description: None,
+                repeat: SimpleRepeat::Weekly,
+                meeting_link: MeetingLinkChoice::Jitsi,
+                extra_target_source_ids: vec!["src-work-2".into(), "src-ics".into()],
+            })
+            .expect("create event");
+
+        assert_eq!(created.source_ids, vec!["src-work", "src-work-2"]);
+        assert_eq!(created.meeting_links[0].platform, MeetingPlatform::Jitsi);
+        assert!(hub.visible_events().iter().any(|e| e.id == created.id));
+
+        hub.select_event("ev-ro");
+        let err = hub
+            .rsvp_selected_event(xbabel_core::RsvpStatus::Accepted)
+            .expect_err("read-only rsvp must fail");
+        assert!(err.to_string().to_lowercase().contains("read-only"));
+
+        let _ = NaiveDate::from_ymd_opt(2026, 12, 2);
+    }
+
+    #[test]
+    fn rsvp_and_conflict_lookup_work_through_hub_controller() {
+        use xbabel_core::RsvpStatus;
+
+        let mut store = SqliteHubStore::open_in_memory().expect("open store");
+        let a = UnifiedEvent {
+            id: "ev-a".into(),
+            title: "Call A".into(),
+            start_epoch_secs: 9 * 3600,
+            end_epoch_secs: 10 * 3600,
+            read_only: false,
+            ..UnifiedEvent::default()
+        };
+        let b = UnifiedEvent {
+            id: "ev-b".into(),
+            title: "Call B".into(),
+            start_epoch_secs: 9 * 3600 + 1800,
+            end_epoch_secs: 10 * 3600 + 1800,
+            read_only: false,
+            ..UnifiedEvent::default()
+        };
+        store.upsert_unified_event(&a).expect("seed a");
+        store.upsert_unified_event(&b).expect("seed b");
+
+        let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+        hub.select_event("ev-a");
+
+        let conflicts = hub.selected_event_conflicts();
+        assert_eq!(conflicts.len(), 1);
+        assert_eq!(conflicts[0].id, "ev-b");
+
+        hub.rsvp_selected_event(RsvpStatus::Accepted)
+            .expect("rsvp accepted");
+        assert_eq!(
+            hub.selected_event().and_then(|e| e.rsvp_status),
+            Some(RsvpStatus::Accepted)
+        );
     }
 }

@@ -3,6 +3,7 @@
 pub mod caldav;
 pub mod ics;
 pub mod ics_feed;
+pub mod layout;
 pub mod sync;
 
 use xbabel_core::{

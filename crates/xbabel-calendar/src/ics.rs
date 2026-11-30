@@ -68,6 +68,7 @@ pub fn render_vevent_ics(
     location: Option<&str>,
     attendee_email: Option<&str>,
     partstat: Option<RsvpStatus>,
+    rrule: Option<&str>,
 ) -> String {
     let start_dt = Utc
         .timestamp_opt(start_epoch_secs, 0)
@@ -94,6 +95,9 @@ pub fn render_vevent_ics(
     }
     if let Some(loc) = location.filter(|l| !l.is_empty()) {
         lines.push(format!("LOCATION:{}", escape_ics_text(loc)));
+    }
+    if let Some(rule) = rrule.filter(|r| !r.is_empty()) {
+        lines.push(format!("RRULE:{rule}"));
     }
     if let Some(email) = attendee_email {
         let status = match partstat.unwrap_or(RsvpStatus::NeedsAction) {

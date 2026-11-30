@@ -251,6 +251,7 @@ END:VCALENDAR</c:calendar-data>
             attendee_email: None,
             rsvp_status: None,
             remote_href: None,
+            rrule: None,
         },
     )
     .expect("put event");

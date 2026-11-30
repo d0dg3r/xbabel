@@ -2,8 +2,8 @@
 
 mod controller;
 
-use chrono::{DateTime, Local, Utc};
-use controller::{CalendarView, HubController, HubSection};
+use chrono::{DateTime, Datelike, Duration, Local, NaiveDate, NaiveDateTime, NaiveTime, TimeZone, Utc, Weekday};
+use controller::{CalendarView, EventDraft, HubController, HubSection, MeetingLinkChoice};
 use gpui_kit::component::{
     StyledExt as _, h_flex,
     input::{Input, InputState},
@@ -12,10 +12,11 @@ use gpui_kit::component::{
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 use std::path::PathBuf;
-use std::time::Duration;
+use std::time::Duration as StdDuration;
 use xbabel_calendar::caldav::{CalDavPreset, discover_caldav_sources};
+use xbabel_calendar::layout::{SimpleRepeat, layout_day_events};
 use xbabel_calendar::sync::{SYNC_INTERVAL_SECS, fetch_all_enabled_sources};
-use xbabel_core::{ContextFilter, ContextKind, MeetingPlatform, UnifiedEvent};
+use xbabel_core::{ContextFilter, ContextKind, MeetingPlatform, RsvpStatus, UnifiedEvent};
 use xbabel_store::{
     CalendarSourceConfig, HubConfig, OsKeyringSecretStore, SecretStore, SqliteHubStore, XdgPaths,
     load_config,
@@ -28,6 +29,8 @@ const CARD_BG: u32 = 0x16244C;
 const BORDER_HEX: u32 = 0x24366B;
 const GOLD: u32 = 0xF5C542;
 const TEAL: u32 = 0x2DD4BF;
+const AMBER_WARN_BG: u32 = 0x451A03;
+const AMBER_WARN_TEXT: u32 = 0xFBBF24;
 const DANGER_BG: u32 = 0x7F1D1D;
 const TEXT_MAIN: u32 = 0xF8FAFC;
 const TEXT_MUTED: u32 = 0x94A3B8;
@@ -42,10 +45,18 @@ enum OnboardingMode {
     IcsFeed,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum EditorLinkMode {
+    None,
+    Jitsi,
+    Custom,
+}
+
 struct XbabelHubView {
     hub: HubController,
     paths: XdgPaths,
     logo_path: PathBuf,
+    focus_handle: FocusHandle,
     onboarding_mode: OnboardingMode,
     onboarding_context: ContextKind,
     onboarding_color: &'static str,
@@ -55,6 +66,19 @@ struct XbabelHubView {
     username_input: Entity<InputState>,
     password_input: Entity<InputState>,
     sync_in_flight: bool,
+    // Event editor state
+    editor_open: bool,
+    editing_event_id: Option<String>,
+    ed_title_input: Entity<InputState>,
+    ed_date_input: Entity<InputState>,
+    ed_start_input: Entity<InputState>,
+    ed_end_input: Entity<InputState>,
+    ed_location_input: Entity<InputState>,
+    ed_custom_link_input: Entity<InputState>,
+    ed_repeat: SimpleRepeat,
+    ed_link_mode: EditorLinkMode,
+    ed_extra_sources: Vec<String>,
+    editor_status: Option<String>,
 }
 
 impl XbabelHubView {
@@ -66,6 +90,7 @@ impl XbabelHubView {
     ) -> Self {
         let logo_path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
             .join("../../assets/icons/xbabel-128.png");
+        let focus_handle = cx.focus_handle();
 
         let name_input = cx.new(|cx| InputState::new(window, cx).placeholder("z. B. iCloud Privat"));
         let url_input = cx.new(|cx| {
@@ -79,10 +104,21 @@ impl XbabelHubView {
             cx.new(|cx| InputState::new(window, cx).placeholder("App-spezifisches Passwort"));
         password_input.update(cx, |input, cx| input.toggle_masked(window, cx));
 
+        let today_str = Local::now().date_naive().format("%Y-%m-%d").to_string();
+        let ed_title_input = cx.new(|cx| InputState::new(window, cx).placeholder("Termin-Titel"));
+        let ed_date_input = cx.new(|cx| InputState::new(window, cx).default_value(today_str));
+        let ed_start_input = cx.new(|cx| InputState::new(window, cx).default_value("10:00"));
+        let ed_end_input = cx.new(|cx| InputState::new(window, cx).default_value("11:00"));
+        let ed_location_input =
+            cx.new(|cx| InputState::new(window, cx).placeholder("Ort / Raum (optional)"));
+        let ed_custom_link_input =
+            cx.new(|cx| InputState::new(window, cx).placeholder("https://zoom.us/j/..."));
+
         let mut view = Self {
             hub,
             paths,
             logo_path,
+            focus_handle,
             onboarding_mode: OnboardingMode::AppleIcloud,
             onboarding_context: ContextKind::Personal,
             onboarding_color: COLOR_SWATCHES[0],
@@ -92,16 +128,27 @@ impl XbabelHubView {
             username_input,
             password_input,
             sync_in_flight: false,
+            editor_open: false,
+            editing_event_id: None,
+            ed_title_input,
+            ed_date_input,
+            ed_start_input,
+            ed_end_input,
+            ed_location_input,
+            ed_custom_link_input,
+            ed_repeat: SimpleRepeat::None,
+            ed_link_mode: EditorLinkMode::None,
+            ed_extra_sources: Vec::new(),
+            editor_status: None,
         };
 
-        // Initial background sync + 5-minute periodic ticker.
         if !view.hub.config().calendar_sources.is_empty() {
             view.trigger_sync(cx);
         }
         cx.spawn(async move |this, cx| {
             loop {
                 cx.background_executor()
-                    .timer(Duration::from_secs(SYNC_INTERVAL_SECS))
+                    .timer(StdDuration::from_secs(SYNC_INTERVAL_SECS))
                     .await;
                 let keep_going = this
                     .update(cx, |view, cx| {
@@ -118,6 +165,150 @@ impl XbabelHubView {
         .detach();
 
         view
+    }
+
+    fn open_new_event_editor(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let date_str = self.hub.anchor_date().format("%Y-%m-%d").to_string();
+        self.editing_event_id = None;
+        self.editor_open = true;
+        self.editor_status = None;
+        self.ed_repeat = SimpleRepeat::None;
+        self.ed_link_mode = EditorLinkMode::None;
+        self.ed_extra_sources.clear();
+        self.ed_title_input
+            .update(cx, |i, cx| i.set_value("", window, cx));
+        self.ed_date_input
+            .update(cx, |i, cx| i.set_value(date_str, window, cx));
+        self.ed_start_input
+            .update(cx, |i, cx| i.set_value("10:00", window, cx));
+        self.ed_end_input
+            .update(cx, |i, cx| i.set_value("11:00", window, cx));
+        self.ed_location_input
+            .update(cx, |i, cx| i.set_value("", window, cx));
+        self.ed_custom_link_input
+            .update(cx, |i, cx| i.set_value("", window, cx));
+    }
+
+    fn open_edit_event_editor(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(ev) = self.hub.selected_event().cloned() else {
+            return;
+        };
+        if ev.read_only {
+            return;
+        }
+        let local_start = DateTime::from_timestamp(ev.start_epoch_secs, 0)
+            .map(|dt| dt.with_timezone(&Local))
+            .unwrap_or_else(Local::now);
+        let local_end = DateTime::from_timestamp(ev.end_epoch_secs, 0)
+            .map(|dt| dt.with_timezone(&Local))
+            .unwrap_or(local_start + Duration::hours(1));
+
+        self.editing_event_id = Some(ev.id.clone());
+        self.editor_open = true;
+        self.editor_status = None;
+        self.ed_repeat = SimpleRepeat::None;
+        self.ed_extra_sources.clear();
+        self.ed_title_input
+            .update(cx, |i, cx| i.set_value(ev.title, window, cx));
+        self.ed_date_input.update(cx, |i, cx| {
+            i.set_value(local_start.format("%Y-%m-%d").to_string(), window, cx)
+        });
+        self.ed_start_input.update(cx, |i, cx| {
+            i.set_value(local_start.format("%H:%M").to_string(), window, cx)
+        });
+        self.ed_end_input.update(cx, |i, cx| {
+            i.set_value(local_end.format("%H:%M").to_string(), window, cx)
+        });
+        self.ed_location_input.update(cx, |i, cx| {
+            i.set_value(ev.location.unwrap_or_default(), window, cx)
+        });
+        if let Some(link) = ev.meeting_links.first() {
+            if link.platform == MeetingPlatform::Jitsi {
+                self.ed_link_mode = EditorLinkMode::Jitsi;
+                self.ed_custom_link_input
+                    .update(cx, |i, cx| i.set_value("", window, cx));
+            } else {
+                self.ed_link_mode = EditorLinkMode::Custom;
+                self.ed_custom_link_input
+                    .update(cx, |i, cx| i.set_value(link.url.clone(), window, cx));
+            }
+        } else {
+            self.ed_link_mode = EditorLinkMode::None;
+            self.ed_custom_link_input
+                .update(cx, |i, cx| i.set_value("", window, cx));
+        }
+    }
+
+    fn save_event_editor(&mut self, cx: &mut Context<Self>) {
+        let title = self.ed_title_input.read(cx).value().trim().to_string();
+        if title.is_empty() {
+            self.editor_status = Some("Bitte einen Termin-Titel eingeben.".into());
+            return;
+        }
+        let date_str = self.ed_date_input.read(cx).value().trim().to_string();
+        let start_str = self.ed_start_input.read(cx).value().trim().to_string();
+        let end_str = self.ed_end_input.read(cx).value().trim().to_string();
+
+        let Ok(date) = NaiveDate::parse_from_str(&date_str, "%Y-%m-%d") else {
+            self.editor_status = Some("Datum bitte im Format YYYY-MM-DD eingeben.".into());
+            return;
+        };
+        let Ok(start_t) = NaiveTime::parse_from_str(&start_str, "%H:%M") else {
+            self.editor_status = Some("Startzeit bitte im Format HH:MM eingeben.".into());
+            return;
+        };
+        let Ok(end_t) = NaiveTime::parse_from_str(&end_str, "%H:%M") else {
+            self.editor_status = Some("Endzeit bitte im Format HH:MM eingeben.".into());
+            return;
+        };
+
+        let start_utc = Local
+            .from_local_datetime(&NaiveDateTime::new(date, start_t))
+            .single()
+            .map(|dt| dt.with_timezone(&Utc).timestamp())
+            .unwrap_or(0);
+        let end_utc = Local
+            .from_local_datetime(&NaiveDateTime::new(date, end_t))
+            .single()
+            .map(|dt| dt.with_timezone(&Utc).timestamp())
+            .unwrap_or(start_utc + 3600)
+            .max(start_utc + 300);
+
+        let location = {
+            let loc = self.ed_location_input.read(cx).value().trim().to_string();
+            (!loc.is_empty()).then_some(loc)
+        };
+        let meeting_link = match self.ed_link_mode {
+            EditorLinkMode::None => MeetingLinkChoice::None,
+            EditorLinkMode::Jitsi => MeetingLinkChoice::Jitsi,
+            EditorLinkMode::Custom => {
+                MeetingLinkChoice::Custom(self.ed_custom_link_input.read(cx).value().to_string())
+            }
+        };
+
+        let draft = EventDraft {
+            title,
+            start_epoch_secs: start_utc,
+            end_epoch_secs: end_utc,
+            location,
+            description: None,
+            repeat: self.ed_repeat,
+            meeting_link,
+            extra_target_source_ids: self.ed_extra_sources.clone(),
+        };
+
+        let res = match self.editing_event_id.clone() {
+            Some(id) => self.hub.update_event(&id, draft),
+            None => self.hub.create_event(draft),
+        };
+        match res {
+            Ok(_) => {
+                self.editor_open = false;
+                self.editing_event_id = None;
+                self.editor_status = None;
+            }
+            Err(err) => self.editor_status = Some(format!("Speichern fehlgeschlagen: {err}")),
+        }
     }
 
     fn select_onboarding_mode(
@@ -231,7 +422,8 @@ impl XbabelHubView {
                         }
                     }
                     Err(err) => {
-                        view.onboarding_status = Some(format!("CalDAV-Verbindung fehlgeschlagen: {err}"));
+                        view.onboarding_status =
+                            Some(format!("CalDAV-Verbindung fehlgeschlagen: {err}"));
                     }
                 }
                 cx.notify();
@@ -269,13 +461,17 @@ impl XbabelHubView {
         .detach();
     }
 
-    fn pill_button(
-        id: impl Into<ElementId>,
-        label: impl Into<SharedString>,
+    fn pill_button<
+        T: Into<ElementId>,
+        U: Into<SharedString>,
+        V: Fn(&mut Self, &mut Window, &mut Context<Self>) + 'static,
+    >(
+        id: T,
+        label: U,
         active: bool,
-        on_click: impl Fn(&mut Self, &mut Window, &mut Context<Self>) + 'static,
+        on_click: V,
         cx: &mut Context<Self>,
-    ) -> impl IntoElement {
+    ) -> impl IntoElement + use<T, U, V> {
         let (bg, fg) = if active {
             (GOLD, BG_NAVY)
         } else {
@@ -418,6 +614,474 @@ impl XbabelHubView {
                             .count()
                     ))),
             )
+    }
+
+    fn render_event_editor(&self, cx: &mut Context<Self>) -> impl IntoElement {
+        let writable_ids_names: Vec<(String, String)> = self
+            .hub
+            .writable_sources_for_active_context()
+            .into_iter()
+            .map(|s| (s.id.clone(), s.name.clone()))
+            .collect();
+        let repeats = [
+            SimpleRepeat::None,
+            SimpleRepeat::Daily,
+            SimpleRepeat::Weekly,
+            SimpleRepeat::Monthly,
+        ];
+
+        let mut repeat_buttons = Vec::with_capacity(repeats.len());
+        for (idx, rep) in repeats.into_iter().enumerate() {
+            repeat_buttons.push(Self::pill_button(
+                ("ed-rep", idx),
+                rep.label(),
+                self.ed_repeat == rep,
+                move |this, _, _| this.ed_repeat = rep,
+                cx,
+            ));
+        }
+
+        let mut extra_buttons = Vec::with_capacity(writable_ids_names.len());
+        for (idx, (sid, sname)) in writable_ids_names.into_iter().enumerate() {
+            let active = self.ed_extra_sources.contains(&sid);
+            extra_buttons.push(Self::pill_button(
+                ("ed-extra", idx),
+                sname,
+                active,
+                move |this, _, _| {
+                    if let Some(pos) = this.ed_extra_sources.iter().position(|x| x == &sid) {
+                        this.ed_extra_sources.remove(pos);
+                    } else {
+                        this.ed_extra_sources.push(sid.clone());
+                    }
+                },
+                cx,
+            ));
+        }
+
+        v_flex()
+            .p_4()
+            .rounded_lg()
+            .bg(rgb(PANEL_BG))
+            .border_1()
+            .border_color(rgb(GOLD))
+            .gap_3()
+            .child(
+                h_flex()
+                    .items_center()
+                    .justify_between()
+                    .child(
+                        div()
+                            .text_sm()
+                            .font_bold()
+                            .text_color(rgb(GOLD))
+                            .child(if self.editing_event_id.is_some() {
+                                "Termin bearbeiten"
+                            } else {
+                                "Neuer Termin"
+                            }),
+                    )
+                    .child(Self::pill_button(
+                        "ed-cancel",
+                        "Abbrechen",
+                        false,
+                        |this, _, _| this.editor_open = false,
+                        cx,
+                    )),
+            )
+            .child(Input::new(&self.ed_title_input))
+            .child(
+                h_flex()
+                    .gap_2()
+                    .child(div().flex_1().child(Input::new(&self.ed_date_input)))
+                    .child(div().w(px(110.)).child(Input::new(&self.ed_start_input)))
+                    .child(div().w(px(110.)).child(Input::new(&self.ed_end_input))),
+            )
+            .child(Input::new(&self.ed_location_input))
+            .child(
+                h_flex()
+                    .gap_2()
+                    .items_center()
+                    .child(div().text_xs().text_color(rgb(TEXT_MUTED)).child("Wiederholung:"))
+                    .children(repeat_buttons),
+            )
+            .child(
+                h_flex()
+                    .gap_2()
+                    .items_center()
+                    .child(div().text_xs().text_color(rgb(TEXT_MUTED)).child("Online-Meeting:"))
+                    .child(Self::pill_button(
+                        "ed-link-none",
+                        "Kein Link",
+                        self.ed_link_mode == EditorLinkMode::None,
+                        |this, _, _| this.ed_link_mode = EditorLinkMode::None,
+                        cx,
+                    ))
+                    .child(Self::pill_button(
+                        "ed-link-jitsi",
+                        "Jitsi-Raum",
+                        self.ed_link_mode == EditorLinkMode::Jitsi,
+                        |this, _, _| this.ed_link_mode = EditorLinkMode::Jitsi,
+                        cx,
+                    ))
+                    .child(Self::pill_button(
+                        "ed-link-custom",
+                        "Eigene URL",
+                        self.ed_link_mode == EditorLinkMode::Custom,
+                        |this, _, _| this.ed_link_mode = EditorLinkMode::Custom,
+                        cx,
+                    )),
+            )
+            .when(self.ed_link_mode == EditorLinkMode::Custom, |el| {
+                el.child(Input::new(&self.ed_custom_link_input))
+            })
+            .when(!extra_buttons.is_empty(), |el| {
+                el.child(
+                    h_flex()
+                        .gap_2()
+                        .items_center()
+                        .child(
+                            div()
+                                .text_xs()
+                                .text_color(rgb(TEXT_MUTED))
+                                .child("Zusätzliche Zielkalender:"),
+                        )
+                        .children(extra_buttons),
+                )
+            })
+            .child(
+                h_flex()
+                    .gap_3()
+                    .items_center()
+                    .child(Self::pill_button(
+                        "ed-save",
+                        "Termin speichern",
+                        true,
+                        |this, _, cx| this.save_event_editor(cx),
+                        cx,
+                    ))
+                    .when_some(self.editor_status.clone(), |el, status| {
+                        el.child(div().text_xs().text_color(rgb(AMBER_WARN_TEXT)).child(status))
+                    }),
+            )
+    }
+
+    fn render_day_columns(
+        &self,
+        events: &[&UnifiedEvent],
+        selected_id: Option<&str>,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement {
+        let all_day: Vec<&UnifiedEvent> = events
+            .iter()
+            .copied()
+            .filter(|e| e.all_day_date.is_some())
+            .collect();
+        let positioned = layout_day_events(events);
+
+        v_flex()
+            .flex_1()
+            .gap_3()
+            .when(!all_day.is_empty(), |el| {
+                el.child(
+                    h_flex().gap_2().children(all_day.into_iter().enumerate().map(
+                        |(idx, ev)| {
+                            let ev_id = ev.id.clone();
+                            let border = if selected_id == Some(ev.id.as_str()) {
+                                GOLD
+                            } else {
+                                BORDER_HEX
+                            };
+                            div()
+                                .id(("ad-ev", idx))
+                                .px_3()
+                                .py_1()
+                                .rounded_md()
+                                .bg(rgb(CARD_BG))
+                                .border_1()
+                                .border_color(rgb(border))
+                                .text_xs()
+                                .font_semibold()
+                                .cursor_pointer()
+                                .on_click(cx.listener(move |this, _, _, cx| {
+                                    this.hub.select_event(&ev_id);
+                                    cx.notify();
+                                }))
+                                .child(format!("Ganztägig: {}", ev.title))
+                        },
+                    )),
+                )
+            })
+            .child(
+                div()
+                    .relative()
+                    .w_full()
+                    .h(px(520.))
+                    .rounded_lg()
+                    .bg(rgb(PANEL_BG))
+                    .border_1()
+                    .border_color(rgb(BORDER_HEX))
+                    .children(positioned.into_iter().enumerate().map(|(idx, pos)| {
+                        let ev = pos.event;
+                        let ev_id = ev.id.clone();
+                        let border = if selected_id == Some(ev.id.as_str()) {
+                            GOLD
+                        } else {
+                            BORDER_HEX
+                        };
+                        let local_start = DateTime::from_timestamp(ev.start_epoch_secs, 0)
+                            .map(|dt| dt.with_timezone(&Local))
+                            .unwrap_or_else(Local::now);
+                        let minute_of_day =
+                            (local_start.format("%H").to_string().parse::<f32>().unwrap_or(9.0)
+                                * 60.0)
+                                + local_start.format("%M").to_string().parse::<f32>().unwrap_or(0.0);
+                        let top_px = ((minute_of_day - 360.0).max(0.0) / 960.0 * 480.0).min(440.0);
+                        let dur_mins =
+                            ((ev.end_epoch_secs - ev.start_epoch_secs) as f32 / 60.0).max(30.0);
+                        let height_px = (dur_mins / 960.0 * 480.0).clamp(44.0, 220.0);
+                        let col_width = 1.0 / pos.column_count.max(1) as f32;
+                        let left_frac = col_width * pos.column as f32;
+
+                        div()
+                            .id(("day-col-ev", idx))
+                            .absolute()
+                            .top(px(top_px + 8.0))
+                            .left(relative(left_frac))
+                            .w(relative(col_width))
+                            .h(px(height_px))
+                            .p_2()
+                            .rounded_md()
+                            .bg(rgb(CARD_BG))
+                            .border_1()
+                            .border_color(rgb(border))
+                            .cursor_pointer()
+                            .on_click(cx.listener(move |this, _, _, cx| {
+                                this.hub.select_event(&ev_id);
+                                cx.notify();
+                            }))
+                            .child(
+                                div()
+                                    .text_xs()
+                                    .font_semibold()
+                                    .text_color(rgb(TEXT_MAIN))
+                                    .child(ev.title.clone()),
+                            )
+                            .child(
+                                div()
+                                    .text_xs()
+                                    .text_color(rgb(TEXT_MUTED))
+                                    .child(format_event_time(ev)),
+                            )
+                    })),
+            )
+    }
+
+    fn render_week_grid(
+        &self,
+        events: &[&UnifiedEvent],
+        selected_id: Option<&str>,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement {
+        let week_start = self.hub.anchor_date().week(Weekday::Mon).first_day();
+        let days: Vec<NaiveDate> = (0..7).map(|i| week_start + Duration::days(i)).collect();
+
+        h_flex().flex_1().gap_2().children(days.into_iter().enumerate().map(
+            |(day_idx, day)| {
+                let day_events: Vec<&UnifiedEvent> = events
+                    .iter()
+                    .copied()
+                    .filter(|ev| event_falls_on_day(ev, day))
+                    .collect();
+                let is_today = day == Local::now().date_naive();
+                let header_color = if is_today { GOLD } else { TEXT_MAIN };
+
+                v_flex()
+                    .flex_1()
+                    .min_w_0()
+                    .h_full()
+                    .p_2()
+                    .rounded_md()
+                    .bg(rgb(PANEL_BG))
+                    .border_1()
+                    .border_color(rgb(if is_today { GOLD } else { BORDER_HEX }))
+                    .gap_2()
+                    .child(
+                        div()
+                            .text_xs()
+                            .font_bold()
+                            .text_color(rgb(header_color))
+                            .child(day.format("%a %d.%m.").to_string()),
+                    )
+                    .children(day_events.into_iter().enumerate().map(|(ev_idx, ev)| {
+                        let ev_id = ev.id.clone();
+                        let border = if selected_id == Some(ev.id.as_str()) {
+                            GOLD
+                        } else {
+                            BORDER_HEX
+                        };
+                        div()
+                            .id(("wk-ev", day_idx * 100 + ev_idx))
+                            .p_2()
+                            .rounded_sm()
+                            .bg(rgb(CARD_BG))
+                            .border_1()
+                            .border_color(rgb(border))
+                            .cursor_pointer()
+                            .on_click(cx.listener(move |this, _, _, cx| {
+                                this.hub.select_event(&ev_id);
+                                cx.notify();
+                            }))
+                            .child(div().text_xs().font_semibold().child(ev.title.clone()))
+                            .child(
+                                div()
+                                    .text_xs()
+                                    .text_color(rgb(TEXT_MUTED))
+                                    .child(format_short_time(ev)),
+                            )
+                    }))
+            },
+        ))
+    }
+
+    fn render_month_grid(
+        &self,
+        events: &[&UnifiedEvent],
+        selected_id: Option<&str>,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement {
+        let first_of_month = NaiveDate::from_ymd_opt(
+            self.hub.anchor_date().year(),
+            self.hub.anchor_date().month(),
+            1,
+        )
+        .unwrap_or_else(|| self.hub.anchor_date());
+        let grid_start = first_of_month.week(Weekday::Mon).first_day();
+
+        v_flex()
+            .flex_1()
+            .gap_1()
+            .children((0..5).map(|row| {
+                h_flex().flex_1().gap_1().children((0..7).map(|col| {
+                    let day = grid_start + Duration::days(row * 7 + col);
+                    let in_month = day.month() == first_of_month.month();
+                    let day_events: Vec<&UnifiedEvent> = events
+                        .iter()
+                        .copied()
+                        .filter(|ev| event_falls_on_day(ev, day))
+                        .collect();
+
+                    v_flex()
+                        .flex_1()
+                        .min_w_0()
+                        .p_2()
+                        .rounded_sm()
+                        .bg(rgb(if in_month { PANEL_BG } else { RAIL_BG }))
+                        .border_1()
+                        .border_color(rgb(BORDER_HEX))
+                        .gap_1()
+                        .child(
+                            div()
+                                .text_xs()
+                                .font_semibold()
+                                .text_color(rgb(if in_month { TEXT_MAIN } else { TEXT_MUTED }))
+                                .child(day.format("%d").to_string()),
+                        )
+                        .children(day_events.into_iter().take(3).enumerate().map(
+                            |(ev_idx, ev)| {
+                                let ev_id = ev.id.clone();
+                                let border = if selected_id == Some(ev.id.as_str()) {
+                                    GOLD
+                                } else {
+                                    BORDER_HEX
+                                };
+                                div()
+                                    .id(("mo-ev", (row * 7 + col) as usize * 10 + ev_idx))
+                                    .px_1()
+                                    .py_0p5()
+                                    .rounded_sm()
+                                    .bg(rgb(CARD_BG))
+                                    .border_1()
+                                    .border_color(rgb(border))
+                                    .text_xs()
+                                    .cursor_pointer()
+                                    .on_click(cx.listener(move |this, _, _, cx| {
+                                        this.hub.select_event(&ev_id);
+                                        cx.notify();
+                                    }))
+                                    .child(ev.title.clone())
+                            },
+                        ))
+                }))
+            }))
+    }
+
+    fn render_agenda_list(
+        &self,
+        events: &[&UnifiedEvent],
+        selected_id: Option<&str>,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement {
+        v_flex().flex_1().gap_2().children(
+            events
+                .iter()
+                .copied()
+                .enumerate()
+                .map(|(idx, ev)| {
+                    let ev_id = ev.id.clone();
+                    let is_selected = selected_id == Some(ev.id.as_str());
+                    let border = if is_selected { GOLD } else { BORDER_HEX };
+                    let platform_badge = ev
+                        .meeting_links
+                        .first()
+                        .map(|l| platform_label(l.platform))
+                        .unwrap_or("Kalender");
+                    let time_summary = format_event_time(ev);
+
+                    div()
+                        .id(("ev-row", idx))
+                        .p_3()
+                        .rounded_md()
+                        .bg(rgb(PANEL_BG))
+                        .border_1()
+                        .border_color(rgb(border))
+                        .cursor_pointer()
+                        .on_click(cx.listener(move |this, _, _, cx| {
+                            this.hub.select_event(&ev_id);
+                            cx.notify();
+                        }))
+                        .child(
+                            h_flex()
+                                .items_center()
+                                .justify_between()
+                                .child(
+                                    div()
+                                        .text_sm()
+                                        .font_semibold()
+                                        .child(ev.title.clone()),
+                                )
+                                .child(
+                                    div()
+                                        .px_2()
+                                        .py_1()
+                                        .rounded_sm()
+                                        .bg(rgb(CARD_BG))
+                                        .text_xs()
+                                        .text_color(rgb(TEAL))
+                                        .child(platform_badge),
+                                ),
+                        )
+                        .child(
+                            div()
+                                .text_xs()
+                                .text_color(rgb(TEXT_MUTED))
+                                .child(format!(
+                                    "{time_summary} | Quellen: {}",
+                                    ev.source_accounts.len()
+                                )),
+                        )
+                }),
+        )
     }
 
     fn render_settings(&self, cx: &mut Context<Self>) -> impl IntoElement {
@@ -693,23 +1357,19 @@ impl XbabelHubView {
                             ))
                     })),
             )
-            .child(
-                div()
-                    .text_xs()
-                    .text_color(rgb(TEXT_MUTED))
-                    .child(format!(
-                        "Config: {} | SQLite: {} | Secrets: OS-Keyring",
-                        self.paths.config_file.display(),
-                        self.paths.sqlite_db.display()
-                    )),
-            )
+            .child(div().text_xs().text_color(rgb(TEXT_MUTED)).child(format!(
+                "Config: {} | SQLite: {} | Secrets: OS-Keyring",
+                self.paths.config_file.display(),
+                self.paths.sqlite_db.display()
+            )))
     }
 
     fn render_center(&self, cx: &mut Context<Self>) -> impl IntoElement {
         let view = self.hub.calendar_view();
-        let events = self.hub.visible_events();
+        let events = self.hub.events_for_active_view();
         let selected_id = self.hub.selected_event().map(|ev| ev.id.clone());
         let sync_errors = self.hub.last_sync_errors();
+        let period_label = self.hub.anchor_date().format("%B %Y (%d.%m.)").to_string();
 
         let header = h_flex()
             .items_center()
@@ -718,24 +1378,68 @@ impl XbabelHubView {
             .border_b_1()
             .border_color(rgb(BORDER_HEX))
             .child(
-                div()
-                    .text_lg()
-                    .font_bold()
-                    .text_color(rgb(TEXT_MAIN))
-                    .child(match self.hub.section() {
-                        HubSection::Calendar => "Unified Kalender",
-                        HubSection::Chats => "Chats",
-                        HubSection::Calls => "Calls & Meetings",
-                        HubSection::Settings => "Accounts & Settings",
+                h_flex()
+                    .items_center()
+                    .gap_2()
+                    .child(
+                        div()
+                            .text_lg()
+                            .font_bold()
+                            .text_color(rgb(TEXT_MAIN))
+                            .child(match self.hub.section() {
+                                HubSection::Calendar => "Unified Kalender",
+                                HubSection::Chats => "Chats",
+                                HubSection::Calls => "Calls & Meetings",
+                                HubSection::Settings => "Accounts & Settings",
+                            }),
+                    )
+                    .when(self.hub.section() == HubSection::Calendar, |el| {
+                        el.child(Self::pill_button(
+                            "btn-prev-period",
+                            "◀",
+                            false,
+                            |this, _, _| this.hub.step_period(-1),
+                            cx,
+                        ))
+                        .child(Self::pill_button(
+                            "btn-today",
+                            "Heute",
+                            false,
+                            |this, _, _| this.hub.jump_today(),
+                            cx,
+                        ))
+                        .child(Self::pill_button(
+                            "btn-next-period",
+                            "▶",
+                            false,
+                            |this, _, _| this.hub.step_period(1),
+                            cx,
+                        ))
+                        .child(
+                            div()
+                                .text_xs()
+                                .text_color(rgb(TEXT_MUTED))
+                                .child(period_label),
+                        )
                     }),
             )
             .child(
                 h_flex()
                     .gap_2()
                     .child(Self::pill_button(
+                        "btn-new-event",
+                        "+ Neuer Termin",
+                        true,
+                        |this, window, cx| {
+                            this.hub.set_section(HubSection::Calendar);
+                            this.open_new_event_editor(window, cx);
+                        },
+                        cx,
+                    ))
+                    .child(Self::pill_button(
                         "btn-sync-now",
                         if self.sync_in_flight {
-                            "Synchronisiere…"
+                            "Sync…"
                         } else {
                             "Jetzt syncen"
                         },
@@ -745,28 +1449,28 @@ impl XbabelHubView {
                     ))
                     .child(Self::pill_button(
                         "view-day",
-                        "Tag",
+                        "1 Tag",
                         view == CalendarView::Day,
                         |this, _, _| this.hub.set_calendar_view(CalendarView::Day),
                         cx,
                     ))
                     .child(Self::pill_button(
                         "view-week",
-                        "Woche",
+                        "2 Woche",
                         view == CalendarView::Week,
                         |this, _, _| this.hub.set_calendar_view(CalendarView::Week),
                         cx,
                     ))
                     .child(Self::pill_button(
                         "view-month",
-                        "Monat",
+                        "3 Monat",
                         view == CalendarView::Month,
                         |this, _, _| this.hub.set_calendar_view(CalendarView::Month),
                         cx,
                     ))
                     .child(Self::pill_button(
                         "view-agenda",
-                        "Agenda",
+                        "4 Agenda",
                         view == CalendarView::Agenda,
                         |this, _, _| this.hub.set_calendar_view(CalendarView::Agenda),
                         cx,
@@ -775,7 +1479,9 @@ impl XbabelHubView {
 
         let body = match self.hub.section() {
             HubSection::Calendar => {
-                if events.is_empty() {
+                if self.editor_open {
+                    self.render_event_editor(cx).into_any_element()
+                } else if events.is_empty() && self.hub.config().calendar_sources.is_empty() {
                     v_flex()
                         .flex_1()
                         .items_center()
@@ -808,64 +1514,20 @@ impl XbabelHubView {
                         ))
                         .into_any_element()
                 } else {
-                    v_flex()
-                        .flex_1()
-                        .gap_2()
-                        .children(events.into_iter().enumerate().map(|(idx, ev)| {
-                            let ev_id = ev.id.clone();
-                            let is_selected = selected_id.as_deref() == Some(ev.id.as_str());
-                            let border = if is_selected { GOLD } else { BORDER_HEX };
-                            let platform_badge = ev
-                                .meeting_links
-                                .first()
-                                .map(|l| platform_label(l.platform))
-                                .unwrap_or("Kalender");
-                            let time_summary = format_event_time(ev);
-
-                            div()
-                                .id(("ev-row", idx))
-                                .p_3()
-                                .rounded_md()
-                                .bg(rgb(PANEL_BG))
-                                .border_1()
-                                .border_color(rgb(border))
-                                .cursor_pointer()
-                                .on_click(cx.listener(move |this, _, _, cx| {
-                                    this.hub.select_event(&ev_id);
-                                    cx.notify();
-                                }))
-                                .child(
-                                    h_flex()
-                                        .items_center()
-                                        .justify_between()
-                                        .child(
-                                            div()
-                                                .text_sm()
-                                                .font_semibold()
-                                                .child(ev.title.clone()),
-                                        )
-                                        .child(
-                                            div()
-                                                .px_2()
-                                                .py_1()
-                                                .rounded_sm()
-                                                .bg(rgb(CARD_BG))
-                                                .text_xs()
-                                                .text_color(rgb(TEAL))
-                                                .child(platform_badge),
-                                        ),
-                                )
-                                .child(
-                                    div()
-                                        .text_xs()
-                                        .text_color(rgb(TEXT_MUTED))
-                                        .child(format!(
-                                            "{time_summary} | Quellen: {}",
-                                            ev.source_accounts.len()
-                                        )),
-                                )
-                        }))
-                        .into_any_element()
+                    match view {
+                        CalendarView::Day => self
+                            .render_day_columns(&events, selected_id.as_deref(), cx)
+                            .into_any_element(),
+                        CalendarView::Week => self
+                            .render_week_grid(&events, selected_id.as_deref(), cx)
+                            .into_any_element(),
+                        CalendarView::Month => self
+                            .render_month_grid(&events, selected_id.as_deref(), cx)
+                            .into_any_element(),
+                        CalendarView::Agenda => self
+                            .render_agenda_list(&events, selected_id.as_deref(), cx)
+                            .into_any_element(),
+                    }
                 }
             }
             HubSection::Settings => self.render_settings(cx).into_any_element(),
@@ -912,7 +1574,8 @@ impl XbabelHubView {
             .child(body)
     }
 
-    fn render_inspector(&self) -> impl IntoElement {
+    fn render_inspector(&self, cx: &mut Context<Self>) -> impl IntoElement {
+        let conflicts = self.hub.selected_event_conflicts();
         let content = match self.hub.selected_event() {
             Some(ev) => {
                 let sources = ev
@@ -935,8 +1598,15 @@ impl XbabelHubView {
                     .collect::<Vec<_>>()
                     .join(", ");
 
+                let current_rsvp = ev.rsvp_status;
+                let conflict_names = conflicts
+                    .iter()
+                    .map(|c| c.title.as_str())
+                    .collect::<Vec<_>>()
+                    .join(", ");
+
                 v_flex()
-                    .gap_2()
+                    .gap_3()
                     .child(
                         div()
                             .text_base()
@@ -950,12 +1620,82 @@ impl XbabelHubView {
                             .text_color(rgb(TEXT_MUTED))
                             .child(format_event_time(ev)),
                     )
+                    .when(!conflicts.is_empty(), |el| {
+                        el.child(
+                            div()
+                                .p_2()
+                                .rounded_md()
+                                .bg(rgb(AMBER_WARN_BG))
+                                .text_xs()
+                                .text_color(rgb(AMBER_WARN_TEXT))
+                                .child(format!("Termin-Konflikt mit: {conflict_names}")),
+                        )
+                    })
                     .child(div().text_xs().child(format!("Quellen: {sources}")))
                     .child(div().text_xs().child(if ev.read_only {
                         "Status: Nur Lesen (ICS)"
                     } else {
                         "Status: Schreibbar"
                     }))
+                    .when(!ev.read_only, |el| {
+                        el.child(
+                            v_flex()
+                                .gap_1()
+                                .child(
+                                    div()
+                                        .text_xs()
+                                        .text_color(rgb(TEXT_MUTED))
+                                        .child("RSVP"),
+                                )
+                                .child(
+                                    h_flex()
+                                        .gap_1()
+                                        .child(Self::pill_button(
+                                            "rsvp-yes",
+                                            "Zusagen",
+                                            current_rsvp == Some(RsvpStatus::Accepted),
+                                            |this, _, _| {
+                                                let _ = this
+                                                    .hub
+                                                    .rsvp_selected_event(RsvpStatus::Accepted);
+                                            },
+                                            cx,
+                                        ))
+                                        .child(Self::pill_button(
+                                            "rsvp-maybe",
+                                            "Vielleicht",
+                                            current_rsvp == Some(RsvpStatus::Tentative),
+                                            |this, _, _| {
+                                                let _ = this
+                                                    .hub
+                                                    .rsvp_selected_event(RsvpStatus::Tentative);
+                                            },
+                                            cx,
+                                        ))
+                                        .child(Self::pill_button(
+                                            "rsvp-no",
+                                            "Absagen",
+                                            current_rsvp == Some(RsvpStatus::Declined),
+                                            |this, _, _| {
+                                                let _ = this
+                                                    .hub
+                                                    .rsvp_selected_event(RsvpStatus::Declined);
+                                            },
+                                            cx,
+                                        )),
+                                )
+                                .child(Self::pill_button(
+                                    "insp-edit",
+                                    "Termin bearbeiten",
+                                    false,
+                                    |this, window, cx| {
+                                        this.hub.set_section(HubSection::Calendar);
+                                        this.open_edit_event_editor(window, cx);
+                                    },
+                                    cx,
+                                )),
+                        )
+                    })
                     .child(div().text_xs().child(format!(
                         "iCal UID: {}",
                         ev.ical_uid.as_deref().unwrap_or("—")
@@ -968,7 +1708,7 @@ impl XbabelHubView {
             None => div()
                 .text_xs()
                 .text_color(rgb(TEXT_MUTED))
-                .child("Termin auswählen, um Details, Quellen und Smart-Join zu sehen.")
+                .child("Termin auswählen, um Details, Konflikte, RSVP & Smart-Join zu sehen.")
                 .into_any_element(),
         };
 
@@ -994,12 +1734,49 @@ impl XbabelHubView {
 impl Render for XbabelHubView {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         h_flex()
+            .id("xbabel-root")
+            .track_focus(&self.focus_handle)
+            .on_key_down(cx.listener(|this, event: &KeyDownEvent, _, cx| {
+                if this.editor_open || this.hub.section() != HubSection::Calendar {
+                    return;
+                }
+                match event.keystroke.key.as_str() {
+                    "1" => this.hub.set_calendar_view(CalendarView::Day),
+                    "2" => this.hub.set_calendar_view(CalendarView::Week),
+                    "3" => this.hub.set_calendar_view(CalendarView::Month),
+                    "4" => this.hub.set_calendar_view(CalendarView::Agenda),
+                    _ => return,
+                }
+                cx.notify();
+            }))
             .size_full()
             .bg(rgb(BG_NAVY))
             .text_color(rgb(TEXT_MAIN))
             .child(self.render_rail(cx))
             .child(self.render_center(cx))
-            .child(self.render_inspector())
+            .child(self.render_inspector(cx))
+    }
+}
+
+fn event_falls_on_day(ev: &UnifiedEvent, day: NaiveDate) -> bool {
+    if let Some(day_str) = &ev.all_day_date
+        && let Ok(start_d) = NaiveDate::parse_from_str(day_str, "%Y-%m-%d")
+    {
+        let end_d = ev
+            .all_day_end_date
+            .as_deref()
+            .and_then(|s| NaiveDate::parse_from_str(s, "%Y-%m-%d").ok())
+            .unwrap_or_else(|| start_d + Duration::days(1));
+        return day >= start_d && day < end_d;
+    }
+
+    let local_start = DateTime::from_timestamp(ev.start_epoch_secs, 0)
+        .map(|dt| dt.with_timezone(&Local).date_naive());
+    let local_end = DateTime::from_timestamp(ev.end_epoch_secs.max(ev.start_epoch_secs), 0)
+        .map(|dt| dt.with_timezone(&Local).date_naive());
+    match (local_start, local_end) {
+        (Some(s), Some(e)) => day >= s && day <= e,
+        _ => false,
     }
 }
 
@@ -1014,6 +1791,15 @@ fn format_event_time(ev: &UnifiedEvent) -> String {
         .map(|dt| dt.with_timezone(&Local).format("%H:%M").to_string())
         .unwrap_or_else(|| ev.end_epoch_secs.to_string());
     format!("{start}–{end}")
+}
+
+fn format_short_time(ev: &UnifiedEvent) -> String {
+    if ev.all_day_date.is_some() {
+        return "Ganztägig".into();
+    }
+    DateTime::from_timestamp(ev.start_epoch_secs, 0)
+        .map(|dt| dt.with_timezone(&Local).format("%H:%M").to_string())
+        .unwrap_or_else(|| ev.start_epoch_secs.to_string())
 }
 
 fn parse_hex_color(hex: &str) -> u32 {

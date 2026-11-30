@@ -71,7 +71,7 @@ pub struct DiscoveredCalendar {
     pub writable: bool,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct CalDavEventWrite {
     pub uid: String,
     pub title: String,
@@ -82,6 +82,7 @@ pub struct CalDavEventWrite {
     pub attendee_email: Option<String>,
     pub rsvp_status: Option<RsvpStatus>,
     pub remote_href: Option<String>,
+    pub rrule: Option<String>,
 }
 
 fn build_client() -> Result<Client, String> {
@@ -318,6 +319,7 @@ pub fn put_caldav_event(
         event.location.as_deref(),
         event.attendee_email.as_deref(),
         event.rsvp_status,
+        event.rrule.as_deref(),
     );
 
     let (_, resp) = send_webdav_with_redirects(
@@ -369,6 +371,7 @@ pub fn rsvp_caldav_event(
             attendee_email: Some(attendee_email.to_string()),
             rsvp_status: Some(status),
             remote_href: Some(event_href_url.to_string()),
+            rrule: None,
         },
     )
 }
