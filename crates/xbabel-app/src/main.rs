@@ -2125,7 +2125,9 @@ impl XbabelHubView {
                 v_flex()
                     .id("palette-card")
                     .w(px(620.))
-                    .max_h(px(480.))
+                    .max_h(px(520.))
+                    .overflow_hidden()
+                    .shadow_lg()
                     .p_4()
                     .gap_3()
                     .rounded_lg()
@@ -2138,6 +2140,7 @@ impl XbabelHubView {
                     )
                     .child(
                         h_flex()
+                            .flex_shrink_0()
                             .items_center()
                             .justify_between()
                             .child(
@@ -2157,7 +2160,11 @@ impl XbabelHubView {
                     .child(Input::new(&self.palette_input))
                     .child(
                         v_flex()
+                            .id("palette-results")
+                            .max_h(px(360.))
+                            .overflow_y_scroll()
                             .gap_1()
+                            .pr_1()
                             .when(items.is_empty(), |el| {
                                 el.child(
                                     div()
@@ -2198,6 +2205,7 @@ impl XbabelHubView {
 
                                 h_flex()
                                     .id(("pal-row", idx))
+                                    .flex_shrink_0()
                                     .px_3()
                                     .py_2()
                                     .rounded_md()
