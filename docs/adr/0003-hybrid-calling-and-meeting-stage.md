@@ -10,3 +10,7 @@ xbabel uses a hybrid media architecture: native Rust WebRTC/RTP for Microsoft Te
 ## Consequences
 
 Spike A (`spikes/wayland-stage`) must validate embedding or docking a Chromium-based MeetingStage cleanly alongside GPUI on Linux/Wayland (avoiding WebKitGTK's WebRTC limitations).
+
+## Validation
+
+Validated on Linux/Wayland (Hyprland) via Spike A (archived on branch `spike/wayland-stage`, commit `307319a`): GPUI (`gpui-kit`) paired with an isolated Chromium `--app` process per partition (`--user-data-dir`, `--remote-debugging-port`, `--class=xbabel-stage-<partition>`, `--ozone-platform-hint=auto`, `--enable-features=WebRTCPipeWireCapturer`) handles Jitsi, Google Meet, Wayland PipeWire screen sharing, profile isolation, and live CDP navigation/mute control cleanly.
