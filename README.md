@@ -39,7 +39,7 @@ Person-centric mail history — a person's messages, not an inbox — is specifi
 | **1** | Daily driver | Hub shell, contexts, calendar read/write, Smart-Join, Teams sessions, MeetingStage. **In the tree.** |
 | **1b** | Teams page bridge | Live chat list, thread send/read, and Org call controls via the Teams page. Spec: [teams-page-bridge](docs/specs/teams-page-bridge/spec.md). |
 | **2** | Person & mail | Address books sync into a **Person**; mail history opens from chat/call/meeting participants — not an inbox. Spec: [person-mail](docs/specs/person-mail/spec.md) (tickets `01`–`06` done). |
-| **3** | Telephony & focus | Native SIP/VoIP, tray, global hotkeys, scheduled quiet hours. |
+| **3** | Telephony & focus | Native SIP/VoIP, tray, global hotkeys, Quiet Hours. Spec: [telephony-focus](docs/specs/telephony-focus/spec.md). |
 | **4** | More work chats | Matrix, Slack, deeper Nextcloud Talk and BigBlueButton, out-of-process plugins. |
 | **5** | Babelfish | Local MCP that may only draft. Translation and summaries stay opt-in. |
 
