@@ -504,6 +504,320 @@ mod tests {
     }
 
     #[test]
+    fn today_reports_an_empty_unread_column_when_nothing_is_unread() {
+        use xbabel_core::ConversationKind;
+
+        let config = two_teams_config();
+        let mut store = SqliteHubStore::open_in_memory().expect("store");
+        store
+            .upsert_conversation(&chat_summary(
+                "read",
+                "teams:org:1",
+                ContextKind::Work,
+                ConversationKind::Direct,
+                "Gelesen",
+                0,
+                "fertig",
+            ))
+            .expect("upsert");
+        let hub = HubController::boot(config, Box::new(store)).expect("boot");
+        assert!(hub.today_unread_column().rows.is_empty());
+    }
+
+    #[test]
+    fn today_unread_column_lists_only_unread_conversations() {
+        use xbabel_core::ConversationKind;
+
+        let config = two_teams_config();
+        let mut store = SqliteHubStore::open_in_memory().expect("store");
+        store
+            .upsert_conversation(&chat_summary(
+                "read",
+                "teams:org:1",
+                ContextKind::Work,
+                ConversationKind::Direct,
+                "Gelesen",
+                0,
+                "fertig",
+            ))
+            .expect("upsert read");
+        store
+            .upsert_conversation(&chat_summary(
+                "unread",
+                "teams:org:1",
+                ContextKind::Work,
+                ConversationKind::Direct,
+                "Ungelesen",
+                3,
+                "ping",
+            ))
+            .expect("upsert unread");
+        let hub = HubController::boot(config, Box::new(store)).expect("boot");
+        let column = hub.today_unread_column();
+        let titles: Vec<_> = column.rows.iter().map(|row| row.title.as_str()).collect();
+        assert_eq!(titles, vec!["Ungelesen"]);
+    }
+
+    #[test]
+    fn today_unread_column_orders_conversations_by_title() {
+        use xbabel_core::{ConversationKind, SessionHealth};
+
+        let config = two_teams_config();
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(config, Box::new(store)).expect("boot");
+        hub.attach_chat_provider(Box::new(FakeChat {
+            account_id: AccountId("teams:org:1".into()),
+            health: SessionHealth::Connected,
+            conversations: Ok(vec![
+                chat_summary(
+                    "zeta",
+                    "teams:org:1",
+                    ContextKind::Work,
+                    ConversationKind::Direct,
+                    "Zeta",
+                    1,
+                    "spaeter",
+                ),
+                chat_summary(
+                    "ada",
+                    "teams:org:1",
+                    ContextKind::Work,
+                    ConversationKind::Direct,
+                    "Ada",
+                    2,
+                    "zuerst",
+                ),
+            ]),
+            messages: Ok(Vec::new()),
+            send_error: None,
+        }));
+        hub.refresh_live_inbox();
+        let column = hub.today_unread_column();
+        let titles: Vec<_> = column.rows.iter().map(|row| row.title.as_str()).collect();
+        assert_eq!(titles, vec!["Ada", "Zeta"]);
+    }
+
+    #[test]
+    fn today_unread_column_follows_the_active_context() {
+        use xbabel_core::ConversationKind;
+
+        let config = two_teams_config();
+        let mut store = SqliteHubStore::open_in_memory().expect("store");
+        store
+            .upsert_conversation(&chat_summary(
+                "ada",
+                "teams:org:1",
+                ContextKind::Work,
+                ConversationKind::Direct,
+                "Ada",
+                2,
+                "arbeit",
+            ))
+            .expect("upsert ada");
+        store
+            .upsert_conversation(&chat_summary(
+                "family",
+                "teams:personal:2",
+                ContextKind::Personal,
+                ConversationKind::Group,
+                "Familie",
+                4,
+                "privat",
+            ))
+            .expect("upsert family");
+        let mut hub = HubController::boot(config, Box::new(store)).expect("boot");
+        hub.set_context_filter(ContextFilter::Work);
+        let column = hub.today_unread_column();
+        let titles: Vec<_> = column.rows.iter().map(|row| row.title.as_str()).collect();
+        assert_eq!(titles, vec!["Ada"]);
+    }
+
+    #[test]
+    fn today_unread_column_caps_at_five_conversations() {
+        use xbabel_core::{ConversationKind, SessionHealth};
+
+        let config = two_teams_config();
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(config, Box::new(store)).expect("boot");
+        let conversations = ["F", "E", "D", "C", "B", "A"]
+            .into_iter()
+            .map(|title| {
+                chat_summary(
+                    title,
+                    "teams:org:1",
+                    ContextKind::Work,
+                    ConversationKind::Direct,
+                    title,
+                    1,
+                    "zeile",
+                )
+            })
+            .collect();
+        hub.attach_chat_provider(Box::new(FakeChat {
+            account_id: AccountId("teams:org:1".into()),
+            health: SessionHealth::Connected,
+            conversations: Ok(conversations),
+            messages: Ok(Vec::new()),
+            send_error: None,
+        }));
+        hub.refresh_live_inbox();
+        let column = hub.today_unread_column();
+        let titles: Vec<_> = column.rows.iter().map(|row| row.title.as_str()).collect();
+        assert_eq!(titles, vec!["A", "B", "C", "D", "E"]);
+    }
+
+    #[test]
+    fn today_unread_row_exposes_title_account_badge_count_and_latest_line() {
+        use xbabel_core::ConversationKind;
+
+        let config = two_teams_config();
+        let mut store = SqliteHubStore::open_in_memory().expect("store");
+        store
+            .upsert_conversation(&chat_summary(
+                "ada",
+                "teams:org:1",
+                ContextKind::Work,
+                ConversationKind::Direct,
+                "Ada",
+                4,
+                "Ship it",
+            ))
+            .expect("upsert");
+        let hub = HubController::boot(config, Box::new(store)).expect("boot");
+        let column = hub.today_unread_column();
+        let row = &column.rows[0];
+        assert_eq!(
+            (
+                row.title.as_str(),
+                row.account_badge.as_str(),
+                row.unread_count,
+                row.latest_line.as_str(),
+            ),
+            ("Ada", "Work", 4, "Ship it")
+        );
+    }
+
+    #[test]
+    fn sixth_unread_conversation_adds_an_action_that_opens_chats() {
+        use xbabel_core::{ConversationKind, SessionHealth};
+
+        let config = two_teams_config();
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(config, Box::new(store)).expect("boot");
+        let conversations = ["F", "E", "D", "C", "B", "A"]
+            .into_iter()
+            .map(|title| {
+                chat_summary(
+                    title,
+                    "teams:org:1",
+                    ContextKind::Work,
+                    ConversationKind::Direct,
+                    title,
+                    1,
+                    "zeile",
+                )
+            })
+            .collect();
+        hub.attach_chat_provider(Box::new(FakeChat {
+            account_id: AccountId("teams:org:1".into()),
+            health: SessionHealth::Connected,
+            conversations: Ok(conversations),
+            messages: Ok(Vec::new()),
+            send_error: None,
+        }));
+        hub.refresh_live_inbox();
+        assert!(hub.today_unread_column().show_all_chats);
+        assert_eq!(hub.section(), HubSection::Today);
+        hub.open_today_all_chats();
+        assert_eq!(hub.section(), HubSection::Chats);
+    }
+
+    #[test]
+    fn five_or_fewer_unread_conversations_omit_the_all_chats_action() {
+        use xbabel_core::{ConversationKind, SessionHealth};
+
+        let config = two_teams_config();
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(config, Box::new(store)).expect("boot");
+        let conversations = ["E", "D", "C", "B", "A"]
+            .into_iter()
+            .map(|title| {
+                chat_summary(
+                    title,
+                    "teams:org:1",
+                    ContextKind::Work,
+                    ConversationKind::Direct,
+                    title,
+                    1,
+                    "zeile",
+                )
+            })
+            .collect();
+        hub.attach_chat_provider(Box::new(FakeChat {
+            account_id: AccountId("teams:org:1".into()),
+            health: SessionHealth::Connected,
+            conversations: Ok(conversations),
+            messages: Ok(Vec::new()),
+            send_error: None,
+        }));
+        hub.refresh_live_inbox();
+        assert!(!hub.today_unread_column().show_all_chats);
+    }
+
+    #[test]
+    fn choosing_an_unread_row_opens_chats_on_that_conversation() {
+        use xbabel_core::{ChatLine, ConversationKind, SessionHealth};
+
+        let config = two_teams_config();
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(config, Box::new(store)).expect("boot");
+        hub.attach_chat_provider(Box::new(FakeChat {
+            account_id: AccountId("teams:org:1".into()),
+            health: SessionHealth::Connected,
+            conversations: Ok(vec![
+                chat_summary(
+                    "ada",
+                    "teams:org:1",
+                    ContextKind::Work,
+                    ConversationKind::Direct,
+                    "Ada",
+                    2,
+                    "hi",
+                ),
+                chat_summary(
+                    "bea",
+                    "teams:org:1",
+                    ContextKind::Work,
+                    ConversationKind::Direct,
+                    "Bea",
+                    1,
+                    "yo",
+                ),
+            ]),
+            messages: Ok(vec![ChatLine {
+                id: "m1".into(),
+                body: "latest page".into(),
+            }]),
+            send_error: None,
+        }));
+        hub.refresh_live_inbox();
+        let column = hub.today_unread_column();
+        let bea = column
+            .rows
+            .iter()
+            .find(|row| row.title == "Bea")
+            .expect("bea row");
+        hub.open_today_unread(&bea.conversation_id)
+            .expect("open bea");
+        assert_eq!(hub.section(), HubSection::Chats);
+        assert_eq!(
+            hub.open_thread()
+                .map(|thread| thread.conversation_id.as_str()),
+            Some("bea")
+        );
+    }
+
+    #[test]
     fn palette_new_event_opens_the_calendar_editor() {
         let store = SqliteHubStore::open_in_memory().expect("open store");
         let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");

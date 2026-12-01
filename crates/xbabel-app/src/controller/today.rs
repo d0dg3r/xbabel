@@ -8,6 +8,21 @@ pub struct TodayAgendaRow {
     pub source_color_hex: String,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TodayUnreadColumn {
+    pub rows: Vec<TodayUnreadRow>,
+    pub show_all_chats: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TodayUnreadRow {
+    pub conversation_id: String,
+    pub title: String,
+    pub account_badge: String,
+    pub unread_count: u32,
+    pub latest_line: String,
+}
+
 impl HubController {
     /// UnifiedEvents on the local calendar day of `now`, in the active Context.
     pub fn today_agenda(&self, now: DateTime<Local>) -> Vec<TodayAgendaRow> {
@@ -50,6 +65,40 @@ impl HubController {
             .find(|source| source.id == *source_id)
             .map(|source| source.color_hex.clone())
             .unwrap_or_default()
+    }
+
+    pub fn today_unread_column(&self) -> TodayUnreadColumn {
+        let unread: Vec<&ConversationSummary> = self
+            .visible_conversations()
+            .into_iter()
+            .filter(|chat| chat.unread_count > 0)
+            .collect();
+        let show_all_chats = unread.len() > 5;
+        let rows = unread
+            .into_iter()
+            .take(5)
+            .map(|chat| TodayUnreadRow {
+                conversation_id: chat.id.clone(),
+                title: chat.title.clone(),
+                account_badge: self.account_display_name(&chat.account_id),
+                unread_count: chat.unread_count,
+                latest_line: chat.latest_line.clone(),
+            })
+            .collect();
+        TodayUnreadColumn {
+            rows,
+            show_all_chats,
+        }
+    }
+
+    pub fn open_today_all_chats(&mut self) {
+        self.section = HubSection::Chats;
+    }
+
+    pub fn open_today_unread(&mut self, conversation_id: &str) -> Result<(), ProviderError> {
+        self.open_conversation(conversation_id)?;
+        self.section = HubSection::Chats;
+        Ok(())
     }
 }
 
@@ -180,10 +229,10 @@ mod tests {
             .single()
             .expect("now");
 
-        push_timed(&mut hub, "arbeit", "Arbeit", 2026, 6, 15, 9, 0, "work");
-        push_timed(&mut hub, "privat", "Privat", 2026, 6, 15, 10, 0, "personal");
-        push_timed(&mut hub, "morgen", "Morgen", 2026, 6, 16, 9, 0, "work");
-        push_timed(&mut hub, "gestern", "Gestern", 2026, 6, 14, 9, 0, "work");
+        push_timed(&mut hub, "arbeit", "Arbeit", (2026, 6, 15, 9, 0), "work");
+        push_timed(&mut hub, "privat", "Privat", (2026, 6, 15, 10, 0), "personal");
+        push_timed(&mut hub, "morgen", "Morgen", (2026, 6, 16, 9, 0), "work");
+        push_timed(&mut hub, "gestern", "Gestern", (2026, 6, 14, 9, 0), "work");
         hub.cached_events.push(UnifiedEvent {
             id: "block".into(),
             title: "Block".into(),
@@ -379,13 +428,10 @@ mod tests {
         hub: &mut HubController,
         id: &str,
         title: &str,
-        year: i32,
-        month: u32,
-        day: u32,
-        hour: u32,
-        minute: u32,
+        at: (i32, u32, u32, u32, u32),
         account: &str,
     ) {
+        let (year, month, day, hour, minute) = at;
         let start = Local
             .with_ymd_and_hms(year, month, day, hour, minute, 0)
             .single()
