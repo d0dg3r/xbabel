@@ -1,6 +1,6 @@
 # Feature Spec: Work Chats — Slack (`ChatProvider`)
 
-**Status:** ready-for-agent
+**Status:** done
 
 ## Problem Statement
 

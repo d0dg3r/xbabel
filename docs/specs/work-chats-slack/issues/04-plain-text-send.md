@@ -4,7 +4,7 @@
 
 **Blocked by:** 03
 
-**Status:** claimed
+**Status:** done
 
-- [ ] Successful send appends to open thread.
-- [ ] Failed send keeps list + surfaces `chat_error`.
+- [x] Successful send appends to open thread.
+- [x] Failed send keeps list + surfaces `chat_error`.
