@@ -1,6 +1,5 @@
 //! Babelfish Hub seams: opt-in gate + LLM wiring (ADR-0013).
 
-use xbabel_babelfish::FakeBabelfishLlm;
 use xbabel_store::HubConfig;
 
 /// Whether Hub UI may show Babelfish actions (rail, Summary/Translate).
@@ -8,11 +7,6 @@ use xbabel_store::HubConfig;
 /// Default-off: only true when Settings has Babelfish enabled.
 pub fn babelfish_actions_visible(config: &HubConfig) -> bool {
     config.babelfish.enabled
-}
-
-#[allow(dead_code)]
-fn ensure_fake_llm_available() -> FakeBabelfishLlm {
-    FakeBabelfishLlm
 }
 
 #[cfg(test)]

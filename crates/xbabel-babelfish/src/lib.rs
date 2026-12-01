@@ -172,7 +172,7 @@ fn chat_reply_draft(target: &DraftTarget, body: String) -> DraftProposal {
 }
 
 /// Summarise whitelist thread/event text and persist a **ChatReply** [`DraftProposal`].
-pub fn create_summary_draft<L: BabelfishLlm, S: DraftStore>(
+pub fn create_summary_draft<L: BabelfishLlm + ?Sized, S: DraftStore + ?Sized>(
     llm: &L,
     store: &mut S,
     target: &DraftTarget,
@@ -185,7 +185,7 @@ pub fn create_summary_draft<L: BabelfishLlm, S: DraftStore>(
 }
 
 /// Translate whitelist thread/event text and persist a **ChatReply** [`DraftProposal`].
-pub fn create_translate_draft<L: BabelfishLlm, S: DraftStore>(
+pub fn create_translate_draft<L: BabelfishLlm + ?Sized, S: DraftStore + ?Sized>(
     llm: &L,
     store: &mut S,
     target: &DraftTarget,

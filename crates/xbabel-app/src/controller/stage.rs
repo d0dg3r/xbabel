@@ -150,7 +150,7 @@ impl HubController {
         self.pending_reminders
             .retain(|rem| rem.event_id != event_id);
     }
-    fn resolve_event_context(&self, event: &UnifiedEvent) -> ContextKind {
+    pub(crate) fn resolve_event_context(&self, event: &UnifiedEvent) -> ContextKind {
         for acc_id in &event.source_accounts {
             if let Some(acc) = self.config.accounts.iter().find(|a| &a.id == acc_id) {
                 return acc.context;
