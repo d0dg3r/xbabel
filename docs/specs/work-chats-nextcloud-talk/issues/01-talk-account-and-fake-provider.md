@@ -4,7 +4,7 @@
 
 **Blocked by:** None
 
-**Status:** ready-for-agent
+**Status:** claimed
 
 - [ ] Crate `xbabel-talk` + `TalkAccountConfig` (`#[serde(default)]` on HubConfig).
 - [ ] App-password only in keyring; base URL + username in config.
