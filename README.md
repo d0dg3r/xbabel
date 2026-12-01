@@ -1,46 +1,76 @@
 <div align="center">
 
-<img src="assets/icons/xbabel.svg" alt="xbabel logo" width="112">
+<img src="assets/icons/xbabel.svg" alt="xbabel" width="96">
 
 # xbabel
 
-**A focused, native Rust communication & calendar hub — built with GPUI.**
+**One native desktop hub for calendars, meetings, and work chat.**
+
+Rust · GPUI · Linux first
+
+![Rust 2024](https://img.shields.io/badge/Rust-2024-0B132B?style=flat-square)
+![gpui-kit 0.7.1](https://img.shields.io/badge/gpui--kit-0.7.1-F5C542?style=flat-square&labelColor=0B132B)
+![MIT](https://img.shields.io/badge/license-MIT-0B132B?style=flat-square)
 
 </div>
 
----
+xbabel keeps work and personal accounts in one fast app: schedules, join links, Teams, and the meetings you actually open. It stays a hub. It does not become a catch-all messenger.
 
-## Vision & Scope
+Accounts run side by side and sit in **Work**, **Personal**, or **All**. Quiet hours follow the context. Secrets stay in the OS keyring. Teams cookies and tokens never land in plain files.
 
-**xbabel** brings your work and personal communication together in one fast desktop app without becoming a bloated catch-all messenger:
+## In the app
 
-- **Unified Calendar (Read/Write):** Outlook/Teams, Google Calendar, CalDAV (Nextcloud, Radicale, iCloud), and ICS feeds with iCal-UID/URL deduplication, RSVP, Smart-Join detection, and direct Teams/Jitsi/Meet link creation.
-- **Microsoft Teams (Org & Personal):** Concurrent isolated sessions using the zero-admin-consent browser/WebView session pattern from [`rusty-teams`](https://github.com/danieldaeschle/rusty-teams).
-- **Hybrid Calls & Meetings:** Native Rust WebRTC/RTP for Teams Org & SIP/VoIP; an isolated embedded Chromium `MeetingStage` inside xbabel for Google Meet, Zoom, Jitsi, Nextcloud Talk, and BigBlueButton.
-- **Work Chats & Focus Contexts:** Parallel accounts grouped into **Work**, **Personal**, and **All** contexts with per-context quiet hours, local SQLite + FTS (`Ctrl+K`), system tray, global hotkeys, optional local MCP server (draft-only), and opt-in Babelfish translation/summaries.
-- **Explicit Anti-Scope:** No email client, no consumer messengers (WhatsApp, Telegram, Signal, iMessage), and no social/gaming networks (Discord).
+| | |
+| --- | --- |
+| **Calendar** | Outlook/Teams, Google Calendar, CalDAV (Nextcloud, Radicale, iCloud), and ICS. Day, week, month, and agenda, with overlap columns, conflicts, RSVP, and an editor for create, edit, and repeat. |
+| **Smart-Join** | One `UnifiedEvent` when the same meeting shows up on more than one source. The join link picks the platform. |
+| **MeetingStage** | An isolated Chromium window inside the hub for Jitsi and Google Meet, with a live timer, mute, and leave. A reminder fires five minutes before. |
+| **Teams** | Org (`teams.cloud.microsoft`) and Personal (`teams.live.com`) at the same time, each in its own browser profile. Chat and 1:1 calls use that live session. |
+| **Find** | `Ctrl+K` over a local SQLite cache with full-text search. The palette works offline. |
+
+Person-centric mail history — a person's messages, not an inbox — is specified and not in the shell yet. See [ADR-0007](docs/adr/0007-person-centric-mail-history.md).
+
+**Out of scope:** a mail client, WhatsApp, Telegram, Signal, iMessage, and Discord.
 
 ## Roadmap
 
-1. **Milestone 1 — Daily-Driver MVP:** GPUI shell, multi-account contexts, SQLite/`Ctrl+K`, unified Read/Write calendar + Smart-Join, Teams (Org & Personal), and embedded `MeetingStage` (Jitsi & Google Meet).
-2. **Milestone 2 — Telephony & Focus:** Native SIP/VoIP, system tray, global hotkeys, and scheduled quiet hours.
-3. **Milestone 3 — Extended Work Chats & Plugin SDK:** Matrix, Slack, deeper Nextcloud Talk/BBB, and out-of-process JSON-RPC/IPC plugins.
-4. **Milestone 4 — Intelligence & Babelfish:** Multi-provider local MCP server (read + `DraftProposal` only) and opt-in translation/summaries.
+| | | |
+| --- | --- | --- |
+| **1** | Daily driver | Hub shell, contexts, calendar read/write, Smart-Join, Teams sessions, MeetingStage. **In the tree.** |
+| **2** | Telephony & focus | Native SIP/VoIP, tray, global hotkeys, scheduled quiet hours. |
+| **3** | More work chats | Matrix, Slack, deeper Nextcloud Talk and BigBlueButton, out-of-process plugins. |
+| **4** | Babelfish | Local MCP that may only draft. Translation and summaries stay opt-in. |
 
-## Workspace Layout
+Next specs: [Teams page bridge](docs/specs/teams-page-bridge/spec.md) and [person & mail-on-participant](docs/specs/person-mail/spec.md).
 
-- `crates/xbabel-core` — Domain types, provider capability contracts, and Smart-Join platform detection
-- `crates/xbabel-store` — Local SQLite & full-text search cache boundaries
-- `crates/xbabel-calendar` — Multi-source calendar aggregation and `UnifiedEvent` deduplication
-- `crates/xbabel-teams` — Microsoft Teams (Org & Personal) provider module
-- `crates/xbabel-stage` — Embedded Chromium `MeetingStage` controller boundaries
-- `crates/xbabel-app` — Desktop GPUI application entrypoint
+## Crates
 
-## Development
+| Crate | Owns |
+| --- | --- |
+| [`xbabel-core`](crates/xbabel-core) | Domain types, provider traits, Smart-Join, secret and browser boundaries |
+| [`xbabel-store`](crates/xbabel-store) | `config.toml`, OS keyring, SQLite and FTS |
+| [`xbabel-calendar`](crates/xbabel-calendar) | CalDAV, ICS, Google, Outlook, merge |
+| [`xbabel-teams`](crates/xbabel-teams) | Dual Teams sessions, Graph calendar, chat and call bridge |
+| [`xbabel-stage`](crates/xbabel-stage) | Chromium MeetingStage, CDP, reminders |
+| [`xbabel-app`](crates/xbabel-app) | GPUI shell |
+
+## Develop
 
 ```bash
 cargo test --workspace
 cargo clippy --workspace --all-targets -- -D warnings
+cargo run -p xbabel-app -- --check
+cargo run -p xbabel-app
 ```
 
-See [AGENTS.md](./AGENTS.md), [GLOSSARY.md](./GLOSSARY.md), [docs/adr/](./docs/adr/), and [spikes/README.md](./spikes/README.md) for the AI Hero Skills workflow and active prototype spikes.
+Runtime files stay outside git:
+
+| | |
+| --- | --- |
+| Config | `~/.config/xbabel/config.toml` |
+| Cache | `~/.local/share/xbabel/hub.sqlite` |
+| Browser profiles | `~/.local/share/xbabel/profiles/` |
+
+## Read next
+
+[Glossary](GLOSSARY.md) · [Decisions](docs/adr/) · [Specs](docs/specs/README.md) · [Handoff](docs/HANDOFF.md) · [Agents](AGENTS.md)
