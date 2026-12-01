@@ -41,7 +41,7 @@ Person-centric mail history — a person's messages, not an inbox — is specifi
 | **2** | Person & mail | Address books sync into a **Person**; mail history opens from chat/call/meeting participants — not an inbox. Spec: [person-mail](docs/specs/person-mail/spec.md) (tickets `01`–`07` done). |
 | **3** | Telephony & focus | Native SIP/VoIP, tray, global hotkeys, Quiet Hours. Spec: [telephony-focus](docs/specs/telephony-focus/spec.md). |
 | **4** | More work chats | Matrix, IPC plugins, Slack, Nextcloud Talk **in the tree**. |
-| **5** | Babelfish | Local MCP that may only draft. Translation and summaries stay opt-in. Spike H + [ADR-0013](docs/adr/0013-babelfish-draft-only-mcp.md) + [spec](docs/specs/babelfish-draft-mcp/spec.md). |
+| **5** | Babelfish | Local MCP that may only draft. Translation and summaries stay opt-in. Spike H + [ADR-0013](docs/adr/0013-babelfish-draft-only-mcp.md) + [spec](docs/specs/babelfish-draft-mcp/spec.md) tickets `01`–`08` on `feat/babelfish-draft-mcp`. |
 
 ## Crates
 
