@@ -4,8 +4,8 @@
 
 **Blocked by:** 02 — unified list
 
-**Status:** claimed
+**Status:** done
 
-- [ ] `latest_messages` via provider; Hub surfaces errors without wiping inbox.
-- [ ] `mark_read` clears unread on success.
-- [ ] Offline **Session** keeps cached summaries visible.
+- [x] `latest_messages` via provider; Hub surfaces errors without wiping inbox.
+- [x] `mark_read` clears unread on success.
+- [x] Offline **Session** keeps cached summaries visible.

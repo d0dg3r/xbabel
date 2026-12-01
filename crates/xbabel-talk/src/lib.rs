@@ -43,6 +43,7 @@ pub struct FakeTalkChatProvider {
     pub sent: Vec<(String, String)>,
     pub send_error: Option<ProviderError>,
     pub list_error: Option<ProviderError>,
+    pub history_error: Option<ProviderError>,
 }
 
 impl FakeTalkChatProvider {
@@ -55,6 +56,7 @@ impl FakeTalkChatProvider {
             sent: Vec::new(),
             send_error: None,
             list_error: None,
+            history_error: None,
         }
     }
 }
@@ -76,6 +78,9 @@ impl ChatProvider for FakeTalkChatProvider {
     }
 
     fn latest_messages(&self, conversation_id: &str) -> Result<Vec<ChatLine>, ProviderError> {
+        if let Some(err) = &self.history_error {
+            return Err(ProviderError::new(err.message.clone()));
+        }
         Ok(self
             .messages
             .get(conversation_id)

@@ -4051,6 +4051,177 @@ while True:
     }
 
     #[test]
+    fn talk_open_conversation_loads_latest_page() {
+        use xbabel_core::{ChatLine, ConversationKind, ConversationSummary};
+        use xbabel_talk::FakeTalkChatProvider;
+
+        let (mut hub, talk_account) = boot_talk_hub(ContextKind::Work);
+        let mut talk = FakeTalkChatProvider::new(talk_account.clone());
+        talk.conversations = vec![ConversationSummary {
+            id: "room-token-ada".into(),
+            account_id: talk_account,
+            context: ContextKind::Work,
+            kind: ConversationKind::Direct,
+            title: "Ada".into(),
+            unread_count: 2,
+            latest_line: "hi".into(),
+            presence: None,
+        }];
+        talk.messages.insert(
+            "room-token-ada".into(),
+            vec![ChatLine {
+                id: "msg-42".into(),
+                body: "hello from talk".into(),
+            }],
+        );
+        hub.attach_chat_provider(Box::new(talk));
+        hub.refresh_live_inbox();
+
+        hub.open_conversation("room-token-ada").expect("open");
+        assert_eq!(
+            hub.open_thread().unwrap().lines[0].body,
+            "hello from talk"
+        );
+    }
+
+    #[test]
+    fn talk_open_conversation_marks_read_when_session_up() {
+        use xbabel_core::{ChatLine, ConversationKind, ConversationSummary};
+        use xbabel_talk::FakeTalkChatProvider;
+
+        let (mut hub, talk_account) = boot_talk_hub(ContextKind::Work);
+        let mut talk = FakeTalkChatProvider::new(talk_account.clone());
+        talk.conversations = vec![ConversationSummary {
+            id: "room-token-ada".into(),
+            account_id: talk_account,
+            context: ContextKind::Work,
+            kind: ConversationKind::Direct,
+            title: "Ada".into(),
+            unread_count: 2,
+            latest_line: "hi".into(),
+            presence: None,
+        }];
+        talk.messages.insert(
+            "room-token-ada".into(),
+            vec![ChatLine {
+                id: "msg-42".into(),
+                body: "hello from talk".into(),
+            }],
+        );
+        hub.attach_chat_provider(Box::new(talk));
+        hub.refresh_live_inbox();
+        assert_eq!(
+            hub.visible_conversations()
+                .iter()
+                .find(|c| c.id == "room-token-ada")
+                .unwrap()
+                .unread_count,
+            2
+        );
+
+        hub.open_conversation("room-token-ada").expect("open");
+        assert_eq!(
+            hub.visible_conversations()
+                .iter()
+                .find(|c| c.id == "room-token-ada")
+                .unwrap()
+                .unread_count,
+            0
+        );
+    }
+
+    #[test]
+    fn talk_offline_session_keeps_list_and_blocks_history() {
+        use xbabel_core::{ConversationKind, ConversationSummary};
+        use xbabel_talk::FakeTalkChatProvider;
+
+        let (mut hub, talk_account) = boot_talk_hub(ContextKind::Work);
+        let mut talk = FakeTalkChatProvider::new(talk_account.clone());
+        talk.conversations = vec![ConversationSummary {
+            id: "room-token-ada".into(),
+            account_id: talk_account.clone(),
+            context: ContextKind::Work,
+            kind: ConversationKind::Direct,
+            title: "Ada".into(),
+            unread_count: 0,
+            latest_line: "hi".into(),
+            presence: None,
+        }];
+        hub.attach_chat_provider(Box::new(talk));
+        hub.refresh_live_inbox();
+        hub.session_use.insert(talk_account, SessionUse::Down);
+        assert!(hub.open_conversation("room-token-ada").is_err());
+        assert_eq!(hub.visible_conversations().len(), 1);
+    }
+
+    #[test]
+    fn talk_open_history_error_sets_chat_error_and_keeps_list() {
+        use xbabel_core::{ConversationKind, ConversationSummary, ProviderError};
+        use xbabel_talk::FakeTalkChatProvider;
+
+        let (mut hub, talk_account) = boot_talk_hub(ContextKind::Work);
+        let mut talk = FakeTalkChatProvider::new(talk_account.clone());
+        talk.conversations = vec![ConversationSummary {
+            id: "room-token-ada".into(),
+            account_id: talk_account.clone(),
+            context: ContextKind::Work,
+            kind: ConversationKind::Direct,
+            title: "Ada".into(),
+            unread_count: 3,
+            latest_line: "hi".into(),
+            presence: None,
+        }];
+        talk.history_error = Some(ProviderError::new("talk history down"));
+        hub.attach_chat_provider(Box::new(talk));
+        hub.refresh_live_inbox();
+        assert_eq!(hub.visible_conversations().len(), 1);
+
+        let err = hub
+            .open_conversation("room-token-ada")
+            .expect_err("history down");
+        assert_eq!(err.message, "talk history down");
+        assert_eq!(hub.chat_error(), Some("talk history down"));
+        assert_eq!(
+            hub.visible_conversations()
+                .iter()
+                .find(|c| c.id == "room-token-ada")
+                .unwrap()
+                .unread_count,
+            3
+        );
+        assert!(hub.open_thread().is_none());
+    }
+
+    #[test]
+    fn talk_list_error_leaves_cached_conversations_intact() {
+        use xbabel_core::{ConversationKind, ConversationSummary, ProviderError};
+        use xbabel_talk::FakeTalkChatProvider;
+
+        let (mut hub, talk_account) = boot_talk_hub(ContextKind::Work);
+        let mut talk = FakeTalkChatProvider::new(talk_account.clone());
+        talk.conversations = vec![ConversationSummary {
+            id: "room-token-ada".into(),
+            account_id: talk_account.clone(),
+            context: ContextKind::Work,
+            kind: ConversationKind::Direct,
+            title: "Keep Me".into(),
+            unread_count: 1,
+            latest_line: "ok".into(),
+            presence: None,
+        }];
+        hub.attach_chat_provider(Box::new(talk));
+        hub.refresh_live_inbox();
+        assert_eq!(hub.visible_conversations()[0].title, "Keep Me");
+
+        let mut failing = FakeTalkChatProvider::new(talk_account);
+        failing.list_error = Some(ProviderError::new("talk list down"));
+        hub.attach_chat_provider(Box::new(failing));
+        hub.refresh_live_inbox();
+        assert_eq!(hub.chat_error(), Some("talk list down"));
+        assert_eq!(hub.visible_conversations()[0].title, "Keep Me");
+    }
+
+    #[test]
     fn slack_refresh_skips_disabled_accounts() {
         use xbabel_core::{ConversationKind, ConversationSummary};
         use xbabel_slack::FakeSlackChatProvider;
