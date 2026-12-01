@@ -1056,6 +1056,149 @@ impl XbabelHubView {
                 .text_color(rgb(TEXT_MAIN))
                 .child("Nichts zum Beitreten")
                 .into_any_element(),
+            controller::TodaySlot::Call {
+                account_id,
+                state,
+                actions,
+                stage_line,
+            } => {
+                let answer_id = account_id.clone();
+                let reject_id = account_id.clone();
+                let mute_id = account_id.clone();
+                let hangup_id = account_id.clone();
+                let name = self.hub.account_display_name(&account_id);
+                let slot_h = if stage_line.is_some() { 128. } else { 88. };
+                v_flex()
+                    .id("today-slot")
+                    .w_full()
+                    .h(px(slot_h))
+                    .p_4()
+                    .rounded_lg()
+                    .bg(rgb(PANEL_BG))
+                    .border_1()
+                    .border_color(rgb(BORDER_HEX))
+                    .justify_between()
+                    .gap_2()
+                    .child(
+                        h_flex()
+                            .items_center()
+                            .justify_between()
+                            .gap_3()
+                            .child(
+                                div()
+                                    .text_sm()
+                                    .font_semibold()
+                                    .text_color(rgb(TEXT_MAIN))
+                                    .child(format!("Call {state:?} · {name}")),
+                            )
+                            .child(
+                                h_flex()
+                                    .gap_2()
+                                    .when(actions.answer, |row| {
+                                        row.child(Self::pill_button(
+                                            "today-call-answer",
+                                            "Annehmen",
+                                            true,
+                                            move |this, _, cx| {
+                                                let _ = this.hub.answer_call(&answer_id);
+                                                cx.notify();
+                                            },
+                                            cx,
+                                        ))
+                                    })
+                                    .when(actions.reject, |row| {
+                                        row.child(Self::pill_button(
+                                            "today-call-reject",
+                                            "Ablehnen",
+                                            false,
+                                            move |this, _, cx| {
+                                                let _ = this.hub.reject_call(&reject_id);
+                                                cx.notify();
+                                            },
+                                            cx,
+                                        ))
+                                    })
+                                    .when(actions.mute, |row| {
+                                        row.child(Self::pill_button(
+                                            "today-call-mute",
+                                            "Stumm",
+                                            false,
+                                            move |this, _, cx| {
+                                                let _ = this.hub.mute_call(&mute_id, true);
+                                                cx.notify();
+                                            },
+                                            cx,
+                                        ))
+                                    })
+                                    .when(actions.hangup, |row| {
+                                        row.child(Self::pill_button(
+                                            "today-call-hangup",
+                                            "Auflegen",
+                                            false,
+                                            move |this, _, cx| {
+                                                let _ = this.hub.hangup_call(&hangup_id);
+                                                cx.notify();
+                                            },
+                                            cx,
+                                        ))
+                                    }),
+                            ),
+                    )
+                    .when_some(stage_line, |slot, line: controller::TodayStageLine| {
+                        slot.child(
+                            h_flex()
+                                .items_center()
+                                .justify_between()
+                                .gap_3()
+                                .child(
+                                    div()
+                                        .text_xs()
+                                        .text_color(rgb(TEXT_MUTED))
+                                        .child(format!("{} · {}", line.title, line.running)),
+                                )
+                                .child(Self::pill_button(
+                                    "today-slot-stage-leave",
+                                    line.leave_label,
+                                    false,
+                                    |this, _, cx| this.leave_stage(cx),
+                                    cx,
+                                )),
+                        )
+                    })
+                    .into_any_element()
+            }
+            controller::TodaySlot::Stage {
+                title,
+                running,
+                leave_label,
+            } => div()
+                .id("today-slot")
+                .w_full()
+                .h(px(88.))
+                .p_4()
+                .rounded_lg()
+                .bg(rgb(PANEL_BG))
+                .border_1()
+                .border_color(rgb(BORDER_HEX))
+                .flex()
+                .items_center()
+                .justify_between()
+                .gap_3()
+                .child(
+                    div()
+                        .text_sm()
+                        .font_semibold()
+                        .text_color(rgb(TEXT_MAIN))
+                        .child(format!("{title} · {running}")),
+                )
+                .child(Self::pill_button(
+                    "today-stage-leave",
+                    leave_label,
+                    false,
+                    |this, _, cx| this.leave_stage(cx),
+                    cx,
+                ))
+                .into_any_element(),
             controller::TodaySlot::Event {
                 title, time_label, ..
             } => div()
@@ -1491,8 +1634,8 @@ impl XbabelHubView {
             HubSection::Drafts => self.render_drafts(cx).into_any_element(),
         };
 
-        let active_stage = self.hub.active_stage().cloned();
-        let active_reminder = self.hub.active_reminder().cloned();
+        let active_stage = self.hub.stage_bar().cloned();
+        let active_reminder = self.hub.reminder_banner().cloned();
         let stage_status = self.stage_status.clone();
         let show_call_banner = self.hub.call_banner().is_some();
 

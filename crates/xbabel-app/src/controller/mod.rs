@@ -218,8 +218,9 @@ mod settings;
 mod stage;
 mod today;
 
+pub use chats::CallActions;
 pub use drafts::drafts_rail_label;
-pub use today::TodaySlot;
+pub use today::{TodaySlot, TodayStageLine};
 
 use chats::{CallBanner, HubAlert, OpenThread, SessionUse};
 use people::PersonSheet;
