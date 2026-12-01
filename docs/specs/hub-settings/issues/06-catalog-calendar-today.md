@@ -4,9 +4,9 @@
 
 **Blocked by:** 01: InterfaceLanguage
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] Calendar's visible strings resolve in both German and English.
-- [ ] **Today**'s visible strings resolve in both German and English.
-- [ ] German strings on these surfaces use Swiss spelling.
-- [ ] A language change updates Calendar and **Today** without a restart.
+- [x] Calendar's visible strings resolve in both German and English.
+- [x] **Today**'s visible strings resolve in both German and English.
+- [x] German strings on these surfaces use Swiss spelling.
+- [x] A language change updates Calendar and **Today** without a restart.

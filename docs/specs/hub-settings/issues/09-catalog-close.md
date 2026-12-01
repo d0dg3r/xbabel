@@ -4,9 +4,9 @@
 
 **Blocked by:** 02: Settings areas, 03: Settings search, 04: HubBackup create, 05: HubBackup import, 06: Catalog for Calendar and Today, 07: Catalog for Chats and Calls, 08: Catalog for Stage, palette, drafts, and people
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] **Settings**, including search and **HubBackup**, has no user-visible string outside the catalog.
-- [ ] Calendar, **Today**, Chats, Calls, **MeetingStage**, the palette, drafts, the **Person** sheet, and visible errors have no user-visible string outside the catalog.
-- [ ] Logs remain outside the catalog.
-- [ ] The active **InterfaceLanguage** is the only language shown.
+- [x] **Settings**, including search and **HubBackup**, has no user-visible string outside the catalog.
+- [x] Calendar, **Today**, Chats, Calls, **MeetingStage**, the palette, drafts, the **Person** sheet, and visible errors have no user-visible string outside the catalog.
+- [x] Logs remain outside the catalog.
+- [x] The active **InterfaceLanguage** is the only language shown.

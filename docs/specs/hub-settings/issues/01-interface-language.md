@@ -4,11 +4,11 @@
 
 **Blocked by:** None (can start immediately)
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] A system code starting with `de` resolves to German when nothing is saved.
-- [ ] Any other system code resolves to English when nothing is saved.
-- [ ] A saved choice overrides the system code on the next resolve.
-- [ ] Changing the choice updates the visible catalog immediately.
-- [ ] Rail strings and the language control exist in both languages, and the German ones use Swiss spelling.
-- [ ] Configuration written before this field existed still loads.
+- [x] A system code starting with `de` resolves to German when nothing is saved.
+- [x] Any other system code resolves to English when nothing is saved.
+- [x] A saved choice overrides the system code on the next resolve.
+- [x] Changing the choice updates the visible catalog immediately.
+- [x] Rail strings and the language control exist in both languages, and the German ones use Swiss spelling.
+- [x] Configuration written before this field existed still loads.

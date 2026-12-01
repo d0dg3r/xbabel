@@ -4,11 +4,11 @@
 
 **Blocked by:** 01: InterfaceLanguage
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] **MeetingStage** visible strings resolve in both German and English.
-- [ ] Palette commands the user sees resolve in both languages.
-- [ ] Drafts and the **Person** sheet resolve in both languages.
-- [ ] Errors the user can see resolve in both languages.
-- [ ] German strings on these surfaces use Swiss spelling.
-- [ ] A language change updates these surfaces without a restart.
+- [x] **MeetingStage** visible strings resolve in both German and English.
+- [x] Palette commands the user sees resolve in both languages.
+- [x] Drafts and the **Person** sheet resolve in both languages.
+- [x] Errors the user can see resolve in both languages.
+- [x] German strings on these surfaces use Swiss spelling.
+- [x] A language change updates these surfaces without a restart.

@@ -4,14 +4,14 @@
 
 **Blocked by:** 02: Settings areas
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] Create with a name and a passphrase entered twice adds one sealed **HubBackup** to the list.
-- [ ] Empty name, empty passphrase, mismatched passphrase, and a duplicate name are refused without changing the list.
-- [ ] The sealed payload includes configuration, keyring secrets, and Teams **Session** profiles, and excludes calendar, mail, chat, and **DraftProposal** history.
-- [ ] A plugin **Account** is stored as its command path only.
-- [ ] The stored bytes do not contain a secret in the clear, and live secret reads stay on the OS keyring.
-- [ ] Create pauses a running Teams **Session**, then starts it again without a window, and does not record Stop.
-- [ ] A failed create adds no entry and resumes a paused Teams **Session**.
-- [ ] Delete removes only the named entry.
-- [ ] Saving a copy to a chosen place leaves the list entry in place.
+- [x] Create with a name and a passphrase entered twice adds one sealed **HubBackup** to the list.
+- [x] Empty name, empty passphrase, mismatched passphrase, and a duplicate name are refused without changing the list.
+- [x] The sealed payload includes configuration, keyring secrets, and Teams **Session** profiles, and excludes calendar, mail, chat, and **DraftProposal** history.
+- [x] A plugin **Account** is stored as its command path only.
+- [x] The stored bytes do not contain a secret in the clear, and live secret reads stay on the OS keyring.
+- [x] Create pauses a running Teams **Session**, then starts it again without a window, and does not record Stop.
+- [x] A failed create adds no entry and resumes a paused Teams **Session**.
+- [x] Delete removes only the named entry.
+- [x] Saving a copy to a chosen place leaves the list entry in place.

@@ -4,11 +4,11 @@
 
 **Blocked by:** 01: InterfaceLanguage
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] **Settings** shows the four areas on the left and the selected area on the right, in the current dark and gold treatment.
-- [ ] Connecting and removing an **Account** behave as they do today, including removal of its keyring secret.
-- [ ] The Hub area edits default calendars, quiet hours, the Jitsi base URL, and the **InterfaceLanguage**.
-- [ ] The **Babelfish** area edits the existing opt-in, URL, model, and translate default.
-- [ ] The **HubBackup** area is reachable and lists nothing yet.
-- [ ] Area names follow the active **InterfaceLanguage**, including Sicherung in German and Backup in English.
+- [x] **Settings** shows the four areas on the left and the selected area on the right, in the current dark and gold treatment.
+- [x] Connecting and removing an **Account** behave as they do today, including removal of its keyring secret.
+- [x] The Hub area edits default calendars, quiet hours, the Jitsi base URL, and the **InterfaceLanguage**.
+- [x] The **Babelfish** area edits the existing opt-in, URL, model, and translate default.
+- [x] The **HubBackup** area is reachable and lists nothing yet.
+- [x] Area names follow the active **InterfaceLanguage**, including Sicherung in German and Backup in English.

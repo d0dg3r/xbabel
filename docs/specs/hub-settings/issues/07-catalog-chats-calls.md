@@ -4,9 +4,9 @@
 
 **Blocked by:** 01: InterfaceLanguage
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] Chats' visible strings resolve in both German and English.
-- [ ] Calls' visible strings resolve in both German and English.
-- [ ] German strings on these surfaces use Swiss spelling.
-- [ ] A language change updates Chats and Calls without a restart.
+- [x] Chats' visible strings resolve in both German and English.
+- [x] Calls' visible strings resolve in both German and English.
+- [x] German strings on these surfaces use Swiss spelling.
+- [x] A language change updates Chats and Calls without a restart.

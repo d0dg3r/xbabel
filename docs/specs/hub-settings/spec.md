@@ -1,6 +1,6 @@
 # Feature Spec: Hub Settings
 
-**Status:** ready-for-agent
+**Status:** done
 
 ## Problem Statement
 
@@ -101,4 +101,4 @@ Shell copy and the two columns follow the controller model. They are not a secon
 
 - Glossary: **Settings**, **InterfaceLanguage**, **HubBackup**, **Hub**, **Account**, **Session**, **Context**, **Babelfish**, **DraftProposal**.
 - ADR-0016 is the backup decision. ADR-0004 is why the file is sealed. ADR-0015 is why the profile copy must not use Stop.
-- Tickets are not cut yet. `/to-tickets` slices this spec.
+- Tickets `01`–`09` are done on `feat/hub-settings`.

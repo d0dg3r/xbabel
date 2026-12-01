@@ -4,11 +4,11 @@
 
 **Blocked by:** 02: Settings areas
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] The search field is part of the **Settings** model and matches area names and field labels in the active language.
-- [ ] An empty query shows the selected area and no hit list.
-- [ ] Several matches are listed, and none is opened until the user chooses one.
-- [ ] Choosing a hit selects its area and identifies its field.
-- [ ] No matches produce a visible empty result.
-- [ ] After a language change, the same query matches the new language's labels.
+- [x] The search field is part of the **Settings** model and matches area names and field labels in the active language.
+- [x] An empty query shows the selected area and no hit list.
+- [x] Several matches are listed, and none is opened until the user chooses one.
+- [x] Choosing a hit selects its area and identifies its field.
+- [x] No matches produce a visible empty result.
+- [x] After a language change, the same query matches the new language's labels.

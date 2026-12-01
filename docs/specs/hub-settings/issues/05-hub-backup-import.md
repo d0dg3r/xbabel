@@ -4,12 +4,12 @@
 
 **Blocked by:** 04: HubBackup create
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] Import opens a list entry or a chosen file and asks for the passphrase once.
-- [ ] A wrong passphrase leaves configuration, keyring, profiles, and running **Session**s unchanged.
-- [ ] A file that is not a **HubBackup** leaves the **Hub** unchanged.
-- [ ] Confirmation names the **Account**s the replacement will drop.
-- [ ] Cancelling confirmation writes nothing.
-- [ ] A confirmed import leaves only the backup's **Account**s, secrets, and Teams profiles.
-- [ ] After a confirmed import, **Session**s start as they would on a fresh **Hub** open, with Teams windowless when the profile is signed in.
+- [x] Import opens a list entry or a chosen file and asks for the passphrase once.
+- [x] A wrong passphrase leaves configuration, keyring, profiles, and running **Session**s unchanged.
+- [x] A file that is not a **HubBackup** leaves the **Hub** unchanged.
+- [x] Confirmation names the **Account**s the replacement will drop.
+- [x] Cancelling confirmation writes nothing.
+- [x] A confirmed import leaves only the backup's **Account**s, secrets, and Teams profiles.
+- [x] After a confirmed import, **Session**s start as they would on a fresh **Hub** open, with Teams windowless when the profile is signed in.
