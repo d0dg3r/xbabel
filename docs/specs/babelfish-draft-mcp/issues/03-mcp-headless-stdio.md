@@ -4,9 +4,9 @@
 
 **Blocked by:** 01
 
-**Status:** claimed
+**Status:** done
 
-- [ ] `--mcp` runs without GPUI
-- [ ] `tools/list` matches whitelist; no `send_*` / call tools
-- [ ] `create_draft` persists a **DraftProposal**
-- [ ] Tool results never include tokens or keyring secrets
+- [x] `--mcp` runs without GPUI
+- [x] `tools/list` matches whitelist; no `send_*` / call tools
+- [x] `create_draft` persists a **DraftProposal**
+- [x] Tool results never include tokens or keyring secrets

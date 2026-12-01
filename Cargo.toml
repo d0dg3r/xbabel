@@ -11,6 +11,7 @@ publish = false
 
 [workspace.dependencies]
 xbabel-core = { path = "crates/xbabel-core" }
+xbabel-babelfish = { path = "crates/xbabel-babelfish" }
 xbabel-store = { path = "crates/xbabel-store" }
 xbabel-calendar = { path = "crates/xbabel-calendar" }
 xbabel-mail = { path = "crates/xbabel-mail" }

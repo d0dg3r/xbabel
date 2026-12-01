@@ -1,0 +1,127 @@
+//! Seam: `xbabel-app --mcp` speaks Content-Length MCP without starting GPUI.
+
+use serde_json::{Value, json};
+use std::io::{Read, Write};
+use std::process::{Command, Stdio};
+use std::time::{Duration, Instant};
+
+fn frame(body: &Value) -> Vec<u8> {
+    let text = serde_json::to_string(body).expect("serialize");
+    format!("Content-Length: {}\r\n\r\n{}", text.len(), text).into_bytes()
+}
+
+fn read_framed(stdout: &mut impl Read) -> Value {
+    let mut headers = Vec::new();
+    let mut buf = [0u8; 1];
+    loop {
+        stdout.read_exact(&mut buf).expect("header byte");
+        headers.push(buf[0]);
+        if headers.ends_with(b"\r\n\r\n") {
+            break;
+        }
+        assert!(headers.len() < 4096, "headers too long");
+    }
+    let header_text = String::from_utf8(headers).expect("utf8 headers");
+    let len = header_text
+        .lines()
+        .find_map(|line| {
+            line.strip_prefix("Content-Length:")
+                .or_else(|| line.strip_prefix("content-length:"))
+        })
+        .expect("Content-Length")
+        .trim()
+        .parse::<usize>()
+        .expect("parse len");
+    let mut body = vec![0u8; len];
+    stdout.read_exact(&mut body).expect("body");
+    serde_json::from_slice(&body).expect("json body")
+}
+
+#[test]
+fn mcp_flag_lists_whitelist_tools_without_gpui() {
+    let mut child = Command::new(env!("CARGO_BIN_EXE_xbabel-app"))
+        .arg("--mcp")
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .expect("spawn xbabel-app --mcp");
+
+    let mut stdin = child.stdin.take().expect("stdin");
+    let mut stdout = child.stdout.take().expect("stdout");
+
+    let request = json!({
+        "jsonrpc": "2.0",
+        "id": 1,
+        "method": "tools/list",
+        "params": {}
+    });
+    stdin.write_all(&frame(&request)).expect("write request");
+    stdin.flush().expect("flush");
+    drop(stdin);
+
+    let reader = std::thread::spawn(move || read_framed(&mut stdout));
+    let started = Instant::now();
+    while started.elapsed() < Duration::from_secs(15) {
+        if reader.is_finished() {
+            break;
+        }
+        if let Ok(Some(status)) = child.try_wait() {
+            let mut err = String::new();
+            if let Some(mut e) = child.stderr.take() {
+                let _ = e.read_to_string(&mut err);
+            }
+            panic!("--mcp exited early ({status}): {err}");
+        }
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    assert!(
+        reader.is_finished(),
+        "--mcp did not answer tools/list within 15s (likely stuck in GPUI)"
+    );
+
+    let response = reader.join().expect("reader thread");
+    let names: Vec<&str> = response["result"]["tools"]
+        .as_array()
+        .expect("tools array")
+        .iter()
+        .filter_map(|t| t["name"].as_str())
+        .collect();
+    assert!(names.contains(&"create_draft"));
+    assert!(names.contains(&"list_contexts"));
+    assert!(names.iter().all(|n| !n.contains("send") && *n != "place_call"));
+
+    let status = child
+        .wait_timeout(Duration::from_secs(5))
+        .expect("wait")
+        .unwrap_or_else(|| {
+            let _ = child.kill();
+            panic!("--mcp did not exit after stdin EOF");
+        });
+    assert!(status.success(), "--mcp should exit 0 after stdin EOF");
+}
+
+trait WaitTimeout {
+    fn wait_timeout(
+        &mut self,
+        dur: Duration,
+    ) -> std::io::Result<Option<std::process::ExitStatus>>;
+}
+
+impl WaitTimeout for std::process::Child {
+    fn wait_timeout(
+        &mut self,
+        dur: Duration,
+    ) -> std::io::Result<Option<std::process::ExitStatus>> {
+        let start = Instant::now();
+        loop {
+            if let Some(status) = self.try_wait()? {
+                return Ok(Some(status));
+            }
+            if start.elapsed() >= dur {
+                return Ok(None);
+            }
+            std::thread::sleep(Duration::from_millis(20));
+        }
+    }
+}
