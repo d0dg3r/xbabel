@@ -4,9 +4,9 @@
 
 **Blocked by:** 03: Down for the run
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] A **Call** on the Teams client shows the window and then restores the previous mode, including a Settings window.
-- [ ] A **Call** during a borrowed **MeetingStage** stays on that stage.
-- [ ] A Teams meeting reuses that **Account**'s **Session**, and leaving restores the mode from before the borrow.
-- [ ] The other **Account** keeps running through the **Call** and the **MeetingStage**.
+- [x] A **Call** on the Teams client shows the window and then restores the previous mode, including a Settings window.
+- [x] A **Call** during a borrowed **MeetingStage** stays on that stage.
+- [x] A Teams meeting reuses that **Account**'s **Session**, and leaving restores the mode from before the borrow.
+- [x] The other **Account** keeps running through the **Call** and the **MeetingStage**.

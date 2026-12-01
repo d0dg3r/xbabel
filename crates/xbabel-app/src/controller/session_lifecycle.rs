@@ -148,6 +148,87 @@ impl HubController {
         }
     }
 
+    /// A Call on the Teams client needs the window for picture and sound.
+    pub(crate) fn show_teams_client_call_window(&mut self, account_id: &AccountId) {
+        if self.teams_runtime.is_none() {
+            return;
+        }
+        self.call_restores_windowless.insert(account_id.clone());
+        self.start_visible_teams_window(account_id);
+    }
+
+    /// Ending the Call returns the mode from before the Call, including a Settings window.
+    pub(crate) fn restore_window_after_call(&mut self, account_id: &AccountId) {
+        if !self.call_restores_windowless.remove(account_id) {
+            return;
+        }
+        if self.settings_window.contains(account_id) {
+            return;
+        }
+        let Some(spec) = self
+            .teams_session_specs()
+            .into_iter()
+            .find(|spec| &spec.account_id == account_id)
+        else {
+            return;
+        };
+        let Some(teams) = self.teams_runtime.as_mut() else {
+            return;
+        };
+        if let Ok(port) = teams.start_session(&spec, TeamsLaunchMode::Headless) {
+            self.note_live_session(account_id.clone(), port);
+        }
+    }
+
+    /// A Teams meeting shows this Account's one Session on the meeting URL.
+    pub(crate) fn show_borrowed_teams_meeting(
+        &mut self,
+        account_id: &AccountId,
+        meeting_url: &str,
+    ) -> Result<(), ProviderError> {
+        let Some(spec) = self
+            .teams_session_specs()
+            .into_iter()
+            .find(|spec| &spec.account_id == account_id)
+        else {
+            return Err(ProviderError::new("Teams-Account nicht gefunden"));
+        };
+        let Some(teams) = self.teams_runtime.as_mut() else {
+            return Err(ProviderError::new("Keine Teams-Session"));
+        };
+        let port = teams.start_session_at(&spec, TeamsLaunchMode::Visible, meeting_url)?;
+        self.borrow_restores_windowless.insert(account_id.clone());
+        self.note_live_session(account_id.clone(), port);
+        Ok(())
+    }
+
+    /// Leaving a borrowed MeetingStage returns the mode from before the borrow.
+    pub(crate) fn restore_windowless_after_borrow(
+        &mut self,
+        account_id: &AccountId,
+    ) -> Result<(), ProviderError> {
+        if !self.borrow_restores_windowless.remove(account_id) {
+            return Ok(());
+        }
+        let spec = self
+            .teams_session_specs()
+            .into_iter()
+            .find(|spec| &spec.account_id == account_id)
+            .ok_or_else(|| ProviderError::new("Teams-Account nicht gefunden"))?;
+        let mode = if self.settings_window.contains(account_id) {
+            TeamsLaunchMode::Visible
+        } else {
+            TeamsLaunchMode::Headless
+        };
+        let teams = self
+            .teams_runtime
+            .as_mut()
+            .ok_or_else(|| ProviderError::new("Keine Teams-Session"))?;
+        let port = teams.start_session(&spec, mode)?;
+        self.note_live_session(account_id.clone(), port);
+        Ok(())
+    }
+
     fn start_visible_teams_window(&mut self, account_id: &AccountId) {
         let Some(spec) = self
             .teams_session_specs()
@@ -167,6 +248,8 @@ impl HubController {
     fn mark_account_down(&mut self, account_id: &AccountId) {
         self.live_ports.remove(account_id);
         self.settings_window.remove(account_id);
+        self.call_restores_windowless.remove(account_id);
+        self.borrow_restores_windowless.remove(account_id);
         self.session_use
             .insert(account_id.clone(), SessionUse::Down);
     }
@@ -200,6 +283,8 @@ impl HubController {
         match mode {
             HubOpenMode::Interactive => {
                 self.settings_window.clear();
+                self.call_restores_windowless.clear();
+                self.borrow_restores_windowless.clear();
                 self.start_windowless_teams_sessions();
             }
             HubOpenMode::Check | HubOpenMode::Mcp => {}
@@ -1178,5 +1263,357 @@ mod tests {
             Some(TeamsLaunchMode::Headless),
             "Stop ends the Settings window, so sign-in returns to windowless"
         );
+    }
+
+    struct ConnectingCall {
+        account_id: AccountId,
+        state: Option<CallState>,
+    }
+
+    impl CallProvider for ConnectingCall {
+        fn account_id(&self) -> &AccountId {
+            &self.account_id
+        }
+
+        fn call_state(&self) -> Option<CallState> {
+            self.state
+        }
+
+        fn place_call(&mut self, _conversation_id: &str) -> Result<(), ProviderError> {
+            self.state = Some(CallState::Connected);
+            Ok(())
+        }
+
+        fn answer(&mut self) -> Result<(), ProviderError> {
+            self.state = Some(CallState::Connected);
+            Ok(())
+        }
+
+        fn reject(&mut self) -> Result<(), ProviderError> {
+            self.state = Some(CallState::Ended);
+            Ok(())
+        }
+
+        fn hangup(&mut self) -> Result<(), ProviderError> {
+            self.state = Some(CallState::Ended);
+            Ok(())
+        }
+
+        fn set_muted(&mut self, _muted: bool) -> Result<(), ProviderError> {
+            Ok(())
+        }
+    }
+
+    fn org_account_id(hub: &HubController) -> AccountId {
+        hub.teams_session_specs()
+            .into_iter()
+            .find(|spec| spec.kind == TeamsAccountKind::Org)
+            .expect("org account")
+            .account_id
+    }
+
+    fn direct_chat(account_id: AccountId) -> ConversationSummary {
+        ConversationSummary {
+            id: "ada".into(),
+            account_id,
+            context: ContextKind::Work,
+            kind: ConversationKind::Direct,
+            title: "Ada".into(),
+            unread_count: 0,
+            latest_line: "hi".into(),
+            presence: None,
+        }
+    }
+
+    #[test]
+    fn a_call_on_the_teams_client_shows_that_accounts_window() {
+        let spawn = RecordingProcessSpawner::with_binary("chromium-test");
+        let mut hub = hub_with_org_and_personal();
+        let _profiles = attach_recording_runtime(&mut hub, spawn.clone());
+        hub.open_hub(HubOpenMode::Interactive);
+        let org = org_account_id(&hub);
+        hub.cached_conversations.push(direct_chat(org.clone()));
+        hub.attach_call_provider(Box::new(ConnectingCall {
+            account_id: org.clone(),
+            state: None,
+        }));
+
+        hub.place_call("ada").expect("call");
+
+        assert_eq!(hub.session_use(&org), SessionUse::InCall);
+        let latest = spawn.commands().pop().expect("a Call relaunches Chromium");
+        assert!(
+            latest
+                .args
+                .iter()
+                .any(|arg| arg == "--app=https://teams.cloud.microsoft/"),
+            "a Call on the Teams client shows that Account's window"
+        );
+        assert!(latest.args.iter().all(|arg| arg != "--headless=new"));
+    }
+
+    #[test]
+    fn a_call_restores_the_windowless_session_when_it_ends() {
+        let spawn = RecordingProcessSpawner::with_binary("chromium-test");
+        let mut hub = hub_with_org_and_personal();
+        let _profiles = attach_recording_runtime(&mut hub, spawn.clone());
+        hub.open_hub(HubOpenMode::Interactive);
+        let org = org_account_id(&hub);
+        hub.cached_conversations.push(direct_chat(org.clone()));
+        hub.attach_call_provider(Box::new(ConnectingCall {
+            account_id: org.clone(),
+            state: None,
+        }));
+        hub.place_call("ada").expect("call");
+
+        hub.hangup_call(&org).expect("hangup");
+
+        assert_eq!(hub.session_use(&org), SessionUse::TeamsClient);
+        let latest = spawn.commands().pop().expect("ending the Call relaunches");
+        assert!(
+            latest.args.iter().any(|arg| arg == "--headless=new"),
+            "ending the Call returns to the windowless Session"
+        );
+        assert!(
+            latest
+                .args
+                .iter()
+                .any(|arg| arg == "https://teams.cloud.microsoft/")
+        );
+        assert!(latest.args.iter().all(|arg| !arg.starts_with("--app=")));
+    }
+
+    #[test]
+    fn a_call_restores_the_settings_window_when_it_ends() {
+        let spawn = RecordingProcessSpawner::with_binary("chromium-test");
+        let mut hub = hub_with_org_and_personal();
+        let _profiles = attach_recording_runtime(&mut hub, spawn.clone());
+        hub.open_hub(HubOpenMode::Interactive);
+        let org = org_account_id(&hub);
+        hub.open_teams_window_from_settings(&org);
+        hub.cached_conversations.push(direct_chat(org.clone()));
+        hub.attach_call_provider(Box::new(ConnectingCall {
+            account_id: org.clone(),
+            state: None,
+        }));
+        hub.place_call("ada").expect("call");
+
+        hub.hangup_call(&org).expect("hangup");
+
+        assert_eq!(hub.session_use(&org), SessionUse::TeamsClient);
+        let latest = spawn.commands().pop().expect("the Call ends on a launch");
+        assert!(
+            latest
+                .args
+                .iter()
+                .any(|arg| arg == "--app=https://teams.cloud.microsoft/"),
+            "a Settings window stays open after the Call"
+        );
+        assert!(latest.args.iter().all(|arg| arg != "--headless=new"));
+    }
+
+    fn teams_meeting(account_id: AccountId) -> UnifiedEvent {
+        UnifiedEvent {
+            id: "meet".into(),
+            title: "Teams".into(),
+            start_epoch_secs: 10,
+            end_epoch_secs: 20,
+            source_accounts: vec![account_id],
+            meeting_links: vec![MeetingLink {
+                platform: MeetingPlatform::Teams,
+                url: "https://teams.microsoft.com/l/meetup-join/abc".into(),
+            }],
+            ..UnifiedEvent::default()
+        }
+    }
+
+    fn user_data_dir(command: &xbabel_core::ProcessCommand) -> Option<&str> {
+        command
+            .args
+            .iter()
+            .find_map(|arg| arg.strip_prefix("--user-data-dir="))
+    }
+
+    #[test]
+    fn a_teams_meeting_shows_the_same_session_on_the_meeting_url() {
+        let spawn = RecordingProcessSpawner::with_binary("chromium-test");
+        let mut hub = hub_with_org_and_personal();
+        let _profiles = attach_recording_runtime(&mut hub, spawn.clone());
+        hub.open_hub(HubOpenMode::Interactive);
+        let org = org_account_id(&hub);
+        let org_dir = spawn
+            .commands()
+            .into_iter()
+            .find(|command| {
+                command
+                    .args
+                    .iter()
+                    .any(|arg| arg == "https://teams.cloud.microsoft/")
+            })
+            .and_then(|command| user_data_dir(&command).map(str::to_string))
+            .expect("the org Session already has a profile");
+        hub.cached_events.push(teams_meeting(org.clone()));
+
+        hub.join_event_meeting("meet", 11).expect("borrow");
+
+        assert_eq!(hub.session_use(&org), SessionUse::BorrowedByMeeting);
+        let commands = spawn.commands();
+        assert_eq!(
+            commands.len(),
+            3,
+            "the meeting restarts that Account's one Chromium"
+        );
+        let latest = commands.last().expect("meeting launch");
+        assert_eq!(user_data_dir(latest), Some(org_dir.as_str()));
+        assert!(
+            latest
+                .args
+                .iter()
+                .any(|arg| { arg == "--app=https://teams.microsoft.com/l/meetup-join/abc" }),
+            "the same Session is shown on the meeting URL"
+        );
+        assert!(latest.args.iter().all(|arg| arg != "--headless=new"));
+    }
+
+    #[test]
+    fn leaving_a_teams_meeting_restores_the_windowless_session() {
+        let spawn = RecordingProcessSpawner::with_binary("chromium-test");
+        let mut hub = hub_with_org_and_personal();
+        let _profiles = attach_recording_runtime(&mut hub, spawn.clone());
+        hub.open_hub(HubOpenMode::Interactive);
+        let org = org_account_id(&hub);
+        hub.cached_events.push(teams_meeting(org.clone()));
+        hub.join_event_meeting("meet", 11).expect("borrow");
+
+        hub.leave_stage().expect("leave");
+
+        assert!(hub.active_stage().is_none());
+        assert_eq!(hub.session_use(&org), SessionUse::TeamsClient);
+        let latest = spawn.commands().pop().expect("leaving relaunches");
+        assert!(
+            latest.args.iter().any(|arg| arg == "--headless=new"),
+            "leaving the MeetingStage returns to the windowless Session"
+        );
+        assert!(
+            latest
+                .args
+                .iter()
+                .any(|arg| arg == "https://teams.cloud.microsoft/")
+        );
+        assert!(latest.args.iter().all(|arg| !arg.starts_with("--app=")));
+    }
+
+    #[test]
+    fn leaving_a_teams_meeting_restores_the_settings_window() {
+        let spawn = RecordingProcessSpawner::with_binary("chromium-test");
+        let mut hub = hub_with_org_and_personal();
+        let _profiles = attach_recording_runtime(&mut hub, spawn.clone());
+        hub.open_hub(HubOpenMode::Interactive);
+        let org = org_account_id(&hub);
+        hub.open_teams_window_from_settings(&org);
+        hub.cached_events.push(teams_meeting(org.clone()));
+        hub.join_event_meeting("meet", 11).expect("borrow");
+
+        hub.leave_stage().expect("leave");
+
+        assert_eq!(hub.session_use(&org), SessionUse::TeamsClient);
+        let latest = spawn.commands().pop().expect("leaving relaunches");
+        assert!(
+            latest
+                .args
+                .iter()
+                .any(|arg| arg == "--app=https://teams.cloud.microsoft/"),
+            "leaving restores the Settings window"
+        );
+        assert!(latest.args.iter().all(|arg| arg != "--headless=new"));
+        assert!(latest.args.iter().all(|arg| !arg.contains("meetup-join")));
+    }
+
+    #[test]
+    fn an_incoming_call_during_a_borrowed_meeting_stage_stays_on_that_stage() {
+        let spawn = RecordingProcessSpawner::with_binary("chromium-test");
+        let mut hub = hub_with_org_and_personal();
+        let _profiles = attach_recording_runtime(&mut hub, spawn.clone());
+        hub.open_hub(HubOpenMode::Interactive);
+        let org = org_account_id(&hub);
+        hub.cached_events.push(teams_meeting(org.clone()));
+        hub.join_event_meeting("meet", 11).expect("borrow");
+        let launches_while_borrowed = spawn.commands().len();
+
+        hub.receive_incoming_call(&org, 12);
+
+        assert_eq!(hub.session_use(&org), SessionUse::BorrowedByMeeting);
+        assert!(hub.incoming_call_on_meeting_stage());
+        assert!(hub.call_banner().is_none());
+        assert_eq!(
+            hub.active_stage().map(|stage| stage.event_id.as_str()),
+            Some("meet")
+        );
+        assert_eq!(
+            spawn.commands().len(),
+            launches_while_borrowed,
+            "an incoming Call does not replace the MeetingStage"
+        );
+        let latest = spawn.commands().pop().expect("meeting launch");
+        assert!(
+            latest
+                .args
+                .iter()
+                .any(|arg| { arg == "--app=https://teams.microsoft.com/l/meetup-join/abc" })
+        );
+    }
+
+    #[test]
+    fn the_other_account_keeps_its_session_through_a_call_and_a_meeting_stage() {
+        let spawn = RecordingProcessSpawner::with_binary("chromium-test");
+        let mut hub = hub_with_org_and_personal();
+        let _profiles = attach_recording_runtime(&mut hub, spawn.clone());
+        hub.open_hub(HubOpenMode::Interactive);
+        let org = org_account_id(&hub);
+        let personal = hub
+            .teams_session_specs()
+            .into_iter()
+            .find(|spec| spec.kind == TeamsAccountKind::Personal)
+            .expect("personal account")
+            .account_id;
+        let personal_before: Vec<_> = spawn
+            .commands()
+            .into_iter()
+            .filter(|command| {
+                command
+                    .args
+                    .iter()
+                    .any(|arg| arg.contains("teams.live.com"))
+            })
+            .collect();
+        let personal_port = hub.live_ports.get(&personal).copied();
+        hub.cached_conversations.push(direct_chat(org.clone()));
+        hub.attach_call_provider(Box::new(ConnectingCall {
+            account_id: org.clone(),
+            state: None,
+        }));
+
+        hub.place_call("ada").expect("call");
+        hub.hangup_call(&org).expect("hangup");
+        hub.cached_events.push(teams_meeting(org.clone()));
+        hub.join_event_meeting("meet", 11).expect("borrow");
+        hub.leave_stage().expect("leave");
+
+        let personal_after: Vec<_> = spawn
+            .commands()
+            .into_iter()
+            .filter(|command| {
+                command
+                    .args
+                    .iter()
+                    .any(|arg| arg.contains("teams.live.com"))
+            })
+            .collect();
+        assert_eq!(
+            personal_after, personal_before,
+            "the other Account keeps the same Session"
+        );
+        assert_eq!(hub.live_ports.get(&personal).copied(), personal_port);
+        assert_eq!(hub.session_use(&personal), SessionUse::TeamsClient);
     }
 }

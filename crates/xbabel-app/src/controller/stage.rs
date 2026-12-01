@@ -41,7 +41,12 @@ impl HubController {
             self.mark_session_borrowed(&account_id);
         }
 
-        let opened = if let Some(port) = teams_meeting
+        let opened = if teams_meeting
+            && self.teams_runtime.is_some()
+            && self.live_ports.contains_key(&account_id)
+        {
+            self.show_borrowed_teams_meeting(&account_id, &link.url)
+        } else if let Some(port) = teams_meeting
             .then(|| self.live_ports.get(&account_id).copied())
             .flatten()
         {
@@ -92,8 +97,12 @@ impl HubController {
             .as_ref()
             .filter(|id| self.live_ports.contains_key(id))
         {
-            let return_url = self.teams_client_url(account_id);
-            self.stage.return_borrowed_session(&return_url)?;
+            if self.borrow_restores_windowless.contains(account_id) {
+                self.restore_windowless_after_borrow(account_id)?;
+            } else {
+                let return_url = self.teams_client_url(account_id);
+                self.stage.return_borrowed_session(&return_url)?;
+            }
         } else {
             self.stage.close_stage()?;
         }

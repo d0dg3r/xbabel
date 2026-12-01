@@ -218,6 +218,8 @@ pub struct HubController {
     automatic_sign_in_window: HashSet<AccountId>,
     #[cfg_attr(not(test), allow(dead_code))]
     settings_window: HashSet<AccountId>,
+    call_restores_windowless: HashSet<AccountId>,
+    borrow_restores_windowless: HashSet<AccountId>,
 }
 
 mod calendar;
@@ -318,6 +320,8 @@ impl HubController {
             teams_probe_status: HashMap::new(),
             automatic_sign_in_window: HashSet::new(),
             settings_window: HashSet::new(),
+            call_restores_windowless: HashSet::new(),
+            borrow_restores_windowless: HashSet::new(),
         };
         hub.restore_persisted_chat_providers()?;
         Ok(hub)

@@ -325,6 +325,16 @@ impl TeamsSessionManager {
         spec: &TeamsSessionSpec,
         mode: TeamsLaunchMode,
     ) -> Result<u16, ProviderError> {
+        self.start_session_at(spec, mode, spec.entry_url())
+    }
+
+    /// Restarts this Account's one Chromium on `entry_url`. A meeting borrow uses the meeting URL.
+    pub fn start_session_at(
+        &mut self,
+        spec: &TeamsSessionSpec,
+        mode: TeamsLaunchMode,
+        entry_url: &str,
+    ) -> Result<u16, ProviderError> {
         self.stop_session(&spec.account_id);
         let partition = spec.partition_name.clone();
         self.lock().try_acquire(&partition)?;
@@ -354,14 +364,8 @@ impl TeamsSessionManager {
                 return Err(err);
             }
         };
-        let command = teams_chromium_command(
-            &binary,
-            &profile_dir,
-            port,
-            &partition,
-            mode,
-            spec.entry_url(),
-        );
+        let command =
+            teams_chromium_command(&binary, &profile_dir, port, &partition, mode, entry_url);
         let child = match self.spawner.spawn(&command) {
             Ok(child) => child,
             Err(err) => {

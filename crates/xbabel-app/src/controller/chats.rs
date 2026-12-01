@@ -663,6 +663,7 @@ impl HubController {
         self.incoming_on_stage = false;
         self.session_use
             .insert(account_id.clone(), SessionUse::TeamsClient);
+        self.restore_window_after_call(account_id);
         Ok(())
     }
 
@@ -716,8 +717,9 @@ impl HubController {
             account_id: account_id.clone(),
             state: CallState::Connected,
         });
-        self.call_video_account = Some(account_id);
+        self.call_video_account = Some(account_id.clone());
         self.set_section(HubSection::Calls);
+        self.show_teams_client_call_window(&account_id);
     }
 
     fn call_provider_mut(
