@@ -58,8 +58,7 @@ impl XbabelHubView {
             Ok(PaletteOutcome::TriggerSync) => self.trigger_sync(cx),
             Ok(PaletteOutcome::JoinedMeeting(_)) => self.stage_status = None,
             Ok(PaletteOutcome::NoNextMeeting) => {
-                self.stage_status =
-                    Some(String::from("Kein anstehendes Meeting mit Link gefunden"));
+                self.stage_status = Some(self.hub.palette_no_next_meeting().to_string());
             }
             Ok(
                 PaletteOutcome::JumpedToEvent(_)
@@ -112,13 +111,13 @@ impl XbabelHubView {
                                     .text_xs()
                                     .font_bold()
                                     .text_color(rgb(GOLD))
-                                    .child("COMMAND PALETTE & OFFLINE FTS5-SUCHE"),
+                                    .child(self.hub.palette_title()),
                             )
                             .child(
                                 div()
                                     .text_xs()
                                     .text_color(rgb(TEXT_MUTED))
-                                    .child("↑/↓ navigieren · Enter ausführen · Esc schließen"),
+                                    .child(self.hub.palette_key_hint()),
                             ),
                     )
                     .child(Input::new(&self.palette_input))
@@ -135,7 +134,7 @@ impl XbabelHubView {
                                         .p_3()
                                         .text_xs()
                                         .text_color(rgb(TEXT_MUTED))
-                                        .child("Keine passenden Termine oder Befehle im Offline-Cache gefunden."),
+                                        .child(self.hub.palette_empty()),
                                 )
                             })
                             .children(items.into_iter().enumerate().map(|(idx, item)| {
@@ -147,7 +146,7 @@ impl XbabelHubView {
                                     PaletteItem::Command { label, hint, .. } => (
                                         (*label).to_string(),
                                         (*hint).to_string(),
-                                        "Befehl",
+                                        self.hub.palette_command_badge(),
                                         GOLD,
                                     ),
                                     PaletteItem::Event {
@@ -159,9 +158,9 @@ impl XbabelHubView {
                                         title.clone(),
                                         subtitle.clone(),
                                         if *has_meeting_link {
-                                            "Meeting"
+                                            self.hub.palette_meeting_badge()
                                         } else {
-                                            "Termin"
+                                            self.hub.palette_event_badge()
                                         },
                                         TEAL,
                                     ),

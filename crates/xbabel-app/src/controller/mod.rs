@@ -222,9 +222,12 @@ pub struct HubController {
     borrow_restores_windowless: HashSet<AccountId>,
     interface_language: InterfaceLanguage,
     selected_settings_area: SettingsArea,
+    selected_settings_field: Option<SettingsField>,
+    settings_search_query: String,
 }
 
 mod calendar;
+mod catalog;
 mod chats;
 mod hub_backup;
 mod drafts;
@@ -240,8 +243,8 @@ mod today;
 pub use chats::CallActions;
 pub use drafts::drafts_rail_label;
 pub use interface_language::InterfaceLanguage;
-pub use settings_areas::{SettingsArea, SettingsField};
 pub use session_lifecycle::{CdpGraphProbe, HubOpenMode};
+pub use settings_areas::{SettingsArea, SettingsField};
 pub use today::{TodaySlot, TodayStageLine, local_day_changed};
 
 use chats::{CallBanner, HubAlert, OpenThread, SessionUse};
@@ -331,6 +334,8 @@ impl HubController {
             borrow_restores_windowless: HashSet::new(),
             interface_language: InterfaceLanguage::German,
             selected_settings_area: SettingsArea::Accounts,
+            selected_settings_field: None,
+            settings_search_query: String::new(),
         };
         hub.restore_persisted_chat_providers()?;
         Ok(hub)
@@ -5567,6 +5572,69 @@ while True:
         hub.hangup_call(&account_id).expect("hangup");
         hub.join_event_meeting("meet-1", 1_700_000_100)
             .expect("join after hangup");
+    }
+
+    #[test]
+    fn english_active_call_blocks_the_meeting_stage() {
+        use xbabel_core::{MeetingLink, MeetingPlatform};
+
+        let (mut hub, endpoint_id, _account_id) = boot_sip_hub();
+        hub.resolve_interface_language("en");
+        hub.place_sip_call(&endpoint_id, "sip:1002@pbx.example.test")
+            .expect("place");
+        hub.store
+            .upsert_unified_event(&UnifiedEvent {
+                id: "meet-1".into(),
+                title: "Standup".into(),
+                start_epoch_secs: 1_700_000_000,
+                end_epoch_secs: 1_700_003_600,
+                meeting_links: vec![MeetingLink {
+                    platform: MeetingPlatform::Jitsi,
+                    url: "https://meet.jit.si/xbabel-test".into(),
+                }],
+                ..UnifiedEvent::default()
+            })
+            .expect("event");
+        hub.refresh_from_store().expect("refresh");
+        let err = hub
+            .join_event_meeting("meet-1", 1_700_000_100)
+            .expect_err("blocked");
+        assert_eq!(
+            err.message,
+            "An active Call blocks joining the MeetingStage"
+        );
+    }
+
+    #[test]
+    fn english_teams_start_failure_keeps_the_teams_name() {
+        let store = SqliteHubStore::open_in_memory().expect("open store");
+        let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+        hub.resolve_interface_language("en");
+        assert_eq!(hub.teams_start_failed(), "Teams failed to start");
+    }
+
+    #[test]
+    fn german_teams_start_failure_keeps_the_teams_name() {
+        let store = SqliteHubStore::open_in_memory().expect("open store");
+        let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+        hub.resolve_interface_language("de");
+        assert_eq!(hub.teams_start_failed(), "Teams Start fehlgeschlagen");
+    }
+
+    #[test]
+    fn english_microphone_label_is_microphone() {
+        let store = SqliteHubStore::open_in_memory().expect("open store");
+        let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+        hub.resolve_interface_language("en");
+        assert_eq!(hub.meeting_stage_microphone_label(), "Microphone");
+    }
+
+    #[test]
+    fn german_microphone_label_is_mikrofon() {
+        let store = SqliteHubStore::open_in_memory().expect("open store");
+        let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+        hub.resolve_interface_language("de");
+        assert_eq!(hub.meeting_stage_microphone_label(), "Mikrofon");
     }
 
     #[test]

@@ -10,10 +10,7 @@ impl XbabelHubView {
         h_flex()
             .gap_2()
             .children(specs.into_iter().enumerate().map(|(idx, spec)| {
-                let kind = match spec.kind {
-                    TeamsAccountKind::Org => "Org",
-                    TeamsAccountKind::Personal => "Personal",
-                };
+                let kind = self.hub.session_kind_label(spec.kind);
                 let label = format!(
                     "{kind} · {}",
                     self.hub.account_display_name(&spec.account_id)
@@ -45,7 +42,7 @@ impl XbabelHubView {
             .child(self.render_session_starts("chat-session", cx))
             .child(Self::pill_button(
                 "chat-refresh",
-                "Chats aktualisieren",
+                self.hub.chats_refresh_label(),
                 false,
                 |this, _, cx| {
                     this.hub.refresh_live_inbox_at(Local::now().hour() as u8);
@@ -65,7 +62,7 @@ impl XbabelHubView {
                     .copied()
                     .find(|chat| chat.id == thread.conversation_id)
                     .map(|chat| chat.title.clone())
-                    .unwrap_or_else(|| "Chat".into());
+                    .unwrap_or_else(|| self.hub.chats_untitled_label().into());
                 let peer_title = title.clone();
                 let conversation_id = thread.conversation_id.clone();
                 let is_group = conversations
@@ -91,7 +88,7 @@ impl XbabelHubView {
                                                 .gap_2()
                                                 .child(Self::pill_button(
                                                     "chat-babelfish-summary",
-                                                    "Zusammenfassen",
+                                                    self.hub.chats_summarize_label(),
                                                     false,
                                                     |this, _, cx| {
                                                         match crate::babelfish::babelfish_ui_outcome(
@@ -112,7 +109,7 @@ impl XbabelHubView {
                                                 ))
                                                 .child(Self::pill_button(
                                                     "chat-babelfish-translate",
-                                                    "Übersetzen",
+                                                    self.hub.chats_translate_label(),
                                                     false,
                                                     |this, _, cx| {
                                                         match crate::babelfish::babelfish_ui_outcome(
@@ -135,7 +132,7 @@ impl XbabelHubView {
                                     })
                                     .child(Self::pill_button(
                                         "chat-mails",
-                                        "Mails",
+                                        self.hub.chats_mails_label(),
                                         false,
                                         move |this, _, cx| {
                                             if is_group {
@@ -161,7 +158,7 @@ impl XbabelHubView {
                                     ))
                                     .child(Self::pill_button(
                                         "chat-back",
-                                        "Zurück",
+                                        self.hub.chats_back_label(),
                                         false,
                                         |this, _, cx| {
                                             this.hub.close_thread();
@@ -180,7 +177,7 @@ impl XbabelHubView {
                     .child(Input::new(&self.chat_draft))
                     .child(Self::pill_button(
                         "chat-send",
-                        "Senden",
+                        self.hub.chats_send_label(),
                         false,
                         move |this, window, cx| {
                             let text = this.chat_draft.read(cx).value().trim().to_string();
@@ -205,7 +202,7 @@ impl XbabelHubView {
                 div()
                     .text_sm()
                     .text_color(rgb(TEXT_MUTED))
-                    .child("Noch keine Chats im lokalen Cache")
+                    .child(self.hub.chats_empty_label())
                     .into_any_element()
             } else {
                 v_flex()
@@ -220,7 +217,7 @@ impl XbabelHubView {
                                 let presence = chat
                                     .presence
                                     .or_else(|| self.hub.account_presence(&chat.account_id))
-                                    .map(|status| format!("{status:?}"))
+                                    .map(|status| self.hub.presence_label(status).to_string())
                                     .unwrap_or_else(|| "—".into());
                                 let chat_id = chat.id.clone();
                                 let can_call = self.hub.can_place_call(&chat.id);
@@ -283,7 +280,7 @@ impl XbabelHubView {
                                         let call_id = chat.id.clone();
                                         row.child(Self::pill_button(
                                             ("chat-call", idx),
-                                            "Anrufen",
+                                            self.hub.chats_place_call_label(),
                                             false,
                                             move |this, _, cx| {
                                                 let _ = this.hub.place_call(&call_id);
@@ -308,6 +305,11 @@ impl XbabelHubView {
             let mute_id = account_id.clone();
             let hangup_id = account_id.clone();
             let name = self.hub.account_display_name(&account_id);
+            let title = self.hub.call_banner_label(banner.state, &name);
+            let answer_label = self.hub.calls_answer_label();
+            let reject_label = self.hub.calls_reject_label();
+            let mute_label = self.hub.calls_mute_label();
+            let hangup_label = self.hub.calls_hangup_label();
             h_flex()
                 .p_3()
                 .rounded_md()
@@ -321,7 +323,7 @@ impl XbabelHubView {
                     div()
                         .text_sm()
                         .font_semibold()
-                        .child(format!("Call {:?} · {name}", banner.state)),
+                        .child(title),
                 )
                 .child(
                     h_flex()
@@ -329,7 +331,7 @@ impl XbabelHubView {
                         .when(actions.answer, |row| {
                             row.child(Self::pill_button(
                                 "call-answer",
-                                "Annehmen",
+                                answer_label,
                                 true,
                                 move |this, _, cx| {
                                     let _ = this.hub.answer_call(&answer_id);
@@ -341,7 +343,7 @@ impl XbabelHubView {
                         .when(actions.reject, |row| {
                             row.child(Self::pill_button(
                                 "call-reject",
-                                "Ablehnen",
+                                reject_label,
                                 false,
                                 move |this, _, cx| {
                                     let _ = this.hub.reject_call(&reject_id);
@@ -353,7 +355,7 @@ impl XbabelHubView {
                         .when(actions.mute, |row| {
                             row.child(Self::pill_button(
                                 "call-mute",
-                                "Stumm",
+                                mute_label,
                                 false,
                                 move |this, _, cx| {
                                     let _ = this.hub.mute_call(&mute_id, true);
@@ -365,7 +367,7 @@ impl XbabelHubView {
                         .when(actions.hangup, |row| {
                             row.child(Self::pill_button(
                                 "call-hangup",
-                                "Auflegen",
+                                hangup_label,
                                 false,
                                 move |this, _, cx| {
                                     let _ = this.hub.hangup_call(&hangup_id);
@@ -400,23 +402,21 @@ impl XbabelHubView {
                         div()
                             .text_sm()
                             .font_semibold()
-                            .child(format!("Session-Fenster · {name}")),
+                            .child(self.hub.calls_session_window_label(&name)),
                     )
                     .child(
                         div()
                             .mt_2()
                             .text_xs()
                             .text_color(rgb(TEXT_MUTED))
-                            .child(
-                                "Bild und Ton laufen im Teams-Fenster dieses Kontos. Die Steuerung bleibt hier.",
-                            ),
+                            .child(self.hub.calls_media_hint()),
                     )
                     .into_any_element()
             } else {
                 div()
                     .text_sm()
                     .text_color(rgb(TEXT_MUTED))
-                    .child("Kein verbundener Call")
+                    .child(self.hub.calls_empty_label())
                     .into_any_element()
             })
     }
@@ -1488,8 +1488,8 @@ impl XbabelHubView {
                             .child(match self.hub.section() {
                                 HubSection::Today => "Heute",
                                 HubSection::Calendar => "Unified Kalender",
-                                HubSection::Chats => "Chats",
-                                HubSection::Calls => "Calls & Meetings",
+                                HubSection::Chats => self.hub.chats_heading(),
+                                HubSection::Calls => self.hub.calls_heading(),
                                 HubSection::Drafts => "Entwürfe",
                                 HubSection::Settings => "Accounts & Settings",
                             }),
@@ -1658,11 +1658,7 @@ impl XbabelHubView {
                     .timestamp()
                     .saturating_sub(stage.started_epoch_secs);
                 let timer_str = format!("{:02}:{:02}", elapsed / 60, elapsed % 60);
-                let mute_label = if stage.muted {
-                    "Unmute (CDP)"
-                } else {
-                    "Mute (CDP)"
-                };
+                let mute_label = self.hub.meeting_stage_mute_label();
                 let status_line = stage_status.clone();
                 el.child(
                     h_flex()
@@ -1688,7 +1684,8 @@ impl XbabelHubView {
                                         .font_bold()
                                         .text_color(rgb(TEAL))
                                         .child(format!(
-                                            "LIVE · {} · {timer_str}",
+                                            "{} · {} · {timer_str}",
+                                            self.hub.meeting_stage_live_label(),
                                             platform_label(stage.link.platform)
                                         )),
                                 )
@@ -1699,7 +1696,7 @@ impl XbabelHubView {
                                             .text_xs()
                                             .font_semibold()
                                             .text_color(rgb(GOLD))
-                                            .child("Eingehender Call"),
+                                            .child(self.hub.meeting_stage_incoming_call_label()),
                                     )
                                 })
                                 .when_some(status_line, |el, msg| {
@@ -1718,7 +1715,7 @@ impl XbabelHubView {
                                 ))
                                 .child(Self::pill_button(
                                     "stage-leave",
-                                    "Verlassen",
+                                    self.hub.meeting_stage_leave_label(),
                                     false,
                                     |this, _, cx| this.leave_stage(cx),
                                     cx,
