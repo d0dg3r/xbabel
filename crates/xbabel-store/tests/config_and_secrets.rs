@@ -107,6 +107,7 @@ fn missing_config_returns_defaults_and_round_trips_without_secrets() {
         talk_accounts: Vec::new(),
         plugin_accounts: Vec::new(),
         babelfish: BabelfishConfig::default(),
+        interface_language: None,
     };
 
     save_config(&config_path, &custom).expect("save config");

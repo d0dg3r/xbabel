@@ -21,11 +21,10 @@ pub use contracts::{
 pub use domain::{
     AccountId, AddressBookSourceConfig, AddressBookSourceKind, CalendarSourceConfig,
     CalendarSourceKind, CallState, ChatLine, ContextFilter, ContextKind, ConversationKind,
-    ConversationSummary, DraftProposal, DraftProposalKind, MailSourceConfig, MailSourceKind,
-    MeetingLink,
-    MatrixAccountConfig, MeetingPlatform, PluginAccountConfig, PresenceStatus, ProviderKind,
-    RsvpStatus, SessionHealth, SipEndpointConfig, SipTransport, SlackAccountConfig,
-    TalkAccountConfig, UnifiedEvent,
+    ConversationSummary, DraftProposal, DraftProposalKind, InterfaceLanguage, MailSourceConfig,
+    MailSourceKind, MatrixAccountConfig, MeetingLink, MeetingPlatform, PluginAccountConfig,
+    PresenceStatus, ProviderKind, RsvpStatus, SessionHealth, SipEndpointConfig, SipTransport,
+    SlackAccountConfig, TalkAccountConfig, UnifiedEvent,
 };
 pub use meeting_link::{detect_meeting_platform, host_from_http_url, normalize_join_url};
 pub use person_mail::{

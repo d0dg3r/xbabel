@@ -220,11 +220,13 @@ pub struct HubController {
     settings_window: HashSet<AccountId>,
     call_restores_windowless: HashSet<AccountId>,
     borrow_restores_windowless: HashSet<AccountId>,
+    interface_language: InterfaceLanguage,
 }
 
 mod calendar;
 mod chats;
 mod drafts;
+mod interface_language;
 mod palette;
 mod people;
 mod session_lifecycle;
@@ -234,6 +236,7 @@ mod today;
 
 pub use chats::CallActions;
 pub use drafts::drafts_rail_label;
+pub use interface_language::InterfaceLanguage;
 pub use session_lifecycle::{CdpGraphProbe, HubOpenMode};
 pub use today::{TodaySlot, TodayStageLine, local_day_changed};
 
@@ -322,6 +325,7 @@ impl HubController {
             settings_window: HashSet::new(),
             call_restores_windowless: HashSet::new(),
             borrow_restores_windowless: HashSet::new(),
+            interface_language: InterfaceLanguage::German,
         };
         hub.restore_persisted_chat_providers()?;
         Ok(hub)
@@ -350,22 +354,34 @@ impl HubController {
         let mut entries = vec![
             RailEntry {
                 id: "nav-today",
-                label: "Heute".into(),
+                label: match self.interface_language {
+                    InterfaceLanguage::German => "Heute".into(),
+                    InterfaceLanguage::English => "Today".into(),
+                },
                 section: HubSection::Today,
             },
             RailEntry {
                 id: "nav-cal",
-                label: "Kalender".into(),
+                label: match self.interface_language {
+                    InterfaceLanguage::German => "Kalender".into(),
+                    InterfaceLanguage::English => "Calendar".into(),
+                },
                 section: HubSection::Calendar,
             },
             RailEntry {
                 id: "nav-chats",
-                label: "Chats (bald)".into(),
+                label: match self.interface_language {
+                    InterfaceLanguage::German => "Chats (bald)".into(),
+                    InterfaceLanguage::English => "Chats (soon)".into(),
+                },
                 section: HubSection::Chats,
             },
             RailEntry {
                 id: "nav-calls",
-                label: "Calls (bald)".into(),
+                label: match self.interface_language {
+                    InterfaceLanguage::German => "Calls (bald)".into(),
+                    InterfaceLanguage::English => "Calls (soon)".into(),
+                },
                 section: HubSection::Calls,
             },
         ];
@@ -373,7 +389,10 @@ impl HubController {
             let count = self.drafts_badge_count().unwrap_or(0);
             entries.push(RailEntry {
                 id: "nav-drafts",
-                label: drafts_rail_label(count),
+                label: match self.interface_language {
+                    InterfaceLanguage::German => drafts_rail_label(count),
+                    InterfaceLanguage::English => format!("Drafts ({count})"),
+                },
                 section: HubSection::Drafts,
             });
         }

@@ -16,7 +16,7 @@ use chrono::{
 };
 use controller::{
     CalendarView, CdpGraphProbe, EventDraft, HubController, HubOpenMode, HubSection,
-    MeetingLinkChoice, PaletteItem, PaletteOutcome, local_day_changed,
+    InterfaceLanguage, MeetingLinkChoice, PaletteItem, PaletteOutcome, local_day_changed,
 };
 use gpui_kit::component::{
     StyledExt as _, h_flex,
@@ -38,12 +38,12 @@ use xbabel_core::{
     AccountId, ChromiumProfileLock, ContextFilter, ContextKind, MeetingPlatform, RsvpStatus,
     UnifiedEvent, UrlOpener, XdgUrlOpener,
 };
+use xbabel_slack::{SlackOauthPkce, exchange_slack_oauth_code};
 use xbabel_stage::chromium::ChromiumStageController;
 use xbabel_store::{
     CalendarSourceConfig, HubConfig, OsKeyringSecretStore, SecretStore, SqliteHubStore, XdgPaths,
     load_config,
 };
-use xbabel_slack::{SlackOauthPkce, exchange_slack_oauth_code};
 use xbabel_teams::session::{TeamsLaunchMode, TeamsSessionManager, install_runtime_graph_token};
 use xbabel_teams::{TeamsAccountKind, TeamsSessionSpec};
 
@@ -422,7 +422,7 @@ impl XbabelHubView {
                                 .text_xs()
                                 .font_semibold()
                                 .text_color(rgb(TEXT_MUTED))
-                                .child("BEREICHE"),
+                                .child(self.hub.areas_heading()),
                         );
                         for entry in self.hub.area_rail() {
                             let target = entry.section;
@@ -440,9 +440,48 @@ impl XbabelHubView {
             .child(
                 v_flex()
                     .gap_2()
+                    .child({
+                        let control = self.hub.interface_language_control();
+                        let active = self.hub.interface_language();
+                        v_flex()
+                            .gap_1()
+                            .child(
+                                div()
+                                    .text_xs()
+                                    .font_semibold()
+                                    .text_color(rgb(TEXT_MUTED))
+                                    .child(control.label.clone()),
+                            )
+                            .child(
+                                h_flex()
+                                    .gap_1()
+                                    .child(Self::pill_button(
+                                        "lang-de",
+                                        control.german_option.clone(),
+                                        active == InterfaceLanguage::German,
+                                        |this, _, _| {
+                                            this.hub
+                                                .set_interface_language(InterfaceLanguage::German)
+                                                .ok();
+                                        },
+                                        cx,
+                                    ))
+                                    .child(Self::pill_button(
+                                        "lang-en",
+                                        control.english_option.clone(),
+                                        active == InterfaceLanguage::English,
+                                        |this, _, _| {
+                                            this.hub
+                                                .set_interface_language(InterfaceLanguage::English)
+                                                .ok();
+                                        },
+                                        cx,
+                                    )),
+                            )
+                    })
                     .child(Self::pill_button(
                         "nav-settings",
-                        "Accounts & Settings",
+                        self.hub.settings_rail_label(),
                         section == HubSection::Settings,
                         |this, _, _| this.hub.set_section(HubSection::Settings),
                         cx,
@@ -606,6 +645,14 @@ fn parse_imap_host_port(raw: &str) -> (String, Option<u16>) {
     (raw.to_string(), None)
 }
 
+fn system_language_code() -> String {
+    ["LC_ALL", "LC_MESSAGES", "LANG"]
+        .into_iter()
+        .find_map(|key| std::env::var(key).ok())
+        .filter(|value| !value.is_empty())
+        .unwrap_or_default()
+}
+
 fn next_swatch(current: &str) -> &'static str {
     let pos = COLOR_SWATCHES
         .iter()
@@ -637,6 +684,7 @@ fn run_check() -> Result<(), String> {
         Box::new(OsKeyringSecretStore),
     )
     .map_err(|e| e.to_string())?;
+    hub.resolve_interface_language(&system_language_code());
     hub.open_hub(HubOpenMode::Check);
     let _ = hub.secrets();
     println!(
@@ -653,9 +701,7 @@ fn run_mcp() -> Result<(), String> {
     let paths = XdgPaths::resolve().map_err(|e| e.to_string())?;
     let config = load_config(&paths.config_file).map_err(|e| e.to_string())?;
     if !config.babelfish.enabled {
-        return Err(
-            "Babelfish ist deaktiviert (Settings). MCP startet nicht.".into(),
-        );
+        return Err("Babelfish ist deaktiviert (Settings). MCP startet nicht.".into());
     }
     if let Some(parent) = paths.sqlite_db.parent() {
         std::fs::create_dir_all(parent).map_err(|e| e.to_string())?;
@@ -693,7 +739,7 @@ fn main() {
     let config = load_config(&paths.config_file).expect("load hub config");
     let store = SqliteHubStore::open(&paths.sqlite_db).expect("open sqlite store");
     let profile_lock = std::sync::Arc::new(std::sync::Mutex::new(ChromiumProfileLock::default()));
-    let hub = HubController::boot_with_stage(
+    let mut hub = HubController::boot_with_stage(
         config,
         Some(paths.config_file.clone()),
         Box::new(store),
@@ -705,6 +751,7 @@ fn main() {
         )),
     )
     .expect("boot hub controller");
+    hub.resolve_interface_language(&system_language_code());
 
     gpui_kit::application()
         .with_assets(gpui_kit::assets::Assets)
