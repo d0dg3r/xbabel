@@ -25,7 +25,9 @@ impl XbabelHubView {
                     spec.partition_name
                 ));
             }
-            Err(err) => self.onboarding_status = Some(format!("Teams Start fehlgeschlagen: {err}")),
+            Err(err) => {
+                self.onboarding_status = Some(format!("{}: {err}", self.hub.teams_start_failed()));
+            }
         }
     }
     pub(crate) fn probe_teams_account_session(&mut self, account_id: &xbabel_core::AccountId) {
@@ -84,7 +86,12 @@ impl XbabelHubView {
     }
     pub(crate) fn toggle_stage_mute(&mut self, cx: &mut Context<Self>) {
         match self.hub.toggle_stage_mute() {
-            Ok(status) => self.stage_status = Some(format!("Mikrofon: {status}")),
+            Ok(status) => {
+                self.stage_status = Some(format!(
+                    "{}: {status}",
+                    self.hub.meeting_stage_microphone_label()
+                ))
+            }
             Err(err) => self.stage_status = Some(err.to_string()),
         }
         cx.notify();

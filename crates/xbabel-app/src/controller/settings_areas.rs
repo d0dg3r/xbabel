@@ -1,0 +1,488 @@
+use super::*;
+
+/// One **Settings** area on the left of the Hub.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SettingsArea {
+    Accounts,
+    Hub,
+    Babelfish,
+    HubBackup,
+}
+
+/// A field the shell draws inside one **Settings** area.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SettingsField {
+    AccountConnect,
+    AccountRemove,
+    WorkDefaultCalendar,
+    PersonalDefaultCalendar,
+    WorkQuietHours,
+    PersonalQuietHours,
+    JitsiBaseUrl,
+    InterfaceLanguage,
+    BabelfishOptIn,
+    BabelfishOllamaUrl,
+    BabelfishModel,
+    BabelfishTranslateDefault,
+}
+
+/// One search match: an area name, or a field inside an area.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SettingsSearchHit {
+    pub area: SettingsArea,
+    pub field: Option<SettingsField>,
+    pub label: String,
+}
+
+/// A **Settings** area as the controller names it in the active **InterfaceLanguage**.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SettingsAreaEntry {
+    pub area: SettingsArea,
+    pub name: String,
+}
+
+impl HubController {
+    /// The four **Settings** areas, in left-column order, named for the active **InterfaceLanguage**.
+    pub fn settings_areas(&self) -> Vec<SettingsAreaEntry> {
+        let backup = match self.interface_language {
+            InterfaceLanguage::German => "Sicherung",
+            InterfaceLanguage::English => "Backup",
+        };
+        vec![
+            SettingsAreaEntry {
+                area: SettingsArea::Accounts,
+                name: "Accounts".into(),
+            },
+            SettingsAreaEntry {
+                area: SettingsArea::Hub,
+                name: "Hub".into(),
+            },
+            SettingsAreaEntry {
+                area: SettingsArea::Babelfish,
+                name: "Babelfish".into(),
+            },
+            SettingsAreaEntry {
+                area: SettingsArea::HubBackup,
+                name: backup.into(),
+            },
+        ]
+    }
+
+    /// The **Settings** area shown on the right.
+    pub fn selected_settings_area(&self) -> SettingsArea {
+        self.selected_settings_area
+    }
+
+    /// Puts `area` on the right of **Settings**.
+    pub fn select_settings_area(&mut self, area: SettingsArea) {
+        self.selected_settings_area = area;
+    }
+
+    /// Fields that belong to `area`. The shell draws only these on the right.
+    pub fn settings_fields(&self, area: SettingsArea) -> Vec<SettingsField> {
+        match area {
+            SettingsArea::Accounts => {
+                vec![SettingsField::AccountConnect, SettingsField::AccountRemove]
+            }
+            SettingsArea::Hub => vec![
+                SettingsField::WorkDefaultCalendar,
+                SettingsField::PersonalDefaultCalendar,
+                SettingsField::WorkQuietHours,
+                SettingsField::PersonalQuietHours,
+                SettingsField::JitsiBaseUrl,
+                SettingsField::InterfaceLanguage,
+            ],
+            SettingsArea::Babelfish => vec![
+                SettingsField::BabelfishOptIn,
+                SettingsField::BabelfishOllamaUrl,
+                SettingsField::BabelfishModel,
+                SettingsField::BabelfishTranslateDefault,
+            ],
+            SettingsArea::HubBackup => Vec::new(),
+        }
+    }
+
+    /// Placeholder for the **Settings** search field in the active **InterfaceLanguage**.
+    pub fn settings_search_placeholder(&self) -> String {
+        match self.interface_language {
+            InterfaceLanguage::German => "Suchen",
+            InterfaceLanguage::English => "Search",
+        }
+        .into()
+    }
+
+    /// Stores the **Settings** search query. Matching uses the active **InterfaceLanguage**.
+    pub fn set_settings_search_query(&mut self, query: &str) {
+        self.settings_search_query = query.to_string();
+    }
+
+    /// Area-name and field-label matches for the current query, in left-column order.
+    pub fn settings_search_hits(&self) -> Vec<SettingsSearchHit> {
+        let query = self.settings_search_query.to_lowercase();
+        if query.is_empty() {
+            return Vec::new();
+        }
+        let mut hits = Vec::new();
+        for area in self.settings_areas() {
+            if area.name.to_lowercase().contains(&query) {
+                hits.push(SettingsSearchHit {
+                    area: area.area,
+                    field: None,
+                    label: area.name.clone(),
+                });
+            }
+            for field in self.settings_fields(area.area) {
+                let label = self.settings_field_label(field);
+                if label.to_lowercase().contains(&query) {
+                    hits.push(SettingsSearchHit {
+                        area: area.area,
+                        field: Some(field),
+                        label,
+                    });
+                }
+            }
+        }
+        hits
+    }
+
+    /// Copy shown when a non-empty query matches nothing. Empty queries and hit lists hide it.
+    pub fn settings_search_empty_result(&self) -> Option<String> {
+        if self.settings_search_query.is_empty() || !self.settings_search_hits().is_empty() {
+            return None;
+        }
+        Some(
+            match self.interface_language {
+                InterfaceLanguage::German => "Nichts gefunden",
+                InterfaceLanguage::English => "Nothing found",
+            }
+            .into(),
+        )
+    }
+
+    /// Selects the area of a current hit and identifies its field.
+    pub fn choose_settings_search_hit(&mut self, area: SettingsArea, field: Option<SettingsField>) {
+        let listed = self
+            .settings_search_hits()
+            .into_iter()
+            .any(|hit| hit.area == area && hit.field == field);
+        if listed {
+            self.selected_settings_area = area;
+            self.selected_settings_field = field;
+        }
+    }
+
+    /// The field the last chosen search hit names, if that hit named a field.
+    pub fn selected_settings_field(&self) -> Option<SettingsField> {
+        self.selected_settings_field
+    }
+
+    /// Field label in the active **InterfaceLanguage**. Search matches this text.
+    pub fn settings_field_label(&self, field: SettingsField) -> String {
+        let (german, english) = match field {
+            SettingsField::AccountConnect => ("Account verbinden", "Connect account"),
+            SettingsField::AccountRemove => ("Account entfernen", "Remove account"),
+            SettingsField::WorkDefaultCalendar => {
+                ("Standardkalender Arbeit", "Work default calendar")
+            }
+            SettingsField::PersonalDefaultCalendar => {
+                ("Standardkalender Privat", "Personal default calendar")
+            }
+            SettingsField::WorkQuietHours => ("Ruhezeiten Arbeit", "Work quiet hours"),
+            SettingsField::PersonalQuietHours => ("Ruhezeiten Privat", "Personal quiet hours"),
+            SettingsField::JitsiBaseUrl => ("Jitsi-Basis-URL", "Jitsi base URL"),
+            SettingsField::InterfaceLanguage => ("Sprache", "Language"),
+            SettingsField::BabelfishOptIn => ("Babelfish einschalten", "Turn Babelfish on"),
+            SettingsField::BabelfishOllamaUrl => ("Ollama-URL", "Ollama URL"),
+            SettingsField::BabelfishModel => ("Modell", "Model"),
+            SettingsField::BabelfishTranslateDefault => ("Übersetzen nach", "Translate to"),
+        };
+        match self.interface_language {
+            InterfaceLanguage::German => german,
+            InterfaceLanguage::English => english,
+        }
+        .into()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use xbabel_store::SqliteHubStore;
+
+    #[test]
+    fn german_settings_lists_accounts_hub_babelfish_and_sicherung() {
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+        hub.resolve_interface_language("de");
+        let names: Vec<String> = hub
+            .settings_areas()
+            .into_iter()
+            .map(|area| area.name)
+            .collect();
+        assert_eq!(
+            names,
+            vec![
+                "Accounts".to_string(),
+                "Hub".to_string(),
+                "Babelfish".to_string(),
+                "Sicherung".to_string(),
+            ]
+        );
+    }
+
+    #[test]
+    fn english_settings_lists_accounts_hub_babelfish_and_backup() {
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+        hub.resolve_interface_language("en");
+        let names: Vec<String> = hub
+            .settings_areas()
+            .into_iter()
+            .map(|area| area.name)
+            .collect();
+        assert_eq!(
+            names,
+            vec![
+                "Accounts".to_string(),
+                "Hub".to_string(),
+                "Babelfish".to_string(),
+                "Backup".to_string(),
+            ]
+        );
+    }
+
+    #[test]
+    fn changing_interface_language_renames_sicherung_to_backup() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let path = dir.path().join("config.toml");
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot_with_secrets(
+            HubConfig::default(),
+            Some(path),
+            Box::new(store),
+            Box::new(xbabel_store::InMemorySecretStore::default()),
+        )
+        .expect("boot");
+        hub.resolve_interface_language("de");
+        hub.set_interface_language(InterfaceLanguage::English)
+            .expect("save language");
+        let backup = hub
+            .settings_areas()
+            .into_iter()
+            .find(|area| area.area == SettingsArea::HubBackup)
+            .expect("hub backup area");
+        assert_eq!(backup.name, "Backup");
+    }
+
+    #[test]
+    fn settings_opens_with_the_accounts_area_selected() {
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+        assert_eq!(hub.selected_settings_area(), SettingsArea::Accounts);
+    }
+
+    #[test]
+    fn selecting_hub_backup_shows_that_area_on_the_right() {
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+        hub.select_settings_area(SettingsArea::HubBackup);
+        assert_eq!(hub.selected_settings_area(), SettingsArea::HubBackup);
+    }
+
+    #[test]
+    fn accounts_area_holds_connect_and_remove() {
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+        assert_eq!(
+            hub.settings_fields(SettingsArea::Accounts),
+            vec![SettingsField::AccountConnect, SettingsField::AccountRemove]
+        );
+    }
+
+    #[test]
+    fn hub_area_holds_calendars_quiet_hours_jitsi_and_language() {
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+        assert_eq!(
+            hub.settings_fields(SettingsArea::Hub),
+            vec![
+                SettingsField::WorkDefaultCalendar,
+                SettingsField::PersonalDefaultCalendar,
+                SettingsField::WorkQuietHours,
+                SettingsField::PersonalQuietHours,
+                SettingsField::JitsiBaseUrl,
+                SettingsField::InterfaceLanguage,
+            ]
+        );
+    }
+
+    #[test]
+    fn babelfish_area_holds_opt_in_url_model_and_translate_default() {
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+        assert_eq!(
+            hub.settings_fields(SettingsArea::Babelfish),
+            vec![
+                SettingsField::BabelfishOptIn,
+                SettingsField::BabelfishOllamaUrl,
+                SettingsField::BabelfishModel,
+                SettingsField::BabelfishTranslateDefault,
+            ]
+        );
+    }
+
+    #[test]
+    fn german_search_for_sicherung_hits_the_backup_area_ignoring_case() {
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+        hub.resolve_interface_language("de");
+        hub.set_settings_search_query("sIcHeRuNg");
+        assert_eq!(
+            hub.settings_search_hits(),
+            vec![SettingsSearchHit {
+                area: SettingsArea::HubBackup,
+                field: None,
+                label: "Sicherung".into(),
+            }]
+        );
+    }
+
+    #[test]
+    fn german_search_for_sprache_hits_the_language_field() {
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+        hub.resolve_interface_language("de");
+        hub.set_settings_search_query("sprache");
+        assert_eq!(
+            hub.settings_search_hits(),
+            vec![SettingsSearchHit {
+                area: SettingsArea::Hub,
+                field: Some(SettingsField::InterfaceLanguage),
+                label: "Sprache".into(),
+            }]
+        );
+    }
+
+    #[test]
+    fn empty_settings_search_keeps_the_selected_area_and_lists_no_hits() {
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+        hub.resolve_interface_language("de");
+        hub.select_settings_area(SettingsArea::HubBackup);
+        hub.set_settings_search_query("sicherung");
+        hub.set_settings_search_query("");
+        assert_eq!(hub.selected_settings_area(), SettingsArea::HubBackup);
+        assert!(hub.settings_search_hits().is_empty());
+    }
+
+    #[test]
+    fn german_search_lists_both_quiet_hour_fields_and_opens_none() {
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+        hub.resolve_interface_language("de");
+        hub.set_settings_search_query("ruhezeiten");
+        assert_eq!(hub.selected_settings_area(), SettingsArea::Accounts);
+        assert_eq!(
+            hub.settings_search_hits(),
+            vec![
+                SettingsSearchHit {
+                    area: SettingsArea::Hub,
+                    field: Some(SettingsField::WorkQuietHours),
+                    label: "Ruhezeiten Arbeit".into(),
+                },
+                SettingsSearchHit {
+                    area: SettingsArea::Hub,
+                    field: Some(SettingsField::PersonalQuietHours),
+                    label: "Ruhezeiten Privat".into(),
+                },
+            ]
+        );
+    }
+
+    #[test]
+    fn choosing_a_search_hit_selects_its_area_and_field_when_that_area_was_closed() {
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+        hub.resolve_interface_language("de");
+        hub.set_settings_search_query("sprache");
+        hub.choose_settings_search_hit(SettingsArea::Hub, Some(SettingsField::InterfaceLanguage));
+        assert_eq!(hub.selected_settings_area(), SettingsArea::Hub);
+        assert_eq!(
+            hub.selected_settings_field(),
+            Some(SettingsField::InterfaceLanguage)
+        );
+    }
+
+    #[test]
+    fn settings_search_with_no_match_stays_visible_as_an_empty_result() {
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+        hub.resolve_interface_language("de");
+        hub.select_settings_area(SettingsArea::HubBackup);
+        hub.set_settings_search_query("zzzz");
+        assert!(hub.settings_search_hits().is_empty());
+        assert_eq!(hub.selected_settings_area(), SettingsArea::HubBackup);
+        assert_eq!(
+            hub.settings_search_empty_result(),
+            Some("Nichts gefunden".to_string())
+        );
+    }
+
+    #[test]
+    fn settings_search_matches_the_new_language_labels_after_a_language_change() {
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+        hub.resolve_interface_language("de");
+        hub.set_settings_search_query("quiet");
+        assert!(hub.settings_search_hits().is_empty());
+        hub.set_interface_language(InterfaceLanguage::English)
+            .expect("save language");
+        assert_eq!(
+            hub.settings_search_hits(),
+            vec![
+                SettingsSearchHit {
+                    area: SettingsArea::Hub,
+                    field: Some(SettingsField::WorkQuietHours),
+                    label: "Work quiet hours".into(),
+                },
+                SettingsSearchHit {
+                    area: SettingsArea::Hub,
+                    field: Some(SettingsField::PersonalQuietHours),
+                    label: "Personal quiet hours".into(),
+                },
+            ]
+        );
+    }
+
+    #[test]
+    fn english_search_for_jitsi_hits_the_jitsi_field_in_the_hub_area() {
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+        hub.resolve_interface_language("en");
+        hub.set_settings_search_query("jitsi");
+        assert_eq!(
+            hub.settings_search_hits(),
+            vec![SettingsSearchHit {
+                area: SettingsArea::Hub,
+                field: Some(SettingsField::JitsiBaseUrl),
+                label: "Jitsi base URL".into(),
+            }]
+        );
+    }
+
+    #[test]
+    fn german_settings_search_field_is_labelled_suchen() {
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+        hub.resolve_interface_language("de");
+        assert_eq!(hub.settings_search_placeholder(), "Suchen");
+    }
+
+    #[test]
+    fn hub_backup_area_lists_nothing() {
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+        hub.select_settings_area(SettingsArea::HubBackup);
+        assert!(hub.hub_backups().is_empty());
+    }
+}
