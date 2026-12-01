@@ -4,10 +4,10 @@
 
 **Blocked by:** None (can start immediately)
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] Interactive open starts one windowless **Session** per configured Teams **Account**.
-- [ ] `--check` and `--mcp` issue no Teams launch.
-- [ ] One **Account**'s start failure is status only, and the other **Account** still starts.
-- [ ] Slack, Matrix, and Talk attach without launching Chromium.
-- [ ] The Graph token is stored only in the secret store while that **Session** runs.
+- [x] Interactive open starts one windowless **Session** per configured Teams **Account**.
+- [x] `--check` and `--mcp` issue no Teams launch.
+- [x] One **Account**'s start failure is status only, and the other **Account** still starts.
+- [x] Slack, Matrix, and Talk attach without launching Chromium.
+- [x] The Graph token is stored only in the secret store while that **Session** runs.

@@ -2,7 +2,7 @@ use super::*;
 
 impl XbabelHubView {
     pub(crate) fn launch_teams_session(&mut self, spec: &TeamsSessionSpec, mode: TeamsLaunchMode) {
-        match self.teams_sessions.start_session(spec, mode) {
+        match self.hub.teams_runtime_mut().start_session(spec, mode) {
             Ok(port) => {
                 let endpoint = xbabel_teams::chats::TeamsCdpEndpoint {
                     account_id: spec.account_id.clone(),
@@ -29,9 +29,9 @@ impl XbabelHubView {
         }
     }
     pub(crate) fn probe_teams_account_session(&mut self, account_id: &xbabel_core::AccountId) {
-        match self.teams_sessions.probe(account_id) {
+        match self.hub.teams_runtime_mut().probe(account_id) {
             Ok(probe) => {
-                if let Ok(Some(token)) = self.teams_sessions.read_graph_token(account_id) {
+                if let Ok(Some(token)) = self.hub.teams_runtime_mut().read_graph_token(account_id) {
                     let _ = install_runtime_graph_token(self.hub.secrets_mut(), account_id, &token);
                 }
                 let health = match probe.session_health() {
@@ -55,10 +55,10 @@ impl XbabelHubView {
             .map(|spec| spec.account_id.clone())
             .collect();
         for account_id in account_ids {
-            if self.teams_sessions.launch_mode(&account_id).is_none() {
+            if self.hub.teams_runtime().launch_mode(&account_id).is_none() {
                 continue;
             }
-            match self.teams_sessions.read_graph_token(&account_id) {
+            match self.hub.teams_runtime_mut().read_graph_token(&account_id) {
                 Ok(Some(token)) => {
                     let _ =
                         install_runtime_graph_token(self.hub.secrets_mut(), &account_id, &token);
@@ -114,8 +114,16 @@ impl XbabelHubView {
         }
         let local_hour = Local::now().hour() as u8;
         for spec in self.hub.teams_session_specs() {
-            if self.teams_sessions.launch_mode(&spec.account_id).is_some() {
-                let health = self.teams_sessions.session_health(&spec.account_id);
+            if self
+                .hub
+                .teams_runtime()
+                .launch_mode(&spec.account_id)
+                .is_some()
+            {
+                let health = self
+                    .hub
+                    .teams_runtime_mut()
+                    .session_health(&spec.account_id);
                 self.hub.observe_session_health(&spec.account_id, health);
             }
         }

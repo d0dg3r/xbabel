@@ -207,6 +207,9 @@ pub struct HubController {
     sip_registrar: Box<dyn SipRegistrar>,
     tray: Option<Box<dyn xbabel_core::Tray>>,
     hotkeys: Option<Box<dyn xbabel_core::Hotkeys>>,
+    teams_runtime: Option<xbabel_teams::session::TeamsSessionManager>,
+    teams_start_errors: HashMap<AccountId, String>,
+    teams_graph_probe: Option<Box<dyn session_lifecycle::TeamsGraphProbe>>,
 }
 
 mod calendar;
@@ -214,12 +217,14 @@ mod chats;
 mod drafts;
 mod palette;
 mod people;
+mod session_lifecycle;
 mod settings;
 mod stage;
 mod today;
 
 pub use chats::CallActions;
 pub use drafts::drafts_rail_label;
+pub use session_lifecycle::{CdpGraphProbe, HubOpenMode};
 pub use today::{TodaySlot, TodayStageLine, local_day_changed};
 
 use chats::{CallBanner, HubAlert, OpenThread, SessionUse};
@@ -298,6 +303,9 @@ impl HubController {
             sip_registrar: Box::new(FakeSipRegistrar::default()),
             tray: None,
             hotkeys: None,
+            teams_runtime: None,
+            teams_start_errors: HashMap::new(),
+            teams_graph_probe: None,
         };
         hub.restore_persisted_chat_providers()?;
         Ok(hub)

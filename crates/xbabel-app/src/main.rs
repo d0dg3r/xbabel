@@ -15,8 +15,8 @@ use chrono::{
     Utc, Weekday,
 };
 use controller::{
-    CalendarView, EventDraft, HubController, HubSection, MeetingLinkChoice, PaletteItem,
-    PaletteOutcome, local_day_changed,
+    CalendarView, CdpGraphProbe, EventDraft, HubController, HubOpenMode, HubSection,
+    MeetingLinkChoice, PaletteItem, PaletteOutcome, local_day_changed,
 };
 use gpui_kit::component::{
     StyledExt as _, h_flex,
@@ -108,7 +108,6 @@ struct XbabelHubView {
     babelfish_translate_input: Entity<InputState>,
     sync_in_flight: bool,
     stage_status: Option<String>,
-    teams_sessions: TeamsSessionManager,
     // Command Palette state
     palette_open: bool,
     palette_input: Entity<InputState>,
@@ -133,7 +132,7 @@ struct XbabelHubView {
 
 impl XbabelHubView {
     fn new(
-        hub: HubController,
+        mut hub: HubController,
         paths: XdgPaths,
         profile_lock: std::sync::Arc<std::sync::Mutex<ChromiumProfileLock>>,
         window: &mut Window,
@@ -185,6 +184,9 @@ impl XbabelHubView {
             Box::new(xbabel_core::OsProcessSpawner),
             std::time::Duration::from_secs(5),
         );
+        hub.attach_teams_runtime(teams_sessions);
+        hub.set_teams_graph_probe(Box::new(CdpGraphProbe));
+        hub.open_hub(HubOpenMode::Interactive);
         let jitsi_default = hub.config().default_jitsi_base_url.clone();
         let jitsi_base_input = cx.new(|cx| {
             InputState::new(window, cx)
@@ -226,7 +228,6 @@ impl XbabelHubView {
             babelfish_translate_input,
             sync_in_flight: false,
             stage_status: None,
-            teams_sessions,
             palette_open: false,
             palette_input,
             palette_selected_idx: 0,
@@ -629,13 +630,14 @@ fn run_check() -> Result<(), String> {
     let paths = XdgPaths::resolve().map_err(|e| e.to_string())?;
     let config = load_config(&paths.config_file).map_err(|e| e.to_string())?;
     let store = SqliteHubStore::open_in_memory().map_err(|e| e.to_string())?;
-    let hub = HubController::boot_with_secrets(
+    let mut hub = HubController::boot_with_secrets(
         config,
         None,
         Box::new(store),
         Box::new(OsKeyringSecretStore),
     )
     .map_err(|e| e.to_string())?;
+    hub.open_hub(HubOpenMode::Check);
     let _ = hub.secrets();
     println!(
         "xbabel --check OK | config={} | db={} | sources={} | cached_events={}",
@@ -660,11 +662,12 @@ fn run_mcp() -> Result<(), String> {
     }
     let store = SqliteHubStore::open(&paths.sqlite_db).map_err(|e| e.to_string())?;
     // Mirror Hub boot defaults for the active Context (filter is not persisted yet).
-    let hub = HubController::boot(
+    let mut hub = HubController::boot(
         config.clone(),
         Box::new(SqliteHubStore::open_in_memory().map_err(|e| e.to_string())?),
     )
     .map_err(|e| e.to_string())?;
+    hub.open_hub(HubOpenMode::Mcp);
     let selected = babelfish::mcp_selected_context(hub.context_filter());
     xbabel_babelfish::mcp::run_stdio_mcp(config, store, selected).map_err(|e| e.to_string())
 }
