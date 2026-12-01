@@ -10,4 +10,5 @@ xbabel-core = { workspace = true }
 
 [dev-dependencies]
 serde_json = { workspace = true }
+tempfile = "3"
 tungstenite = { workspace = true }
