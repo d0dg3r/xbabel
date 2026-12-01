@@ -833,6 +833,7 @@ impl XbabelHubView {
         let hub_backup_create = self.hub.hub_backup_create_label();
         let hub_backup_delete = self.hub.hub_backup_delete_label();
         let hub_backup_save = self.hub.hub_backup_save_aside_label();
+        let hub_backup_import = self.hub.hub_backup_import_label();
         let identified = self.hub.selected_settings_field();
         let search_hits = self.hub.settings_search_hits();
         let search_empty = self.hub.settings_search_empty_result();
@@ -911,6 +912,12 @@ impl XbabelHubView {
                             .text_sm()
                             .text_color(rgb(TEXT_MAIN))
                             .child(hub_backup_save),
+                    )
+                    .child(
+                        div()
+                            .text_sm()
+                            .text_color(rgb(TEXT_MAIN))
+                            .child(hub_backup_import),
                     )
                     .children(hub_backups.into_iter().map(|name| {
                         div().text_sm().text_color(rgb(TEXT_MAIN)).child(name)

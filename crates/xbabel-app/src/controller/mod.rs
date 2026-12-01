@@ -224,14 +224,15 @@ pub struct HubController {
     selected_settings_area: SettingsArea,
     selected_settings_field: Option<SettingsField>,
     settings_search_query: String,
+    pending_hub_backup_import: Option<Vec<u8>>,
 }
 
 mod calendar;
 mod catalog;
 mod catalog_calendar;
 mod chats;
-mod hub_backup;
 mod drafts;
+mod hub_backup;
 mod interface_language;
 mod palette;
 mod people;
@@ -337,6 +338,7 @@ impl HubController {
             selected_settings_area: SettingsArea::Accounts,
             selected_settings_field: None,
             settings_search_query: String::new(),
+            pending_hub_backup_import: None,
         };
         hub.restore_persisted_chat_providers()?;
         Ok(hub)

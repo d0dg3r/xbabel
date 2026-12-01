@@ -228,6 +228,15 @@ impl HubController {
         }
     }
 
+    /// Import action in the active **InterfaceLanguage**.
+    #[cfg_attr(not(test), allow(dead_code))]
+    pub fn hub_backup_import_label(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => "Importieren",
+            InterfaceLanguage::English => "Import",
+        }
+    }
+
     /// Named **HubBackup**s, in list order.
     pub fn hub_backups(&self) -> Vec<String> {
         let Some(dir) = self.hub_backup_dir() else {
@@ -273,6 +282,188 @@ impl HubController {
         })?;
         Ok(())
     }
+
+    /// Unseals one listed **HubBackup** with a single passphrase and names the
+    /// **Account**s a later confirmation would drop. The running Hub stays put.
+    pub fn begin_hub_backup_import_from_list(
+        &mut self,
+        name: &str,
+        passphrase: &str,
+    ) -> Result<Vec<String>, StoreError> {
+        let path = self.backup_file(name)?;
+        let sealed = std::fs::read(&path).map_err(|err| {
+            StoreError::new(format!(
+                "HubBackup '{}' lesen fehlgeschlagen: {err}",
+                path.display()
+            ))
+        })?;
+        self.dropped_accounts_in_sealed_backup(&sealed, passphrase)
+    }
+
+    /// Unseals a caller-chosen **HubBackup** file with a single passphrase.
+    /// The running Hub stays put until confirmation.
+    pub fn begin_hub_backup_import_from_file(
+        &mut self,
+        path: &std::path::Path,
+        passphrase: &str,
+    ) -> Result<Vec<String>, StoreError> {
+        let sealed = std::fs::read(path).map_err(|err| {
+            StoreError::new(format!(
+                "HubBackup '{}' lesen fehlgeschlagen: {err}",
+                path.display()
+            ))
+        })?;
+        self.dropped_accounts_in_sealed_backup(&sealed, passphrase)
+    }
+
+    fn dropped_accounts_in_sealed_backup(
+        &mut self,
+        sealed: &[u8],
+        passphrase: &str,
+    ) -> Result<Vec<String>, StoreError> {
+        let payload = unseal_payload(passphrase, sealed)?;
+        let imported = parse_hub_backup_payload(&payload)?;
+        self.pending_hub_backup_import = Some(payload);
+        Ok(self.accounts_that_will_disappear(&imported.config))
+    }
+
+    /// Drops a waiting import. The running Hub stays as it was.
+    pub fn cancel_hub_backup_import(&mut self) {
+        self.pending_hub_backup_import = None;
+    }
+
+    /// Replaces the Hub with the waiting **HubBackup**. A cancelled import writes nothing.
+    pub fn confirm_hub_backup_import(&mut self) -> Result<(), StoreError> {
+        let payload = self
+            .pending_hub_backup_import
+            .take()
+            .ok_or_else(|| StoreError::new("Kein HubBackup-Import wartet auf Bestätigung"))?;
+        let parsed = parse_hub_backup_payload(&payload)?;
+        let old_keys = self.account_secret_keys();
+        let old_profiles = self.teams_profile_dirs();
+        self.config = parsed.config;
+        self.persist_config()?;
+        for key in old_keys {
+            self.secrets.delete_secret(&key)?;
+        }
+        for (key, value) in parsed.secrets {
+            self.secrets.set_secret(&key, &value)?;
+        }
+        self.restore_teams_profiles(&old_profiles, &parsed.profiles)?;
+        self.start_imported_sessions_like_a_fresh_open();
+        Ok(())
+    }
+
+    fn start_imported_sessions_like_a_fresh_open(&mut self) {
+        let running: Vec<AccountId> = self.session_use.keys().cloned().collect();
+        if let Some(teams) = self.teams_runtime.as_mut() {
+            for account_id in &running {
+                teams.stop_session(account_id);
+            }
+        }
+        self.session_use.clear();
+        self.live_ports.clear();
+        self.settings_window.clear();
+        self.call_restores_windowless.clear();
+        self.borrow_restores_windowless.clear();
+        self.automatic_sign_in_window.clear();
+        self.teams_probe_status.clear();
+        self.teams_start_errors.clear();
+        self.open_hub(HubOpenMode::Interactive);
+    }
+
+    fn teams_profile_dirs(&self) -> Vec<PathBuf> {
+        let Some(teams) = self.teams_runtime.as_ref() else {
+            return Vec::new();
+        };
+        self.teams_session_specs()
+            .iter()
+            .map(|spec| teams.profile_dir(spec))
+            .collect()
+    }
+
+    fn restore_teams_profiles(
+        &self,
+        old_dirs: &[PathBuf],
+        profiles: &[ParsedTeamsProfile],
+    ) -> Result<(), StoreError> {
+        let Some(teams) = self.teams_runtime.as_ref() else {
+            return Ok(());
+        };
+        let new_dirs: HashSet<PathBuf> = self
+            .teams_session_specs()
+            .iter()
+            .map(|spec| teams.profile_dir(spec))
+            .collect();
+        for dir in old_dirs {
+            if !new_dirs.contains(dir) && dir.exists() {
+                std::fs::remove_dir_all(dir).map_err(|err| {
+                    StoreError::new(format!(
+                        "Teams-Profil '{}' entfernen fehlgeschlagen: {err}",
+                        dir.display()
+                    ))
+                })?;
+            }
+        }
+        for spec in self.teams_session_specs() {
+            let dir = teams.profile_dir(&spec);
+            if dir.exists() {
+                std::fs::remove_dir_all(&dir).map_err(|err| {
+                    StoreError::new(format!(
+                        "Teams-Profil '{}' ersetzen fehlgeschlagen: {err}",
+                        dir.display()
+                    ))
+                })?;
+            }
+            std::fs::create_dir_all(&dir).map_err(|err| {
+                StoreError::new(format!(
+                    "Teams-Profil '{}' anlegen fehlgeschlagen: {err}",
+                    dir.display()
+                ))
+            })?;
+            let Some(profile) = profiles
+                .iter()
+                .find(|profile| profile.account_id == spec.account_id.0)
+            else {
+                continue;
+            };
+            for (relative, bytes) in &profile.files {
+                let path = profile_file_path(&dir, relative)?;
+                if let Some(parent) = path.parent() {
+                    std::fs::create_dir_all(parent).map_err(|err| {
+                        StoreError::new(format!(
+                            "Teams-Profil '{}' anlegen fehlgeschlagen: {err}",
+                            parent.display()
+                        ))
+                    })?;
+                }
+                std::fs::write(&path, bytes).map_err(|err| {
+                    StoreError::new(format!(
+                        "Teams-Profil '{}' schreiben fehlgeschlagen: {err}",
+                        path.display()
+                    ))
+                })?;
+            }
+        }
+        Ok(())
+    }
+
+    fn accounts_that_will_disappear(&self, imported: &HubConfig) -> Vec<String> {
+        let kept: HashSet<&AccountId> = imported
+            .accounts
+            .iter()
+            .map(|account| &account.id)
+            .collect();
+        let mut names: Vec<String> = self
+            .config
+            .accounts
+            .iter()
+            .filter(|account| !kept.contains(&account.id))
+            .map(|account| account.display_name.clone())
+            .collect();
+        names.sort();
+        names
+    }
 }
 
 #[cfg_attr(not(test), allow(dead_code))]
@@ -306,6 +497,120 @@ fn seal_payload(passphrase: &str, payload: &[u8]) -> Result<Vec<u8>, StoreError>
     sealed.extend_from_slice(&nonce_bytes);
     sealed.extend_from_slice(&ciphertext);
     Ok(sealed)
+}
+
+#[cfg_attr(not(test), allow(dead_code))]
+fn unseal_payload(passphrase: &str, sealed: &[u8]) -> Result<Vec<u8>, StoreError> {
+    use aes_gcm::aead::Aead;
+    use aes_gcm::{Aes256Gcm, KeyInit};
+    use argon2::{Algorithm, Argon2, Params, Version};
+
+    const MAGIC: &[u8] = b"XBHB1";
+    const SALT_LEN: usize = 16;
+    const NONCE_LEN: usize = 12;
+    let header = MAGIC.len() + SALT_LEN + NONCE_LEN;
+    if sealed.len() < header || &sealed[..MAGIC.len()] != MAGIC {
+        return Err(StoreError::new("Datei ist kein HubBackup"));
+    }
+    let salt = &sealed[MAGIC.len()..MAGIC.len() + SALT_LEN];
+    let nonce_bytes = &sealed[MAGIC.len() + SALT_LEN..header];
+    let ciphertext = &sealed[header..];
+    let params = Params::new(19 * 1024, 2, 1, Some(32))
+        .map_err(|err| StoreError::new(format!("Argon2id-Parameter fehlgeschlagen: {err}")))?;
+    let argon = Argon2::new(Algorithm::Argon2id, Version::V0x13, params);
+    let mut key = [0u8; 32];
+    argon
+        .hash_password_into(passphrase.as_bytes(), salt, &mut key)
+        .map_err(|err| StoreError::new(format!("Argon2id fehlgeschlagen: {err}")))?;
+    let cipher = Aes256Gcm::new_from_slice(&key)
+        .map_err(|err| StoreError::new(format!("AES-256-GCM-Schlüssel fehlgeschlagen: {err}")))?;
+    let nonce = aes_gcm::Nonce::from_slice(nonce_bytes);
+    cipher
+        .decrypt(nonce, ciphertext)
+        .map_err(|_| StoreError::new("HubBackup-Passphrase stimmt nicht"))
+}
+
+#[cfg_attr(not(test), allow(dead_code))]
+struct ParsedHubBackup {
+    config: HubConfig,
+    secrets: Vec<(String, String)>,
+    profiles: Vec<ParsedTeamsProfile>,
+}
+
+struct ParsedTeamsProfile {
+    account_id: String,
+    files: Vec<(String, Vec<u8>)>,
+}
+
+fn parse_hub_backup_payload(payload: &[u8]) -> Result<ParsedHubBackup, StoreError> {
+    let value: serde_json::Value =
+        serde_json::from_slice(payload).map_err(|_| StoreError::new("Datei ist kein HubBackup"))?;
+    let config = value
+        .get("config")
+        .ok_or_else(|| StoreError::new("Datei ist kein HubBackup"))?;
+    let config = serde_json::from_value(config.clone())
+        .map_err(|_| StoreError::new("Datei ist kein HubBackup"))?;
+    let mut secrets = Vec::new();
+    if let Some(items) = value.get("secrets").and_then(serde_json::Value::as_array) {
+        for item in items {
+            let Some(key) = item.get("key").and_then(serde_json::Value::as_str) else {
+                continue;
+            };
+            let Some(secret) = item.get("value").and_then(serde_json::Value::as_str) else {
+                continue;
+            };
+            secrets.push((key.to_string(), secret.to_string()));
+        }
+    }
+    let mut profiles = Vec::new();
+    if let Some(items) = value.get("profiles").and_then(serde_json::Value::as_array) {
+        for item in items {
+            let Some(account_id) = item.get("account_id").and_then(serde_json::Value::as_str)
+            else {
+                continue;
+            };
+            let mut files = Vec::new();
+            if let Some(raw_files) = item.get("files").and_then(serde_json::Value::as_array) {
+                for file in raw_files {
+                    let Some(path) = file.get("path").and_then(serde_json::Value::as_str) else {
+                        continue;
+                    };
+                    let Some(encoded) = file.get("bytes_b64").and_then(serde_json::Value::as_str)
+                    else {
+                        continue;
+                    };
+                    let bytes =
+                        base64::Engine::decode(&base64::engine::general_purpose::STANDARD, encoded)
+                            .map_err(|_| {
+                                StoreError::new("Teams-Profil im HubBackup ist beschädigt")
+                            })?;
+                    files.push((path.to_string(), bytes));
+                }
+            }
+            profiles.push(ParsedTeamsProfile {
+                account_id: account_id.to_string(),
+                files,
+            });
+        }
+    }
+    Ok(ParsedHubBackup {
+        config,
+        secrets,
+        profiles,
+    })
+}
+
+fn profile_file_path(root: &std::path::Path, relative: &str) -> Result<PathBuf, StoreError> {
+    let relative = relative.replace('\\', "/");
+    if relative.is_empty()
+        || relative.starts_with('/')
+        || relative
+            .split('/')
+            .any(|part| part.is_empty() || part == "..")
+    {
+        return Err(StoreError::new("Teams-Profilpfad ist ungültig"));
+    }
+    Ok(root.join(relative))
 }
 
 #[cfg_attr(not(test), allow(dead_code))]
@@ -1024,5 +1329,336 @@ mod tests {
         let mut hub = boot_hub(dir.path());
         hub.resolve_interface_language("en");
         assert_eq!(hub.hub_backup_save_aside_label(), "Save a copy");
+    }
+
+    #[test]
+    fn german_hub_backup_import_label_is_importieren() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let mut hub = boot_hub(dir.path());
+        hub.resolve_interface_language("de");
+        assert_eq!(hub.hub_backup_import_label(), "Importieren");
+    }
+
+    #[test]
+    fn english_hub_backup_import_label_is_import() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let mut hub = boot_hub(dir.path());
+        hub.resolve_interface_language("en");
+        assert_eq!(hub.hub_backup_import_label(), "Import");
+    }
+
+    #[test]
+    fn import_from_the_list_asks_for_the_passphrase_once() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let mut hub = boot_hub(dir.path());
+        hub.add_teams_account("Reise", TeamsAccountKind::Org, ContextKind::Work)
+            .expect("teams");
+        hub.create_hub_backup("Koffer", "correct horse", "correct horse")
+            .expect("create");
+        hub.add_teams_account("Lokal", TeamsAccountKind::Org, ContextKind::Work)
+            .expect("local");
+
+        let dropped = hub
+            .begin_hub_backup_import_from_list("Koffer", "correct horse")
+            .expect("import");
+
+        assert_eq!(dropped, vec!["Lokal".to_string()]);
+        let names: Vec<_> = hub
+            .config()
+            .accounts
+            .iter()
+            .map(|account| account.display_name.clone())
+            .collect();
+        assert_eq!(
+            names,
+            vec!["Reise".to_string(), "Lokal".to_string()],
+            "unseal waits for confirmation"
+        );
+    }
+
+    #[test]
+    fn import_from_a_chosen_file_asks_for_the_passphrase_once() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let mut hub = boot_hub(dir.path());
+        hub.add_teams_account("Reise", TeamsAccountKind::Org, ContextKind::Work)
+            .expect("teams");
+        hub.create_hub_backup("Koffer", "correct horse", "correct horse")
+            .expect("create");
+        let aside = dir.path().join("koffer.bin");
+        hub.save_hub_backup_aside("Koffer", &aside).expect("aside");
+        hub.add_teams_account("Lokal", TeamsAccountKind::Org, ContextKind::Work)
+            .expect("local");
+
+        let dropped = hub
+            .begin_hub_backup_import_from_file(&aside, "correct horse")
+            .expect("import");
+
+        assert_eq!(dropped, vec!["Lokal".to_string()]);
+        let names: Vec<_> = hub
+            .config()
+            .accounts
+            .iter()
+            .map(|account| account.display_name.clone())
+            .collect();
+        assert_eq!(
+            names,
+            vec!["Reise".to_string(), "Lokal".to_string()],
+            "unseal waits for confirmation"
+        );
+    }
+
+    #[test]
+    fn a_wrong_passphrase_leaves_the_hub_unchanged() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let profiles = tempfile::tempdir().expect("profiles");
+        let (mut hub, spawn, account_id) = running_teams_hub(dir.path(), profiles.path());
+        let key = xbabel_core::outlook_graph_secret_key(&account_id);
+        hub.secrets_mut()
+            .set_secret(&key, "sealed-secret")
+            .expect("secret");
+        let spec = hub.teams_session_specs().into_iter().next().expect("spec");
+        let profile = xbabel_teams::session::teams_session_profile_dir(profiles.path(), &spec);
+        std::fs::create_dir_all(&profile).expect("profile");
+        std::fs::write(profile.join("Cookies"), b"sealed-cookie").expect("cookie");
+        hub.create_hub_backup("Koffer", "correct horse", "correct horse")
+            .expect("create");
+        hub.secrets_mut()
+            .set_secret(&key, "live-secret")
+            .expect("live secret");
+        std::fs::write(profile.join("Cookies"), b"live-cookie").expect("live cookie");
+        let commands_before = spawn.commands().len();
+
+        let result = hub.begin_hub_backup_import_from_list("Koffer", "wrong horse");
+
+        assert!(result.is_err());
+        assert_eq!(
+            hub.secrets().get_secret(&key).expect("read").as_deref(),
+            Some("live-secret")
+        );
+        assert_eq!(
+            std::fs::read(profile.join("Cookies")).expect("cookie"),
+            b"live-cookie"
+        );
+        assert_eq!(hub.session_use(&account_id), SessionUse::TeamsClient);
+        assert_eq!(spawn.commands().len(), commands_before);
+        assert_eq!(hub.config().accounts[0].display_name, "Arbeit");
+    }
+
+    #[test]
+    fn a_file_that_is_not_a_hub_backup_leaves_the_hub_unchanged() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let profiles = tempfile::tempdir().expect("profiles");
+        let (mut hub, spawn, account_id) = running_teams_hub(dir.path(), profiles.path());
+        let key = xbabel_core::outlook_graph_secret_key(&account_id);
+        hub.secrets_mut()
+            .set_secret(&key, "live-secret")
+            .expect("secret");
+        let spec = hub.teams_session_specs().into_iter().next().expect("spec");
+        let profile = xbabel_teams::session::teams_session_profile_dir(profiles.path(), &spec);
+        std::fs::create_dir_all(&profile).expect("profile");
+        std::fs::write(profile.join("Cookies"), b"live-cookie").expect("cookie");
+        let junk = dir.path().join("notes.txt");
+        std::fs::write(&junk, b"this is not a hub backup").expect("junk");
+        let commands_before = spawn.commands().len();
+
+        let result = hub.begin_hub_backup_import_from_file(&junk, "correct horse");
+
+        assert!(result.is_err());
+        assert_eq!(
+            hub.secrets().get_secret(&key).expect("read").as_deref(),
+            Some("live-secret")
+        );
+        assert_eq!(
+            std::fs::read(profile.join("Cookies")).expect("cookie"),
+            b"live-cookie"
+        );
+        assert_eq!(hub.session_use(&account_id), SessionUse::TeamsClient);
+        assert_eq!(spawn.commands().len(), commands_before);
+        assert_eq!(hub.config().accounts[0].display_name, "Arbeit");
+    }
+
+    #[test]
+    fn cancelling_confirmation_writes_nothing() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let profiles = tempfile::tempdir().expect("profiles");
+        let (mut hub, spawn, account_id) = running_teams_hub(dir.path(), profiles.path());
+        let key = xbabel_core::outlook_graph_secret_key(&account_id);
+        hub.secrets_mut()
+            .set_secret(&key, "sealed-secret")
+            .expect("secret");
+        let spec = hub.teams_session_specs().into_iter().next().expect("spec");
+        let profile = xbabel_teams::session::teams_session_profile_dir(profiles.path(), &spec);
+        std::fs::create_dir_all(&profile).expect("profile");
+        std::fs::write(profile.join("Cookies"), b"sealed-cookie").expect("cookie");
+        hub.create_hub_backup("Koffer", "correct horse", "correct horse")
+            .expect("create");
+        hub.secrets_mut()
+            .set_secret(&key, "live-secret")
+            .expect("live secret");
+        std::fs::write(profile.join("Cookies"), b"live-cookie").expect("live cookie");
+        let commands_before = spawn.commands().len();
+        hub.begin_hub_backup_import_from_list("Koffer", "correct horse")
+            .expect("unseal");
+
+        hub.cancel_hub_backup_import();
+        let confirmed = hub.confirm_hub_backup_import();
+
+        assert!(confirmed.is_err());
+        assert_eq!(
+            hub.secrets().get_secret(&key).expect("read").as_deref(),
+            Some("live-secret")
+        );
+        assert_eq!(
+            std::fs::read(profile.join("Cookies")).expect("cookie"),
+            b"live-cookie"
+        );
+        assert_eq!(hub.session_use(&account_id), SessionUse::TeamsClient);
+        assert_eq!(spawn.commands().len(), commands_before);
+        assert_eq!(hub.config().accounts[0].display_name, "Arbeit");
+    }
+
+    #[test]
+    fn a_confirmed_import_leaves_only_the_backups_accounts_secrets_and_profiles() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let profiles = tempfile::tempdir().expect("profiles");
+        let mut hub = boot_hub(dir.path());
+        hub.set_default_jitsi_base_url("https://meet.example.test/sealed")
+            .expect("jitsi");
+        let reise = hub
+            .add_teams_account("Reise", TeamsAccountKind::Org, ContextKind::Work)
+            .expect("reise");
+        let spawn = xbabel_core::RecordingProcessSpawner::with_binary("chromium-test");
+        let manager = xbabel_teams::session::TeamsSessionManager::with_runtime(
+            profiles.path().to_path_buf(),
+            std::sync::Arc::new(std::sync::Mutex::new(
+                xbabel_core::ChromiumProfileLock::default(),
+            )),
+            Box::new(spawn),
+            std::time::Duration::ZERO,
+        );
+        hub.attach_teams_runtime(manager);
+        let reise_key = xbabel_core::outlook_graph_secret_key(&reise.account_id);
+        hub.secrets_mut()
+            .set_secret(&reise_key, "sealed-secret")
+            .expect("secret");
+        let reise_profile =
+            xbabel_teams::session::teams_session_profile_dir(profiles.path(), &reise);
+        std::fs::create_dir_all(&reise_profile).expect("profile");
+        std::fs::write(reise_profile.join("Cookies"), b"sealed-cookie").expect("cookie");
+        hub.create_hub_backup("Koffer", "correct horse", "correct horse")
+            .expect("create");
+        hub.set_default_jitsi_base_url("https://meet.example.test/live")
+            .expect("live jitsi");
+        hub.secrets_mut()
+            .set_secret(&reise_key, "live-secret")
+            .expect("live secret");
+        std::fs::write(reise_profile.join("Cookies"), b"live-cookie").expect("live cookie");
+        std::fs::write(reise_profile.join("Local State"), b"live-only").expect("extra");
+        let lokal = hub
+            .add_teams_account("Lokal", TeamsAccountKind::Org, ContextKind::Work)
+            .expect("lokal");
+        let lokal_key = xbabel_core::outlook_graph_secret_key(&lokal.account_id);
+        hub.secrets_mut()
+            .set_secret(&lokal_key, "local-secret")
+            .expect("local secret");
+        let lokal_profile =
+            xbabel_teams::session::teams_session_profile_dir(profiles.path(), &lokal);
+        std::fs::create_dir_all(&lokal_profile).expect("lokal profile");
+        std::fs::write(lokal_profile.join("Cookies"), b"local-cookie").expect("lokal cookie");
+        hub.begin_hub_backup_import_from_list("Koffer", "correct horse")
+            .expect("unseal");
+
+        hub.confirm_hub_backup_import().expect("confirm");
+
+        let names: Vec<_> = hub
+            .config()
+            .accounts
+            .iter()
+            .map(|account| account.display_name.clone())
+            .collect();
+        assert_eq!(names, vec!["Reise".to_string()]);
+        assert_eq!(
+            hub.config().default_jitsi_base_url,
+            "https://meet.example.test/sealed"
+        );
+        assert_eq!(
+            hub.secrets()
+                .get_secret(&reise_key)
+                .expect("read")
+                .as_deref(),
+            Some("sealed-secret")
+        );
+        assert_eq!(
+            hub.secrets()
+                .get_secret(&lokal_key)
+                .expect("read")
+                .as_deref(),
+            None
+        );
+        assert_eq!(
+            std::fs::read(reise_profile.join("Cookies")).expect("cookie"),
+            b"sealed-cookie"
+        );
+        assert!(
+            !reise_profile.join("Local State").exists(),
+            "the live profile file is gone"
+        );
+        assert!(
+            !lokal_profile.exists(),
+            "the dropped Account profile is gone"
+        );
+    }
+
+    #[test]
+    fn a_confirmed_import_starts_sessions_like_a_fresh_hub_open() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let profiles = tempfile::tempdir().expect("profiles");
+        let mut hub = boot_hub(dir.path());
+        let reise = hub
+            .add_teams_account("Reise", TeamsAccountKind::Org, ContextKind::Work)
+            .expect("reise");
+        let spawn = xbabel_core::RecordingProcessSpawner::with_binary("chromium-test");
+        let manager = xbabel_teams::session::TeamsSessionManager::with_runtime(
+            profiles.path().to_path_buf(),
+            std::sync::Arc::new(std::sync::Mutex::new(
+                xbabel_core::ChromiumProfileLock::default(),
+            )),
+            Box::new(spawn.clone()),
+            std::time::Duration::ZERO,
+        );
+        hub.attach_teams_runtime(manager);
+        let reise_profile =
+            xbabel_teams::session::teams_session_profile_dir(profiles.path(), &reise);
+        std::fs::create_dir_all(&reise_profile).expect("profile");
+        std::fs::write(reise_profile.join("Cookies"), b"signed-in-cookie").expect("cookie");
+        hub.create_hub_backup("Koffer", "correct horse", "correct horse")
+            .expect("create");
+        let lokal = hub
+            .add_teams_account("Lokal", TeamsAccountKind::Personal, ContextKind::Personal)
+            .expect("lokal");
+        hub.open_hub(HubOpenMode::Interactive);
+        assert_eq!(spawn.commands().len(), 2);
+        hub.begin_hub_backup_import_from_list("Koffer", "correct horse")
+            .expect("unseal");
+
+        hub.confirm_hub_backup_import().expect("confirm");
+
+        let commands = spawn.commands();
+        assert_eq!(commands.len(), 3, "the imported Account starts once");
+        let latest = commands.last().expect("start");
+        assert!(
+            latest.args.iter().any(|arg| arg == "--headless=new"),
+            "a signed-in Teams profile comes back without a window"
+        );
+        assert!(
+            latest.args.iter().all(|arg| !arg.starts_with("--app=")),
+            "a signed-in Teams profile comes back without a window"
+        );
+        assert_eq!(hub.session_use(&reise.account_id), SessionUse::TeamsClient);
+        assert_eq!(hub.session_use(&lokal.account_id), SessionUse::Down);
+        assert_eq!(
+            std::fs::read(reise_profile.join("Cookies")).expect("cookie"),
+            b"signed-in-cookie"
+        );
     }
 }
