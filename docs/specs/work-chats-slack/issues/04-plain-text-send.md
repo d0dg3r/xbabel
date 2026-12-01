@@ -4,7 +4,7 @@
 
 **Blocked by:** 03
 
-**Status:** ready-for-agent
+**Status:** claimed
 
 - [ ] Successful send appends to open thread.
 - [ ] Failed send keeps list + surfaces `chat_error`.
