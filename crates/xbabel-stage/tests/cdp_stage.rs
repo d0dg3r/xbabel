@@ -173,11 +173,11 @@ fn talk_and_bbb_stage_profiles_use_meeting_host_partitions() {
         url: "https://bbb.example.org/rooms/x/join".into(),
     };
     assert_eq!(
-        meeting_stage_partition(&AccountId("talk-1".into()), ContextKind::Work, &talk_link),
+        meeting_stage_partition(&AccountId("talk-1".into()), ContextKind::Work, &talk_link, None),
         "talk-cloud-work-lan"
     );
     assert_eq!(
-        meeting_stage_partition(&AccountId("stage:work".into()), ContextKind::Work, &bbb_link),
+        meeting_stage_partition(&AccountId("stage:work".into()), ContextKind::Work, &bbb_link, None),
         "bbb-bbb-example-org"
     );
     assert_eq!(
@@ -207,6 +207,7 @@ fn chromium_stage_spawn_uses_talk_partition_in_user_data_dir() {
                 platform: MeetingPlatform::NextcloudTalk,
                 url: "https://cloud.work.lan/apps/spreed/?call=abc".into(),
             },
+            None,
         )
         .expect("open talk stage");
     let recorded = spawn.commands();
@@ -258,6 +259,7 @@ fn chromium_stage_spawn_failure_surfaces_error() {
                 platform: MeetingPlatform::NextcloudTalk,
                 url: "https://cloud.work.lan/call/x".into(),
             },
+            None,
         )
         .expect_err("spawn must fail");
     assert!(err.to_string().contains("Stage spawn failed"));

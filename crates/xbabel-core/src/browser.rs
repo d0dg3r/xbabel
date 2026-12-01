@@ -2,7 +2,7 @@
 
 use std::path::{Path, PathBuf};
 
-use crate::{AccountId, ContextKind, MeetingLink, MeetingPlatform};
+use crate::{host_from_http_url, AccountId, ContextKind, MeetingLink, MeetingPlatform};
 
 /// Resolves a filesystem-safe profile partition name per Teams account or Work/Personal context.
 pub fn stage_partition_name(account_id: &AccountId, context: ContextKind) -> String {
@@ -49,24 +49,6 @@ fn sanitize_partition_token(raw: &str) -> String {
         .to_string()
 }
 
-fn host_from_http_url(raw_url: &str) -> Option<String> {
-    let trimmed = raw_url.trim();
-    let lower = trimmed.to_ascii_lowercase();
-    let after_scheme = lower
-        .strip_prefix("https://")
-        .or_else(|| lower.strip_prefix("http://"))?;
-    let host_port = match after_scheme.find('/') {
-        Some(idx) => &after_scheme[..idx],
-        None => after_scheme,
-    };
-    let host = host_port.split(':').next().unwrap_or(host_port);
-    if host.is_empty() {
-        None
-    } else {
-        Some(host.to_string())
-    }
-}
-
 /// Stable partition for a configured Talk **Account** base URL (scheme + host, ADR-0012).
 pub fn stage_talk_partition_from_base_url(base_url: &str) -> String {
     let host = host_from_http_url(base_url).unwrap_or_else(|| "unknown".into());
@@ -78,9 +60,16 @@ pub fn meeting_stage_partition(
     account_id: &AccountId,
     context: ContextKind,
     link: &MeetingLink,
+    talk_base_url: Option<&str>,
 ) -> String {
     match link.platform {
-        MeetingPlatform::NextcloudTalk => stage_talk_partition_from_base_url(&link.url),
+        MeetingPlatform::NextcloudTalk => {
+            if let Some(base) = talk_base_url.filter(|url| !url.trim().is_empty()) {
+                stage_talk_partition_from_base_url(base)
+            } else {
+                stage_talk_partition_from_base_url(&link.url)
+            }
+        }
         MeetingPlatform::BigBlueButton => {
             let host = host_from_http_url(&link.url).unwrap_or_else(|| "unknown".into());
             format!("bbb-{}", sanitize_partition_token(&host))
@@ -103,6 +92,21 @@ mod tests {
                 platform: MeetingPlatform::NextcloudTalk,
                 url: "https://cloud.work.lan/apps/spreed/?call=abc".into(),
             },
+            None,
+        );
+        assert_eq!(partition, "talk-cloud-work-lan");
+    }
+
+    #[test]
+    fn talk_meeting_partition_prefers_configured_base_url_over_join_host() {
+        let partition = meeting_stage_partition(
+            &AccountId("talk-1".into()),
+            ContextKind::Work,
+            &MeetingLink {
+                platform: MeetingPlatform::NextcloudTalk,
+                url: "https://proxy.example.org/apps/spreed/?call=x".into(),
+            },
+            Some("https://cloud.work.lan/nextcloud"),
         );
         assert_eq!(partition, "talk-cloud-work-lan");
     }
@@ -116,6 +120,7 @@ mod tests {
                 platform: MeetingPlatform::BigBlueButton,
                 url: "https://bbb.meet.example.org/rooms/abc-123/join".into(),
             },
+            None,
         );
         assert_eq!(partition, "bbb-bbb-meet-example-org");
     }
@@ -130,6 +135,7 @@ mod tests {
                 platform: MeetingPlatform::NextcloudTalk,
                 url: "https://cloud.work.lan/apps/spreed/?call=token".into(),
             },
+            None,
         );
         assert_eq!(base, "talk-cloud-work-lan");
         assert_eq!(join, base);

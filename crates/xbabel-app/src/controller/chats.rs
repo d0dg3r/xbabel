@@ -771,39 +771,37 @@ impl HubController {
         }
     }
 
+    fn chat_linked_row_disabled<T>(
+        rows: &[T],
+        account_id: &AccountId,
+        row_account_id: impl Fn(&T) -> &AccountId,
+        row_enabled: impl Fn(&T) -> bool,
+    ) -> bool {
+        rows.iter()
+            .find(|row| row_account_id(row) == account_id)
+            .is_some_and(|row| !row_enabled(row))
+    }
+
     fn chat_account_disabled(&self, account_id: &AccountId) -> bool {
-        if self
-            .config
-            .matrix_accounts
-            .iter()
-            .find(|account| &account.account_id == account_id)
-            .is_some_and(|account| !account.enabled)
-        {
-            return true;
-        }
-        if self
-            .config
-            .slack_accounts
-            .iter()
-            .find(|account| &account.account_id == account_id)
-            .is_some_and(|account| !account.enabled)
-        {
-            return true;
-        }
-        if self
-            .config
-            .talk_accounts
-            .iter()
-            .find(|account| &account.account_id == account_id)
-            .is_some_and(|account| !account.enabled)
-        {
-            return true;
-        }
-        self.config
-            .plugin_accounts
-            .iter()
-            .find(|account| &account.account_id == account_id)
-            .is_some_and(|account| !account.enabled)
+        Self::chat_linked_row_disabled(&self.config.matrix_accounts, account_id, |a| &a.account_id, |a| a.enabled)
+            || Self::chat_linked_row_disabled(
+                &self.config.slack_accounts,
+                account_id,
+                |a| &a.account_id,
+                |a| a.enabled,
+            )
+            || Self::chat_linked_row_disabled(
+                &self.config.talk_accounts,
+                account_id,
+                |a| &a.account_id,
+                |a| a.enabled,
+            )
+            || Self::chat_linked_row_disabled(
+                &self.config.plugin_accounts,
+                account_id,
+                |a| &a.account_id,
+                |a| a.enabled,
+            )
     }
 
     pub(crate) fn teams_client_url(&self, account_id: &AccountId) -> String {

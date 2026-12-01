@@ -1,6 +1,6 @@
 # Feature Spec: Work Chats — Nextcloud Talk (`ChatProvider` + Stage polish)
 
-**Status:** ready-for-agent
+**Status:** done (in-tree)
 
 ## Problem Statement
 

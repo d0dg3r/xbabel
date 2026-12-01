@@ -26,7 +26,7 @@ pub use domain::{
     RsvpStatus, SessionHealth, SipEndpointConfig, SipTransport, SlackAccountConfig,
     TalkAccountConfig, UnifiedEvent,
 };
-pub use meeting_link::{detect_meeting_platform, normalize_join_url};
+pub use meeting_link::{detect_meeting_platform, host_from_http_url, normalize_join_url};
 pub use person_mail::{
     AddressBookEntry, MAIL_HISTORY_WINDOW_SECS, MailAttachmentMeta, MailMessage, Person, PersonId,
     PersonMailIndex, normalize_email, normalize_phone,

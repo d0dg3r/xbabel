@@ -194,7 +194,7 @@ impl MeetingStageController for ChromiumStageController {
         } else {
             ContextKind::Personal
         };
-        self.open_stage_in_context(account_id, inferred_context, link)
+        self.open_stage_in_context(account_id, inferred_context, link, None)
     }
 
     fn open_stage_in_context(
@@ -202,8 +202,9 @@ impl MeetingStageController for ChromiumStageController {
         account_id: &AccountId,
         context: ContextKind,
         link: &MeetingLink,
+        talk_base_url: Option<&str>,
     ) -> Result<(), ProviderError> {
-        let partition = meeting_stage_partition(account_id, context, link);
+        let partition = meeting_stage_partition(account_id, context, link, talk_base_url);
         let profile_dir = stage_profile_dir_for_partition(&self.profiles_root, &partition);
         self.open_with_partition(partition, profile_dir, link)
     }

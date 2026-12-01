@@ -223,7 +223,7 @@ impl HubController {
     ) -> Result<Self, StoreError> {
         let cached_events = store.list_events_in_range(i64::MIN / 2, i64::MAX / 2)?;
         let cached_conversations = store.list_conversations()?;
-        Ok(Self {
+        let mut hub = Self {
             config,
             config_path,
             store,
@@ -259,7 +259,9 @@ impl HubController {
             sip_registrar: Box::new(FakeSipRegistrar::default()),
             tray: None,
             hotkeys: None,
-        })
+        };
+        hub.restore_persisted_chat_providers()?;
+        Ok(hub)
     }
     pub fn config(&self) -> &HubConfig {
         &self.config
@@ -1827,7 +1829,7 @@ mod tests {
             account_id: &AccountId,
             link: &MeetingLink,
         ) -> Result<(), xbabel_core::ProviderError> {
-            self.open_stage_in_context(account_id, ContextKind::Personal, link)
+            self.open_stage_in_context(account_id, ContextKind::Personal, link, None)
         }
 
         fn open_stage_in_context(
@@ -1835,6 +1837,7 @@ mod tests {
             account_id: &AccountId,
             context: ContextKind,
             link: &MeetingLink,
+            _talk_base_url: Option<&str>,
         ) -> Result<(), xbabel_core::ProviderError> {
             self.opened
                 .borrow_mut()
@@ -2726,6 +2729,7 @@ mod tests {
                     platform: MeetingPlatform::Jitsi,
                     url: "https://meet.jit.si/room".into(),
                 },
+                None,
             )
             .expect_err("partition busy");
         assert!(err.to_string().contains("bereits"));
@@ -3798,6 +3802,66 @@ while True:
         assert!(
             hub.has_chat_provider(&account_id),
             "live TalkHttpChatProvider must attach on add"
+        );
+    }
+
+    #[test]
+    fn boot_reattaches_talk_chat_provider_from_saved_config_and_secret() {
+        use xbabel_store::{InMemorySecretStore, load_config};
+        use xbabel_talk::talk_secret_key;
+
+        let dir = tempfile::tempdir().expect("dir");
+        let cfg_path = dir.path().join("config.toml");
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot_with_secrets(
+            HubConfig::default(),
+            Some(cfg_path.clone()),
+            Box::new(store),
+            Box::new(InMemorySecretStore::default()),
+        )
+        .expect("boot");
+
+        let talk_key = hub
+            .add_talk_account(
+                "Homelab Talk",
+                "https://cloud.example.lan",
+                "joe",
+                "abcd-efgh-app-password-secret",
+                ContextKind::Work,
+            )
+            .expect("add talk");
+
+        let reloaded = load_config(&cfg_path).expect("reload");
+        let account_id = reloaded.talk_accounts[0].account_id.clone();
+        let secret_key = talk_secret_key(&account_id, &talk_key);
+        let app_password = hub
+            .secrets()
+            .get_secret(&secret_key)
+            .expect("get")
+            .expect("stored");
+
+        let mut secrets = InMemorySecretStore::default();
+        secrets
+            .set_secret(&secret_key, &app_password)
+            .expect("seed secret");
+
+        let store2 = SqliteHubStore::open_in_memory().expect("store");
+        let hub2 = HubController::boot_with_secrets(
+            reloaded,
+            Some(cfg_path),
+            Box::new(store2),
+            Box::new(secrets),
+        )
+        .expect("reboot");
+
+        assert!(
+            hub2.has_chat_provider(&account_id),
+            "TalkHttpChatProvider must re-attach after boot"
+        );
+        assert_eq!(
+            hub2.session_use(&account_id),
+            SessionUse::TeamsClient,
+            "Talk session_use must be restored on boot"
         );
     }
 

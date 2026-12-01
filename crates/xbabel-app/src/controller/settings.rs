@@ -332,6 +332,93 @@ impl HubController {
         Ok(talk_id)
     }
 
+    /// Re-attaches live chat providers from config + keyring after Hub boot (US4 / ADR-0012).
+    pub(crate) fn restore_persisted_chat_providers(&mut self) -> Result<(), StoreError> {
+        for account in self.config.matrix_accounts.clone() {
+            if !account.enabled {
+                continue;
+            }
+            let Some(token) = self
+                .secrets
+                .get_secret(&matrix_secret_key(&account.account_id, &account.id))
+                .map_err(|err| StoreError::new(err.message))?
+            else {
+                continue;
+            };
+            self.attach_chat_provider(Box::new(MatrixLiveChatProvider::from_restore(
+                account.account_id.clone(),
+                account.context,
+                MatrixRestoreSession {
+                    homeserver_url: account.homeserver_url.clone(),
+                    user_id: account.user_id.clone(),
+                    device_id: account.device_id.clone(),
+                    access_token: token,
+                },
+            )));
+            self.session_use
+                .insert(account.account_id.clone(), SessionUse::TeamsClient);
+        }
+
+        for account in self.config.slack_accounts.clone() {
+            if !account.enabled {
+                continue;
+            }
+            let Some(token) = self
+                .secrets
+                .get_secret(&slack_secret_key(&account.account_id, &account.id))
+                .map_err(|err| StoreError::new(err.message))?
+            else {
+                continue;
+            };
+            self.attach_chat_provider(Box::new(SlackHttpChatProvider::with_context(
+                account.account_id.clone(),
+                token,
+                "https://slack.com/api",
+                account.context,
+            )));
+            self.session_use
+                .insert(account.account_id.clone(), SessionUse::TeamsClient);
+        }
+
+        for account in self.config.talk_accounts.clone() {
+            if !account.enabled {
+                continue;
+            }
+            let Some(app_password) = self
+                .secrets
+                .get_secret(&talk_secret_key(&account.account_id, &account.id))
+                .map_err(|err| StoreError::new(err.message))?
+            else {
+                continue;
+            };
+            self.attach_chat_provider(Box::new(TalkHttpChatProvider::with_context(
+                account.account_id.clone(),
+                &account.base_url,
+                account.username.clone(),
+                app_password,
+                account.context,
+            )));
+            self.session_use
+                .insert(account.account_id.clone(), SessionUse::TeamsClient);
+        }
+
+        for account in self.config.plugin_accounts.clone() {
+            if !account.enabled {
+                continue;
+            }
+            let transport = spawn_stdio_transport(&account.command, &account.args)
+                .map_err(|err| StoreError::new(err.message))?;
+            self.attach_chat_provider(Box::new(IpcChatProvider::new(
+                account.account_id.clone(),
+                Box::new(transport),
+            )));
+            self.session_use
+                .insert(account.account_id.clone(), SessionUse::TeamsClient);
+        }
+
+        Ok(())
+    }
+
     #[cfg_attr(not(test), allow(dead_code))]
     pub fn set_matrix_account_enabled(
         &mut self,
