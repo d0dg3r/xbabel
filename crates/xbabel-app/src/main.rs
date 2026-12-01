@@ -16,7 +16,7 @@ use chrono::{
 };
 use controller::{
     CalendarView, EventDraft, HubController, HubSection, MeetingLinkChoice, PaletteItem,
-    PaletteOutcome, drafts_rail_label,
+    PaletteOutcome,
 };
 use gpui_kit::component::{
     StyledExt as _, h_flex,
@@ -408,48 +408,26 @@ impl XbabelHubView {
                                     )),
                             ),
                     )
-                    .child(
-                        v_flex()
-                            .gap_1()
-                            .child(
-                                div()
-                                    .text_xs()
-                                    .font_semibold()
-                                    .text_color(rgb(TEXT_MUTED))
-                                    .child("BEREICHE"),
-                            )
-                            .child(Self::pill_button(
-                                "nav-cal",
-                                "Kalender",
-                                section == HubSection::Calendar,
-                                |this, _, _| this.hub.set_section(HubSection::Calendar),
+                    .child({
+                        let mut areas = v_flex().gap_1().child(
+                            div()
+                                .text_xs()
+                                .font_semibold()
+                                .text_color(rgb(TEXT_MUTED))
+                                .child("BEREICHE"),
+                        );
+                        for entry in self.hub.area_rail() {
+                            let target = entry.section;
+                            areas = areas.child(Self::pill_button(
+                                entry.id,
+                                entry.label,
+                                section == target,
+                                move |this, _, _| this.hub.set_section(target),
                                 cx,
-                            ))
-                            .child(Self::pill_button(
-                                "nav-chats",
-                                "Chats (bald)",
-                                section == HubSection::Chats,
-                                |this, _, _| this.hub.set_section(HubSection::Chats),
-                                cx,
-                            ))
-                            .child(Self::pill_button(
-                                "nav-calls",
-                                "Calls (bald)",
-                                section == HubSection::Calls,
-                                |this, _, _| this.hub.set_section(HubSection::Calls),
-                                cx,
-                            ))
-                            .when(self.hub.drafts_rail_visible(), |el| {
-                                let count = self.hub.drafts_badge_count().unwrap_or(0);
-                                el.child(Self::pill_button(
-                                    "nav-drafts",
-                                    drafts_rail_label(count),
-                                    section == HubSection::Drafts,
-                                    |this, _, _| this.hub.set_section(HubSection::Drafts),
-                                    cx,
-                                ))
-                            }),
-                    ),
+                            ));
+                        }
+                        areas
+                    }),
             )
             .child(
                 v_flex()

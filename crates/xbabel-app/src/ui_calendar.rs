@@ -1147,6 +1147,7 @@ impl XbabelHubView {
                             .font_bold()
                             .text_color(rgb(TEXT_MAIN))
                             .child(match self.hub.section() {
+                                HubSection::Today => "Heute",
                                 HubSection::Calendar => "Unified Kalender",
                                 HubSection::Chats => "Chats",
                                 HubSection::Calls => "Calls & Meetings",
@@ -1166,7 +1167,7 @@ impl XbabelHubView {
                             "btn-today",
                             "Heute",
                             false,
-                            |this, _, _| this.hub.jump_today(),
+                            |this, _, _| this.hub.jump_today(Local::now()),
                             cx,
                         ))
                         .child(Self::pill_button(
@@ -1239,6 +1240,7 @@ impl XbabelHubView {
             );
 
         let body = match self.hub.section() {
+            HubSection::Today => v_flex().flex_1().into_any_element(),
             HubSection::Calendar => {
                 if self.editor_open {
                     self.render_event_editor(cx).into_any_element()

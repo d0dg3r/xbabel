@@ -35,7 +35,7 @@ impl HubController {
             ),
             (
                 "cmd-jump-today",
-                "Heute anzeigen",
+                "Heute",
                 "Navigation · Jump Today",
                 "heute today jump",
                 QuickCommand::JumpToday,
@@ -190,8 +190,7 @@ impl HubController {
                 }
                 QuickCommand::SyncNow => Ok(PaletteOutcome::TriggerSync),
                 QuickCommand::JumpToday => {
-                    self.section = HubSection::Calendar;
-                    self.jump_today();
+                    self.section = HubSection::Today;
                     Ok(PaletteOutcome::JumpedToday)
                 }
                 QuickCommand::SwitchContext(filter) => {

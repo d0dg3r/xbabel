@@ -77,11 +77,19 @@ pub struct EventEditorPrefill {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum HubSection {
+    Today,
     Calendar,
     Chats,
     Calls,
     Drafts,
     Settings,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RailEntry {
+    pub id: &'static str,
+    pub label: String,
+    pub section: HubSection,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -257,7 +265,7 @@ impl HubController {
             active_stage: None,
             reminders: ReminderScheduler::default(),
             pending_reminders: Vec::new(),
-            section: HubSection::Calendar,
+            section: HubSection::Today,
             context_filter: ContextFilter::All,
             calendar_view: CalendarView::Week,
             anchor_date: Local::now().date_naive(),
@@ -305,6 +313,39 @@ impl HubController {
     }
     pub fn set_section(&mut self, section: HubSection) {
         self.section = section;
+    }
+    pub fn area_rail(&self) -> Vec<RailEntry> {
+        let mut entries = vec![
+            RailEntry {
+                id: "nav-today",
+                label: "Heute".into(),
+                section: HubSection::Today,
+            },
+            RailEntry {
+                id: "nav-cal",
+                label: "Kalender".into(),
+                section: HubSection::Calendar,
+            },
+            RailEntry {
+                id: "nav-chats",
+                label: "Chats (bald)".into(),
+                section: HubSection::Chats,
+            },
+            RailEntry {
+                id: "nav-calls",
+                label: "Calls (bald)".into(),
+                section: HubSection::Calls,
+            },
+        ];
+        if self.drafts_rail_visible() {
+            let count = self.drafts_badge_count().unwrap_or(0);
+            entries.push(RailEntry {
+                id: "nav-drafts",
+                label: drafts_rail_label(count),
+                section: HubSection::Drafts,
+            });
+        }
+        entries
     }
     pub fn context_filter(&self) -> ContextFilter {
         self.context_filter
@@ -377,6 +418,111 @@ mod tests {
     use xbabel_store::{AccountConfig, CalendarSourceConfig, HubConfig, HubStore, SqliteHubStore};
 
     #[test]
+    fn fresh_hub_opens_on_today() {
+        let store = SqliteHubStore::open_in_memory().expect("open store");
+        let hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+        assert_eq!(hub.section(), HubSection::Today);
+    }
+
+    #[test]
+    fn rail_lists_heute_directly_above_calendar() {
+        let store = SqliteHubStore::open_in_memory().expect("open store");
+        let hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+        let top: Vec<(HubSection, String)> = hub
+            .area_rail()
+            .into_iter()
+            .take(2)
+            .map(|entry| (entry.section, entry.label))
+            .collect();
+        assert_eq!(
+            top,
+            vec![
+                (HubSection::Today, "Heute".to_string()),
+                (HubSection::Calendar, "Kalender".to_string()),
+            ]
+        );
+    }
+
+    #[test]
+    fn palette_heute_opens_today() {
+        let store = SqliteHubStore::open_in_memory().expect("open store");
+        let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+        hub.set_section(HubSection::Calendar);
+        let command = PaletteItem::Command {
+            id: "cmd-jump-today",
+            label: "Heute",
+            hint: "Navigation",
+            action: QuickCommand::JumpToday,
+        };
+        hub.execute_palette_item(&command, 1_700_000_000)
+            .expect("execute heute");
+        assert_eq!(hub.section(), HubSection::Today);
+    }
+
+    #[test]
+    fn palette_heute_command_is_labelled_heute() {
+        let store = SqliteHubStore::open_in_memory().expect("open store");
+        let hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+        let label = hub
+            .search_palette("")
+            .expect("palette")
+            .into_iter()
+            .find_map(|item| match item {
+                PaletteItem::Command {
+                    action: QuickCommand::JumpToday,
+                    label,
+                    ..
+                } => Some(label),
+                _ => None,
+            })
+            .expect("heute command");
+        assert_eq!(label, "Heute");
+    }
+
+    #[test]
+    fn calendar_heute_moves_anchor_to_the_local_day() {
+        let store = SqliteHubStore::open_in_memory().expect("open store");
+        let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+        hub.set_anchor_date(NaiveDate::from_ymd_opt(2026, 1, 5).unwrap());
+        let now = Local.with_ymd_and_hms(2026, 6, 15, 9, 30, 0).unwrap();
+        hub.jump_today(now);
+        assert_eq!(
+            hub.anchor_date(),
+            NaiveDate::from_ymd_opt(2026, 6, 15).unwrap()
+        );
+    }
+
+    #[test]
+    fn calendar_heute_leaves_the_section_on_calendar() {
+        let store = SqliteHubStore::open_in_memory().expect("open store");
+        let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+        hub.set_section(HubSection::Calendar);
+        let now = Local.with_ymd_and_hms(2026, 6, 15, 9, 30, 0).unwrap();
+        hub.jump_today(now);
+        assert_eq!(hub.section(), HubSection::Calendar);
+    }
+
+    #[test]
+    fn palette_new_event_opens_the_calendar_editor() {
+        let store = SqliteHubStore::open_in_memory().expect("open store");
+        let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+        assert_eq!(hub.section(), HubSection::Today);
+        let command = PaletteItem::Command {
+            id: "cmd-new-event",
+            label: "Neuer Termin",
+            hint: "Kalender",
+            action: QuickCommand::NewEvent,
+        };
+        let outcome = hub
+            .execute_palette_item(&command, 1_700_000_000)
+            .expect("execute new event");
+        assert_eq!(
+            (outcome, hub.section()),
+            (PaletteOutcome::OpenNewEventEditor, HubSection::Calendar)
+        );
+    }
+
+    #[test]
     fn boots_from_cache_filters_by_context_and_clears_hidden_selection() {
         let config = HubConfig {
             accounts: vec![
@@ -435,7 +581,7 @@ mod tests {
             .expect("upsert personal");
 
         let mut hub = HubController::boot(config, Box::new(store)).expect("boot hub");
-        assert_eq!(hub.section(), HubSection::Calendar);
+        assert_eq!(hub.section(), HubSection::Today);
         assert_eq!(hub.context_filter(), ContextFilter::All);
         assert_eq!(hub.calendar_view(), CalendarView::Week);
         assert_eq!(hub.visible_events().len(), 2);
