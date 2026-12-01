@@ -4,9 +4,9 @@
 
 **Blocked by:** 01
 
-**Status:** claimed
+**Status:** done
 
-- [ ] Crate wired in the workspace
-- [ ] `FakeBabelfishLlm` produces deterministic draft bodies (no network)
-- [ ] Summary/translate helpers write through `DraftStore`
-- [ ] CI tests never call live Ollama
+- [x] Crate wired in the workspace
+- [x] `FakeBabelfishLlm` produces deterministic draft bodies (no network)
+- [x] Summary/translate helpers write through `DraftStore`
+- [x] CI tests never call live Ollama

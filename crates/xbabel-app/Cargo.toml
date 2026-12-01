@@ -15,6 +15,7 @@ xbabel-matrix = { workspace = true }
 xbabel-slack = { workspace = true }
 xbabel-talk = { workspace = true }
 xbabel-plugin = { workspace = true }
+xbabel-babelfish = { workspace = true }
 xbabel-stage = { workspace = true }
 xbabel-teams = { workspace = true }
 chrono = { workspace = true }
