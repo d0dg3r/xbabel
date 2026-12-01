@@ -1,9 +1,135 @@
 //! Babelfish «Entwürfe» rail: list / preview / discard / accept-prefill via `DraftStore`.
 
 use super::*;
+use xbabel_babelfish::{
+    create_summary_draft, create_translate_draft, BabelfishError, BabelfishLlm, DraftTarget,
+    FakeBabelfishLlm, OllamaHttpLlm,
+};
 use xbabel_core::{DraftProposal, DraftProposalKind};
 
 impl HubController {
+    fn open_thread_draft_target(
+        &self,
+        id_prefix: &str,
+    ) -> Result<(DraftTarget, String), BabelfishError> {
+        if !crate::babelfish::babelfish_actions_visible(&self.config) {
+            return Err(BabelfishError::new("Babelfish ist deaktiviert"));
+        }
+        let thread = self
+            .open_thread
+            .as_ref()
+            .ok_or_else(|| BabelfishError::new("Kein offener Thread"))?;
+        let conversation_id = thread.conversation_id.clone();
+        let whitelist_text = thread
+            .lines
+            .iter()
+            .map(|line| line.body.as_str())
+            .collect::<Vec<_>>()
+            .join("\n");
+        let chat = self
+            .cached_conversations
+            .iter()
+            .find(|c| c.id == conversation_id)
+            .ok_or_else(|| BabelfishError::new("Conversation nicht gefunden"))?;
+        let target = DraftTarget {
+            id: format!("{id_prefix}-{}", Utc::now().timestamp_millis()),
+            context_id: chat.context,
+            account_id: chat.account_id.clone(),
+            conversation_id: Some(conversation_id),
+        };
+        Ok((target, whitelist_text))
+    }
+
+    fn babelfish_llm_from_config(config: &HubConfig) -> Box<dyn BabelfishLlm> {
+        // Unit tests must never hit the network (Fake). Live Hub uses configured Ollama.
+        if cfg!(test) {
+            Box::new(FakeBabelfishLlm)
+        } else {
+            Box::new(OllamaHttpLlm::new(
+                config.babelfish.ollama_base_url.clone(),
+                config.babelfish.model.clone(),
+            ))
+        }
+    }
+
+    fn translate_lang<'a>(&'a self, lang_override: Option<&'a str>) -> &'a str {
+        lang_override
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .unwrap_or(self.config.babelfish.translate_default.as_str())
+    }
+
+    /// Summarise the open thread into a **DraftProposal** (Babelfish opt-in).
+    pub fn summarize_open_thread(&mut self) -> Result<DraftProposal, BabelfishError> {
+        let (target, whitelist_text) = self.open_thread_draft_target("draft-summary")?;
+        let llm = Self::babelfish_llm_from_config(&self.config);
+        create_summary_draft(&*llm, &mut *self.store, &target, &whitelist_text)
+    }
+
+    /// Translate the open thread into a **DraftProposal** (Babelfish opt-in).
+    ///
+    /// `lang_override` replaces Settings `translate_default` when `Some`.
+    pub fn translate_open_thread(
+        &mut self,
+        lang_override: Option<&str>,
+    ) -> Result<DraftProposal, BabelfishError> {
+        let (target, whitelist_text) = self.open_thread_draft_target("draft-translate")?;
+        let lang = self.translate_lang(lang_override).to_string();
+        let llm = Self::babelfish_llm_from_config(&self.config);
+        create_translate_draft(&*llm, &mut *self.store, &target, &whitelist_text, &lang)
+    }
+
+    fn selected_event_draft_target(
+        &self,
+        id_prefix: &str,
+    ) -> Result<(DraftTarget, String), BabelfishError> {
+        if !crate::babelfish::babelfish_actions_visible(&self.config) {
+            return Err(BabelfishError::new("Babelfish ist deaktiviert"));
+        }
+        let event = self
+            .selected_event()
+            .ok_or_else(|| BabelfishError::new("Kein ausgewähltes Ereignis"))?;
+        let mut parts = vec![event.title.clone()];
+        if let Some(description) = event.description.as_ref().filter(|d| !d.is_empty()) {
+            parts.push(description.clone());
+        }
+        if let Some(location) = event.location.as_ref().filter(|l| !l.is_empty()) {
+            parts.push(location.clone());
+        }
+        let whitelist_text = parts.join("\n");
+        let context_id = self.resolve_event_context(event);
+        let account_id = event
+            .source_accounts
+            .first()
+            .cloned()
+            .ok_or_else(|| BabelfishError::new("Ereignis ohne Account"))?;
+        let target = DraftTarget {
+            id: format!("{id_prefix}-{}", Utc::now().timestamp_millis()),
+            context_id,
+            account_id,
+            conversation_id: None,
+        };
+        Ok((target, whitelist_text))
+    }
+
+    /// Summarise the selected **UnifiedEvent** into a **DraftProposal** (Babelfish opt-in).
+    pub fn summarize_selected_event(&mut self) -> Result<DraftProposal, BabelfishError> {
+        let (target, whitelist_text) = self.selected_event_draft_target("draft-summary")?;
+        let llm = Self::babelfish_llm_from_config(&self.config);
+        create_summary_draft(&*llm, &mut *self.store, &target, &whitelist_text)
+    }
+
+    /// Translate the selected **UnifiedEvent** into a **DraftProposal** (Babelfish opt-in).
+    pub fn translate_selected_event(
+        &mut self,
+        lang_override: Option<&str>,
+    ) -> Result<DraftProposal, BabelfishError> {
+        let (target, whitelist_text) = self.selected_event_draft_target("draft-translate")?;
+        let lang = self.translate_lang(lang_override).to_string();
+        let llm = Self::babelfish_llm_from_config(&self.config);
+        create_translate_draft(&*llm, &mut *self.store, &target, &whitelist_text, &lang)
+    }
+
     /// Drafts visible under the active **Context** filter (Work / Personal / All).
     pub fn list_drafts_for_active_context(&self) -> Result<Vec<DraftProposal>, StoreError> {
         match self.context_filter {
@@ -118,8 +244,12 @@ pub fn drafts_rail_label(count: usize) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use xbabel_core::{AccountId, ContextFilter, ContextKind, DraftProposal, DraftProposalKind};
-    use xbabel_store::{DraftStore, HubConfig, SqliteHubStore};
+    use xbabel_core::{
+        AccountId, ChatLine, ChatProvider, ContextFilter, ContextKind, ConversationKind,
+        ConversationSummary, DraftProposal, DraftProposalKind, ProviderError, ProviderKind,
+        SessionHealth,
+    };
+    use xbabel_store::{AccountConfig, DraftStore, HubConfig, SqliteHubStore};
 
     fn sample_draft(id: &str, context_id: ContextKind, body: &str) -> DraftProposal {
         DraftProposal {
@@ -154,7 +284,9 @@ mod tests {
         ]);
         hub.set_context_filter(ContextFilter::Work);
 
-        let listed = hub.list_drafts_for_active_context().expect("list drafts");
+        let listed = hub
+            .list_drafts_for_active_context()
+            .expect("list drafts");
 
         assert_eq!(listed.len(), 1);
         assert_eq!(listed[0].id, "draft-work");
@@ -229,6 +361,196 @@ mod tests {
     #[test]
     fn drafts_rail_label_includes_badge_when_count_nonzero() {
         assert_eq!(super::drafts_rail_label(3), "Entwürfe (3)");
+    }
+
+    struct FakeChat {
+        account_id: AccountId,
+        conversations: Vec<ConversationSummary>,
+        messages: Vec<ChatLine>,
+    }
+
+    impl ChatProvider for FakeChat {
+        fn account_id(&self) -> &AccountId {
+            &self.account_id
+        }
+        fn session_health(&self) -> SessionHealth {
+            SessionHealth::Connected
+        }
+        fn list_conversations(&self) -> Result<Vec<ConversationSummary>, ProviderError> {
+            Ok(self.conversations.clone())
+        }
+        fn latest_messages(&self, _conversation_id: &str) -> Result<Vec<ChatLine>, ProviderError> {
+            Ok(self.messages.clone())
+        }
+        fn send_text(&mut self, _conversation_id: &str, _text: &str) -> Result<(), ProviderError> {
+            Ok(())
+        }
+        fn mark_read(&mut self, _conversation_id: &str) -> Result<(), ProviderError> {
+            Ok(())
+        }
+    }
+
+    fn babelfish_enabled_config() -> HubConfig {
+        HubConfig {
+            babelfish: xbabel_store::BabelfishConfig {
+                enabled: true,
+                ..xbabel_store::BabelfishConfig::default()
+            },
+            accounts: vec![AccountConfig {
+                id: AccountId("teams:org:1".into()),
+                display_name: "Work".into(),
+                provider: ProviderKind::TeamsOrg,
+                context: ContextKind::Work,
+            }],
+            ..HubConfig::default()
+        }
+    }
+
+    fn hub_with_open_thread(body: &str) -> HubController {
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(babelfish_enabled_config(), Box::new(store)).expect("boot");
+        hub.attach_chat_provider(Box::new(FakeChat {
+            account_id: AccountId("teams:org:1".into()),
+            conversations: vec![ConversationSummary {
+                id: "ada".into(),
+                account_id: AccountId("teams:org:1".into()),
+                context: ContextKind::Work,
+                kind: ConversationKind::Direct,
+                title: "Ada".into(),
+                unread_count: 0,
+                latest_line: body.into(),
+                presence: None,
+            }],
+            messages: vec![ChatLine {
+                id: "m1".into(),
+                body: body.into(),
+            }],
+        }));
+        hub.refresh_live_inbox();
+        hub.open_conversation("ada").expect("open");
+        hub.set_context_filter(ContextFilter::Work);
+        hub
+    }
+
+    #[test]
+    fn summarize_open_thread_writes_draft_visible_in_entwuerfe() {
+        let mut hub = hub_with_open_thread("Alice: ship Friday");
+
+        let draft = hub.summarize_open_thread().expect("summarize");
+
+        assert_eq!(draft.body, "[fake-summary] Alice: ship Friday");
+        assert_eq!(draft.context_id, ContextKind::Work);
+        assert_eq!(draft.conversation_id.as_deref(), Some("ada"));
+        let listed = hub.list_drafts_for_active_context().expect("list");
+        assert_eq!(listed.len(), 1);
+        assert_eq!(listed[0].body, "[fake-summary] Alice: ship Friday");
+    }
+
+    #[test]
+    fn translate_open_thread_writes_draft_using_translate_default() {
+        let mut hub = hub_with_open_thread("Ship on Friday");
+
+        let draft = hub.translate_open_thread(None).expect("translate");
+
+        assert_eq!(draft.body, "[fake-translate:de-CH] Ship on Friday");
+        let listed = hub.list_drafts_for_active_context().expect("list");
+        assert_eq!(listed.len(), 1);
+        assert_eq!(listed[0].body, "[fake-translate:de-CH] Ship on Friday");
+    }
+
+    #[test]
+    fn summarize_open_thread_rejects_when_babelfish_disabled() {
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let config = HubConfig {
+            accounts: vec![AccountConfig {
+                id: AccountId("teams:org:1".into()),
+                display_name: "Work".into(),
+                provider: ProviderKind::TeamsOrg,
+                context: ContextKind::Work,
+            }],
+            ..HubConfig::default()
+        };
+        let mut hub = HubController::boot(config, Box::new(store)).expect("boot");
+        hub.attach_chat_provider(Box::new(FakeChat {
+            account_id: AccountId("teams:org:1".into()),
+            conversations: vec![ConversationSummary {
+                id: "ada".into(),
+                account_id: AccountId("teams:org:1".into()),
+                context: ContextKind::Work,
+                kind: ConversationKind::Direct,
+                title: "Ada".into(),
+                unread_count: 0,
+                latest_line: "hi".into(),
+                presence: None,
+            }],
+            messages: vec![ChatLine {
+                id: "m1".into(),
+                body: "hi".into(),
+            }],
+        }));
+        hub.refresh_live_inbox();
+        hub.open_conversation("ada").expect("open");
+
+        let err = hub.summarize_open_thread().expect_err("must reject");
+        assert_eq!(err.message, "Babelfish ist deaktiviert");
+        assert!(hub.list_drafts_for_active_context().expect("list").is_empty());
+    }
+
+    #[test]
+    fn summarize_selected_event_writes_draft_visible_in_entwuerfe() {
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub =
+            HubController::boot(babelfish_enabled_config(), Box::new(store)).expect("boot");
+        hub.cached_events.push(UnifiedEvent {
+            id: "ev-1".into(),
+            title: "Sprint Review".into(),
+            description: Some("Demo the Babelfish rail".into()),
+            source_accounts: vec![AccountId("teams:org:1".into())],
+            ..UnifiedEvent::default()
+        });
+        hub.select_event("ev-1");
+        hub.set_context_filter(ContextFilter::Work);
+
+        let draft = hub.summarize_selected_event().expect("summarize event");
+
+        assert_eq!(
+            draft.body,
+            "[fake-summary] Sprint Review\nDemo the Babelfish rail"
+        );
+        assert_eq!(draft.context_id, ContextKind::Work);
+        assert_eq!(draft.account_id, AccountId("teams:org:1".into()));
+        let listed = hub.list_drafts_for_active_context().expect("list");
+        assert_eq!(listed.len(), 1);
+        assert_eq!(
+            listed[0].body,
+            "[fake-summary] Sprint Review\nDemo the Babelfish rail"
+        );
+    }
+
+    #[test]
+    fn translate_selected_event_writes_draft_using_translate_default() {
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub =
+            HubController::boot(babelfish_enabled_config(), Box::new(store)).expect("boot");
+        hub.cached_events.push(UnifiedEvent {
+            id: "ev-2".into(),
+            title: "Kickoff".into(),
+            description: Some("Welcome aboard".into()),
+            source_accounts: vec![AccountId("teams:org:1".into())],
+            ..UnifiedEvent::default()
+        });
+        hub.select_event("ev-2");
+        hub.set_context_filter(ContextFilter::Work);
+
+        let draft = hub.translate_selected_event(None).expect("translate event");
+
+        assert_eq!(
+            draft.body,
+            "[fake-translate:de-CH] Kickoff\nWelcome aboard"
+        );
+        let listed = hub.list_drafts_for_active_context().expect("list");
+        assert_eq!(listed.len(), 1);
+        assert_eq!(listed[0].body, "[fake-translate:de-CH] Kickoff\nWelcome aboard");
     }
 
     #[test]

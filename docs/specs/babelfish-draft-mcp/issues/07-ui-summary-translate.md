@@ -4,9 +4,9 @@
 
 **Blocked by:** 02, 04, 05
 
-**Status:** claimed
+**Status:** done
 
-- [ ] Actions only when Babelfish enabled
-- [ ] Scope = open thread and/or selected **UnifiedEvent**
-- [ ] Result appears in «Entwürfe»
-- [ ] Uses Fake in tests / configured LLM when enabled
+- [x] Actions only when Babelfish enabled
+- [x] Scope = open thread and/or selected **UnifiedEvent**
+- [x] Result appears in «Entwürfe»
+- [x] Uses Fake in tests / configured LLM when enabled

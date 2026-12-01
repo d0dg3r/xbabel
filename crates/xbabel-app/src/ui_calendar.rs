@@ -85,8 +85,43 @@ impl XbabelHubView {
                                 h_flex()
                                     .gap_2()
                                     .when(show_babelfish, |el| {
-                                        // Slot for Summary/Translate (ticket 07); gated off when disabled.
-                                        el.child(div().id("babelfish-actions").gap_2())
+                                        el.child(
+                                            h_flex()
+                                                .id("babelfish-actions")
+                                                .gap_2()
+                                                .child(Self::pill_button(
+                                                    "chat-babelfish-summary",
+                                                    "Zusammenfassen",
+                                                    false,
+                                                    |this, _, cx| {
+                                                        if let Ok(draft) =
+                                                            this.hub.summarize_open_thread()
+                                                        {
+                                                            this.hub.select_draft(Some(&draft.id));
+                                                            this.hub
+                                                                .set_section(HubSection::Drafts);
+                                                        }
+                                                        cx.notify();
+                                                    },
+                                                    cx,
+                                                ))
+                                                .child(Self::pill_button(
+                                                    "chat-babelfish-translate",
+                                                    "Übersetzen",
+                                                    false,
+                                                    |this, _, cx| {
+                                                        if let Ok(draft) =
+                                                            this.hub.translate_open_thread(None)
+                                                        {
+                                                            this.hub.select_draft(Some(&draft.id));
+                                                            this.hub
+                                                                .set_section(HubSection::Drafts);
+                                                        }
+                                                        cx.notify();
+                                                    },
+                                                    cx,
+                                                )),
+                                        )
                                     })
                                     .child(Self::pill_button(
                                         "chat-mails",
@@ -1455,6 +1490,8 @@ impl XbabelHubView {
 
                 let ev_join_id = ev.id.clone();
                 let first_link = ev.meeting_links.first().cloned();
+                let show_babelfish =
+                    crate::babelfish::babelfish_actions_visible(self.hub.config());
 
                 v_flex()
                     .gap_3()
@@ -1465,6 +1502,41 @@ impl XbabelHubView {
                             .text_color(rgb(GOLD))
                             .child(ev.title.clone()),
                     )
+                    .when(show_babelfish, |el| {
+                        el.child(
+                            h_flex()
+                                .id("babelfish-event-actions")
+                                .gap_2()
+                                .child(Self::pill_button(
+                                    "event-babelfish-summary",
+                                    "Zusammenfassen",
+                                    false,
+                                    |this, _, cx| {
+                                        if let Ok(draft) = this.hub.summarize_selected_event() {
+                                            this.hub.select_draft(Some(&draft.id));
+                                            this.hub.set_section(HubSection::Drafts);
+                                        }
+                                        cx.notify();
+                                    },
+                                    cx,
+                                ))
+                                .child(Self::pill_button(
+                                    "event-babelfish-translate",
+                                    "Übersetzen",
+                                    false,
+                                    |this, _, cx| {
+                                        if let Ok(draft) =
+                                            this.hub.translate_selected_event(None)
+                                        {
+                                            this.hub.select_draft(Some(&draft.id));
+                                            this.hub.set_section(HubSection::Drafts);
+                                        }
+                                        cx.notify();
+                                    },
+                                    cx,
+                                )),
+                        )
+                    })
                     .child(
                         div()
                             .text_xs()
