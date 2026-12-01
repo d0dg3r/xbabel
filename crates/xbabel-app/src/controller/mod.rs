@@ -210,16 +210,12 @@ pub struct HubController {
     teams_runtime: Option<xbabel_teams::session::TeamsSessionManager>,
     teams_start_errors: HashMap<AccountId, String>,
     teams_graph_probe: Option<Box<dyn session_lifecycle::TeamsGraphProbe>>,
-    #[cfg_attr(not(test), allow(dead_code))]
     teams_session_probe: Option<Box<dyn session_lifecycle::TeamsSessionStatusProbe>>,
-    #[cfg_attr(not(test), allow(dead_code))]
     teams_probe_status: HashMap<AccountId, session_lifecycle::TeamsProbeStatus>,
-    #[cfg_attr(not(test), allow(dead_code))]
-    automatic_sign_in_window: HashSet<AccountId>,
-    #[cfg_attr(not(test), allow(dead_code))]
-    settings_window: HashSet<AccountId>,
-    call_restores_windowless: HashSet<AccountId>,
-    borrow_restores_windowless: HashSet<AccountId>,
+    /// One window mode per Account. Absent means windowless.
+    teams_window: HashMap<AccountId, session_lifecycle::TeamsWindow>,
+    /// Call providers this Hub attached from the Teams page. A test double stays put.
+    teams_page_calls: HashSet<AccountId>,
     interface_language: InterfaceLanguage,
     selected_settings_area: SettingsArea,
     selected_settings_field: Option<SettingsField>,
@@ -331,10 +327,8 @@ impl HubController {
             teams_graph_probe: None,
             teams_session_probe: None,
             teams_probe_status: HashMap::new(),
-            automatic_sign_in_window: HashSet::new(),
-            settings_window: HashSet::new(),
-            call_restores_windowless: HashSet::new(),
-            borrow_restores_windowless: HashSet::new(),
+            teams_window: HashMap::new(),
+            teams_page_calls: HashSet::new(),
             interface_language: InterfaceLanguage::German,
             selected_settings_area: SettingsArea::Accounts,
             selected_settings_field: None,

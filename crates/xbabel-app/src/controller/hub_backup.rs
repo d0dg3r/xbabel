@@ -377,10 +377,8 @@ impl HubController {
         }
         self.session_use.clear();
         self.live_ports.clear();
-        self.settings_window.clear();
-        self.call_restores_windowless.clear();
-        self.borrow_restores_windowless.clear();
-        self.automatic_sign_in_window.clear();
+        self.teams_window.clear();
+        self.teams_page_calls.clear();
         self.teams_probe_status.clear();
         self.teams_start_errors.clear();
         self.open_hub(HubOpenMode::Interactive);

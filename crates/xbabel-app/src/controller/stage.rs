@@ -144,7 +144,7 @@ impl HubController {
             .as_ref()
             .filter(|id| self.live_ports.contains_key(id))
         {
-            if self.borrow_restores_windowless.contains(account_id) {
+            if self.teams_meeting_window(account_id) {
                 self.restore_windowless_after_borrow(account_id)?;
             } else {
                 let return_url = self.teams_client_url(account_id);

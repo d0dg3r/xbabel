@@ -1624,7 +1624,7 @@ impl XbabelHubView {
                                         self.hub.settings_delete_account(),
                                         false,
                                         move |this, _, cx| {
-                                            this.hub.teams_runtime_mut().stop_session(&account_id);
+                                            this.hub.stop_teams_account(&account_id);
                                             match this.hub.remove_account(&account_id) {
                                                 Ok(()) => {
                                                     this.onboarding_status =
@@ -1663,6 +1663,7 @@ impl XbabelHubView {
                             let spec_head = spec.clone();
                             let probe_id = spec.account_id.clone();
                             let delete_id = spec.account_id.clone();
+                            let stop_id = spec.account_id.clone();
                             let active_mode = self.hub.teams_runtime().launch_mode(&spec.account_id);
                             let mode_txt = match active_mode {
                                 Some(TeamsLaunchMode::Visible) => {
@@ -1705,11 +1706,34 @@ impl XbabelHubView {
                                             ("teams-vis", idx),
                                             self.hub.settings_teams_open_window(),
                                             false,
-                                            move |this, _, _| {
-                                                this.launch_teams_session(
-                                                    &spec_vis,
-                                                    TeamsLaunchMode::Visible,
-                                                );
+                                            move |this, _, cx| {
+                                                let account_id = spec_vis.account_id.clone();
+                                                this.hub.open_teams_window_from_settings(&account_id);
+                                                this.refresh_teams_graph_tokens();
+                                                this.onboarding_status = Some(match this
+                                                    .hub
+                                                    .teams_runtime()
+                                                    .launch_mode(&account_id)
+                                                {
+                                                    Some(TeamsLaunchMode::Visible) => {
+                                                        "Teams-Session sichtbar.".into()
+                                                    }
+                                                    _ => "Teams-Fenster konnte nicht geöffnet werden."
+                                                        .into(),
+                                                });
+                                                cx.notify();
+                                            },
+                                            cx,
+                                        ))
+                                        .child(Self::pill_button(
+                                            ("teams-stop", idx),
+                                            "Stop",
+                                            false,
+                                            move |this, _, cx| {
+                                                this.hub.stop_teams_account(&stop_id);
+                                                this.onboarding_status =
+                                                    Some("Teams-Session gestoppt.".into());
+                                                cx.notify();
                                             },
                                             cx,
                                         ))
@@ -1739,7 +1763,7 @@ impl XbabelHubView {
                                             self.hub.settings_delete_account(),
                                             false,
                                             move |this, _, cx| {
-                                                this.hub.teams_runtime_mut().stop_session(&delete_id);
+                                                this.hub.stop_teams_account(&delete_id);
                                                 match this.hub.remove_account(&delete_id) {
                                                     Ok(()) => {
                                                         this.onboarding_status =

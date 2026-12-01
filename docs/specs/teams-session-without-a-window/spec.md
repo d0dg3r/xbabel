@@ -1,6 +1,6 @@
 # Feature Spec: Teams Session Without a Window
 
-**Status:** ready-for-agent
+**Status:** done
 
 ## Problem Statement
 
@@ -82,4 +82,4 @@ Cover at least: windowless start for each configured Teams **Account** on intera
 
 - Decision: [ADR-0015](../../adr/0015-teams-session-without-a-window.md). Chat and borrow rules remain [ADR-0006](../../adr/0006-teams-session-for-chat-and-org-calls.md). Tokens on plain disk remain forbidden by [ADR-0004](../../adr/0004-multi-account-contexts-and-auth.md).
 - Glossary: **Hub**, **Account**, **Session**, **Call**, **MeetingStage**, **Conversation**, **Context**. A Teams **Session** is the signed-in browser profile, not the window.
-- Tickets `01`–`04` under `issues/`. Frontier: `01`. `02` is blocked by `01`, `03` by `02`, `04` by `03`.
+- Tickets `01`–`04` are done on `feat/teams-session-without-a-window`.

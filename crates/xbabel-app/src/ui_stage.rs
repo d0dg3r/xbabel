@@ -115,6 +115,7 @@ impl XbabelHubView {
                 .show();
         }
         let local_hour = Local::now().hour() as u8;
+        self.hub.poll_teams_sessions();
         for spec in self.hub.teams_session_specs() {
             if self
                 .hub
