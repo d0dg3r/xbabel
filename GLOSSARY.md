@@ -85,3 +85,17 @@ _Avoid_: Copilot, autopilot agent, autonomous assistant
 **DraftProposal**:
 A read-derived reply or scheduling suggestion (`ChatReply` / `CalendarCreate` / `CalendarUpdate`) produced by Babelfish (MCP or Hub UI) that always requires explicit human confirmation before send/save. Bound to a **Context**; stored until Accept (Composer / Event-Editor prefill) or discard.
 _Avoid_: Auto-reply, bot message, autonomous action
+
+### Hub configuration
+
+**Settings**:
+The **Hub** section for **Account**s, Hub-wide preferences, **Babelfish**, and **HubBackup**s.
+_Avoid_: Options, preferences dialog, profile
+
+**InterfaceLanguage**:
+The single active language of the **Hub**, either German in Swiss spelling or English.
+_Avoid_: Locale, bilingual labels
+
+**HubBackup**:
+A named, passphrase-sealed copy of the **Hub** configuration, its secrets, and each Teams **Account**'s **Session** profile. Calendar, mail, chat, and **DraftProposal** history sit outside it. The live **Session** still keeps secrets in the OS keyring.
+_Avoid_: Settings export, plain config file, token dump, full data dump
