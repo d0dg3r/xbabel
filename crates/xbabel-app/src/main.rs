@@ -16,7 +16,7 @@ use chrono::{
 };
 use controller::{
     CalendarView, EventDraft, HubController, HubSection, MeetingLinkChoice, PaletteItem,
-    PaletteOutcome,
+    PaletteOutcome, local_day_changed,
 };
 use gpui_kit::component::{
     StyledExt as _, h_flex,
@@ -128,6 +128,7 @@ struct XbabelHubView {
     ed_link_mode: EditorLinkMode,
     ed_extra_sources: Vec<String>,
     editor_status: Option<String>,
+    noted_local_day: NaiveDate,
 }
 
 impl XbabelHubView {
@@ -243,6 +244,7 @@ impl XbabelHubView {
             ed_link_mode: EditorLinkMode::None,
             ed_extra_sources: Vec::new(),
             editor_status: None,
+            noted_local_day: Local::now().date_naive(),
         };
 
         if !view.hub.config().calendar_sources.is_empty() {
@@ -276,7 +278,12 @@ impl XbabelHubView {
                 ticks = ticks.wrapping_add(1);
                 let keep_going = this
                     .update(cx, |view, cx| {
-                        if view.hub.active_stage().is_some() {
+                        let now = Local::now();
+                        let day_changed = local_day_changed(view.noted_local_day, now);
+                        if day_changed {
+                            view.noted_local_day = now.date_naive();
+                        }
+                        if view.hub.active_stage().is_some() || day_changed {
                             cx.notify();
                         }
                         if ticks.is_multiple_of(15) {

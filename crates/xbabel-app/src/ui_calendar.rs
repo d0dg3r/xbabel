@@ -1041,7 +1041,7 @@ impl XbabelHubView {
             }))
         }))
     }
-    fn render_today_slot(&self, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render_today_slot(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         match self.hub.today_slot(Local::now()) {
             controller::TodaySlot::Empty => div()
                 .id("today-slot")
@@ -1167,11 +1167,7 @@ impl XbabelHubView {
                     })
                     .into_any_element()
             }
-            controller::TodaySlot::Stage {
-                title,
-                running,
-                leave_label,
-            } => div()
+            controller::TodaySlot::Stage(line) => div()
                 .id("today-slot")
                 .w_full()
                 .h(px(88.))
@@ -1189,11 +1185,11 @@ impl XbabelHubView {
                         .text_sm()
                         .font_semibold()
                         .text_color(rgb(TEXT_MAIN))
-                        .child(format!("{title} · {running}")),
+                        .child(format!("{} · {}", line.title, line.running)),
                 )
                 .child(Self::pill_button(
                     "today-stage-leave",
-                    leave_label,
+                    line.leave_label,
                     false,
                     |this, _, cx| this.leave_stage(cx),
                     cx,
@@ -1235,7 +1231,7 @@ impl XbabelHubView {
         }
     }
     /// Slot above, local-day agenda below.
-    fn render_today_agenda(&self, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render_today_agenda(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         let agenda = self.hub.today_agenda(Local::now());
         v_flex()
             .flex_1()
@@ -1383,7 +1379,7 @@ impl XbabelHubView {
                     )))
             }))
     }
-    pub(crate) fn render_today(&mut self, cx: &mut Context<Self>) -> impl IntoElement {
+    pub(crate) fn render_today(&mut self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         let column = self.hub.today_unread_column();
         let rows = if column.rows.is_empty() {
             div()
@@ -1552,34 +1548,36 @@ impl XbabelHubView {
                         |this, _, cx| this.trigger_sync(cx),
                         cx,
                     ))
-                    .child(Self::pill_button(
-                        "view-day",
-                        "1 Tag",
-                        view == CalendarView::Day,
-                        |this, _, _| this.hub.set_calendar_view(CalendarView::Day),
-                        cx,
-                    ))
-                    .child(Self::pill_button(
-                        "view-week",
-                        "2 Woche",
-                        view == CalendarView::Week,
-                        |this, _, _| this.hub.set_calendar_view(CalendarView::Week),
-                        cx,
-                    ))
-                    .child(Self::pill_button(
-                        "view-month",
-                        "3 Monat",
-                        view == CalendarView::Month,
-                        |this, _, _| this.hub.set_calendar_view(CalendarView::Month),
-                        cx,
-                    ))
-                    .child(Self::pill_button(
-                        "view-agenda",
-                        "4 Agenda",
-                        view == CalendarView::Agenda,
-                        |this, _, _| this.hub.set_calendar_view(CalendarView::Agenda),
-                        cx,
-                    )),
+                    .when(self.hub.shows_calendar_view_controls(), |row| {
+                        row.child(Self::pill_button(
+                            "view-day",
+                            "1 Tag",
+                            view == CalendarView::Day,
+                            |this, _, _| this.hub.set_calendar_view(CalendarView::Day),
+                            cx,
+                        ))
+                        .child(Self::pill_button(
+                            "view-week",
+                            "2 Woche",
+                            view == CalendarView::Week,
+                            |this, _, _| this.hub.set_calendar_view(CalendarView::Week),
+                            cx,
+                        ))
+                        .child(Self::pill_button(
+                            "view-month",
+                            "3 Monat",
+                            view == CalendarView::Month,
+                            |this, _, _| this.hub.set_calendar_view(CalendarView::Month),
+                            cx,
+                        ))
+                        .child(Self::pill_button(
+                            "view-agenda",
+                            "4 Agenda",
+                            view == CalendarView::Agenda,
+                            |this, _, _| this.hub.set_calendar_view(CalendarView::Agenda),
+                            cx,
+                        ))
+                    }),
             );
 
         let body = match self.hub.section() {
@@ -1645,7 +1643,7 @@ impl XbabelHubView {
         let active_stage = self.hub.stage_bar().cloned();
         let active_reminder = self.hub.reminder_banner().cloned();
         let stage_status = self.stage_status.clone();
-        let show_call_banner = self.hub.call_banner().is_some();
+        let show_call_banner = self.hub.call_bar().is_some();
 
         v_flex()
             .flex_1()
@@ -1812,7 +1810,7 @@ impl XbabelHubView {
             })
             .child(body)
     }
-    fn render_today_inspector(&self, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render_today_inspector(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         v_flex()
             .id("today-inspector")
             .flex_1()
@@ -1832,7 +1830,7 @@ impl XbabelHubView {
             ))
             .child(self.inspector_details(cx))
     }
-    fn inspector_details(&self, cx: &mut Context<Self>) -> impl IntoElement {
+    fn inspector_details(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         let conflicts = self.hub.selected_event_conflicts();
         let offers_join = self.hub.selected_event_offers_join(Local::now());
         match self.hub.selected_event() {
@@ -1866,7 +1864,7 @@ impl XbabelHubView {
 
                 let ev_join_id = ev.id.clone();
                 let first_link = ev.meeting_links.first().cloned();
-                let show_babelfish = crate::babelfish::babelfish_actions_visible(self.hub.config());
+                let show_babelfish = self.hub.event_babelfish_actions_visible();
 
                 v_flex()
                     .gap_3()

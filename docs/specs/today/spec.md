@@ -15,7 +15,7 @@ Opening xbabel lands in the calendar grid. The next joinable **UnifiedEvent**, a
 1. As a user, I want xbabel to open on **Today**, so that the day is the first thing I see.
 2. As a user, I want «Heute» in the rail directly above Calendar, so that I can return to **Today** from any section.
 3. As a user, I want the palette command «Heute» to open **Today**, so that the command matches the rail.
-4. As a user, I want the Heute control inside Calendar to move that grid to the local day and leave me on Calendar, so that the grid and the overview stay distinct.
+4. As a user, I want the Heute control inside Calendar to move that grid to the local day and leave me on Calendar, so that the grid and **Today** stay distinct.
 5. As a user, I want the slot above the agenda and unread **Conversation**s in a column on the right, so that the layout matches the chosen prototype.
 6. As a user, I want **Today** to follow the active **Context**, so that Arbeit hides personal **UnifiedEvent**s and **Conversation**s.
 7. As a user, I want a live **Call** or **MeetingStage** to stay in the slot when its **Account** is outside the **Context** filter, so that Leave and call actions remain reachable.
@@ -38,7 +38,7 @@ Opening xbabel lands in the calendar grid. The next joinable **UnifiedEvent**, a
 24. As a user, I want no second agenda inside the inspector, so that switching events means returning to the list.
 25. As a user, I want a finished **UnifiedEvent** to open the inspector with details and RSVP and without Join, so that the past is readable.
 26. As a user, I want Join on an all-day **UnifiedEvent** with a join target while the local day is still in progress, so that a focus block with a meeting link is enterable from the inspector.
-27. As a user, I want Join from the inspector to keep me on **Today**, with the slot showing the live session and the inspector staying on the selected **UnifiedEvent**, so that the overview does not navigate away.
+27. As a user, I want Join from the inspector to keep me on **Today**, with the slot showing the live session and the inspector staying on the selected **UnifiedEvent**, so that **Today** does not navigate away.
 28. As a user, I want leaving **Today** for Calendar, Chats, Calls, Drafts, or Settings to clear the selection, so that coming back shows the agenda.
 29. As a user, I want a **Context** change to clear the selection when the **UnifiedEvent** is no longer visible, so that the inspector cannot show a hidden event.
 30. As a user, I want agenda and slot to follow the local date while the window stays open past midnight, so that the new day appears without a restart.
@@ -58,7 +58,7 @@ Opening xbabel lands in the calendar grid. The next joinable **UnifiedEvent**, a
 44. As a user, I want the desktop notification and Quiet Hours to stay as they are, so that **Today** does not change notification policy.
 45. As a user, I want the stage bar to stay on the other sections and not duplicate the slot on **Today**, so that Leave has one place per section.
 46. As a user, I want creating or editing a **UnifiedEvent** to keep using the Calendar editor, including palette «Neues Ereignis», so that **Today** grows no editor.
-47. As a user, I want «Heute» to mean the same local calendar day the calendar already uses, so that the overview and the grid agree.
+47. As a user, I want «Heute» to mean the same local calendar day the calendar already uses, so that **Today** and the grid agree.
 
 ## Implementation Decisions
 

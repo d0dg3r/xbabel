@@ -41,11 +41,7 @@ pub enum TodaySlot {
         stage_line: Option<TodayStageLine>,
     },
     /// An active **MeetingStage** when no **Call** owns the slot.
-    Stage {
-        title: String,
-        running: String,
-        leave_label: String,
-    },
+    Stage(TodayStageLine),
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -103,19 +99,11 @@ impl HubController {
                 account_id: banner.account_id.clone(),
                 state: banner.state,
                 actions: self.call_actions(),
-                stage_line: self.active_stage.as_ref().map(|stage| TodayStageLine {
-                    title: stage.title.clone(),
-                    running: "läuft".into(),
-                    leave_label: "Verlassen".into(),
-                }),
+                stage_line: self.active_stage.as_ref().map(today_stage_line),
             };
         }
         if let Some(stage) = &self.active_stage {
-            return TodaySlot::Stage {
-                title: stage.title.clone(),
-                running: "läuft".into(),
-                leave_label: "Verlassen".into(),
-            };
+            return TodaySlot::Stage(today_stage_line(stage));
         }
         let day = now.date_naive();
         let now_secs = now.timestamp();
@@ -165,6 +153,25 @@ impl HubController {
         } else {
             self.active_stage.as_ref()
         }
+    }
+
+    /// The call banner. **Today** omits it so the slot is the only Call control set.
+    pub fn call_bar(&self) -> Option<&CallBanner> {
+        if self.section == HubSection::Today {
+            None
+        } else {
+            self.call_banner.as_ref()
+        }
+    }
+
+    /// Tag/Woche/Monat/Agenda stay on the Calendar work surface.
+    pub fn shows_calendar_view_controls(&self) -> bool {
+        self.section == HubSection::Calendar
+    }
+
+    /// Babelfish drafts stay on the Calendar inspector.
+    pub fn event_babelfish_actions_visible(&self) -> bool {
+        self.section != HubSection::Today && self.babelfish_enabled()
     }
 
     fn first_source_color(&self, ev: &UnifiedEvent) -> String {
@@ -240,6 +247,19 @@ impl HubController {
             ev.end_epoch_secs > now.timestamp()
         })
     }
+}
+
+fn today_stage_line(stage: &ActiveStageInfo) -> TodayStageLine {
+    TodayStageLine {
+        title: stage.title.clone(),
+        running: "läuft".into(),
+        leave_label: "Verlassen".into(),
+    }
+}
+
+/// Whether an open window should repaint **Today** for a new local calendar day.
+pub fn local_day_changed(noted: NaiveDate, now: DateTime<Local>) -> bool {
+    now.date_naive() != noted
 }
 
 fn agenda_time_label(ev: &UnifiedEvent) -> String {
@@ -392,6 +412,165 @@ mod tests {
         hub.set_section(HubSection::Calendar);
 
         assert_eq!(hub.section(), HubSection::Calendar);
+        assert!(hub.selected_event().is_none());
+    }
+
+    #[test]
+    fn returning_to_today_clears_a_calendar_selection() {
+        let store = SqliteHubStore::open_in_memory().expect("open store");
+        let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+        hub.cached_events.push(timed_event("planung", "Planung", 9, 0));
+        hub.set_section(HubSection::Calendar);
+        hub.select_event("planung");
+
+        hub.set_section(HubSection::Today);
+
+        assert_eq!(hub.section(), HubSection::Today);
+        assert!(hub.selected_event().is_none());
+    }
+
+    #[test]
+    fn palette_heute_opens_today_with_nothing_selected() {
+        let store = SqliteHubStore::open_in_memory().expect("open store");
+        let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+        hub.cached_events.push(timed_event("planung", "Planung", 9, 0));
+        hub.set_section(HubSection::Calendar);
+        hub.select_event("planung");
+        let command = PaletteItem::Command {
+            id: "cmd-jump-today",
+            label: "Heute",
+            hint: "Navigation",
+            action: QuickCommand::JumpToday,
+        };
+
+        hub.execute_palette_item(&command, 1_700_000_000)
+            .expect("execute heute");
+
+        assert_eq!(hub.section(), HubSection::Today);
+        assert!(hub.selected_event().is_none());
+    }
+
+    #[test]
+    fn palette_new_event_leaves_today_with_nothing_selected() {
+        let store = SqliteHubStore::open_in_memory().expect("open store");
+        let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+        hub.cached_events.push(timed_event("planung", "Planung", 9, 0));
+        hub.select_event("planung");
+        let command = PaletteItem::Command {
+            id: "cmd-new-event",
+            label: "Neuer Termin",
+            hint: "Kalender",
+            action: QuickCommand::NewEvent,
+        };
+
+        hub.execute_palette_item(&command, 1_700_000_000)
+            .expect("execute new event");
+
+        assert_eq!(hub.section(), HubSection::Calendar);
+        assert!(hub.selected_event().is_none());
+    }
+
+    #[test]
+    fn finishing_a_connected_call_leaves_today_with_nothing_selected() {
+        let store = SqliteHubStore::open_in_memory().expect("open store");
+        let config = HubConfig {
+            accounts: vec![AccountConfig {
+                id: AccountId("work".into()),
+                display_name: "Arbeit".into(),
+                provider: ProviderKind::TeamsOrg,
+                context: ContextKind::Work,
+            }],
+            ..HubConfig::default()
+        };
+        let mut hub = HubController::boot(config, Box::new(store)).expect("boot");
+        hub.cached_events.push(timed_event("planung", "Planung", 9, 0));
+        hub.select_event("planung");
+        hub.cached_conversations.push(direct_chat("ada", "work"));
+        hub.note_live_session(AccountId("work".into()), 9222);
+        hub.attach_call_provider(Box::new(ReportedCall {
+            account_id: AccountId("work".into()),
+            state: CallState::Connected,
+        }));
+
+        hub.place_call("ada").expect("connect");
+
+        assert_eq!(hub.section(), HubSection::Calls);
+        assert!(hub.selected_event().is_none());
+    }
+
+    #[test]
+    fn palette_event_jump_then_heute_shows_the_agenda() {
+        let store = SqliteHubStore::open_in_memory().expect("open store");
+        let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+        hub.cached_events.push(timed_event("planung", "Planung", 9, 0));
+        hub.cached_events.push(timed_event("retro", "Retro", 11, 0));
+        hub.select_event("planung");
+        let jump = PaletteItem::Event {
+            event_id: "retro".into(),
+            title: "Retro".into(),
+            subtitle: String::new(),
+            has_meeting_link: false,
+        };
+
+        hub.execute_palette_item(&jump, 1_700_000_000)
+            .expect("jump");
+        assert_eq!(hub.section(), HubSection::Calendar);
+        assert_eq!(
+            hub.selected_event().map(|ev| ev.id.as_str()),
+            Some("retro")
+        );
+
+        let heute = PaletteItem::Command {
+            id: "cmd-jump-today",
+            label: "Heute",
+            hint: "Navigation",
+            action: QuickCommand::JumpToday,
+        };
+        hub.execute_palette_item(&heute, 1_700_000_000)
+            .expect("heute");
+
+        assert_eq!(hub.section(), HubSection::Today);
+        assert!(hub.selected_event().is_none());
+    }
+
+    #[test]
+    fn palette_join_next_then_heute_shows_the_agenda() {
+        let store = SqliteHubStore::open_in_memory().expect("open store");
+        let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+        let now = Local
+            .with_ymd_and_hms(2026, 6, 15, 18, 0, 0)
+            .single()
+            .expect("now");
+        hub.cached_events.push(timed_event("planung", "Planung", 9, 0));
+        let mut tomorrow = timed_on("morgen", "Morgen", 2026, 6, 16, 9, 0);
+        tomorrow.meeting_links = vec![join_link("https://meet.jit.si/morgen")];
+        hub.cached_events.push(tomorrow);
+        hub.select_event("planung");
+        let join_cmd = PaletteItem::Command {
+            id: "cmd-join-next",
+            label: "Nächstes Meeting beitreten",
+            hint: "Smart-Join",
+            action: QuickCommand::JoinNextMeeting,
+        };
+
+        hub.execute_palette_item(&join_cmd, now.timestamp())
+            .expect("join next");
+        assert_eq!(hub.section(), HubSection::Calendar);
+        assert_eq!(
+            hub.selected_event().map(|ev| ev.id.as_str()),
+            Some("morgen")
+        );
+
+        let heute = PaletteItem::Command {
+            id: "cmd-jump-today",
+            label: "Heute",
+            hint: "Navigation",
+            action: QuickCommand::JumpToday,
+        };
+        hub.execute_palette_item(&heute, now.timestamp())
+            .expect("heute");
+
+        assert_eq!(hub.section(), HubSection::Today);
         assert!(hub.selected_event().is_none());
     }
 
@@ -1163,11 +1342,11 @@ mod tests {
 
         assert_eq!(
             hub.today_slot(now),
-            super::TodaySlot::Stage {
+            super::TodaySlot::Stage(super::TodayStageLine {
                 title: "Zahnarzt".into(),
                 running: "läuft".into(),
                 leave_label: "Verlassen".into(),
-            }
+            })
         );
     }
 
@@ -1275,11 +1454,11 @@ mod tests {
 
         assert_eq!(
             hub.today_slot(now),
-            super::TodaySlot::Stage {
+            super::TodaySlot::Stage(super::TodayStageLine {
                 title: "Zahnarzt".into(),
                 running: "läuft".into(),
                 leave_label: "Verlassen".into(),
-            }
+            })
         );
     }
 
@@ -1411,6 +1590,78 @@ mod tests {
 
         assert!(hub.active_stage().is_some());
         assert!(hub.stage_bar().is_none());
+    }
+
+    #[test]
+    fn today_omits_the_call_banner() {
+        let store = SqliteHubStore::open_in_memory().expect("open store");
+        let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+        hub.receive_incoming_call(&AccountId("personal".into()), 10);
+
+        assert!(hub.call_banner().is_some());
+        assert!(hub.call_bar().is_none());
+    }
+
+    #[test]
+    fn calendar_still_exposes_the_call_banner() {
+        let store = SqliteHubStore::open_in_memory().expect("open store");
+        let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+        hub.receive_incoming_call(&AccountId("personal".into()), 10);
+        hub.set_section(HubSection::Calendar);
+
+        assert!(hub.call_bar().is_some());
+    }
+
+    #[test]
+    fn today_hides_calendar_view_controls() {
+        let store = SqliteHubStore::open_in_memory().expect("open store");
+        let hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+
+        assert!(!hub.shows_calendar_view_controls());
+    }
+
+    #[test]
+    fn calendar_shows_calendar_view_controls() {
+        let store = SqliteHubStore::open_in_memory().expect("open store");
+        let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+        hub.set_section(HubSection::Calendar);
+
+        assert!(hub.shows_calendar_view_controls());
+    }
+
+    #[test]
+    fn today_hides_event_babelfish_actions() {
+        let store = SqliteHubStore::open_in_memory().expect("open store");
+        let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+        hub.set_babelfish_enabled(true).expect("enable babelfish");
+
+        assert!(!hub.event_babelfish_actions_visible());
+    }
+
+    #[test]
+    fn calendar_shows_event_babelfish_actions_when_enabled() {
+        let store = SqliteHubStore::open_in_memory().expect("open store");
+        let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+        hub.set_section(HubSection::Calendar);
+        hub.set_babelfish_enabled(true).expect("enable babelfish");
+
+        assert!(hub.event_babelfish_actions_visible());
+    }
+
+    #[test]
+    fn open_window_refreshes_today_when_the_local_day_changes() {
+        let noted = NaiveDate::from_ymd_opt(2026, 6, 15).expect("noted day");
+        let same_evening = Local
+            .with_ymd_and_hms(2026, 6, 15, 23, 59, 30)
+            .single()
+            .expect("same evening");
+        let after_midnight = Local
+            .with_ymd_and_hms(2026, 6, 16, 0, 0, 1)
+            .single()
+            .expect("after midnight");
+
+        assert!(!local_day_changed(noted, same_evening));
+        assert!(local_day_changed(noted, after_midnight));
     }
 
     #[test]

@@ -717,7 +717,7 @@ impl HubController {
             state: CallState::Connected,
         });
         self.call_video_account = Some(account_id);
-        self.section = HubSection::Calls;
+        self.set_section(HubSection::Calls);
     }
 
     fn call_provider_mut(

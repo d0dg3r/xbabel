@@ -4,9 +4,9 @@
 
 ## Considered Options
 
-- **Fold the three regions into the Calendar section**: rejected because the day/week/month grid is the work surface, and a landing overview would compete with it.
-- **Keep Calendar as the home and add side strips**: rejected for the same reason. The overview is the default, the grid is one click away.
-- **Prototype layouts** (`spikes/today-variants`): **A Spalten** won. The slot sits above the day's agenda; unread **Conversation**s are a column on the right. **B Zeitstrahl** (hour spine, unread footer) and **C Bühne** (unread as the primary room) were rejected.
+- **Fold the three regions into the Calendar section**: rejected because the day/week/month grid is the work surface, and folding **Today** into that grid would compete with it.
+- **Keep Calendar as the section shown on open and add side strips**: rejected for the same reason. **Today** is the default, the grid is one click away.
+- **Prototype layouts** (`spikes/today-variants`): **A Spalten** won. The slot sits above the day's agenda; unread **Conversation**s are a column on the right. **B Zeitstrahl** (hour spine, unread footer) and **C Bühne** (unread as the primary Hub section) were rejected.
 
 ## Consequences
 

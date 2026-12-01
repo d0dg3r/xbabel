@@ -220,7 +220,7 @@ mod today;
 
 pub use chats::CallActions;
 pub use drafts::drafts_rail_label;
-pub use today::{TodaySlot, TodayStageLine};
+pub use today::{TodaySlot, TodayStageLine, local_day_changed};
 
 use chats::{CallBanner, HubAlert, OpenThread, SessionUse};
 use people::PersonSheet;
@@ -315,7 +315,9 @@ impl HubController {
         self.section
     }
     pub fn set_section(&mut self, section: HubSection) {
-        if self.section == HubSection::Today && section != HubSection::Today {
+        if self.section != section
+            && (self.section == HubSection::Today || section == HubSection::Today)
+        {
             self.selected_event_id = None;
         }
         self.section = section;
