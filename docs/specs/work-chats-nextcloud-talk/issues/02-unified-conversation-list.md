@@ -4,8 +4,8 @@
 
 **Blocked by:** 01 — Talk Account + Fake ChatProvider
 
-**Status:** claimed
+**Status:** done
 
-- [ ] Fake Talk list merges with Teams/Matrix/Slack under **Context**.
-- [ ] Disabled Talk **Account** skipped on refresh.
-- [ ] Room-type filter (1+2 only) covered at provider or filter helper.
+- [x] Fake Talk list merges with Teams/Matrix/Slack under **Context**.
+- [x] Disabled Talk **Account** skipped on refresh.
+- [x] Room-type filter (1+2 only) covered at provider or filter helper.
