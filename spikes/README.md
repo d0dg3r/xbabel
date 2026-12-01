@@ -20,3 +20,5 @@ Throwaway technical spikes created with `/prototype` before locking down Milesto
    Room list / chat history / send / mark-read map to `ChatProvider`; keep type 1+2, drop public+changelog. Calls stay on **MeetingStage**. See [nextcloud-talk README](nextcloud-talk/README.md).
 8. **Spike H — `spikes/babelfish-mcp` (draft-only stdio MCP + fake Hub state)**
    Content-Length JSON-RPC, whitelist reads + `create_draft`, no send/call tools; optional Ollama smoke. See [babelfish-mcp README](babelfish-mcp/README.md) and [ADR-0013](../docs/adr/0013-babelfish-draft-only-mcp.md).
+9. **Spike — `spikes/today-variants` (throwaway HTML, not validated)**
+   Three layouts of the **Today** landing section (ADR-0014), same rules, switchable with `?variant=`. See [today-variants README](today-variants/README.md).

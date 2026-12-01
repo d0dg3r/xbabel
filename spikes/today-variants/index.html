@@ -1,0 +1,430 @@
+<!DOCTYPE html>
+<!--
+  PROTOTYPE. Not production. Throw away after a variant wins.
+  Question: three structural layouts of Today (ADR-0014), same data and actions,
+  switchable via ?variant= A|B|C.
+  Open: xdg-open spikes/today-variants/index.html
+-->
+<html lang="de">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>xbabel · Today · Prototyp</title>
+<style>
+  :root {
+    --bg: #0B132B;
+    --rail: #091024;
+    --card: #16244C;
+    --border: #24366B;
+    --gold: #F5C542;
+    --text: #F8FAFC;
+    --muted: #94A3B8;
+    --warn: #FBBF24;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text);
+    font: 14px/1.4 "Segoe UI", system-ui, sans-serif; }
+  button, a { font: inherit; color: inherit; }
+  button { cursor: pointer; }
+  #app { display: flex; height: 100vh; min-width: 960px; }
+  .rail { width: 220px; flex: none; background: var(--rail); border-right: 1px solid var(--border);
+    padding: 16px; display: flex; flex-direction: column; justify-content: space-between; }
+  .brand { display: flex; align-items: center; gap: 8px; font-weight: 700; color: var(--gold); }
+  .brand img { width: 32px; height: 32px; }
+  .kicker { font-size: 11px; letter-spacing: .08em; color: var(--muted); font-weight: 700; margin: 16px 0 6px; }
+  .row { display: flex; gap: 4px; flex-wrap: wrap; }
+  .pill { border: 0; background: var(--card); color: var(--text); border-radius: 8px; padding: 6px 8px; text-align: left; }
+  .pill.on { background: var(--gold); color: var(--bg); font-weight: 700; }
+  .pill.block { display: block; width: 100%; margin-top: 4px; }
+  .stage { flex: 1; min-width: 0; display: flex; flex-direction: column; background: var(--bg); }
+  .other { margin: auto; text-align: center; color: var(--muted); }
+  .other strong { color: var(--text); display: block; font-size: 20px; margin-bottom: 8px; }
+  .slot { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 12px 14px; }
+  .slot.empty, .empty { color: var(--muted); }
+  .slot h2 { margin: 0 0 4px; font-size: 16px; }
+  .meta { color: var(--muted); font-size: 12px; }
+  .actions { display: flex; gap: 8px; margin-top: 10px; flex-wrap: wrap; }
+  .act { border: 0; border-radius: 8px; padding: 6px 10px; background: var(--gold); color: var(--bg); font-weight: 700; }
+  .act.ghost { background: transparent; color: var(--text); border: 1px solid var(--border); }
+  .act.danger { background: #7F1D1D; color: white; }
+  .second { margin-top: 10px; padding-top: 8px; border-top: 1px solid var(--border); display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+  .agenda, .unread { overflow: auto; min-height: 0; }
+  .ev, .chat { display: flex; gap: 10px; width: 100%; text-align: left; border: 0; background: transparent;
+    color: inherit; padding: 8px 10px; border-bottom: 1px solid var(--border); }
+  .ev.past { opacity: .55; }
+  .ev:hover, .chat:hover { background: rgba(245, 197, 66, .08); }
+  .bar { width: 4px; border-radius: 4px; flex: none; }
+  .ev .t, .chat .t { font-weight: 650; }
+  .badge { font-size: 11px; color: var(--gold); }
+  .count { margin-left: auto; background: var(--gold); color: var(--bg); border-radius: 99px; min-width: 20px;
+    height: 20px; display: grid; place-items: center; font-size: 11px; font-weight: 700; }
+  .inspector h2 { margin: 0 0 6px; }
+  .rsvp { display: flex; gap: 6px; margin: 12px 0; }
+  .rsvp button.on { outline: 2px solid var(--gold); }
+
+  /* A — grilled columns */
+  .a { display: flex; flex-direction: column; height: 100%; padding: 16px; gap: 12px; }
+  .a-body { flex: 1; min-height: 0; display: flex; gap: 12px; }
+  .a-agenda, .a-inspector { flex: 1; background: var(--card); border: 1px solid var(--border); border-radius: 12px; overflow: auto; }
+  .a-unread { width: 300px; flex: none; background: var(--card); border: 1px solid var(--border); border-radius: 12px; display: flex; flex-direction: column; }
+  .head { padding: 10px 12px; color: var(--muted); font-size: 11px; letter-spacing: .08em; font-weight: 700; }
+
+  /* B — day as an hour spine, unread as a footer */
+  .b { display: flex; flex-direction: column; height: 100%; padding: 16px; gap: 12px; }
+  .b-spine { flex: 1; min-height: 0; overflow: auto; background: var(--card); border: 1px solid var(--border); border-radius: 12px; }
+  .hour { display: grid; grid-template-columns: 56px 1fr; min-height: 48px; border-bottom: 1px solid var(--border); }
+  .hour .h { color: var(--muted); font-size: 12px; padding: 6px 8px; }
+  .nowline { background: rgba(245, 197, 66, .12); }
+  .allday { display: flex; gap: 8px; flex-wrap: wrap; padding: 8px; border-bottom: 1px solid var(--border); }
+  .chip { border: 0; border-radius: 99px; padding: 4px 10px; background: var(--bg); color: var(--text); }
+  .b-unread { display: flex; gap: 8px; overflow: auto; padding-bottom: 4px; }
+  .b-unread .chat { flex: 0 0 220px; background: var(--card); border: 1px solid var(--border); border-radius: 12px; }
+
+  /* C — unread is the room, the day is a band on top */
+  .c { display: flex; flex-direction: column; height: 100%; }
+  .c-band { padding: 12px 16px; border-bottom: 1px solid var(--border); display: flex; flex-direction: column; gap: 8px; }
+  .c-film { display: flex; gap: 8px; overflow: auto; }
+  .c-film .ev { flex: 0 0 200px; background: var(--card); border: 1px solid var(--border); border-radius: 12px; border-bottom: 1px solid var(--border); }
+  .c-unread { flex: 1; min-height: 0; overflow: auto; }
+  .c-unread .chat { padding: 14px 16px; }
+  .c-unread .t { font-size: 16px; }
+  .hero h2 { font-size: 28px; }
+
+  #chrome { position: fixed; left: 50%; bottom: 16px; transform: translateX(-50%); z-index: 20;
+    width: min(720px, calc(100% - 32px)); background: #020617; color: white;
+    border: 2px solid var(--gold); border-radius: 16px; padding: 10px 12px;
+    box-shadow: 0 12px 40px rgba(0,0,0,.45); }
+  #chrome .switch { display: flex; align-items: center; gap: 8px; }
+  #chrome .switch button { background: var(--gold); color: #020617; border: 0; border-radius: 8px; padding: 6px 10px; font-weight: 800; }
+  #label { flex: 1; font-weight: 700; }
+  #state { margin: 8px 0 0; font: 11px/1.35 ui-monospace, monospace; white-space: pre-wrap; color: #CBD5E1; }
+  .scenarios { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+  .scenarios button { background: transparent; color: #E2E8F0; border: 1px solid #334155; border-radius: 8px; padding: 4px 8px; }
+  .proto-tag { font-size: 10px; letter-spacing: .12em; color: var(--gold); font-weight: 800; }
+</style>
+</head>
+<body>
+<div id="app"></div>
+<div id="chrome">
+  <div class="proto-tag">PROTOTYP · NICHT DIE APP</div>
+  <div class="switch">
+    <button type="button" id="prev" aria-label="Vorherige Variante">←</button>
+    <div id="label"></div>
+    <button type="button" id="next" aria-label="Nächste Variante">→</button>
+  </div>
+  <pre id="state"></pre>
+  <div class="scenarios">
+    <button type="button" data-scene="ring">Anruf klingelt</button>
+    <button type="button" data-scene="hangup">Anruf weg</button>
+    <button type="button" data-scene="stage">Meet läuft</button>
+    <button type="button" data-scene="leave">Meet weg</button>
+    <button type="button" data-scene="clearday">Tag leer</button>
+    <button type="button" data-scene="restore">Tag zurück</button>
+    <button type="button" data-scene="nomail">Keine Ungelesenen</button>
+    <button type="button" data-scene="mail">Ungelesene zurück</button>
+  </div>
+</div>
+<script>
+const VARIANTS = [
+  ["A", "Spalten", "Grill: Slot über der Agenda, Ungelesene rechts"],
+  ["B", "Zeitstrahl", "Der Tag ist eine Stundenleiste, Ungelesene als Fussleiste"],
+  ["C", "Bühne", "Ungelesene füllen den Raum, der Tag ist ein Band oben"],
+];
+const NOW = 16 * 60 + 40;
+
+const EVENTS = [
+  { id: "fokus", title: "Fokus", allDay: true, start: 0, end: 24 * 60, context: "work", color: "#F5C542", links: true },
+  { id: "stand", title: "Stand-up", allDay: false, start: 9 * 60, end: 9 * 60 + 30, context: "work", color: "#2DD4BF", links: true },
+  { id: "deep", title: "Deep Work", allDay: false, start: 11 * 60, end: 12 * 60, context: "personal", color: "#FB923C", links: false },
+  { id: "design", title: "Design Review", allDay: false, start: 16 * 60, end: 17 * 60, context: "work", color: "#60A5FA", links: true },
+  { id: "ship", title: "Versand", allDay: false, start: 17 * 60 + 30, end: 18 * 60, context: "work", color: "#2DD4BF", links: true },
+  { id: "feier", title: "Feierabend", allDay: false, start: 19 * 60, end: 20 * 60, context: "personal", color: "#FB923C", links: false },
+];
+const CHATS = [
+  { id: "alice", title: "Alice", context: "work", unread: 2, line: "Ship the hub", account: "Teams Org" },
+  { id: "build", title: "Build", context: "work", unread: 1, line: "Build finished", account: "Slack" },
+  { id: "dana", title: "Dana", context: "personal", unread: 4, line: "Dinner?", account: "Teams Personal" },
+  { id: "nora", title: "Nora", context: "work", unread: 1, line: "notes", account: "Matrix" },
+  { id: "ops", title: "Ops", context: "work", unread: 3, line: "stand-up", account: "Slack" },
+  { id: "zara", title: "Zara", context: "personal", unread: 1, line: "ping", account: "SIP" },
+];
+
+const state = {
+  variant: "A",
+  context: "all",
+  section: "today",
+  openedChat: null,
+  selectedId: null,
+  rsvp: {},
+  call: null,
+  stage: null,
+  muted: false,
+  hideEvents: false,
+  hideUnread: false,
+};
+
+function esc(s) {
+  return String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+}
+function hm(mins) {
+  const h = Math.floor(mins / 60);
+  const m = mins % 60;
+  return String(h).padStart(2, "0") + ":" + String(m).padStart(2, "0");
+}
+function inContext(item) {
+  return state.context === "all" || item.context === state.context;
+}
+function events() {
+  if (state.hideEvents) return [];
+  return EVENTS.filter(inContext).slice().sort((a, b) => {
+    if (a.allDay !== b.allDay) return a.allDay ? -1 : 1;
+    if (a.start !== b.start) return a.start - b.start;
+    return a.title.localeCompare(b.title, "de");
+  });
+}
+function chats() {
+  if (state.hideUnread) return [];
+  return CHATS.filter((c) => c.unread > 0 && inContext(c)).sort((a, b) => a.title.localeCompare(b.title, "de"));
+}
+function slotEvent() {
+  const timed = events().filter((e) => !e.allDay && e.links && e.end > NOW);
+  timed.sort((a, b) => a.start - b.start || a.title.localeCompare(b.title, "de"));
+  return timed[0] || null;
+}
+function canJoin(ev) {
+  if (!ev.links) return false;
+  if (ev.allDay) return true;
+  return ev.end > NOW;
+}
+function selected() {
+  return events().find((e) => e.id === state.selectedId) || null;
+}
+function when(ev) {
+  if (ev.allDay) return "ganztägig";
+  return hm(ev.start) + "–" + hm(ev.end);
+}
+function ctxLabel(c) {
+  return c === "work" ? "Arbeit" : "Privat";
+}
+
+function slotHtml(extraClass) {
+  const klass = "slot" + (extraClass ? " " + extraClass : "");
+  if (state.call) {
+    const ringing = state.call === "ringing";
+    const buttons = ringing
+      ? `<button class="act" data-act="answer">Annehmen</button><button class="act danger" data-act="reject">Ablehnen</button>`
+      : `<button class="act ghost" data-act="mute">${state.muted ? "Stumm an" : "Stumm"}</button><button class="act danger" data-act="hangup">Auflegen</button>`;
+    const second = state.stage
+      ? `<div class="second"><div><div class="t">${esc(state.stage)}</div><div class="meta">MeetingStage · läuft</div></div><button class="act ghost" data-act="leave">Verlassen</button></div>`
+      : "";
+    return `<section class="${klass}"><div class="meta">Call · ${ringing ? "klingelt" : "verbunden"}</div><h2>SIP · Nora</h2><div class="actions">${buttons}</div>${second}</section>`;
+  }
+    if (state.stage) {
+    return `<section class="${klass}"><div class="meta">MeetingStage · läuft</div><h2>${esc(state.stage)}</h2><div class="actions"><button class="act danger" data-act="leave">Verlassen</button></div></section>`;
+  }
+  const ev = slotEvent();
+  if (!ev) return `<section class="${klass} empty">Nichts zum Beitreten</section>`;
+  return `<section class="${klass}"><div class="meta">Nächster Termin · ${esc(when(ev))} · ${esc(ctxLabel(ev.context))}</div><h2>${esc(ev.title)}</h2><div class="actions"><button class="act" data-act="join-slot">Beitreten</button></div></section>`;
+}
+
+function eventButton(ev) {
+  const past = !ev.allDay && ev.end <= NOW;
+  return `<button class="ev${past ? " past" : ""}" data-select="${esc(ev.id)}"><span class="bar" style="background:${esc(ev.color)}"></span><span><span class="meta">${esc(when(ev))}</span><div class="t">${esc(ev.title)}</div></span></button>`;
+}
+function chatButton(c) {
+  return `<button class="chat" data-chat="${esc(c.id)}"><span><span class="badge">${esc(c.account)} · ${esc(ctxLabel(c.context))}</span><div class="t">${esc(c.title)}</div><div class="meta">${esc(c.line)}</div></span><span class="count">${c.unread}</span></button>`;
+}
+function unreadBlock(listHtml) {
+  const all = chats();
+  const shown = all.slice(0, 5);
+  const more = all.length > 5 ? `<button class="pill block" data-act="all-chats">Alle Chats</button>` : "";
+  if (!shown.length) return `<div class="empty" style="padding:12px">Nichts ungelesen</div>`;
+  return shown.map(chatButton).join("") + more + listHtml;
+}
+function inspectorHtml(ev) {
+  const join = canJoin(ev) ? `<button class="act" data-act="join-selected">Beitreten</button>` : "";
+  const rsvp = state.rsvp[ev.id] || "offen";
+  const opts = ["Angenommen", "Vielleicht", "Abgelehnt"].map((label) => {
+    const on = rsvp === label ? " on" : "";
+    return `<button class="act ghost${on}" data-rsvp="${esc(label)}">${esc(label)}</button>`;
+  }).join("");
+  return `<div class="inspector" style="padding:16px"><div class="meta">${esc(when(ev))} · ${esc(ctxLabel(ev.context))}</div><h2>${esc(ev.title)}</h2><div class="rsvp">${opts}</div><div class="actions">${join}<button class="act ghost" data-act="back">Zur Agenda</button></div></div>`;
+}
+function agendaOrInspector(wrapClass) {
+  const ev = selected();
+  if (ev) return `<div class="${wrapClass}">${inspectorHtml(ev)}</div>`;
+  const list = events();
+  const body = list.length ? list.map(eventButton).join("") : `<div class="empty" style="padding:12px">Der Tag ist frei</div>`;
+  return `<div class="${wrapClass}"><div class="head">HEUTE · 16:40</div>${body}</div>`;
+}
+
+function renderA() {
+  return `<div class="a">${slotHtml("")}<div class="a-body">${agendaOrInspector("a-agenda")}<aside class="a-unread"><div class="head">UNGELESEN</div>${unreadBlock("")}</aside></div></div>`;
+}
+function renderB() {
+  const ev = selected();
+  let spine;
+  if (ev) {
+    spine = `<div class="b-spine">${inspectorHtml(ev)}</div>`;
+  } else {
+    const list = events();
+    const allday = list.filter((e) => e.allDay).map((e) => `<button class="chip" data-select="${esc(e.id)}">${esc(e.title)} · ganztägig</button>`).join("") || `<span class="meta">Kein ganztägiger Termin</span>`;
+    const hours = [];
+    for (let h = 8; h <= 20; h++) {
+      const inHour = list.filter((e) => !e.allDay && Math.floor(e.start / 60) === h);
+      const now = h === 16 ? " nowline" : "";
+      hours.push(`<div class="hour${now}"><div class="h">${hm(h * 60)}</div><div>${inHour.map(eventButton).join("")}</div></div>`);
+    }
+    const empty = list.length ? "" : `<div class="empty" style="padding:12px">Der Tag ist frei</div>`;
+    spine = `<div class="b-spine"><div class="allday">${allday}</div>${empty}${hours.join("")}</div>`;
+  }
+  return `<div class="b">${slotHtml("")}${spine}<div class="b-unread">${unreadBlock("")}</div></div>`;
+}
+function renderC() {
+  const ev = selected();
+  const film = ev
+    ? inspectorHtml(ev)
+    : `<div class="c-film">${events().length ? events().map(eventButton).join("") : `<div class="empty">Der Tag ist frei</div>`}</div>`;
+  return `<div class="c"><div class="c-band">${slotHtml("hero")}${film}</div><div class="c-unread"><div class="head">UNGELESEN</div>${unreadBlock("")}</div></div>`;
+}
+
+function renderRail() {
+  const ctx = (id, label) => `<button class="pill${state.context === id ? " on" : ""}" data-context="${id}">${label}</button>`;
+  const nav = (id, label) => `<button class="pill block${state.section === id ? " on" : ""}" data-section="${id}">${label}</button>`;
+  return `<aside class="rail"><div>
+    <div class="brand"><img src="../../assets/icons/xbabel-mark.svg" alt="" /><span>xbabel</span></div>
+    <div class="kicker">KONTEXT</div>
+    <div class="row">${ctx("all", "Alle")}${ctx("work", "Arbeit")}${ctx("personal", "Privat")}</div>
+    <div class="kicker">BEREICHE</div>
+    ${nav("today", "Heute")}${nav("calendar", "Kalender")}${nav("chats", "Chats")}${nav("calls", "Calls")}
+  </div>
+  <button class="pill block${state.section === "settings" ? " on" : ""}" data-section="settings">Accounts & Settings</button>
+  </aside>`;
+}
+
+function renderStage() {
+  if (state.section !== "today") {
+    const names = { calendar: "Kalender", chats: "Chats", calls: "Calls", settings: "Accounts & Settings" };
+    const who = state.openedChat ? ` · ${esc(CHATS.find((c) => c.id === state.openedChat)?.title || "")}` : "";
+    return `<div class="other"><strong>${names[state.section] || ""}${who}</strong>Auswahl auf Today ist geleert. Zurück über «Heute».</div>`;
+  }
+  if (state.variant === "B") return renderB();
+  if (state.variant === "C") return renderC();
+  return renderA();
+}
+
+function snapshot() {
+  const all = chats();
+  return {
+    variant: state.variant,
+    context: state.context,
+    section: state.section,
+    now: "16:40",
+    selectedId: state.selectedId,
+    openedChat: state.openedChat,
+    slotEvent: slotEvent()?.id || null,
+    call: state.call,
+    stage: state.stage,
+    muted: state.muted,
+    unreadShown: all.slice(0, 5).map((c) => c.id),
+    unreadOverflow: Math.max(0, all.length - 5),
+    rsvp: state.rsvp,
+  };
+}
+
+function paint() {
+  document.getElementById("app").innerHTML = renderRail() + `<main class="stage">${renderStage()}</main>`;
+  const meta = VARIANTS.find((v) => v[0] === state.variant);
+  document.getElementById("label").textContent = `${meta[0]} · ${meta[1]} — ${meta[2]}`;
+  document.getElementById("state").textContent = JSON.stringify(snapshot(), null, 2);
+}
+
+function setVariant(key) {
+  const known = VARIANTS.some((v) => v[0] === key);
+  state.variant = known ? key : "A";
+  const url = new URL(location.href);
+  url.searchParams.set("variant", state.variant);
+  history.replaceState(null, "", url);
+  paint();
+}
+function cycle(step) {
+  const i = VARIANTS.findIndex((v) => v[0] === state.variant);
+  const next = VARIANTS[(i + step + VARIANTS.length) % VARIANTS.length][0];
+  setVariant(next);
+}
+function clearSelection() { state.selectedId = null; }
+function leaveToday() { clearSelection(); state.openedChat = null; }
+
+document.getElementById("app").addEventListener("click", (event) => {
+  const t = event.target.closest("[data-context],[data-section],[data-select],[data-chat],[data-act],[data-rsvp]");
+  if (!t) return;
+  if (t.dataset.context) {
+    state.context = t.dataset.context;
+    if (state.selectedId && !events().some((e) => e.id === state.selectedId)) clearSelection();
+  } else if (t.dataset.section) {
+    if (t.dataset.section !== "today") leaveToday();
+    state.section = t.dataset.section;
+  } else if (t.dataset.select) {
+    state.selectedId = t.dataset.select;
+  } else if (t.dataset.chat) {
+    leaveToday();
+    state.section = "chats";
+    state.openedChat = t.dataset.chat;
+  } else if (t.dataset.rsvp) {
+    if (state.selectedId) state.rsvp[state.selectedId] = t.dataset.rsvp;
+  } else if (t.dataset.act === "back") {
+    clearSelection();
+  } else if (t.dataset.act === "all-chats") {
+    leaveToday();
+    state.section = "chats";
+  } else if (t.dataset.act === "join-slot") {
+    const ev = slotEvent();
+    if (ev) state.stage = ev.title;
+  } else if (t.dataset.act === "join-selected") {
+    const ev = selected();
+    if (ev && canJoin(ev)) state.stage = ev.title;
+  } else if (t.dataset.act === "answer") {
+    state.call = "connected";
+  } else if (t.dataset.act === "reject" || t.dataset.act === "hangup") {
+    state.call = null;
+    state.muted = false;
+  } else if (t.dataset.act === "mute") {
+    state.muted = !state.muted;
+  } else if (t.dataset.act === "leave") {
+    state.stage = null;
+  }
+  paint();
+});
+
+document.getElementById("prev").onclick = () => cycle(-1);
+document.getElementById("next").onclick = () => cycle(1);
+document.getElementById("chrome").addEventListener("click", (event) => {
+  const b = event.target.closest("[data-scene]");
+  if (!b) return;
+  const s = b.dataset.scene;
+  if (s === "ring") state.call = "ringing";
+  if (s === "hangup") { state.call = null; state.muted = false; }
+  if (s === "stage") state.stage = state.stage || "Design Review";
+  if (s === "leave") state.stage = null;
+  if (s === "clearday") { state.hideEvents = true; clearSelection(); }
+  if (s === "restore") state.hideEvents = false;
+  if (s === "nomail") state.hideUnread = true;
+  if (s === "mail") state.hideUnread = false;
+  paint();
+});
+document.addEventListener("keydown", (event) => {
+  const tag = document.activeElement?.tagName;
+  if (tag === "INPUT" || tag === "TEXTAREA") return;
+  if (event.key === "ArrowLeft" || event.key === "ArrowRight") {
+    event.preventDefault();
+    cycle(event.key === "ArrowLeft" ? -1 : 1);
+  }
+  if (event.key === "Escape" && state.section === "today" && state.selectedId) {
+    clearSelection();
+    paint();
+  }
+});
+setVariant(new URLSearchParams(location.search).get("variant") || "A");
+</script>
+</body>
+</html>
