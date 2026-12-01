@@ -27,8 +27,8 @@ A user-facing grouping and filter mode (**Work**, **Personal**, or **All**) assi
 _Avoid_: Workspace, mode, profile
 
 **Session**:
-The live runtime authentication state for an **Account**—either an active browser/WebView session without stored tokens on disk (Teams) or an OS-keyring-backed credential handle (Google, CalDAV, SIP, Slack, Matrix).
-_Avoid_: Token, cookie jar, login state
+The live runtime authentication state for an **Account**—either a Teams browser profile that stays signed in without a window, or an OS-keyring credential handle (Google, CalDAV, SIP, Slack, Matrix).
+_Avoid_: Token, cookie jar, login state, browser window
 
 ### Chat, Calls & Meetings
 
