@@ -210,6 +210,12 @@ pub struct HubController {
     teams_runtime: Option<xbabel_teams::session::TeamsSessionManager>,
     teams_start_errors: HashMap<AccountId, String>,
     teams_graph_probe: Option<Box<dyn session_lifecycle::TeamsGraphProbe>>,
+    #[cfg_attr(not(test), allow(dead_code))]
+    teams_session_probe: Option<Box<dyn session_lifecycle::TeamsSessionStatusProbe>>,
+    #[cfg_attr(not(test), allow(dead_code))]
+    teams_probe_status: HashMap<AccountId, session_lifecycle::TeamsProbeStatus>,
+    #[cfg_attr(not(test), allow(dead_code))]
+    automatic_sign_in_window: HashSet<AccountId>,
 }
 
 mod calendar;
@@ -306,6 +312,9 @@ impl HubController {
             teams_runtime: None,
             teams_start_errors: HashMap::new(),
             teams_graph_probe: None,
+            teams_session_probe: None,
+            teams_probe_status: HashMap::new(),
+            automatic_sign_in_window: HashSet::new(),
         };
         hub.restore_persisted_chat_providers()?;
         Ok(hub)

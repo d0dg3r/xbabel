@@ -4,9 +4,9 @@
 
 **Blocked by:** 01: Windowless start
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] A loading probe opens no window and shows no Chats or Calls start control.
-- [ ] `NeedsSignIn` on a running **Session** opens the sign-in window, including after the **Session** was connected.
-- [ ] That automatic window restarts the **Account** once without a window when the probe becomes connected.
-- [ ] The same sign-in does not cycle the window.
+- [x] A loading probe opens no window and shows no Chats or Calls start control.
+- [x] `NeedsSignIn` on a running **Session** opens the sign-in window, including after the **Session** was connected.
+- [x] That automatic window restarts the **Account** once without a window when the probe becomes connected.
+- [x] The same sign-in does not cycle the window.
