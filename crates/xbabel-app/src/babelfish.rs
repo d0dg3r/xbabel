@@ -28,13 +28,9 @@ pub enum BabelfishUiOutcome {
     Failed { message: String },
 }
 
-pub fn babelfish_ui_outcome(
-    result: Result<DraftProposal, BabelfishError>,
-) -> BabelfishUiOutcome {
+pub fn babelfish_ui_outcome(result: Result<DraftProposal, BabelfishError>) -> BabelfishUiOutcome {
     match result {
-        Ok(draft) => BabelfishUiOutcome::DraftCreated {
-            draft_id: draft.id,
-        },
+        Ok(draft) => BabelfishUiOutcome::DraftCreated { draft_id: draft.id },
         Err(err) => BabelfishUiOutcome::Failed {
             message: err.to_string(),
         },

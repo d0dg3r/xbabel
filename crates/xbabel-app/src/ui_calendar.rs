@@ -904,9 +904,10 @@ impl XbabelHubView {
                                     .child(ev.title.clone()),
                             )
                             .child(
-                                div().text_xs().text_color(rgb(TEXT_MUTED)).child(
-                                    format_event_time(&self.hub, ev),
-                                ),
+                                div()
+                                    .text_xs()
+                                    .text_color(rgb(TEXT_MUTED))
+                                    .child(format_event_time(&self.hub, ev)),
                             )
                     })),
             )

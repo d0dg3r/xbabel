@@ -119,7 +119,10 @@ impl HubController {
     }
 
     pub fn settings_matrix_device_label(&self) -> &'static str {
-        self.connect_phrase("Geräte-ID (leer lässt XBABEL)", "Device ID (empty keeps XBABEL)")
+        self.connect_phrase(
+            "Geräte-ID (leer lässt XBABEL)",
+            "Device ID (empty keeps XBABEL)",
+        )
     }
 
     pub fn settings_server_url_label(&self) -> &'static str {
@@ -183,10 +186,7 @@ impl HubController {
     }
 
     pub fn settings_plugin_args_label(&self) -> &'static str {
-        self.connect_phrase(
-            "Plugin-Argumente (optional)",
-            "Plugin arguments (optional)",
-        )
+        self.connect_phrase("Plugin-Argumente (optional)", "Plugin arguments (optional)")
     }
 
     pub fn settings_sip_user_label(&self) -> &'static str {
@@ -205,7 +205,10 @@ impl HubController {
     }
 
     pub fn settings_imap_secret_label(&self) -> &'static str {
-        self.connect_phrase("IMAP-Passwort oder App-Passwort", "IMAP password or app password")
+        self.connect_phrase(
+            "IMAP-Passwort oder App-Passwort",
+            "IMAP password or app password",
+        )
     }
 
     pub fn settings_carddav_secret_label(&self) -> &'static str {
@@ -337,7 +340,10 @@ impl HubController {
     }
 
     pub fn settings_need_carddav_url(&self) -> &'static str {
-        self.connect_phrase("Bitte eine CardDAV-Adresse eingeben.", "Enter a CardDAV address.")
+        self.connect_phrase(
+            "Bitte eine CardDAV-Adresse eingeben.",
+            "Enter a CardDAV address.",
+        )
     }
 
     pub fn settings_need_carddav_secret(&self) -> &'static str {
@@ -402,9 +408,9 @@ impl HubController {
             InterfaceLanguage::German => format!(
                 "Slack-Account «{name}» verbunden. Das Geheimnis bleibt im OS-Schlüsselbund."
             ),
-            InterfaceLanguage::English => format!(
-                "Slack Account «{name}» connected. The secret stays in the OS keyring."
-            ),
+            InterfaceLanguage::English => {
+                format!("Slack Account «{name}» connected. The secret stays in the OS keyring.")
+            }
         }
     }
 
@@ -477,12 +483,12 @@ impl HubController {
 
     pub fn settings_sip_connected(&self, name: &str) -> String {
         match self.interface_language {
-            InterfaceLanguage::German => format!(
-                "SIP-Account «{name}» verbunden. Das Passwort bleibt im OS-Schlüsselbund."
-            ),
-            InterfaceLanguage::English => format!(
-                "SIP Account «{name}» connected. The password stays in the OS keyring."
-            ),
+            InterfaceLanguage::German => {
+                format!("SIP-Account «{name}» verbunden. Das Passwort bleibt im OS-Schlüsselbund.")
+            }
+            InterfaceLanguage::English => {
+                format!("SIP Account «{name}» connected. The password stays in the OS keyring.")
+            }
         }
     }
 

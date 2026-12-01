@@ -224,10 +224,10 @@ pub struct HubController {
 }
 
 mod calendar;
-mod connect_copy;
 mod catalog;
 mod catalog_calendar;
 mod chats;
+mod connect_copy;
 mod drafts;
 mod hub_backup;
 mod interface_language;

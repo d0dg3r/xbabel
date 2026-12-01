@@ -117,7 +117,11 @@ fn mcp_flag_lists_whitelist_tools_without_gpui() {
         .collect();
     assert!(names.contains(&"create_draft"));
     assert!(names.contains(&"list_contexts"));
-    assert!(names.iter().all(|n| !n.contains("send") && *n != "place_call"));
+    assert!(
+        names
+            .iter()
+            .all(|n| !n.contains("send") && *n != "place_call")
+    );
 
     let status = child
         .wait_timeout(Duration::from_secs(5))
@@ -154,17 +158,11 @@ fn mcp_flag_refuses_when_babelfish_disabled() {
 }
 
 trait WaitTimeout {
-    fn wait_timeout(
-        &mut self,
-        dur: Duration,
-    ) -> std::io::Result<Option<std::process::ExitStatus>>;
+    fn wait_timeout(&mut self, dur: Duration) -> std::io::Result<Option<std::process::ExitStatus>>;
 }
 
 impl WaitTimeout for std::process::Child {
-    fn wait_timeout(
-        &mut self,
-        dur: Duration,
-    ) -> std::io::Result<Option<std::process::ExitStatus>> {
+    fn wait_timeout(&mut self, dur: Duration) -> std::io::Result<Option<std::process::ExitStatus>> {
         let start = Instant::now();
         loop {
             if let Some(status) = self.try_wait()? {
