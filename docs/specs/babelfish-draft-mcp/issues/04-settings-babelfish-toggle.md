@@ -4,7 +4,7 @@
 
 **Blocked by:** 02
 
-**Status:** ready-for-agent
+**Status:** claimed
 
 - [ ] Config fields default off / safe defaults
 - [ ] Settings UI can toggle and edit URL/model/language
