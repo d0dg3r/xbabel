@@ -102,6 +102,9 @@ struct XbabelHubView {
     username_input: Entity<InputState>,
     password_input: Entity<InputState>,
     jitsi_base_input: Entity<InputState>,
+    babelfish_ollama_input: Entity<InputState>,
+    babelfish_model_input: Entity<InputState>,
+    babelfish_translate_input: Entity<InputState>,
     sync_in_flight: bool,
     stage_status: Option<String>,
     teams_sessions: TeamsSessionManager,
@@ -186,6 +189,22 @@ impl XbabelHubView {
                 .default_value(jitsi_default)
                 .placeholder("https://meet.jit.si")
         });
+        let babelfish_cfg = hub.config().babelfish.clone();
+        let babelfish_ollama_input = cx.new(|cx| {
+            InputState::new(window, cx)
+                .default_value(babelfish_cfg.ollama_base_url.clone())
+                .placeholder("http://127.0.0.1:11434")
+        });
+        let babelfish_model_input = cx.new(|cx| {
+            InputState::new(window, cx)
+                .default_value(babelfish_cfg.model.clone())
+                .placeholder("llama3.2")
+        });
+        let babelfish_translate_input = cx.new(|cx| {
+            InputState::new(window, cx)
+                .default_value(babelfish_cfg.translate_default.clone())
+                .placeholder("de-CH")
+        });
         let mut view = Self {
             hub,
             paths,
@@ -200,6 +219,9 @@ impl XbabelHubView {
             username_input,
             password_input,
             jitsi_base_input,
+            babelfish_ollama_input,
+            babelfish_model_input,
+            babelfish_translate_input,
             sync_in_flight: false,
             stage_status: None,
             teams_sessions,

@@ -73,6 +73,8 @@ impl XbabelHubView {
                     .copied()
                     .find(|chat| chat.id == conversation_id)
                     .is_some_and(|chat| chat.kind == xbabel_core::ConversationKind::Group);
+                let show_babelfish =
+                    crate::babelfish::babelfish_actions_visible(self.hub.config());
                 v_flex()
                     .gap_2()
                     .child(
@@ -83,6 +85,10 @@ impl XbabelHubView {
                             .child(
                                 h_flex()
                                     .gap_2()
+                                    .when(show_babelfish, |el| {
+                                        // Slot for Summary/Translate (ticket 07); gated off when disabled.
+                                        el.child(div().id("babelfish-actions").gap_2())
+                                    })
                                     .child(Self::pill_button(
                                         "chat-mails",
                                         "Mails",

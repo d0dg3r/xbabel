@@ -4,8 +4,8 @@
 
 **Blocked by:** 02
 
-**Status:** claimed
+**Status:** done
 
-- [ ] Config fields default off / safe defaults
-- [ ] Settings UI can toggle and edit URL/model/language
-- [ ] When disabled, Babelfish UI actions stay hidden
+- [x] Config fields default off / safe defaults
+- [x] Settings UI can toggle and edit URL/model/language
+- [x] When disabled, Babelfish UI actions stay hidden

@@ -46,6 +46,26 @@ impl Default for QuietHoursConfig {
     }
 }
 
+/// Opt-in Babelfish local LLM settings (ADR-0013). Default **disabled**.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct BabelfishConfig {
+    pub enabled: bool,
+    pub ollama_base_url: String,
+    pub model: String,
+    pub translate_default: String,
+}
+
+impl Default for BabelfishConfig {
+    fn default() -> Self {
+        Self {
+            enabled: false,
+            ollama_base_url: "http://127.0.0.1:11434".into(),
+            model: "llama3.2".into(),
+            translate_default: "de-CH".into(),
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct AccountConfig {
     pub id: AccountId,
@@ -80,6 +100,8 @@ pub struct HubConfig {
     pub talk_accounts: Vec<TalkAccountConfig>,
     #[serde(default)]
     pub plugin_accounts: Vec<PluginAccountConfig>,
+    #[serde(default)]
+    pub babelfish: BabelfishConfig,
 }
 
 fn default_personal_quiet_hours() -> QuietHoursConfig {
@@ -107,6 +129,7 @@ impl Default for HubConfig {
             slack_accounts: Vec::new(),
             talk_accounts: Vec::new(),
             plugin_accounts: Vec::new(),
+            babelfish: BabelfishConfig::default(),
         }
     }
 }

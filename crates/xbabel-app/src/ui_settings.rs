@@ -748,6 +748,7 @@ impl XbabelHubView {
         let pers_default_id = self.hub.config().personal_default_calendar_id.clone();
         let work_qh = self.hub.config().work_quiet_hours.clone();
         let pers_qh = self.hub.config().personal_quiet_hours.clone();
+        let babelfish_enabled = self.hub.babelfish_enabled();
         let teams_specs = self.hub.teams_session_specs();
         let hub_config = self.hub.config();
         let mut chat_account_rows: Vec<(String, String, bool, String, AccountId)> = Vec::new();
@@ -1629,6 +1630,157 @@ impl XbabelHubView {
                                 })),
                         )
                     }),
+            )
+            .child(
+                v_flex()
+                    .p_4()
+                    .rounded_lg()
+                    .bg(rgb(PANEL_BG))
+                    .border_1()
+                    .border_color(rgb(BORDER_HEX))
+                    .gap_3()
+                    .child(
+                        div()
+                            .text_sm()
+                            .font_bold()
+                            .text_color(rgb(GOLD))
+                            .child("Babelfish (lokal, opt-in)"),
+                    )
+                    .child(
+                        h_flex()
+                            .items_center()
+                            .gap_2()
+                            .child(
+                                div()
+                                    .w(px(140.))
+                                    .text_xs()
+                                    .text_color(rgb(TEXT_MUTED))
+                                    .child("Babelfish:"),
+                            )
+                            .child(Self::pill_button(
+                                "babelfish-toggle",
+                                if babelfish_enabled { "An" } else { "Aus" },
+                                babelfish_enabled,
+                                move |this, _, cx| {
+                                    let next = !this.hub.babelfish_enabled();
+                                    match this.hub.set_babelfish_enabled(next) {
+                                        Ok(()) => {
+                                            this.onboarding_status = Some(if next {
+                                                "Babelfish eingeschaltet.".into()
+                                            } else {
+                                                "Babelfish ausgeschaltet.".into()
+                                            });
+                                        }
+                                        Err(err) => {
+                                            this.onboarding_status = Some(format!("Fehler: {err}"));
+                                        }
+                                    }
+                                    cx.notify();
+                                },
+                                cx,
+                            )),
+                    )
+                    .child(
+                        h_flex()
+                            .items_center()
+                            .gap_2()
+                            .child(
+                                div()
+                                    .w(px(140.))
+                                    .text_xs()
+                                    .text_color(rgb(TEXT_MUTED))
+                                    .child("Ollama URL:"),
+                            )
+                            .child(div().flex_1().child(Input::new(&self.babelfish_ollama_input)))
+                            .child(Self::pill_button(
+                                "babelfish-save-ollama",
+                                "Speichern",
+                                false,
+                                |this, _, cx| {
+                                    let val = this.babelfish_ollama_input.read(cx).value().to_string();
+                                    match this.hub.set_babelfish_ollama_base_url(&val) {
+                                        Ok(()) => {
+                                            this.onboarding_status =
+                                                Some("Ollama Basis-URL gespeichert.".into());
+                                        }
+                                        Err(err) => {
+                                            this.onboarding_status = Some(format!("Fehler: {err}"));
+                                        }
+                                    }
+                                    cx.notify();
+                                },
+                                cx,
+                            )),
+                    )
+                    .child(
+                        h_flex()
+                            .items_center()
+                            .gap_2()
+                            .child(
+                                div()
+                                    .w(px(140.))
+                                    .text_xs()
+                                    .text_color(rgb(TEXT_MUTED))
+                                    .child("Modell:"),
+                            )
+                            .child(div().flex_1().child(Input::new(&self.babelfish_model_input)))
+                            .child(Self::pill_button(
+                                "babelfish-save-model",
+                                "Speichern",
+                                false,
+                                |this, _, cx| {
+                                    let val = this.babelfish_model_input.read(cx).value().to_string();
+                                    match this.hub.set_babelfish_model(&val) {
+                                        Ok(()) => {
+                                            this.onboarding_status =
+                                                Some("Babelfish-Modell gespeichert.".into());
+                                        }
+                                        Err(err) => {
+                                            this.onboarding_status = Some(format!("Fehler: {err}"));
+                                        }
+                                    }
+                                    cx.notify();
+                                },
+                                cx,
+                            )),
+                    )
+                    .child(
+                        h_flex()
+                            .items_center()
+                            .gap_2()
+                            .child(
+                                div()
+                                    .w(px(140.))
+                                    .text_xs()
+                                    .text_color(rgb(TEXT_MUTED))
+                                    .child("Übersetzen nach:"),
+                            )
+                            .child(
+                                div()
+                                    .flex_1()
+                                    .child(Input::new(&self.babelfish_translate_input)),
+                            )
+                            .child(Self::pill_button(
+                                "babelfish-save-lang",
+                                "Speichern",
+                                false,
+                                |this, _, cx| {
+                                    let val =
+                                        this.babelfish_translate_input.read(cx).value().to_string();
+                                    match this.hub.set_babelfish_translate_default(&val) {
+                                        Ok(()) => {
+                                            this.onboarding_status =
+                                                Some("Übersetzungsziel gespeichert.".into());
+                                        }
+                                        Err(err) => {
+                                            this.onboarding_status = Some(format!("Fehler: {err}"));
+                                        }
+                                    }
+                                    cx.notify();
+                                },
+                                cx,
+                            )),
+                    ),
             )
             .child(div().text_xs().text_color(rgb(TEXT_MUTED)).child(format!(
                 "Config: {} | SQLite: {} | Secrets: OS-Keyring",

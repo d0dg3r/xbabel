@@ -1,7 +1,7 @@
 use xbabel_core::{AccountId, CalendarSourceKind, ContextKind, ProviderKind};
 use xbabel_store::{
-    AccountConfig, CalendarSourceConfig, HubConfig, InMemorySecretStore, QuietHoursConfig,
-    SecretStore, load_config, save_config,
+    AccountConfig, BabelfishConfig, CalendarSourceConfig, HubConfig, InMemorySecretStore,
+    QuietHoursConfig, SecretStore, load_config, save_config,
 };
 
 #[test]
@@ -16,6 +16,23 @@ active_end_hour = 18
 "#;
     let cfg: HubConfig = toml::from_str(raw).expect("parse legacy config");
     assert!(cfg.talk_accounts.is_empty());
+}
+
+#[test]
+fn legacy_config_without_babelfish_defaults_off_with_safe_ollama() {
+    let raw = r#"
+default_jitsi_base_url = "https://meet.jit.si"
+
+[work_quiet_hours]
+enabled = true
+active_start_hour = 8
+active_end_hour = 18
+"#;
+    let cfg: HubConfig = toml::from_str(raw).expect("parse legacy config");
+    assert!(!cfg.babelfish.enabled);
+    assert_eq!(cfg.babelfish.ollama_base_url, "http://127.0.0.1:11434");
+    assert_eq!(cfg.babelfish.model, "llama3.2");
+    assert_eq!(cfg.babelfish.translate_default, "de-CH");
 }
 
 #[test]
@@ -69,6 +86,7 @@ fn missing_config_returns_defaults_and_round_trips_without_secrets() {
         slack_accounts: Vec::new(),
         talk_accounts: Vec::new(),
         plugin_accounts: Vec::new(),
+        babelfish: BabelfishConfig::default(),
     };
 
     save_config(&config_path, &custom).expect("save config");
