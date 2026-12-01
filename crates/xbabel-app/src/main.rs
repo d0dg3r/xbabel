@@ -1,5 +1,6 @@
 //! Desktop Hub entrypoint (GPUI 3-zone shell backed by `HubController`).
 
+mod babelfish;
 mod controller;
 mod settings_onboarding;
 mod ui_calendar;
