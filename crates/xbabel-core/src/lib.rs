@@ -10,7 +10,10 @@ pub mod platform;
 pub mod profile_lock;
 pub mod secrets;
 
-pub use browser::{stage_partition_name, stage_profile_dir};
+pub use browser::{
+    meeting_stage_partition, stage_partition_name, stage_profile_dir,
+    stage_profile_dir_for_partition, stage_talk_partition_from_base_url,
+};
 pub use contracts::{
     AddressBookProvider, CalendarProvider, CallProvider, ChatProvider, EventCache, MailProvider,
     PersonMailCache, PresenceProvider, ProviderError,

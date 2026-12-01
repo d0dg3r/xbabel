@@ -10825,6 +10825,7 @@ name = "xbabel-stage"
 version = "0.1.0"
 dependencies = [
  "serde_json",
+ "tempfile",
  "tungstenite",
  "xbabel-core",
 ]
