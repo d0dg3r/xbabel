@@ -26,7 +26,8 @@
 | `crates/xbabel-plugin` | Out-of-process chat plugin host (`FakePluginTransport`, `StdioPluginTransport` / `spawn_stdio_transport`, `IpcChatProvider`) (ADR-0010) |
 | `crates/xbabel-stage` | `MeetingStageController`, CDP HTTP/WebSocket client, isolated Chromium `--app` launcher & profile partitioner, pre-join `ReminderScheduler` |
 | `crates/xbabel-teams` | `TeamsSessionSpec`, `TeamsSessionManager`, MSAL storage/cookie CDP probes (zero tokens on plain disk) |
-| `crates/xbabel-app` | `HubController` modules & GPUI desktop shell (`src/main.rs`) |
+| `crates/xbabel-babelfish` | *(planned)* Draft-only MCP, `DraftStore`, `BabelfishLlm` (ADR-0013) |
+| `crates/xbabel-app` | `HubController` modules & GPUI desktop shell (`src/main.rs`); planned `--mcp` |
 
 ## Daily Commands & Runtime Paths
 
@@ -69,4 +70,4 @@ Status of findings from the two-axis review (`Standards` + `Spec`):
 5. **IPC Chat Plugin Host:** [ADR-0010](adr/0010-ipc-chat-plugin-host.md) + [`ipc-chat-plugins`](specs/ipc-chat-plugins/spec.md) tickets `01`–`05` **done** (`xbabel-plugin` fake + stdio NDJSON spawn, Hub/Settings).
 6. **Work chats — Slack:** Grill + Spike F + [ADR-0011](adr/0011-slack-chat-provider.md) + [`work-chats-slack`](specs/work-chats-slack/spec.md) tickets `01`–`07` **done** (Hub seams, live `SlackHttpChatProvider`, Settings paste + OAuth loopback PKCE).
 7. **Nextcloud Talk / BBB:** Grill + Spike G + [ADR-0012](adr/0012-nextcloud-talk-chat-provider.md) + [`work-chats-nextcloud-talk`](specs/work-chats-nextcloud-talk/spec.md) tickets `01`–`07` **done** (in-tree `xbabel-talk`, live OCS, boot re-attach, Talk Stage partition; BBB Stage-only). **On `main`.**
-8. **Babelfish (grilling):** Local draft-only MCP + opt-in translation/summaries; agents may only create **DraftProposal**s (AGENTS.md / Glossary). Spec slug TBD after grill closes.
+8. **Babelfish:** Grill + Spike H (`spikes/babelfish-mcp`, mock + stdio OK) + [ADR-0013](adr/0013-babelfish-draft-only-mcp.md) + spec [`babelfish-draft-mcp`](specs/babelfish-draft-mcp/spec.md). **Next:** approve ticket breakdown → `/implement-spec`. No production crate yet.
