@@ -4,7 +4,7 @@
 
 **Blocked by:** 01–05 Hub seams
 
-**Status:** ready-for-agent
+**Status:** claimed
 
 ## Seams
 
