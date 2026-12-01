@@ -4,7 +4,9 @@ pub mod config;
 pub mod secrets;
 pub mod sqlite;
 
-pub use config::{AccountConfig, HubConfig, QuietHoursConfig, XdgPaths, load_config, save_config};
+pub use config::{
+    AccountConfig, BabelfishConfig, HubConfig, QuietHoursConfig, XdgPaths, load_config, save_config,
+};
 pub use secrets::OsKeyringSecretStore;
 pub use sqlite::SqliteHubStore;
 pub use xbabel_core::{CalendarSourceConfig, InMemorySecretStore, SecretStore};

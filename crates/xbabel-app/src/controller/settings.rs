@@ -911,6 +911,44 @@ impl HubController {
         }
         self.persist_config()
     }
+
+    pub fn babelfish_enabled(&self) -> bool {
+        self.config.babelfish.enabled
+    }
+
+    pub fn set_babelfish_enabled(&mut self, enabled: bool) -> Result<(), StoreError> {
+        self.config.babelfish.enabled = enabled;
+        self.persist_config()
+    }
+
+    pub fn set_babelfish_ollama_base_url(&mut self, base_url: &str) -> Result<(), StoreError> {
+        let trimmed = base_url.trim().trim_end_matches('/');
+        if trimmed.is_empty() {
+            return Err(StoreError::new("Ollama Basis-URL darf nicht leer sein"));
+        }
+        self.config.babelfish.ollama_base_url = trimmed.to_string();
+        self.persist_config()
+    }
+
+    pub fn set_babelfish_model(&mut self, model: &str) -> Result<(), StoreError> {
+        let trimmed = model.trim();
+        if trimmed.is_empty() {
+            return Err(StoreError::new("Babelfish-Modell darf nicht leer sein"));
+        }
+        self.config.babelfish.model = trimmed.to_string();
+        self.persist_config()
+    }
+
+    pub fn set_babelfish_translate_default(&mut self, lang: &str) -> Result<(), StoreError> {
+        let trimmed = lang.trim();
+        if trimmed.is_empty() {
+            return Err(StoreError::new(
+                "Babelfish-Übersetzungsziel darf nicht leer sein",
+            ));
+        }
+        self.config.babelfish.translate_default = trimmed.to_string();
+        self.persist_config()
+    }
     #[cfg_attr(not(test), allow(dead_code))]
     pub fn sync_now(&mut self, now_epoch_secs: i64) -> Result<SyncReport, StoreError> {
         let mut cache = HubStoreEventCache {
