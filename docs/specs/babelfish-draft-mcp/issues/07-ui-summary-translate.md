@@ -4,7 +4,7 @@
 
 **Blocked by:** 02, 04, 05
 
-**Status:** ready-for-agent
+**Status:** claimed
 
 - [ ] Actions only when Babelfish enabled
 - [ ] Scope = open thread and/or selected **UnifiedEvent**

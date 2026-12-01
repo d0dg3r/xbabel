@@ -4,7 +4,7 @@
 
 **Blocked by:** 05
 
-**Status:** ready-for-agent
+**Status:** claimed
 
 - [ ] ChatReply Accept opens/fills Composer only
 - [ ] Calendar Accept opens Event-Editor prefilled only
