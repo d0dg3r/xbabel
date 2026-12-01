@@ -1,6 +1,6 @@
 # Feature Spec: Work Chats — Slack (`ChatProvider`)
 
-**Status:** in-progress (Hub seams done; tickets `06`–`07` live Web API + OAuth)
+**Status:** done
 
 ## Problem Statement
 

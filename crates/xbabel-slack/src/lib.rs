@@ -1,12 +1,161 @@
 //! Slack chat **Provider** (ADR-0011): fake for Hub tests + live Web API over `reqwest`.
 
+use base64::Engine as _;
+use base64::engine::general_purpose::URL_SAFE_NO_PAD;
+use rand::RngCore;
 use serde::Deserialize;
+use sha2::{Digest, Sha256};
 use std::collections::HashMap;
 use std::time::Duration;
+use url::Url;
 use xbabel_core::{
     AccountId, ChatLine, ChatProvider, ContextKind, ConversationKind, ConversationSummary,
     ProviderError, SessionHealth,
 };
+
+/// User scopes for Hub chat (Spike F / grill) — no public channel flood.
+pub const SLACK_USER_SCOPES: &str = concat!(
+    "groups:read,groups:history,",
+    "im:read,im:history,",
+    "mpim:read,mpim:history,",
+    "chat:write,users:read"
+);
+
+/// OAuth v2 PKCE session for Slack Desktop loopback (ADR-0011).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SlackOauthPkce {
+    pub client_id: String,
+    pub redirect_uri: String,
+    pub verifier: String,
+    pub code_challenge: String,
+    pub state: String,
+}
+
+impl SlackOauthPkce {
+    pub fn generate(client_id: impl Into<String>, redirect_uri: impl Into<String>) -> Self {
+        let mut verifier_bytes = [0u8; 32];
+        let mut state_bytes = [0u8; 18];
+        let mut rng = rand::rng();
+        rng.fill_bytes(&mut verifier_bytes);
+        rng.fill_bytes(&mut state_bytes);
+        let verifier = URL_SAFE_NO_PAD.encode(verifier_bytes);
+        let code_challenge = URL_SAFE_NO_PAD.encode(Sha256::digest(verifier.as_bytes()));
+        Self {
+            client_id: client_id.into(),
+            redirect_uri: redirect_uri.into(),
+            verifier,
+            code_challenge,
+            state: URL_SAFE_NO_PAD.encode(state_bytes),
+        }
+    }
+
+    pub fn authorize_url(&self) -> String {
+        let mut url = Url::parse("https://slack.com/oauth/v2/authorize").expect("auth url");
+        {
+            let mut q = url.query_pairs_mut();
+            q.append_pair("client_id", &self.client_id);
+            q.append_pair("user_scope", SLACK_USER_SCOPES);
+            q.append_pair("scope", "");
+            q.append_pair("redirect_uri", &self.redirect_uri);
+            q.append_pair("state", &self.state);
+            q.append_pair("code_challenge", &self.code_challenge);
+            q.append_pair("code_challenge_method", "S256");
+        }
+        url.into()
+    }
+}
+
+/// Result of `oauth.v2.access` (user token).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SlackOauthTokens {
+    pub access_token: String,
+    pub team_id: String,
+    pub team_name: String,
+    pub user_id: String,
+}
+
+/// Exchange authorization `code` for a user token (PKCE + client_secret).
+pub fn exchange_slack_oauth_code(
+    token_url: &str,
+    client_id: &str,
+    client_secret: &str,
+    code: &str,
+    redirect_uri: &str,
+    code_verifier: &str,
+) -> Result<SlackOauthTokens, ProviderError> {
+    let client = reqwest::blocking::Client::builder()
+        .timeout(Duration::from_secs(20))
+        .build()
+        .map_err(|err| ProviderError::new(format!("slack oauth client: {err}")))?;
+    let resp = client
+        .post(token_url)
+        .form(&[
+            ("client_id", client_id),
+            ("client_secret", client_secret),
+            ("code", code),
+            ("redirect_uri", redirect_uri),
+            ("code_verifier", code_verifier),
+            ("grant_type", "authorization_code"),
+        ])
+        .send()
+        .map_err(|err| ProviderError::new(format!("slack oauth exchange: {err}")))?;
+    let status = resp.status();
+    let text = resp
+        .text()
+        .map_err(|err| ProviderError::new(format!("slack oauth body: {err}")))?;
+    if !status.is_success() {
+        return Err(ProviderError::new(format!(
+            "slack oauth HTTP {status}: {text}"
+        )));
+    }
+    #[derive(Debug, Deserialize)]
+    struct Wire {
+        ok: bool,
+        #[serde(default)]
+        error: Option<String>,
+        #[serde(default)]
+        access_token: Option<String>,
+        #[serde(default)]
+        authed_user: Option<WireUser>,
+        #[serde(default)]
+        team: Option<WireTeam>,
+    }
+    #[derive(Debug, Deserialize)]
+    struct WireUser {
+        id: String,
+        #[serde(default)]
+        access_token: Option<String>,
+    }
+    #[derive(Debug, Deserialize)]
+    struct WireTeam {
+        id: String,
+        #[serde(default)]
+        name: String,
+    }
+    let wire: Wire = serde_json::from_str(&text)
+        .map_err(|err| ProviderError::new(format!("slack oauth json: {err}")))?;
+    if !wire.ok {
+        return Err(ProviderError::new(
+            wire.error.unwrap_or_else(|| "oauth.v2.access failed".into()),
+        ));
+    }
+    let user = wire
+        .authed_user
+        .ok_or_else(|| ProviderError::new("slack oauth missing authed_user"))?;
+    let team = wire
+        .team
+        .ok_or_else(|| ProviderError::new("slack oauth missing team"))?;
+    let access_token = user
+        .access_token
+        .or(wire.access_token)
+        .ok_or_else(|| ProviderError::new("slack oauth missing access_token"))?;
+    Ok(SlackOauthTokens {
+        access_token,
+        team_id: team.id,
+        team_name: team.name,
+        user_id: user.id,
+    })
+}
 
 pub fn slack_secret_key(account_id: &AccountId, slack_account_id: &str) -> String {
     format!("slack:{}:{}", account_id.0, slack_account_id)

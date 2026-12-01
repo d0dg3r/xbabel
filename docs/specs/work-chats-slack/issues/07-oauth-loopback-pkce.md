@@ -4,10 +4,11 @@
 
 **Blocked by:** 06 — live provider attach path
 
-**Status:** ready-for-agent
+**Status:** done
 
 ## Acceptance
 
-- [ ] Authorize URL + `oauth.v2.access` exchange (PKCE `code_verifier`) with mock token endpoint in tests.
-- [ ] Successful OAuth writes `SlackAccountConfig` non-secrets + user token in `SecretStore` and attaches live provider.
-- [ ] No secrets in `config.toml`.
+- [x] Authorize URL + `oauth.v2.access` exchange (PKCE `code_verifier`) with mock token endpoint in tests.
+- [x] Successful OAuth writes `SlackAccountConfig` non-secrets + user token in `SecretStore` and attaches live provider.
+- [x] No secrets in `config.toml`.
+- [x] Settings: URL «oauth» + Client-ID/Secret (or `XBABEL_SLACK_CLIENT_*`) opens loopback PKCE; paste path unchanged.
