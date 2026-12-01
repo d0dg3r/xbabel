@@ -472,10 +472,18 @@ impl Render for XbabelHubView {
                     return;
                 }
                 if !this.palette_open {
+                    if event.keystroke.key.as_str() == "escape"
+                        && this.hub.section() == HubSection::Today
+                    {
+                        this.hub.on_today_escape(false);
+                        cx.notify();
+                        cx.stop_propagation();
+                    }
                     return;
                 }
                 match event.keystroke.key.as_str() {
                     "escape" => {
+                        this.hub.on_today_escape(true);
                         this.close_palette(window, cx);
                         cx.stop_propagation();
                     }
@@ -515,7 +523,9 @@ impl Render for XbabelHubView {
             .text_color(rgb(TEXT_MAIN))
             .child(self.render_rail(cx))
             .child(self.render_center(cx))
-            .child(self.render_inspector(cx))
+            .when(self.hub.section() != HubSection::Today, |el| {
+                el.child(self.render_inspector(cx))
+            })
             .when(self.palette_open, |el| {
                 el.child(self.render_command_palette(cx))
             })

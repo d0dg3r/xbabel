@@ -314,6 +314,9 @@ impl HubController {
         self.section
     }
     pub fn set_section(&mut self, section: HubSection) {
+        if self.section == HubSection::Today && section != HubSection::Today {
+            self.selected_event_id = None;
+        }
         self.section = section;
     }
     pub fn area_rail(&self) -> Vec<RailEntry> {

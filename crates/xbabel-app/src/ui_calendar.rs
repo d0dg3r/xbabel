@@ -1098,7 +1098,9 @@ impl XbabelHubView {
             .flex_1()
             .gap_3()
             .child(self.render_today_slot(cx))
-            .child(if agenda.is_empty() {
+            .child(if self.hub.selected_event().is_some() {
+                self.render_today_inspector(cx).into_any_element()
+            } else if agenda.is_empty() {
                 div()
                     .id("today-agenda-empty")
                     .flex_1()
@@ -1117,6 +1119,7 @@ impl XbabelHubView {
                     .flex_1()
                     .gap_2()
                     .children(agenda.into_iter().enumerate().map(|(idx, row)| {
+                        let event_id = row.event_id.clone();
                         let dot = (!row.source_color_hex.is_empty())
                             .then(|| parse_hex_color(&row.source_color_hex));
                         h_flex()
@@ -1128,6 +1131,11 @@ impl XbabelHubView {
                             .bg(rgb(CARD_BG))
                             .border_1()
                             .border_color(rgb(BORDER_HEX))
+                            .cursor_pointer()
+                            .on_click(cx.listener(move |this, _, _, cx| {
+                                this.hub.select_event(&event_id);
+                                cx.notify();
+                            }))
                             .when_some(dot, |el, color| {
                                 el.child(div().w(px(12.)).h(px(12.)).rounded_full().bg(rgb(color)))
                             })
@@ -1661,9 +1669,30 @@ impl XbabelHubView {
             })
             .child(body)
     }
-    pub(crate) fn render_inspector(&self, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render_today_inspector(&self, cx: &mut Context<Self>) -> impl IntoElement {
+        v_flex()
+            .id("today-inspector")
+            .flex_1()
+            .min_h_0()
+            .gap_3()
+            .p_4()
+            .rounded_lg()
+            .bg(rgb(PANEL_BG))
+            .border_1()
+            .border_color(rgb(BORDER_HEX))
+            .child(Self::pill_button(
+                "today-back-to-agenda",
+                "Zur Agenda",
+                false,
+                |this, _, _| this.hub.clear_today_selection(),
+                cx,
+            ))
+            .child(self.inspector_details(cx))
+    }
+    fn inspector_details(&self, cx: &mut Context<Self>) -> impl IntoElement {
         let conflicts = self.hub.selected_event_conflicts();
-        let content = match self.hub.selected_event() {
+        let offers_join = self.hub.selected_event_offers_join(Local::now());
+        match self.hub.selected_event() {
             Some(ev) => {
                 let sources = ev
                     .source_accounts
@@ -1765,13 +1794,15 @@ impl XbabelHubView {
                         el.child(
                             v_flex()
                                 .gap_1()
-                                .child(Self::pill_button(
-                                    "insp-join",
-                                    format!("Beitreten ({})", platform_label(link.platform)),
-                                    true,
-                                    move |this, _, cx| this.join_meeting(&join_id, cx),
-                                    cx,
-                                ))
+                                .when(offers_join, |col| {
+                                    col.child(Self::pill_button(
+                                        "insp-join",
+                                        format!("Beitreten ({})", platform_label(link.platform)),
+                                        true,
+                                        move |this, _, cx| this.join_meeting(&join_id, cx),
+                                        cx,
+                                    ))
+                                })
                                 .child(div().text_xs().text_color(rgb(TEAL)).child(link.url)),
                         )
                     })
@@ -1839,8 +1870,8 @@ impl XbabelHubView {
                                     "Termin bearbeiten",
                                     false,
                                     |this, window, cx| {
-                                        this.hub.set_section(HubSection::Calendar);
                                         this.open_edit_event_editor(window, cx);
+                                        this.hub.set_section(HubSection::Calendar);
                                     },
                                     cx,
                                 )),
@@ -1860,8 +1891,9 @@ impl XbabelHubView {
                 .text_color(rgb(TEXT_MUTED))
                 .child("Termin auswählen, um Details, Konflikte, RSVP & Smart-Join zu sehen.")
                 .into_any_element(),
-        };
-
+        }
+    }
+    pub(crate) fn render_inspector(&self, cx: &mut Context<Self>) -> impl IntoElement {
         v_flex()
             .w(px(300.))
             .h_full()
@@ -1877,6 +1909,6 @@ impl XbabelHubView {
                     .text_color(rgb(TEXT_MUTED))
                     .child("INSPECTOR"),
             )
-            .child(content)
+            .child(self.inspector_details(cx))
     }
 }

@@ -3,6 +3,7 @@ use super::*;
 /// One row of the **Today** local-day agenda.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct TodayAgendaRow {
+    pub event_id: String,
     pub time_label: String,
     pub title: String,
     pub source_color_hex: String,
@@ -59,6 +60,7 @@ impl HubController {
         events
             .into_iter()
             .map(|ev| TodayAgendaRow {
+                event_id: ev.id.clone(),
                 time_label: agenda_time_label(ev),
                 title: ev.title.clone(),
                 source_color_hex: self.first_source_color(ev),
@@ -137,13 +139,41 @@ impl HubController {
     }
 
     pub fn open_today_all_chats(&mut self) {
-        self.section = HubSection::Chats;
+        self.set_section(HubSection::Chats);
     }
 
     pub fn open_today_unread(&mut self, conversation_id: &str) -> Result<(), ProviderError> {
         self.open_conversation(conversation_id)?;
-        self.section = HubSection::Chats;
+        self.set_section(HubSection::Chats);
         Ok(())
+    }
+
+    /// «Zur Agenda» returns Today to the agenda.
+    pub fn clear_today_selection(&mut self) {
+        self.selected_event_id = None;
+    }
+
+    /// Esc on Today. A closed palette clears the selection; an open one does not.
+    pub fn on_today_escape(&mut self, palette_open: bool) {
+        if palette_open {
+            return;
+        }
+        self.clear_today_selection();
+    }
+
+    /// Join on the selected UnifiedEvent.
+    /// All-day: join target and the local day still in progress.
+    /// Timed: join target and `end` still after `now`.
+    pub fn selected_event_offers_join(&self, now: DateTime<Local>) -> bool {
+        self.selected_event().is_some_and(|ev| {
+            if ev.meeting_links.is_empty() {
+                return false;
+            }
+            if ev.all_day_date.is_some() {
+                return event_on_local_day(ev, now.date_naive());
+            }
+            ev.end_epoch_secs > now.timestamp()
+        })
     }
 }
 
@@ -187,6 +217,269 @@ fn event_on_local_day(ev: &UnifiedEvent, day: NaiveDate) -> bool {
 mod tests {
     use super::super::*;
     use xbabel_store::SqliteHubStore;
+
+    #[test]
+    fn today_starts_with_no_selected_unified_event() {
+        let store = SqliteHubStore::open_in_memory().expect("open store");
+        let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+        hub.cached_events.push(timed_event("planung", "Planung", 9, 0));
+
+        assert_eq!(hub.section(), HubSection::Today);
+        assert!(hub.selected_event().is_none());
+    }
+
+    #[test]
+    fn selecting_an_agenda_row_selects_that_unified_event() {
+        let store = SqliteHubStore::open_in_memory().expect("open store");
+        let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+        let now = Local
+            .with_ymd_and_hms(2026, 6, 15, 12, 0, 0)
+            .single()
+            .expect("now");
+        hub.cached_events.push(timed_event("planung", "Planung", 9, 0));
+        hub.cached_events.push(timed_event("review", "Review", 14, 0));
+
+        let planung = hub
+            .today_agenda(now)
+            .into_iter()
+            .find(|row| row.title == "Planung")
+            .expect("planung row");
+        hub.select_event(&planung.event_id);
+
+        assert_eq!(
+            hub.selected_event().map(|ev| ev.id.as_str()),
+            Some("planung")
+        );
+    }
+
+    #[test]
+    fn selecting_an_agenda_row_keeps_the_unread_column() {
+        let store = SqliteHubStore::open_in_memory().expect("open store");
+        let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+        hub.cached_events.push(timed_event("planung", "Planung", 9, 0));
+        hub.cached_conversations.push(ConversationSummary {
+            id: "chat".into(),
+            account_id: AccountId("work".into()),
+            context: ContextKind::Work,
+            kind: ConversationKind::Direct,
+            title: "Ungelesen".into(),
+            unread_count: 2,
+            latest_line: "ping".into(),
+            presence: None,
+        });
+        hub.select_event("planung");
+
+        let titles: Vec<String> = hub
+            .today_unread_column()
+            .rows
+            .into_iter()
+            .map(|row| row.title)
+            .collect();
+        assert_eq!(titles, vec!["Ungelesen".to_string()]);
+    }
+
+    #[test]
+    fn zur_agenda_clears_the_today_selection() {
+        let store = SqliteHubStore::open_in_memory().expect("open store");
+        let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+        hub.cached_events.push(timed_event("planung", "Planung", 9, 0));
+        hub.select_event("planung");
+
+        hub.clear_today_selection();
+
+        assert!(hub.selected_event().is_none());
+    }
+
+    #[test]
+    fn escape_clears_the_today_selection_while_the_palette_is_closed() {
+        let store = SqliteHubStore::open_in_memory().expect("open store");
+        let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+        hub.cached_events.push(timed_event("planung", "Planung", 9, 0));
+        hub.select_event("planung");
+
+        hub.on_today_escape(false);
+
+        assert!(hub.selected_event().is_none());
+    }
+
+    #[test]
+    fn escape_keeps_the_today_selection_while_the_palette_is_open() {
+        let store = SqliteHubStore::open_in_memory().expect("open store");
+        let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+        hub.cached_events.push(timed_event("planung", "Planung", 9, 0));
+        hub.select_event("planung");
+
+        hub.on_today_escape(true);
+
+        assert_eq!(
+            hub.selected_event().map(|ev| ev.id.as_str()),
+            Some("planung")
+        );
+    }
+
+    #[test]
+    fn leaving_today_clears_the_selection() {
+        let store = SqliteHubStore::open_in_memory().expect("open store");
+        let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+        hub.cached_events.push(timed_event("planung", "Planung", 9, 0));
+        hub.select_event("planung");
+
+        hub.set_section(HubSection::Calendar);
+
+        assert_eq!(hub.section(), HubSection::Calendar);
+        assert!(hub.selected_event().is_none());
+    }
+
+    #[test]
+    fn context_change_clears_the_selection_when_the_event_is_hidden() {
+        let store = SqliteHubStore::open_in_memory().expect("open store");
+        let config = HubConfig {
+            accounts: vec![
+                AccountConfig {
+                    id: AccountId("work".into()),
+                    display_name: "Arbeit".into(),
+                    provider: ProviderKind::TeamsOrg,
+                    context: ContextKind::Work,
+                },
+                AccountConfig {
+                    id: AccountId("personal".into()),
+                    display_name: "Privat".into(),
+                    provider: ProviderKind::TeamsPersonal,
+                    context: ContextKind::Personal,
+                },
+            ],
+            ..HubConfig::default()
+        };
+        let mut hub = HubController::boot(config, Box::new(store)).expect("boot");
+        push_timed(&mut hub, "arbeit", "Arbeit", (2026, 6, 15, 9, 0), "work");
+        push_timed(&mut hub, "privat", "Privat", (2026, 6, 15, 10, 0), "personal");
+        hub.select_event("privat");
+
+        hub.set_context_filter(ContextFilter::Work);
+
+        assert!(hub.selected_event().is_none());
+    }
+
+    #[test]
+    fn timed_unified_event_ending_now_offers_no_join() {
+        let store = SqliteHubStore::open_in_memory().expect("open store");
+        let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+        let now = Local
+            .with_ymd_and_hms(2026, 6, 15, 10, 0, 0)
+            .single()
+            .expect("now");
+        let mut review = timed_event("review", "Review", 9, 0);
+        review.end_epoch_secs = now.timestamp();
+        review.meeting_links = vec![join_link("https://meet.jit.si/review")];
+        hub.cached_events.push(review);
+        hub.select_event("review");
+
+        assert!(!hub.selected_event_offers_join(now));
+    }
+
+    #[test]
+    fn all_day_unified_event_with_a_join_target_offers_join_during_that_local_day() {
+        let store = SqliteHubStore::open_in_memory().expect("open store");
+        let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+        let now = Local
+            .with_ymd_and_hms(2026, 6, 15, 18, 0, 0)
+            .single()
+            .expect("now");
+        let mut block = all_day_event("block", "Block");
+        block.meeting_links = vec![join_link("https://meet.jit.si/block")];
+        hub.cached_events.push(block);
+        hub.select_event("block");
+
+        assert!(hub.selected_event_offers_join(now));
+    }
+
+    #[test]
+    fn all_day_unified_event_offers_no_join_once_that_local_day_has_ended() {
+        let store = SqliteHubStore::open_in_memory().expect("open store");
+        let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+        let now = Local
+            .with_ymd_and_hms(2026, 6, 16, 0, 30, 0)
+            .single()
+            .expect("next day");
+        let mut block = all_day_event("block", "Block");
+        block.meeting_links = vec![join_link("https://meet.jit.si/block")];
+        hub.cached_events.push(block);
+        hub.select_event("block");
+
+        assert!(!hub.selected_event_offers_join(now));
+    }
+
+    #[test]
+    fn all_day_unified_event_without_a_join_target_offers_no_join() {
+        let store = SqliteHubStore::open_in_memory().expect("open store");
+        let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+        let now = Local
+            .with_ymd_and_hms(2026, 6, 15, 12, 0, 0)
+            .single()
+            .expect("now");
+        hub.cached_events.push(all_day_event("block", "Block"));
+        hub.select_event("block");
+
+        assert!(!hub.selected_event_offers_join(now));
+    }
+
+    #[test]
+    fn timed_unified_event_still_ending_after_now_offers_join() {
+        let store = SqliteHubStore::open_in_memory().expect("open store");
+        let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+        let now = Local
+            .with_ymd_and_hms(2026, 6, 15, 12, 0, 0)
+            .single()
+            .expect("now");
+        let mut planung = timed_event("planung", "Planung", 14, 0);
+        planung.meeting_links = vec![join_link("https://meet.jit.si/planung")];
+        hub.cached_events.push(planung);
+        hub.select_event("planung");
+
+        assert!(hub.selected_event_offers_join(now));
+    }
+
+    #[test]
+    fn timed_unified_event_without_a_join_target_offers_no_join() {
+        let store = SqliteHubStore::open_in_memory().expect("open store");
+        let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+        let now = Local
+            .with_ymd_and_hms(2026, 6, 15, 12, 0, 0)
+            .single()
+            .expect("now");
+        hub.cached_events
+            .push(timed_event("fokus", "Fokus", 14, 0));
+        hub.select_event("fokus");
+
+        assert!(!hub.selected_event_offers_join(now));
+    }
+
+    #[test]
+    fn joining_the_selected_unified_event_stays_on_today_and_keeps_the_selection() {
+        let store = SqliteHubStore::open_in_memory().expect("open store");
+        let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+        let now = Local
+            .with_ymd_and_hms(2026, 6, 15, 12, 0, 0)
+            .single()
+            .expect("now");
+        let mut planung = timed_event("planung", "Planung", 14, 0);
+        planung.meeting_links = vec![join_link("https://meet.jit.si/planung")];
+        hub.cached_events.push(planung);
+        hub.select_event("planung");
+
+        hub.join_event_meeting("planung", now.timestamp())
+            .expect("join");
+
+        assert_eq!(hub.section(), HubSection::Today);
+        assert_eq!(
+            hub.selected_event().map(|ev| ev.id.as_str()),
+            Some("planung")
+        );
+        assert_eq!(
+            hub.active_stage().map(|stage| stage.event_id.as_str()),
+            Some("planung")
+        );
+    }
 
     #[test]
     fn empty_local_day_reports_an_empty_agenda() {
