@@ -325,6 +325,16 @@ impl TeamsSessionManager {
         spec: &TeamsSessionSpec,
         mode: TeamsLaunchMode,
     ) -> Result<u16, ProviderError> {
+        self.start_session_at(spec, mode, spec.entry_url())
+    }
+
+    /// Restarts this Account's one Chromium on `entry_url`. A meeting borrow uses the meeting URL.
+    pub fn start_session_at(
+        &mut self,
+        spec: &TeamsSessionSpec,
+        mode: TeamsLaunchMode,
+        entry_url: &str,
+    ) -> Result<u16, ProviderError> {
         self.stop_session(&spec.account_id);
         let partition = spec.partition_name.clone();
         self.lock().try_acquire(&partition)?;
@@ -354,14 +364,8 @@ impl TeamsSessionManager {
                 return Err(err);
             }
         };
-        let command = teams_chromium_command(
-            &binary,
-            &profile_dir,
-            port,
-            &partition,
-            mode,
-            spec.entry_url(),
-        );
+        let command =
+            teams_chromium_command(&binary, &profile_dir, port, &partition, mode, entry_url);
         let child = match self.spawner.spawn(&command) {
             Ok(child) => child,
             Err(err) => {
@@ -423,6 +427,25 @@ impl TeamsSessionManager {
             session.child.stop();
             self.lock().release(&session.partition);
         }
+    }
+
+    /// Accounts whose Chromium process has already exited.
+    pub fn take_exited(&mut self) -> Vec<AccountId> {
+        let exited: Vec<AccountId> = self
+            .sessions
+            .iter_mut()
+            .filter_map(|(account_id, session)| {
+                if session.child.try_exited() {
+                    Some(account_id.clone())
+                } else {
+                    None
+                }
+            })
+            .collect();
+        for account_id in &exited {
+            self.stop_session(account_id);
+        }
+        exited
     }
 }
 

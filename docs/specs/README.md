@@ -17,5 +17,7 @@ Current specs:
 - [Work Chats — Slack](work-chats-slack/spec.md)
 - [Work Chats — Nextcloud Talk](work-chats-nextcloud-talk/spec.md)
 - [Babelfish — Draft-Only MCP & Opt-In Local LLM](babelfish-draft-mcp/spec.md)
+- [Today](today/spec.md)
+- [Teams Session Without a Window](teams-session-without-a-window/spec.md)
 
 See [docs/agents/issue-tracker.md](../agents/issue-tracker.md) for status conventions.

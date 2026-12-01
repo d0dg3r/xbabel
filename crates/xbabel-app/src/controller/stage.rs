@@ -41,7 +41,12 @@ impl HubController {
             self.mark_session_borrowed(&account_id);
         }
 
-        let opened = if let Some(port) = teams_meeting
+        let opened = if teams_meeting
+            && self.teams_runtime.is_some()
+            && self.live_ports.contains_key(&account_id)
+        {
+            self.show_borrowed_teams_meeting(&account_id, &link.url)
+        } else if let Some(port) = teams_meeting
             .then(|| self.live_ports.get(&account_id).copied())
             .flatten()
         {
@@ -49,12 +54,7 @@ impl HubController {
                 .show_borrowed_session(&account_id, context, &link, port)
         } else {
             self.stage
-                .open_stage_in_context(
-                    &account_id,
-                    context,
-                    &link,
-                    talk_base_url.as_deref(),
-                )
+                .open_stage_in_context(&account_id, context, &link, talk_base_url.as_deref())
         };
         if let Err(err) = opened {
             if teams_meeting {
@@ -92,8 +92,12 @@ impl HubController {
             .as_ref()
             .filter(|id| self.live_ports.contains_key(id))
         {
-            let return_url = self.teams_client_url(account_id);
-            self.stage.return_borrowed_session(&return_url)?;
+            if self.teams_meeting_window(account_id) {
+                self.restore_windowless_after_borrow(account_id)?;
+            } else {
+                let return_url = self.teams_client_url(account_id);
+                self.stage.return_borrowed_session(&return_url)?;
+            }
         } else {
             self.stage.close_stage()?;
         }
@@ -190,9 +194,12 @@ impl HubController {
         }
         if platform == MeetingPlatform::NextcloudTalk {
             for acc_id in &event.source_accounts {
-                if self.config.accounts.iter().any(|a| {
-                    &a.id == acc_id && a.provider == ProviderKind::NextcloudTalk
-                }) {
+                if self
+                    .config
+                    .accounts
+                    .iter()
+                    .any(|a| &a.id == acc_id && a.provider == ProviderKind::NextcloudTalk)
+                {
                     return acc_id.clone();
                 }
             }

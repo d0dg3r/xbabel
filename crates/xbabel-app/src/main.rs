@@ -15,8 +15,8 @@ use chrono::{
     Utc, Weekday,
 };
 use controller::{
-    CalendarView, EventDraft, HubController, HubSection, MeetingLinkChoice, PaletteItem,
-    PaletteOutcome, drafts_rail_label,
+    CalendarView, CdpGraphProbe, EventDraft, HubController, HubOpenMode, HubSection,
+    MeetingLinkChoice, PaletteItem, PaletteOutcome, local_day_changed,
 };
 use gpui_kit::component::{
     StyledExt as _, h_flex,
@@ -108,7 +108,6 @@ struct XbabelHubView {
     babelfish_translate_input: Entity<InputState>,
     sync_in_flight: bool,
     stage_status: Option<String>,
-    teams_sessions: TeamsSessionManager,
     // Command Palette state
     palette_open: bool,
     palette_input: Entity<InputState>,
@@ -128,11 +127,12 @@ struct XbabelHubView {
     ed_link_mode: EditorLinkMode,
     ed_extra_sources: Vec<String>,
     editor_status: Option<String>,
+    noted_local_day: NaiveDate,
 }
 
 impl XbabelHubView {
     fn new(
-        hub: HubController,
+        mut hub: HubController,
         paths: XdgPaths,
         profile_lock: std::sync::Arc<std::sync::Mutex<ChromiumProfileLock>>,
         window: &mut Window,
@@ -184,6 +184,9 @@ impl XbabelHubView {
             Box::new(xbabel_core::OsProcessSpawner),
             std::time::Duration::from_secs(5),
         );
+        hub.attach_teams_runtime(teams_sessions);
+        hub.set_teams_graph_probe(Box::new(CdpGraphProbe));
+        hub.open_hub(HubOpenMode::Interactive);
         let jitsi_default = hub.config().default_jitsi_base_url.clone();
         let jitsi_base_input = cx.new(|cx| {
             InputState::new(window, cx)
@@ -225,7 +228,6 @@ impl XbabelHubView {
             babelfish_translate_input,
             sync_in_flight: false,
             stage_status: None,
-            teams_sessions,
             palette_open: false,
             palette_input,
             palette_selected_idx: 0,
@@ -243,6 +245,7 @@ impl XbabelHubView {
             ed_link_mode: EditorLinkMode::None,
             ed_extra_sources: Vec::new(),
             editor_status: None,
+            noted_local_day: Local::now().date_naive(),
         };
 
         if !view.hub.config().calendar_sources.is_empty() {
@@ -276,7 +279,12 @@ impl XbabelHubView {
                 ticks = ticks.wrapping_add(1);
                 let keep_going = this
                     .update(cx, |view, cx| {
-                        if view.hub.active_stage().is_some() {
+                        let now = Local::now();
+                        let day_changed = local_day_changed(view.noted_local_day, now);
+                        if day_changed {
+                            view.noted_local_day = now.date_naive();
+                        }
+                        if view.hub.active_stage().is_some() || day_changed {
                             cx.notify();
                         }
                         if ticks.is_multiple_of(15) {
@@ -408,48 +416,26 @@ impl XbabelHubView {
                                     )),
                             ),
                     )
-                    .child(
-                        v_flex()
-                            .gap_1()
-                            .child(
-                                div()
-                                    .text_xs()
-                                    .font_semibold()
-                                    .text_color(rgb(TEXT_MUTED))
-                                    .child("BEREICHE"),
-                            )
-                            .child(Self::pill_button(
-                                "nav-cal",
-                                "Kalender",
-                                section == HubSection::Calendar,
-                                |this, _, _| this.hub.set_section(HubSection::Calendar),
+                    .child({
+                        let mut areas = v_flex().gap_1().child(
+                            div()
+                                .text_xs()
+                                .font_semibold()
+                                .text_color(rgb(TEXT_MUTED))
+                                .child("BEREICHE"),
+                        );
+                        for entry in self.hub.area_rail() {
+                            let target = entry.section;
+                            areas = areas.child(Self::pill_button(
+                                entry.id,
+                                entry.label,
+                                section == target,
+                                move |this, _, _| this.hub.set_section(target),
                                 cx,
-                            ))
-                            .child(Self::pill_button(
-                                "nav-chats",
-                                "Chats (bald)",
-                                section == HubSection::Chats,
-                                |this, _, _| this.hub.set_section(HubSection::Chats),
-                                cx,
-                            ))
-                            .child(Self::pill_button(
-                                "nav-calls",
-                                "Calls (bald)",
-                                section == HubSection::Calls,
-                                |this, _, _| this.hub.set_section(HubSection::Calls),
-                                cx,
-                            ))
-                            .when(self.hub.drafts_rail_visible(), |el| {
-                                let count = self.hub.drafts_badge_count().unwrap_or(0);
-                                el.child(Self::pill_button(
-                                    "nav-drafts",
-                                    drafts_rail_label(count),
-                                    section == HubSection::Drafts,
-                                    |this, _, _| this.hub.set_section(HubSection::Drafts),
-                                    cx,
-                                ))
-                            }),
-                    ),
+                            ));
+                        }
+                        areas
+                    }),
             )
             .child(
                 v_flex()
@@ -494,10 +480,18 @@ impl Render for XbabelHubView {
                     return;
                 }
                 if !this.palette_open {
+                    if event.keystroke.key.as_str() == "escape"
+                        && this.hub.section() == HubSection::Today
+                    {
+                        this.hub.on_today_escape(false);
+                        cx.notify();
+                        cx.stop_propagation();
+                    }
                     return;
                 }
                 match event.keystroke.key.as_str() {
                     "escape" => {
+                        this.hub.on_today_escape(true);
                         this.close_palette(window, cx);
                         cx.stop_propagation();
                     }
@@ -537,7 +531,9 @@ impl Render for XbabelHubView {
             .text_color(rgb(TEXT_MAIN))
             .child(self.render_rail(cx))
             .child(self.render_center(cx))
-            .child(self.render_inspector(cx))
+            .when(self.hub.section() != HubSection::Today, |el| {
+                el.child(self.render_inspector(cx))
+            })
             .when(self.palette_open, |el| {
                 el.child(self.render_command_palette(cx))
             })
@@ -634,13 +630,14 @@ fn run_check() -> Result<(), String> {
     let paths = XdgPaths::resolve().map_err(|e| e.to_string())?;
     let config = load_config(&paths.config_file).map_err(|e| e.to_string())?;
     let store = SqliteHubStore::open_in_memory().map_err(|e| e.to_string())?;
-    let hub = HubController::boot_with_secrets(
+    let mut hub = HubController::boot_with_secrets(
         config,
         None,
         Box::new(store),
         Box::new(OsKeyringSecretStore),
     )
     .map_err(|e| e.to_string())?;
+    hub.open_hub(HubOpenMode::Check);
     let _ = hub.secrets();
     println!(
         "xbabel --check OK | config={} | db={} | sources={} | cached_events={}",
@@ -665,11 +662,12 @@ fn run_mcp() -> Result<(), String> {
     }
     let store = SqliteHubStore::open(&paths.sqlite_db).map_err(|e| e.to_string())?;
     // Mirror Hub boot defaults for the active Context (filter is not persisted yet).
-    let hub = HubController::boot(
+    let mut hub = HubController::boot(
         config.clone(),
         Box::new(SqliteHubStore::open_in_memory().map_err(|e| e.to_string())?),
     )
     .map_err(|e| e.to_string())?;
+    hub.open_hub(HubOpenMode::Mcp);
     let selected = babelfish::mcp_selected_context(hub.context_filter());
     xbabel_babelfish::mcp::run_stdio_mcp(config, store, selected).map_err(|e| e.to_string())
 }

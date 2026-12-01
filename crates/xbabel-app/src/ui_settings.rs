@@ -19,9 +19,7 @@ impl XbabelHubView {
             OnboardingMode::TeamsPersonal => "https://teams.live.com/v2/",
             OnboardingMode::IcsFeed => "https://example.com/calendar.ics",
             OnboardingMode::ImapMail => "imap.example.com",
-            OnboardingMode::CardDavContacts => {
-                "https://example.com/addressbooks/user/default/"
-            }
+            OnboardingMode::CardDavContacts => "https://example.com/addressbooks/user/default/",
             OnboardingMode::MatrixChat => "https://matrix.example.com",
             OnboardingMode::SlackChat => "T01234567",
             OnboardingMode::TalkChat => "https://cloud.example.lan",
@@ -240,8 +238,9 @@ impl XbabelHubView {
                     } else {
                         name
                     };
-                    self.onboarding_status =
-                        Some(format!("IMAP-MailSource '{label}' verbunden (Passwort im Keyring)."));
+                    self.onboarding_status = Some(format!(
+                        "IMAP-MailSource '{label}' verbunden (Passwort im Keyring)."
+                    ));
                     self.name_input
                         .update(cx, |input, cx| input.set_value("", window, cx));
                     self.password_input
@@ -300,7 +299,11 @@ impl XbabelHubView {
                     Some("Für Matrix bitte MXID und Access-Token eingeben.".into());
                 return;
             }
-            let device_id = if name.is_empty() { "XBABEL" } else { name.as_str() };
+            let device_id = if name.is_empty() {
+                "XBABEL"
+            } else {
+                name.as_str()
+            };
             match self.hub.add_matrix_account(
                 &format!("Matrix · {username}"),
                 &raw_url,
@@ -356,9 +359,8 @@ impl XbabelHubView {
                 let _ = XdgUrlOpener.open_url(&auth_url);
                 let display = name.clone();
                 let context = self.onboarding_context;
-                self.onboarding_status = Some(
-                    "Browser geöffnet — bitte Slack OAuth bestätigen (Timeout 120s)…".into(),
-                );
+                self.onboarding_status =
+                    Some("Browser geöffnet — bitte Slack OAuth bestätigen (Timeout 120s)…".into());
                 cx.spawn(async move |this, cx| {
                     let result = cx
                         .background_executor()
@@ -411,9 +413,8 @@ impl XbabelHubView {
                 return;
             }
             if raw_url.is_empty() {
-                self.onboarding_status = Some(
-                    "Slack team_id eingeben — oder «oauth» für Loopback-PKCE.".into(),
-                );
+                self.onboarding_status =
+                    Some("Slack team_id eingeben — oder «oauth» für Loopback-PKCE.".into());
                 return;
             }
             if username.is_empty() || password.is_empty() {
@@ -461,9 +462,8 @@ impl XbabelHubView {
                 return;
             }
             if username.is_empty() || password.is_empty() {
-                self.onboarding_status = Some(
-                    "Für Talk bitte Benutzername und App-Passwort eingeben.".into(),
-                );
+                self.onboarding_status =
+                    Some("Für Talk bitte Benutzername und App-Passwort eingeben.".into());
                 return;
             }
             let display = if name.is_empty() {
@@ -508,22 +508,18 @@ impl XbabelHubView {
             } else {
                 username.split_whitespace().map(str::to_string).collect()
             };
-            match self.hub.add_plugin_account(
-                &name,
-                &raw_url,
-                &args,
-                self.onboarding_context,
-                None,
-            ) {
+            match self
+                .hub
+                .add_plugin_account(&name, &raw_url, &args, self.onboarding_context, None)
+            {
                 Ok(_) => {
                     let label = if name.is_empty() {
                         raw_url.clone()
                     } else {
                         name
                     };
-                    self.onboarding_status = Some(format!(
-                        "Chat-Plugin '{label}' gestartet (stdio JSON-RPC)."
-                    ));
+                    self.onboarding_status =
+                        Some(format!("Chat-Plugin '{label}' gestartet (stdio JSON-RPC)."));
                     self.name_input
                         .update(cx, |input, cx| input.set_value("", window, cx));
                     self.trigger_sync(cx);
@@ -1352,7 +1348,7 @@ impl XbabelHubView {
                                         "Konto löschen",
                                         false,
                                         move |this, _, cx| {
-                                            this.teams_sessions.stop_session(&account_id);
+                                            this.hub.stop_teams_account(&account_id);
                                             match this.hub.remove_account(&account_id) {
                                                 Ok(()) => {
                                                     this.onboarding_status =
@@ -1392,11 +1388,15 @@ impl XbabelHubView {
                             let spec_head = spec.clone();
                             let probe_id = spec.account_id.clone();
                             let delete_id = spec.account_id.clone();
-                            let active_mode = self.teams_sessions.launch_mode(&spec.account_id);
+                            let stop_id = spec.account_id.clone();
+                            let active_mode = self.hub.teams_runtime().launch_mode(&spec.account_id);
                             let mode_txt = match active_mode {
-                                Some(TeamsLaunchMode::Visible) => "Aktiv (Visible)",
-                                Some(TeamsLaunchMode::Headless) => "Aktiv (Headless)",
-                                None => "Inaktiv",
+                                Some(TeamsLaunchMode::Visible) => "Aktiv (Visible)".to_string(),
+                                Some(TeamsLaunchMode::Headless) => "Aktiv (Headless)".to_string(),
+                                None => self
+                                    .hub
+                                    .teams_start_status(&spec.account_id)
+                                    .unwrap_or_else(|| "Inaktiv".into()),
                             };
                             h_flex()
                                 .items_center()
@@ -1426,13 +1426,36 @@ impl XbabelHubView {
                                         .gap_2()
                                         .child(Self::pill_button(
                                             ("teams-vis", idx),
-                                            "Visible Login",
+                                            "Visible",
                                             false,
-                                            move |this, _, _| {
-                                                this.launch_teams_session(
-                                                    &spec_vis,
-                                                    TeamsLaunchMode::Visible,
-                                                );
+                                            move |this, _, cx| {
+                                                let account_id = spec_vis.account_id.clone();
+                                                this.hub.open_teams_window_from_settings(&account_id);
+                                                this.refresh_teams_graph_tokens();
+                                                this.onboarding_status = Some(match this
+                                                    .hub
+                                                    .teams_runtime()
+                                                    .launch_mode(&account_id)
+                                                {
+                                                    Some(TeamsLaunchMode::Visible) => {
+                                                        "Teams-Session sichtbar.".into()
+                                                    }
+                                                    _ => "Teams-Fenster konnte nicht geöffnet werden."
+                                                        .into(),
+                                                });
+                                                cx.notify();
+                                            },
+                                            cx,
+                                        ))
+                                        .child(Self::pill_button(
+                                            ("teams-stop", idx),
+                                            "Stop",
+                                            false,
+                                            move |this, _, cx| {
+                                                this.hub.stop_teams_account(&stop_id);
+                                                this.onboarding_status =
+                                                    Some("Teams-Session gestoppt.".into());
+                                                cx.notify();
                                             },
                                             cx,
                                         ))
@@ -1462,7 +1485,7 @@ impl XbabelHubView {
                                             "Konto löschen",
                                             false,
                                             move |this, _, cx| {
-                                                this.teams_sessions.stop_session(&delete_id);
+                                                this.hub.stop_teams_account(&delete_id);
                                                 match this.hub.remove_account(&delete_id) {
                                                     Ok(()) => {
                                                         this.onboarding_status =

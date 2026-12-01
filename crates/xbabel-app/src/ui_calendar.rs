@@ -6,7 +6,15 @@ impl XbabelHubView {
         prefix: &'static str,
         cx: &mut Context<Self>,
     ) -> impl IntoElement {
-        let specs = self.hub.teams_session_specs();
+        let specs: Vec<_> = self
+            .hub
+            .teams_session_specs()
+            .into_iter()
+            .filter(|spec| {
+                self.hub
+                    .chats_and_calls_offer_start_control(&spec.account_id)
+            })
+            .collect();
         h_flex()
             .gap_2()
             .children(specs.into_iter().enumerate().map(|(idx, spec)| {
@@ -18,12 +26,13 @@ impl XbabelHubView {
                     "{kind} · {}",
                     self.hub.account_display_name(&spec.account_id)
                 );
+                let account_id = spec.account_id.clone();
                 Self::pill_button(
                     (prefix, idx),
                     label,
                     false,
                     move |this, _, cx| {
-                        this.launch_teams_session(&spec, TeamsLaunchMode::Visible);
+                        this.hub.open_teams_window_from_chats_or_calls(&account_id);
                         cx.notify();
                     },
                     cx,
@@ -1041,6 +1050,261 @@ impl XbabelHubView {
             }))
         }))
     }
+    fn render_today_slot(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
+        match self.hub.today_slot(Local::now()) {
+            controller::TodaySlot::Empty => div()
+                .id("today-slot")
+                .w_full()
+                .h(px(88.))
+                .p_4()
+                .rounded_lg()
+                .bg(rgb(PANEL_BG))
+                .border_1()
+                .border_color(rgb(BORDER_HEX))
+                .text_sm()
+                .text_color(rgb(TEXT_MAIN))
+                .child("Nichts zum Beitreten")
+                .into_any_element(),
+            controller::TodaySlot::Call {
+                account_id,
+                state,
+                actions,
+                stage_line,
+            } => {
+                let answer_id = account_id.clone();
+                let reject_id = account_id.clone();
+                let mute_id = account_id.clone();
+                let hangup_id = account_id.clone();
+                let name = self.hub.account_display_name(&account_id);
+                let slot_h = if stage_line.is_some() { 128. } else { 88. };
+                v_flex()
+                    .id("today-slot")
+                    .w_full()
+                    .h(px(slot_h))
+                    .p_4()
+                    .rounded_lg()
+                    .bg(rgb(PANEL_BG))
+                    .border_1()
+                    .border_color(rgb(BORDER_HEX))
+                    .justify_between()
+                    .gap_2()
+                    .child(
+                        h_flex()
+                            .items_center()
+                            .justify_between()
+                            .gap_3()
+                            .child(
+                                div()
+                                    .text_sm()
+                                    .font_semibold()
+                                    .text_color(rgb(TEXT_MAIN))
+                                    .child(format!("Call {state:?} · {name}")),
+                            )
+                            .child(
+                                h_flex()
+                                    .gap_2()
+                                    .when(actions.answer, |row| {
+                                        row.child(Self::pill_button(
+                                            "today-call-answer",
+                                            "Annehmen",
+                                            true,
+                                            move |this, _, cx| {
+                                                let _ = this.hub.answer_call(&answer_id);
+                                                cx.notify();
+                                            },
+                                            cx,
+                                        ))
+                                    })
+                                    .when(actions.reject, |row| {
+                                        row.child(Self::pill_button(
+                                            "today-call-reject",
+                                            "Ablehnen",
+                                            false,
+                                            move |this, _, cx| {
+                                                let _ = this.hub.reject_call(&reject_id);
+                                                cx.notify();
+                                            },
+                                            cx,
+                                        ))
+                                    })
+                                    .when(actions.mute, |row| {
+                                        row.child(Self::pill_button(
+                                            "today-call-mute",
+                                            "Stumm",
+                                            false,
+                                            move |this, _, cx| {
+                                                let _ = this.hub.mute_call(&mute_id, true);
+                                                cx.notify();
+                                            },
+                                            cx,
+                                        ))
+                                    })
+                                    .when(actions.hangup, |row| {
+                                        row.child(Self::pill_button(
+                                            "today-call-hangup",
+                                            "Auflegen",
+                                            false,
+                                            move |this, _, cx| {
+                                                let _ = this.hub.hangup_call(&hangup_id);
+                                                cx.notify();
+                                            },
+                                            cx,
+                                        ))
+                                    }),
+                            ),
+                    )
+                    .when_some(stage_line, |slot, line: controller::TodayStageLine| {
+                        slot.child(
+                            h_flex()
+                                .items_center()
+                                .justify_between()
+                                .gap_3()
+                                .child(
+                                    div()
+                                        .text_xs()
+                                        .text_color(rgb(TEXT_MUTED))
+                                        .child(format!("{} · {}", line.title, line.running)),
+                                )
+                                .child(Self::pill_button(
+                                    "today-slot-stage-leave",
+                                    line.leave_label,
+                                    false,
+                                    |this, _, cx| this.leave_stage(cx),
+                                    cx,
+                                )),
+                        )
+                    })
+                    .into_any_element()
+            }
+            controller::TodaySlot::Stage(line) => div()
+                .id("today-slot")
+                .w_full()
+                .h(px(88.))
+                .p_4()
+                .rounded_lg()
+                .bg(rgb(PANEL_BG))
+                .border_1()
+                .border_color(rgb(BORDER_HEX))
+                .flex()
+                .items_center()
+                .justify_between()
+                .gap_3()
+                .child(
+                    div()
+                        .text_sm()
+                        .font_semibold()
+                        .text_color(rgb(TEXT_MAIN))
+                        .child(format!("{} · {}", line.title, line.running)),
+                )
+                .child(Self::pill_button(
+                    "today-stage-leave",
+                    line.leave_label,
+                    false,
+                    |this, _, cx| this.leave_stage(cx),
+                    cx,
+                ))
+                .into_any_element(),
+            controller::TodaySlot::Event {
+                title, time_label, ..
+            } => div()
+                .id("today-slot")
+                .w_full()
+                .h(px(88.))
+                .p_4()
+                .rounded_lg()
+                .bg(rgb(PANEL_BG))
+                .border_1()
+                .border_color(rgb(BORDER_HEX))
+                .cursor_pointer()
+                .on_click(cx.listener(|this, _, _, cx| {
+                    match this.hub.join_today_slot(Local::now()) {
+                        Ok(()) => this.stage_status = None,
+                        Err(err) => this.stage_status = Some(err.to_string()),
+                    }
+                    cx.notify();
+                }))
+                .child(
+                    div()
+                        .text_xs()
+                        .text_color(rgb(TEXT_MUTED))
+                        .child(time_label),
+                )
+                .child(
+                    div()
+                        .text_sm()
+                        .font_semibold()
+                        .text_color(rgb(TEXT_MAIN))
+                        .child(title),
+                )
+                .into_any_element(),
+        }
+    }
+    /// Slot above, local-day agenda below.
+    fn render_today_agenda(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
+        let agenda = self.hub.today_agenda(Local::now());
+        v_flex()
+            .flex_1()
+            .gap_3()
+            .child(self.render_today_slot(cx))
+            .child(if self.hub.selected_event().is_some() {
+                self.render_today_inspector(cx).into_any_element()
+            } else if agenda.is_empty() {
+                div()
+                    .id("today-agenda-empty")
+                    .flex_1()
+                    .p_4()
+                    .rounded_lg()
+                    .bg(rgb(PANEL_BG))
+                    .border_1()
+                    .border_color(rgb(BORDER_HEX))
+                    .text_sm()
+                    .text_color(rgb(TEXT_MAIN))
+                    .child("Der Tag ist frei")
+                    .into_any_element()
+            } else {
+                v_flex()
+                    .id("today-agenda")
+                    .flex_1()
+                    .gap_2()
+                    .children(agenda.into_iter().enumerate().map(|(idx, row)| {
+                        let event_id = row.event_id.clone();
+                        let dot = (!row.source_color_hex.is_empty())
+                            .then(|| parse_hex_color(&row.source_color_hex));
+                        h_flex()
+                            .id(("today-agenda-row", idx))
+                            .items_center()
+                            .gap_3()
+                            .p_3()
+                            .rounded_md()
+                            .bg(rgb(CARD_BG))
+                            .border_1()
+                            .border_color(rgb(BORDER_HEX))
+                            .cursor_pointer()
+                            .on_click(cx.listener(move |this, _, _, cx| {
+                                this.hub.select_event(&event_id);
+                                cx.notify();
+                            }))
+                            .when_some(dot, |el, color| {
+                                el.child(div().w(px(12.)).h(px(12.)).rounded_full().bg(rgb(color)))
+                            })
+                            .child(
+                                div()
+                                    .min_w(px(96.))
+                                    .text_xs()
+                                    .text_color(rgb(TEXT_MUTED))
+                                    .child(row.time_label),
+                            )
+                            .child(
+                                div()
+                                    .text_xs()
+                                    .font_semibold()
+                                    .text_color(rgb(TEXT_MAIN))
+                                    .child(row.title),
+                            )
+                    }))
+                    .into_any_element()
+            })
+    }
     pub(crate) fn render_agenda_list(
         &self,
         events: &[&UnifiedEvent],
@@ -1124,6 +1388,90 @@ impl XbabelHubView {
                     )))
             }))
     }
+    pub(crate) fn render_today(&mut self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
+        let column = self.hub.today_unread_column();
+        let rows = if column.rows.is_empty() {
+            div()
+                .text_sm()
+                .text_color(rgb(TEXT_MUTED))
+                .child("Nichts ungelesen")
+                .into_any_element()
+        } else {
+            v_flex()
+                .gap_2()
+                .children(column.rows.iter().cloned().enumerate().map(|(idx, row)| {
+                    let conversation_id = row.conversation_id.clone();
+                    div()
+                        .id(("today-unread", idx))
+                        .p_3()
+                        .rounded_md()
+                        .bg(rgb(PANEL_BG))
+                        .border_1()
+                        .border_color(rgb(BORDER_HEX))
+                        .cursor_pointer()
+                        .on_click(cx.listener(move |this, _, _, cx| {
+                            let _ = this.hub.open_today_unread(&conversation_id);
+                            cx.notify();
+                        }))
+                        .child(
+                            h_flex()
+                                .items_center()
+                                .justify_between()
+                                .gap_2()
+                                .child(div().text_sm().font_semibold().child(row.title.clone()))
+                                .child(
+                                    h_flex()
+                                        .gap_2()
+                                        .items_center()
+                                        .child(
+                                            div()
+                                                .text_xs()
+                                                .px_2()
+                                                .rounded_full()
+                                                .bg(rgb(BORDER_HEX))
+                                                .child(row.account_badge.clone()),
+                                        )
+                                        .child(
+                                            div()
+                                                .text_xs()
+                                                .text_color(rgb(GOLD))
+                                                .child(row.unread_count.to_string()),
+                                        ),
+                                ),
+                        )
+                        .child(
+                            div()
+                                .text_xs()
+                                .text_color(rgb(TEXT_MUTED))
+                                .child(row.latest_line.clone()),
+                        )
+                }))
+                .into_any_element()
+        };
+
+        h_flex()
+            .flex_1()
+            .min_h_0()
+            .items_start()
+            .gap_3()
+            .child(self.render_today_agenda(cx))
+            .child(
+                v_flex()
+                    .w(px(320.))
+                    .gap_2()
+                    .child(rows)
+                    .when(column.show_all_chats, |column| {
+                        column.child(Self::pill_button(
+                            "today-all-chats",
+                            "Alle Chats",
+                            false,
+                            |this, _, _| this.hub.open_today_all_chats(),
+                            cx,
+                        ))
+                    }),
+            )
+    }
+
     pub(crate) fn render_center(&mut self, cx: &mut Context<Self>) -> impl IntoElement {
         let view = self.hub.calendar_view();
         let events = self.hub.events_for_active_view();
@@ -1147,6 +1495,7 @@ impl XbabelHubView {
                             .font_bold()
                             .text_color(rgb(TEXT_MAIN))
                             .child(match self.hub.section() {
+                                HubSection::Today => "Heute",
                                 HubSection::Calendar => "Unified Kalender",
                                 HubSection::Chats => "Chats",
                                 HubSection::Calls => "Calls & Meetings",
@@ -1166,7 +1515,7 @@ impl XbabelHubView {
                             "btn-today",
                             "Heute",
                             false,
-                            |this, _, _| this.hub.jump_today(),
+                            |this, _, _| this.hub.jump_today(Local::now()),
                             cx,
                         ))
                         .child(Self::pill_button(
@@ -1208,37 +1557,40 @@ impl XbabelHubView {
                         |this, _, cx| this.trigger_sync(cx),
                         cx,
                     ))
-                    .child(Self::pill_button(
-                        "view-day",
-                        "1 Tag",
-                        view == CalendarView::Day,
-                        |this, _, _| this.hub.set_calendar_view(CalendarView::Day),
-                        cx,
-                    ))
-                    .child(Self::pill_button(
-                        "view-week",
-                        "2 Woche",
-                        view == CalendarView::Week,
-                        |this, _, _| this.hub.set_calendar_view(CalendarView::Week),
-                        cx,
-                    ))
-                    .child(Self::pill_button(
-                        "view-month",
-                        "3 Monat",
-                        view == CalendarView::Month,
-                        |this, _, _| this.hub.set_calendar_view(CalendarView::Month),
-                        cx,
-                    ))
-                    .child(Self::pill_button(
-                        "view-agenda",
-                        "4 Agenda",
-                        view == CalendarView::Agenda,
-                        |this, _, _| this.hub.set_calendar_view(CalendarView::Agenda),
-                        cx,
-                    )),
+                    .when(self.hub.shows_calendar_view_controls(), |row| {
+                        row.child(Self::pill_button(
+                            "view-day",
+                            "1 Tag",
+                            view == CalendarView::Day,
+                            |this, _, _| this.hub.set_calendar_view(CalendarView::Day),
+                            cx,
+                        ))
+                        .child(Self::pill_button(
+                            "view-week",
+                            "2 Woche",
+                            view == CalendarView::Week,
+                            |this, _, _| this.hub.set_calendar_view(CalendarView::Week),
+                            cx,
+                        ))
+                        .child(Self::pill_button(
+                            "view-month",
+                            "3 Monat",
+                            view == CalendarView::Month,
+                            |this, _, _| this.hub.set_calendar_view(CalendarView::Month),
+                            cx,
+                        ))
+                        .child(Self::pill_button(
+                            "view-agenda",
+                            "4 Agenda",
+                            view == CalendarView::Agenda,
+                            |this, _, _| this.hub.set_calendar_view(CalendarView::Agenda),
+                            cx,
+                        ))
+                    }),
             );
 
         let body = match self.hub.section() {
+            HubSection::Today => self.render_today(cx).into_any_element(),
             HubSection::Calendar => {
                 if self.editor_open {
                     self.render_event_editor(cx).into_any_element()
@@ -1297,10 +1649,10 @@ impl XbabelHubView {
             HubSection::Drafts => self.render_drafts(cx).into_any_element(),
         };
 
-        let active_stage = self.hub.active_stage().cloned();
-        let active_reminder = self.hub.active_reminder().cloned();
+        let active_stage = self.hub.stage_bar().cloned();
+        let active_reminder = self.hub.reminder_banner().cloned();
         let stage_status = self.stage_status.clone();
-        let show_call_banner = self.hub.call_banner().is_some();
+        let show_call_banner = self.hub.call_bar().is_some();
 
         v_flex()
             .flex_1()
@@ -1467,9 +1819,30 @@ impl XbabelHubView {
             })
             .child(body)
     }
-    pub(crate) fn render_inspector(&self, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render_today_inspector(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
+        v_flex()
+            .id("today-inspector")
+            .flex_1()
+            .min_h_0()
+            .gap_3()
+            .p_4()
+            .rounded_lg()
+            .bg(rgb(PANEL_BG))
+            .border_1()
+            .border_color(rgb(BORDER_HEX))
+            .child(Self::pill_button(
+                "today-back-to-agenda",
+                "Zur Agenda",
+                false,
+                |this, _, _| this.hub.clear_today_selection(),
+                cx,
+            ))
+            .child(self.inspector_details(cx))
+    }
+    fn inspector_details(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         let conflicts = self.hub.selected_event_conflicts();
-        let content = match self.hub.selected_event() {
+        let offers_join = self.hub.selected_event_offers_join(Local::now());
+        match self.hub.selected_event() {
             Some(ev) => {
                 let sources = ev
                     .source_accounts
@@ -1500,8 +1873,7 @@ impl XbabelHubView {
 
                 let ev_join_id = ev.id.clone();
                 let first_link = ev.meeting_links.first().cloned();
-                let show_babelfish =
-                    crate::babelfish::babelfish_actions_visible(self.hub.config());
+                let show_babelfish = self.hub.event_babelfish_actions_visible();
 
                 v_flex()
                     .gap_3()
@@ -1572,13 +1944,15 @@ impl XbabelHubView {
                         el.child(
                             v_flex()
                                 .gap_1()
-                                .child(Self::pill_button(
-                                    "insp-join",
-                                    format!("Beitreten ({})", platform_label(link.platform)),
-                                    true,
-                                    move |this, _, cx| this.join_meeting(&join_id, cx),
-                                    cx,
-                                ))
+                                .when(offers_join, |col| {
+                                    col.child(Self::pill_button(
+                                        "insp-join",
+                                        format!("Beitreten ({})", platform_label(link.platform)),
+                                        true,
+                                        move |this, _, cx| this.join_meeting(&join_id, cx),
+                                        cx,
+                                    ))
+                                })
                                 .child(div().text_xs().text_color(rgb(TEAL)).child(link.url)),
                         )
                     })
@@ -1646,8 +2020,8 @@ impl XbabelHubView {
                                     "Termin bearbeiten",
                                     false,
                                     |this, window, cx| {
-                                        this.hub.set_section(HubSection::Calendar);
                                         this.open_edit_event_editor(window, cx);
+                                        this.hub.set_section(HubSection::Calendar);
                                     },
                                     cx,
                                 )),
@@ -1667,8 +2041,9 @@ impl XbabelHubView {
                 .text_color(rgb(TEXT_MUTED))
                 .child("Termin auswählen, um Details, Konflikte, RSVP & Smart-Join zu sehen.")
                 .into_any_element(),
-        };
-
+        }
+    }
+    pub(crate) fn render_inspector(&self, cx: &mut Context<Self>) -> impl IntoElement {
         v_flex()
             .w(px(300.))
             .h_full()
@@ -1684,6 +2059,6 @@ impl XbabelHubView {
                     .text_color(rgb(TEXT_MUTED))
                     .child("INSPECTOR"),
             )
-            .child(content)
+            .child(self.inspector_details(cx))
     }
 }

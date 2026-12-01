@@ -36,8 +36,8 @@ impl HubController {
             }
         };
     }
-    pub fn jump_today(&mut self) {
-        self.anchor_date = Local::now().date_naive();
+    pub fn jump_today(&mut self, now: DateTime<Local>) {
+        self.anchor_date = now.date_naive();
     }
     pub fn events_for_active_view(&self) -> Vec<&UnifiedEvent> {
         let visible = self.visible_events();

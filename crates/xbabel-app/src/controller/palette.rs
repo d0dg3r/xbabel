@@ -35,7 +35,7 @@ impl HubController {
             ),
             (
                 "cmd-jump-today",
-                "Heute anzeigen",
+                "Heute",
                 "Navigation · Jump Today",
                 "heute today jump",
                 QuickCommand::JumpToday,
@@ -179,19 +179,18 @@ impl HubController {
                 if let Some(date) = event_local_date(&ev) {
                     self.anchor_date = date;
                 }
-                self.section = HubSection::Calendar;
+                self.set_section(HubSection::Calendar);
                 self.select_event(event_id);
                 Ok(PaletteOutcome::JumpedToEvent(event_id.clone()))
             }
             PaletteItem::Command { action, .. } => match action {
                 QuickCommand::NewEvent => {
-                    self.section = HubSection::Calendar;
+                    self.set_section(HubSection::Calendar);
                     Ok(PaletteOutcome::OpenNewEventEditor)
                 }
                 QuickCommand::SyncNow => Ok(PaletteOutcome::TriggerSync),
                 QuickCommand::JumpToday => {
-                    self.section = HubSection::Calendar;
-                    self.jump_today();
+                    self.set_section(HubSection::Today);
                     Ok(PaletteOutcome::JumpedToday)
                 }
                 QuickCommand::SwitchContext(filter) => {
@@ -214,7 +213,7 @@ impl HubController {
                     if let Some(date) = event_local_date(&next) {
                         self.anchor_date = date;
                     }
-                    self.section = HubSection::Calendar;
+                    self.set_section(HubSection::Calendar);
                     self.select_event(&next.id);
                     self.join_event_meeting(&next.id, now_epoch_secs)?;
                     Ok(PaletteOutcome::JoinedMeeting(next.id))

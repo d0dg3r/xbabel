@@ -198,7 +198,7 @@ impl HubController {
                     body: draft.body.clone(),
                 });
                 self.event_editor_prefill = None;
-                self.section = HubSection::Chats;
+                self.set_section(HubSection::Chats);
             }
             DraftProposalKind::CalendarCreate | DraftProposalKind::CalendarUpdate => {
                 let start = draft
@@ -214,7 +214,7 @@ impl HubController {
                     location: draft.location.clone(),
                 });
                 self.composer_prefill = None;
-                self.section = HubSection::Calendar;
+                self.set_section(HubSection::Calendar);
             }
         }
 
@@ -615,6 +615,37 @@ mod tests {
                 .expect("list after accept")
                 .is_empty()
         );
+    }
+
+    #[test]
+    fn accepting_a_calendar_draft_leaves_today_with_nothing_selected() {
+        let draft = DraftProposal {
+            id: "draft-cal".into(),
+            kind: DraftProposalKind::CalendarCreate,
+            context_id: ContextKind::Work,
+            account_id: AccountId("acc-1".into()),
+            conversation_id: None,
+            body: "Propose dentist".into(),
+            event_id: None,
+            title: Some("Dentist".into()),
+            start_epoch_secs: Some(1_700_001_000),
+            end_epoch_secs: Some(1_700_004_600),
+            description: None,
+            location: None,
+        };
+        let mut hub = boot_with_drafts(&[draft]);
+        hub.cached_events.push(UnifiedEvent {
+            id: "planung".into(),
+            title: "Planung".into(),
+            ..UnifiedEvent::default()
+        });
+        hub.select_event("planung");
+        hub.set_context_filter(ContextFilter::Work);
+
+        hub.accept_draft("draft-cal").expect("accept");
+
+        assert_eq!(hub.section(), HubSection::Calendar);
+        assert!(hub.selected_event().is_none());
     }
 
     #[test]

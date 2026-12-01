@@ -60,7 +60,39 @@ impl HubController {
             self.session_use
                 .insert(account_id.clone(), SessionUse::TeamsClient);
         }
-        self.live_ports.insert(account_id, port);
+        self.live_ports.insert(account_id.clone(), port);
+        self.attach_live_teams_providers(&account_id, port);
+    }
+
+    /// A running Teams Session is what the inbox, Calls, and presence read.
+    fn attach_live_teams_providers(&mut self, account_id: &AccountId, port: u16) {
+        if self.teams_runtime.is_none() {
+            return;
+        }
+        let Some(spec) = self
+            .teams_session_specs()
+            .into_iter()
+            .find(|spec| &spec.account_id == account_id)
+        else {
+            return;
+        };
+        let endpoint = xbabel_teams::chats::TeamsCdpEndpoint {
+            account_id: account_id.clone(),
+            context: spec.context,
+            port,
+            health: SessionHealth::Connected,
+        };
+        self.attach_chat_provider(Box::new(endpoint.clone()));
+        self.attach_presence_provider(Box::new(endpoint.clone()));
+        let replace_call = self.teams_page_calls.contains(account_id)
+            || !self
+                .call_providers
+                .iter()
+                .any(|provider| provider.account_id() == account_id);
+        if replace_call {
+            self.attach_call_provider(Box::new(endpoint));
+            self.teams_page_calls.insert(account_id.clone());
+        }
     }
 
     pub fn teams_session_specs(&self) -> Vec<TeamsSessionSpec> {
@@ -105,8 +137,23 @@ impl HubController {
             .any(|p| p.account_id() == account_id)
     }
 
+    #[cfg(test)]
+    pub fn has_call_provider(&self, account_id: &AccountId) -> bool {
+        self.call_providers
+            .iter()
+            .any(|provider| provider.account_id() == account_id)
+    }
+
+    #[cfg(test)]
+    pub fn has_presence_provider(&self, account_id: &AccountId) -> bool {
+        self.presence_providers
+            .iter()
+            .any(|provider| provider.account_id() == account_id)
+    }
+
     pub fn attach_call_provider(&mut self, provider: Box<dyn CallProvider>) {
         let account_id = provider.account_id().clone();
+        self.teams_page_calls.remove(&account_id);
         self.call_providers
             .retain(|existing| existing.account_id() != &account_id);
         self.call_providers.push(provider);
@@ -195,7 +242,8 @@ impl HubController {
                 self.reject_call(&id)
             }
             xbabel_core::TrayAction::Mute => {
-                let id = account_id.ok_or_else(|| ProviderError::new("Kein Anruf zum Stummschalten"))?;
+                let id =
+                    account_id.ok_or_else(|| ProviderError::new("Kein Anruf zum Stummschalten"))?;
                 self.mute_call(&id, true)
             }
             xbabel_core::TrayAction::Hangup => {
@@ -661,8 +709,12 @@ impl HubController {
         self.call_banner = None;
         self.call_video_account = None;
         self.incoming_on_stage = false;
+        if self.session_use(account_id) == SessionUse::BorrowedByMeeting {
+            return Ok(());
+        }
         self.session_use
             .insert(account_id.clone(), SessionUse::TeamsClient);
+        self.restore_window_after_call(account_id);
         Ok(())
     }
 
@@ -710,14 +762,18 @@ impl HubController {
     }
 
     fn finish_connected_call(&mut self, account_id: AccountId) {
+        if self.session_use(&account_id) == SessionUse::BorrowedByMeeting {
+            return;
+        }
         self.session_use
             .insert(account_id.clone(), SessionUse::InCall);
         self.call_banner = Some(CallBanner {
             account_id: account_id.clone(),
             state: CallState::Connected,
         });
-        self.call_video_account = Some(account_id);
-        self.section = HubSection::Calls;
+        self.call_video_account = Some(account_id.clone());
+        self.set_section(HubSection::Calls);
+        self.show_teams_client_call_window(&account_id);
     }
 
     fn call_provider_mut(
@@ -783,25 +839,27 @@ impl HubController {
     }
 
     fn chat_account_disabled(&self, account_id: &AccountId) -> bool {
-        Self::chat_linked_row_disabled(&self.config.matrix_accounts, account_id, |a| &a.account_id, |a| a.enabled)
-            || Self::chat_linked_row_disabled(
-                &self.config.slack_accounts,
-                account_id,
-                |a| &a.account_id,
-                |a| a.enabled,
-            )
-            || Self::chat_linked_row_disabled(
-                &self.config.talk_accounts,
-                account_id,
-                |a| &a.account_id,
-                |a| a.enabled,
-            )
-            || Self::chat_linked_row_disabled(
-                &self.config.plugin_accounts,
-                account_id,
-                |a| &a.account_id,
-                |a| a.enabled,
-            )
+        Self::chat_linked_row_disabled(
+            &self.config.matrix_accounts,
+            account_id,
+            |a| &a.account_id,
+            |a| a.enabled,
+        ) || Self::chat_linked_row_disabled(
+            &self.config.slack_accounts,
+            account_id,
+            |a| &a.account_id,
+            |a| a.enabled,
+        ) || Self::chat_linked_row_disabled(
+            &self.config.talk_accounts,
+            account_id,
+            |a| &a.account_id,
+            |a| a.enabled,
+        ) || Self::chat_linked_row_disabled(
+            &self.config.plugin_accounts,
+            account_id,
+            |a| &a.account_id,
+            |a| a.enabled,
+        )
     }
 
     pub(crate) fn teams_client_url(&self, account_id: &AccountId) -> String {
