@@ -3761,6 +3761,86 @@ while True:
     }
 
     #[test]
+    fn slack_open_conversation_loads_latest_page() {
+        use xbabel_core::{ChatLine, ConversationKind, ConversationSummary};
+        use xbabel_slack::FakeSlackChatProvider;
+
+        let (mut hub, slack_account) = boot_slack_hub(ContextKind::Work);
+        let mut slack = FakeSlackChatProvider::new(slack_account.clone());
+        slack.conversations = vec![ConversationSummary {
+            id: "D001".into(),
+            account_id: slack_account,
+            context: ContextKind::Work,
+            kind: ConversationKind::Direct,
+            title: "Slack Ada".into(),
+            unread_count: 2,
+            latest_line: "hi".into(),
+            presence: None,
+        }];
+        slack.messages.insert(
+            "D001".into(),
+            vec![ChatLine {
+                id: "1710000000.000100".into(),
+                body: "hello from slack".into(),
+            }],
+        );
+        hub.attach_chat_provider(Box::new(slack));
+        hub.refresh_live_inbox();
+
+        hub.open_conversation("D001").expect("open");
+        assert_eq!(
+            hub.open_thread().unwrap().lines[0].body,
+            "hello from slack"
+        );
+    }
+
+    #[test]
+    fn slack_open_conversation_marks_read_when_session_up() {
+        use xbabel_core::{ChatLine, ConversationKind, ConversationSummary};
+        use xbabel_slack::FakeSlackChatProvider;
+
+        let (mut hub, slack_account) = boot_slack_hub(ContextKind::Work);
+        let mut slack = FakeSlackChatProvider::new(slack_account.clone());
+        slack.conversations = vec![ConversationSummary {
+            id: "D001".into(),
+            account_id: slack_account,
+            context: ContextKind::Work,
+            kind: ConversationKind::Direct,
+            title: "Slack Ada".into(),
+            unread_count: 2,
+            latest_line: "hi".into(),
+            presence: None,
+        }];
+        slack.messages.insert(
+            "D001".into(),
+            vec![ChatLine {
+                id: "1710000000.000100".into(),
+                body: "hello from slack".into(),
+            }],
+        );
+        hub.attach_chat_provider(Box::new(slack));
+        hub.refresh_live_inbox();
+        assert_eq!(
+            hub.visible_conversations()
+                .iter()
+                .find(|c| c.id == "D001")
+                .unwrap()
+                .unread_count,
+            2
+        );
+
+        hub.open_conversation("D001").expect("open");
+        assert_eq!(
+            hub.visible_conversations()
+                .iter()
+                .find(|c| c.id == "D001")
+                .unwrap()
+                .unread_count,
+            0
+        );
+    }
+
+    #[test]
     fn add_carddav_address_book_stores_password_in_secret_store_not_config() {
         use xbabel_core::AddressBookSourceKind;
         use xbabel_mail::carddav_secret_key;

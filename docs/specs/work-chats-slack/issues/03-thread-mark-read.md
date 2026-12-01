@@ -4,7 +4,7 @@
 
 **Blocked by:** 02
 
-**Status:** claimed
+**Status:** done
 
-- [ ] `latest_messages` round-trip via Hub `open_conversation`.
-- [ ] `mark_read` clears unread when **Session** is up.
+- [x] `latest_messages` round-trip via Hub `open_conversation`.
+- [x] `mark_read` clears unread when **Session** is up.
