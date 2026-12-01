@@ -3559,6 +3559,168 @@ while True:
         );
     }
 
+    fn boot_slack_hub(context: ContextKind) -> (HubController, AccountId) {
+        use xbabel_store::InMemorySecretStore;
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot_with_secrets(
+            HubConfig::default(),
+            None,
+            Box::new(store),
+            Box::new(InMemorySecretStore::default()),
+        )
+        .expect("boot");
+        let slack_id = hub
+            .add_slack_account(
+                "Slack",
+                "T01234567",
+                "example-org",
+                "U0ABCDEF",
+                "xoxp-token",
+                context,
+            )
+            .expect("slack");
+        let account_id = hub
+            .config()
+            .slack_accounts
+            .iter()
+            .find(|a| a.id == slack_id)
+            .unwrap()
+            .account_id
+            .clone();
+        (hub, account_id)
+    }
+
+    #[test]
+    fn slack_refresh_upserts_conversations_into_visible_inbox() {
+        use xbabel_core::{ConversationKind, ConversationSummary};
+        use xbabel_slack::FakeSlackChatProvider;
+
+        let (mut hub, slack_account) = boot_slack_hub(ContextKind::Work);
+        let mut slack = FakeSlackChatProvider::new(slack_account.clone());
+        slack.conversations = vec![
+            ConversationSummary {
+                id: "D001".into(),
+                account_id: slack_account.clone(),
+                context: ContextKind::Work,
+                kind: ConversationKind::Direct,
+                title: "Slack Ada".into(),
+                unread_count: 2,
+                latest_line: "ping".into(),
+                presence: None,
+            },
+            ConversationSummary {
+                id: "C999".into(),
+                account_id: slack_account.clone(),
+                context: ContextKind::Work,
+                kind: ConversationKind::Channel,
+                title: "#public".into(),
+                unread_count: 9,
+                latest_line: "noise".into(),
+                presence: None,
+            },
+        ];
+        hub.attach_chat_provider(Box::new(slack));
+        hub.refresh_live_inbox();
+
+        let titles: Vec<_> = hub
+            .visible_conversations()
+            .iter()
+            .map(|c| c.title.as_str())
+            .collect();
+        assert_eq!(titles, vec!["Slack Ada"]);
+        assert!(!titles.contains(&"#public"));
+    }
+
+    #[test]
+    fn slack_context_filter_hides_chats_outside_selected_context() {
+        use xbabel_core::{ConversationKind, ConversationSummary, SessionHealth};
+        use xbabel_slack::FakeSlackChatProvider;
+
+        let (mut hub, slack_account) = boot_slack_hub(ContextKind::Work);
+        let mut slack = FakeSlackChatProvider::new(slack_account.clone());
+        slack.conversations = vec![ConversationSummary {
+            id: "D001".into(),
+            account_id: slack_account.clone(),
+            context: ContextKind::Work,
+            kind: ConversationKind::Direct,
+            title: "Slack Ada".into(),
+            unread_count: 1,
+            latest_line: "hey".into(),
+            presence: None,
+        }];
+        hub.attach_chat_provider(Box::new(slack));
+
+        let teams = AccountId("teams:personal:2".into());
+        hub.attach_chat_provider(Box::new(FakeChat {
+            account_id: teams,
+            health: SessionHealth::Connected,
+            conversations: Ok(vec![chat_summary(
+                "home",
+                "teams:personal:2",
+                ContextKind::Personal,
+                ConversationKind::Direct,
+                "Home",
+                0,
+                "yo",
+            )]),
+            messages: Ok(Vec::new()),
+            send_error: None,
+        }));
+
+        hub.refresh_live_inbox();
+        let all: Vec<_> = hub
+            .visible_conversations()
+            .iter()
+            .map(|c| c.title.as_str())
+            .collect();
+        assert_eq!(all, vec!["Home", "Slack Ada"]);
+
+        hub.set_context_filter(ContextFilter::Work);
+        let work: Vec<_> = hub
+            .visible_conversations()
+            .iter()
+            .map(|c| c.title.as_str())
+            .collect();
+        assert_eq!(work, vec!["Slack Ada"]);
+
+        hub.set_context_filter(ContextFilter::Personal);
+        let personal: Vec<_> = hub
+            .visible_conversations()
+            .iter()
+            .map(|c| c.title.as_str())
+            .collect();
+        assert_eq!(personal, vec!["Home"]);
+    }
+
+    #[test]
+    fn slack_list_error_leaves_cached_conversations_intact() {
+        use xbabel_core::{ConversationKind, ConversationSummary, ProviderError};
+        use xbabel_slack::FakeSlackChatProvider;
+
+        let (mut hub, slack_account) = boot_slack_hub(ContextKind::Work);
+        let mut slack = FakeSlackChatProvider::new(slack_account.clone());
+        slack.conversations = vec![ConversationSummary {
+            id: "D001".into(),
+            account_id: slack_account.clone(),
+            context: ContextKind::Work,
+            kind: ConversationKind::Direct,
+            title: "Keep Me".into(),
+            unread_count: 1,
+            latest_line: "ok".into(),
+            presence: None,
+        }];
+        hub.attach_chat_provider(Box::new(slack));
+        hub.refresh_live_inbox();
+        assert_eq!(hub.visible_conversations()[0].title, "Keep Me");
+
+        let mut failing = FakeSlackChatProvider::new(slack_account);
+        failing.list_error = Some(ProviderError::new("slack list down"));
+        hub.attach_chat_provider(Box::new(failing));
+        hub.refresh_live_inbox();
+        assert_eq!(hub.chat_error(), Some("slack list down"));
+        assert_eq!(hub.visible_conversations()[0].title, "Keep Me");
+    }
+
     #[test]
     fn add_carddav_address_book_stores_password_in_secret_store_not_config() {
         use xbabel_core::AddressBookSourceKind;

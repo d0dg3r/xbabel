@@ -19,6 +19,7 @@ pub struct FakeSlackChatProvider {
     pub messages: HashMap<String, Vec<ChatLine>>,
     pub sent: Vec<(String, String)>,
     pub send_error: Option<ProviderError>,
+    pub list_error: Option<ProviderError>,
 }
 
 impl FakeSlackChatProvider {
@@ -30,6 +31,7 @@ impl FakeSlackChatProvider {
             messages: HashMap::new(),
             sent: Vec::new(),
             send_error: None,
+            list_error: None,
         }
     }
 }
@@ -44,6 +46,9 @@ impl ChatProvider for FakeSlackChatProvider {
     }
 
     fn list_conversations(&self) -> Result<Vec<ConversationSummary>, ProviderError> {
+        if let Some(err) = &self.list_error {
+            return Err(ProviderError::new(err.message.clone()));
+        }
         Ok(self.conversations.clone())
     }
 

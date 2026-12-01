@@ -4,8 +4,8 @@
 
 **Blocked by:** 01
 
-**Status:** claimed
+**Status:** done
 
-- [ ] Refresh upserts Slack summaries into the cache.
-- [ ] Context filter hides Slack chats outside Work/Personal/All.
-- [ ] List errors leave existing rows intact.
+- [x] Refresh upserts Slack summaries into the cache.
+- [x] Context filter hides Slack chats outside Work/Personal/All.
+- [x] List errors leave existing rows intact.
