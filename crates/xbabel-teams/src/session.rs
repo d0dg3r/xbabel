@@ -25,7 +25,7 @@ pub enum TeamsLaunchMode {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum TeamsLoginState {
+pub enum TeamsSessionState {
     SignedIn,
     SignInRequired,
     Loading,
@@ -48,7 +48,7 @@ pub struct MsalStorageSummary {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct TeamsSessionProbe {
-    pub login_state: TeamsLoginState,
+    pub session_state: TeamsSessionState,
     pub target_url: String,
     pub target_title: String,
     pub storage: MsalStorageSummary,
@@ -59,11 +59,11 @@ pub struct TeamsSessionProbe {
 
 impl TeamsSessionProbe {
     pub fn session_health(&self) -> SessionHealth {
-        match self.login_state {
-            TeamsLoginState::SignedIn if self.hydrated && self.has_msal_encryption_cookie => {
+        match self.session_state {
+            TeamsSessionState::SignedIn if self.hydrated && self.has_msal_encryption_cookie => {
                 SessionHealth::Connected
             }
-            TeamsLoginState::SignInRequired => SessionHealth::NeedsSignIn,
+            TeamsSessionState::SignInRequired => SessionHealth::NeedsSignIn,
             _ => SessionHealth::Offline,
         }
     }
@@ -74,14 +74,14 @@ pub fn teams_session_profile_dir(profiles_root: &Path, spec: &TeamsSessionSpec) 
     stage_profile_dir(profiles_root, &spec.account_id, spec.context)
 }
 
-/// Classifies the current Teams navigation URL into signed-in vs login gate vs loading.
-pub fn classify_teams_login_state(url: &str) -> TeamsLoginState {
+/// Classifies the current Teams navigation URL into signed-in vs auth gate vs loading.
+pub fn classify_teams_session_state(url: &str) -> TeamsSessionState {
     let lower = url.trim().to_ascii_lowercase();
     let after_scheme = lower
         .strip_prefix("https://")
         .or_else(|| lower.strip_prefix("http://"));
     let Some(rest) = after_scheme else {
-        return TeamsLoginState::Loading;
+        return TeamsSessionState::Loading;
     };
 
     let (host_port, path_and_query) = match rest.find('/') {
@@ -95,7 +95,7 @@ pub fn classify_teams_login_state(url: &str) -> TeamsLoginState {
         host,
         "login.microsoftonline.com" | "login.live.com" | "account.live.com"
     ) {
-        return TeamsLoginState::SignInRequired;
+        return TeamsSessionState::SignInRequired;
     }
 
     if matches!(
@@ -103,12 +103,12 @@ pub fn classify_teams_login_state(url: &str) -> TeamsLoginState {
         "teams.cloud.microsoft" | "teams.microsoft.com" | "teams.live.com"
     ) {
         if path.starts_with("/login") || path.starts_with("/oauth") {
-            return TeamsLoginState::SignInRequired;
+            return TeamsSessionState::SignInRequired;
         }
-        return TeamsLoginState::SignedIn;
+        return TeamsSessionState::SignedIn;
     }
 
-    TeamsLoginState::Loading
+    TeamsSessionState::Loading
 }
 
 /// Inspects an active Teams CDP session strictly for metadata (never reads or stores tokens/values).
@@ -119,7 +119,7 @@ pub fn probe_teams_session(debug_port: u16) -> Result<TeamsSessionProbe, Provide
         .find(|t| !t.url.starts_with("devtools://"))
         .ok_or_else(|| ProviderError::new("Kein aktives Teams-Browser-Target gefunden"))?;
 
-    let login_state = classify_teams_login_state(&target.url);
+    let session_state = classify_teams_session_state(&target.url);
 
     let js = r#"(() => {
         const localKeys = Object.keys(localStorage || {});
@@ -165,7 +165,7 @@ pub fn probe_teams_session(debug_port: u16) -> Result<TeamsSessionProbe, Provide
     let hydrated = storage.msal_keys > 0;
 
     Ok(TeamsSessionProbe {
-        login_state,
+        session_state,
         target_url: target.url,
         target_title: target.title,
         storage,
@@ -184,7 +184,7 @@ pub fn wait_for_msal_hydration(
     let mut last_probe = None;
     while Instant::now() < deadline {
         if let Ok(probe) = probe_teams_session(debug_port) {
-            if probe.login_state == TeamsLoginState::SignedIn
+            if probe.session_state == TeamsSessionState::SignedIn
                 && probe.hydrated
                 && probe.has_msal_encryption_cookie
             {

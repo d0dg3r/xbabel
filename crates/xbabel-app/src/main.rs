@@ -85,6 +85,7 @@ struct XbabelHubView {
     url_input: Entity<InputState>,
     username_input: Entity<InputState>,
     password_input: Entity<InputState>,
+    jitsi_base_input: Entity<InputState>,
     sync_in_flight: bool,
     stage_status: Option<String>,
     teams_sessions: TeamsSessionManager,
@@ -151,6 +152,12 @@ impl XbabelHubView {
         });
 
         let teams_sessions = TeamsSessionManager::new(paths.profiles_dir.clone());
+        let jitsi_default = hub.config().default_jitsi_base_url.clone();
+        let jitsi_base_input = cx.new(|cx| {
+            InputState::new(window, cx)
+                .default_value(jitsi_default)
+                .placeholder("https://meet.jit.si")
+        });
         let mut view = Self {
             hub,
             paths,
@@ -164,6 +171,7 @@ impl XbabelHubView {
             url_input,
             username_input,
             password_input,
+            jitsi_base_input,
             sync_in_flight: false,
             stage_status: None,
             teams_sessions,
@@ -1533,6 +1541,15 @@ impl XbabelHubView {
         };
 
         let sources: Vec<CalendarSourceConfig> = self.hub.config().calendar_sources.clone();
+        let writable_sources: Vec<CalendarSourceConfig> = sources
+            .iter()
+            .filter(|s| s.enabled && s.writable)
+            .cloned()
+            .collect();
+        let work_default_id = self.hub.config().work_default_calendar_id.clone();
+        let pers_default_id = self.hub.config().personal_default_calendar_id.clone();
+        let work_qh = self.hub.config().work_quiet_hours.clone();
+        let pers_qh = self.hub.config().personal_quiet_hours.clone();
         let teams_specs: Vec<TeamsSessionSpec> = self
             .hub
             .config()
@@ -1554,7 +1571,9 @@ impl XbabelHubView {
             .collect();
 
         v_flex()
+            .id("settings-scroll")
             .flex_1()
+            .overflow_y_scroll()
             .gap_4()
             .child(
                 v_flex()
@@ -1945,6 +1964,153 @@ impl XbabelHubView {
                         })),
                 )
             })
+            .child(
+                v_flex()
+                    .p_4()
+                    .rounded_lg()
+                    .bg(rgb(PANEL_BG))
+                    .border_1()
+                    .border_color(rgb(BORDER_HEX))
+                    .gap_3()
+                    .child(
+                        div()
+                            .text_sm()
+                            .font_bold()
+                            .text_color(rgb(GOLD))
+                            .child("Einstellungen (Standard-Kalender, Quiet Hours & Jitsi)"),
+                    )
+                    .child(
+                        h_flex()
+                            .items_center()
+                            .gap_2()
+                            .child(
+                                div()
+                                    .w(px(140.))
+                                    .text_xs()
+                                    .text_color(rgb(TEXT_MUTED))
+                                    .child("Jitsi Basis-URL:"),
+                            )
+                            .child(div().flex_1().child(Input::new(&self.jitsi_base_input)))
+                            .child(Self::pill_button(
+                                "cfg-save-jitsi",
+                                "Speichern",
+                                false,
+                                |this, _, cx| {
+                                    let val = this.jitsi_base_input.read(cx).value().to_string();
+                                    match this.hub.set_default_jitsi_base_url(&val) {
+                                        Ok(()) => {
+                                            this.onboarding_status =
+                                                Some("Jitsi Basis-URL gespeichert.".into());
+                                        }
+                                        Err(err) => {
+                                            this.onboarding_status = Some(format!("Fehler: {err}"));
+                                        }
+                                    }
+                                },
+                                cx,
+                            )),
+                    )
+                    .child(
+                        h_flex()
+                            .items_center()
+                            .gap_2()
+                            .child(
+                                div()
+                                    .w(px(140.))
+                                    .text_xs()
+                                    .text_color(rgb(TEXT_MUTED))
+                                    .child("Quiet Hours:"),
+                            )
+                            .child(Self::pill_button(
+                                "qh-work-toggle",
+                                format!(
+                                    "Arbeit ({:02}-{:02}h): {}",
+                                    work_qh.active_start_hour,
+                                    work_qh.active_end_hour,
+                                    if work_qh.enabled { "An" } else { "Aus" }
+                                ),
+                                work_qh.enabled,
+                                move |this, _, _| {
+                                    let _ = this.hub.set_quiet_hours(ContextKind::Work, !work_qh.enabled);
+                                },
+                                cx,
+                            ))
+                            .child(Self::pill_button(
+                                "qh-pers-toggle",
+                                format!(
+                                    "Privat ({:02}-{:02}h): {}",
+                                    pers_qh.active_start_hour,
+                                    pers_qh.active_end_hour,
+                                    if pers_qh.enabled { "An" } else { "Aus" }
+                                ),
+                                pers_qh.enabled,
+                                move |this, _, _| {
+                                    let _ = this
+                                        .hub
+                                        .set_quiet_hours(ContextKind::Personal, !pers_qh.enabled);
+                                },
+                                cx,
+                            )),
+                    )
+                    .when(!writable_sources.is_empty(), |el| {
+                        el.child(
+                            h_flex()
+                                .items_center()
+                                .gap_2()
+                                .child(
+                                    div()
+                                        .w(px(140.))
+                                        .text_xs()
+                                        .text_color(rgb(TEXT_MUTED))
+                                        .child("Standard Arbeit:"),
+                                )
+                                .children(writable_sources.iter().enumerate().map(|(i, s)| {
+                                    let sid = s.id.clone();
+                                    let active = work_default_id.as_deref() == Some(sid.as_str());
+                                    Self::pill_button(
+                                        ("def-work", i),
+                                        s.name.clone(),
+                                        active,
+                                        move |this, _, _| {
+                                            let _ = this.hub.set_context_default_calendar(
+                                                ContextKind::Work,
+                                                Some(sid.clone()),
+                                            );
+                                        },
+                                        cx,
+                                    )
+                                })),
+                        )
+                        .child(
+                            h_flex()
+                                .items_center()
+                                .gap_2()
+                                .child(
+                                    div()
+                                        .w(px(140.))
+                                        .text_xs()
+                                        .text_color(rgb(TEXT_MUTED))
+                                        .child("Standard Privat:"),
+                                )
+                                .children(writable_sources.iter().enumerate().map(|(i, s)| {
+                                    let sid = s.id.clone();
+                                    let active = pers_default_id.as_deref() == Some(sid.as_str());
+                                    Self::pill_button(
+                                        ("def-pers", i),
+                                        s.name.clone(),
+                                        active,
+                                        move |this, _, _| {
+                                            let _ = this.hub.set_context_default_calendar(
+                                                ContextKind::Personal,
+                                                Some(sid.clone()),
+                                            );
+                                        },
+                                        cx,
+                                    )
+                                })),
+                        )
+                    }),
+            )
             .child(div().text_xs().text_color(rgb(TEXT_MUTED)).child(format!(
                 "Config: {} | SQLite: {} | Secrets: OS-Keyring",
                 self.paths.config_file.display(),

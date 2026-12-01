@@ -25,6 +25,11 @@ fn missing_config_returns_defaults_and_round_trips_without_secrets() {
             active_start_hour: 9,
             active_end_hour: 17,
         },
+        personal_quiet_hours: QuietHoursConfig {
+            enabled: false,
+            active_start_hour: 8,
+            active_end_hour: 22,
+        },
         accounts: vec![AccountConfig {
             id: AccountId("work-teams".into()),
             display_name: "Acme Work".into(),

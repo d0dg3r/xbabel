@@ -684,6 +684,7 @@ impl HubController {
                         }
                     }
                 }
+                break;
             }
         }
 
@@ -710,7 +711,6 @@ impl HubController {
         for src_id in &selected.source_ids {
             if let Some(src) = self.config.calendar_sources.iter().find(|s| &s.id == src_id)
                 && src.writable
-                && src.kind == CalendarSourceKind::CalDav
                 && !src.url.is_empty()
             {
                 let attendee = src.username.as_deref().unwrap_or("user@xbabel.local");
@@ -731,6 +731,7 @@ impl HubController {
                         message: msg,
                     });
                 }
+                break;
             }
         }
 
@@ -1055,6 +1056,35 @@ impl HubController {
         self.persist_config()
     }
 
+    pub fn set_default_jitsi_base_url(&mut self, base_url: &str) -> Result<(), StoreError> {
+        let trimmed = base_url.trim().trim_end_matches('/');
+        if trimmed.is_empty() {
+            return Err(StoreError::new("Jitsi Basis-URL darf nicht leer sein"));
+        }
+        self.config.default_jitsi_base_url = trimmed.to_string();
+        self.persist_config()
+    }
+
+    pub fn set_context_default_calendar(
+        &mut self,
+        context: ContextKind,
+        source_id: Option<String>,
+    ) -> Result<(), StoreError> {
+        match context {
+            ContextKind::Work => self.config.work_default_calendar_id = source_id,
+            ContextKind::Personal => self.config.personal_default_calendar_id = source_id,
+        }
+        self.persist_config()
+    }
+
+    pub fn set_quiet_hours(&mut self, context: ContextKind, enabled: bool) -> Result<(), StoreError> {
+        match context {
+            ContextKind::Work => self.config.work_quiet_hours.enabled = enabled,
+            ContextKind::Personal => self.config.personal_quiet_hours.enabled = enabled,
+        }
+        self.persist_config()
+    }
+
     #[cfg_attr(not(test), allow(dead_code))]
     pub fn sync_now(&mut self, now_epoch_secs: i64) -> Result<SyncReport, StoreError> {
         let report =
@@ -1171,14 +1201,23 @@ impl HubController {
             .iter()
             .map(|ev| (ev.clone(), self.resolve_event_context(ev)))
             .collect();
-        let quiet = QuietHoursWindow {
+        let work_quiet = QuietHoursWindow {
             enabled: self.config.work_quiet_hours.enabled,
             active_start_hour: self.config.work_quiet_hours.active_start_hour,
             active_end_hour: self.config.work_quiet_hours.active_end_hour,
         };
-        let due = self
-            .reminders
-            .poll(&with_context, now_epoch_secs, local_hour, quiet);
+        let personal_quiet = QuietHoursWindow {
+            enabled: self.config.personal_quiet_hours.enabled,
+            active_start_hour: self.config.personal_quiet_hours.active_start_hour,
+            active_end_hour: self.config.personal_quiet_hours.active_end_hour,
+        };
+        let due = self.reminders.poll_with_quiet_hours(
+            &with_context,
+            now_epoch_secs,
+            local_hour,
+            work_quiet,
+            personal_quiet,
+        );
         self.pending_reminders.retain(|rem| {
             let until = rem.start_epoch_secs - now_epoch_secs;
             until >= -60
@@ -2559,5 +2598,96 @@ mod tests {
         assert_eq!(joins[0].1, ContextKind::Work);
         assert_eq!(joins[1].0, pers_spec.account_id);
         assert_eq!(joins[1].1, ContextKind::Personal);
+    }
+
+    #[test]
+    fn rsvp_selected_event_dispatches_patch_to_google_calendar_source() {
+        use std::io::{Read, Write};
+        use std::net::TcpListener;
+        use std::sync::{Arc, Mutex};
+        use std::thread;
+        use xbabel_calendar::google::{GoogleCalendarInfo, GoogleOAuthSecret};
+
+        let listener = TcpListener::bind("127.0.0.1:0").expect("bind mock gcal rsvp");
+        let port = listener.local_addr().unwrap().port();
+        let base_url = format!("http://127.0.0.1:{port}");
+        let requests = Arc::new(Mutex::new(Vec::<String>::new()));
+        let req_clone = Arc::clone(&requests);
+
+        let srv = thread::spawn(move || {
+            for _ in 0..2 {
+                let (mut stream, _) = listener.accept().unwrap();
+                let mut buf = [0u8; 8192];
+                let n = stream.read(&mut buf).unwrap();
+                let req = String::from_utf8_lossy(&buf[..n]).to_string();
+                let first_line = req.lines().next().unwrap_or("").to_string();
+                req_clone.lock().unwrap().push(req);
+
+                let body = if first_line.contains("/token") {
+                    serde_json::json!({
+                        "access_token": "ya29.mock",
+                        "expires_in": 3600,
+                        "token_type": "Bearer"
+                    })
+                    .to_string()
+                } else {
+                    serde_json::json!({ "id": "g-rsvp-1", "status": "confirmed" }).to_string()
+                };
+                let resp = format!(
+                    "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+                    body.len(),
+                    body
+                );
+                stream.write_all(resp.as_bytes()).unwrap();
+            }
+        });
+
+        let mut store = SqliteHubStore::open_in_memory().expect("open store");
+        let ev = UnifiedEvent {
+            id: "ev-gcal-rsvp".into(),
+            ical_uid: Some("uid-rsvp@google".into()),
+            title: "Google Invite".into(),
+            start_epoch_secs: 100_000,
+            end_epoch_secs: 103_600,
+            source_accounts: vec![AccountId("google-1".into())],
+            source_ids: vec!["src-google-1".into()],
+            remote_href: Some(format!("{base_url}/calendars/primary/events/g-rsvp-1")),
+            ..UnifiedEvent::default()
+        };
+        store.upsert_unified_event(&ev).unwrap();
+
+        let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+        hub.add_google_calendar_sources(
+            "Google".into(),
+            Some("joe@example.com".into()),
+            ContextKind::Work,
+            &GoogleOAuthSecret {
+                client_id: "cid".into(),
+                client_secret: None,
+                refresh_token: "rt".into(),
+                token_endpoint: Some(format!("{base_url}/token")),
+            },
+            &base_url,
+            vec![GoogleCalendarInfo {
+                id: "primary".into(),
+                summary: "Main".into(),
+                primary: true,
+                writable: true,
+                background_color: None,
+            }],
+        )
+        .unwrap();
+
+        hub.select_event("ev-gcal-rsvp");
+        hub.rsvp_selected_event(RsvpStatus::Accepted)
+            .expect("rsvp google event");
+
+        srv.join().unwrap();
+        let captured = requests.lock().unwrap();
+        assert!(captured.iter().any(|r| {
+            r.starts_with("PATCH ")
+                && r.contains("/calendars/primary/events/g-rsvp-1")
+                && r.contains("\"responseStatus\":\"accepted\"")
+        }));
     }
 }

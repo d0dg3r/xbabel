@@ -72,10 +72,20 @@ pub struct HubConfig {
     pub work_default_calendar_id: Option<String>,
     pub personal_default_calendar_id: Option<String>,
     pub work_quiet_hours: QuietHoursConfig,
+    #[serde(default = "default_personal_quiet_hours")]
+    pub personal_quiet_hours: QuietHoursConfig,
     #[serde(default)]
     pub accounts: Vec<AccountConfig>,
     #[serde(default)]
     pub calendar_sources: Vec<CalendarSourceConfig>,
+}
+
+fn default_personal_quiet_hours() -> QuietHoursConfig {
+    QuietHoursConfig {
+        enabled: false,
+        active_start_hour: 8,
+        active_end_hour: 22,
+    }
 }
 
 impl Default for HubConfig {
@@ -85,6 +95,7 @@ impl Default for HubConfig {
             work_default_calendar_id: None,
             personal_default_calendar_id: None,
             work_quiet_hours: QuietHoursConfig::default(),
+            personal_quiet_hours: default_personal_quiet_hours(),
             accounts: Vec::new(),
             calendar_sources: Vec::new(),
         }

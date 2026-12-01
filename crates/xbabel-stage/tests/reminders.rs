@@ -85,3 +85,28 @@ fn suppresses_work_reminders_outside_quiet_hours_while_allowing_personal() {
     assert_eq!(morning_due.len(), 1);
     assert_eq!(morning_due[0].event_id, "work-1");
 }
+
+#[test]
+fn suppresses_personal_reminders_outside_personal_quiet_hours() {
+    let mut scheduler = ReminderScheduler::new(PRE_JOIN_LEAD_SECS);
+    let work_quiet = QuietHoursWindow {
+        enabled: false,
+        active_start_hour: 8,
+        active_end_hour: 18,
+    };
+    let personal_quiet = QuietHoursWindow {
+        enabled: true,
+        active_start_hour: 9,
+        active_end_hour: 21,
+    };
+
+    let pers_ev = sample_event("pers-q1", 60_000, None);
+    let events = [(pers_ev, ContextKind::Personal)];
+
+    assert!(scheduler
+        .poll_with_quiet_hours(&events, 59_800, 22, work_quiet, personal_quiet)
+        .is_empty());
+    let due = scheduler.poll_with_quiet_hours(&events, 59_850, 12, work_quiet, personal_quiet);
+    assert_eq!(due.len(), 1);
+    assert_eq!(due[0].event_id, "pers-q1");
+}

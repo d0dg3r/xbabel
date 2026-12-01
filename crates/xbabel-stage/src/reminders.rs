@@ -16,8 +16,8 @@ pub struct QuietHoursWindow {
 }
 
 impl QuietHoursWindow {
-    /// Returns `true` when Work notifications may fire at `local_hour` (0..=23).
-    pub fn allows_work(self, local_hour: u8) -> bool {
+    /// Returns `true` when notifications for this context may fire at `local_hour` (0..=23).
+    pub fn allows(self, local_hour: u8) -> bool {
         if !self.enabled {
             return true;
         }
@@ -32,6 +32,10 @@ impl QuietHoursWindow {
         } else {
             hour >= start || hour < end
         }
+    }
+
+    pub fn allows_work(self, local_hour: u8) -> bool {
+        self.allows(local_hour)
     }
 }
 
@@ -74,20 +78,41 @@ impl ReminderScheduler {
         self.dismissed_ids.insert(event_id.to_string());
     }
 
-    /// Evaluates upcoming `(event, context)` items and returns newly due reminders sorted by start time.
+    /// Evaluates upcoming `(event, context)` items using Work quiet hours only (legacy helper).
     pub fn poll(
         &mut self,
         events: &[(UnifiedEvent, ContextKind)],
         now_epoch_secs: i64,
         local_hour: u8,
-        quiet_hours: QuietHoursWindow,
+        work_quiet_hours: QuietHoursWindow,
+    ) -> Vec<DueReminder> {
+        let disabled = QuietHoursWindow {
+            enabled: false,
+            active_start_hour: 0,
+            active_end_hour: 24,
+        };
+        self.poll_with_quiet_hours(events, now_epoch_secs, local_hour, work_quiet_hours, disabled)
+    }
+
+    /// Evaluates upcoming `(event, context)` items with independent Work and Personal quiet-hour windows.
+    pub fn poll_with_quiet_hours(
+        &mut self,
+        events: &[(UnifiedEvent, ContextKind)],
+        now_epoch_secs: i64,
+        local_hour: u8,
+        work_quiet: QuietHoursWindow,
+        personal_quiet: QuietHoursWindow,
     ) -> Vec<DueReminder> {
         let mut due = Vec::new();
         for (event, context) in events {
             if event.all_day_date.is_some() || event.rsvp_status == Some(RsvpStatus::Declined) {
                 continue;
             }
-            if *context == ContextKind::Work && !quiet_hours.allows_work(local_hour) {
+            let allowed = match context {
+                ContextKind::Work => work_quiet.allows(local_hour),
+                ContextKind::Personal => personal_quiet.allows(local_hour),
+            };
+            if !allowed {
                 continue;
             }
             if self.dismissed_ids.contains(&event.id) {

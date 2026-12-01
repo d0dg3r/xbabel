@@ -7,23 +7,24 @@ use serde_json::json;
 use xbabel_core::{AccountId, ContextKind, ProviderKind, SessionHealth};
 use xbabel_stage::chromium::stage_partition_name;
 use xbabel_teams::session::{
-    TeamsLoginState, classify_teams_login_state, probe_teams_session, teams_session_profile_dir,
+    TeamsSessionState, classify_teams_session_state, probe_teams_session,
+    teams_session_profile_dir,
 };
 use xbabel_teams::{TeamsAccountKind, TeamsSessionSpec};
 
 #[test]
 fn probes_msal_hydration_and_encryption_cookie_over_keep_alive_cdp_without_persisting_tokens() {
     assert_eq!(
-        classify_teams_login_state("https://teams.cloud.microsoft/v2/"),
-        TeamsLoginState::SignedIn
+        classify_teams_session_state("https://teams.cloud.microsoft/v2/"),
+        TeamsSessionState::SignedIn
     );
     assert_eq!(
-        classify_teams_login_state("https://teams.live.com/v2/"),
-        TeamsLoginState::SignedIn
+        classify_teams_session_state("https://teams.live.com/v2/"),
+        TeamsSessionState::SignedIn
     );
     assert_eq!(
-        classify_teams_login_state("https://login.microsoftonline.com/common/oauth2/authorize"),
-        TeamsLoginState::SignInRequired
+        classify_teams_session_state("https://login.microsoftonline.com/common/oauth2/authorize"),
+        TeamsSessionState::SignInRequired
     );
 
     let ws_listener = TcpListener::bind("127.0.0.1:0").expect("bind mock cdp ws");
@@ -104,7 +105,7 @@ fn probes_msal_hydration_and_encryption_cookie_over_keep_alive_cdp_without_persi
     http_srv.join().unwrap();
     ws_srv.join().unwrap();
 
-    assert_eq!(probe.login_state, TeamsLoginState::SignedIn);
+    assert_eq!(probe.session_state, TeamsSessionState::SignedIn);
     assert_eq!(probe.session_health(), SessionHealth::Connected);
     assert_eq!(probe.storage.msal_keys, 6);
     assert!(probe.has_msal_encryption_cookie);
