@@ -307,7 +307,9 @@ impl HubController {
 
         let mut errors = Vec::new();
         for (account_id, health, listed) in snapshots {
-            if self.slack_account_disabled(&account_id) {
+            if self.slack_account_disabled(&account_id)
+                || self.talk_account_disabled(&account_id)
+            {
                 continue;
             }
             let health = self
@@ -774,6 +776,14 @@ impl HubController {
     fn slack_account_disabled(&self, account_id: &AccountId) -> bool {
         self.config
             .slack_accounts
+            .iter()
+            .find(|account| &account.account_id == account_id)
+            .is_some_and(|account| !account.enabled)
+    }
+
+    fn talk_account_disabled(&self, account_id: &AccountId) -> bool {
+        self.config
+            .talk_accounts
             .iter()
             .find(|account| &account.account_id == account_id)
             .is_some_and(|account| !account.enabled)

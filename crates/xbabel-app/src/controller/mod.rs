@@ -3656,6 +3656,255 @@ while True:
     }
 
     #[test]
+    fn talk_refresh_skips_disabled_accounts() {
+        use xbabel_core::{ConversationKind, ConversationSummary};
+        use xbabel_talk::FakeTalkChatProvider;
+
+        let (mut hub, talk_account) = boot_talk_hub(ContextKind::Work);
+        let talk_id = hub.config().talk_accounts[0].id.clone();
+        let mut talk = FakeTalkChatProvider::new(talk_account.clone());
+        talk.conversations = vec![ConversationSummary {
+            id: "room-dm-token".into(),
+            account_id: talk_account,
+            context: ContextKind::Work,
+            kind: ConversationKind::Direct,
+            title: "Talk Ada".into(),
+            unread_count: 2,
+            latest_line: "ping".into(),
+            presence: None,
+        }];
+        hub.attach_chat_provider(Box::new(talk));
+        hub.set_talk_account_enabled(&talk_id, false)
+            .expect("disable");
+        hub.refresh_live_inbox();
+        assert!(hub.visible_conversations().is_empty());
+    }
+
+    #[test]
+    fn talk_refresh_upserts_conversations_into_visible_inbox() {
+        use xbabel_core::{ConversationKind, ConversationSummary};
+        use xbabel_talk::FakeTalkChatProvider;
+
+        let (mut hub, talk_account) = boot_talk_hub(ContextKind::Work);
+        let mut talk = FakeTalkChatProvider::new(talk_account.clone());
+        talk.conversations = vec![
+            ConversationSummary {
+                id: "dm-token".into(),
+                account_id: talk_account.clone(),
+                context: ContextKind::Work,
+                kind: ConversationKind::Direct,
+                title: "Talk Ada".into(),
+                unread_count: 2,
+                latest_line: "ping".into(),
+                presence: None,
+            },
+            ConversationSummary {
+                id: "group-token".into(),
+                account_id: talk_account.clone(),
+                context: ContextKind::Work,
+                kind: ConversationKind::Group,
+                title: "Ops Gruppe".into(),
+                unread_count: 1,
+                latest_line: "agenda".into(),
+                presence: None,
+            },
+        ];
+        hub.attach_chat_provider(Box::new(talk));
+        hub.refresh_live_inbox();
+
+        let titles: Vec<_> = hub
+            .visible_conversations()
+            .iter()
+            .map(|c| c.title.as_str())
+            .collect();
+        assert_eq!(titles, vec!["Ops Gruppe", "Talk Ada"]);
+    }
+
+    #[test]
+    fn talk_and_slack_conversations_merge_under_context_filter() {
+        use xbabel_core::{ConversationKind, ConversationSummary};
+        use xbabel_slack::FakeSlackChatProvider;
+        use xbabel_talk::FakeTalkChatProvider;
+
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        use xbabel_store::InMemorySecretStore;
+        let mut hub = HubController::boot_with_secrets(
+            HubConfig::default(),
+            None,
+            Box::new(store),
+            Box::new(InMemorySecretStore::default()),
+        )
+        .expect("boot");
+
+        let talk_id = hub
+            .add_talk_account(
+                "Talk Personal",
+                "https://cloud.example.lan",
+                "joe",
+                "talk-app-pw",
+                ContextKind::Personal,
+            )
+            .expect("talk");
+        let talk_account = hub
+            .config()
+            .talk_accounts
+            .iter()
+            .find(|a| a.id == talk_id)
+            .unwrap()
+            .account_id
+            .clone();
+
+        let slack_id = hub
+            .add_slack_account(
+                "Slack Work",
+                "T01234567",
+                "example-org",
+                "U0ABCDEF",
+                "xoxp-token",
+                ContextKind::Work,
+            )
+            .expect("slack");
+        let slack_account = hub
+            .config()
+            .slack_accounts
+            .iter()
+            .find(|a| a.id == slack_id)
+            .unwrap()
+            .account_id
+            .clone();
+
+        let mut talk = FakeTalkChatProvider::new(talk_account.clone());
+        talk.conversations = vec![ConversationSummary {
+            id: "personal-dm".into(),
+            account_id: talk_account.clone(),
+            context: ContextKind::Personal,
+            kind: ConversationKind::Direct,
+            title: "Talk Home".into(),
+            unread_count: 1,
+            latest_line: "familie".into(),
+            presence: None,
+        }];
+        hub.attach_chat_provider(Box::new(talk));
+
+        let mut slack = FakeSlackChatProvider::new(slack_account.clone());
+        slack.conversations = vec![ConversationSummary {
+            id: "D001".into(),
+            account_id: slack_account,
+            context: ContextKind::Work,
+            kind: ConversationKind::Direct,
+            title: "Slack Office".into(),
+            unread_count: 3,
+            latest_line: "standup".into(),
+            presence: None,
+        }];
+        hub.attach_chat_provider(Box::new(slack));
+
+        hub.refresh_live_inbox();
+        let all: Vec<_> = hub
+            .visible_conversations()
+            .iter()
+            .map(|c| c.title.as_str())
+            .collect();
+        assert_eq!(all, vec!["Slack Office", "Talk Home"]);
+
+        hub.set_context_filter(ContextFilter::Work);
+        let work: Vec<_> = hub
+            .visible_conversations()
+            .iter()
+            .map(|c| c.title.as_str())
+            .collect();
+        assert_eq!(work, vec!["Slack Office"]);
+
+        hub.set_context_filter(ContextFilter::Personal);
+        let personal: Vec<_> = hub
+            .visible_conversations()
+            .iter()
+            .map(|c| c.title.as_str())
+            .collect();
+        assert_eq!(personal, vec!["Talk Home"]);
+    }
+
+    #[test]
+    fn talk_refresh_omits_public_and_changelog_rooms() {
+        use xbabel_core::{ConversationKind, ConversationSummary};
+        use xbabel_talk::FakeTalkChatProvider;
+
+        let (mut hub, talk_account) = boot_talk_hub(ContextKind::Work);
+        let mut talk = FakeTalkChatProvider::new(talk_account.clone());
+        talk.conversations = vec![
+            ConversationSummary {
+                id: "dm".into(),
+                account_id: talk_account.clone(),
+                context: ContextKind::Work,
+                kind: ConversationKind::Direct,
+                title: "Ada".into(),
+                unread_count: 0,
+                latest_line: "hi".into(),
+                presence: None,
+            },
+            ConversationSummary {
+                id: "public-lobby".into(),
+                account_id: talk_account.clone(),
+                context: ContextKind::Work,
+                kind: ConversationKind::Channel,
+                title: "Öffentlicher Raum".into(),
+                unread_count: 99,
+                latest_line: "spam".into(),
+                presence: None,
+            },
+            ConversationSummary {
+                id: "changelog".into(),
+                account_id: talk_account.clone(),
+                context: ContextKind::Work,
+                kind: ConversationKind::MeetingChat,
+                title: "Talk Changelog".into(),
+                unread_count: 1,
+                latest_line: "release".into(),
+                presence: None,
+            },
+        ];
+        hub.attach_chat_provider(Box::new(talk));
+        hub.refresh_live_inbox();
+
+        let titles: Vec<_> = hub
+            .visible_conversations()
+            .iter()
+            .map(|c| c.title.as_str())
+            .collect();
+        assert_eq!(titles, vec!["Ada"]);
+    }
+
+    fn boot_talk_hub(context: ContextKind) -> (HubController, AccountId) {
+        use xbabel_store::InMemorySecretStore;
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot_with_secrets(
+            HubConfig::default(),
+            None,
+            Box::new(store),
+            Box::new(InMemorySecretStore::default()),
+        )
+        .expect("boot");
+        let talk_id = hub
+            .add_talk_account(
+                "Talk",
+                "https://cloud.example.lan",
+                "joe",
+                "app-password-token",
+                context,
+            )
+            .expect("talk");
+        let account_id = hub
+            .config()
+            .talk_accounts
+            .iter()
+            .find(|a| a.id == talk_id)
+            .unwrap()
+            .account_id
+            .clone();
+        (hub, account_id)
+    }
+
+    #[test]
     fn slack_refresh_skips_disabled_accounts() {
         use xbabel_core::{ConversationKind, ConversationSummary};
         use xbabel_slack::FakeSlackChatProvider;
