@@ -38,6 +38,18 @@ impl XbabelHubView {
         self.ed_location_input.update(cx, |input, cx| {
             input.set_placeholder(location_placeholder, window, cx);
         });
+        let name_placeholder = self.hub.settings_name_placeholder().to_string();
+        self.name_input.update(cx, |input, cx| {
+            input.set_placeholder(name_placeholder, window, cx);
+        });
+        let username_placeholder = self.hub.settings_username_placeholder().to_string();
+        self.username_input.update(cx, |input, cx| {
+            input.set_placeholder(username_placeholder, window, cx);
+        });
+        let password_placeholder = self.hub.settings_password_placeholder().to_string();
+        self.password_input.update(cx, |input, cx| {
+            input.set_placeholder(password_placeholder, window, cx);
+        });
     }
 
     pub(crate) fn select_onboarding_mode(
@@ -119,7 +131,7 @@ impl XbabelHubView {
                 }
                 Err(err) => {
                     self.onboarding_status =
-                        Some(format!("Teams-Konto speichern fehlgeschlagen: {err}"));
+                        Some(self.hub.settings_teams_save_failed(&err.to_string()));
                 }
             }
             return;
@@ -152,10 +164,7 @@ impl XbabelHubView {
                 name
             };
             let context = self.onboarding_context;
-            self.onboarding_status = Some(
-                "Browser geöffnet — bitte Google OAuth im Browser bestätigen (Timeout 120s)…"
-                    .into(),
-            );
+            self.onboarding_status = Some(self.hub.settings_google_oauth_waiting().into());
 
             cx.spawn(async move |this, cx| {
                 let result = cx
@@ -205,12 +214,13 @@ impl XbabelHubView {
                                 }
                                 Err(err) => {
                                     view.onboarding_status =
-                                        Some(format!("Google-Speichern fehlgeschlagen: {err}"));
+                                        Some(view.hub.settings_google_save_failed(&err.to_string()));
                                 }
                             }
                         }
                         Err(err) => {
-                            view.onboarding_status = Some(format!("Google OAuth fehlgeschlagen: {err}"));
+                            view.onboarding_status =
+                                Some(view.hub.settings_google_oauth_failed(&err));
                         }
                     }
                     cx.notify();
@@ -221,13 +231,13 @@ impl XbabelHubView {
         }
 
         if raw_url.is_empty() {
-            self.onboarding_status = Some("Bitte eine URL eingeben.".into());
+            self.onboarding_status = Some(self.hub.settings_enter_url().into());
             return;
         }
 
         if self.onboarding_mode == OnboardingMode::IcsFeed {
             let display = if name.is_empty() {
-                "ICS-Kalender".to_string()
+                self.hub.settings_ics_default_name().to_string()
             } else {
                 name
             };
@@ -238,7 +248,7 @@ impl XbabelHubView {
                 self.onboarding_color,
             ) {
                 Ok(_) => {
-                    self.onboarding_status = Some(format!("ICS-Abo '{display}' hinzugefügt."));
+                    self.onboarding_status = Some(self.hub.settings_ics_added(&display));
                     self.name_input
                         .update(cx, |input, cx| input.set_value("", window, cx));
                     self.trigger_sync(cx);
@@ -252,12 +262,11 @@ impl XbabelHubView {
 
         if self.onboarding_mode == OnboardingMode::ImapMail {
             if raw_url.is_empty() {
-                self.onboarding_status = Some("Bitte einen IMAP-Host eingeben.".into());
+                self.onboarding_status = Some(self.hub.settings_enter_imap_host().into());
                 return;
             }
             if username.is_empty() || password.is_empty() {
-                self.onboarding_status =
-                    Some("Für IMAP bitte Benutzername und Passwort eingeben.".into());
+                self.onboarding_status = Some(self.hub.settings_need_imap_credentials().into());
                 return;
             }
             let (host, port) = parse_imap_host_port(&raw_url);
@@ -293,12 +302,11 @@ impl XbabelHubView {
 
         if self.onboarding_mode == OnboardingMode::CardDavContacts {
             if raw_url.is_empty() {
-                self.onboarding_status = Some("Bitte eine CardDAV-URL eingeben.".into());
+                self.onboarding_status = Some(self.hub.settings_enter_carddav_url().into());
                 return;
             }
             if username.is_empty() || password.is_empty() {
-                self.onboarding_status =
-                    Some("Für CardDAV bitte Benutzername und Passwort eingeben.".into());
+                self.onboarding_status = Some(self.hub.settings_need_carddav_credentials().into());
                 return;
             }
             match self.hub.add_carddav_address_book(
@@ -332,12 +340,11 @@ impl XbabelHubView {
 
         if self.onboarding_mode == OnboardingMode::MatrixChat {
             if raw_url.is_empty() {
-                self.onboarding_status = Some("Bitte eine Matrix-Homeserver-URL eingeben.".into());
+                self.onboarding_status = Some(self.hub.settings_enter_matrix_url().into());
                 return;
             }
             if username.is_empty() || password.is_empty() {
-                self.onboarding_status =
-                    Some("Für Matrix bitte MXID und Access-Token eingeben.".into());
+                self.onboarding_status = Some(self.hub.settings_need_matrix_credentials().into());
                 return;
             }
             let device_id = if name.is_empty() {
@@ -383,10 +390,8 @@ impl XbabelHubView {
                     password.clone()
                 };
                 if client_id.is_empty() || client_secret.is_empty() {
-                    self.onboarding_status = Some(
-                        "Slack OAuth: Client-ID (Benutzer) + Client-Secret (Passwort) oder Env XBABEL_SLACK_CLIENT_*."
-                            .into(),
-                    );
+                    self.onboarding_status =
+                        Some(self.hub.settings_slack_oauth_client_missing().into());
                     return;
                 }
                 let listener = match OAuthLoopbackListener::bind() {
@@ -402,8 +407,7 @@ impl XbabelHubView {
                 let _ = XdgUrlOpener.open_url(&auth_url);
                 let display = name.clone();
                 let context = self.onboarding_context;
-                self.onboarding_status =
-                    Some("Browser geöffnet — bitte Slack OAuth bestätigen (Timeout 120s)…".into());
+                self.onboarding_status = Some(self.hub.settings_slack_oauth_waiting().into());
                 cx.spawn(async move |this, cx| {
                     let result = cx
                         .background_executor()
@@ -456,13 +460,11 @@ impl XbabelHubView {
                 return;
             }
             if raw_url.is_empty() {
-                self.onboarding_status =
-                    Some("Slack team_id eingeben — oder «oauth» für Loopback-PKCE.".into());
+                self.onboarding_status = Some(self.hub.settings_enter_slack_team().into());
                 return;
             }
             if username.is_empty() || password.is_empty() {
-                self.onboarding_status =
-                    Some("Für Slack-Paste bitte user_id und User-Token eingeben.".into());
+                self.onboarding_status = Some(self.hub.settings_need_slack_paste().into());
                 return;
             }
             let team_name = name.as_str();
@@ -503,12 +505,11 @@ impl XbabelHubView {
 
         if self.onboarding_mode == OnboardingMode::TalkChat {
             if raw_url.is_empty() {
-                self.onboarding_status = Some("Bitte die Talk Basis-URL eingeben.".into());
+                self.onboarding_status = Some(self.hub.settings_enter_talk_url().into());
                 return;
             }
             if username.is_empty() || password.is_empty() {
-                self.onboarding_status =
-                    Some("Für Talk bitte Benutzername und App-Passwort eingeben.".into());
+                self.onboarding_status = Some(self.hub.settings_need_talk_credentials().into());
                 return;
             }
             let display = if name.is_empty() {
@@ -547,7 +548,7 @@ impl XbabelHubView {
 
         if self.onboarding_mode == OnboardingMode::ChatPlugin {
             if raw_url.is_empty() {
-                self.onboarding_status = Some("Bitte einen Plugin-Command-Pfad eingeben.".into());
+                self.onboarding_status = Some(self.hub.settings_enter_plugin_path().into());
                 return;
             }
             let args: Vec<String> = if username.is_empty() {
@@ -565,8 +566,7 @@ impl XbabelHubView {
                     } else {
                         name
                     };
-                    self.onboarding_status =
-                        Some(format!("Chat-Plugin '{label}' gestartet (stdio JSON-RPC)."));
+                    self.onboarding_status = Some(self.hub.settings_plugin_started(&label));
                     self.name_input
                         .update(cx, |input, cx| input.set_value("", window, cx));
                     self.trigger_sync(cx);
@@ -580,12 +580,11 @@ impl XbabelHubView {
 
         if self.onboarding_mode == OnboardingMode::SipAccount {
             if raw_url.is_empty() {
-                self.onboarding_status = Some("Bitte einen SIP-Registrar eingeben.".into());
+                self.onboarding_status = Some(self.hub.settings_enter_sip_registrar().into());
                 return;
             }
             if username.is_empty() || password.is_empty() {
-                self.onboarding_status =
-                    Some("Für SIP bitte Benutzername und Passwort eingeben.".into());
+                self.onboarding_status = Some(self.hub.settings_need_sip_credentials().into());
                 return;
             }
             match self.hub.add_sip_account(
@@ -618,8 +617,7 @@ impl XbabelHubView {
         }
 
         if username.is_empty() || password.is_empty() {
-            self.onboarding_status =
-                Some("Für CalDAV bitte Benutzername und Passwort eingeben.".into());
+            self.onboarding_status = Some(self.hub.settings_need_caldav_credentials().into());
             return;
         }
 
@@ -646,7 +644,7 @@ impl XbabelHubView {
             name
         };
         let context = self.onboarding_context;
-        self.onboarding_status = Some("Verbinde und suche Kalender…".into());
+        self.onboarding_status = Some(self.hub.settings_discovering_calendars().into());
 
         cx.spawn(async move |this, cx| {
             let user_for_task = username.clone();
@@ -662,7 +660,7 @@ impl XbabelHubView {
                 match result {
                     Ok(calendars) if calendars.is_empty() => {
                         view.onboarding_status =
-                            Some("Verbunden, aber keine Kalender gefunden.".into());
+                            Some(view.hub.settings_no_calendars_found().into());
                     }
                     Ok(calendars) => {
                         let count = calendars.len();
@@ -687,7 +685,7 @@ impl XbabelHubView {
                     }
                     Err(err) => {
                         view.onboarding_status =
-                            Some(format!("CalDAV-Verbindung fehlgeschlagen: {err}"));
+                            Some(view.hub.settings_caldav_connect_failed(&err.to_string()));
                     }
                 }
                 cx.notify();
@@ -722,10 +720,10 @@ impl XbabelHubView {
                 let mail_report = view.hub.sync_person_mail_now(now_secs);
                 if !mail_report.errors.is_empty() {
                     let first = &mail_report.errors[0];
-                    view.onboarding_status = Some(format!(
-                        "Mail-Sync: {} ({})",
-                        first.message, first.source_name
-                    ));
+                    view.onboarding_status = Some(
+                        view.hub
+                            .settings_mail_sync_notice(&first.message, &first.source_name),
+                    );
                 }
                 view.poll_and_notify_reminders(cx);
                 cx.notify();
@@ -749,9 +747,9 @@ impl XbabelHubView {
             OnboardingMode::TeamsOrg | OnboardingMode::TeamsPersonal
         );
         let hint = match mode {
-            OnboardingMode::AppleIcloud => CalDavPreset::AppleIcloud.guidance_hint(),
-            OnboardingMode::Nextcloud => CalDavPreset::Nextcloud.guidance_hint(),
-            OnboardingMode::CustomCaldav => CalDavPreset::Custom.guidance_hint(),
+            OnboardingMode::AppleIcloud => self.hub.settings_icloud_hint(),
+            OnboardingMode::Nextcloud => self.hub.settings_nextcloud_hint(),
+            OnboardingMode::CustomCaldav => self.hub.settings_custom_caldav_hint(),
             OnboardingMode::GoogleCalendar => {
                 "OAuth 2.0 Desktop PKCE (Client-ID/Secret hier oder via XBABEL_GOOGLE_CLIENT_ID / XBABEL_GOOGLE_CLIENT_SECRET)."
             }
@@ -761,9 +759,7 @@ impl XbabelHubView {
             OnboardingMode::TeamsPersonal => {
                 "Microsoft Teams Privat (teams.live.com/v2/) mit separatem Chromium-Profil & zero tokens auf Disk."
             }
-            OnboardingMode::IcsFeed => {
-                "Schreibgeschützter ICS-Kalender-Feed (.ics HTTP/HTTPS URL)."
-            }
+            OnboardingMode::IcsFeed => self.hub.settings_ics_hint(),
             OnboardingMode::ImapMail => {
                 "IMAP-MailSource (TLS, Default-Port 993). Passwort nur im OS-Keyring — Person-Mail-History, kein Inbox-Client (ADR-0007)."
             }
@@ -1166,11 +1162,11 @@ impl XbabelHubView {
                                     .child(if is_matrix {
                                         "Device-ID (leer → XBABEL)"
                                     } else if is_slack {
-                                        "Team-Name (optional)"
+                                        self.hub.settings_slack_name_label()
                                     } else if is_talk || is_plugin {
-                                        "Anzeigename (optional)"
+                                        self.hub.settings_display_name_label()
                                     } else {
-                                        "Name"
+                                        self.hub.settings_account_name_label()
                                     }),
                             )
                             .child(Input::new(&self.name_input)),
@@ -1184,21 +1180,21 @@ impl XbabelHubView {
                                         .text_xs()
                                         .text_color(rgb(TEXT_MUTED))
                                         .child(if is_imap {
-                                            "IMAP-Host (optional :Port)"
+                                            self.hub.settings_imap_host_label()
                                         } else if is_carddav {
-                                            "CardDAV-AddressBook-URL"
+                                            self.hub.settings_carddav_url_label()
                                         } else if is_matrix {
-                                            "Matrix-Homeserver-URL"
+                                            self.hub.settings_matrix_url_label()
                                         } else if is_slack {
                                             "Slack team_id (T…)"
                                         } else if is_talk {
-                                            "Talk Basis-URL (https://…)"
+                                            self.hub.settings_talk_url_label()
                                         } else if is_plugin {
-                                            "Plugin-Command (Pfad)"
+                                            self.hub.settings_plugin_command_label()
                                         } else if is_sip {
-                                            "SIP-Registrar"
+                                            self.hub.settings_sip_registrar_label()
                                         } else {
-                                            "Server- / Feed-URL"
+                                            self.hub.settings_server_url_label()
                                         }),
                                 )
                                 .child(Input::new(&self.url_input)),
@@ -1210,23 +1206,23 @@ impl XbabelHubView {
                                 .gap_1()
                                 .child(div().text_xs().text_color(rgb(TEXT_MUTED)).child(
                                     if is_google {
-                                        "Google OAuth Client-ID"
+                                        self.hub.settings_google_client_id_label()
                                     } else if is_imap {
-                                        "IMAP-Benutzername"
+                                        self.hub.settings_imap_username_label()
                                     } else if is_carddav {
-                                        "CardDAV-Benutzername"
+                                        self.hub.settings_carddav_username_label()
                                     } else if is_matrix {
                                         "MXID (@user:server)"
                                     } else if is_slack {
                                         "Slack user_id (U…)"
                                     } else if is_talk {
-                                        "Nextcloud-Benutzername"
+                                        self.hub.settings_nextcloud_username_label()
                                     } else if is_plugin {
-                                        "Plugin-Args (optional, leerzeichengetrennt)"
+                                        self.hub.settings_plugin_args_label()
                                     } else if is_sip {
-                                        "SIP-Benutzername / Extension"
+                                        self.hub.settings_sip_username_label()
                                     } else {
-                                        "Benutzername / Apple-ID"
+                                        self.hub.settings_apple_id_label()
                                     },
                                 ))
                                 .child(Input::new(&self.username_input)),
@@ -1237,21 +1233,21 @@ impl XbabelHubView {
                                     .gap_1()
                                     .child(div().text_xs().text_color(rgb(TEXT_MUTED)).child(
                                         if is_google {
-                                            "Google Client-Secret (optional)"
+                                            self.hub.settings_google_secret_label()
                                         } else if is_imap {
-                                            "IMAP-Passwort / App-Passwort"
+                                            self.hub.settings_imap_password_label()
                                         } else if is_carddav {
-                                            "CardDAV-Passwort / App-Passwort"
+                                            self.hub.settings_carddav_password_label()
                                         } else if is_matrix {
                                             "Matrix Access-Token"
                                         } else if is_slack {
                                             "Slack User-Token (xoxp-…)"
                                         } else if is_talk {
-                                            "Nextcloud App-Passwort"
+                                            self.hub.settings_nextcloud_password_label()
                                         } else if is_sip {
-                                            "SIP-Passwort"
+                                            self.hub.settings_sip_password_label()
                                         } else {
-                                            "Passwort / App-Passwort"
+                                            self.hub.settings_app_password_label()
                                         },
                                     ))
                                     .child(Input::new(&self.password_input).mask_toggle()),
@@ -1397,7 +1393,7 @@ impl XbabelHubView {
                                                     };
                                                     if let Err(err) = result {
                                                         this.onboarding_status =
-                                                            Some(format!("Toggle fehlgeschlagen: {err}"));
+                                                            Some(this.hub.settings_toggle_failed(&err.to_string()));
                                                     } else {
                                                         this.trigger_sync(cx);
                                                     }
@@ -1549,7 +1545,7 @@ impl XbabelHubView {
                                 .text_sm()
                                 .font_bold()
                                 .text_color(rgb(GOLD))
-                                .child("Teams Sessions (Zero-Token)"),
+                                .child(self.hub.settings_teams_sessions_heading()),
                         )
                         .children(teams_specs.into_iter().enumerate().map(|(idx, spec)| {
                             let spec_vis = spec.clone();
@@ -1558,12 +1554,16 @@ impl XbabelHubView {
                             let delete_id = spec.account_id.clone();
                             let active_mode = self.hub.teams_runtime().launch_mode(&spec.account_id);
                             let mode_txt = match active_mode {
-                                Some(TeamsLaunchMode::Visible) => "Aktiv (Visible)".to_string(),
-                                Some(TeamsLaunchMode::Headless) => "Aktiv (Headless)".to_string(),
+                                Some(TeamsLaunchMode::Visible) => {
+                                    self.hub.settings_teams_visible_state().to_string()
+                                }
+                                Some(TeamsLaunchMode::Headless) => {
+                                    self.hub.settings_teams_headless_state().to_string()
+                                }
                                 None => self
                                     .hub
                                     .teams_start_status(&spec.account_id)
-                                    .unwrap_or_else(|| "Inaktiv".into()),
+                                    .unwrap_or_else(|| self.hub.settings_teams_inactive_state().into()),
                             };
                             h_flex()
                                 .items_center()
@@ -1581,10 +1581,9 @@ impl XbabelHubView {
                                             )),
                                         )
                                         .child(div().text_xs().text_color(rgb(TEXT_MUTED)).child(
-                                            format!(
-                                                "Profil: {} | {}",
-                                                spec.partition_name,
-                                                spec.entry_url()
+                                            self.hub.settings_teams_profile_line(
+                                                &spec.partition_name,
+                                                spec.entry_url(),
                                             ),
                                         )),
                                 )
@@ -1617,7 +1616,7 @@ impl XbabelHubView {
                                         ))
                                         .child(Self::pill_button(
                                             ("teams-probe", idx),
-                                            "Session prüfen",
+                                            self.hub.settings_check_session(),
                                             false,
                                             move |this, _, _| {
                                                 this.probe_teams_account_session(&probe_id);
@@ -1739,7 +1738,7 @@ impl XbabelHubView {
                                     match this.hub.set_default_jitsi_base_url(&val) {
                                         Ok(()) => {
                                             this.onboarding_status =
-                                                Some("Jitsi Basis-URL gespeichert.".into());
+                                                Some(this.hub.settings_jitsi_saved().into());
                                         }
                                         Err(err) => {
                                             this.onboarding_status = Some(this.hub.visible_failure(&err.to_string()));
@@ -1792,11 +1791,11 @@ impl XbabelHubView {
                             )
                             .child(Self::pill_button(
                                 "qh-work-toggle",
-                                format!(
-                                    "Arbeit ({:02}-{:02}h): {}",
+                                self.hub.settings_quiet_hours_line(
+                                    ContextKind::Work,
                                     work_qh.active_start_hour,
                                     work_qh.active_end_hour,
-                                    self.hub.settings_switch_label(work_qh.enabled)
+                                    work_qh.enabled,
                                 ),
                                 work_qh.enabled,
                                 move |this, _, _| {
@@ -1808,11 +1807,11 @@ impl XbabelHubView {
                             ))
                             .child(Self::pill_button(
                                 "qh-pers-toggle",
-                                format!(
-                                    "Privat ({:02}-{:02}h): {}",
+                                self.hub.settings_quiet_hours_line(
+                                    ContextKind::Personal,
                                     pers_qh.active_start_hour,
                                     pers_qh.active_end_hour,
-                                    self.hub.settings_switch_label(pers_qh.enabled)
+                                    pers_qh.enabled,
                                 ),
                                 pers_qh.enabled,
                                 move |this, _, _| {
@@ -1942,11 +1941,8 @@ impl XbabelHubView {
                                     let next = !this.hub.babelfish_enabled();
                                     match this.hub.set_babelfish_enabled(next) {
                                         Ok(()) => {
-                                            this.onboarding_status = Some(if next {
-                                                "Babelfish eingeschaltet.".into()
-                                            } else {
-                                                "Babelfish ausgeschaltet.".into()
-                                            });
+                                            this.onboarding_status =
+                                                Some(this.hub.settings_babelfish_toggled(next).into());
                                         }
                                         Err(err) => {
                                             this.onboarding_status = Some(this.hub.visible_failure(&err.to_string()));
@@ -1983,7 +1979,7 @@ impl XbabelHubView {
                                     match this.hub.set_babelfish_ollama_base_url(&val) {
                                         Ok(()) => {
                                             this.onboarding_status =
-                                                Some("Ollama Basis-URL gespeichert.".into());
+                                                Some(this.hub.settings_ollama_saved().into());
                                         }
                                         Err(err) => {
                                             this.onboarding_status = Some(this.hub.visible_failure(&err.to_string()));
@@ -2020,7 +2016,7 @@ impl XbabelHubView {
                                     match this.hub.set_babelfish_model(&val) {
                                         Ok(()) => {
                                             this.onboarding_status =
-                                                Some("Babelfish-Modell gespeichert.".into());
+                                                Some(this.hub.settings_babelfish_model_saved().into());
                                         }
                                         Err(err) => {
                                             this.onboarding_status = Some(this.hub.visible_failure(&err.to_string()));
@@ -2066,7 +2062,7 @@ impl XbabelHubView {
                                     match this.hub.set_babelfish_translate_default(&val) {
                                         Ok(()) => {
                                             this.onboarding_status =
-                                                Some("Übersetzungsziel gespeichert.".into());
+                                                Some(this.hub.settings_translation_target_saved().into());
                                         }
                                         Err(err) => {
                                             this.onboarding_status = Some(this.hub.visible_failure(&err.to_string()));

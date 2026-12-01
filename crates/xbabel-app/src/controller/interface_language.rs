@@ -101,6 +101,623 @@ impl HubController {
         }
     }
 
+    /// Custom CalDAV help in the active **InterfaceLanguage**.
+    pub fn settings_custom_caldav_hint(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => {
+                "Basis-URL oder CalDAV-Endpunkt; `.well-known/caldav` wird automatisch aufgelöst."
+            }
+            InterfaceLanguage::English => {
+                "Base URL or CalDAV endpoint; `.well-known/caldav` is resolved automatically."
+            }
+        }
+    }
+
+    /// Nextcloud help in the active **InterfaceLanguage**.
+    pub fn settings_nextcloud_hint(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => {
+                "Gib deine Nextcloud-Basis-URL ein; `/remote.php/dav` wird automatisch ergänzt."
+            }
+            InterfaceLanguage::English => {
+                "Enter your Nextcloud base URL; `/remote.php/dav` is added automatically."
+            }
+        }
+    }
+
+    /// Apple iCloud help in the active **InterfaceLanguage**.
+    pub fn settings_icloud_hint(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => {
+                "Apple iCloud benötigt ein App-spezifisches Passwort (account.apple.com) + deine Apple-ID."
+            }
+            InterfaceLanguage::English => {
+                "Apple iCloud needs an app-specific password (account.apple.com) and your Apple ID."
+            }
+        }
+    }
+
+    /// Teams profile line in the active **InterfaceLanguage**.
+    pub fn settings_teams_profile_line(&self, partition: &str, entry_url: &str) -> String {
+        match self.interface_language {
+            InterfaceLanguage::German => format!("Profil: {partition} | {entry_url}"),
+            InterfaceLanguage::English => format!("Profile: {partition} | {entry_url}"),
+        }
+    }
+
+    /// Stopped Teams session state in the active **InterfaceLanguage**.
+    pub fn settings_teams_inactive_state(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => "Inaktiv",
+            InterfaceLanguage::English => "Inactive",
+        }
+    }
+
+    /// Headless Teams session state in the active **InterfaceLanguage**.
+    pub fn settings_teams_headless_state(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => "Aktiv (Headless)",
+            InterfaceLanguage::English => "Active (Headless)",
+        }
+    }
+
+    /// Visible Teams session state in the active **InterfaceLanguage**.
+    pub fn settings_teams_visible_state(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => "Aktiv (Visible)",
+            InterfaceLanguage::English => "Active (Visible)",
+        }
+    }
+
+    /// Mail sync problem in the active **InterfaceLanguage**.
+    ///
+    /// The provider message and source name stay as returned.
+    pub fn settings_mail_sync_notice(&self, message: &str, source: &str) -> String {
+        match self.interface_language {
+            InterfaceLanguage::German => format!("Mail-Sync: {message} ({source})"),
+            InterfaceLanguage::English => format!("Mail sync: {message} ({source})"),
+        }
+    }
+
+    /// Default ICS display name in the active **InterfaceLanguage**.
+    pub fn settings_ics_default_name(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => "ICS-Kalender",
+            InterfaceLanguage::English => "ICS calendar",
+        }
+    }
+
+    /// Session check button in the active **InterfaceLanguage**.
+    pub fn settings_check_session(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => "Session prüfen",
+            InterfaceLanguage::English => "Check session",
+        }
+    }
+
+    /// Teams session list heading in the active **InterfaceLanguage**.
+    pub fn settings_teams_sessions_heading(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => "Teams Sessions (Zero-Token)",
+            InterfaceLanguage::English => "Teams sessions (Zero-Token)",
+        }
+    }
+
+    /// ICS feed help in the active **InterfaceLanguage**.
+    pub fn settings_ics_hint(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => {
+                "Schreibgeschützter ICS-Kalender-Feed (.ics HTTP/HTTPS URL)."
+            }
+            InterfaceLanguage::English => "Read-only ICS calendar feed (.ics HTTP/HTTPS URL).",
+        }
+    }
+
+    /// SIP password label in the active **InterfaceLanguage**.
+    pub fn settings_sip_password_label(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => "SIP-Passwort",
+            InterfaceLanguage::English => "SIP password",
+        }
+    }
+
+    /// SIP username label in the active **InterfaceLanguage**.
+    pub fn settings_sip_username_label(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => "SIP-Benutzername / Extension",
+            InterfaceLanguage::English => "SIP username / extension",
+        }
+    }
+
+    /// Plugin arguments label in the active **InterfaceLanguage**.
+    pub fn settings_plugin_args_label(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => "Plugin-Args (optional, leerzeichengetrennt)",
+            InterfaceLanguage::English => "Plugin args (optional, space-separated)",
+        }
+    }
+
+    /// Nextcloud app-password label in the active **InterfaceLanguage**.
+    pub fn settings_nextcloud_password_label(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => "Nextcloud App-Passwort",
+            InterfaceLanguage::English => "Nextcloud app password",
+        }
+    }
+
+    /// Nextcloud username label in the active **InterfaceLanguage**.
+    pub fn settings_nextcloud_username_label(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => "Nextcloud-Benutzername",
+            InterfaceLanguage::English => "Nextcloud username",
+        }
+    }
+
+    /// CardDAV password label in the active **InterfaceLanguage**.
+    pub fn settings_carddav_password_label(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => "CardDAV-Passwort / App-Passwort",
+            InterfaceLanguage::English => "CardDAV password / app password",
+        }
+    }
+
+    /// CardDAV username label in the active **InterfaceLanguage**.
+    pub fn settings_carddav_username_label(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => "CardDAV-Benutzername",
+            InterfaceLanguage::English => "CardDAV username",
+        }
+    }
+
+    /// IMAP password label in the active **InterfaceLanguage**.
+    pub fn settings_imap_password_label(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => "IMAP-Passwort / App-Passwort",
+            InterfaceLanguage::English => "IMAP password / app password",
+        }
+    }
+
+    /// IMAP username label in the active **InterfaceLanguage**.
+    pub fn settings_imap_username_label(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => "IMAP-Benutzername",
+            InterfaceLanguage::English => "IMAP username",
+        }
+    }
+
+    /// Google client secret label in the active **InterfaceLanguage**.
+    pub fn settings_google_secret_label(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => "Google Client-Secret (optional)",
+            InterfaceLanguage::English => "Google client secret (optional)",
+        }
+    }
+
+    /// Google client id label in the active **InterfaceLanguage**.
+    pub fn settings_google_client_id_label(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => "Google OAuth Client-ID",
+            InterfaceLanguage::English => "Google OAuth client ID",
+        }
+    }
+
+    /// Generic password label in the active **InterfaceLanguage**.
+    pub fn settings_app_password_label(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => "Passwort / App-Passwort",
+            InterfaceLanguage::English => "Password / app password",
+        }
+    }
+
+    /// Apple ID username label in the active **InterfaceLanguage**.
+    pub fn settings_apple_id_label(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => "Benutzername / Apple-ID",
+            InterfaceLanguage::English => "Username / Apple ID",
+        }
+    }
+
+    /// Generic server URL label in the active **InterfaceLanguage**.
+    pub fn settings_server_url_label(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => "Server- / Feed-URL",
+            InterfaceLanguage::English => "Server / feed URL",
+        }
+    }
+
+    /// SIP registrar label in the active **InterfaceLanguage**.
+    pub fn settings_sip_registrar_label(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => "SIP-Registrar",
+            InterfaceLanguage::English => "SIP registrar",
+        }
+    }
+
+    /// Plugin command label in the active **InterfaceLanguage**.
+    pub fn settings_plugin_command_label(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => "Plugin-Command (Pfad)",
+            InterfaceLanguage::English => "Plugin command (path)",
+        }
+    }
+
+    /// Talk base URL label in the active **InterfaceLanguage**.
+    pub fn settings_talk_url_label(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => "Talk Basis-URL (https://…)",
+            InterfaceLanguage::English => "Talk base URL (https://…)",
+        }
+    }
+
+    /// Matrix homeserver label in the active **InterfaceLanguage**.
+    pub fn settings_matrix_url_label(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => "Matrix-Homeserver-URL",
+            InterfaceLanguage::English => "Matrix homeserver URL",
+        }
+    }
+
+    /// CardDAV URL label in the active **InterfaceLanguage**.
+    pub fn settings_carddav_url_label(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => "CardDAV-AddressBook-URL",
+            InterfaceLanguage::English => "CardDAV address book URL",
+        }
+    }
+
+    /// IMAP host label in the active **InterfaceLanguage**.
+    pub fn settings_imap_host_label(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => "IMAP-Host (optional :Port)",
+            InterfaceLanguage::English => "IMAP host (optional :port)",
+        }
+    }
+
+    /// Optional display-name label in the active **InterfaceLanguage**.
+    pub fn settings_display_name_label(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => "Anzeigename (optional)",
+            InterfaceLanguage::English => "Display name (optional)",
+        }
+    }
+
+    /// Slack account-name label in the active **InterfaceLanguage**.
+    pub fn settings_slack_name_label(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => "Team-Name (optional)",
+            InterfaceLanguage::English => "Team name (optional)",
+        }
+    }
+
+    /// Default account-name label in the active **InterfaceLanguage**.
+    pub fn settings_account_name_label(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German | InterfaceLanguage::English => "Name",
+        }
+    }
+
+    /// Password field example in the active **InterfaceLanguage**.
+    pub fn settings_password_placeholder(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => "App-spezifisches Passwort",
+            InterfaceLanguage::English => "App-specific password",
+        }
+    }
+
+    /// Username field example in the active **InterfaceLanguage**.
+    pub fn settings_username_placeholder(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => "Apple-ID / Benutzername",
+            InterfaceLanguage::English => "Apple ID / username",
+        }
+    }
+
+    /// Account name example in the active **InterfaceLanguage**.
+    pub fn settings_name_placeholder(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => "z. B. iCloud Privat",
+            InterfaceLanguage::English => "e.g. iCloud Personal",
+        }
+    }
+
+    /// Saved translation target in the active **InterfaceLanguage**.
+    pub fn settings_translation_target_saved(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => "Übersetzungsziel gespeichert.",
+            InterfaceLanguage::English => "Translation target saved.",
+        }
+    }
+
+    /// Saved Babelfish model in the active **InterfaceLanguage**.
+    pub fn settings_babelfish_model_saved(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => "Babelfish-Modell gespeichert.",
+            InterfaceLanguage::English => "Babelfish model saved.",
+        }
+    }
+
+    /// Saved Ollama URL in the active **InterfaceLanguage**.
+    pub fn settings_ollama_saved(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => "Ollama Basis-URL gespeichert.",
+            InterfaceLanguage::English => "Ollama base URL saved.",
+        }
+    }
+
+    /// Saved Jitsi URL in the active **InterfaceLanguage**.
+    pub fn settings_jitsi_saved(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => "Jitsi Basis-URL gespeichert.",
+            InterfaceLanguage::English => "Jitsi base URL saved.",
+        }
+    }
+
+    /// Babelfish switch notice in the active **InterfaceLanguage**.
+    pub fn settings_babelfish_toggled(&self, enabled: bool) -> &'static str {
+        match (self.interface_language, enabled) {
+            (InterfaceLanguage::English, true) => "Babelfish turned on.",
+            (InterfaceLanguage::English, false) => "Babelfish turned off.",
+            (InterfaceLanguage::German, true) => "Babelfish eingeschaltet.",
+            (InterfaceLanguage::German, false) => "Babelfish ausgeschaltet.",
+        }
+    }
+
+    /// Quiet-hours switch in the active **InterfaceLanguage**.
+    pub fn settings_quiet_hours_line(
+        &self,
+        context: ContextKind,
+        start: u8,
+        end: u8,
+        enabled: bool,
+    ) -> String {
+        let name = match context {
+            ContextKind::Work => self.calendar_context_work(),
+            ContextKind::Personal => self.calendar_context_personal(),
+        };
+        let state = self.settings_switch_label(enabled);
+        format!("{name} ({start:02}-{end:02}h): {state}")
+    }
+
+    /// Chat plugin start notice in the active **InterfaceLanguage**.
+    pub fn settings_plugin_started(&self, label: &str) -> String {
+        match self.interface_language {
+            InterfaceLanguage::German => {
+                format!("Chat-Plugin '{label}' gestartet (stdio JSON-RPC).")
+            }
+            InterfaceLanguage::English => {
+                format!("Chat plugin '{label}' started (stdio JSON-RPC).")
+            }
+        }
+    }
+
+    /// Account toggle failure in the active **InterfaceLanguage**.
+    ///
+    /// The provider error stays as returned.
+    pub fn settings_toggle_failed(&self, error: &str) -> String {
+        match self.interface_language {
+            InterfaceLanguage::German => format!("Toggle fehlgeschlagen: {error}"),
+            InterfaceLanguage::English => format!("Toggle failed: {error}"),
+        }
+    }
+
+    /// CalDAV connection failure in the active **InterfaceLanguage**.
+    ///
+    /// The provider error stays as returned.
+    pub fn settings_caldav_connect_failed(&self, error: &str) -> String {
+        match self.interface_language {
+            InterfaceLanguage::German => format!("CalDAV-Verbindung fehlgeschlagen: {error}"),
+            InterfaceLanguage::English => format!("CalDAV connection failed: {error}"),
+        }
+    }
+
+    /// Google OAuth failure in the active **InterfaceLanguage**.
+    ///
+    /// The provider error stays as returned.
+    pub fn settings_google_oauth_failed(&self, error: &str) -> String {
+        match self.interface_language {
+            InterfaceLanguage::German => format!("Google OAuth fehlgeschlagen: {error}"),
+            InterfaceLanguage::English => format!("Google OAuth failed: {error}"),
+        }
+    }
+
+    /// Google calendar save failure in the active **InterfaceLanguage**.
+    ///
+    /// The provider error stays as returned.
+    pub fn settings_google_save_failed(&self, error: &str) -> String {
+        match self.interface_language {
+            InterfaceLanguage::German => format!("Google-Speichern fehlgeschlagen: {error}"),
+            InterfaceLanguage::English => format!("Google save failed: {error}"),
+        }
+    }
+
+    /// Teams account save failure in the active **InterfaceLanguage**.
+    ///
+    /// The provider error stays as returned.
+    pub fn settings_teams_save_failed(&self, error: &str) -> String {
+        match self.interface_language {
+            InterfaceLanguage::German => format!("Teams-Konto speichern fehlgeschlagen: {error}"),
+            InterfaceLanguage::English => format!("Saving the Teams account failed: {error}"),
+        }
+    }
+
+    /// ICS feed added in the active **InterfaceLanguage**.
+    pub fn settings_ics_added(&self, display: &str) -> String {
+        match self.interface_language {
+            InterfaceLanguage::German => format!("ICS-Abo '{display}' hinzugefügt."),
+            InterfaceLanguage::English => format!("ICS subscription '{display}' added."),
+        }
+    }
+
+    /// Empty CalDAV discovery in the active **InterfaceLanguage**.
+    pub fn settings_no_calendars_found(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => "Verbunden, aber keine Kalender gefunden.",
+            InterfaceLanguage::English => "Connected, but no calendars were found.",
+        }
+    }
+
+    /// CalDAV discovery progress in the active **InterfaceLanguage**.
+    pub fn settings_discovering_calendars(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => "Verbinde und suche Kalender…",
+            InterfaceLanguage::English => "Connecting and looking for calendars…",
+        }
+    }
+
+    /// Slack OAuth wait in the active **InterfaceLanguage**.
+    pub fn settings_slack_oauth_waiting(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => {
+                "Browser geöffnet — bitte Slack OAuth bestätigen (Timeout 120s)…"
+            }
+            InterfaceLanguage::English => "Browser opened — confirm Slack OAuth (timeout 120s)…",
+        }
+    }
+
+    /// Google OAuth wait in the active **InterfaceLanguage**.
+    pub fn settings_google_oauth_waiting(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => {
+                "Browser geöffnet — bitte Google OAuth im Browser bestätigen (Timeout 120s)…"
+            }
+            InterfaceLanguage::English => {
+                "Browser opened — confirm Google OAuth in the browser (timeout 120s)…"
+            }
+        }
+    }
+
+    /// Missing Slack OAuth client in the active **InterfaceLanguage**.
+    pub fn settings_slack_oauth_client_missing(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => {
+                "Slack OAuth: Client-ID (Benutzer) + Client-Secret (Passwort) oder Env XBABEL_SLACK_CLIENT_*."
+            }
+            InterfaceLanguage::English => {
+                "Slack OAuth: client id (username) and client secret (password), or the XBABEL_SLACK_CLIENT_* environment variables."
+            }
+        }
+    }
+
+    /// Missing Slack paste fields in the active **InterfaceLanguage**.
+    pub fn settings_need_slack_paste(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => "Für Slack-Paste bitte user_id und User-Token eingeben.",
+            InterfaceLanguage::English => "For Slack paste, enter the user id and user token.",
+        }
+    }
+
+    /// Missing Slack team id in the active **InterfaceLanguage**.
+    pub fn settings_enter_slack_team(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => "Slack team_id eingeben — oder «oauth» für Loopback-PKCE.",
+            InterfaceLanguage::English => "Enter a Slack team_id, or «oauth» for loopback PKCE.",
+        }
+    }
+
+    /// Missing Matrix sign-in fields in the active **InterfaceLanguage**.
+    pub fn settings_need_matrix_credentials(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => "Für Matrix bitte MXID und Access-Token eingeben.",
+            InterfaceLanguage::English => "For Matrix, enter the MXID and access token.",
+        }
+    }
+
+    /// Missing CalDAV credentials in the active **InterfaceLanguage**.
+    pub fn settings_need_caldav_credentials(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => "Für CalDAV bitte Benutzername und Passwort eingeben.",
+            InterfaceLanguage::English => "For CalDAV, enter a username and password.",
+        }
+    }
+
+    /// Missing SIP credentials in the active **InterfaceLanguage**.
+    pub fn settings_need_sip_credentials(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => "Für SIP bitte Benutzername und Passwort eingeben.",
+            InterfaceLanguage::English => "For SIP, enter a username and password.",
+        }
+    }
+
+    /// Missing Talk credentials in the active **InterfaceLanguage**.
+    pub fn settings_need_talk_credentials(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => "Für Talk bitte Benutzername und App-Passwort eingeben.",
+            InterfaceLanguage::English => "For Talk, enter a username and an app password.",
+        }
+    }
+
+    /// Missing CardDAV credentials in the active **InterfaceLanguage**.
+    pub fn settings_need_carddav_credentials(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => "Für CardDAV bitte Benutzername und Passwort eingeben.",
+            InterfaceLanguage::English => "For CardDAV, enter a username and password.",
+        }
+    }
+
+    /// Missing IMAP credentials in the active **InterfaceLanguage**.
+    pub fn settings_need_imap_credentials(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => "Für IMAP bitte Benutzername und Passwort eingeben.",
+            InterfaceLanguage::English => "For IMAP, enter a username and password.",
+        }
+    }
+
+    /// Missing SIP registrar in the active **InterfaceLanguage**.
+    pub fn settings_enter_sip_registrar(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => "Bitte einen SIP-Registrar eingeben.",
+            InterfaceLanguage::English => "Enter a SIP registrar.",
+        }
+    }
+
+    /// Missing plugin command path in the active **InterfaceLanguage**.
+    pub fn settings_enter_plugin_path(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => "Bitte einen Plugin-Command-Pfad eingeben.",
+            InterfaceLanguage::English => "Enter a plugin command path.",
+        }
+    }
+
+    /// Missing Talk base URL in the active **InterfaceLanguage**.
+    pub fn settings_enter_talk_url(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => "Bitte die Talk Basis-URL eingeben.",
+            InterfaceLanguage::English => "Enter the Talk base URL.",
+        }
+    }
+
+    /// Missing Matrix homeserver URL in the active **InterfaceLanguage**.
+    pub fn settings_enter_matrix_url(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => "Bitte eine Matrix-Homeserver-URL eingeben.",
+            InterfaceLanguage::English => "Enter a Matrix homeserver URL.",
+        }
+    }
+
+    /// Missing CardDAV URL in the active **InterfaceLanguage**.
+    pub fn settings_enter_carddav_url(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => "Bitte eine CardDAV-URL eingeben.",
+            InterfaceLanguage::English => "Enter a CardDAV URL.",
+        }
+    }
+
+    /// Missing IMAP host in the active **InterfaceLanguage**.
+    pub fn settings_enter_imap_host(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => "Bitte einen IMAP-Host eingeben.",
+            InterfaceLanguage::English => "Enter an IMAP host.",
+        }
+    }
+
+    /// Missing URL in the active **InterfaceLanguage**.
+    pub fn settings_enter_url(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => "Bitte eine URL eingeben.",
+            InterfaceLanguage::English => "Enter a URL.",
+        }
+    }
+
     /// Teams visible-login button in the active **InterfaceLanguage**.
     pub fn settings_open_teams_login(&self) -> &'static str {
         match self.interface_language {
@@ -295,6 +912,574 @@ impl HubController {
 mod tests {
     use super::*;
     use xbabel_store::SqliteHubStore;
+
+    fn english_hub() -> HubController {
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+        hub.resolve_interface_language("en");
+        hub
+    }
+
+    #[test]
+    fn english_custom_caldav_help_names_well_known() {
+        let hub = english_hub();
+        assert_eq!(
+            hub.settings_custom_caldav_hint(),
+            "Base URL or CalDAV endpoint; `.well-known/caldav` is resolved automatically."
+        );
+    }
+
+    #[test]
+    fn english_nextcloud_help_names_the_dav_path() {
+        let hub = english_hub();
+        assert_eq!(
+            hub.settings_nextcloud_hint(),
+            "Enter your Nextcloud base URL; `/remote.php/dav` is added automatically."
+        );
+    }
+
+    #[test]
+    fn english_icloud_help_asks_for_an_app_specific_password() {
+        let hub = english_hub();
+        assert_eq!(
+            hub.settings_icloud_hint(),
+            "Apple iCloud needs an app-specific password (account.apple.com) and your Apple ID."
+        );
+    }
+
+    #[test]
+    fn english_teams_profile_line_names_the_profile() {
+        let hub = english_hub();
+        assert_eq!(
+            hub.settings_teams_profile_line("work", "https://teams.example"),
+            "Profile: work | https://teams.example"
+        );
+    }
+
+    #[test]
+    fn english_teams_session_says_inactive() {
+        let hub = english_hub();
+        assert_eq!(hub.settings_teams_inactive_state(), "Inactive");
+    }
+
+    #[test]
+    fn english_teams_session_says_active_when_headless() {
+        let hub = english_hub();
+        assert_eq!(hub.settings_teams_headless_state(), "Active (Headless)");
+    }
+
+    #[test]
+    fn english_teams_session_says_active_when_visible() {
+        let hub = english_hub();
+        assert_eq!(hub.settings_teams_visible_state(), "Active (Visible)");
+    }
+
+    #[test]
+    fn english_mail_sync_notice_names_the_source() {
+        let hub = english_hub();
+        assert_eq!(
+            hub.settings_mail_sync_notice("timeout", "Inbox"),
+            "Mail sync: timeout (Inbox)"
+        );
+    }
+
+    #[test]
+    fn english_ics_default_name_says_ics_calendar() {
+        let hub = english_hub();
+        assert_eq!(hub.settings_ics_default_name(), "ICS calendar");
+    }
+
+    #[test]
+    fn english_settings_check_session_says_check_session() {
+        let hub = english_hub();
+        assert_eq!(hub.settings_check_session(), "Check session");
+    }
+
+    #[test]
+    fn english_teams_sessions_heading_keeps_zero_token() {
+        let hub = english_hub();
+        assert_eq!(
+            hub.settings_teams_sessions_heading(),
+            "Teams sessions (Zero-Token)"
+        );
+    }
+
+    #[test]
+    fn english_ics_help_says_the_feed_is_read_only() {
+        let hub = english_hub();
+        assert_eq!(
+            hub.settings_ics_hint(),
+            "Read-only ICS calendar feed (.ics HTTP/HTTPS URL)."
+        );
+    }
+
+    #[test]
+    fn english_sip_password_field_names_the_password() {
+        let hub = english_hub();
+        assert_eq!(hub.settings_sip_password_label(), "SIP password");
+    }
+
+    #[test]
+    fn english_sip_username_field_names_the_extension() {
+        let hub = english_hub();
+        assert_eq!(
+            hub.settings_sip_username_label(),
+            "SIP username / extension"
+        );
+    }
+
+    #[test]
+    fn english_plugin_args_field_names_optional_arguments() {
+        let hub = english_hub();
+        assert_eq!(
+            hub.settings_plugin_args_label(),
+            "Plugin args (optional, space-separated)"
+        );
+    }
+
+    #[test]
+    fn english_nextcloud_password_field_names_an_app_password() {
+        let hub = english_hub();
+        assert_eq!(
+            hub.settings_nextcloud_password_label(),
+            "Nextcloud app password"
+        );
+    }
+
+    #[test]
+    fn english_nextcloud_username_field_names_nextcloud() {
+        let hub = english_hub();
+        assert_eq!(
+            hub.settings_nextcloud_username_label(),
+            "Nextcloud username"
+        );
+    }
+
+    #[test]
+    fn english_carddav_password_field_names_an_app_password() {
+        let hub = english_hub();
+        assert_eq!(
+            hub.settings_carddav_password_label(),
+            "CardDAV password / app password"
+        );
+    }
+
+    #[test]
+    fn english_carddav_username_field_names_carddav() {
+        let hub = english_hub();
+        assert_eq!(hub.settings_carddav_username_label(), "CardDAV username");
+    }
+
+    #[test]
+    fn english_imap_password_field_names_an_app_password() {
+        let hub = english_hub();
+        assert_eq!(
+            hub.settings_imap_password_label(),
+            "IMAP password / app password"
+        );
+    }
+
+    #[test]
+    fn english_imap_username_field_names_imap() {
+        let hub = english_hub();
+        assert_eq!(hub.settings_imap_username_label(), "IMAP username");
+    }
+
+    #[test]
+    fn english_google_secret_field_says_optional() {
+        let hub = english_hub();
+        assert_eq!(
+            hub.settings_google_secret_label(),
+            "Google client secret (optional)"
+        );
+    }
+
+    #[test]
+    fn english_google_client_id_field_names_oauth() {
+        let hub = english_hub();
+        assert_eq!(
+            hub.settings_google_client_id_label(),
+            "Google OAuth client ID"
+        );
+    }
+
+    #[test]
+    fn english_password_field_names_an_app_password() {
+        let hub = english_hub();
+        assert_eq!(hub.settings_app_password_label(), "Password / app password");
+    }
+
+    #[test]
+    fn english_username_field_names_apple_id() {
+        let hub = english_hub();
+        assert_eq!(hub.settings_apple_id_label(), "Username / Apple ID");
+    }
+
+    #[test]
+    fn english_server_url_field_names_the_feed() {
+        let hub = english_hub();
+        assert_eq!(hub.settings_server_url_label(), "Server / feed URL");
+    }
+
+    #[test]
+    fn english_sip_registrar_field_names_the_registrar() {
+        let hub = english_hub();
+        assert_eq!(hub.settings_sip_registrar_label(), "SIP registrar");
+    }
+
+    #[test]
+    fn english_plugin_command_field_names_the_path() {
+        let hub = english_hub();
+        assert_eq!(hub.settings_plugin_command_label(), "Plugin command (path)");
+    }
+
+    #[test]
+    fn english_talk_url_field_names_the_base_url() {
+        let hub = english_hub();
+        assert_eq!(hub.settings_talk_url_label(), "Talk base URL (https://…)");
+    }
+
+    #[test]
+    fn english_matrix_url_field_names_the_homeserver() {
+        let hub = english_hub();
+        assert_eq!(hub.settings_matrix_url_label(), "Matrix homeserver URL");
+    }
+
+    #[test]
+    fn english_carddav_url_field_names_the_address_book() {
+        let hub = english_hub();
+        assert_eq!(hub.settings_carddav_url_label(), "CardDAV address book URL");
+    }
+
+    #[test]
+    fn english_imap_host_field_names_the_host() {
+        let hub = english_hub();
+        assert_eq!(hub.settings_imap_host_label(), "IMAP host (optional :port)");
+    }
+
+    #[test]
+    fn english_display_name_field_says_display_name() {
+        let hub = english_hub();
+        assert_eq!(hub.settings_display_name_label(), "Display name (optional)");
+    }
+
+    #[test]
+    fn english_slack_name_field_says_team_name() {
+        let hub = english_hub();
+        assert_eq!(hub.settings_slack_name_label(), "Team name (optional)");
+    }
+
+    #[test]
+    fn english_account_name_field_says_name() {
+        let hub = english_hub();
+        assert_eq!(hub.settings_account_name_label(), "Name");
+    }
+
+    #[test]
+    fn english_password_placeholder_names_an_app_specific_password() {
+        let hub = english_hub();
+        assert_eq!(hub.settings_password_placeholder(), "App-specific password");
+    }
+
+    #[test]
+    fn english_username_placeholder_names_apple_id() {
+        let hub = english_hub();
+        assert_eq!(hub.settings_username_placeholder(), "Apple ID / username");
+    }
+
+    #[test]
+    fn english_account_name_placeholder_uses_icloud_personal() {
+        let hub = english_hub();
+        assert_eq!(hub.settings_name_placeholder(), "e.g. iCloud Personal");
+    }
+
+    #[test]
+    fn english_settings_says_the_translation_target_was_saved() {
+        let hub = english_hub();
+        assert_eq!(
+            hub.settings_translation_target_saved(),
+            "Translation target saved."
+        );
+    }
+
+    #[test]
+    fn english_settings_says_the_babelfish_model_was_saved() {
+        let hub = english_hub();
+        assert_eq!(
+            hub.settings_babelfish_model_saved(),
+            "Babelfish model saved."
+        );
+    }
+
+    #[test]
+    fn english_settings_says_the_ollama_url_was_saved() {
+        let hub = english_hub();
+        assert_eq!(hub.settings_ollama_saved(), "Ollama base URL saved.");
+    }
+
+    #[test]
+    fn english_settings_says_the_jitsi_url_was_saved() {
+        let hub = english_hub();
+        assert_eq!(hub.settings_jitsi_saved(), "Jitsi base URL saved.");
+    }
+
+    #[test]
+    fn english_settings_says_babelfish_is_off() {
+        let hub = english_hub();
+        assert_eq!(
+            hub.settings_babelfish_toggled(false),
+            "Babelfish turned off."
+        );
+    }
+
+    #[test]
+    fn english_settings_says_babelfish_is_on() {
+        let hub = english_hub();
+        assert_eq!(hub.settings_babelfish_toggled(true), "Babelfish turned on.");
+    }
+
+    #[test]
+    fn english_personal_quiet_hours_names_personal_and_the_switch() {
+        let hub = english_hub();
+        assert_eq!(
+            hub.settings_quiet_hours_line(ContextKind::Personal, 8, 18, false),
+            "Personal (08-18h): Off"
+        );
+    }
+
+    #[test]
+    fn english_work_quiet_hours_names_work_and_the_switch() {
+        let hub = english_hub();
+        assert_eq!(
+            hub.settings_quiet_hours_line(ContextKind::Work, 8, 18, true),
+            "Work (08-18h): On"
+        );
+    }
+
+    #[test]
+    fn english_settings_says_the_chat_plugin_started() {
+        let hub = english_hub();
+        assert_eq!(
+            hub.settings_plugin_started("bridge"),
+            "Chat plugin 'bridge' started (stdio JSON-RPC)."
+        );
+    }
+
+    #[test]
+    fn english_settings_says_the_toggle_failed() {
+        let hub = english_hub();
+        assert_eq!(hub.settings_toggle_failed("busy"), "Toggle failed: busy");
+    }
+
+    #[test]
+    fn english_settings_says_the_caldav_connection_failed() {
+        let hub = english_hub();
+        assert_eq!(
+            hub.settings_caldav_connect_failed("401"),
+            "CalDAV connection failed: 401"
+        );
+    }
+
+    #[test]
+    fn english_settings_says_google_oauth_failed() {
+        let hub = english_hub();
+        assert_eq!(
+            hub.settings_google_oauth_failed("timeout"),
+            "Google OAuth failed: timeout"
+        );
+    }
+
+    #[test]
+    fn english_settings_says_the_google_save_failed() {
+        let hub = english_hub();
+        assert_eq!(
+            hub.settings_google_save_failed("full"),
+            "Google save failed: full"
+        );
+    }
+
+    #[test]
+    fn english_settings_says_saving_the_teams_account_failed() {
+        let hub = english_hub();
+        assert_eq!(
+            hub.settings_teams_save_failed("full"),
+            "Saving the Teams account failed: full"
+        );
+    }
+
+    #[test]
+    fn english_settings_says_an_ics_subscription_was_added() {
+        let hub = english_hub();
+        assert_eq!(
+            hub.settings_ics_added("Feeds"),
+            "ICS subscription 'Feeds' added."
+        );
+    }
+
+    #[test]
+    fn english_settings_says_no_calendars_were_found() {
+        let hub = english_hub();
+        assert_eq!(
+            hub.settings_no_calendars_found(),
+            "Connected, but no calendars were found."
+        );
+    }
+
+    #[test]
+    fn english_settings_says_it_is_looking_for_calendars() {
+        let hub = english_hub();
+        assert_eq!(
+            hub.settings_discovering_calendars(),
+            "Connecting and looking for calendars…"
+        );
+    }
+
+    #[test]
+    fn english_settings_says_the_slack_browser_is_open() {
+        let hub = english_hub();
+        assert_eq!(
+            hub.settings_slack_oauth_waiting(),
+            "Browser opened — confirm Slack OAuth (timeout 120s)…"
+        );
+    }
+
+    #[test]
+    fn english_settings_says_the_google_browser_is_open() {
+        let hub = english_hub();
+        assert_eq!(
+            hub.settings_google_oauth_waiting(),
+            "Browser opened — confirm Google OAuth in the browser (timeout 120s)…"
+        );
+    }
+
+    #[test]
+    fn english_settings_names_missing_slack_oauth_client() {
+        let hub = english_hub();
+        assert_eq!(
+            hub.settings_slack_oauth_client_missing(),
+            "Slack OAuth: client id (username) and client secret (password), or the XBABEL_SLACK_CLIENT_* environment variables."
+        );
+    }
+
+    #[test]
+    fn english_settings_asks_for_slack_paste_credentials() {
+        let hub = english_hub();
+        assert_eq!(
+            hub.settings_need_slack_paste(),
+            "For Slack paste, enter the user id and user token."
+        );
+    }
+
+    #[test]
+    fn english_settings_asks_for_a_slack_team_or_oauth() {
+        let hub = english_hub();
+        assert_eq!(
+            hub.settings_enter_slack_team(),
+            "Enter a Slack team_id, or «oauth» for loopback PKCE."
+        );
+    }
+
+    #[test]
+    fn english_settings_asks_for_matrix_credentials() {
+        let hub = english_hub();
+        assert_eq!(
+            hub.settings_need_matrix_credentials(),
+            "For Matrix, enter the MXID and access token."
+        );
+    }
+
+    #[test]
+    fn english_settings_asks_for_caldav_credentials() {
+        let hub = english_hub();
+        assert_eq!(
+            hub.settings_need_caldav_credentials(),
+            "For CalDAV, enter a username and password."
+        );
+    }
+
+    #[test]
+    fn english_settings_asks_for_sip_credentials() {
+        let hub = english_hub();
+        assert_eq!(
+            hub.settings_need_sip_credentials(),
+            "For SIP, enter a username and password."
+        );
+    }
+
+    #[test]
+    fn english_settings_asks_for_talk_credentials() {
+        let hub = english_hub();
+        assert_eq!(
+            hub.settings_need_talk_credentials(),
+            "For Talk, enter a username and an app password."
+        );
+    }
+
+    #[test]
+    fn english_settings_asks_for_carddav_credentials() {
+        let hub = english_hub();
+        assert_eq!(
+            hub.settings_need_carddav_credentials(),
+            "For CardDAV, enter a username and password."
+        );
+    }
+
+    #[test]
+    fn english_settings_asks_for_imap_credentials() {
+        let hub = english_hub();
+        assert_eq!(
+            hub.settings_need_imap_credentials(),
+            "For IMAP, enter a username and password."
+        );
+    }
+
+    #[test]
+    fn english_settings_asks_for_a_sip_registrar() {
+        let hub = english_hub();
+        assert_eq!(hub.settings_enter_sip_registrar(), "Enter a SIP registrar.");
+    }
+
+    #[test]
+    fn english_settings_asks_for_a_plugin_command_path() {
+        let hub = english_hub();
+        assert_eq!(
+            hub.settings_enter_plugin_path(),
+            "Enter a plugin command path."
+        );
+    }
+
+    #[test]
+    fn english_settings_asks_for_the_talk_base_url() {
+        let hub = english_hub();
+        assert_eq!(hub.settings_enter_talk_url(), "Enter the Talk base URL.");
+    }
+
+    #[test]
+    fn english_settings_asks_for_a_matrix_homeserver_url() {
+        let hub = english_hub();
+        assert_eq!(
+            hub.settings_enter_matrix_url(),
+            "Enter a Matrix homeserver URL."
+        );
+    }
+
+    #[test]
+    fn english_settings_asks_for_a_carddav_url() {
+        let hub = english_hub();
+        assert_eq!(hub.settings_enter_carddav_url(), "Enter a CardDAV URL.");
+    }
+
+    #[test]
+    fn english_settings_asks_for_an_imap_host() {
+        let hub = english_hub();
+        assert_eq!(hub.settings_enter_imap_host(), "Enter an IMAP host.");
+    }
+
+    #[test]
+    fn english_settings_asks_for_a_url() {
+        let hub = english_hub();
+        assert_eq!(hub.settings_enter_url(), "Enter a URL.");
+    }
 
     #[test]
     fn english_teams_submit_says_open_teams_login() {

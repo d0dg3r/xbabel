@@ -146,16 +146,16 @@ impl XbabelHubView {
         let focus_handle = cx.focus_handle();
 
         let name_input =
-            cx.new(|cx| InputState::new(window, cx).placeholder("z. B. iCloud Privat"));
+            cx.new(|cx| InputState::new(window, cx).placeholder(hub.settings_name_placeholder()));
         let url_input = cx.new(|cx| {
             InputState::new(window, cx)
                 .default_value(CalDavPreset::AppleIcloud.default_url())
                 .placeholder("https://caldav.icloud.com")
         });
-        let username_input =
-            cx.new(|cx| InputState::new(window, cx).placeholder("Apple-ID / Benutzername"));
-        let password_input =
-            cx.new(|cx| InputState::new(window, cx).placeholder("App-spezifisches Passwort"));
+        let username_input = cx
+            .new(|cx| InputState::new(window, cx).placeholder(hub.settings_username_placeholder()));
+        let password_input = cx
+            .new(|cx| InputState::new(window, cx).placeholder(hub.settings_password_placeholder()));
         password_input.update(cx, |input, cx| input.toggle_masked(window, cx));
 
         let today_str = Local::now().date_naive().format("%Y-%m-%d").to_string();
