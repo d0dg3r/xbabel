@@ -277,7 +277,6 @@ impl HubController {
         Ok(slack_id)
     }
 
-    #[cfg_attr(not(test), allow(dead_code))]
     pub fn add_talk_account(
         &mut self,
         name: &str,
@@ -363,7 +362,6 @@ impl HubController {
         Ok(())
     }
 
-    #[cfg_attr(not(test), allow(dead_code))]
     pub fn set_talk_account_enabled(
         &mut self,
         talk_id: &str,

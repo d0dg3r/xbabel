@@ -4,8 +4,8 @@
 
 **Blocked by:** 01 — Talk Account + Fake ChatProvider
 
-**Status:** claimed
+**Status:** done
 
-- [ ] Settings form stores app-password only in `SecretStore`.
-- [ ] Enable/disable Talk **Account** toggles sync/list participation.
-- [ ] Hint text documents app-password (not login password) and SSO Devices & sessions path.
+- [x] Settings form stores app-password only in `SecretStore`.
+- [x] Enable/disable Talk **Account** toggles sync/list participation.
+- [x] Hint text documents app-password (not login password) and SSO Devices & sessions path.
