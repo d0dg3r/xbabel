@@ -226,6 +226,7 @@ pub struct HubController {
 
 mod calendar;
 mod chats;
+mod hub_backup;
 mod drafts;
 mod interface_language;
 mod palette;

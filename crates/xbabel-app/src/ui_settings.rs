@@ -821,6 +821,9 @@ impl XbabelHubView {
             .map(|entry| entry.name)
             .unwrap_or_default();
         let hub_backups = self.hub.hub_backups();
+        let hub_backup_create = self.hub.hub_backup_create_label();
+        let hub_backup_delete = self.hub.hub_backup_delete_label();
+        let hub_backup_save = self.hub.hub_backup_save_aside_label();
         let mut areas = v_flex()
             .w(px(200.))
             .h_full()
@@ -855,9 +858,28 @@ impl XbabelHubView {
                     .child(selected_name),
             )
             .when(selected == SettingsArea::HubBackup, |column| {
-                column.children(hub_backups.into_iter().map(|name| {
-                    div().text_sm().text_color(rgb(TEXT_MAIN)).child(name)
-                }))
+                column
+                    .child(
+                        div()
+                            .text_sm()
+                            .text_color(rgb(TEXT_MAIN))
+                            .child(hub_backup_create),
+                    )
+                    .child(
+                        div()
+                            .text_sm()
+                            .text_color(rgb(TEXT_MAIN))
+                            .child(hub_backup_delete),
+                    )
+                    .child(
+                        div()
+                            .text_sm()
+                            .text_color(rgb(TEXT_MAIN))
+                            .child(hub_backup_save),
+                    )
+                    .children(hub_backups.into_iter().map(|name| {
+                        div().text_sm().text_color(rgb(TEXT_MAIN)).child(name)
+                    }))
             })
             .when(show_connect, |column| {
                 column.child(

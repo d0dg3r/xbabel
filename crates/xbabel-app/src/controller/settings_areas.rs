@@ -93,11 +93,6 @@ impl HubController {
             SettingsArea::HubBackup => Vec::new(),
         }
     }
-
-    /// Named **HubBackup**s. None exist until create is available.
-    pub fn hub_backups(&self) -> Vec<String> {
-        Vec::new()
-    }
 }
 
 #[cfg(test)]

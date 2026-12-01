@@ -416,6 +416,11 @@ impl TeamsSessionManager {
         self.sessions.get(account_id).map(|s| s.mode)
     }
 
+    /// Isolated Chromium profile for this Teams **Account**.
+    pub fn profile_dir(&self, spec: &TeamsSessionSpec) -> PathBuf {
+        teams_session_profile_dir(&self.profiles_root, spec)
+    }
+
     pub fn session_health(&mut self, account_id: &AccountId) -> SessionHealth {
         self.probe(account_id)
             .map(|p| p.session_health())
