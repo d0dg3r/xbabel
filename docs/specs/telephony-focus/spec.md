@@ -74,4 +74,4 @@ Prior art: Teams chat/call Hub fakes, `UrlOpener` / `ProcessSpawner` recording d
 
 - Glossary: **Account**, **Call**, **CallProvider**, **Context**, **MeetingStage**, **NativeCall**, **Person**, **Participant**, **Session**.
 - Spike pointer: `spikes/sip-softphone` (verdict yes).
-- Ticket order (planned): SIP account + register → outbound/inbound call path → Person phones/dialer → tray → hotkeys / Quiet Hours polish.
+- Tickets: `01` SIP account + register (frontier) → `02` inbound/outbound call → then `03` Person phones/dialer, `04` tray, and `05` hotkeys in parallel (all blocked by `02`).
