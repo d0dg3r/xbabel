@@ -1,6 +1,4 @@
 use super::*;
-use crate::settings_onboarding::TALK_ONBOARDING_HINT;
-
 fn settings_area_button_id(area: SettingsArea) -> &'static str {
     match area {
         SettingsArea::Accounts => "settings-area-accounts",
@@ -750,35 +748,17 @@ impl XbabelHubView {
             OnboardingMode::AppleIcloud => self.hub.settings_icloud_hint(),
             OnboardingMode::Nextcloud => self.hub.settings_nextcloud_hint(),
             OnboardingMode::CustomCaldav => self.hub.settings_custom_caldav_hint(),
-            OnboardingMode::GoogleCalendar => {
-                "OAuth 2.0 Desktop PKCE (Client-ID/Secret hier oder via XBABEL_GOOGLE_CLIENT_ID / XBABEL_GOOGLE_CLIENT_SECRET)."
-            }
-            OnboardingMode::TeamsOrg => {
-                "Microsoft Teams Org (teams.cloud.microsoft) mit isoliertem Chromium-Profil & zero tokens auf Disk (ADR-0004)."
-            }
-            OnboardingMode::TeamsPersonal => {
-                "Microsoft Teams Privat (teams.live.com/v2/) mit separatem Chromium-Profil & zero tokens auf Disk."
-            }
+            OnboardingMode::GoogleCalendar => self.hub.settings_google_hint(),
+            OnboardingMode::TeamsOrg => self.hub.settings_teams_org_hint(),
+            OnboardingMode::TeamsPersonal => self.hub.settings_teams_personal_hint(),
             OnboardingMode::IcsFeed => self.hub.settings_ics_hint(),
-            OnboardingMode::ImapMail => {
-                "IMAP-MailSource (TLS, Default-Port 993). Passwort nur im OS-Keyring — Person-Mail-History, kein Inbox-Client (ADR-0007)."
-            }
-            OnboardingMode::CardDavContacts => {
-                "CardDAV-AddressBookSource (iCloud/Nextcloud). Passwort nur im OS-Keyring — Kontakte mergen in Person (ADR-0007)."
-            }
-            OnboardingMode::MatrixChat => {
-                "Matrix-ChatProvider (ADR-0009). Homeserver + MXID + Device-ID (Name-Feld) + Access-Token nur im Keyring."
-            }
-            OnboardingMode::SlackChat => {
-                "Slack (ADR-0011): Paste team_id + user_id + Token — oder URL «oauth» + Client-ID/Secret (Env XBABEL_SLACK_CLIENT_*) für Loopback-PKCE."
-            }
-            OnboardingMode::TalkChat => TALK_ONBOARDING_HINT,
-            OnboardingMode::ChatPlugin => {
-                "Externes Chat-Plugin (ADR-0010 JSON-RPC). Command-Pfad; optionale Args im Benutzername-Feld; kein Secret auf argv."
-            }
-            OnboardingMode::SipAccount => {
-                "SIP-Softphone (UDP REGISTER, ADR-0008). Mehrere Nebenstellen möglich; Passwort nur im OS-Keyring."
-            }
+            OnboardingMode::ImapMail => self.hub.settings_imap_hint(),
+            OnboardingMode::CardDavContacts => self.hub.settings_carddav_hint(),
+            OnboardingMode::MatrixChat => self.hub.settings_matrix_hint(),
+            OnboardingMode::SlackChat => self.hub.settings_slack_hint(),
+            OnboardingMode::TalkChat => self.hub.settings_talk_hint(),
+            OnboardingMode::ChatPlugin => self.hub.settings_plugin_hint(),
+            OnboardingMode::SipAccount => self.hub.settings_sip_hint(),
         };
 
         let sources: Vec<CalendarSourceConfig> = self.hub.config().calendar_sources.clone();
@@ -1186,7 +1166,7 @@ impl XbabelHubView {
                                         } else if is_matrix {
                                             self.hub.settings_matrix_url_label()
                                         } else if is_slack {
-                                            "Slack team_id (T…)"
+                                            self.hub.settings_slack_team_id_label()
                                         } else if is_talk {
                                             self.hub.settings_talk_url_label()
                                         } else if is_plugin {
@@ -1212,9 +1192,9 @@ impl XbabelHubView {
                                     } else if is_carddav {
                                         self.hub.settings_carddav_username_label()
                                     } else if is_matrix {
-                                        "MXID (@user:server)"
+                                        self.hub.settings_mxid_label()
                                     } else if is_slack {
-                                        "Slack user_id (U…)"
+                                        self.hub.settings_slack_user_id_label()
                                     } else if is_talk {
                                         self.hub.settings_nextcloud_username_label()
                                     } else if is_plugin {
@@ -1592,7 +1572,7 @@ impl XbabelHubView {
                                         .gap_2()
                                         .child(Self::pill_button(
                                             ("teams-vis", idx),
-                                            "Visible Login",
+                                            self.hub.settings_visible_login(),
                                             false,
                                             move |this, _, _| {
                                                 this.launch_teams_session(
@@ -1604,7 +1584,7 @@ impl XbabelHubView {
                                         ))
                                         .child(Self::pill_button(
                                             ("teams-head", idx),
-                                            "Headless",
+                                            self.hub.settings_headless_button(),
                                             false,
                                             move |this, _, _| {
                                                 this.launch_teams_session(

@@ -125,6 +125,159 @@ impl HubController {
         }
     }
 
+    /// Headless Teams login button. The mode name is shared.
+    pub fn settings_headless_button(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German | InterfaceLanguage::English => "Headless",
+        }
+    }
+
+    /// Visible Teams login button. The mode name is shared.
+    pub fn settings_visible_login(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German | InterfaceLanguage::English => "Visible Login",
+        }
+    }
+
+    /// Slack user id field label. The API name is shared.
+    pub fn settings_slack_user_id_label(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German | InterfaceLanguage::English => "Slack user_id (U…)",
+        }
+    }
+
+    /// Matrix user id field label. The API name is shared.
+    pub fn settings_mxid_label(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German | InterfaceLanguage::English => "MXID (@user:server)",
+        }
+    }
+
+    /// Slack team id field label. The API name is shared.
+    pub fn settings_slack_team_id_label(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German | InterfaceLanguage::English => "Slack team_id (T…)",
+        }
+    }
+
+    /// SIP help in the active **InterfaceLanguage**.
+    pub fn settings_sip_hint(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => {
+                "SIP-Softphone (UDP REGISTER, ADR-0008). Mehrere Nebenstellen möglich; Passwort nur im OS-Keyring."
+            }
+            InterfaceLanguage::English => {
+                "SIP softphone (UDP REGISTER, ADR-0008). Several extensions are possible; password only in the OS keyring."
+            }
+        }
+    }
+
+    /// External chat plugin help in the active **InterfaceLanguage**.
+    pub fn settings_plugin_hint(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => {
+                "Externes Chat-Plugin (ADR-0010 JSON-RPC). Command-Pfad; optionale Args im Benutzername-Feld; kein Secret auf argv."
+            }
+            InterfaceLanguage::English => {
+                "External chat plugin (ADR-0010 JSON-RPC). Command path; optional args in the username field; no secret on argv."
+            }
+        }
+    }
+
+    /// Nextcloud Talk help in the active **InterfaceLanguage**.
+    pub fn settings_talk_hint(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => crate::settings_onboarding::TALK_ONBOARDING_HINT,
+            InterfaceLanguage::English => {
+                "Nextcloud Talk (ADR-0012): base URL + username + app password (not the login password) only in the keyring. Create the app password under Security → Devices & sessions in the Nextcloud web UI."
+            }
+        }
+    }
+
+    /// Slack help in the active **InterfaceLanguage**.
+    pub fn settings_slack_hint(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => {
+                "Slack (ADR-0011): Paste team_id + user_id + Token — oder URL «oauth» + Client-ID/Secret (Env XBABEL_SLACK_CLIENT_*) für Loopback-PKCE."
+            }
+            InterfaceLanguage::English => {
+                "Slack (ADR-0011): paste team_id + user_id + token — or URL «oauth» plus client id/secret (env XBABEL_SLACK_CLIENT_*) for loopback PKCE."
+            }
+        }
+    }
+
+    /// Matrix help in the active **InterfaceLanguage**.
+    pub fn settings_matrix_hint(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => {
+                "Matrix-ChatProvider (ADR-0009). Homeserver + MXID + Device-ID (Name-Feld) + Access-Token nur im Keyring."
+            }
+            InterfaceLanguage::English => {
+                "Matrix chat provider (ADR-0009). Homeserver + MXID + device id (name field) + access token only in the keyring."
+            }
+        }
+    }
+
+    /// CardDAV help in the active **InterfaceLanguage**.
+    pub fn settings_carddav_hint(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => {
+                "CardDAV-AddressBookSource (iCloud/Nextcloud). Passwort nur im OS-Keyring — Kontakte mergen in Person (ADR-0007)."
+            }
+            InterfaceLanguage::English => {
+                "CardDAV address book source (iCloud/Nextcloud). Password only in the OS keyring — contacts merge into Person (ADR-0007)."
+            }
+        }
+    }
+
+    /// IMAP help in the active **InterfaceLanguage**.
+    pub fn settings_imap_hint(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => {
+                "IMAP-MailSource (TLS, Default-Port 993). Passwort nur im OS-Keyring — Person-Mail-History, kein Inbox-Client (ADR-0007)."
+            }
+            InterfaceLanguage::English => {
+                "IMAP mail source (TLS, default port 993). Password only in the OS keyring — person mail history, not an inbox client (ADR-0007)."
+            }
+        }
+    }
+
+    /// Teams Personal help in the active **InterfaceLanguage**.
+    pub fn settings_teams_personal_hint(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => {
+                "Microsoft Teams Privat (teams.live.com/v2/) mit separatem Chromium-Profil & zero tokens auf Disk."
+            }
+            InterfaceLanguage::English => {
+                "Microsoft Teams Personal (teams.live.com/v2/) with a separate Chromium profile and zero tokens on disk."
+            }
+        }
+    }
+
+    /// Teams Org help in the active **InterfaceLanguage**.
+    pub fn settings_teams_org_hint(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => {
+                "Microsoft Teams Org (teams.cloud.microsoft) mit isoliertem Chromium-Profil & zero tokens auf Disk (ADR-0004)."
+            }
+            InterfaceLanguage::English => {
+                "Microsoft Teams Org (teams.cloud.microsoft) with an isolated Chromium profile and zero tokens on disk (ADR-0004)."
+            }
+        }
+    }
+
+    /// Google Calendar help in the active **InterfaceLanguage**.
+    pub fn settings_google_hint(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => {
+                "OAuth 2.0 Desktop PKCE (Client-ID/Secret hier oder via XBABEL_GOOGLE_CLIENT_ID / XBABEL_GOOGLE_CLIENT_SECRET)."
+            }
+            InterfaceLanguage::English => {
+                "OAuth 2.0 desktop PKCE (client id/secret here or via XBABEL_GOOGLE_CLIENT_ID / XBABEL_GOOGLE_CLIENT_SECRET)."
+            }
+        }
+    }
+
     /// Apple iCloud help in the active **InterfaceLanguage**.
     pub fn settings_icloud_hint(&self) -> &'static str {
         match self.interface_language {
@@ -935,6 +1088,126 @@ mod tests {
         assert_eq!(
             hub.settings_nextcloud_hint(),
             "Enter your Nextcloud base URL; `/remote.php/dav` is added automatically."
+        );
+    }
+
+    #[test]
+    fn english_headless_button_keeps_the_mode_name() {
+        let hub = english_hub();
+        assert_eq!(hub.settings_headless_button(), "Headless");
+    }
+
+    #[test]
+    fn english_visible_login_button_keeps_the_mode_name() {
+        let hub = english_hub();
+        assert_eq!(hub.settings_visible_login(), "Visible Login");
+    }
+
+    #[test]
+    fn english_slack_user_id_label_keeps_the_api_name() {
+        let hub = english_hub();
+        assert_eq!(hub.settings_slack_user_id_label(), "Slack user_id (U…)");
+    }
+
+    #[test]
+    fn english_mxid_label_keeps_the_api_name() {
+        let hub = english_hub();
+        assert_eq!(hub.settings_mxid_label(), "MXID (@user:server)");
+    }
+
+    #[test]
+    fn english_slack_team_id_label_keeps_the_api_name() {
+        let hub = english_hub();
+        assert_eq!(hub.settings_slack_team_id_label(), "Slack team_id (T…)");
+    }
+
+    #[test]
+    fn english_sip_help_names_the_softphone() {
+        let hub = english_hub();
+        assert_eq!(
+            hub.settings_sip_hint(),
+            "SIP softphone (UDP REGISTER, ADR-0008). Several extensions are possible; password only in the OS keyring."
+        );
+    }
+
+    #[test]
+    fn english_plugin_help_names_the_command_path() {
+        let hub = english_hub();
+        assert_eq!(
+            hub.settings_plugin_hint(),
+            "External chat plugin (ADR-0010 JSON-RPC). Command path; optional args in the username field; no secret on argv."
+        );
+    }
+
+    #[test]
+    fn english_talk_help_names_the_app_password() {
+        let hub = english_hub();
+        assert_eq!(
+            hub.settings_talk_hint(),
+            "Nextcloud Talk (ADR-0012): base URL + username + app password (not the login password) only in the keyring. Create the app password under Security → Devices & sessions in the Nextcloud web UI."
+        );
+    }
+
+    #[test]
+    fn english_slack_help_names_paste_or_oauth() {
+        let hub = english_hub();
+        assert_eq!(
+            hub.settings_slack_hint(),
+            "Slack (ADR-0011): paste team_id + user_id + token — or URL «oauth» plus client id/secret (env XBABEL_SLACK_CLIENT_*) for loopback PKCE."
+        );
+    }
+
+    #[test]
+    fn english_matrix_help_names_the_homeserver_and_mxid() {
+        let hub = english_hub();
+        assert_eq!(
+            hub.settings_matrix_hint(),
+            "Matrix chat provider (ADR-0009). Homeserver + MXID + device id (name field) + access token only in the keyring."
+        );
+    }
+
+    #[test]
+    fn english_carddav_help_merges_contacts_into_person() {
+        let hub = english_hub();
+        assert_eq!(
+            hub.settings_carddav_hint(),
+            "CardDAV address book source (iCloud/Nextcloud). Password only in the OS keyring — contacts merge into Person (ADR-0007)."
+        );
+    }
+
+    #[test]
+    fn english_imap_help_names_the_mail_history() {
+        let hub = english_hub();
+        assert_eq!(
+            hub.settings_imap_hint(),
+            "IMAP mail source (TLS, default port 993). Password only in the OS keyring — person mail history, not an inbox client (ADR-0007)."
+        );
+    }
+
+    #[test]
+    fn english_teams_personal_help_names_the_separate_profile() {
+        let hub = english_hub();
+        assert_eq!(
+            hub.settings_teams_personal_hint(),
+            "Microsoft Teams Personal (teams.live.com/v2/) with a separate Chromium profile and zero tokens on disk."
+        );
+    }
+
+    #[test]
+    fn english_teams_org_help_names_the_isolated_profile() {
+        let hub = english_hub();
+        assert_eq!(
+            hub.settings_teams_org_hint(),
+            "Microsoft Teams Org (teams.cloud.microsoft) with an isolated Chromium profile and zero tokens on disk (ADR-0004)."
+        );
+    }
+
+    #[test]
+    fn english_google_help_names_desktop_pkce() {
+        let hub = english_hub();
+        assert_eq!(
+            hub.settings_google_hint(),
+            "OAuth 2.0 desktop PKCE (client id/secret here or via XBABEL_GOOGLE_CLIENT_ID / XBABEL_GOOGLE_CLIENT_SECRET)."
         );
     }
 
