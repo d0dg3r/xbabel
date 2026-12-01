@@ -26,10 +26,10 @@ pub(crate) use xbabel_core::{
     PersonMailIndex, PresenceProvider, PresenceStatus, ProviderError, ProviderKind, RsvpStatus,
     SessionHealth, UnifiedEvent, detect_meeting_platform,
 };
+pub(crate) use xbabel_sip::{FakeSipRegistrar, SipRegistrar};
 pub(crate) use xbabel_stage::MeetingStageController;
 pub(crate) use xbabel_stage::chromium::stage_partition_name;
 pub(crate) use xbabel_stage::reminders::{DueReminder, QuietHoursWindow, ReminderScheduler};
-pub(crate) use xbabel_sip::{FakeSipRegistrar, SipRegistrar};
 pub(crate) use xbabel_store::{
     AccountConfig, CalendarSourceConfig, HubConfig, HubStore, HubStoreEventCache,
     InMemorySecretStore, SecretStore, StoreError, save_config,
@@ -55,6 +55,24 @@ pub struct EventDraft {
     pub repeat: SimpleRepeat,
     pub meeting_link: MeetingLinkChoice,
     pub extra_target_source_ids: Vec<String>,
+}
+
+/// Composer prefill after accepting a `ChatReply` **DraftProposal** (never auto-sends).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ComposerPrefill {
+    pub conversation_id: Option<String>,
+    pub body: String,
+}
+
+/// Event-Editor prefill after accepting a calendar **DraftProposal** (never auto-writes).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct EventEditorPrefill {
+    pub event_id: Option<String>,
+    pub title: String,
+    pub start_epoch_secs: i64,
+    pub end_epoch_secs: i64,
+    pub description: Option<String>,
+    pub location: Option<String>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -172,6 +190,8 @@ pub struct HubController {
     call_video_account: Option<AccountId>,
     selected_event_id: Option<String>,
     selected_draft_id: Option<String>,
+    composer_prefill: Option<ComposerPrefill>,
+    event_editor_prefill: Option<EventEditorPrefill>,
     last_sync_epoch_secs: Option<i64>,
     last_sync_errors: Vec<SourceSyncError>,
     person_mail_index: PersonMailIndex,
@@ -258,6 +278,8 @@ impl HubController {
             call_video_account: None,
             selected_event_id: None,
             selected_draft_id: None,
+            composer_prefill: None,
+            event_editor_prefill: None,
             last_sync_epoch_secs: None,
             last_sync_errors: Vec::new(),
             person_mail_index: PersonMailIndex::default(),
@@ -2981,7 +3003,10 @@ mod tests {
         assert_eq!(hub.open_thread().unwrap().lines[0].body, "from plugin");
         assert_eq!(hub.visible_conversations()[0].unread_count, 0);
         hub.send_conversation_text("plug-1", "pong").expect("send");
-        assert_eq!(hub.open_thread().unwrap().lines.last().unwrap().body, "pong");
+        assert_eq!(
+            hub.open_thread().unwrap().lines.last().unwrap().body,
+            "pong"
+        );
 
         hub.set_context_filter(ContextFilter::Personal);
         assert!(hub.visible_conversations().is_empty());
@@ -3266,7 +3291,10 @@ while True:
             "http://ollama.lan:11434"
         );
         let reloaded = xbabel_store::load_config(&cfg_path).expect("reload");
-        assert_eq!(reloaded.babelfish.ollama_base_url, "http://ollama.lan:11434");
+        assert_eq!(
+            reloaded.babelfish.ollama_base_url,
+            "http://ollama.lan:11434"
+        );
     }
 
     #[test]
@@ -3454,9 +3482,8 @@ while True:
         );
 
         // Re-attach provider that fails send; list must remain.
-        let mut failing = FakeMatrixChatProvider::new(
-            hub.config().matrix_accounts[0].account_id.clone(),
-        );
+        let mut failing =
+            FakeMatrixChatProvider::new(hub.config().matrix_accounts[0].account_id.clone());
         failing.conversations = vec![ConversationSummary {
             id: "!dm:example.test".into(),
             account_id: hub.config().matrix_accounts[0].account_id.clone(),
@@ -3504,8 +3531,7 @@ while True:
         hub.attach_chat_provider(Box::new(matrix));
         hub.refresh_live_inbox();
 
-        hub.open_conversation("!plain:example.test")
-            .expect("open");
+        hub.open_conversation("!plain:example.test").expect("open");
         assert_eq!(
             hub.open_thread().unwrap().lines[0].body,
             "hello from matrix"
@@ -3553,8 +3579,7 @@ while True:
         }];
         hub.attach_chat_provider(Box::new(connected));
         hub.refresh_live_inbox();
-        hub.session_use
-            .insert(matrix_account, SessionUse::Down);
+        hub.session_use.insert(matrix_account, SessionUse::Down);
         assert!(hub.open_conversation("!plain:example.test").is_err());
         assert_eq!(hub.visible_conversations().len(), 1);
     }
@@ -4236,10 +4261,7 @@ while True:
         hub.refresh_live_inbox();
 
         hub.open_conversation("room-token-ada").expect("open");
-        assert_eq!(
-            hub.open_thread().unwrap().lines[0].body,
-            "hello from talk"
-        );
+        assert_eq!(hub.open_thread().unwrap().lines[0].body, "hello from talk");
     }
 
     #[test]
@@ -4681,10 +4703,7 @@ while True:
         hub.refresh_live_inbox();
 
         hub.open_conversation("D001").expect("open");
-        assert_eq!(
-            hub.open_thread().unwrap().lines[0].body,
-            "hello from slack"
-        );
+        assert_eq!(hub.open_thread().unwrap().lines[0].body, "hello from slack");
     }
 
     #[test]
@@ -4760,8 +4779,7 @@ while True:
         hub.attach_chat_provider(Box::new(slack));
         hub.refresh_live_inbox();
         hub.open_conversation("D001").expect("open");
-        hub.send_conversation_text("D001", "pong")
-            .expect("send");
+        hub.send_conversation_text("D001", "pong").expect("send");
         assert_eq!(
             hub.open_thread().unwrap().lines.last().unwrap().body,
             "pong"
@@ -5053,7 +5071,8 @@ while True:
         hub.sync_tray();
         assert_eq!(tray.state(), TrayState::InCall);
 
-        hub.dispatch_tray_action(TrayAction::Hangup).expect("hangup");
+        hub.dispatch_tray_action(TrayAction::Hangup)
+            .expect("hangup");
         hub.sync_tray();
         assert_eq!(tray.state(), TrayState::Idle);
         assert!(tray.actions().contains(&TrayAction::Hangup));
