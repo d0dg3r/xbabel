@@ -5,10 +5,13 @@ use std::sync::{Arc, Mutex};
 use std::thread;
 
 use serde_json::json;
-use xbabel_core::{AccountId, ContextKind, MeetingPlatform};
+use xbabel_core::{AccountId, ContextKind, MeetingLink, MeetingPlatform};
 use xbabel_stage::StageRoute;
 use xbabel_stage::cdp::{cdp_navigate, cdp_toggle_mute, query_page_targets};
-use xbabel_stage::chromium::{effective_stage_route, stage_partition_name, stage_profile_dir};
+use xbabel_stage::chromium::{
+    effective_stage_route, meeting_stage_partition, stage_partition_name, stage_profile_dir,
+    stage_profile_dir_for_partition,
+};
 
 #[test]
 fn reads_cdp_targets_on_keep_alive_socket_without_waiting_for_eof() {
@@ -156,4 +159,106 @@ fn resolves_stage_profile_partition_per_context_and_teams_account() {
         effective_stage_route(MeetingPlatform::Jitsi),
         StageRoute::EmbeddedChromium
     );
+}
+
+#[test]
+fn talk_and_bbb_stage_profiles_use_meeting_host_partitions() {
+    let base = PathBuf::from("/tmp/xbabel-profiles");
+    let talk_link = MeetingLink {
+        platform: MeetingPlatform::NextcloudTalk,
+        url: "https://cloud.work.lan/call/room".into(),
+    };
+    let bbb_link = MeetingLink {
+        platform: MeetingPlatform::BigBlueButton,
+        url: "https://bbb.example.org/rooms/x/join".into(),
+    };
+    assert_eq!(
+        meeting_stage_partition(&AccountId("talk-1".into()), ContextKind::Work, &talk_link),
+        "talk-cloud-work-lan"
+    );
+    assert_eq!(
+        meeting_stage_partition(&AccountId("stage:work".into()), ContextKind::Work, &bbb_link),
+        "bbb-bbb-example-org"
+    );
+    assert_eq!(
+        stage_profile_dir_for_partition(&base, "talk-cloud-work-lan"),
+        PathBuf::from("/tmp/xbabel-profiles/stage/talk-cloud-work-lan")
+    );
+}
+
+#[test]
+fn chromium_stage_spawn_uses_talk_partition_in_user_data_dir() {
+    use xbabel_core::{ChromiumProfileLock, RecordingProcessSpawner};
+    use xbabel_stage::MeetingStageController;
+    use xbabel_stage::chromium::ChromiumStageController;
+
+    let dir = tempfile::tempdir().expect("profile dir");
+    let spawn = RecordingProcessSpawner::with_binary("chromium-test");
+    let mut stage = ChromiumStageController::with_runtime(
+        dir.path().to_path_buf(),
+        std::sync::Arc::new(std::sync::Mutex::new(ChromiumProfileLock::default())),
+        Box::new(spawn.clone()),
+    );
+    stage
+        .open_stage_in_context(
+            &AccountId("talk-1".into()),
+            ContextKind::Work,
+            &MeetingLink {
+                platform: MeetingPlatform::NextcloudTalk,
+                url: "https://cloud.work.lan/apps/spreed/?call=abc".into(),
+            },
+        )
+        .expect("open talk stage");
+    let recorded = spawn.commands();
+    assert_eq!(recorded.len(), 1);
+    let profile_arg = recorded[0]
+        .args
+        .iter()
+        .find(|arg| arg.starts_with("--user-data-dir="))
+        .expect("user-data-dir");
+    assert!(
+        profile_arg.contains("talk-cloud-work-lan"),
+        "expected Talk partition in {profile_arg}"
+    );
+}
+
+#[test]
+fn chromium_stage_spawn_failure_surfaces_error() {
+    use std::sync::{Arc, Mutex};
+
+    use xbabel_core::{
+        ChromiumProfileLock, ManagedProcess, ProcessCommand, ProcessSpawner, ProviderError,
+    };
+    use xbabel_stage::MeetingStageController;
+    use xbabel_stage::chromium::ChromiumStageController;
+
+    struct FailSpawn;
+
+    impl ProcessSpawner for FailSpawn {
+        fn chromium_binary(&self) -> Option<String> {
+            Some("chromium-test".into())
+        }
+
+        fn spawn(&self, _command: &ProcessCommand) -> Result<Box<dyn ManagedProcess>, ProviderError> {
+            Err(ProviderError::new("Stage spawn failed"))
+        }
+    }
+
+    let dir = tempfile::tempdir().expect("profile dir");
+    let mut stage = ChromiumStageController::with_runtime(
+        dir.path().to_path_buf(),
+        Arc::new(Mutex::new(ChromiumProfileLock::default())),
+        Box::new(FailSpawn),
+    );
+    let err = stage
+        .open_stage_in_context(
+            &AccountId("talk-1".into()),
+            ContextKind::Work,
+            &MeetingLink {
+                platform: MeetingPlatform::NextcloudTalk,
+                url: "https://cloud.work.lan/call/x".into(),
+            },
+        )
+        .expect_err("spawn must fail");
+    assert!(err.to_string().contains("Stage spawn failed"));
 }

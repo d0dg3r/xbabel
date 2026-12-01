@@ -4,7 +4,7 @@
 
 **Blocked by:** 02 — unified list
 
-**Status:** ready-for-agent
+**Status:** claimed
 
 - [ ] `latest_messages` via provider; Hub surfaces errors without wiping inbox.
 - [ ] `mark_read` clears unread on success.

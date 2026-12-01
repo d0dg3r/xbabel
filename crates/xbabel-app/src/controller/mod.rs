@@ -1924,6 +1924,114 @@ mod tests {
         assert_eq!(*closed.borrow(), 1);
     }
 
+    struct ErrStage;
+
+    impl xbabel_stage::MeetingStageController for ErrStage {
+        fn open_stage(
+            &mut self,
+            _account_id: &AccountId,
+            _link: &MeetingLink,
+        ) -> Result<(), xbabel_core::ProviderError> {
+            Err(xbabel_core::ProviderError::new("Stage spawn failed"))
+        }
+
+        fn toggle_mute(&mut self) -> Result<String, xbabel_core::ProviderError> {
+            Err(xbabel_core::ProviderError::new("no stage"))
+        }
+
+        fn close_stage(&mut self) -> Result<(), xbabel_core::ProviderError> {
+            Ok(())
+        }
+    }
+
+    #[test]
+    fn join_event_meeting_surfaces_stage_error_and_keeps_stage_inactive() {
+        let mut store = SqliteHubStore::open_in_memory().expect("open store");
+        store
+            .upsert_unified_event(&UnifiedEvent {
+                id: "ev-talk-fail".into(),
+                title: "Talk Call".into(),
+                start_epoch_secs: 10_000,
+                end_epoch_secs: 11_800,
+                meeting_links: vec![MeetingLink {
+                    platform: MeetingPlatform::NextcloudTalk,
+                    url: "https://cloud.work.lan/apps/spreed/?call=x".into(),
+                }],
+                ..UnifiedEvent::default()
+            })
+            .expect("seed");
+        let mut hub = HubController::boot_with_stage(
+            HubConfig::default(),
+            None,
+            Box::new(store),
+            Box::new(InMemorySecretStore::default()),
+            Box::new(ErrStage),
+        )
+        .expect("boot");
+        let err = hub
+            .join_event_meeting("ev-talk-fail", 10_005)
+            .expect_err("stage open must fail");
+        assert!(err.message.contains("Stage spawn failed"));
+        assert!(hub.active_stage().is_none());
+    }
+
+    #[test]
+    fn join_talk_event_uses_talk_account_and_mute_leave_work() {
+        let opened = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
+        let muted = std::rc::Rc::new(std::cell::RefCell::new(false));
+        let closed = std::rc::Rc::new(std::cell::RefCell::new(0));
+        let stage = FakeStage {
+            opened: std::rc::Rc::clone(&opened),
+            muted: std::rc::Rc::clone(&muted),
+            closed: std::rc::Rc::clone(&closed),
+        };
+
+        let store = SqliteHubStore::open_in_memory().expect("open store");
+        let mut hub = HubController::boot_with_stage(
+            HubConfig::default(),
+            None,
+            Box::new(store),
+            Box::new(InMemorySecretStore::default()),
+            Box::new(stage),
+        )
+        .expect("boot");
+        hub.add_talk_account(
+            "Work Talk",
+            "https://cloud.work.lan",
+            "joe",
+            "app-token",
+            ContextKind::Work,
+        )
+        .expect("talk account");
+        let talk_account_id = hub.config().talk_accounts[0].account_id.clone();
+        hub.store
+            .upsert_unified_event(&UnifiedEvent {
+                id: "ev-talk-join".into(),
+                title: "Standup".into(),
+                start_epoch_secs: 10_000,
+                end_epoch_secs: 11_800,
+                source_accounts: vec![talk_account_id.clone()],
+                meeting_links: vec![MeetingLink {
+                    platform: MeetingPlatform::NextcloudTalk,
+                    url: "https://cloud.work.lan/apps/spreed/?call=abc".into(),
+                }],
+                ..UnifiedEvent::default()
+            })
+            .expect("seed");
+        hub.refresh_from_store().expect("refresh");
+
+        let active = hub
+            .join_event_meeting("ev-talk-join", 10_001)
+            .expect("join");
+        assert_eq!(active.account_id, talk_account_id);
+        assert_eq!(active.link.platform, MeetingPlatform::NextcloudTalk);
+        hub.toggle_stage_mute().expect("mute");
+        assert!(hub.active_stage().unwrap().muted);
+        hub.leave_stage().expect("leave");
+        assert!(hub.active_stage().is_none());
+        assert_eq!(*closed.borrow(), 1);
+    }
+
     #[test]
     fn polls_pre_join_reminders_respecting_work_quiet_hours() {
         let mut config = HubConfig {
@@ -3702,12 +3810,12 @@ while True:
         let talk_id = hub.config().talk_accounts[0].id.clone();
         let mut talk = FakeTalkChatProvider::new(talk_account.clone());
         talk.conversations = vec![ConversationSummary {
-            id: "room-token".into(),
+            id: "room-dm-token".into(),
             account_id: talk_account,
             context: ContextKind::Work,
             kind: ConversationKind::Direct,
             title: "Talk Ada".into(),
-            unread_count: 1,
+            unread_count: 2,
             latest_line: "ping".into(),
             presence: None,
         }];
@@ -3716,6 +3824,230 @@ while True:
             .expect("disable");
         hub.refresh_live_inbox();
         assert!(hub.visible_conversations().is_empty());
+    }
+
+    #[test]
+    fn talk_refresh_upserts_conversations_into_visible_inbox() {
+        use xbabel_core::{ConversationKind, ConversationSummary};
+        use xbabel_talk::FakeTalkChatProvider;
+
+        let (mut hub, talk_account) = boot_talk_hub(ContextKind::Work);
+        let mut talk = FakeTalkChatProvider::new(talk_account.clone());
+        talk.conversations = vec![
+            ConversationSummary {
+                id: "dm-token".into(),
+                account_id: talk_account.clone(),
+                context: ContextKind::Work,
+                kind: ConversationKind::Direct,
+                title: "Talk Ada".into(),
+                unread_count: 2,
+                latest_line: "ping".into(),
+                presence: None,
+            },
+            ConversationSummary {
+                id: "group-token".into(),
+                account_id: talk_account.clone(),
+                context: ContextKind::Work,
+                kind: ConversationKind::Group,
+                title: "Ops Gruppe".into(),
+                unread_count: 1,
+                latest_line: "agenda".into(),
+                presence: None,
+            },
+        ];
+        hub.attach_chat_provider(Box::new(talk));
+        hub.refresh_live_inbox();
+
+        let titles: Vec<_> = hub
+            .visible_conversations()
+            .iter()
+            .map(|c| c.title.as_str())
+            .collect();
+        assert_eq!(titles, vec!["Ops Gruppe", "Talk Ada"]);
+    }
+
+    #[test]
+    fn talk_and_slack_conversations_merge_under_context_filter() {
+        use xbabel_core::{ConversationKind, ConversationSummary};
+        use xbabel_slack::FakeSlackChatProvider;
+        use xbabel_talk::FakeTalkChatProvider;
+
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        use xbabel_store::InMemorySecretStore;
+        let mut hub = HubController::boot_with_secrets(
+            HubConfig::default(),
+            None,
+            Box::new(store),
+            Box::new(InMemorySecretStore::default()),
+        )
+        .expect("boot");
+
+        let talk_id = hub
+            .add_talk_account(
+                "Talk Personal",
+                "https://cloud.example.lan",
+                "joe",
+                "talk-app-pw",
+                ContextKind::Personal,
+            )
+            .expect("talk");
+        let talk_account = hub
+            .config()
+            .talk_accounts
+            .iter()
+            .find(|a| a.id == talk_id)
+            .unwrap()
+            .account_id
+            .clone();
+
+        let slack_id = hub
+            .add_slack_account(
+                "Slack Work",
+                "T01234567",
+                "example-org",
+                "U0ABCDEF",
+                "xoxp-token",
+                ContextKind::Work,
+            )
+            .expect("slack");
+        let slack_account = hub
+            .config()
+            .slack_accounts
+            .iter()
+            .find(|a| a.id == slack_id)
+            .unwrap()
+            .account_id
+            .clone();
+
+        let mut talk = FakeTalkChatProvider::new(talk_account.clone());
+        talk.conversations = vec![ConversationSummary {
+            id: "personal-dm".into(),
+            account_id: talk_account.clone(),
+            context: ContextKind::Personal,
+            kind: ConversationKind::Direct,
+            title: "Talk Home".into(),
+            unread_count: 1,
+            latest_line: "familie".into(),
+            presence: None,
+        }];
+        hub.attach_chat_provider(Box::new(talk));
+
+        let mut slack = FakeSlackChatProvider::new(slack_account.clone());
+        slack.conversations = vec![ConversationSummary {
+            id: "D001".into(),
+            account_id: slack_account,
+            context: ContextKind::Work,
+            kind: ConversationKind::Direct,
+            title: "Slack Office".into(),
+            unread_count: 3,
+            latest_line: "standup".into(),
+            presence: None,
+        }];
+        hub.attach_chat_provider(Box::new(slack));
+
+        hub.refresh_live_inbox();
+        let all: Vec<_> = hub
+            .visible_conversations()
+            .iter()
+            .map(|c| c.title.as_str())
+            .collect();
+        assert_eq!(all, vec!["Slack Office", "Talk Home"]);
+
+        hub.set_context_filter(ContextFilter::Work);
+        let work: Vec<_> = hub
+            .visible_conversations()
+            .iter()
+            .map(|c| c.title.as_str())
+            .collect();
+        assert_eq!(work, vec!["Slack Office"]);
+
+        hub.set_context_filter(ContextFilter::Personal);
+        let personal: Vec<_> = hub
+            .visible_conversations()
+            .iter()
+            .map(|c| c.title.as_str())
+            .collect();
+        assert_eq!(personal, vec!["Talk Home"]);
+    }
+
+    #[test]
+    fn talk_refresh_omits_public_and_changelog_rooms() {
+        use xbabel_core::{ConversationKind, ConversationSummary};
+        use xbabel_talk::FakeTalkChatProvider;
+
+        let (mut hub, talk_account) = boot_talk_hub(ContextKind::Work);
+        let mut talk = FakeTalkChatProvider::new(talk_account.clone());
+        talk.conversations = vec![
+            ConversationSummary {
+                id: "dm".into(),
+                account_id: talk_account.clone(),
+                context: ContextKind::Work,
+                kind: ConversationKind::Direct,
+                title: "Ada".into(),
+                unread_count: 0,
+                latest_line: "hi".into(),
+                presence: None,
+            },
+            ConversationSummary {
+                id: "public-lobby".into(),
+                account_id: talk_account.clone(),
+                context: ContextKind::Work,
+                kind: ConversationKind::Channel,
+                title: "Öffentlicher Raum".into(),
+                unread_count: 99,
+                latest_line: "spam".into(),
+                presence: None,
+            },
+            ConversationSummary {
+                id: "changelog".into(),
+                account_id: talk_account.clone(),
+                context: ContextKind::Work,
+                kind: ConversationKind::MeetingChat,
+                title: "Talk Changelog".into(),
+                unread_count: 1,
+                latest_line: "release".into(),
+                presence: None,
+            },
+        ];
+        hub.attach_chat_provider(Box::new(talk));
+        hub.refresh_live_inbox();
+
+        let titles: Vec<_> = hub
+            .visible_conversations()
+            .iter()
+            .map(|c| c.title.as_str())
+            .collect();
+        assert_eq!(titles, vec!["Ada"]);
+    }
+
+    fn boot_talk_hub(context: ContextKind) -> (HubController, AccountId) {
+        use xbabel_store::InMemorySecretStore;
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot_with_secrets(
+            HubConfig::default(),
+            None,
+            Box::new(store),
+            Box::new(InMemorySecretStore::default()),
+        )
+        .expect("boot");
+        let talk_id = hub
+            .add_talk_account(
+                "Talk",
+                "https://cloud.example.lan",
+                "joe",
+                "app-password-token",
+                context,
+            )
+            .expect("talk");
+        let account_id = hub
+            .config()
+            .talk_accounts
+            .iter()
+            .find(|a| a.id == talk_id)
+            .unwrap()
+            .account_id
+            .clone();
+        (hub, account_id)
     }
 
     #[test]
@@ -3768,36 +4100,6 @@ while True:
             .slack_accounts
             .iter()
             .find(|a| a.id == slack_id)
-            .unwrap()
-            .account_id
-            .clone();
-        (hub, account_id)
-    }
-
-    fn boot_talk_hub(context: ContextKind) -> (HubController, AccountId) {
-        use xbabel_store::InMemorySecretStore;
-        let store = SqliteHubStore::open_in_memory().expect("store");
-        let mut hub = HubController::boot_with_secrets(
-            HubConfig::default(),
-            None,
-            Box::new(store),
-            Box::new(InMemorySecretStore::default()),
-        )
-        .expect("boot");
-        let talk_id = hub
-            .add_talk_account(
-                "Talk",
-                "https://cloud.example.lan",
-                "joe",
-                "app-password",
-                context,
-            )
-            .expect("talk");
-        let account_id = hub
-            .config()
-            .talk_accounts
-            .iter()
-            .find(|a| a.id == talk_id)
             .unwrap()
             .account_id
             .clone();

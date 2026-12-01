@@ -174,6 +174,23 @@ impl HubController {
                 return acc.id.clone();
             }
         }
+        if platform == MeetingPlatform::NextcloudTalk {
+            for acc_id in &event.source_accounts {
+                if self.config.accounts.iter().any(|a| {
+                    &a.id == acc_id && a.provider == ProviderKind::NextcloudTalk
+                }) {
+                    return acc_id.clone();
+                }
+            }
+            if let Some(talk) = self
+                .config
+                .talk_accounts
+                .iter()
+                .find(|t| t.enabled && t.context == context)
+            {
+                return talk.account_id.clone();
+            }
+        }
         event.source_accounts.first().cloned().unwrap_or_else(|| {
             AccountId(match context {
                 ContextKind::Work => String::from("stage:work"),
