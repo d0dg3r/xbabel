@@ -4,7 +4,7 @@
 
 **Blocked by:** None (can start immediately)
 
-**Status:** ready-for-agent
+**Status:** claimed
 
 - [ ] `DraftProposal` supports `ChatReply` | `CalendarCreate` | `CalendarUpdate` plus `context_id`
 - [ ] `DraftStore` persists drafts across reopen of the same DB
