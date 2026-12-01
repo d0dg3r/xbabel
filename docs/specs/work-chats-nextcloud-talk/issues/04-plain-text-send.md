@@ -4,7 +4,7 @@
 
 **Blocked by:** 03 — thread + mark-read
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] Successful send through Fake/live provider.
-- [ ] Failed send → `chat_error`, cache unchanged.
+- [x] Successful send through Fake/live provider.
+- [x] Failed send → `chat_error`, cache unchanged.

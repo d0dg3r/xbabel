@@ -2,6 +2,25 @@
 
 use crate::domain::MeetingPlatform;
 
+/// Lowercase host from an `http://` or `https://` URL (port stripped); shared with Stage partitions.
+pub fn host_from_http_url(raw_url: &str) -> Option<String> {
+    let trimmed = raw_url.trim();
+    let lower = trimmed.to_ascii_lowercase();
+    let after_scheme = lower
+        .strip_prefix("https://")
+        .or_else(|| lower.strip_prefix("http://"))?;
+    let host_port = match after_scheme.find('/') {
+        Some(idx) => &after_scheme[..idx],
+        None => after_scheme,
+    };
+    let host = host_port.split(':').next().unwrap_or(host_port);
+    if host.is_empty() {
+        None
+    } else {
+        Some(host.to_string())
+    }
+}
+
 /// Detects a known `MeetingPlatform` from a calendar event join URL or SIP URI.
 pub fn detect_meeting_platform(raw_url: &str) -> Option<MeetingPlatform> {
     let trimmed = raw_url.trim();
@@ -14,15 +33,14 @@ pub fn detect_meeting_platform(raw_url: &str) -> Option<MeetingPlatform> {
         return Some(MeetingPlatform::Sip);
     }
 
+    let host = host_from_http_url(trimmed)?;
     let after_scheme = lower
         .strip_prefix("https://")
         .or_else(|| lower.strip_prefix("http://"))?;
-
-    let (host_port, path_and_query) = match after_scheme.find('/') {
-        Some(idx) => (&after_scheme[..idx], &after_scheme[idx..]),
-        None => (after_scheme, ""),
+    let path_and_query = match after_scheme.find('/') {
+        Some(idx) => &after_scheme[idx..],
+        None => "",
     };
-    let host = host_port.split(':').next().unwrap_or(host_port);
     let path = path_and_query
         .split(['?', '#'])
         .next()

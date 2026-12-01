@@ -4,8 +4,8 @@
 
 **Blocked by:** None
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] Crate `xbabel-talk` + `TalkAccountConfig` (`#[serde(default)]` on HubConfig).
-- [ ] App-password only in keyring; base URL + username in config.
-- [ ] Tests can attach `FakeTalkChatProvider` for an **Account** with `ProviderKind` Talk.
+- [x] Crate `xbabel-talk` + `TalkAccountConfig` (`#[serde(default)]` on HubConfig).
+- [x] App-password only in keyring; base URL + username in config.
+- [x] Tests can attach `FakeTalkChatProvider` for an **Account** with `ProviderKind` Talk.

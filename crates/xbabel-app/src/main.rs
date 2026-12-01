@@ -1,6 +1,7 @@
 //! Desktop Hub entrypoint (GPUI 3-zone shell backed by `HubController`).
 
 mod controller;
+mod settings_onboarding;
 mod ui_calendar;
 mod ui_palette;
 mod ui_people;
@@ -32,8 +33,8 @@ use xbabel_calendar::google::{
 use xbabel_calendar::layout::{SimpleRepeat, layout_day_events};
 use xbabel_calendar::sync::{SYNC_INTERVAL_SECS, fetch_all_enabled_sources};
 use xbabel_core::{
-    ChromiumProfileLock, ContextFilter, ContextKind, MeetingPlatform, RsvpStatus, UnifiedEvent,
-    UrlOpener, XdgUrlOpener,
+    AccountId, ChromiumProfileLock, ContextFilter, ContextKind, MeetingPlatform, RsvpStatus,
+    UnifiedEvent, UrlOpener, XdgUrlOpener,
 };
 use xbabel_stage::chromium::ChromiumStageController;
 use xbabel_store::{
@@ -72,6 +73,7 @@ enum OnboardingMode {
     CardDavContacts,
     MatrixChat,
     SlackChat,
+    TalkChat,
     ChatPlugin,
     SipAccount,
 }

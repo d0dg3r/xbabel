@@ -21,6 +21,15 @@ impl HubController {
             })?;
         let context = self.resolve_event_context(&event);
         let account_id = self.resolve_stage_account(&event, link.platform, context);
+        let talk_base_url = (link.platform == MeetingPlatform::NextcloudTalk)
+            .then(|| {
+                self.config
+                    .talk_accounts
+                    .iter()
+                    .find(|t| t.enabled && t.account_id == account_id)
+                    .map(|t| t.base_url.clone())
+            })
+            .flatten();
         let teams_meeting = link.platform == MeetingPlatform::Teams;
         let previous_use = self.session_use(&account_id);
         if self.active_call_media() || (teams_meeting && self.blocks_teams_join(&account_id)) {
@@ -40,7 +49,12 @@ impl HubController {
                 .show_borrowed_session(&account_id, context, &link, port)
         } else {
             self.stage
-                .open_stage_in_context(&account_id, context, &link)
+                .open_stage_in_context(
+                    &account_id,
+                    context,
+                    &link,
+                    talk_base_url.as_deref(),
+                )
         };
         if let Err(err) = opened {
             if teams_meeting {
@@ -172,6 +186,23 @@ impl HubController {
                 .find(|a| a.provider == preferred_provider)
             {
                 return acc.id.clone();
+            }
+        }
+        if platform == MeetingPlatform::NextcloudTalk {
+            for acc_id in &event.source_accounts {
+                if self.config.accounts.iter().any(|a| {
+                    &a.id == acc_id && a.provider == ProviderKind::NextcloudTalk
+                }) {
+                    return acc_id.clone();
+                }
+            }
+            if let Some(talk) = self
+                .config
+                .talk_accounts
+                .iter()
+                .find(|t| t.enabled && t.context == context)
+            {
+                return talk.account_id.clone();
             }
         }
         event.source_accounts.first().cloned().unwrap_or_else(|| {

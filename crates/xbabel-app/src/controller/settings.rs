@@ -2,7 +2,7 @@ use super::*;
 use xbabel_core::{
     AddressBookSourceConfig, AddressBookSourceKind, MailSourceConfig, MailSourceKind,
     MatrixAccountConfig, PluginAccountConfig, SessionHealth, SipEndpointConfig, SipTransport,
-    SlackAccountConfig,
+    SlackAccountConfig, TalkAccountConfig,
 };
 use xbabel_mail::{carddav_secret_key, imap_secret_key};
 use xbabel_matrix::{
@@ -11,6 +11,7 @@ use xbabel_matrix::{
 use xbabel_plugin::{IpcChatProvider, spawn_stdio_transport};
 use xbabel_sip::{FakeSipCallProvider, sip_secret_key};
 use xbabel_slack::{SlackHttpChatProvider, slack_secret_key};
+use xbabel_talk::{TalkHttpChatProvider, talk_secret_key};
 impl HubController {
     pub fn add_sip_account(
         &mut self,
@@ -276,6 +277,148 @@ impl HubController {
         Ok(slack_id)
     }
 
+    pub fn add_talk_account(
+        &mut self,
+        name: &str,
+        base_url: &str,
+        username: &str,
+        app_password: &str,
+        context: ContextKind,
+    ) -> Result<String, StoreError> {
+        let base_url = base_url.trim().trim_end_matches('/');
+        let username = username.trim();
+        let app_password = app_password.trim();
+        if base_url.is_empty() || username.is_empty() || app_password.is_empty() {
+            return Err(StoreError::new(
+                "Talk base URL, username und App-Passwort sind Pflicht",
+            ));
+        }
+        let idx = self.config.talk_accounts.len() + 1;
+        let account_id = AccountId(format!("talk-{idx}"));
+        let talk_id = format!("src-talk-{idx}");
+        self.secrets
+            .set_secret(&talk_secret_key(&account_id, &talk_id), app_password)?;
+        let display = if name.trim().is_empty() {
+            format!("Talk · {username}")
+        } else {
+            name.trim().to_string()
+        };
+        self.config.accounts.push(AccountConfig {
+            id: account_id.clone(),
+            display_name: display.clone(),
+            provider: ProviderKind::NextcloudTalk,
+            context,
+        });
+        self.config.talk_accounts.push(TalkAccountConfig {
+            id: talk_id.clone(),
+            account_id: account_id.clone(),
+            context,
+            name: display,
+            enabled: true,
+            base_url: base_url.to_string(),
+            username: username.to_string(),
+        });
+        self.persist_config()?;
+        // Live Spreed OCS provider (ADR-0012); Hub tests may replace via `attach_chat_provider(Fake…)`.
+        self.attach_chat_provider(Box::new(TalkHttpChatProvider::with_context(
+            account_id.clone(),
+            base_url,
+            username.to_string(),
+            app_password.to_string(),
+            context,
+        )));
+        self.session_use
+            .insert(account_id, SessionUse::TeamsClient);
+        Ok(talk_id)
+    }
+
+    /// Re-attaches live chat providers from config + keyring after Hub boot (US4 / ADR-0012).
+    pub(crate) fn restore_persisted_chat_providers(&mut self) -> Result<(), StoreError> {
+        for account in self.config.matrix_accounts.clone() {
+            if !account.enabled {
+                continue;
+            }
+            let Some(token) = self
+                .secrets
+                .get_secret(&matrix_secret_key(&account.account_id, &account.id))
+                .map_err(|err| StoreError::new(err.message))?
+            else {
+                continue;
+            };
+            self.attach_chat_provider(Box::new(MatrixLiveChatProvider::from_restore(
+                account.account_id.clone(),
+                account.context,
+                MatrixRestoreSession {
+                    homeserver_url: account.homeserver_url.clone(),
+                    user_id: account.user_id.clone(),
+                    device_id: account.device_id.clone(),
+                    access_token: token,
+                },
+            )));
+            self.session_use
+                .insert(account.account_id.clone(), SessionUse::TeamsClient);
+        }
+
+        for account in self.config.slack_accounts.clone() {
+            if !account.enabled {
+                continue;
+            }
+            let Some(token) = self
+                .secrets
+                .get_secret(&slack_secret_key(&account.account_id, &account.id))
+                .map_err(|err| StoreError::new(err.message))?
+            else {
+                continue;
+            };
+            self.attach_chat_provider(Box::new(SlackHttpChatProvider::with_context(
+                account.account_id.clone(),
+                token,
+                "https://slack.com/api",
+                account.context,
+            )));
+            self.session_use
+                .insert(account.account_id.clone(), SessionUse::TeamsClient);
+        }
+
+        for account in self.config.talk_accounts.clone() {
+            if !account.enabled {
+                continue;
+            }
+            let Some(app_password) = self
+                .secrets
+                .get_secret(&talk_secret_key(&account.account_id, &account.id))
+                .map_err(|err| StoreError::new(err.message))?
+            else {
+                continue;
+            };
+            self.attach_chat_provider(Box::new(TalkHttpChatProvider::with_context(
+                account.account_id.clone(),
+                &account.base_url,
+                account.username.clone(),
+                app_password,
+                account.context,
+            )));
+            self.session_use
+                .insert(account.account_id.clone(), SessionUse::TeamsClient);
+        }
+
+        for account in self.config.plugin_accounts.clone() {
+            if !account.enabled {
+                continue;
+            }
+            let transport = spawn_stdio_transport(&account.command, &account.args)
+                .map_err(|err| StoreError::new(err.message))?;
+            self.attach_chat_provider(Box::new(IpcChatProvider::new(
+                account.account_id.clone(),
+                Box::new(transport),
+            )));
+            self.session_use
+                .insert(account.account_id.clone(), SessionUse::TeamsClient);
+        }
+
+        Ok(())
+    }
+
     #[cfg_attr(not(test), allow(dead_code))]
     pub fn set_matrix_account_enabled(
         &mut self,
@@ -305,6 +448,22 @@ impl HubController {
             .iter_mut()
             .find(|a| a.id == slack_id)
             .ok_or_else(|| StoreError::new(format!("Slack-Account '{slack_id}' nicht gefunden")))?;
+        account.enabled = enabled;
+        self.persist_config()?;
+        Ok(())
+    }
+
+    pub fn set_talk_account_enabled(
+        &mut self,
+        talk_id: &str,
+        enabled: bool,
+    ) -> Result<(), StoreError> {
+        let account = self
+            .config
+            .talk_accounts
+            .iter_mut()
+            .find(|a| a.id == talk_id)
+            .ok_or_else(|| StoreError::new(format!("Talk-Account '{talk_id}' nicht gefunden")))?;
         account.enabled = enabled;
         self.persist_config()?;
         Ok(())

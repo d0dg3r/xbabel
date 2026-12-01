@@ -13,7 +13,10 @@ use xbabel_core::{
 use crate::cdp::{cdp_navigate, cdp_toggle_mute, pick_free_port, wait_for_page_target};
 use crate::{MeetingStageController, StageRoute, route_meeting};
 
-pub use xbabel_core::{stage_partition_name, stage_profile_dir};
+pub use xbabel_core::{
+    meeting_stage_partition, stage_partition_name, stage_profile_dir,
+    stage_profile_dir_for_partition,
+};
 
 /// Chromium `--app` argv for a MeetingStage. Spawn goes through `ProcessSpawner`.
 pub fn stage_chromium_command(
@@ -191,7 +194,7 @@ impl MeetingStageController for ChromiumStageController {
         } else {
             ContextKind::Personal
         };
-        self.open_stage_in_context(account_id, inferred_context, link)
+        self.open_stage_in_context(account_id, inferred_context, link, None)
     }
 
     fn open_stage_in_context(
@@ -199,9 +202,10 @@ impl MeetingStageController for ChromiumStageController {
         account_id: &AccountId,
         context: ContextKind,
         link: &MeetingLink,
+        talk_base_url: Option<&str>,
     ) -> Result<(), ProviderError> {
-        let partition = stage_partition_name(account_id, context);
-        let profile_dir = stage_profile_dir(&self.profiles_root, account_id, context);
+        let partition = meeting_stage_partition(account_id, context, link, talk_base_url);
+        let profile_dir = stage_profile_dir_for_partition(&self.profiles_root, &partition);
         self.open_with_partition(partition, profile_dir, link)
     }
 

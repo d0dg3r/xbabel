@@ -5,6 +5,20 @@ use xbabel_store::{
 };
 
 #[test]
+fn legacy_config_without_talk_accounts_deserializes() {
+    let raw = r#"
+default_jitsi_base_url = "https://meet.jit.si"
+
+[work_quiet_hours]
+enabled = true
+active_start_hour = 8
+active_end_hour = 18
+"#;
+    let cfg: HubConfig = toml::from_str(raw).expect("parse legacy config");
+    assert!(cfg.talk_accounts.is_empty());
+}
+
+#[test]
 fn missing_config_returns_defaults_and_round_trips_without_secrets() {
     let dir = tempfile::tempdir().expect("create tempdir");
     let config_path = dir.path().join("xbabel/config.toml");
@@ -53,6 +67,7 @@ fn missing_config_returns_defaults_and_round_trips_without_secrets() {
         sip_endpoints: Vec::new(),
         matrix_accounts: Vec::new(),
         slack_accounts: Vec::new(),
+        talk_accounts: Vec::new(),
         plugin_accounts: Vec::new(),
     };
 

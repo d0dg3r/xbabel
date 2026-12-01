@@ -37,9 +37,11 @@ pub trait MeetingStageController {
     fn open_stage_in_context(
         &mut self,
         account_id: &AccountId,
-        _context: ContextKind,
+        context: ContextKind,
         link: &MeetingLink,
+        talk_base_url: Option<&str>,
     ) -> Result<(), ProviderError> {
+        let _ = (context, talk_base_url);
         self.open_stage(account_id, link)
     }
 

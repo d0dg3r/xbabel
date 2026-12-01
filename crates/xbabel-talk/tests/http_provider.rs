@@ -1,0 +1,112 @@
+use std::io::{Read, Write};
+use std::net::TcpListener;
+use std::thread;
+use std::time::Duration;
+use xbabel_core::{AccountId, ChatProvider, ConversationKind, SessionHealth};
+use xbabel_talk::TalkHttpChatProvider;
+
+fn serve_once(body: &str) -> String {
+    let listener = TcpListener::bind("127.0.0.1:0").expect("bind");
+    let port = listener.local_addr().unwrap().port();
+    let payload = body.to_string();
+    thread::spawn(move || {
+        if let Ok((mut stream, _)) = listener.accept() {
+            let mut buf = [0u8; 8192];
+            let _ = stream.read(&mut buf);
+            let resp = format!(
+                "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{payload}",
+                payload.len()
+            );
+            let _ = stream.write_all(resp.as_bytes());
+        }
+    });
+    thread::sleep(Duration::from_millis(20));
+    format!("http://127.0.0.1:{port}")
+}
+
+#[test]
+fn http_provider_session_health_uses_room_list() {
+    let base = serve_once(
+        r#"{"ocs":{"meta":{"status":"ok","statuscode":200},"data":[]}}"#,
+    );
+    let provider = TalkHttpChatProvider::new(
+        AccountId("talk-1".into()),
+        base,
+        "joe",
+        "app-password",
+    );
+    assert_eq!(provider.session_health(), SessionHealth::Connected);
+}
+
+#[test]
+fn http_provider_list_keeps_type_1_and_2_drops_public() {
+    let base = serve_once(
+        r#"{"ocs":{"meta":{"status":"ok","statuscode":200},"data":[
+          {"token":"tok1","name":"Ada","type":1,"unreadMessages":2,"lastMessage":{"message":"hi"}},
+          {"token":"tok2","name":"Ops","type":2,"unreadMessages":0,"lastMessage":{"message":"deployed"}},
+          {"token":"tok3","name":"Public Lobby","type":3,"unreadMessages":0},
+          {"token":"tok4","name":"Changelog","type":4,"unreadMessages":0}
+        ]}}"#,
+    );
+    let provider = TalkHttpChatProvider::new(
+        AccountId("talk-1".into()),
+        base,
+        "joe",
+        "app-password",
+    );
+    let list = provider.list_conversations().expect("list");
+    assert_eq!(list.len(), 2);
+    assert_eq!(list[0].kind, ConversationKind::Direct);
+    assert_eq!(list[0].id, "tok1");
+    assert_eq!(list[1].kind, ConversationKind::Group);
+    assert!(list.iter().all(|c| c.id != "tok3" && c.id != "tok4"));
+}
+
+#[test]
+fn http_provider_latest_messages_maps_chat_history() {
+    let base = serve_once(
+        r#"{"ocs":{"meta":{"status":"ok","statuscode":200},"data":[
+          {"id":42,"message":"newer","actorDisplayName":"Ada"},
+          {"id":41,"message":"older","actorDisplayName":"Bob"}
+        ]}}"#,
+    );
+    let provider = TalkHttpChatProvider::new(
+        AccountId("talk-1".into()),
+        base,
+        "joe",
+        "app-password",
+    );
+    let lines = provider
+        .latest_messages("tok1")
+        .expect("history");
+    assert_eq!(lines.len(), 2);
+    assert_eq!(lines[0].body, "older");
+    assert_eq!(lines[0].id, "41");
+    assert_eq!(lines[1].body, "newer");
+}
+
+#[test]
+fn http_provider_send_text_posts_message() {
+    let base = serve_once(r#"{"ocs":{"meta":{"status":"ok","statuscode":201},"data":{}}}"#);
+    let mut provider = TalkHttpChatProvider::new(
+        AccountId("talk-1".into()),
+        base,
+        "joe",
+        "app-password",
+    );
+    provider
+        .send_text("tok1", "hello hub")
+        .expect("send");
+}
+
+#[test]
+fn http_provider_mark_read_posts_read_marker() {
+    let base = serve_once(r#"{"ocs":{"meta":{"status":"ok","statuscode":200},"data":[]}}"#);
+    let mut provider = TalkHttpChatProvider::new(
+        AccountId("talk-1".into()),
+        base,
+        "joe",
+        "app-password",
+    );
+    provider.mark_read("tok1").expect("mark read");
+}

@@ -10737,6 +10737,7 @@ dependencies = [
  "xbabel-slack",
  "xbabel-stage",
  "xbabel-store",
+ "xbabel-talk",
  "xbabel-teams",
 ]
 
@@ -10824,6 +10825,7 @@ name = "xbabel-stage"
 version = "0.1.0"
 dependencies = [
  "serde_json",
+ "tempfile",
  "tungstenite",
  "xbabel-core",
 ]
@@ -10839,6 +10841,17 @@ dependencies = [
  "serde_json",
  "tempfile",
  "toml 0.8.23",
+ "xbabel-core",
+]
+
+[[package]]
+name = "xbabel-talk"
+version = "0.1.0"
+dependencies = [
+ "base64 0.22.1",
+ "reqwest 0.12.28",
+ "serde",
+ "serde_json",
  "xbabel-core",
 ]
 

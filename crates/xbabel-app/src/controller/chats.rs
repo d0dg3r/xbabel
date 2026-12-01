@@ -307,7 +307,7 @@ impl HubController {
 
         let mut errors = Vec::new();
         for (account_id, health, listed) in snapshots {
-            if self.slack_account_disabled(&account_id) {
+            if self.chat_account_disabled(&account_id) {
                 continue;
             }
             let health = self
@@ -771,12 +771,37 @@ impl HubController {
         }
     }
 
-    fn slack_account_disabled(&self, account_id: &AccountId) -> bool {
-        self.config
-            .slack_accounts
-            .iter()
-            .find(|account| &account.account_id == account_id)
-            .is_some_and(|account| !account.enabled)
+    fn chat_linked_row_disabled<T>(
+        rows: &[T],
+        account_id: &AccountId,
+        row_account_id: impl Fn(&T) -> &AccountId,
+        row_enabled: impl Fn(&T) -> bool,
+    ) -> bool {
+        rows.iter()
+            .find(|row| row_account_id(row) == account_id)
+            .is_some_and(|row| !row_enabled(row))
+    }
+
+    fn chat_account_disabled(&self, account_id: &AccountId) -> bool {
+        Self::chat_linked_row_disabled(&self.config.matrix_accounts, account_id, |a| &a.account_id, |a| a.enabled)
+            || Self::chat_linked_row_disabled(
+                &self.config.slack_accounts,
+                account_id,
+                |a| &a.account_id,
+                |a| a.enabled,
+            )
+            || Self::chat_linked_row_disabled(
+                &self.config.talk_accounts,
+                account_id,
+                |a| &a.account_id,
+                |a| a.enabled,
+            )
+            || Self::chat_linked_row_disabled(
+                &self.config.plugin_accounts,
+                account_id,
+                |a| &a.account_id,
+                |a| a.enabled,
+            )
     }
 
     pub(crate) fn teams_client_url(&self, account_id: &AccountId) -> String {
