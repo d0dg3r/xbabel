@@ -2,8 +2,8 @@
 
 use super::*;
 use xbabel_babelfish::{
-    create_summary_draft, create_translate_draft, BabelfishError, BabelfishLlm, DraftTarget,
-    FakeBabelfishLlm, OllamaHttpLlm,
+    BabelfishError, BabelfishLlm, DraftTarget, FakeBabelfishLlm, OllamaHttpLlm,
+    create_summary_draft, create_translate_draft,
 };
 use xbabel_core::{DraftProposal, DraftProposalKind};
 
@@ -234,6 +234,61 @@ impl HubController {
     pub fn take_event_editor_prefill(&mut self) -> Option<EventEditorPrefill> {
         self.event_editor_prefill.take()
     }
+
+    pub fn drafts_preview_title(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => "Vorschau",
+            InterfaceLanguage::English => "Preview",
+        }
+    }
+    pub fn drafts_preview_prompt(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => "Wähle einen Entwurf für die Vorschau.",
+            InterfaceLanguage::English => "Choose a draft to preview.",
+        }
+    }
+    pub fn drafts_context_filter(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => "Gefiltert nach aktivem Kontext",
+            InterfaceLanguage::English => "Filtered by the active Context",
+        }
+    }
+    pub fn draft_kind_label(&self, kind: DraftProposalKind) -> &'static str {
+        match (self.interface_language, kind) {
+            (InterfaceLanguage::German, DraftProposalKind::ChatReply) => "Chat-Antwort",
+            (InterfaceLanguage::English, DraftProposalKind::ChatReply) => "Chat reply",
+            (InterfaceLanguage::German, DraftProposalKind::CalendarCreate) => "Termin erstellen",
+            (InterfaceLanguage::English, DraftProposalKind::CalendarCreate) => "Create event",
+            (InterfaceLanguage::German, DraftProposalKind::CalendarUpdate) => {
+                "Termin aktualisieren"
+            }
+            (InterfaceLanguage::English, DraftProposalKind::CalendarUpdate) => "Update event",
+        }
+    }
+    pub fn drafts_discard(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => "Verwerfen",
+            InterfaceLanguage::English => "Discard",
+        }
+    }
+    pub fn drafts_accept(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => "Annehmen",
+            InterfaceLanguage::English => "Accept",
+        }
+    }
+    pub fn drafts_empty(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => "Keine Entwürfe in diesem Kontext.",
+            InterfaceLanguage::English => "No drafts in this Context.",
+        }
+    }
+    pub fn drafts_heading(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => "Entwürfe",
+            InterfaceLanguage::English => "Drafts",
+        }
+    }
 }
 
 /// Nav label for the «Entwürfe» rail, including badge count when non-zero.
@@ -250,6 +305,171 @@ mod tests {
         SessionHealth,
     };
     use xbabel_store::{AccountConfig, DraftStore, HubConfig, SqliteHubStore};
+
+    #[test]
+    fn english_drafts_heading_is_drafts() {
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+        hub.resolve_interface_language("en");
+        assert_eq!(hub.drafts_heading(), "Drafts");
+    }
+
+    #[test]
+    fn german_drafts_heading_is_entwuerfe() {
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+        hub.resolve_interface_language("de");
+        assert_eq!(hub.drafts_heading(), "Entwürfe");
+    }
+
+    #[test]
+    fn english_drafts_empty_state_names_the_context() {
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+        hub.resolve_interface_language("en");
+        assert_eq!(hub.drafts_empty(), "No drafts in this Context.");
+    }
+
+    #[test]
+    fn german_drafts_empty_state_names_the_context() {
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+        hub.resolve_interface_language("de");
+        assert_eq!(hub.drafts_empty(), "Keine Entwürfe in diesem Kontext.");
+    }
+
+    #[test]
+    fn english_drafts_accept_is_accept() {
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+        hub.resolve_interface_language("en");
+        assert_eq!(hub.drafts_accept(), "Accept");
+    }
+
+    #[test]
+    fn german_drafts_accept_is_annehmen() {
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+        hub.resolve_interface_language("de");
+        assert_eq!(hub.drafts_accept(), "Annehmen");
+    }
+
+    #[test]
+    fn english_drafts_discard_is_discard() {
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+        hub.resolve_interface_language("en");
+        assert_eq!(hub.drafts_discard(), "Discard");
+    }
+
+    #[test]
+    fn german_drafts_discard_is_verwerfen() {
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+        hub.resolve_interface_language("de");
+        assert_eq!(hub.drafts_discard(), "Verwerfen");
+    }
+
+    #[test]
+    fn english_chat_reply_draft_is_a_chat_reply() {
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+        hub.resolve_interface_language("en");
+        assert_eq!(
+            hub.draft_kind_label(DraftProposalKind::ChatReply),
+            "Chat reply"
+        );
+    }
+
+    #[test]
+    fn german_chat_reply_draft_is_a_chat_antwort() {
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+        hub.resolve_interface_language("de");
+        assert_eq!(
+            hub.draft_kind_label(DraftProposalKind::ChatReply),
+            "Chat-Antwort"
+        );
+    }
+
+    #[test]
+    fn english_calendar_create_draft_is_create_event() {
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+        hub.resolve_interface_language("en");
+        assert_eq!(
+            hub.draft_kind_label(DraftProposalKind::CalendarCreate),
+            "Create event"
+        );
+    }
+
+    #[test]
+    fn english_calendar_update_draft_is_update_event() {
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+        hub.resolve_interface_language("en");
+        assert_eq!(
+            hub.draft_kind_label(DraftProposalKind::CalendarUpdate),
+            "Update event"
+        );
+    }
+
+    #[test]
+    fn english_drafts_are_filtered_by_the_active_context() {
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+        hub.resolve_interface_language("en");
+        assert_eq!(
+            hub.drafts_context_filter(),
+            "Filtered by the active Context"
+        );
+    }
+
+    #[test]
+    fn german_drafts_are_filtered_by_the_active_context() {
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+        hub.resolve_interface_language("de");
+        assert_eq!(
+            hub.drafts_context_filter(),
+            "Gefiltert nach aktivem Kontext"
+        );
+    }
+
+    #[test]
+    fn english_draft_preview_asks_for_a_draft() {
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+        hub.resolve_interface_language("en");
+        assert_eq!(hub.drafts_preview_prompt(), "Choose a draft to preview.");
+    }
+
+    #[test]
+    fn german_draft_preview_asks_for_a_draft() {
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+        hub.resolve_interface_language("de");
+        assert_eq!(
+            hub.drafts_preview_prompt(),
+            "Wähle einen Entwurf für die Vorschau."
+        );
+    }
+
+    #[test]
+    fn german_draft_preview_title_is_vorschau() {
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+        hub.resolve_interface_language("de");
+        assert_eq!(hub.drafts_preview_title(), "Vorschau");
+    }
+
+    #[test]
+    fn english_draft_preview_title_is_preview() {
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+        hub.resolve_interface_language("en");
+        assert_eq!(hub.drafts_preview_title(), "Preview");
+    }
 
     fn sample_draft(id: &str, context_id: ContextKind, body: &str) -> DraftProposal {
         DraftProposal {
@@ -284,9 +504,7 @@ mod tests {
         ]);
         hub.set_context_filter(ContextFilter::Work);
 
-        let listed = hub
-            .list_drafts_for_active_context()
-            .expect("list drafts");
+        let listed = hub.list_drafts_for_active_context().expect("list drafts");
 
         assert_eq!(listed.len(), 1);
         assert_eq!(listed[0].id, "draft-work");
@@ -408,7 +626,8 @@ mod tests {
 
     fn hub_with_open_thread(body: &str) -> HubController {
         let store = SqliteHubStore::open_in_memory().expect("store");
-        let mut hub = HubController::boot(babelfish_enabled_config(), Box::new(store)).expect("boot");
+        let mut hub =
+            HubController::boot(babelfish_enabled_config(), Box::new(store)).expect("boot");
         hub.attach_chat_provider(Box::new(FakeChat {
             account_id: AccountId("teams:org:1".into()),
             conversations: vec![ConversationSummary {
@@ -493,7 +712,11 @@ mod tests {
 
         let err = hub.summarize_open_thread().expect_err("must reject");
         assert_eq!(err.message, "Babelfish ist deaktiviert");
-        assert!(hub.list_drafts_for_active_context().expect("list").is_empty());
+        assert!(
+            hub.list_drafts_for_active_context()
+                .expect("list")
+                .is_empty()
+        );
     }
 
     #[test]
@@ -544,13 +767,13 @@ mod tests {
 
         let draft = hub.translate_selected_event(None).expect("translate event");
 
-        assert_eq!(
-            draft.body,
-            "[fake-translate:de-CH] Kickoff\nWelcome aboard"
-        );
+        assert_eq!(draft.body, "[fake-translate:de-CH] Kickoff\nWelcome aboard");
         let listed = hub.list_drafts_for_active_context().expect("list");
         assert_eq!(listed.len(), 1);
-        assert_eq!(listed[0].body, "[fake-translate:de-CH] Kickoff\nWelcome aboard");
+        assert_eq!(
+            listed[0].body,
+            "[fake-translate:de-CH] Kickoff\nWelcome aboard"
+        );
     }
 
     #[test]

@@ -14,11 +14,18 @@ impl HubController {
             .iter()
             .find(|ev| ev.id == event_id)
             .cloned()
-            .ok_or_else(|| ProviderError::new(format!("Termin '{event_id}' nicht gefunden")))?;
-        let link =
-            event.meeting_links.first().cloned().ok_or_else(|| {
-                ProviderError::new("Termin enthält keinen erkannten Meeting-Link")
+            .ok_or_else(|| {
+                ProviderError::new(match self.interface_language {
+                    InterfaceLanguage::German => format!("Termin '{event_id}' nicht gefunden"),
+                    InterfaceLanguage::English => format!("Event '{event_id}' was not found"),
+                })
             })?;
+        let link = event.meeting_links.first().cloned().ok_or_else(|| {
+            ProviderError::new(match self.interface_language {
+                InterfaceLanguage::German => "Termin enthält keinen erkannten Meeting-Link",
+                InterfaceLanguage::English => "Event has no recognized meeting link",
+            })
+        })?;
         let context = self.resolve_event_context(&event);
         let account_id = self.resolve_stage_account(&event, link.platform, context);
         let talk_base_url = (link.platform == MeetingPlatform::NextcloudTalk)
@@ -33,9 +40,10 @@ impl HubController {
         let teams_meeting = link.platform == MeetingPlatform::Teams;
         let previous_use = self.session_use(&account_id);
         if self.active_call_media() || (teams_meeting && self.blocks_teams_join(&account_id)) {
-            return Err(ProviderError::new(
-                "Aktiver Call blockiert den MeetingStage-Join",
-            ));
+            return Err(ProviderError::new(match self.interface_language {
+                InterfaceLanguage::German => "Aktiver Call blockiert den MeetingStage-Join",
+                InterfaceLanguage::English => "An active Call blocks joining the MeetingStage",
+            }));
         }
         if teams_meeting {
             self.mark_session_borrowed(&account_id);
@@ -54,12 +62,7 @@ impl HubController {
                 .show_borrowed_session(&account_id, context, &link, port)
         } else {
             self.stage
-                .open_stage_in_context(
-                    &account_id,
-                    context,
-                    &link,
-                    talk_base_url.as_deref(),
-                )
+                .open_stage_in_context(&account_id, context, &link, talk_base_url.as_deref())
         };
         if let Err(err) = opened {
             if teams_meeting {
@@ -81,6 +84,38 @@ impl HubController {
             muted: false,
         });
         Ok(self.active_stage.as_ref().expect("just set"))
+    }
+    pub fn meeting_stage_microphone_label(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => "Mikrofon",
+            InterfaceLanguage::English => "Microphone",
+        }
+    }
+    pub fn teams_start_failed(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => "Teams Start fehlgeschlagen",
+            InterfaceLanguage::English => "Teams failed to start",
+        }
+    }
+    pub fn meeting_stage_live_label(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German | InterfaceLanguage::English => "LIVE",
+        }
+    }
+    pub fn meeting_stage_incoming_call_label(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => "Eingehender Call",
+            InterfaceLanguage::English => "Incoming Call",
+        }
+    }
+    pub fn meeting_stage_mute_label(&self) -> &'static str {
+        let muted = self.active_stage.as_ref().is_some_and(|stage| stage.muted);
+        match (self.interface_language, muted) {
+            (InterfaceLanguage::English, true) => "Unmute",
+            (InterfaceLanguage::English, false) => "Mute",
+            (InterfaceLanguage::German, true) => "Ton an",
+            (InterfaceLanguage::German, false) => "Stumm",
+        }
     }
     pub fn toggle_stage_mute(&mut self) -> Result<String, ProviderError> {
         let status = self.stage.toggle_mute()?;
@@ -199,9 +234,12 @@ impl HubController {
         }
         if platform == MeetingPlatform::NextcloudTalk {
             for acc_id in &event.source_accounts {
-                if self.config.accounts.iter().any(|a| {
-                    &a.id == acc_id && a.provider == ProviderKind::NextcloudTalk
-                }) {
+                if self
+                    .config
+                    .accounts
+                    .iter()
+                    .any(|a| &a.id == acc_id && a.provider == ProviderKind::NextcloudTalk)
+                {
                     return acc_id.clone();
                 }
             }

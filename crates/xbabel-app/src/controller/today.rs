@@ -99,11 +99,14 @@ impl HubController {
                 account_id: banner.account_id.clone(),
                 state: banner.state,
                 actions: self.call_actions(),
-                stage_line: self.active_stage.as_ref().map(today_stage_line),
+                stage_line: self
+                    .active_stage
+                    .as_ref()
+                    .map(|stage| today_stage_line(stage, self.interface_language)),
             };
         }
         if let Some(stage) = &self.active_stage {
-            return TodaySlot::Stage(today_stage_line(stage));
+            return TodaySlot::Stage(today_stage_line(stage, self.interface_language));
         }
         let day = now.date_naive();
         let now_secs = now.timestamp();
@@ -249,11 +252,17 @@ impl HubController {
     }
 }
 
-fn today_stage_line(stage: &ActiveStageInfo) -> TodayStageLine {
+fn today_stage_line(stage: &ActiveStageInfo, language: InterfaceLanguage) -> TodayStageLine {
     TodayStageLine {
         title: stage.title.clone(),
-        running: "läuft".into(),
-        leave_label: "Verlassen".into(),
+        running: match language {
+            InterfaceLanguage::German => "läuft".into(),
+            InterfaceLanguage::English => "running".into(),
+        },
+        leave_label: match language {
+            InterfaceLanguage::German => "Verlassen".into(),
+            InterfaceLanguage::English => "Leave".into(),
+        },
     }
 }
 
@@ -307,7 +316,8 @@ mod tests {
     fn today_starts_with_no_selected_unified_event() {
         let store = SqliteHubStore::open_in_memory().expect("open store");
         let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
-        hub.cached_events.push(timed_event("planung", "Planung", 9, 0));
+        hub.cached_events
+            .push(timed_event("planung", "Planung", 9, 0));
 
         assert_eq!(hub.section(), HubSection::Today);
         assert!(hub.selected_event().is_none());
@@ -321,8 +331,10 @@ mod tests {
             .with_ymd_and_hms(2026, 6, 15, 12, 0, 0)
             .single()
             .expect("now");
-        hub.cached_events.push(timed_event("planung", "Planung", 9, 0));
-        hub.cached_events.push(timed_event("review", "Review", 14, 0));
+        hub.cached_events
+            .push(timed_event("planung", "Planung", 9, 0));
+        hub.cached_events
+            .push(timed_event("review", "Review", 14, 0));
 
         let planung = hub
             .today_agenda(now)
@@ -341,7 +353,8 @@ mod tests {
     fn selecting_an_agenda_row_keeps_the_unread_column() {
         let store = SqliteHubStore::open_in_memory().expect("open store");
         let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
-        hub.cached_events.push(timed_event("planung", "Planung", 9, 0));
+        hub.cached_events
+            .push(timed_event("planung", "Planung", 9, 0));
         hub.cached_conversations.push(ConversationSummary {
             id: "chat".into(),
             account_id: AccountId("work".into()),
@@ -367,7 +380,8 @@ mod tests {
     fn zur_agenda_clears_the_today_selection() {
         let store = SqliteHubStore::open_in_memory().expect("open store");
         let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
-        hub.cached_events.push(timed_event("planung", "Planung", 9, 0));
+        hub.cached_events
+            .push(timed_event("planung", "Planung", 9, 0));
         hub.select_event("planung");
 
         hub.clear_today_selection();
@@ -379,7 +393,8 @@ mod tests {
     fn escape_clears_the_today_selection_while_the_palette_is_closed() {
         let store = SqliteHubStore::open_in_memory().expect("open store");
         let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
-        hub.cached_events.push(timed_event("planung", "Planung", 9, 0));
+        hub.cached_events
+            .push(timed_event("planung", "Planung", 9, 0));
         hub.select_event("planung");
 
         hub.on_today_escape(false);
@@ -391,7 +406,8 @@ mod tests {
     fn escape_keeps_the_today_selection_while_the_palette_is_open() {
         let store = SqliteHubStore::open_in_memory().expect("open store");
         let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
-        hub.cached_events.push(timed_event("planung", "Planung", 9, 0));
+        hub.cached_events
+            .push(timed_event("planung", "Planung", 9, 0));
         hub.select_event("planung");
 
         hub.on_today_escape(true);
@@ -406,7 +422,8 @@ mod tests {
     fn leaving_today_clears_the_selection() {
         let store = SqliteHubStore::open_in_memory().expect("open store");
         let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
-        hub.cached_events.push(timed_event("planung", "Planung", 9, 0));
+        hub.cached_events
+            .push(timed_event("planung", "Planung", 9, 0));
         hub.select_event("planung");
 
         hub.set_section(HubSection::Calendar);
@@ -419,7 +436,8 @@ mod tests {
     fn returning_to_today_clears_a_calendar_selection() {
         let store = SqliteHubStore::open_in_memory().expect("open store");
         let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
-        hub.cached_events.push(timed_event("planung", "Planung", 9, 0));
+        hub.cached_events
+            .push(timed_event("planung", "Planung", 9, 0));
         hub.set_section(HubSection::Calendar);
         hub.select_event("planung");
 
@@ -433,7 +451,8 @@ mod tests {
     fn palette_heute_opens_today_with_nothing_selected() {
         let store = SqliteHubStore::open_in_memory().expect("open store");
         let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
-        hub.cached_events.push(timed_event("planung", "Planung", 9, 0));
+        hub.cached_events
+            .push(timed_event("planung", "Planung", 9, 0));
         hub.set_section(HubSection::Calendar);
         hub.select_event("planung");
         let command = PaletteItem::Command {
@@ -454,7 +473,8 @@ mod tests {
     fn palette_new_event_leaves_today_with_nothing_selected() {
         let store = SqliteHubStore::open_in_memory().expect("open store");
         let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
-        hub.cached_events.push(timed_event("planung", "Planung", 9, 0));
+        hub.cached_events
+            .push(timed_event("planung", "Planung", 9, 0));
         hub.select_event("planung");
         let command = PaletteItem::Command {
             id: "cmd-new-event",
@@ -483,7 +503,8 @@ mod tests {
             ..HubConfig::default()
         };
         let mut hub = HubController::boot(config, Box::new(store)).expect("boot");
-        hub.cached_events.push(timed_event("planung", "Planung", 9, 0));
+        hub.cached_events
+            .push(timed_event("planung", "Planung", 9, 0));
         hub.select_event("planung");
         hub.cached_conversations.push(direct_chat("ada", "work"));
         hub.note_live_session(AccountId("work".into()), 9222);
@@ -502,7 +523,8 @@ mod tests {
     fn palette_event_jump_then_heute_shows_the_agenda() {
         let store = SqliteHubStore::open_in_memory().expect("open store");
         let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
-        hub.cached_events.push(timed_event("planung", "Planung", 9, 0));
+        hub.cached_events
+            .push(timed_event("planung", "Planung", 9, 0));
         hub.cached_events.push(timed_event("retro", "Retro", 11, 0));
         hub.select_event("planung");
         let jump = PaletteItem::Event {
@@ -515,10 +537,7 @@ mod tests {
         hub.execute_palette_item(&jump, 1_700_000_000)
             .expect("jump");
         assert_eq!(hub.section(), HubSection::Calendar);
-        assert_eq!(
-            hub.selected_event().map(|ev| ev.id.as_str()),
-            Some("retro")
-        );
+        assert_eq!(hub.selected_event().map(|ev| ev.id.as_str()), Some("retro"));
 
         let heute = PaletteItem::Command {
             id: "cmd-jump-today",
@@ -541,7 +560,8 @@ mod tests {
             .with_ymd_and_hms(2026, 6, 15, 18, 0, 0)
             .single()
             .expect("now");
-        hub.cached_events.push(timed_event("planung", "Planung", 9, 0));
+        hub.cached_events
+            .push(timed_event("planung", "Planung", 9, 0));
         let mut tomorrow = timed_on("morgen", "Morgen", 2026, 6, 16, 9, 0);
         tomorrow.meeting_links = vec![join_link("https://meet.jit.si/morgen")];
         hub.cached_events.push(tomorrow);
@@ -596,7 +616,13 @@ mod tests {
         };
         let mut hub = HubController::boot(config, Box::new(store)).expect("boot");
         push_timed(&mut hub, "arbeit", "Arbeit", (2026, 6, 15, 9, 0), "work");
-        push_timed(&mut hub, "privat", "Privat", (2026, 6, 15, 10, 0), "personal");
+        push_timed(
+            &mut hub,
+            "privat",
+            "Privat",
+            (2026, 6, 15, 10, 0),
+            "personal",
+        );
         hub.select_event("privat");
 
         hub.set_context_filter(ContextFilter::Work);
@@ -691,8 +717,7 @@ mod tests {
             .with_ymd_and_hms(2026, 6, 15, 12, 0, 0)
             .single()
             .expect("now");
-        hub.cached_events
-            .push(timed_event("fokus", "Fokus", 14, 0));
+        hub.cached_events.push(timed_event("fokus", "Fokus", 14, 0));
         hub.select_event("fokus");
 
         assert!(!hub.selected_event_offers_join(now));
@@ -1780,6 +1805,184 @@ mod tests {
             source_accounts: vec![AccountId(account.into())],
             ..UnifiedEvent::default()
         });
+    }
+
+    #[test]
+    fn english_meeting_stage_on_today_offers_leave() {
+        let store = SqliteHubStore::open_in_memory().expect("open store");
+        let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+        hub.resolve_interface_language("en");
+        let now = Local
+            .with_ymd_and_hms(2026, 6, 15, 10, 0, 0)
+            .single()
+            .expect("now");
+        let mut event = timed_event("meet", "Standup", 9, 0);
+        event.meeting_links = vec![join_link("https://meet.jit.si/standup")];
+        hub.cached_events.push(event);
+        hub.join_event_meeting("meet", now.timestamp())
+            .expect("join stage");
+        let super::TodaySlot::Stage(line) = hub.today_slot(now) else {
+            panic!("MeetingStage slot");
+        };
+        assert_eq!(line.leave_label, "Leave");
+    }
+
+    #[test]
+    fn english_meeting_stage_on_today_says_it_is_running() {
+        let store = SqliteHubStore::open_in_memory().expect("open store");
+        let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+        hub.resolve_interface_language("en");
+        let now = Local
+            .with_ymd_and_hms(2026, 6, 15, 10, 0, 0)
+            .single()
+            .expect("now");
+        let mut event = timed_event("meet", "Standup", 9, 0);
+        event.meeting_links = vec![join_link("https://meet.jit.si/standup")];
+        hub.cached_events.push(event);
+        hub.join_event_meeting("meet", now.timestamp())
+            .expect("join stage");
+        let super::TodaySlot::Stage(line) = hub.today_slot(now) else {
+            panic!("MeetingStage slot");
+        };
+        assert_eq!(line.running, "running");
+    }
+
+    #[test]
+    fn english_unmuted_meeting_stage_offers_mute() {
+        let store = SqliteHubStore::open_in_memory().expect("open store");
+        let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+        hub.resolve_interface_language("en");
+        let now = Local
+            .with_ymd_and_hms(2026, 6, 15, 10, 0, 0)
+            .single()
+            .expect("now");
+        let mut event = timed_event("meet", "Standup", 9, 0);
+        event.meeting_links = vec![join_link("https://meet.jit.si/standup")];
+        hub.cached_events.push(event);
+        hub.join_event_meeting("meet", now.timestamp())
+            .expect("join stage");
+        assert_eq!(hub.meeting_stage_mute_label(), "Mute");
+    }
+
+    #[test]
+    fn german_unmuted_meeting_stage_offers_stumm() {
+        let store = SqliteHubStore::open_in_memory().expect("open store");
+        let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+        hub.resolve_interface_language("de");
+        let now = Local
+            .with_ymd_and_hms(2026, 6, 15, 10, 0, 0)
+            .single()
+            .expect("now");
+        let mut event = timed_event("meet", "Standup", 9, 0);
+        event.meeting_links = vec![join_link("https://meet.jit.si/standup")];
+        hub.cached_events.push(event);
+        hub.join_event_meeting("meet", now.timestamp())
+            .expect("join stage");
+        assert_eq!(hub.meeting_stage_mute_label(), "Stumm");
+    }
+
+    #[test]
+    fn english_muted_meeting_stage_offers_unmute() {
+        let store = SqliteHubStore::open_in_memory().expect("open store");
+        let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+        hub.resolve_interface_language("en");
+        let now = Local
+            .with_ymd_and_hms(2026, 6, 15, 10, 0, 0)
+            .single()
+            .expect("now");
+        let mut event = timed_event("meet", "Standup", 9, 0);
+        event.meeting_links = vec![join_link("https://meet.jit.si/standup")];
+        hub.cached_events.push(event);
+        hub.join_event_meeting("meet", now.timestamp())
+            .expect("join stage");
+        hub.toggle_stage_mute().expect("mute");
+        assert_eq!(hub.meeting_stage_mute_label(), "Unmute");
+    }
+
+    #[test]
+    fn german_muted_meeting_stage_offers_ton_an() {
+        let store = SqliteHubStore::open_in_memory().expect("open store");
+        let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+        hub.resolve_interface_language("de");
+        let now = Local
+            .with_ymd_and_hms(2026, 6, 15, 10, 0, 0)
+            .single()
+            .expect("now");
+        let mut event = timed_event("meet", "Standup", 9, 0);
+        event.meeting_links = vec![join_link("https://meet.jit.si/standup")];
+        hub.cached_events.push(event);
+        hub.join_event_meeting("meet", now.timestamp())
+            .expect("join stage");
+        hub.toggle_stage_mute().expect("mute");
+        assert_eq!(hub.meeting_stage_mute_label(), "Ton an");
+    }
+
+    #[test]
+    fn english_meeting_stage_names_an_incoming_call() {
+        let store = SqliteHubStore::open_in_memory().expect("open store");
+        let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+        hub.resolve_interface_language("en");
+        assert_eq!(hub.meeting_stage_incoming_call_label(), "Incoming Call");
+    }
+
+    #[test]
+    fn german_meeting_stage_keeps_the_call_name() {
+        let store = SqliteHubStore::open_in_memory().expect("open store");
+        let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+        hub.resolve_interface_language("de");
+        assert_eq!(hub.meeting_stage_incoming_call_label(), "Eingehender Call");
+    }
+
+    #[test]
+    fn german_meeting_stage_live_badge_stays_live() {
+        let store = SqliteHubStore::open_in_memory().expect("open store");
+        let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+        hub.resolve_interface_language("de");
+        assert_eq!(hub.meeting_stage_live_label(), "LIVE");
+    }
+
+    #[test]
+    fn english_stage_join_without_a_link_names_the_missing_link() {
+        let store = SqliteHubStore::open_in_memory().expect("open store");
+        let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+        hub.resolve_interface_language("en");
+        let event = timed_event("meet", "Standup", 9, 0);
+        hub.cached_events.push(event);
+        let err = hub
+            .join_event_meeting("meet", 1_700_000_000)
+            .expect_err("no link");
+        assert_eq!(err.message, "Event has no recognized meeting link");
+    }
+
+    #[test]
+    fn english_missing_event_names_the_missing_event() {
+        let store = SqliteHubStore::open_in_memory().expect("open store");
+        let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+        hub.resolve_interface_language("en");
+        let err = hub
+            .join_event_meeting("missing", 1_700_000_000)
+            .expect_err("missing");
+        assert_eq!(err.message, "Event 'missing' was not found");
+    }
+
+    #[test]
+    fn meeting_stage_mute_status_stays_the_device_token() {
+        let store = SqliteHubStore::open_in_memory().expect("open store");
+        let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+        hub.resolve_interface_language("en");
+        let mut event = timed_event("meet", "Standup", 9, 0);
+        event.meeting_links = vec![join_link("https://meet.jit.si/standup")];
+        hub.cached_events.push(event);
+        let now = Local
+            .with_ymd_and_hms(2026, 6, 15, 10, 0, 0)
+            .single()
+            .expect("now");
+        hub.join_event_meeting("meet", now.timestamp())
+            .expect("join stage");
+        assert_eq!(hub.toggle_stage_mute().expect("mute"), "noop");
+        hub.set_interface_language(InterfaceLanguage::German)
+            .expect("save language");
+        assert_eq!(hub.toggle_stage_mute().expect("unmute"), "noop");
     }
 
     fn timed_event(id: &str, title: &str, hour: u32, minute: u32) -> UnifiedEvent {
