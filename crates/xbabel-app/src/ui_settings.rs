@@ -11,6 +11,19 @@ fn settings_area_button_id(area: SettingsArea) -> &'static str {
 }
 
 impl XbabelHubView {
+    fn apply_interface_language(
+        &mut self,
+        language: InterfaceLanguage,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.hub.set_interface_language(language).ok();
+        let placeholder = self.hub.settings_search_placeholder();
+        self.settings_search_input.update(cx, |input, cx| {
+            input.set_placeholder(placeholder, window, cx);
+        });
+    }
+
     pub(crate) fn select_onboarding_mode(
         &mut self,
         mode: OnboardingMode,
@@ -28,9 +41,7 @@ impl XbabelHubView {
             OnboardingMode::TeamsPersonal => "https://teams.live.com/v2/",
             OnboardingMode::IcsFeed => "https://example.com/calendar.ics",
             OnboardingMode::ImapMail => "imap.example.com",
-            OnboardingMode::CardDavContacts => {
-                "https://example.com/addressbooks/user/default/"
-            }
+            OnboardingMode::CardDavContacts => "https://example.com/addressbooks/user/default/",
             OnboardingMode::MatrixChat => "https://matrix.example.com",
             OnboardingMode::SlackChat => "T01234567",
             OnboardingMode::TalkChat => "https://cloud.example.lan",
@@ -249,8 +260,9 @@ impl XbabelHubView {
                     } else {
                         name
                     };
-                    self.onboarding_status =
-                        Some(format!("IMAP-MailSource '{label}' verbunden (Passwort im Keyring)."));
+                    self.onboarding_status = Some(format!(
+                        "IMAP-MailSource '{label}' verbunden (Passwort im Keyring)."
+                    ));
                     self.name_input
                         .update(cx, |input, cx| input.set_value("", window, cx));
                     self.password_input
@@ -309,7 +321,11 @@ impl XbabelHubView {
                     Some("Für Matrix bitte MXID und Access-Token eingeben.".into());
                 return;
             }
-            let device_id = if name.is_empty() { "XBABEL" } else { name.as_str() };
+            let device_id = if name.is_empty() {
+                "XBABEL"
+            } else {
+                name.as_str()
+            };
             match self.hub.add_matrix_account(
                 &format!("Matrix · {username}"),
                 &raw_url,
@@ -365,9 +381,8 @@ impl XbabelHubView {
                 let _ = XdgUrlOpener.open_url(&auth_url);
                 let display = name.clone();
                 let context = self.onboarding_context;
-                self.onboarding_status = Some(
-                    "Browser geöffnet — bitte Slack OAuth bestätigen (Timeout 120s)…".into(),
-                );
+                self.onboarding_status =
+                    Some("Browser geöffnet — bitte Slack OAuth bestätigen (Timeout 120s)…".into());
                 cx.spawn(async move |this, cx| {
                     let result = cx
                         .background_executor()
@@ -420,9 +435,8 @@ impl XbabelHubView {
                 return;
             }
             if raw_url.is_empty() {
-                self.onboarding_status = Some(
-                    "Slack team_id eingeben — oder «oauth» für Loopback-PKCE.".into(),
-                );
+                self.onboarding_status =
+                    Some("Slack team_id eingeben — oder «oauth» für Loopback-PKCE.".into());
                 return;
             }
             if username.is_empty() || password.is_empty() {
@@ -470,9 +484,8 @@ impl XbabelHubView {
                 return;
             }
             if username.is_empty() || password.is_empty() {
-                self.onboarding_status = Some(
-                    "Für Talk bitte Benutzername und App-Passwort eingeben.".into(),
-                );
+                self.onboarding_status =
+                    Some("Für Talk bitte Benutzername und App-Passwort eingeben.".into());
                 return;
             }
             let display = if name.is_empty() {
@@ -517,22 +530,18 @@ impl XbabelHubView {
             } else {
                 username.split_whitespace().map(str::to_string).collect()
             };
-            match self.hub.add_plugin_account(
-                &name,
-                &raw_url,
-                &args,
-                self.onboarding_context,
-                None,
-            ) {
+            match self
+                .hub
+                .add_plugin_account(&name, &raw_url, &args, self.onboarding_context, None)
+            {
                 Ok(_) => {
                     let label = if name.is_empty() {
                         raw_url.clone()
                     } else {
                         name
                     };
-                    self.onboarding_status = Some(format!(
-                        "Chat-Plugin '{label}' gestartet (stdio JSON-RPC)."
-                    ));
+                    self.onboarding_status =
+                        Some(format!("Chat-Plugin '{label}' gestartet (stdio JSON-RPC)."));
                     self.name_input
                         .update(cx, |input, cx| input.set_value("", window, cx));
                     self.trigger_sync(cx);
@@ -821,6 +830,9 @@ impl XbabelHubView {
             .map(|entry| entry.name)
             .unwrap_or_default();
         let hub_backups = self.hub.hub_backups();
+        let identified = self.hub.selected_settings_field();
+        let search_hits = self.hub.settings_search_hits();
+        let search_empty = self.hub.settings_search_empty_result();
         let mut areas = v_flex()
             .w(px(200.))
             .h_full()
@@ -828,7 +840,30 @@ impl XbabelHubView {
             .p_4()
             .bg(rgb(RAIL_BG))
             .border_r_1()
-            .border_color(rgb(BORDER_HEX));
+            .border_color(rgb(BORDER_HEX))
+            .child(Input::new(&self.settings_search_input));
+        if let Some(message) = search_empty {
+            areas = areas.child(
+                div()
+                    .id("settings-search-empty")
+                    .text_xs()
+                    .text_color(rgb(TEXT_MUTED))
+                    .child(message),
+            );
+        }
+        for (index, hit) in search_hits.into_iter().enumerate() {
+            let area = hit.area;
+            let field = hit.field;
+            areas = areas.child(Self::pill_button(
+                ("settings-search-hit", index),
+                hit.label,
+                false,
+                move |this, _, _| {
+                    this.hub.choose_settings_search_hit(area, field);
+                },
+                cx,
+            ));
+        }
         for entry in self.hub.settings_areas() {
             let area = entry.area;
             areas = areas.child(Self::pill_button(
@@ -866,14 +901,19 @@ impl XbabelHubView {
                     .rounded_lg()
                     .bg(rgb(PANEL_BG))
                     .border_1()
-                    .border_color(rgb(BORDER_HEX))
+                    .border_color(rgb(if identified == Some(SettingsField::AccountConnect) {
+                        GOLD
+                    } else {
+                        BORDER_HEX
+                    }))
                     .gap_3()
                     .child(
                         div()
+                            .id("settings-field-account-connect")
                             .text_sm()
                             .font_bold()
                             .text_color(rgb(GOLD))
-                            .child("Kalender-Account verbinden"),
+                            .child(self.hub.settings_field_label(SettingsField::AccountConnect)),
                     )
                     .child(
                         h_flex()
@@ -1339,14 +1379,19 @@ impl XbabelHubView {
                     .rounded_lg()
                     .bg(rgb(PANEL_BG))
                     .border_1()
-                    .border_color(rgb(BORDER_HEX))
+                    .border_color(rgb(if identified == Some(SettingsField::AccountRemove) {
+                        GOLD
+                    } else {
+                        BORDER_HEX
+                    }))
                     .gap_2()
                     .child(
                         div()
+                            .id("settings-field-account-remove")
                             .text_sm()
                             .font_bold()
                             .text_color(rgb(GOLD))
-                            .child("Verbundene Kalender-Quellen"),
+                            .child(self.hub.settings_field_label(SettingsField::AccountRemove)),
                     )
                     .when(sources.is_empty(), |el| {
                         el.child(
@@ -1578,9 +1623,14 @@ impl XbabelHubView {
                                 .gap_1()
                                 .child(
                                     div()
+                                        .id("settings-field-language")
                                         .text_xs()
-                                        .text_color(rgb(TEXT_MUTED))
-                                        .child(control.label.clone()),
+                                        .text_color(rgb(if identified == Some(SettingsField::InterfaceLanguage) {
+                                            GOLD
+                                        } else {
+                                            TEXT_MUTED
+                                        }))
+                                        .child(self.hub.settings_field_label(SettingsField::InterfaceLanguage)),
                                 )
                                 .child(
                                     h_flex()
@@ -1589,12 +1639,12 @@ impl XbabelHubView {
                                             "lang-de",
                                             control.german_option.clone(),
                                             active == InterfaceLanguage::German,
-                                            |this, _, _| {
-                                                this.hub
-                                                    .set_interface_language(
-                                                        InterfaceLanguage::German,
-                                                    )
-                                                    .ok();
+                                            |this, window, cx| {
+                                                this.apply_interface_language(
+                                                    InterfaceLanguage::German,
+                                                    window,
+                                                    cx,
+                                                );
                                             },
                                             cx,
                                         ))
@@ -1602,12 +1652,12 @@ impl XbabelHubView {
                                             "lang-en",
                                             control.english_option.clone(),
                                             active == InterfaceLanguage::English,
-                                            |this, _, _| {
-                                                this.hub
-                                                    .set_interface_language(
-                                                        InterfaceLanguage::English,
-                                                    )
-                                                    .ok();
+                                            |this, window, cx| {
+                                                this.apply_interface_language(
+                                                    InterfaceLanguage::English,
+                                                    window,
+                                                    cx,
+                                                );
                                             },
                                             cx,
                                         )),
@@ -1623,8 +1673,13 @@ impl XbabelHubView {
                                 div()
                                     .w(px(140.))
                                     .text_xs()
-                                    .text_color(rgb(TEXT_MUTED))
-                                    .child("Jitsi Basis-URL:"),
+                                    .id("settings-field-jitsi")
+                                    .text_color(rgb(if identified == Some(SettingsField::JitsiBaseUrl) {
+                                        GOLD
+                                    } else {
+                                        TEXT_MUTED
+                                    }))
+                                    .child(self.hub.settings_field_label(SettingsField::JitsiBaseUrl)),
                             )
                             .child(div().flex_1().child(Input::new(&self.jitsi_base_input)))
                             .child(Self::pill_button(
@@ -1653,11 +1708,39 @@ impl XbabelHubView {
                             .items_center()
                             .gap_2()
                             .child(
-                                div()
-                                    .w(px(140.))
-                                    .text_xs()
-                                    .text_color(rgb(TEXT_MUTED))
-                                    .child("Quiet Hours:"),
+                                v_flex()
+                                    .w(px(160.))
+                                    .gap_1()
+                                    .child(
+                                        div()
+                                            .text_xs()
+                                            .id("settings-field-work-quiet-hours")
+                                            .text_color(rgb(if identified
+                                                == Some(SettingsField::WorkQuietHours)
+                                            {
+                                                GOLD
+                                            } else {
+                                                TEXT_MUTED
+                                            }))
+                                            .child(self.hub.settings_field_label(
+                                                SettingsField::WorkQuietHours,
+                                            )),
+                                    )
+                                    .child(
+                                        div()
+                                            .text_xs()
+                                            .id("settings-field-personal-quiet-hours")
+                                            .text_color(rgb(if identified
+                                                == Some(SettingsField::PersonalQuietHours)
+                                            {
+                                                GOLD
+                                            } else {
+                                                TEXT_MUTED
+                                            }))
+                                            .child(self.hub.settings_field_label(
+                                                SettingsField::PersonalQuietHours,
+                                            )),
+                                    ),
                             )
                             .child(Self::pill_button(
                                 "qh-work-toggle",
@@ -1702,8 +1785,17 @@ impl XbabelHubView {
                                     div()
                                         .w(px(140.))
                                         .text_xs()
-                                        .text_color(rgb(TEXT_MUTED))
-                                        .child("Standard Arbeit:"),
+                                        .id("settings-field-work-calendar")
+                                        .text_color(rgb(if identified
+                                            == Some(SettingsField::WorkDefaultCalendar)
+                                        {
+                                            GOLD
+                                        } else {
+                                            TEXT_MUTED
+                                        }))
+                                        .child(self.hub.settings_field_label(
+                                            SettingsField::WorkDefaultCalendar,
+                                        )),
                                 )
                                 .children(writable_sources.iter().enumerate().map(|(i, s)| {
                                     let sid = s.id.clone();
@@ -1730,8 +1822,17 @@ impl XbabelHubView {
                                     div()
                                         .w(px(140.))
                                         .text_xs()
-                                        .text_color(rgb(TEXT_MUTED))
-                                        .child("Standard Privat:"),
+                                        .id("settings-field-personal-calendar")
+                                        .text_color(rgb(if identified
+                                            == Some(SettingsField::PersonalDefaultCalendar)
+                                        {
+                                            GOLD
+                                        } else {
+                                            TEXT_MUTED
+                                        }))
+                                        .child(self.hub.settings_field_label(
+                                            SettingsField::PersonalDefaultCalendar,
+                                        )),
                                 )
                                 .children(writable_sources.iter().enumerate().map(|(i, s)| {
                                     let sid = s.id.clone();
@@ -1777,8 +1878,13 @@ impl XbabelHubView {
                                 div()
                                     .w(px(140.))
                                     .text_xs()
-                                    .text_color(rgb(TEXT_MUTED))
-                                    .child("Babelfish:"),
+                                    .id("settings-field-babelfish")
+                                    .text_color(rgb(if identified == Some(SettingsField::BabelfishOptIn) {
+                                        GOLD
+                                    } else {
+                                        TEXT_MUTED
+                                    }))
+                                    .child(self.hub.settings_field_label(SettingsField::BabelfishOptIn)),
                             )
                             .child(Self::pill_button(
                                 "babelfish-toggle",
@@ -1811,8 +1917,13 @@ impl XbabelHubView {
                                 div()
                                     .w(px(140.))
                                     .text_xs()
-                                    .text_color(rgb(TEXT_MUTED))
-                                    .child("Ollama URL:"),
+                                    .id("settings-field-ollama")
+                                    .text_color(rgb(if identified == Some(SettingsField::BabelfishOllamaUrl) {
+                                        GOLD
+                                    } else {
+                                        TEXT_MUTED
+                                    }))
+                                    .child(self.hub.settings_field_label(SettingsField::BabelfishOllamaUrl)),
                             )
                             .child(div().flex_1().child(Input::new(&self.babelfish_ollama_input)))
                             .child(Self::pill_button(
@@ -1843,8 +1954,13 @@ impl XbabelHubView {
                                 div()
                                     .w(px(140.))
                                     .text_xs()
-                                    .text_color(rgb(TEXT_MUTED))
-                                    .child("Modell:"),
+                                    .id("settings-field-model")
+                                    .text_color(rgb(if identified == Some(SettingsField::BabelfishModel) {
+                                        GOLD
+                                    } else {
+                                        TEXT_MUTED
+                                    }))
+                                    .child(self.hub.settings_field_label(SettingsField::BabelfishModel)),
                             )
                             .child(div().flex_1().child(Input::new(&self.babelfish_model_input)))
                             .child(Self::pill_button(
@@ -1875,8 +1991,17 @@ impl XbabelHubView {
                                 div()
                                     .w(px(140.))
                                     .text_xs()
-                                    .text_color(rgb(TEXT_MUTED))
-                                    .child("Übersetzen nach:"),
+                                    .id("settings-field-translate")
+                                    .text_color(rgb(if identified
+                                        == Some(SettingsField::BabelfishTranslateDefault)
+                                    {
+                                        GOLD
+                                    } else {
+                                        TEXT_MUTED
+                                    }))
+                                    .child(self.hub.settings_field_label(
+                                        SettingsField::BabelfishTranslateDefault,
+                                    )),
                             )
                             .child(
                                 div()

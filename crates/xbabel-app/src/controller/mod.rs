@@ -222,6 +222,8 @@ pub struct HubController {
     borrow_restores_windowless: HashSet<AccountId>,
     interface_language: InterfaceLanguage,
     selected_settings_area: SettingsArea,
+    selected_settings_field: Option<SettingsField>,
+    settings_search_query: String,
 }
 
 mod calendar;
@@ -239,8 +241,8 @@ mod today;
 pub use chats::CallActions;
 pub use drafts::drafts_rail_label;
 pub use interface_language::InterfaceLanguage;
-pub use settings_areas::{SettingsArea, SettingsField};
 pub use session_lifecycle::{CdpGraphProbe, HubOpenMode};
+pub use settings_areas::{SettingsArea, SettingsField};
 pub use today::{TodaySlot, TodayStageLine, local_day_changed};
 
 use chats::{CallBanner, HubAlert, OpenThread, SessionUse};
@@ -330,6 +332,8 @@ impl HubController {
             borrow_restores_windowless: HashSet::new(),
             interface_language: InterfaceLanguage::German,
             selected_settings_area: SettingsArea::Accounts,
+            selected_settings_field: None,
+            settings_search_query: String::new(),
         };
         hub.restore_persisted_chat_providers()?;
         Ok(hub)

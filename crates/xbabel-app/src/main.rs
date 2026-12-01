@@ -16,8 +16,8 @@ use chrono::{
 };
 use controller::{
     CalendarView, CdpGraphProbe, EventDraft, HubController, HubOpenMode, HubSection,
-    InterfaceLanguage, MeetingLinkChoice, PaletteItem, PaletteOutcome, SettingsArea,
-    SettingsField, local_day_changed,
+    InterfaceLanguage, MeetingLinkChoice, PaletteItem, PaletteOutcome, SettingsArea, SettingsField,
+    local_day_changed,
 };
 use gpui_kit::component::{
     StyledExt as _, h_flex,
@@ -107,6 +107,8 @@ struct XbabelHubView {
     babelfish_ollama_input: Entity<InputState>,
     babelfish_model_input: Entity<InputState>,
     babelfish_translate_input: Entity<InputState>,
+    settings_search_input: Entity<InputState>,
+    _settings_search_sub: Subscription,
     sync_in_flight: bool,
     stage_status: Option<String>,
     // Command Palette state
@@ -210,6 +212,18 @@ impl XbabelHubView {
                 .default_value(babelfish_cfg.translate_default.clone())
                 .placeholder("de-CH")
         });
+        let settings_search_input =
+            cx.new(|cx| InputState::new(window, cx).placeholder(hub.settings_search_placeholder()));
+        let _settings_search_sub = cx.subscribe(
+            &settings_search_input,
+            |this: &mut Self, input, event: &InputEvent, cx| {
+                if matches!(event, InputEvent::Change) {
+                    let query = input.read(cx).value().to_string();
+                    this.hub.set_settings_search_query(&query);
+                    cx.notify();
+                }
+            },
+        );
         let mut view = Self {
             hub,
             paths,
@@ -227,6 +241,8 @@ impl XbabelHubView {
             babelfish_ollama_input,
             babelfish_model_input,
             babelfish_translate_input,
+            settings_search_input,
+            _settings_search_sub,
             sync_in_flight: false,
             stage_status: None,
             palette_open: false,
