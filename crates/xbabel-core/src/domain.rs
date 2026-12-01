@@ -179,6 +179,20 @@ pub struct SlackAccountConfig {
     pub user_id: String,
 }
 
+/// Configured Nextcloud Talk chat **Account**. App-password stays in `SecretStore` (ADR-0012).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct TalkAccountConfig {
+    pub id: String,
+    pub account_id: AccountId,
+    pub context: ContextKind,
+    pub name: String,
+    pub enabled: bool,
+    /// Nextcloud base URL (scheme + host), non-secret.
+    pub base_url: String,
+    /// Nextcloud username for Basic Auth, non-secret.
+    pub username: String,
+}
+
 /// Configured `CalendarSource`. Credentials stay in `SecretStore`, not in this struct.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct CalendarSourceConfig {

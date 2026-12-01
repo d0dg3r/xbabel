@@ -3599,6 +3599,63 @@ while True:
     }
 
     #[test]
+    fn add_talk_account_stores_app_password_in_secret_store_and_attaches_fake_provider() {
+        use xbabel_core::ProviderKind;
+        use xbabel_store::{InMemorySecretStore, load_config};
+        use xbabel_talk::talk_secret_key;
+
+        let dir = tempfile::tempdir().expect("dir");
+        let cfg_path = dir.path().join("config.toml");
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot_with_secrets(
+            HubConfig::default(),
+            Some(cfg_path.clone()),
+            Box::new(store),
+            Box::new(InMemorySecretStore::default()),
+        )
+        .expect("boot");
+
+        let account_key = hub
+            .add_talk_account(
+                "Homelab Talk",
+                "https://cloud.example.lan",
+                "joe",
+                "abcd-efgh-app-password-secret",
+                ContextKind::Work,
+            )
+            .expect("add talk");
+
+        let saved = std::fs::read_to_string(&cfg_path).expect("read config");
+        assert!(!saved.contains("abcd-efgh-app-password-secret"));
+        let reloaded = load_config(&cfg_path).expect("reload");
+        assert_eq!(reloaded.talk_accounts.len(), 1);
+        assert_eq!(reloaded.talk_accounts[0].id, account_key);
+        assert_eq!(
+            reloaded.talk_accounts[0].base_url,
+            "https://cloud.example.lan"
+        );
+        assert_eq!(reloaded.talk_accounts[0].username, "joe");
+        assert!(reloaded.talk_accounts[0].enabled);
+        assert!(
+            reloaded
+                .accounts
+                .iter()
+                .any(|a| a.provider == ProviderKind::NextcloudTalk)
+        );
+
+        let account_id = reloaded.talk_accounts[0].account_id.clone();
+        let key = talk_secret_key(&account_id, &account_key);
+        assert_eq!(
+            hub.secrets().get_secret(&key).expect("get").as_deref(),
+            Some("abcd-efgh-app-password-secret")
+        );
+        assert!(
+            hub.has_chat_provider(&account_id),
+            "FakeTalkChatProvider must attach on add"
+        );
+    }
+
+    #[test]
     fn slack_refresh_skips_disabled_accounts() {
         use xbabel_core::{ConversationKind, ConversationSummary};
         use xbabel_slack::FakeSlackChatProvider;

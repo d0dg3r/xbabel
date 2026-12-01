@@ -7,6 +7,7 @@ use std::path::{Path, PathBuf};
 use xbabel_core::{
     AccountId, AddressBookSourceConfig, CalendarSourceConfig, ContextKind, MailSourceConfig,
     MatrixAccountConfig, PluginAccountConfig, ProviderKind, SipEndpointConfig, SlackAccountConfig,
+    TalkAccountConfig,
 };
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -76,6 +77,8 @@ pub struct HubConfig {
     #[serde(default)]
     pub slack_accounts: Vec<SlackAccountConfig>,
     #[serde(default)]
+    pub talk_accounts: Vec<TalkAccountConfig>,
+    #[serde(default)]
     pub plugin_accounts: Vec<PluginAccountConfig>,
 }
 
@@ -102,6 +105,7 @@ impl Default for HubConfig {
             sip_endpoints: Vec::new(),
             matrix_accounts: Vec::new(),
             slack_accounts: Vec::new(),
+            talk_accounts: Vec::new(),
             plugin_accounts: Vec::new(),
         }
     }
