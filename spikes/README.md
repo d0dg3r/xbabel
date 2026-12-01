@@ -10,3 +10,5 @@ Throwaway technical spikes created with `/prototype` before locking down Milesto
    Validated concurrent isolated Microsoft Teams sessions (Org `https://teams.cloud.microsoft/` + Personal `https://teams.live.com/v2/`) in a single GPUI controller without restarts or on-disk token persistence; confirmed both use Teams v2 `react-web-client`, MSAL `localStorage`, and `msal.cache.encryption`. See [ADR-0004](../docs/adr/0004-multi-account-contexts-and-auth.md).
 3. **Spike C — `spikes/teams-page-bridge` (probed on a signed-in Org session)**
    A signed-in Teams v2 page does not define `window.xbabel`. `window.msTeamsCalling` is a per-account `WeakRef` whose `deref()` exposes presence, message, and calling services. The chat list is the left rail (`chat` and `muted-chat`), not an Apollo list-all. See [the page-bridge spec](../docs/specs/teams-page-bridge/spec.md).
+4. **Spike D — `spikes/sip-softphone` (local UDP loopback)**
+   `rvoip-sip` `Endpoint` drives a single-process Alice/Bob UDP call with place / answer / mute / hangup — enough to adopt for `xbabel-sip` / Milestone 2 softphone v1. See [sip-softphone README](sip-softphone/README.md).

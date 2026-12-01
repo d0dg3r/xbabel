@@ -1,0 +1,17 @@
+# Throwaway spike — not a workspace member.
+[workspace]
+
+[package]
+name = "xbabel-spike-sip-softphone"
+version = "0.0.0"
+edition = "2024"
+publish = false
+license = "MIT"
+
+[[bin]]
+name = "sip-softphone-spike"
+path = "src/main.rs"
+
+[dependencies]
+rvoip-sip = "0.5.1"
+tokio = { version = "1", features = ["full"] }

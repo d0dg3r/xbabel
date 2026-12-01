@@ -1,6 +1,6 @@
 # Concurrent Multi-Account Contexts and Zero-Disk Teams Auth
 
-All configured `Account`s run concurrently in isolated runtime sessions without restarting the app on tenant switch, grouped under `Work`, `Personal`, and `All` `Context`s with per-context quiet hours. Microsoft Teams (Org and Personal) reuses the browser/WebView session pattern from `rusty-teams` (no admin consent, no tokens written to disk), while OAuth/CalDAV/SIP/Slack/Matrix credentials use the native OS keyring.
+All configured `Account`s run concurrently in isolated runtime sessions without restarting the app on tenant switch, grouped under `Work`, `Personal`, and `All` `Context`s with per-context quiet hours. Multiple **Account**s of the **same** provider kind are First-Class (e.g. several SIP extensions, several CalDAV/IMAP sources), not only the Teams Org + Personal pair. Microsoft Teams (Org and Personal) reuses the browser/WebView session pattern from `rusty-teams` (no admin consent, no tokens written to disk), while OAuth/CalDAV/SIP/Slack/Matrix credentials use the native OS keyring.
 
 ## Considered Options
 
