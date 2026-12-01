@@ -4,7 +4,7 @@
 
 **Blocked by:** None
 
-**Status:** ready-for-agent
+**Status:** claimed
 
 - [ ] Crate `xbabel-slack` + `SlackAccountConfig` (`#[serde(default)]` on HubConfig).
 - [ ] Token only in keyring; `team_id` / `team_name` / `user_id` in config.
