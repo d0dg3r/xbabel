@@ -4,7 +4,7 @@
 
 **Blocked by:** 01
 
-**Status:** ready-for-agent
+**Status:** claimed
 
 - [ ] `--mcp` runs without GPUI
 - [ ] `tools/list` matches whitelist; no `send_*` / call tools
