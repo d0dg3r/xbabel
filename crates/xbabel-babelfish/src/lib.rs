@@ -3,6 +3,9 @@
 pub mod mcp;
 
 use std::fmt;
+use std::time::Duration;
+use serde::Deserialize;
+use serde_json::json;
 use xbabel_core::{AccountId, ContextKind, DraftProposal, DraftProposalKind};
 use xbabel_store::{DraftStore, StoreError};
 
@@ -48,6 +51,91 @@ impl BabelfishLlm for FakeBabelfishLlm {
 
     fn translate(&self, text: &str, target_lang: &str) -> Result<String, BabelfishError> {
         Ok(format!("[fake-translate:{target_lang}] {text}"))
+    }
+}
+
+/// Live Ollama HTTP adapter (`/api/chat`). `base_url` is injectable for mock HTTP in CI.
+pub struct OllamaHttpLlm {
+    base_url: String,
+    model: String,
+    client: reqwest::blocking::Client,
+}
+
+impl OllamaHttpLlm {
+    pub fn new(base_url: impl Into<String>, model: impl Into<String>) -> Self {
+        let client = reqwest::blocking::Client::builder()
+            .timeout(Duration::from_secs(60))
+            .build()
+            .expect("reqwest client");
+        Self {
+            base_url: base_url.into().trim_end_matches('/').to_string(),
+            model: model.into(),
+            client,
+        }
+    }
+
+    fn chat(&self, system: &str, user: &str) -> Result<String, BabelfishError> {
+        let url = format!("{}/api/chat", self.base_url);
+        let payload = json!({
+            "model": self.model,
+            "stream": false,
+            "messages": [
+                {"role": "system", "content": system},
+                {"role": "user", "content": user},
+            ],
+        });
+        let resp = self
+            .client
+            .post(&url)
+            .header("Content-Type", "application/json")
+            .body(payload.to_string())
+            .send()
+            .map_err(|err| BabelfishError::new(format!("ollama chat: {err}")))?;
+        let status = resp.status();
+        let text = resp
+            .text()
+            .map_err(|err| BabelfishError::new(format!("ollama chat body: {err}")))?;
+        if !status.is_success() {
+            return Err(BabelfishError::new(format!(
+                "ollama chat HTTP {status}: {text}"
+            )));
+        }
+        let parsed: OllamaChatResponse = serde_json::from_str(&text)
+            .map_err(|err| BabelfishError::new(format!("ollama chat json: {err}")))?;
+        let content = parsed
+            .message
+            .map(|m| m.content)
+            .filter(|c| !c.is_empty())
+            .ok_or_else(|| BabelfishError::new("ollama chat: empty message content"))?;
+        Ok(content)
+    }
+}
+
+#[derive(Debug, Deserialize)]
+struct OllamaChatResponse {
+    message: Option<OllamaChatMessage>,
+}
+
+#[derive(Debug, Deserialize)]
+struct OllamaChatMessage {
+    content: String,
+}
+
+impl BabelfishLlm for OllamaHttpLlm {
+    fn summarize(&self, text: &str) -> Result<String, BabelfishError> {
+        self.chat(
+            "Summarise the following thread in one short paragraph. Use only the provided text. Never invent secrets or tokens.",
+            text,
+        )
+    }
+
+    fn translate(&self, text: &str, target_lang: &str) -> Result<String, BabelfishError> {
+        self.chat(
+            &format!(
+                "Translate the following text to {target_lang}. Reply with the translation only. Use only the provided text. Never invent secrets or tokens."
+            ),
+            text,
+        )
     }
 }
 

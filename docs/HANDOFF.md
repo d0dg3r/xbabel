@@ -26,7 +26,7 @@
 | `crates/xbabel-plugin` | Out-of-process chat plugin host (`FakePluginTransport`, `StdioPluginTransport` / `spawn_stdio_transport`, `IpcChatProvider`) (ADR-0010) |
 | `crates/xbabel-stage` | `MeetingStageController`, CDP HTTP/WebSocket client, isolated Chromium `--app` launcher & profile partitioner, pre-join `ReminderScheduler` |
 | `crates/xbabel-teams` | `TeamsSessionSpec`, `TeamsSessionManager`, MSAL storage/cookie CDP probes (zero tokens on plain disk) |
-| `crates/xbabel-babelfish` | `BabelfishLlm` + `FakeBabelfishLlm`, summary/translate → `DraftStore` (ADR-0013; MCP/`OllamaHttpLlm` later) |
+| `crates/xbabel-babelfish` | `BabelfishLlm` + `FakeBabelfishLlm` + `OllamaHttpLlm`, summary/translate → `DraftStore` (ADR-0013; MCP stdio) |
 | `crates/xbabel-app` | `HubController` modules & GPUI desktop shell (`src/main.rs`); planned `--mcp` |
 
 ## Daily Commands & Runtime Paths
