@@ -3543,8 +3543,8 @@ while True:
     }
 
     #[test]
-    fn add_slack_account_stores_token_in_secret_store_and_attaches_chat_provider() {
-        use xbabel_core::{ProviderKind, SessionHealth};
+    fn add_slack_account_stores_token_in_secret_store_without_attaching_fake_provider() {
+        use xbabel_core::ProviderKind;
         use xbabel_slack::slack_secret_key;
         use xbabel_store::{InMemorySecretStore, load_config};
 
@@ -3592,10 +3592,33 @@ while True:
             hub.secrets().get_secret(&key).expect("get").as_deref(),
             Some("xoxp-slack-user-token-secret")
         );
-        assert_eq!(
-            hub.chat_provider_health(&account_id),
-            Some(SessionHealth::Connected)
-        );
+        // Production paste stores config + keyring only; live ChatProvider attaches later.
+        assert_eq!(hub.chat_provider_health(&account_id), None);
+    }
+
+    #[test]
+    fn slack_refresh_skips_disabled_accounts() {
+        use xbabel_core::{ConversationKind, ConversationSummary};
+        use xbabel_slack::FakeSlackChatProvider;
+
+        let (mut hub, slack_account) = boot_slack_hub(ContextKind::Work);
+        let slack_id = hub.config().slack_accounts[0].id.clone();
+        let mut slack = FakeSlackChatProvider::new(slack_account.clone());
+        slack.conversations = vec![ConversationSummary {
+            id: "D001".into(),
+            account_id: slack_account,
+            context: ContextKind::Work,
+            kind: ConversationKind::Direct,
+            title: "Slack Ada".into(),
+            unread_count: 2,
+            latest_line: "ping".into(),
+            presence: None,
+        }];
+        hub.attach_chat_provider(Box::new(slack));
+        hub.set_slack_account_enabled(&slack_id, false)
+            .expect("disable");
+        hub.refresh_live_inbox();
+        assert!(hub.visible_conversations().is_empty());
     }
 
     fn boot_slack_hub(context: ContextKind) -> (HubController, AccountId) {
@@ -3636,6 +3659,8 @@ while True:
 
         let (mut hub, slack_account) = boot_slack_hub(ContextKind::Work);
         let mut slack = FakeSlackChatProvider::new(slack_account.clone());
+        // Public channels are filtered in xbabel-slack (`map_slack_conversation_kind`);
+        // private Slack channels map to Group so Hub `is_stored` keeps them.
         slack.conversations = vec![
             ConversationSummary {
                 id: "D001".into(),
@@ -3648,13 +3673,13 @@ while True:
                 presence: None,
             },
             ConversationSummary {
-                id: "C999".into(),
+                id: "G001".into(),
                 account_id: slack_account.clone(),
                 context: ContextKind::Work,
-                kind: ConversationKind::Channel,
-                title: "#public".into(),
-                unread_count: 9,
-                latest_line: "noise".into(),
+                kind: ConversationKind::Group,
+                title: "#secret-ops".into(),
+                unread_count: 1,
+                latest_line: "private".into(),
                 presence: None,
             },
         ];
@@ -3666,8 +3691,7 @@ while True:
             .iter()
             .map(|c| c.title.as_str())
             .collect();
-        assert_eq!(titles, vec!["Slack Ada"]);
-        assert!(!titles.contains(&"#public"));
+        assert_eq!(titles, vec!["#secret-ops", "Slack Ada"]);
     }
 
     #[test]
@@ -3841,7 +3865,7 @@ while True:
     }
 
     #[test]
-    fn slack_send_text_appends_to_open_thread() {
+    fn slack_send_text_appends_to_open_conversation() {
         use xbabel_core::{ChatLine, ConversationKind, ConversationSummary};
         use xbabel_slack::FakeSlackChatProvider;
 

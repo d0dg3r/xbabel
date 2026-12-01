@@ -8,7 +8,7 @@ use xbabel_mail::{carddav_secret_key, imap_secret_key};
 use xbabel_matrix::{FakeMatrixChatProvider, matrix_secret_key, prepare_restore_session};
 use xbabel_plugin::{IpcChatProvider, spawn_stdio_transport};
 use xbabel_sip::{FakeSipCallProvider, sip_secret_key};
-use xbabel_slack::{FakeSlackChatProvider, slack_secret_key};
+use xbabel_slack::slack_secret_key;
 impl HubController {
     pub fn add_sip_account(
         &mut self,
@@ -251,7 +251,8 @@ impl HubController {
             user_id: user_id.to_string(),
         });
         self.persist_config()?;
-        self.attach_chat_provider(Box::new(FakeSlackChatProvider::new(account_id.clone())));
+        // No empty Fake Session in production — live ChatProvider attaches later (or tests call
+        // `attach_chat_provider`). SessionUse mirrors Matrix until a neutral chat use exists.
         self.session_use
             .insert(account_id, SessionUse::TeamsClient);
         Ok(slack_id)

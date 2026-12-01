@@ -14,4 +14,5 @@
 
 - Settings preset «Slack» (`OnboardingMode::SlackChat`) pastes `team_id` / `team_name` / `user_id` / user token into Hub `add_slack_account` (token only in `SecretStore`).
 - `set_slack_account_enabled` mirrors Matrix and persists without wiping the keyring token.
-- **Deferred in-ticket:** OAuth v2 loopback + PKCE UI. Hub paste seam is ready; PKCE can land as a follow-up without changing `SlackAccountConfig` / secret-key shape.
+- Production `add_slack_account` stores config + keyring only — it does **not** attach an empty `FakeSlackChatProvider` Session.
+- **Deferred (polish follow-up, reinforced):** OAuth v2 loopback + PKCE UI and live Web API **Provider**. Hub paste seam is ready; PKCE can land without changing `SlackAccountConfig` / secret-key shape.

@@ -1,13 +1,39 @@
-//! Slack chat adapter seam (ADR-0011). Live Web API wiring lands in later tickets;
+//! Slack chat **Provider** seam (ADR-0011). Live Web API wiring lands in later tickets;
 //! this crate owns secret keys and a fake `ChatProvider` for Hub tests.
 
 use std::collections::HashMap;
 use xbabel_core::{
-    AccountId, ChatLine, ChatProvider, ConversationSummary, ProviderError, SessionHealth,
+    AccountId, ChatLine, ChatProvider, ConversationKind, ConversationSummary, ProviderError,
+    SessionHealth,
 };
 
 pub fn slack_secret_key(account_id: &AccountId, slack_account_id: &str) -> String {
     format!("slack:{}:{}", account_id.0, slack_account_id)
+}
+
+/// Map Slack channel flags to a Hub `ConversationKind` (Spike F / ADR-0011).
+///
+/// IM → Direct, MPIM / private channel → Group. Public channels return `None`.
+pub fn map_slack_conversation_kind(
+    is_im: bool,
+    is_mpim: bool,
+    is_private: bool,
+) -> Option<ConversationKind> {
+    if is_im {
+        Some(ConversationKind::Direct)
+    } else if is_mpim || is_private {
+        Some(ConversationKind::Group)
+    } else {
+        None
+    }
+}
+
+/// Keep Slack **Conversation**s that belong in the Hub inbox (IM / MPIM / private → Direct/Group).
+pub fn filter_inbox_conversations(list: &[ConversationSummary]) -> Vec<ConversationSummary> {
+    list.iter()
+        .filter(|chat| chat.kind.is_stored())
+        .cloned()
+        .collect()
 }
 
 /// In-memory Slack `ChatProvider` for Hub tests (no Web API).
@@ -49,7 +75,7 @@ impl ChatProvider for FakeSlackChatProvider {
         if let Some(err) = &self.list_error {
             return Err(ProviderError::new(err.message.clone()));
         }
-        Ok(self.conversations.clone())
+        Ok(filter_inbox_conversations(&self.conversations))
     }
 
     fn latest_messages(&self, conversation_id: &str) -> Result<Vec<ChatLine>, ProviderError> {

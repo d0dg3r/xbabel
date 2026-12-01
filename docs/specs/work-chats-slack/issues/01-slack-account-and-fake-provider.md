@@ -8,4 +8,4 @@
 
 - [x] Crate `xbabel-slack` + `SlackAccountConfig` (`#[serde(default)]` on HubConfig).
 - [x] Token only in keyring; `team_id` / `team_name` / `user_id` in config.
-- [x] Hub can attach the fake provider for an **Account** with `ProviderKind` Slack.
+- [x] Tests can attach `FakeSlackChatProvider` for an **Account** with `ProviderKind` Slack; production paste stores config + secret only.

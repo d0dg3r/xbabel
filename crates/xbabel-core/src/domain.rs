@@ -171,9 +171,9 @@ pub struct SlackAccountConfig {
     pub context: ContextKind,
     pub name: String,
     pub enabled: bool,
-    /// Workspace team id (`T…`), non-secret.
+    /// Slack team id (`T…`), non-secret.
     pub team_id: String,
-    /// Workspace display name, non-secret.
+    /// Slack team display name, non-secret.
     pub team_name: String,
     /// Authed user id (`U…`), non-secret.
     pub user_id: String,
