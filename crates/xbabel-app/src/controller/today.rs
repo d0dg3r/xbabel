@@ -14,6 +14,17 @@ pub struct TodayUnreadColumn {
     pub show_all_chats: bool,
 }
 
+/// The next-event slot above the **Today** agenda.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum TodaySlot {
+    Empty,
+    Event {
+        event_id: String,
+        title: String,
+        time_label: String,
+    },
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct TodayUnreadRow {
     pub conversation_id: String,
@@ -53,6 +64,40 @@ impl HubController {
                 source_color_hex: self.first_source_color(ev),
             })
             .collect()
+    }
+
+    /// Earliest joinable UnifiedEvent still ongoing or starting later today.
+    pub fn today_slot(&self, now: DateTime<Local>) -> TodaySlot {
+        let day = now.date_naive();
+        let now_secs = now.timestamp();
+        let mut events: Vec<&UnifiedEvent> = self
+            .visible_events()
+            .into_iter()
+            .filter(|ev| {
+                ev.all_day_date.is_none()
+                    && event_on_local_day(ev, day)
+                    && ev.end_epoch_secs > now_secs
+                    && !ev.meeting_links.is_empty()
+            })
+            .collect();
+        events.sort_by_key(|ev| ev.start_epoch_secs);
+        let Some(ev) = events.into_iter().next() else {
+            return TodaySlot::Empty;
+        };
+        TodaySlot::Event {
+            event_id: ev.id.clone(),
+            title: ev.title.clone(),
+            time_label: agenda_time_label(ev),
+        }
+    }
+
+    /// Join the slot's UnifiedEvent and leave the section on Today.
+    pub fn join_today_slot(&mut self, now: DateTime<Local>) -> Result<(), ProviderError> {
+        let TodaySlot::Event { event_id, .. } = self.today_slot(now) else {
+            return Err(ProviderError::new("Nichts zum Beitreten"));
+        };
+        self.join_event_meeting(&event_id, now.timestamp())?;
+        Ok(())
     }
 
     fn first_source_color(&self, ev: &UnifiedEvent) -> String {
@@ -375,6 +420,231 @@ mod tests {
         assert_eq!(tuesday_titles, vec!["Dienstag".to_string()]);
     }
 
+    #[test]
+    fn in_progress_unified_event_occupies_the_slot_ahead_of_a_later_one() {
+        let store = SqliteHubStore::open_in_memory().expect("open store");
+        let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+        let now = Local
+            .with_ymd_and_hms(2026, 6, 15, 10, 0, 0)
+            .single()
+            .expect("now");
+        let mut standup = timed_event("standup", "Standup", 9, 0);
+        standup.end_epoch_secs = standup.start_epoch_secs + 2 * 3600;
+        standup.meeting_links = vec![join_link("https://meet.jit.si/standup")];
+        let mut review = timed_event("review", "Review", 14, 0);
+        review.meeting_links = vec![join_link("https://meet.jit.si/review")];
+        hub.cached_events.push(standup);
+        hub.cached_events.push(review);
+
+        assert_eq!(
+            hub.today_slot(now),
+            super::TodaySlot::Event {
+                event_id: "standup".into(),
+                title: "Standup".into(),
+                time_label: "09:00–11:00".into(),
+            }
+        );
+    }
+
+    #[test]
+    fn earliest_later_unified_event_occupies_the_slot_after_an_earlier_one_ended() {
+        let store = SqliteHubStore::open_in_memory().expect("open store");
+        let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+        let now = Local
+            .with_ymd_and_hms(2026, 6, 15, 12, 0, 0)
+            .single()
+            .expect("now");
+        let mut ended = timed_event("ended", "Review", 9, 0);
+        ended.meeting_links = vec![join_link("https://meet.jit.si/ended")];
+        let mut planung = timed_event("planung", "Planung", 14, 0);
+        planung.meeting_links = vec![join_link("https://meet.jit.si/planung")];
+        let mut spaeter = timed_event("spaeter", "Spaeter", 16, 0);
+        spaeter.meeting_links = vec![join_link("https://meet.jit.si/spaeter")];
+        hub.cached_events.push(spaeter);
+        hub.cached_events.push(ended);
+        hub.cached_events.push(planung);
+
+        assert_eq!(
+            hub.today_slot(now),
+            super::TodaySlot::Event {
+                event_id: "planung".into(),
+                title: "Planung".into(),
+                time_label: "14:00–15:00".into(),
+            }
+        );
+    }
+
+    #[test]
+    fn unified_event_without_a_join_target_does_not_occupy_the_slot() {
+        let store = SqliteHubStore::open_in_memory().expect("open store");
+        let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+        let now = Local
+            .with_ymd_and_hms(2026, 6, 15, 10, 0, 0)
+            .single()
+            .expect("now");
+        let mut focus = timed_event("focus", "Fokus", 9, 0);
+        focus.end_epoch_secs = focus.start_epoch_secs + 2 * 3600;
+        let mut call = timed_event("call", "Call", 14, 0);
+        call.meeting_links = vec![join_link("https://meet.jit.si/call")];
+        hub.cached_events.push(focus);
+        hub.cached_events.push(call);
+
+        assert_eq!(
+            hub.today_slot(now),
+            super::TodaySlot::Event {
+                event_id: "call".into(),
+                title: "Call".into(),
+                time_label: "14:00–15:00".into(),
+            }
+        );
+    }
+
+    #[test]
+    fn all_day_unified_event_does_not_occupy_the_slot() {
+        let store = SqliteHubStore::open_in_memory().expect("open store");
+        let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+        let now = Local
+            .with_ymd_and_hms(2026, 6, 15, 12, 0, 0)
+            .single()
+            .expect("now");
+        let midnight = Local
+            .with_ymd_and_hms(2026, 6, 15, 0, 0, 0)
+            .single()
+            .expect("midnight");
+        hub.cached_events.push(UnifiedEvent {
+            id: "block".into(),
+            title: "Block".into(),
+            start_epoch_secs: midnight.timestamp(),
+            end_epoch_secs: midnight.timestamp() + 24 * 3600,
+            all_day_date: Some("2026-06-15".into()),
+            all_day_end_date: Some("2026-06-16".into()),
+            meeting_links: vec![join_link("https://meet.jit.si/block")],
+            ..UnifiedEvent::default()
+        });
+        let mut sync = timed_event("sync", "Sync", 15, 0);
+        sync.meeting_links = vec![join_link("https://meet.jit.si/sync")];
+        hub.cached_events.push(sync);
+
+        assert_eq!(
+            hub.today_slot(now),
+            super::TodaySlot::Event {
+                event_id: "sync".into(),
+                title: "Sync".into(),
+                time_label: "15:00–16:00".into(),
+            }
+        );
+    }
+
+    #[test]
+    fn slot_follows_the_active_context() {
+        let store = SqliteHubStore::open_in_memory().expect("open store");
+        let config = HubConfig {
+            accounts: vec![
+                AccountConfig {
+                    id: AccountId("work".into()),
+                    display_name: "Arbeit".into(),
+                    provider: ProviderKind::TeamsOrg,
+                    context: ContextKind::Work,
+                },
+                AccountConfig {
+                    id: AccountId("personal".into()),
+                    display_name: "Privat".into(),
+                    provider: ProviderKind::TeamsPersonal,
+                    context: ContextKind::Personal,
+                },
+            ],
+            ..HubConfig::default()
+        };
+        let mut hub = HubController::boot(config, Box::new(store)).expect("boot");
+        hub.set_context_filter(ContextFilter::Work);
+        let now = Local
+            .with_ymd_and_hms(2026, 6, 15, 10, 0, 0)
+            .single()
+            .expect("now");
+        let mut personal = timed_event("privat", "Privat", 11, 0);
+        personal.source_accounts = vec![AccountId("personal".into())];
+        personal.meeting_links = vec![join_link("https://meet.jit.si/privat")];
+        let mut work = timed_event("arbeit", "Arbeit", 15, 0);
+        work.source_accounts = vec![AccountId("work".into())];
+        work.meeting_links = vec![join_link("https://meet.jit.si/arbeit")];
+        hub.cached_events.push(personal);
+        hub.cached_events.push(work);
+
+        assert_eq!(
+            hub.today_slot(now),
+            super::TodaySlot::Event {
+                event_id: "arbeit".into(),
+                title: "Arbeit".into(),
+                time_label: "15:00–16:00".into(),
+            }
+        );
+    }
+
+    #[test]
+    fn slot_stays_empty_when_no_joinable_unified_event_remains_today() {
+        let store = SqliteHubStore::open_in_memory().expect("open store");
+        let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+        let now = Local
+            .with_ymd_and_hms(2026, 6, 15, 18, 0, 0)
+            .single()
+            .expect("now");
+        let mut ended = timed_event("ended", "Review", 9, 0);
+        ended.meeting_links = vec![join_link("https://meet.jit.si/ended")];
+        let mut tomorrow = timed_on("morgen", "Morgen", 2026, 6, 16, 9, 0);
+        tomorrow.meeting_links = vec![join_link("https://meet.jit.si/morgen")];
+        hub.cached_events.push(ended);
+        hub.cached_events.push(tomorrow);
+
+        assert_eq!(hub.today_slot(now), super::TodaySlot::Empty);
+    }
+
+    #[test]
+    fn joining_the_slot_stays_on_today() {
+        let store = SqliteHubStore::open_in_memory().expect("open store");
+        let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+        let now = Local
+            .with_ymd_and_hms(2026, 6, 15, 10, 0, 0)
+            .single()
+            .expect("now");
+        let mut call = timed_event("call", "Call", 11, 0);
+        call.meeting_links = vec![join_link("https://meet.jit.si/call")];
+        hub.cached_events.push(call);
+
+        hub.join_today_slot(now).expect("join slot");
+
+        assert_eq!(hub.section(), HubSection::Today);
+        assert_eq!(
+            hub.active_stage().map(|stage| stage.event_id.as_str()),
+            Some("call")
+        );
+    }
+
+    #[test]
+    fn palette_join_next_meeting_joins_a_later_day_and_switches_to_calendar() {
+        let store = SqliteHubStore::open_in_memory().expect("open store");
+        let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+        let now = Local
+            .with_ymd_and_hms(2026, 6, 15, 18, 0, 0)
+            .single()
+            .expect("now");
+        let mut tomorrow = timed_on("morgen", "Morgen", 2026, 6, 16, 9, 0);
+        tomorrow.meeting_links = vec![join_link("https://meet.jit.si/morgen")];
+        hub.cached_events.push(tomorrow);
+
+        let join_cmd = PaletteItem::Command {
+            id: "cmd-join-next",
+            label: "Nächstes Meeting beitreten",
+            hint: "Smart-Join",
+            action: QuickCommand::JoinNextMeeting,
+        };
+        assert_eq!(
+            hub.execute_palette_item(&join_cmd, now.timestamp())
+                .expect("join next"),
+            PaletteOutcome::JoinedMeeting("morgen".into())
+        );
+        assert_eq!(hub.section(), HubSection::Calendar);
+    }
+
     fn titles_at(hub: &HubController, now: DateTime<Local>) -> Vec<String> {
         hub.today_agenda(now)
             .into_iter()
@@ -457,6 +727,13 @@ mod tests {
             start_epoch_secs: start.timestamp(),
             end_epoch_secs: start.timestamp() + 3600,
             ..UnifiedEvent::default()
+        }
+    }
+
+    fn join_link(url: &str) -> MeetingLink {
+        MeetingLink {
+            platform: MeetingPlatform::Jitsi,
+            url: url.into(),
         }
     }
 

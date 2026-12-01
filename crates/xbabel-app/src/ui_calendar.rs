@@ -1041,22 +1041,63 @@ impl XbabelHubView {
             }))
         }))
     }
-    /// Slot above, local-day agenda below. The slot itself stays empty until the next-event rules exist.
-    fn render_today_agenda(&self) -> impl IntoElement {
+    fn render_today_slot(&self, cx: &mut Context<Self>) -> impl IntoElement {
+        match self.hub.today_slot(Local::now()) {
+            controller::TodaySlot::Empty => div()
+                .id("today-slot")
+                .w_full()
+                .h(px(88.))
+                .p_4()
+                .rounded_lg()
+                .bg(rgb(PANEL_BG))
+                .border_1()
+                .border_color(rgb(BORDER_HEX))
+                .text_sm()
+                .text_color(rgb(TEXT_MAIN))
+                .child("Nichts zum Beitreten")
+                .into_any_element(),
+            controller::TodaySlot::Event {
+                title, time_label, ..
+            } => div()
+                .id("today-slot")
+                .w_full()
+                .h(px(88.))
+                .p_4()
+                .rounded_lg()
+                .bg(rgb(PANEL_BG))
+                .border_1()
+                .border_color(rgb(BORDER_HEX))
+                .cursor_pointer()
+                .on_click(cx.listener(|this, _, _, cx| {
+                    match this.hub.join_today_slot(Local::now()) {
+                        Ok(()) => this.stage_status = None,
+                        Err(err) => this.stage_status = Some(err.to_string()),
+                    }
+                    cx.notify();
+                }))
+                .child(
+                    div()
+                        .text_xs()
+                        .text_color(rgb(TEXT_MUTED))
+                        .child(time_label),
+                )
+                .child(
+                    div()
+                        .text_sm()
+                        .font_semibold()
+                        .text_color(rgb(TEXT_MAIN))
+                        .child(title),
+                )
+                .into_any_element(),
+        }
+    }
+    /// Slot above, local-day agenda below.
+    fn render_today_agenda(&self, cx: &mut Context<Self>) -> impl IntoElement {
         let agenda = self.hub.today_agenda(Local::now());
         v_flex()
             .flex_1()
             .gap_3()
-            .child(
-                div()
-                    .id("today-slot")
-                    .w_full()
-                    .h(px(88.))
-                    .rounded_lg()
-                    .bg(rgb(PANEL_BG))
-                    .border_1()
-                    .border_color(rgb(BORDER_HEX)),
-            )
+            .child(self.render_today_slot(cx))
             .child(if agenda.is_empty() {
                 div()
                     .id("today-agenda-empty")
@@ -1257,7 +1298,7 @@ impl XbabelHubView {
             .min_h_0()
             .items_start()
             .gap_3()
-            .child(self.render_today_agenda())
+            .child(self.render_today_agenda(cx))
             .child(
                 v_flex()
                     .w(px(320.))

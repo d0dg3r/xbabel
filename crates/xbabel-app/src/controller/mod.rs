@@ -219,6 +219,7 @@ mod stage;
 mod today;
 
 pub use drafts::drafts_rail_label;
+pub use today::TodaySlot;
 
 use chats::{CallBanner, HubAlert, OpenThread, SessionUse};
 use people::PersonSheet;
