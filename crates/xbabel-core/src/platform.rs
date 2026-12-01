@@ -30,6 +30,120 @@ pub trait UrlOpener: Send + Sync {
     fn open_url(&self, url: &str) -> Result<(), ProviderError>;
 }
 
+/// Visual state for the system tray (telephony-focus).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum TrayState {
+    #[default]
+    Idle,
+    Ringing,
+    InCall,
+}
+
+/// Actions the tray (or global hotkeys) can request from the Hub.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TrayAction {
+    Answer,
+    Reject,
+    Mute,
+    Hangup,
+    FocusHub,
+}
+
+/// Platform tray surface. Production uses StatusNotifier; tests use `RecordingTray`.
+pub trait Tray {
+    fn set_state(&mut self, state: TrayState);
+    fn note_action(&mut self, action: TrayAction);
+}
+
+/// Records tray updates without touching StatusNotifier.
+#[derive(Debug, Clone, Default)]
+pub struct RecordingTray {
+    inner: Arc<Mutex<RecordingTrayLog>>,
+}
+
+#[derive(Debug, Default)]
+struct RecordingTrayLog {
+    state: TrayState,
+    actions: Vec<TrayAction>,
+}
+
+impl RecordingTray {
+    pub fn state(&self) -> TrayState {
+        self.inner.lock().expect("tray").state
+    }
+
+    pub fn actions(&self) -> Vec<TrayAction> {
+        self.inner.lock().expect("tray").actions.clone()
+    }
+}
+
+impl Tray for RecordingTray {
+    fn set_state(&mut self, state: TrayState) {
+        self.inner.lock().expect("tray").state = state;
+    }
+
+    fn note_action(&mut self, action: TrayAction) {
+        self.inner.lock().expect("tray").actions.push(action);
+    }
+}
+
+/// Identifiers for global call hotkeys (never `Ctrl+K`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum HotkeyId {
+    Mute,
+    Answer,
+    Hangup,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct HotkeyBinding {
+    pub id: HotkeyId,
+    pub chord: String,
+}
+
+/// Registers and observes global hotkeys. Tests use `RecordingHotkeys`.
+pub trait Hotkeys {
+    fn bind(&mut self, binding: HotkeyBinding) -> Result<(), ProviderError>;
+    fn note_fired(&mut self, id: HotkeyId);
+}
+
+#[derive(Debug, Clone, Default)]
+pub struct RecordingHotkeys {
+    inner: Arc<Mutex<RecordingHotkeysLog>>,
+}
+
+#[derive(Debug, Default)]
+struct RecordingHotkeysLog {
+    bindings: Vec<HotkeyBinding>,
+    fired: Vec<HotkeyId>,
+}
+
+impl RecordingHotkeys {
+    pub fn bindings(&self) -> Vec<HotkeyBinding> {
+        self.inner.lock().expect("hotkeys").bindings.clone()
+    }
+
+    pub fn fired(&self) -> Vec<HotkeyId> {
+        self.inner.lock().expect("hotkeys").fired.clone()
+    }
+}
+
+impl Hotkeys for RecordingHotkeys {
+    fn bind(&mut self, binding: HotkeyBinding) -> Result<(), ProviderError> {
+        if binding.chord.eq_ignore_ascii_case("Ctrl+K") {
+            return Err(ProviderError::new(
+                "Ctrl+K ist für die Command Palette reserviert",
+            ));
+        }
+        self.inner.lock().expect("hotkeys").bindings.push(binding);
+        Ok(())
+    }
+
+    fn note_fired(&mut self, id: HotkeyId) {
+        self.inner.lock().expect("hotkeys").fired.push(id);
+    }
+}
+
 struct OsChild(Child);
 
 impl ManagedProcess for OsChild {

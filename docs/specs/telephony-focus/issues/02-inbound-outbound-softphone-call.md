@@ -4,9 +4,9 @@
 
 **Blocked by:** 01 — SIP Account + Register
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] Outbound place and inbound answer/reject work through `CallProvider` (fake in Hub tests; adapter loopback for SIP).
-- [ ] Mute and Hangup work on an active SIP **Call**.
-- [ ] A second **Call** or **MeetingStage** join is blocked while one media session is active (and vice versa).
-- [ ] Quiet Hours for the **Context** gate ringer/tray-bound alerts without dropping the underlying registration.
+- [x] Outbound place and inbound answer/reject work through `CallProvider` (fake in Hub tests; adapter loopback for SIP).
+- [x] Mute and Hangup work on an active SIP **Call**.
+- [x] A second **Call** or **MeetingStage** join is blocked while one media session is active (and vice versa).
+- [x] Quiet Hours for the **Context** gate ringer/tray-bound alerts without dropping the underlying registration.

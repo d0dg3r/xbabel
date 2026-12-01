@@ -21,7 +21,7 @@ Skills are installed locally under `.agents/skills/`:
 
 ## Quality & Security Rules
 
-- **Workflow stays intact:** Finishing several tickets in one turn does not skip a step. Each implementation slice still goes red, then green, per `/tdd`. Specs and tickets stay ahead of code.
+- **Workflow stays intact / TDD hard stop:** Finishing several tickets in one turn does **not** skip a step. Each slice: one failing test → see RED → only enough code to pass → next. «Mach weiter» / «zu Ende» never waives RED. No fat multi-behavior tests; no production code before a demonstrated failure. Specs and tickets stay ahead of code. Details: `.agents/skills/tdd/SKILL.md` and `.cursor/rules/xbabel.mdc`.
 - **Quality gate**: Run `cargo test --workspace` and `cargo clippy --workspace --all-targets -- -D warnings` before considering any Rust change complete.
 - **Zero-token Teams rule**: Never persist Microsoft Teams session tokens or cookies to plain files on disk; follow the isolated browser/WebView session model (ADR-0004).
 - **No secret leaks**: Never commit credentials, `.env` files, tokens, or local SQLite databases.

@@ -17,6 +17,9 @@ pub struct Person {
     pub id: PersonId,
     pub display_name: String,
     pub emails: Vec<String>,
+    /// Optional dial targets (`+E164` or `sip:…`), normalized for softphone.
+    #[serde(default)]
+    pub phones: Vec<String>,
 }
 
 /// One contact row from an **AddressBookSource** before merge.
@@ -59,6 +62,20 @@ pub struct MailAttachmentMeta {
 /// Normalize an email for merge and linking (trim + lowercase).
 pub fn normalize_email(raw: &str) -> String {
     raw.trim().to_ascii_lowercase()
+}
+
+/// Normalize a phone / SIP dial target for **Person** storage and softphone dial.
+/// `sip:` / `sips:` URIs keep scheme+rest trimmed; other values drop spaces/dashes/parens.
+pub fn normalize_phone(raw: &str) -> String {
+    let trimmed = raw.trim();
+    let lower = trimmed.to_ascii_lowercase();
+    if lower.starts_with("sip:") || lower.starts_with("sips:") {
+        return trimmed.to_string();
+    }
+    trimmed
+        .chars()
+        .filter(|c| c.is_ascii_digit() || *c == '+')
+        .collect()
 }
 
 fn normalize_list(emails: &[String]) -> Vec<String> {
@@ -130,9 +147,30 @@ impl PersonMailIndex {
             id: id.clone(),
             display_name: display_name.to_string(),
             emails: vec![normalized],
+            phones: Vec::new(),
         });
         self.recompute_links();
         id
+    }
+
+    pub fn person(&self, person_id: &PersonId) -> Option<&Person> {
+        self.people.iter().find(|p| &p.id == person_id)
+    }
+
+    pub fn assign_phone(&mut self, person_id: &PersonId, phone: &str) -> Result<(), String> {
+        let normalized = normalize_phone(phone);
+        if normalized.is_empty() {
+            return Err("Telefonnummer fehlt".into());
+        }
+        let person = self
+            .people
+            .iter_mut()
+            .find(|p| &p.id == person_id)
+            .ok_or_else(|| "Person nicht gefunden".to_string())?;
+        if !person.phones.iter().any(|p| p == &normalized) {
+            person.phones.push(normalized);
+        }
+        Ok(())
     }
 
     pub fn history_for(
@@ -260,6 +298,7 @@ fn merge_address_book_entries(entries: Vec<AddressBookEntry>) -> Vec<Person> {
             id: PersonId(format!("person:{id_key}")),
             display_name,
             emails,
+            phones: Vec::new(),
         });
     }
     people.sort_by(|a, b| a.id.0.cmp(&b.id.0));

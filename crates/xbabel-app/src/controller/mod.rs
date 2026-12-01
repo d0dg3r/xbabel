@@ -175,6 +175,8 @@ pub struct HubController {
     person_mail_index: PersonMailIndex,
     person_sheet: Option<PersonSheet>,
     sip_registrar: Box<dyn SipRegistrar>,
+    tray: Option<Box<dyn xbabel_core::Tray>>,
+    hotkeys: Option<Box<dyn xbabel_core::Hotkeys>>,
 }
 
 mod calendar;
@@ -255,6 +257,8 @@ impl HubController {
             person_mail_index: PersonMailIndex::default(),
             person_sheet: None,
             sip_registrar: Box::new(FakeSipRegistrar::default()),
+            tray: None,
+            hotkeys: None,
         })
     }
     pub fn config(&self) -> &HubConfig {
@@ -2855,5 +2859,155 @@ mod tests {
             hub.sip_registration_health(&endpoint_id),
             Some(SessionHealth::Offline)
         );
+    }
+
+    fn boot_sip_hub() -> (HubController, String, AccountId) {
+        use xbabel_core::SipTransport;
+        use xbabel_store::InMemorySecretStore;
+
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot_with_secrets(
+            HubConfig::default(),
+            None,
+            Box::new(store),
+            Box::new(InMemorySecretStore::default()),
+        )
+        .expect("boot");
+        let endpoint_id = hub
+            .add_sip_account(
+                "Home",
+                "sip:pbx.example.test",
+                "1001",
+                "pw",
+                ContextKind::Work,
+                SipTransport::Udp,
+            )
+            .expect("sip");
+        let account_id = hub.config().sip_endpoints[0].account_id.clone();
+        (hub, endpoint_id, account_id)
+    }
+
+    #[test]
+    fn placing_a_sip_call_connects_and_marks_media_busy() {
+        let (mut hub, endpoint_id, _) = boot_sip_hub();
+        assert!(hub.can_place_sip_call(&endpoint_id));
+        hub.place_sip_call(&endpoint_id, "sip:1002@pbx.example.test")
+            .expect("place");
+        assert_eq!(
+            hub.call_banner().map(|b| b.state),
+            Some(CallState::Connected)
+        );
+        assert!(hub.media_busy());
+        assert!(!hub.can_place_sip_call(&endpoint_id));
+    }
+
+    #[test]
+    fn mute_and_hangup_clear_sip_media_busy() {
+        let (mut hub, endpoint_id, account_id) = boot_sip_hub();
+        hub.place_sip_call(&endpoint_id, "sip:1002@pbx.example.test")
+            .expect("place");
+        hub.mute_call(&account_id, true).expect("mute");
+        hub.hangup_call(&account_id).expect("hangup");
+        assert!(!hub.media_busy());
+        assert!(hub.can_place_sip_call(&endpoint_id));
+    }
+
+    #[test]
+    fn work_quiet_hours_suppress_sip_ringer_sound_outside_window() {
+        let (mut hub, _, account_id) = boot_sip_hub();
+        // Default work quiet hours: enabled, active 08–18.
+        let night = hub.receive_incoming_call(&account_id, 22);
+        assert!(night.badge);
+        assert!(!night.sound);
+        assert!(!night.desktop);
+        hub.reject_call(&account_id).expect("reject");
+        let day = hub.receive_incoming_call(&account_id, 10);
+        assert!(day.sound);
+        assert!(day.desktop);
+    }
+
+    #[test]
+    fn active_sip_call_blocks_meeting_stage_join() {
+        use xbabel_core::{MeetingLink, MeetingPlatform};
+
+        let (mut hub, endpoint_id, account_id) = boot_sip_hub();
+        hub.place_sip_call(&endpoint_id, "sip:1002@pbx.example.test")
+            .expect("place");
+        hub.store
+            .upsert_unified_event(&UnifiedEvent {
+                id: "meet-1".into(),
+                title: "Standup".into(),
+                start_epoch_secs: 1_700_000_000,
+                end_epoch_secs: 1_700_003_600,
+                meeting_links: vec![MeetingLink {
+                    platform: MeetingPlatform::Jitsi,
+                    url: "https://meet.jit.si/xbabel-test".into(),
+                }],
+                ..UnifiedEvent::default()
+            })
+            .expect("event");
+        hub.refresh_from_store().expect("refresh");
+        let err = hub
+            .join_event_meeting("meet-1", 1_700_000_100)
+            .expect_err("blocked");
+        assert!(err.message.contains("Call blockiert"));
+        hub.hangup_call(&account_id).expect("hangup");
+        hub.join_event_meeting("meet-1", 1_700_000_100)
+            .expect("join after hangup");
+    }
+
+    #[test]
+    fn tray_tracks_idle_ringing_and_in_call_and_dispatches_actions() {
+        use xbabel_core::{RecordingTray, TrayAction, TrayState};
+
+        let tray = RecordingTray::default();
+        let (mut hub, _, account_id) = boot_sip_hub();
+        hub.attach_tray(Box::new(tray.clone()));
+        hub.sync_tray();
+        assert_eq!(tray.state(), TrayState::Idle);
+
+        hub.receive_incoming_call(&account_id, 10);
+        hub.sync_tray();
+        assert_eq!(tray.state(), TrayState::Ringing);
+
+        hub.answer_call(&account_id).expect("answer");
+        hub.sync_tray();
+        assert_eq!(tray.state(), TrayState::InCall);
+
+        hub.dispatch_tray_action(TrayAction::Hangup).expect("hangup");
+        hub.sync_tray();
+        assert_eq!(tray.state(), TrayState::Idle);
+        assert!(tray.actions().contains(&TrayAction::Hangup));
+    }
+
+    #[test]
+    fn global_hotkeys_dispatch_mute_answer_hangup_without_stealing_ctrl_k() {
+        use xbabel_core::{HotkeyId, RecordingHotkeys};
+
+        let keys = RecordingHotkeys::default();
+        let (mut hub, _, account_id) = boot_sip_hub();
+        hub.attach_hotkeys(Box::new(keys.clone()));
+        hub.install_default_call_hotkeys().expect("install");
+        let bindings = keys.bindings();
+        assert!(
+            bindings
+                .iter()
+                .any(|b| b.id == HotkeyId::Mute && b.chord != "Ctrl+K")
+        );
+        assert!(bindings.iter().all(|b| b.chord != "Ctrl+K"));
+
+        hub.receive_incoming_call(&account_id, 10);
+        hub.dispatch_hotkey(HotkeyId::Answer).expect("answer");
+        assert_eq!(
+            hub.call_banner().map(|b| b.state),
+            Some(CallState::Connected)
+        );
+        hub.dispatch_hotkey(HotkeyId::Mute).expect("mute");
+        hub.dispatch_hotkey(HotkeyId::Hangup).expect("hangup");
+        assert!(hub.call_banner().is_none());
+        let fired = keys.fired();
+        assert!(fired.contains(&HotkeyId::Answer));
+        assert!(fired.contains(&HotkeyId::Mute));
+        assert!(fired.contains(&HotkeyId::Hangup));
     }
 }

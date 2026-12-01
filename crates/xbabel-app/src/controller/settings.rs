@@ -1,7 +1,7 @@
 use super::*;
 use xbabel_core::{MailSourceConfig, MailSourceKind, SessionHealth, SipEndpointConfig, SipTransport};
 use xbabel_mail::imap_secret_key;
-use xbabel_sip::sip_secret_key;
+use xbabel_sip::{FakeSipCallProvider, sip_secret_key};
 
 impl HubController {
     pub fn add_sip_account(
@@ -38,7 +38,7 @@ impl HubController {
         });
         self.config.sip_endpoints.push(SipEndpointConfig {
             id: endpoint_id.clone(),
-            account_id,
+            account_id: account_id.clone(),
             context,
             name: display,
             enabled: true,
@@ -48,6 +48,9 @@ impl HubController {
             stun_url: None,
         });
         self.persist_config()?;
+        self.attach_call_provider(Box::new(FakeSipCallProvider::new(account_id.clone())));
+        self.session_use
+            .insert(account_id, SessionUse::TeamsClient);
         let _ = self.register_sip_endpoint(&endpoint_id)?;
         Ok(endpoint_id)
     }

@@ -23,9 +23,9 @@ impl HubController {
         let account_id = self.resolve_stage_account(&event, link.platform, context);
         let teams_meeting = link.platform == MeetingPlatform::Teams;
         let previous_use = self.session_use(&account_id);
-        if teams_meeting && self.blocks_teams_join(&account_id) {
+        if self.active_call_media() || (teams_meeting && self.blocks_teams_join(&account_id)) {
             return Err(ProviderError::new(
-                "Verbundener Call blockiert den Teams-Meeting-Join",
+                "Aktiver Call blockiert den MeetingStage-Join",
             ));
         }
         if teams_meeting {

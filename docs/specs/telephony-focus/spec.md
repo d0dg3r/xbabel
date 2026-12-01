@@ -1,6 +1,6 @@
 # Feature Spec: Telephony & Focus (SIP Softphone, Tray, Hotkeys)
 
-**Status:** ready-for-agent
+**Status:** done
 
 ## Problem Statement
 

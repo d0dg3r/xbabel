@@ -36,3 +36,13 @@ When the shape of that interface is itself in question (how deep the module is, 
 - **Red before green.** Write the failing test first, then only enough code to pass it. Don't anticipate future tests or add speculative features.
 - **One slice at a time.** One seam, one test, one minimal implementation per cycle.
 - **Refactoring is not part of the loop.** It belongs to the review stage (see the `code-review` skill), not the red → green implementation cycle.
+
+## Hard stop (xbabel — never waive)
+
+These are process bugs, not style nits. If any fire, undo and restart the cycle:
+
+1. **No RED evidence** — you edited production code without a compile error or failing test run in this cycle.
+2. **Bulk / fat test** — one test asserts place + mute + hangup + quiet hours + meeting borrow (or similar). Split; one behavior per test.
+3. **Throughput pressure** — user said finish many tickets / «mach weiter» / «zu Ende». Still one RED→GREEN at a time.
+4. **Tautology** — assertion that cannot fail (`a || !a`, expect equal to a recomputation of the same formula).
+5. **Catch-up coding** — you notice you shipped implementation first: delete or revert the speculative production change, leave the failing test, then GREEN properly.

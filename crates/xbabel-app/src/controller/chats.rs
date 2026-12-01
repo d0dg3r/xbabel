@@ -97,6 +97,99 @@ impl HubController {
         self.call_providers.push(provider);
     }
 
+    #[cfg_attr(not(test), allow(dead_code))]
+    pub fn attach_tray(&mut self, tray: Box<dyn xbabel_core::Tray>) {
+        self.tray = Some(tray);
+    }
+
+    #[cfg_attr(not(test), allow(dead_code))]
+    pub fn attach_hotkeys(&mut self, hotkeys: Box<dyn xbabel_core::Hotkeys>) {
+        self.hotkeys = Some(hotkeys);
+    }
+
+    #[cfg_attr(not(test), allow(dead_code))]
+    pub fn install_default_call_hotkeys(&mut self) -> Result<(), ProviderError> {
+        let defaults = [
+            (xbabel_core::HotkeyId::Mute, "AudioMute"),
+            (xbabel_core::HotkeyId::Answer, "Super+Shift+A"),
+            (xbabel_core::HotkeyId::Hangup, "Super+Shift+H"),
+        ];
+        let Some(hotkeys) = self.hotkeys.as_mut() else {
+            return Err(ProviderError::new("Keine Hotkey-Oberfläche gebunden"));
+        };
+        for (id, chord) in defaults {
+            hotkeys.bind(xbabel_core::HotkeyBinding {
+                id,
+                chord: chord.into(),
+            })?;
+        }
+        Ok(())
+    }
+
+    #[cfg_attr(not(test), allow(dead_code))]
+    pub fn dispatch_hotkey(&mut self, id: xbabel_core::HotkeyId) -> Result<(), ProviderError> {
+        if let Some(hotkeys) = self.hotkeys.as_mut() {
+            hotkeys.note_fired(id);
+        }
+        let action = match id {
+            xbabel_core::HotkeyId::Mute => xbabel_core::TrayAction::Mute,
+            xbabel_core::HotkeyId::Answer => xbabel_core::TrayAction::Answer,
+            xbabel_core::HotkeyId::Hangup => xbabel_core::TrayAction::Hangup,
+        };
+        self.dispatch_tray_action(action)
+    }
+
+    #[cfg_attr(not(test), allow(dead_code))]
+    pub fn sync_tray(&mut self) {
+        let state = match self.call_banner.as_ref().map(|b| b.state) {
+            Some(CallState::RingingIncoming) => xbabel_core::TrayState::Ringing,
+            Some(CallState::Dialing) | Some(CallState::Connected) => xbabel_core::TrayState::InCall,
+            _ => xbabel_core::TrayState::Idle,
+        };
+        if let Some(tray) = self.tray.as_mut() {
+            tray.set_state(state);
+        }
+    }
+
+    #[cfg_attr(not(test), allow(dead_code))]
+    pub fn dispatch_tray_action(
+        &mut self,
+        action: xbabel_core::TrayAction,
+    ) -> Result<(), ProviderError> {
+        if let Some(tray) = self.tray.as_mut() {
+            tray.note_action(action);
+        }
+        let account_id = self
+            .call_banner
+            .as_ref()
+            .map(|b| b.account_id.clone())
+            .or_else(|| {
+                self.session_use
+                    .iter()
+                    .find(|(_, use_state)| **use_state == SessionUse::InCall)
+                    .map(|(id, _)| id.clone())
+            });
+        match action {
+            xbabel_core::TrayAction::FocusHub => Ok(()),
+            xbabel_core::TrayAction::Answer => {
+                let id = account_id.ok_or_else(|| ProviderError::new("Kein Anruf zum Annehmen"))?;
+                self.answer_call(&id)
+            }
+            xbabel_core::TrayAction::Reject => {
+                let id = account_id.ok_or_else(|| ProviderError::new("Kein Anruf zum Ablehnen"))?;
+                self.reject_call(&id)
+            }
+            xbabel_core::TrayAction::Mute => {
+                let id = account_id.ok_or_else(|| ProviderError::new("Kein Anruf zum Stummschalten"))?;
+                self.mute_call(&id, true)
+            }
+            xbabel_core::TrayAction::Hangup => {
+                let id = account_id.ok_or_else(|| ProviderError::new("Kein Anruf zum Beenden"))?;
+                self.hangup_call(&id)
+            }
+        }
+    }
+
     pub fn attach_presence_provider(&mut self, provider: Box<dyn PresenceProvider>) {
         let account_id = provider.account_id().clone();
         self.presence_providers
@@ -353,6 +446,9 @@ impl HubController {
     }
 
     pub fn can_place_call(&self, conversation_id: &str) -> bool {
+        if self.media_busy() {
+            return false;
+        }
         let Some(chat) = self
             .cached_conversations
             .iter()
@@ -390,6 +486,69 @@ impl HubController {
             .and_then(|provider| provider.call_state());
         self.apply_reported_call(account_id, state);
         Ok(())
+    }
+
+    #[cfg_attr(not(test), allow(dead_code))]
+    pub fn can_place_sip_call(&self, endpoint_id: &str) -> bool {
+        if self.media_busy() {
+            return false;
+        }
+        let Some(endpoint) = self
+            .config
+            .sip_endpoints
+            .iter()
+            .find(|ep| ep.id == endpoint_id)
+        else {
+            return false;
+        };
+        endpoint.enabled
+            && self.session_use(&endpoint.account_id) == SessionUse::TeamsClient
+            && self
+                .call_providers
+                .iter()
+                .any(|provider| provider.account_id() == &endpoint.account_id)
+    }
+
+    #[cfg_attr(not(test), allow(dead_code))]
+    pub fn place_sip_call(&mut self, endpoint_id: &str, target: &str) -> Result<(), ProviderError> {
+        if !self.can_place_sip_call(endpoint_id) {
+            return Err(ProviderError::new(
+                "SIP-Anruf nicht möglich (Endpoint offline oder Media belegt)",
+            ));
+        }
+        let account_id = self
+            .config
+            .sip_endpoints
+            .iter()
+            .find(|ep| ep.id == endpoint_id)
+            .map(|ep| ep.account_id.clone())
+            .ok_or_else(|| ProviderError::new("SIP-Endpoint nicht gefunden"))?;
+        self.call_provider_mut(&account_id)?.place_call(target)?;
+        let state = self
+            .call_providers
+            .iter()
+            .find(|provider| provider.account_id() == &account_id)
+            .and_then(|provider| provider.call_state());
+        self.apply_reported_call(account_id, state);
+        Ok(())
+    }
+
+    /// True when a Hub **Call** owns audio (blocks new calls and MeetingStage joins).
+    pub fn active_call_media(&self) -> bool {
+        self.session_use
+            .values()
+            .any(|use_state| matches!(use_state, SessionUse::InCall))
+            || self.call_banner.as_ref().is_some_and(|banner| {
+                matches!(
+                    banner.state,
+                    CallState::Dialing | CallState::Connected | CallState::RingingIncoming
+                )
+            })
+    }
+
+    /// True when placing another **Call** must wait (active call or open MeetingStage).
+    pub fn media_busy(&self) -> bool {
+        self.active_stage.is_some() || self.active_call_media()
     }
 
     pub fn follow_call_state(&mut self) {

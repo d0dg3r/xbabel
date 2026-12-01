@@ -1,7 +1,7 @@
 use super::*;
 use xbabel_core::{
     MailAttachmentMeta, MailMessage, Person, PersonId, PersonMailIndex, PersonMailCache,
-    ProviderError, normalize_email,
+    ProviderError, normalize_email, normalize_phone,
 };
 use xbabel_mail::sync::{MailSyncReport, sync_address_book_sources, sync_mail_sources};
 
@@ -182,6 +182,50 @@ impl HubController {
             .is_some_and(|sheet| sheet.opened_ids.contains(message_id))
     }
 
+    #[cfg_attr(not(test), allow(dead_code))]
+    pub fn assign_phone_to_person(
+        &mut self,
+        person_id: &PersonId,
+        phone: &str,
+    ) -> Result<(), String> {
+        self.person_mail_index.assign_phone(person_id, phone)
+    }
+
+    #[cfg_attr(not(test), allow(dead_code))]
+    pub fn dial_sip_target(&mut self, endpoint_id: &str, target: &str) -> Result<(), ProviderError> {
+        let normalized = normalize_phone(target);
+        if normalized.is_empty() {
+            return Err(ProviderError::new("Wählziel fehlt"));
+        }
+        self.place_sip_call(endpoint_id, &normalized)
+    }
+
+    #[cfg_attr(not(test), allow(dead_code))]
+    pub fn dial_person_phone(
+        &mut self,
+        person_id: &PersonId,
+        phone: &str,
+        preferred_context: ContextKind,
+    ) -> Result<(), ProviderError> {
+        let normalized = normalize_phone(phone);
+        let person = self
+            .person_mail_index
+            .person(person_id)
+            .ok_or_else(|| ProviderError::new("Person nicht gefunden"))?;
+        if !person.phones.iter().any(|p| p == &normalized) {
+            return Err(ProviderError::new("Nummer gehört nicht zu dieser Person"));
+        }
+        let endpoint_id = self
+            .config
+            .sip_endpoints
+            .iter()
+            .find(|ep| ep.enabled && ep.context == preferred_context)
+            .or_else(|| self.config.sip_endpoints.iter().find(|ep| ep.enabled))
+            .map(|ep| ep.id.clone())
+            .ok_or_else(|| ProviderError::new("Kein SIP-Endpoint verfügbar"))?;
+        self.place_sip_call(&endpoint_id, &normalized)
+    }
+
     pub fn sync_person_mail_now(&mut self, now_epoch_secs: i64) -> MailSyncReport {
         let address_book_sources = self.config.address_book_sources.clone();
         let mail_sources = self.config.mail_sources.clone();
@@ -325,5 +369,51 @@ mod tests {
     fn group_conversation_requires_participant_pick() {
         let hub = boot_hub();
         assert!(hub.open_person_sheet_from_group_requires_pick());
+    }
+
+    #[test]
+    fn dialer_and_person_phone_place_sip_call_on_context_account() {
+        use xbabel_core::SipTransport;
+
+        let mut hub = boot_hub();
+        let endpoint_id = hub
+            .add_sip_account(
+                "Work SIP",
+                "sip:pbx.example.test",
+                "1001",
+                "pw",
+                ContextKind::Work,
+                SipTransport::Udp,
+            )
+            .expect("sip");
+
+        hub.dial_sip_target(&endpoint_id, "+41 79 123 45 67")
+            .expect("dial e164");
+        assert_eq!(
+            hub.call_banner().map(|b| b.state),
+            Some(CallState::Connected)
+        );
+        let account_id = hub.config().sip_endpoints[0].account_id.clone();
+        hub.hangup_call(&account_id).expect("hangup");
+
+        let person_id = hub
+            .person_mail_index_mut()
+            .ensure_person_for_email("Ada", "ada@example.com");
+        hub.assign_phone_to_person(&person_id, "+41 79 123 45 67")
+            .expect("assign phone");
+        assert_eq!(
+            hub.person_mail_index()
+                .person(&person_id)
+                .expect("person")
+                .phones,
+            vec!["+41791234567".to_string()]
+        );
+
+        hub.dial_person_phone(&person_id, "+41791234567", ContextKind::Work)
+            .expect("dial person");
+        assert_eq!(
+            hub.call_banner().map(|b| b.state),
+            Some(CallState::Connected)
+        );
     }
 }
