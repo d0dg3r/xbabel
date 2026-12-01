@@ -90,6 +90,21 @@ impl HubController {
         self.chat_providers.push(provider);
     }
 
+    #[cfg_attr(not(test), allow(dead_code))]
+    pub fn chat_provider_health(&self, account_id: &AccountId) -> Option<SessionHealth> {
+        self.chat_providers
+            .iter()
+            .find(|p| p.account_id() == account_id)
+            .map(|p| p.session_health())
+    }
+
+    #[cfg(test)]
+    pub fn has_chat_provider(&self, account_id: &AccountId) -> bool {
+        self.chat_providers
+            .iter()
+            .any(|p| p.account_id() == account_id)
+    }
+
     pub fn attach_call_provider(&mut self, provider: Box<dyn CallProvider>) {
         let account_id = provider.account_id().clone();
         self.call_providers
@@ -292,6 +307,9 @@ impl HubController {
 
         let mut errors = Vec::new();
         for (account_id, health, listed) in snapshots {
+            if self.slack_account_disabled(&account_id) {
+                continue;
+            }
             let health = self
                 .observed_health
                 .get(&account_id)
@@ -751,6 +769,14 @@ impl HubController {
             let _ = self.store.upsert_conversation(&chat);
             self.cached_conversations.push(chat);
         }
+    }
+
+    fn slack_account_disabled(&self, account_id: &AccountId) -> bool {
+        self.config
+            .slack_accounts
+            .iter()
+            .find(|account| &account.account_id == account_id)
+            .is_some_and(|account| !account.enabled)
     }
 
     pub(crate) fn teams_client_url(&self, account_id: &AccountId) -> String {

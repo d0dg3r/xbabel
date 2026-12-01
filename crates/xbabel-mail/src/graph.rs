@@ -95,6 +95,7 @@ pub fn fetch_graph_contacts(
             source_id: source_id.to_string(),
             display_name,
             emails,
+            phones: Vec::new(),
             context,
         });
     }

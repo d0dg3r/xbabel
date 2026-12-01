@@ -19,8 +19,8 @@ pub use domain::{
     AccountId, AddressBookSourceConfig, AddressBookSourceKind, CalendarSourceConfig,
     CalendarSourceKind, CallState, ChatLine, ContextFilter, ContextKind, ConversationKind,
     ConversationSummary, DraftProposal, MailSourceConfig, MailSourceKind, MeetingLink,
-    MeetingPlatform, PresenceStatus, ProviderKind, RsvpStatus, SessionHealth, SipEndpointConfig,
-    SipTransport, UnifiedEvent,
+    MatrixAccountConfig, MeetingPlatform, PluginAccountConfig, PresenceStatus, ProviderKind,
+    RsvpStatus, SessionHealth, SipEndpointConfig, SipTransport, SlackAccountConfig, UnifiedEvent,
 };
 pub use meeting_link::{detect_meeting_platform, normalize_join_url};
 pub use person_mail::{

@@ -77,6 +77,9 @@ pub struct AddressBookSourceConfig {
     pub enabled: bool,
     #[serde(default)]
     pub url: String,
+    /// CardDAV Basic-Auth username (password stays in `SecretStore`).
+    #[serde(default)]
+    pub username: Option<String>,
 }
 
 /// Supported mailbox kinds.
@@ -129,6 +132,51 @@ pub struct SipEndpointConfig {
     pub transport: SipTransport,
     #[serde(default)]
     pub stun_url: Option<String>,
+}
+
+/// Configured out-of-process chat plugin **Account** (ADR-0010).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PluginAccountConfig {
+    pub id: String,
+    pub account_id: AccountId,
+    pub context: ContextKind,
+    pub name: String,
+    pub enabled: bool,
+    /// Executable path for the plugin process.
+    pub command: String,
+    #[serde(default)]
+    pub args: Vec<String>,
+}
+
+/// Configured Matrix chat **Account**. Access token stays in `SecretStore` (ADR-0009).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct MatrixAccountConfig {
+    pub id: String,
+    pub account_id: AccountId,
+    pub context: ContextKind,
+    pub name: String,
+    pub enabled: bool,
+    pub homeserver_url: String,
+    /// MXID (`@user:server`), non-secret.
+    pub user_id: String,
+    /// Device id required by `restore_session`, non-secret.
+    pub device_id: String,
+}
+
+/// Configured Slack chat **Account**. User token stays in `SecretStore` (ADR-0011).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SlackAccountConfig {
+    pub id: String,
+    pub account_id: AccountId,
+    pub context: ContextKind,
+    pub name: String,
+    pub enabled: bool,
+    /// Slack team id (`T…`), non-secret.
+    pub team_id: String,
+    /// Slack team display name, non-secret.
+    pub team_name: String,
+    /// Authed user id (`U…`), non-secret.
+    pub user_id: String,
 }
 
 /// Configured `CalendarSource`. Credentials stay in `SecretStore`, not in this struct.

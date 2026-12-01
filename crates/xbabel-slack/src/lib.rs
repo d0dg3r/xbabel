@@ -1,0 +1,529 @@
+//! Slack chat **Provider** (ADR-0011): fake for Hub tests + live Web API over `reqwest`.
+
+use base64::Engine as _;
+use base64::engine::general_purpose::URL_SAFE_NO_PAD;
+use rand::RngCore;
+use serde::Deserialize;
+use sha2::{Digest, Sha256};
+use std::collections::HashMap;
+use std::time::Duration;
+use url::Url;
+use xbabel_core::{
+    AccountId, ChatLine, ChatProvider, ContextKind, ConversationKind, ConversationSummary,
+    ProviderError, SessionHealth,
+};
+
+/// User scopes for Hub chat (Spike F / grill) — no public channel flood.
+pub const SLACK_USER_SCOPES: &str = concat!(
+    "groups:read,groups:history,",
+    "im:read,im:history,",
+    "mpim:read,mpim:history,",
+    "chat:write,users:read"
+);
+
+/// OAuth v2 PKCE session for Slack Desktop loopback (ADR-0011).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SlackOauthPkce {
+    pub client_id: String,
+    pub redirect_uri: String,
+    pub verifier: String,
+    pub code_challenge: String,
+    pub state: String,
+}
+
+impl SlackOauthPkce {
+    pub fn generate(client_id: impl Into<String>, redirect_uri: impl Into<String>) -> Self {
+        let mut verifier_bytes = [0u8; 32];
+        let mut state_bytes = [0u8; 18];
+        let mut rng = rand::rng();
+        rng.fill_bytes(&mut verifier_bytes);
+        rng.fill_bytes(&mut state_bytes);
+        let verifier = URL_SAFE_NO_PAD.encode(verifier_bytes);
+        let code_challenge = URL_SAFE_NO_PAD.encode(Sha256::digest(verifier.as_bytes()));
+        Self {
+            client_id: client_id.into(),
+            redirect_uri: redirect_uri.into(),
+            verifier,
+            code_challenge,
+            state: URL_SAFE_NO_PAD.encode(state_bytes),
+        }
+    }
+
+    pub fn authorize_url(&self) -> String {
+        let mut url = Url::parse("https://slack.com/oauth/v2/authorize").expect("auth url");
+        {
+            let mut q = url.query_pairs_mut();
+            q.append_pair("client_id", &self.client_id);
+            q.append_pair("user_scope", SLACK_USER_SCOPES);
+            q.append_pair("scope", "");
+            q.append_pair("redirect_uri", &self.redirect_uri);
+            q.append_pair("state", &self.state);
+            q.append_pair("code_challenge", &self.code_challenge);
+            q.append_pair("code_challenge_method", "S256");
+        }
+        url.into()
+    }
+}
+
+/// Result of `oauth.v2.access` (user token).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SlackOauthTokens {
+    pub access_token: String,
+    pub team_id: String,
+    pub team_name: String,
+    pub user_id: String,
+}
+
+/// Exchange authorization `code` for a user token (PKCE + client_secret).
+pub fn exchange_slack_oauth_code(
+    token_url: &str,
+    client_id: &str,
+    client_secret: &str,
+    code: &str,
+    redirect_uri: &str,
+    code_verifier: &str,
+) -> Result<SlackOauthTokens, ProviderError> {
+    let client = reqwest::blocking::Client::builder()
+        .timeout(Duration::from_secs(20))
+        .build()
+        .map_err(|err| ProviderError::new(format!("slack oauth client: {err}")))?;
+    let resp = client
+        .post(token_url)
+        .form(&[
+            ("client_id", client_id),
+            ("client_secret", client_secret),
+            ("code", code),
+            ("redirect_uri", redirect_uri),
+            ("code_verifier", code_verifier),
+            ("grant_type", "authorization_code"),
+        ])
+        .send()
+        .map_err(|err| ProviderError::new(format!("slack oauth exchange: {err}")))?;
+    let status = resp.status();
+    let text = resp
+        .text()
+        .map_err(|err| ProviderError::new(format!("slack oauth body: {err}")))?;
+    if !status.is_success() {
+        return Err(ProviderError::new(format!(
+            "slack oauth HTTP {status}: {text}"
+        )));
+    }
+    #[derive(Debug, Deserialize)]
+    struct Wire {
+        ok: bool,
+        #[serde(default)]
+        error: Option<String>,
+        #[serde(default)]
+        access_token: Option<String>,
+        #[serde(default)]
+        authed_user: Option<WireUser>,
+        #[serde(default)]
+        team: Option<WireTeam>,
+    }
+    #[derive(Debug, Deserialize)]
+    struct WireUser {
+        id: String,
+        #[serde(default)]
+        access_token: Option<String>,
+    }
+    #[derive(Debug, Deserialize)]
+    struct WireTeam {
+        id: String,
+        #[serde(default)]
+        name: String,
+    }
+    let wire: Wire = serde_json::from_str(&text)
+        .map_err(|err| ProviderError::new(format!("slack oauth json: {err}")))?;
+    if !wire.ok {
+        return Err(ProviderError::new(
+            wire.error.unwrap_or_else(|| "oauth.v2.access failed".into()),
+        ));
+    }
+    let user = wire
+        .authed_user
+        .ok_or_else(|| ProviderError::new("slack oauth missing authed_user"))?;
+    let team = wire
+        .team
+        .ok_or_else(|| ProviderError::new("slack oauth missing team"))?;
+    let access_token = user
+        .access_token
+        .or(wire.access_token)
+        .ok_or_else(|| ProviderError::new("slack oauth missing access_token"))?;
+    Ok(SlackOauthTokens {
+        access_token,
+        team_id: team.id,
+        team_name: team.name,
+        user_id: user.id,
+    })
+}
+
+pub fn slack_secret_key(account_id: &AccountId, slack_account_id: &str) -> String {
+    format!("slack:{}:{}", account_id.0, slack_account_id)
+}
+
+/// Map Slack channel flags to a Hub `ConversationKind` (Spike F / ADR-0011).
+///
+/// IM → Direct, MPIM / private channel → Group. Public channels return `None`.
+pub fn map_slack_conversation_kind(
+    is_im: bool,
+    is_mpim: bool,
+    is_private: bool,
+) -> Option<ConversationKind> {
+    if is_im {
+        Some(ConversationKind::Direct)
+    } else if is_mpim || is_private {
+        Some(ConversationKind::Group)
+    } else {
+        None
+    }
+}
+
+/// Keep Slack **Conversation**s that belong in the Hub inbox (IM / MPIM / private → Direct/Group).
+pub fn filter_inbox_conversations(list: &[ConversationSummary]) -> Vec<ConversationSummary> {
+    list.iter()
+        .filter(|chat| chat.kind.is_stored())
+        .cloned()
+        .collect()
+}
+
+/// In-memory Slack `ChatProvider` for Hub tests (no Web API).
+#[derive(Debug)]
+pub struct FakeSlackChatProvider {
+    pub account_id: AccountId,
+    pub health: SessionHealth,
+    pub conversations: Vec<ConversationSummary>,
+    pub messages: HashMap<String, Vec<ChatLine>>,
+    pub sent: Vec<(String, String)>,
+    pub send_error: Option<ProviderError>,
+    pub list_error: Option<ProviderError>,
+}
+
+impl FakeSlackChatProvider {
+    pub fn new(account_id: AccountId) -> Self {
+        Self {
+            account_id,
+            health: SessionHealth::Connected,
+            conversations: Vec::new(),
+            messages: HashMap::new(),
+            sent: Vec::new(),
+            send_error: None,
+            list_error: None,
+        }
+    }
+}
+
+impl ChatProvider for FakeSlackChatProvider {
+    fn account_id(&self) -> &AccountId {
+        &self.account_id
+    }
+
+    fn session_health(&self) -> SessionHealth {
+        self.health
+    }
+
+    fn list_conversations(&self) -> Result<Vec<ConversationSummary>, ProviderError> {
+        if let Some(err) = &self.list_error {
+            return Err(ProviderError::new(err.message.clone()));
+        }
+        Ok(filter_inbox_conversations(&self.conversations))
+    }
+
+    fn latest_messages(&self, conversation_id: &str) -> Result<Vec<ChatLine>, ProviderError> {
+        Ok(self
+            .messages
+            .get(conversation_id)
+            .cloned()
+            .unwrap_or_default())
+    }
+
+    fn send_text(&mut self, conversation_id: &str, text: &str) -> Result<(), ProviderError> {
+        if let Some(err) = &self.send_error {
+            return Err(ProviderError::new(err.message.clone()));
+        }
+        if self.health != SessionHealth::Connected {
+            return Err(ProviderError::new("Slack Session offline"));
+        }
+        self.sent
+            .push((conversation_id.to_string(), text.to_string()));
+        Ok(())
+    }
+
+    fn mark_read(&mut self, conversation_id: &str) -> Result<(), ProviderError> {
+        if let Some(conv) = self
+            .conversations
+            .iter_mut()
+            .find(|c| c.id == conversation_id)
+        {
+            conv.unread_count = 0;
+        }
+        Ok(())
+    }
+}
+
+/// Live Slack Web API `ChatProvider` (Spike F). `api_base` is injectable for mock HTTP in CI.
+pub struct SlackHttpChatProvider {
+    account_id: AccountId,
+    token: String,
+    api_base: String,
+    context: ContextKind,
+    client: reqwest::blocking::Client,
+}
+
+impl SlackHttpChatProvider {
+    pub fn new(account_id: AccountId, token: String, api_base: impl Into<String>) -> Self {
+        Self::with_context(account_id, token, api_base, ContextKind::Work)
+    }
+
+    pub fn with_context(
+        account_id: AccountId,
+        token: String,
+        api_base: impl Into<String>,
+        context: ContextKind,
+    ) -> Self {
+        let client = reqwest::blocking::Client::builder()
+            .timeout(Duration::from_secs(20))
+            .build()
+            .expect("reqwest client");
+        Self {
+            account_id,
+            token,
+            api_base: api_base.into().trim_end_matches('/').to_string(),
+            context,
+            client,
+        }
+    }
+
+    fn get_json<T: for<'de> Deserialize<'de>>(
+        &self,
+        method: &str,
+        params: &[(&str, &str)],
+    ) -> Result<T, ProviderError> {
+        let mut url = format!("{}/{method}", self.api_base);
+        if !params.is_empty() {
+            let qs: String = params
+                .iter()
+                .map(|(k, v)| format!("{}={}", k, urlencoding_lite(v)))
+                .collect::<Vec<_>>()
+                .join("&");
+            url.push('?');
+            url.push_str(&qs);
+        }
+        let resp = self
+            .client
+            .get(&url)
+            .header("Authorization", format!("Bearer {}", self.token))
+            .send()
+            .map_err(|err| ProviderError::new(format!("slack {method}: {err}")))?;
+        let status = resp.status();
+        let text = resp
+            .text()
+            .map_err(|err| ProviderError::new(format!("slack {method} body: {err}")))?;
+        if !status.is_success() {
+            return Err(ProviderError::new(format!(
+                "slack {method} HTTP {status}: {text}"
+            )));
+        }
+        serde_json::from_str(&text)
+            .map_err(|err| ProviderError::new(format!("slack {method} json: {err}")))
+    }
+
+    fn post_form<T: for<'de> Deserialize<'de>>(
+        &self,
+        method: &str,
+        params: &[(&str, &str)],
+    ) -> Result<T, ProviderError> {
+        let url = format!("{}/{method}", self.api_base);
+        let resp = self
+            .client
+            .post(&url)
+            .header("Authorization", format!("Bearer {}", self.token))
+            .form(params)
+            .send()
+            .map_err(|err| ProviderError::new(format!("slack {method}: {err}")))?;
+        let status = resp.status();
+        let text = resp
+            .text()
+            .map_err(|err| ProviderError::new(format!("slack {method} body: {err}")))?;
+        if !status.is_success() {
+            return Err(ProviderError::new(format!(
+                "slack {method} HTTP {status}: {text}"
+            )));
+        }
+        serde_json::from_str(&text)
+            .map_err(|err| ProviderError::new(format!("slack {method} json: {err}")))
+    }
+}
+
+fn urlencoding_lite(raw: &str) -> String {
+    let mut out = String::with_capacity(raw.len());
+    for b in raw.bytes() {
+        match b {
+            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'~' => {
+                out.push(b as char)
+            }
+            _ => out.push_str(&format!("%{b:02X}")),
+        }
+    }
+    out
+}
+
+#[derive(Debug, Deserialize)]
+struct SlackOk {
+    ok: bool,
+    #[serde(default)]
+    error: Option<String>,
+}
+
+#[derive(Debug, Deserialize)]
+struct AuthTest {
+    ok: bool,
+}
+
+impl ChatProvider for SlackHttpChatProvider {
+    fn account_id(&self) -> &AccountId {
+        &self.account_id
+    }
+
+    fn session_health(&self) -> SessionHealth {
+        match self.get_json::<AuthTest>("auth.test", &[]) {
+            Ok(body) if body.ok => SessionHealth::Connected,
+            _ => SessionHealth::Offline,
+        }
+    }
+
+    fn list_conversations(&self) -> Result<Vec<ConversationSummary>, ProviderError> {
+        #[derive(Debug, Deserialize)]
+        struct ListResp {
+            ok: bool,
+            #[serde(default)]
+            error: Option<String>,
+            #[serde(default)]
+            channels: Vec<WireChannel>,
+        }
+        #[derive(Debug, Deserialize)]
+        struct WireChannel {
+            id: String,
+            #[serde(default)]
+            name: String,
+            #[serde(default)]
+            is_im: bool,
+            #[serde(default)]
+            is_mpim: bool,
+            #[serde(default)]
+            is_private: bool,
+            #[serde(default)]
+            user: Option<String>,
+            #[serde(default)]
+            unread_count_display: u32,
+        }
+
+        let listed: ListResp = self.get_json(
+            "conversations.list",
+            &[
+                ("types", "im,mpim,private_channel"),
+                ("exclude_archived", "true"),
+                ("limit", "200"),
+            ],
+        )?;
+        if !listed.ok {
+            return Err(ProviderError::new(
+                listed
+                    .error
+                    .unwrap_or_else(|| "conversations.list failed".into()),
+            ));
+        }
+        let mut out = Vec::new();
+        for ch in listed.channels {
+            let Some(kind) =
+                map_slack_conversation_kind(ch.is_im, ch.is_mpim, ch.is_private)
+            else {
+                continue;
+            };
+            let title = if ch.is_im {
+                ch.user.unwrap_or(ch.name)
+            } else if ch.name.is_empty() {
+                ch.id.clone()
+            } else {
+                format!("#{}", ch.name)
+            };
+            out.push(ConversationSummary {
+                id: ch.id,
+                account_id: self.account_id.clone(),
+                context: self.context,
+                kind,
+                title,
+                unread_count: ch.unread_count_display,
+                latest_line: String::new(),
+                presence: None,
+            });
+        }
+        Ok(filter_inbox_conversations(&out))
+    }
+
+    fn latest_messages(&self, conversation_id: &str) -> Result<Vec<ChatLine>, ProviderError> {
+        #[derive(Debug, Deserialize)]
+        struct HistResp {
+            ok: bool,
+            #[serde(default)]
+            error: Option<String>,
+            #[serde(default)]
+            messages: Vec<WireMsg>,
+        }
+        #[derive(Debug, Deserialize)]
+        struct WireMsg {
+            #[serde(default)]
+            ts: String,
+            #[serde(default)]
+            text: String,
+        }
+        let hist: HistResp = self.get_json(
+            "conversations.history",
+            &[("channel", conversation_id), ("limit", "50")],
+        )?;
+        if !hist.ok {
+            return Err(ProviderError::new(
+                hist.error
+                    .unwrap_or_else(|| "conversations.history failed".into()),
+            ));
+        }
+        Ok(hist
+            .messages
+            .into_iter()
+            .rev()
+            .map(|m| ChatLine {
+                id: m.ts,
+                body: m.text,
+            })
+            .collect())
+    }
+
+    fn send_text(&mut self, conversation_id: &str, text: &str) -> Result<(), ProviderError> {
+        let posted: SlackOk = self.post_form(
+            "chat.postMessage",
+            &[("channel", conversation_id), ("text", text)],
+        )?;
+        if !posted.ok {
+            return Err(ProviderError::new(
+                posted
+                    .error
+                    .unwrap_or_else(|| "chat.postMessage failed".into()),
+            ));
+        }
+        Ok(())
+    }
+
+    fn mark_read(&mut self, conversation_id: &str) -> Result<(), ProviderError> {
+        let marked: SlackOk = self.post_form(
+            "conversations.mark",
+            &[("channel", conversation_id), ("ts", "9999999999.000000")],
+        )?;
+        if !marked.ok {
+            return Err(ProviderError::new(
+                marked
+                    .error
+                    .unwrap_or_else(|| "conversations.mark failed".into()),
+            ));
+        }
+        Ok(())
+    }
+}

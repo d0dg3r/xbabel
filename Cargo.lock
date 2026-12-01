@@ -8884,7 +8884,10 @@ dependencies = [
  "xbabel-calendar",
  "xbabel-core",
  "xbabel-mail",
+ "xbabel-matrix",
+ "xbabel-plugin",
  "xbabel-sip",
+ "xbabel-slack",
  "xbabel-stage",
  "xbabel-store",
  "xbabel-teams",
@@ -8930,9 +8933,39 @@ dependencies = [
 ]
 
 [[package]]
+name = "xbabel-matrix"
+version = "0.1.0"
+dependencies = [
+ "xbabel-core",
+]
+
+[[package]]
+name = "xbabel-plugin"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+ "xbabel-core",
+]
+
+[[package]]
 name = "xbabel-sip"
 version = "0.1.0"
 dependencies = [
+ "xbabel-core",
+]
+
+[[package]]
+name = "xbabel-slack"
+version = "0.1.0"
+dependencies = [
+ "base64 0.22.1",
+ "rand 0.9.5",
+ "reqwest",
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
+ "url",
  "xbabel-core",
 ]
 

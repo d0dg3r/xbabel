@@ -12,3 +12,7 @@ Throwaway technical spikes created with `/prototype` before locking down Milesto
    A signed-in Teams v2 page does not define `window.xbabel`. `window.msTeamsCalling` is a per-account `WeakRef` whose `deref()` exposes presence, message, and calling services. The chat list is the left rail (`chat` and `muted-chat`), not an Apollo list-all. See [the page-bridge spec](../docs/specs/teams-page-bridge/spec.md).
 4. **Spike D — `spikes/sip-softphone` (local UDP loopback)**
    `rvoip-sip` `Endpoint` drives a single-process Alice/Bob UDP call with place / answer / mute / hangup — enough to adopt for `xbabel-sip` / Milestone 2 softphone v1. See [sip-softphone README](sip-softphone/README.md).
+5. **Spike E — `spikes/matrix-chat` (matrix-sdk dry-run + optional live env)**
+   `matrix-sdk` `0.20` restore_session / sync_once / joined_rooms / send maps to `ChatProvider`. Access token in keyring; `user_id` + `device_id` stay in config. See [matrix-chat README](matrix-chat/README.md).
+6. **Spike F — `spikes/slack-chat` (Web API dry-run + mock + optional live token)**
+   OAuth v2 user_scope URL shape, `auth.test` / `conversations.list` (im+mpim+private) / history / `chat.postMessage` map to `ChatProvider`. Tokens in keyring; `team_id`/`user_id` in config. See [slack-chat README](slack-chat/README.md).

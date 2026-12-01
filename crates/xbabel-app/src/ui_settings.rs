@@ -18,6 +18,12 @@ impl XbabelHubView {
             OnboardingMode::TeamsPersonal => "https://teams.live.com/v2/",
             OnboardingMode::IcsFeed => "https://example.com/calendar.ics",
             OnboardingMode::ImapMail => "imap.example.com",
+            OnboardingMode::CardDavContacts => {
+                "https://example.com/addressbooks/user/default/"
+            }
+            OnboardingMode::MatrixChat => "https://matrix.example.com",
+            OnboardingMode::SlackChat => "T01234567",
+            OnboardingMode::ChatPlugin => "/usr/local/bin/xbabel-chat-plugin",
             OnboardingMode::SipAccount => "sip:pbx.example.com",
         };
         self.url_input
@@ -29,6 +35,17 @@ impl XbabelHubView {
                 .update(cx, |input, cx| input.set_value(env_id, window, cx));
             self.password_input
                 .update(cx, |input, cx| input.set_value(env_secret, window, cx));
+        } else if mode == OnboardingMode::SlackChat {
+            let env_id = std::env::var("XBABEL_SLACK_CLIENT_ID").unwrap_or_default();
+            let env_secret = std::env::var("XBABEL_SLACK_CLIENT_SECRET").unwrap_or_default();
+            if !env_id.is_empty() {
+                self.username_input
+                    .update(cx, |input, cx| input.set_value(env_id, window, cx));
+            }
+            if !env_secret.is_empty() {
+                self.password_input
+                    .update(cx, |input, cx| input.set_value(env_secret, window, cx));
+            }
         } else if mode == OnboardingMode::TeamsOrg {
             self.onboarding_context = ContextKind::Work;
         } else if mode == OnboardingMode::TeamsPersonal {
@@ -234,6 +251,243 @@ impl XbabelHubView {
             return;
         }
 
+        if self.onboarding_mode == OnboardingMode::CardDavContacts {
+            if raw_url.is_empty() {
+                self.onboarding_status = Some("Bitte eine CardDAV-URL eingeben.".into());
+                return;
+            }
+            if username.is_empty() || password.is_empty() {
+                self.onboarding_status =
+                    Some("Für CardDAV bitte Benutzername und Passwort eingeben.".into());
+                return;
+            }
+            match self.hub.add_carddav_address_book(
+                &name,
+                &raw_url,
+                &username,
+                &password,
+                self.onboarding_context,
+            ) {
+                Ok(_) => {
+                    let label = if name.is_empty() {
+                        format!("CardDAV · {username}")
+                    } else {
+                        name
+                    };
+                    self.onboarding_status = Some(format!(
+                        "CardDAV-AddressBookSource '{label}' verbunden (Passwort im Keyring)."
+                    ));
+                    self.name_input
+                        .update(cx, |input, cx| input.set_value("", window, cx));
+                    self.password_input
+                        .update(cx, |input, cx| input.set_value("", window, cx));
+                    self.trigger_sync(cx);
+                }
+                Err(err) => self.onboarding_status = Some(format!("Fehler: {err}")),
+            }
+            return;
+        }
+
+        if self.onboarding_mode == OnboardingMode::MatrixChat {
+            if raw_url.is_empty() {
+                self.onboarding_status = Some("Bitte eine Matrix-Homeserver-URL eingeben.".into());
+                return;
+            }
+            if username.is_empty() || password.is_empty() {
+                self.onboarding_status =
+                    Some("Für Matrix bitte MXID und Access-Token eingeben.".into());
+                return;
+            }
+            let device_id = if name.is_empty() { "XBABEL" } else { name.as_str() };
+            match self.hub.add_matrix_account(
+                &format!("Matrix · {username}"),
+                &raw_url,
+                &username,
+                device_id,
+                &password,
+                self.onboarding_context,
+            ) {
+                Ok(_) => {
+                    self.onboarding_status = Some(format!(
+                        "Matrix-Account '{username}' verbunden (Token im Keyring, Device {device_id})."
+                    ));
+                    self.name_input
+                        .update(cx, |input, cx| input.set_value("", window, cx));
+                    self.password_input
+                        .update(cx, |input, cx| input.set_value("", window, cx));
+                    self.trigger_sync(cx);
+                }
+                Err(err) => self.onboarding_status = Some(format!("Fehler: {err}")),
+            }
+            return;
+        }
+
+        if self.onboarding_mode == OnboardingMode::SlackChat {
+            if raw_url.eq_ignore_ascii_case("oauth") {
+                let client_id = if username.is_empty() {
+                    std::env::var("XBABEL_SLACK_CLIENT_ID").unwrap_or_default()
+                } else {
+                    username.clone()
+                };
+                let client_secret = if password.is_empty() {
+                    std::env::var("XBABEL_SLACK_CLIENT_SECRET").unwrap_or_default()
+                } else {
+                    password.clone()
+                };
+                if client_id.is_empty() || client_secret.is_empty() {
+                    self.onboarding_status = Some(
+                        "Slack OAuth: Client-ID (Benutzer) + Client-Secret (Passwort) oder Env XBABEL_SLACK_CLIENT_*."
+                            .into(),
+                    );
+                    return;
+                }
+                let listener = match OAuthLoopbackListener::bind() {
+                    Ok(l) => l,
+                    Err(err) => {
+                        self.onboarding_status = Some(err);
+                        return;
+                    }
+                };
+                let redirect_uri = listener.redirect_uri();
+                let pkce = SlackOauthPkce::generate(&client_id, &redirect_uri);
+                let auth_url = pkce.authorize_url();
+                let _ = XdgUrlOpener.open_url(&auth_url);
+                let display = name.clone();
+                let context = self.onboarding_context;
+                self.onboarding_status = Some(
+                    "Browser geöffnet — bitte Slack OAuth bestätigen (Timeout 120s)…".into(),
+                );
+                cx.spawn(async move |this, cx| {
+                    let result = cx
+                        .background_executor()
+                        .spawn(async move {
+                            let code = listener
+                                .wait_for_code(&pkce.state, StdDuration::from_secs(120))?;
+                            let tokens = exchange_slack_oauth_code(
+                                "https://slack.com/api/oauth.v2.access",
+                                &client_id,
+                                &client_secret,
+                                &code,
+                                &redirect_uri,
+                                &pkce.verifier,
+                            )
+                            .map_err(|err| err.message)?;
+                            Ok::<_, String>((display, tokens, context))
+                        })
+                        .await;
+                    this.update(cx, |this, cx| match result {
+                        Ok((display, tokens, context)) => {
+                            let label = if display.is_empty() {
+                                tokens.team_name.clone()
+                            } else {
+                                display
+                            };
+                            match this.hub.add_slack_account(
+                                &label,
+                                &tokens.team_id,
+                                &tokens.team_name,
+                                &tokens.user_id,
+                                &tokens.access_token,
+                                context,
+                            ) {
+                                Ok(_) => {
+                                    this.onboarding_status = Some(format!(
+                                        "Slack-Account '{label}' via OAuth verbunden (Token im Keyring)."
+                                    ));
+                                    this.trigger_sync(cx);
+                                }
+                                Err(err) => {
+                                    this.onboarding_status = Some(format!("Fehler: {err}"))
+                                }
+                            }
+                        }
+                        Err(err) => this.onboarding_status = Some(format!("Fehler: {err}")),
+                    })
+                    .ok();
+                })
+                .detach();
+                return;
+            }
+            if raw_url.is_empty() {
+                self.onboarding_status = Some(
+                    "Slack team_id eingeben — oder «oauth» für Loopback-PKCE.".into(),
+                );
+                return;
+            }
+            if username.is_empty() || password.is_empty() {
+                self.onboarding_status =
+                    Some("Für Slack-Paste bitte user_id und User-Token eingeben.".into());
+                return;
+            }
+            let team_name = name.as_str();
+            let display = if name.is_empty() {
+                String::new()
+            } else {
+                format!("Slack · {name}")
+            };
+            match self.hub.add_slack_account(
+                &display,
+                &raw_url,
+                team_name,
+                &username,
+                &password,
+                self.onboarding_context,
+            ) {
+                Ok(_) => {
+                    let label = if name.is_empty() {
+                        raw_url.clone()
+                    } else {
+                        name.clone()
+                    };
+                    self.onboarding_status = Some(format!(
+                        "Slack-Account '{label}' verbunden (Token im Keyring)."
+                    ));
+                    self.name_input
+                        .update(cx, |input, cx| input.set_value("", window, cx));
+                    self.password_input
+                        .update(cx, |input, cx| input.set_value("", window, cx));
+                    self.trigger_sync(cx);
+                }
+                Err(err) => self.onboarding_status = Some(format!("Fehler: {err}")),
+            }
+            return;
+        }
+
+        if self.onboarding_mode == OnboardingMode::ChatPlugin {
+            if raw_url.is_empty() {
+                self.onboarding_status = Some("Bitte einen Plugin-Command-Pfad eingeben.".into());
+                return;
+            }
+            let args: Vec<String> = if username.is_empty() {
+                Vec::new()
+            } else {
+                username.split_whitespace().map(str::to_string).collect()
+            };
+            match self.hub.add_plugin_account(
+                &name,
+                &raw_url,
+                &args,
+                self.onboarding_context,
+                None,
+            ) {
+                Ok(_) => {
+                    let label = if name.is_empty() {
+                        raw_url.clone()
+                    } else {
+                        name
+                    };
+                    self.onboarding_status = Some(format!(
+                        "Chat-Plugin '{label}' gestartet (stdio JSON-RPC)."
+                    ));
+                    self.name_input
+                        .update(cx, |input, cx| input.set_value("", window, cx));
+                    self.trigger_sync(cx);
+                }
+                Err(err) => self.onboarding_status = Some(format!("Fehler: {err}")),
+            }
+            return;
+        }
+
         if self.onboarding_mode == OnboardingMode::SipAccount {
             if raw_url.is_empty() {
                 self.onboarding_status = Some("Bitte einen SIP-Registrar eingeben.".into());
@@ -286,6 +540,10 @@ impl XbabelHubView {
             | OnboardingMode::TeamsPersonal
             | OnboardingMode::IcsFeed
             | OnboardingMode::ImapMail
+            | OnboardingMode::CardDavContacts
+            | OnboardingMode::MatrixChat
+            | OnboardingMode::SlackChat
+            | OnboardingMode::ChatPlugin
             | OnboardingMode::SipAccount => return,
         };
         let normalized_url = preset.normalize_url(&raw_url);
@@ -386,6 +644,10 @@ impl XbabelHubView {
         let mode = self.onboarding_mode;
         let is_ics = mode == OnboardingMode::IcsFeed;
         let is_imap = mode == OnboardingMode::ImapMail;
+        let is_carddav = mode == OnboardingMode::CardDavContacts;
+        let is_matrix = mode == OnboardingMode::MatrixChat;
+        let is_slack = mode == OnboardingMode::SlackChat;
+        let is_plugin = mode == OnboardingMode::ChatPlugin;
         let is_sip = mode == OnboardingMode::SipAccount;
         let is_google = mode == OnboardingMode::GoogleCalendar;
         let is_teams = matches!(
@@ -410,6 +672,18 @@ impl XbabelHubView {
             }
             OnboardingMode::ImapMail => {
                 "IMAP-MailSource (TLS, Default-Port 993). Passwort nur im OS-Keyring — Person-Mail-History, kein Inbox-Client (ADR-0007)."
+            }
+            OnboardingMode::CardDavContacts => {
+                "CardDAV-AddressBookSource (iCloud/Nextcloud). Passwort nur im OS-Keyring — Kontakte mergen in Person (ADR-0007)."
+            }
+            OnboardingMode::MatrixChat => {
+                "Matrix-ChatProvider (ADR-0009). Homeserver + MXID + Device-ID (Name-Feld) + Access-Token nur im Keyring."
+            }
+            OnboardingMode::SlackChat => {
+                "Slack (ADR-0011): Paste team_id + user_id + Token — oder URL «oauth» + Client-ID/Secret (Env XBABEL_SLACK_CLIENT_*) für Loopback-PKCE."
+            }
+            OnboardingMode::ChatPlugin => {
+                "Externes Chat-Plugin (ADR-0010 JSON-RPC). Command-Pfad; optionale Args im Benutzername-Feld; kein Secret auf argv."
             }
             OnboardingMode::SipAccount => {
                 "SIP-Softphone (UDP REGISTER, ADR-0008). Mehrere Nebenstellen möglich; Passwort nur im OS-Keyring."
@@ -552,6 +826,58 @@ impl XbabelHubView {
                                 cx,
                             ))
                             .child(Self::pill_button(
+                                "preset-carddav",
+                                "CardDAV",
+                                mode == OnboardingMode::CardDavContacts,
+                                |this, window, cx| {
+                                    this.select_onboarding_mode(
+                                        OnboardingMode::CardDavContacts,
+                                        window,
+                                        cx,
+                                    )
+                                },
+                                cx,
+                            ))
+                            .child(Self::pill_button(
+                                "preset-matrix",
+                                "Matrix",
+                                mode == OnboardingMode::MatrixChat,
+                                |this, window, cx| {
+                                    this.select_onboarding_mode(
+                                        OnboardingMode::MatrixChat,
+                                        window,
+                                        cx,
+                                    )
+                                },
+                                cx,
+                            ))
+                            .child(Self::pill_button(
+                                "preset-slack",
+                                "Slack",
+                                mode == OnboardingMode::SlackChat,
+                                |this, window, cx| {
+                                    this.select_onboarding_mode(
+                                        OnboardingMode::SlackChat,
+                                        window,
+                                        cx,
+                                    )
+                                },
+                                cx,
+                            ))
+                            .child(Self::pill_button(
+                                "preset-plugin",
+                                "Chat-Plugin",
+                                mode == OnboardingMode::ChatPlugin,
+                                |this, window, cx| {
+                                    this.select_onboarding_mode(
+                                        OnboardingMode::ChatPlugin,
+                                        window,
+                                        cx,
+                                    )
+                                },
+                                cx,
+                            ))
+                            .child(Self::pill_button(
                                 "preset-sip",
                                 "SIP",
                                 mode == OnboardingMode::SipAccount,
@@ -569,7 +895,20 @@ impl XbabelHubView {
                     .child(
                         v_flex()
                             .gap_1()
-                            .child(div().text_xs().text_color(rgb(TEXT_MUTED)).child("Name"))
+                            .child(
+                                div()
+                                    .text_xs()
+                                    .text_color(rgb(TEXT_MUTED))
+                                    .child(if is_matrix {
+                                        "Device-ID (leer → XBABEL)"
+                                    } else if is_slack {
+                                        "Team-Name (optional)"
+                                    } else if is_plugin {
+                                        "Anzeigename (optional)"
+                                    } else {
+                                        "Name"
+                                    }),
+                            )
                             .child(Input::new(&self.name_input)),
                     )
                     .when(!is_google && !is_teams, |el| {
@@ -582,6 +921,14 @@ impl XbabelHubView {
                                         .text_color(rgb(TEXT_MUTED))
                                         .child(if is_imap {
                                             "IMAP-Host (optional :Port)"
+                                        } else if is_carddav {
+                                            "CardDAV-AddressBook-URL"
+                                        } else if is_matrix {
+                                            "Matrix-Homeserver-URL"
+                                        } else if is_slack {
+                                            "Slack team_id (T…)"
+                                        } else if is_plugin {
+                                            "Plugin-Command (Pfad)"
                                         } else if is_sip {
                                             "SIP-Registrar"
                                         } else {
@@ -600,6 +947,14 @@ impl XbabelHubView {
                                         "Google OAuth Client-ID"
                                     } else if is_imap {
                                         "IMAP-Benutzername"
+                                    } else if is_carddav {
+                                        "CardDAV-Benutzername"
+                                    } else if is_matrix {
+                                        "MXID (@user:server)"
+                                    } else if is_slack {
+                                        "Slack user_id (U…)"
+                                    } else if is_plugin {
+                                        "Plugin-Args (optional, leerzeichengetrennt)"
                                     } else if is_sip {
                                         "SIP-Benutzername / Extension"
                                     } else {
@@ -608,22 +963,30 @@ impl XbabelHubView {
                                 ))
                                 .child(Input::new(&self.username_input)),
                         )
-                        .child(
-                            v_flex()
-                                .gap_1()
-                                .child(div().text_xs().text_color(rgb(TEXT_MUTED)).child(
-                                    if is_google {
-                                        "Google Client-Secret (optional)"
-                                    } else if is_imap {
-                                        "IMAP-Passwort / App-Passwort"
-                                    } else if is_sip {
-                                        "SIP-Passwort"
-                                    } else {
-                                        "Passwort / App-Passwort"
-                                    },
-                                ))
-                                .child(Input::new(&self.password_input).mask_toggle()),
-                        )
+                        .when(!is_plugin, |el| {
+                            el.child(
+                                v_flex()
+                                    .gap_1()
+                                    .child(div().text_xs().text_color(rgb(TEXT_MUTED)).child(
+                                        if is_google {
+                                            "Google Client-Secret (optional)"
+                                        } else if is_imap {
+                                            "IMAP-Passwort / App-Passwort"
+                                        } else if is_carddav {
+                                            "CardDAV-Passwort / App-Passwort"
+                                        } else if is_matrix {
+                                            "Matrix Access-Token"
+                                        } else if is_slack {
+                                            "Slack User-Token (xoxp-…)"
+                                        } else if is_sip {
+                                            "SIP-Passwort"
+                                        } else {
+                                            "Passwort / App-Passwort"
+                                        },
+                                    ))
+                                    .child(Input::new(&self.password_input).mask_toggle()),
+                            )
+                        })
                     })
                     .child(
                         h_flex()
