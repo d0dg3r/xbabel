@@ -655,11 +655,23 @@ fn run_check() -> Result<(), String> {
 fn run_mcp() -> Result<(), String> {
     let paths = XdgPaths::resolve().map_err(|e| e.to_string())?;
     let config = load_config(&paths.config_file).map_err(|e| e.to_string())?;
+    if !config.babelfish.enabled {
+        return Err(
+            "Babelfish ist deaktiviert (Settings). MCP startet nicht.".into(),
+        );
+    }
     if let Some(parent) = paths.sqlite_db.parent() {
         std::fs::create_dir_all(parent).map_err(|e| e.to_string())?;
     }
     let store = SqliteHubStore::open(&paths.sqlite_db).map_err(|e| e.to_string())?;
-    xbabel_babelfish::mcp::run_stdio_mcp(config, store).map_err(|e| e.to_string())
+    // Mirror Hub boot defaults for the active Context (filter is not persisted yet).
+    let hub = HubController::boot(
+        config.clone(),
+        Box::new(SqliteHubStore::open_in_memory().map_err(|e| e.to_string())?),
+    )
+    .map_err(|e| e.to_string())?;
+    let selected = babelfish::mcp_selected_context(hub.context_filter());
+    xbabel_babelfish::mcp::run_stdio_mcp(config, store, selected).map_err(|e| e.to_string())
 }
 
 fn main() {

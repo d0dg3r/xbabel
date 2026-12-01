@@ -94,12 +94,17 @@ impl XbabelHubView {
                                                     "Zusammenfassen",
                                                     false,
                                                     |this, _, cx| {
-                                                        if let Ok(draft) =
-                                                            this.hub.summarize_open_thread()
-                                                        {
-                                                            this.hub.select_draft(Some(&draft.id));
-                                                            this.hub
-                                                                .set_section(HubSection::Drafts);
+                                                        match crate::babelfish::babelfish_ui_outcome(
+                                                            this.hub.summarize_open_thread(),
+                                                        ) {
+                                                            crate::babelfish::BabelfishUiOutcome::DraftCreated { draft_id } => {
+                                                                this.stage_status = None;
+                                                                this.hub.select_draft(Some(&draft_id));
+                                                                this.hub.set_section(HubSection::Drafts);
+                                                            }
+                                                            crate::babelfish::BabelfishUiOutcome::Failed { message } => {
+                                                                this.stage_status = Some(message);
+                                                            }
                                                         }
                                                         cx.notify();
                                                     },
@@ -110,12 +115,17 @@ impl XbabelHubView {
                                                     "Übersetzen",
                                                     false,
                                                     |this, _, cx| {
-                                                        if let Ok(draft) =
-                                                            this.hub.translate_open_thread(None)
-                                                        {
-                                                            this.hub.select_draft(Some(&draft.id));
-                                                            this.hub
-                                                                .set_section(HubSection::Drafts);
+                                                        match crate::babelfish::babelfish_ui_outcome(
+                                                            this.hub.translate_open_thread(None),
+                                                        ) {
+                                                            crate::babelfish::BabelfishUiOutcome::DraftCreated { draft_id } => {
+                                                                this.stage_status = None;
+                                                                this.hub.select_draft(Some(&draft_id));
+                                                                this.hub.set_section(HubSection::Drafts);
+                                                            }
+                                                            crate::babelfish::BabelfishUiOutcome::Failed { message } => {
+                                                                this.stage_status = Some(message);
+                                                            }
                                                         }
                                                         cx.notify();
                                                     },
@@ -1436,7 +1446,7 @@ impl XbabelHubView {
                             .rounded_md()
                             .bg(rgb(DANGER_BG))
                             .text_xs()
-                            .child(format!("MeetingStage-Hinweis: {err_msg}")),
+                            .child(format!("Hinweis: {err_msg}")),
                     )
                 },
             )
@@ -1512,9 +1522,17 @@ impl XbabelHubView {
                                     "Zusammenfassen",
                                     false,
                                     |this, _, cx| {
-                                        if let Ok(draft) = this.hub.summarize_selected_event() {
-                                            this.hub.select_draft(Some(&draft.id));
-                                            this.hub.set_section(HubSection::Drafts);
+                                        match crate::babelfish::babelfish_ui_outcome(
+                                            this.hub.summarize_selected_event(),
+                                        ) {
+                                            crate::babelfish::BabelfishUiOutcome::DraftCreated { draft_id } => {
+                                                this.stage_status = None;
+                                                this.hub.select_draft(Some(&draft_id));
+                                                this.hub.set_section(HubSection::Drafts);
+                                            }
+                                            crate::babelfish::BabelfishUiOutcome::Failed { message } => {
+                                                this.stage_status = Some(message);
+                                            }
                                         }
                                         cx.notify();
                                     },
@@ -1525,11 +1543,17 @@ impl XbabelHubView {
                                     "Übersetzen",
                                     false,
                                     |this, _, cx| {
-                                        if let Ok(draft) =
-                                            this.hub.translate_selected_event(None)
-                                        {
-                                            this.hub.select_draft(Some(&draft.id));
-                                            this.hub.set_section(HubSection::Drafts);
+                                        match crate::babelfish::babelfish_ui_outcome(
+                                            this.hub.translate_selected_event(None),
+                                        ) {
+                                            crate::babelfish::BabelfishUiOutcome::DraftCreated { draft_id } => {
+                                                this.stage_status = None;
+                                                this.hub.select_draft(Some(&draft_id));
+                                                this.hub.set_section(HubSection::Drafts);
+                                            }
+                                            crate::babelfish::BabelfishUiOutcome::Failed { message } => {
+                                                this.stage_status = Some(message);
+                                            }
                                         }
                                         cx.notify();
                                     },

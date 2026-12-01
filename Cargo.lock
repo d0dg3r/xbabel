@@ -10750,6 +10750,7 @@ dependencies = [
  "serde",
  "serde_json",
  "tempfile",
+ "uuid",
  "xbabel-core",
  "xbabel-store",
 ]

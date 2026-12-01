@@ -3,6 +3,7 @@
 use serde_json::{Value, json};
 use std::fmt;
 use std::io::{self, BufRead, Read, Write};
+use uuid::Uuid;
 use xbabel_core::{AccountId, ContextKind, DraftProposal, DraftProposalKind};
 use xbabel_store::{DraftStore, HubConfig, HubStore, SqliteHubStore};
 
@@ -85,7 +86,13 @@ fn tool_defs() -> Vec<Value> {
                     "account_id": {"type": "string"},
                     "conversation_id": {"type": "string"},
                     "context_id": {"type": "string"},
-                    "body": {"type": "string"}
+                    "body": {"type": "string"},
+                    "event_id": {"type": "string"},
+                    "title": {"type": "string"},
+                    "start_epoch_secs": {"type": "integer"},
+                    "end_epoch_secs": {"type": "integer"},
+                    "description": {"type": "string"},
+                    "location": {"type": "string"}
                 },
                 "required": ["kind", "account_id", "context_id", "body"]
             }),
@@ -106,7 +113,6 @@ pub struct McpServer {
     config: HubConfig,
     store: SqliteHubStore,
     selected_context: ContextKind,
-    next_draft_seq: u64,
 }
 
 #[derive(Debug)]
@@ -132,11 +138,18 @@ impl std::error::Error for McpError {}
 
 impl McpServer {
     pub fn new(config: HubConfig, store: SqliteHubStore) -> Self {
+        Self::with_selected_context(config, store, ContextKind::Work)
+    }
+
+    pub fn with_selected_context(
+        config: HubConfig,
+        store: SqliteHubStore,
+        selected_context: ContextKind,
+    ) -> Self {
         Self {
             config,
             store,
-            selected_context: ContextKind::Work,
-            next_draft_seq: 1,
+            selected_context,
         }
     }
 
@@ -220,16 +233,38 @@ impl McpServer {
     }
 
     fn get_thread_messages(&self, args: &Value) -> Result<Value, McpError> {
-        let _conversation_id = args
+        let conversation_id = args
             .get("conversation_id")
             .and_then(|v| v.as_str())
             .ok_or_else(|| McpError::new("conversation_id required"))?;
-        let _limit = args.get("limit").and_then(|v| v.as_u64()).unwrap_or(20);
-        // Message bodies are not yet cached in HubStore; return an empty page (no secrets).
-        Ok(json!([]))
+        let limit = args.get("limit").and_then(|v| v.as_u64()).unwrap_or(20) as usize;
+        // Full message pages are not cached in HubStore yet; expose the conversation
+        // summary's latest_line as a best-effort single-item page when present.
+        let Some(conversation) = self
+            .store
+            .list_conversations()
+            .map_err(|err| McpError::new(err.to_string()))?
+            .into_iter()
+            .find(|c| c.id == conversation_id)
+        else {
+            return Ok(json!([]));
+        };
+        if conversation.latest_line.trim().is_empty() || limit == 0 {
+            return Ok(json!([]));
+        }
+        Ok(json!([{
+            "id": format!("{}:latest", conversation.id),
+            "body": conversation.latest_line,
+        }]))
     }
 
     fn list_unified_events(&self, args: &Value) -> Result<Value, McpError> {
+        let filter = args
+            .get("context_id")
+            .and_then(|v| v.as_str())
+            .map(parse_context_kind)
+            .transpose()?
+            .unwrap_or(self.selected_context);
         let from = args
             .get("from")
             .and_then(|v| v.as_str())
@@ -245,6 +280,7 @@ impl McpServer {
             .list_events_in_range(from, to)
             .map_err(|err| McpError::new(err.to_string()))?
             .into_iter()
+            .filter(|event| self.event_matches_context(event, filter))
             .map(|event| {
                 json!({
                     "id": event.id,
@@ -262,6 +298,30 @@ impl McpServer {
             })
             .collect();
         Ok(json!(list))
+    }
+
+    fn event_matches_context(
+        &self,
+        event: &xbabel_core::UnifiedEvent,
+        filter: ContextKind,
+    ) -> bool {
+        for acc_id in &event.source_accounts {
+            if let Some(acc) = self.config.accounts.iter().find(|a| &a.id == acc_id) {
+                return acc.context == filter;
+            }
+        }
+        for src_id in &event.source_ids {
+            if let Some(src) = self
+                .config
+                .calendar_sources
+                .iter()
+                .find(|s| &s.id == src_id)
+            {
+                return src.context == filter;
+            }
+        }
+        // Mirror HubController::resolve_event_context fallback.
+        filter == ContextKind::Personal
     }
 
     fn list_conversations(&self, args: &Value) -> Result<Value, McpError> {
@@ -340,9 +400,26 @@ impl McpServer {
             .get("conversation_id")
             .and_then(|v| v.as_str())
             .map(str::to_string);
+        let event_id = args
+            .get("event_id")
+            .and_then(|v| v.as_str())
+            .map(str::to_string);
+        let title = args
+            .get("title")
+            .and_then(|v| v.as_str())
+            .map(str::to_string);
+        let start_epoch_secs = args.get("start_epoch_secs").and_then(|v| v.as_i64());
+        let end_epoch_secs = args.get("end_epoch_secs").and_then(|v| v.as_i64());
+        let description = args
+            .get("description")
+            .and_then(|v| v.as_str())
+            .map(str::to_string);
+        let location = args
+            .get("location")
+            .and_then(|v| v.as_str())
+            .map(str::to_string);
 
-        let id = format!("draft-{}", self.next_draft_seq);
-        self.next_draft_seq += 1;
+        let id = format!("draft-{}", Uuid::new_v4());
 
         let draft = DraftProposal {
             id: id.clone(),
@@ -351,12 +428,12 @@ impl McpServer {
             account_id: AccountId(account_id.to_string()),
             conversation_id: conversation_id.clone(),
             body: body.to_string(),
-            event_id: None,
-            title: None,
-            start_epoch_secs: None,
-            end_epoch_secs: None,
-            description: None,
-            location: None,
+            event_id: event_id.clone(),
+            title: title.clone(),
+            start_epoch_secs,
+            end_epoch_secs,
+            description: description.clone(),
+            location: location.clone(),
         };
 
         self.store
@@ -371,6 +448,12 @@ impl McpServer {
             "account_id": account_id,
             "conversation_id": conversation_id,
             "body": body,
+            "event_id": event_id,
+            "title": title,
+            "start_epoch_secs": start_epoch_secs,
+            "end_epoch_secs": end_epoch_secs,
+            "description": description,
+            "location": location,
         }))
     }
 }
@@ -445,10 +528,11 @@ pub fn read_message(reader: &mut impl BufRead) -> Result<Option<String>, McpErro
 pub fn serve_stdio(
     config: HubConfig,
     store: SqliteHubStore,
+    selected_context: ContextKind,
     reader: &mut impl BufRead,
     writer: &mut impl Write,
 ) -> Result<(), McpError> {
-    let mut server = McpServer::new(config, store);
+    let mut server = McpServer::with_selected_context(config, store, selected_context);
     while let Some(msg) = read_message(reader)? {
         let request: Value =
             serde_json::from_str(&msg).map_err(|err| McpError::new(format!("parse json-rpc: {err}")))?;
@@ -460,10 +544,19 @@ pub fn serve_stdio(
 }
 
 /// Serve MCP on process stdin/stdout (stderr for diagnostics only).
-pub fn run_stdio_mcp(config: HubConfig, store: SqliteHubStore) -> Result<(), McpError> {
+pub fn run_stdio_mcp(
+    config: HubConfig,
+    store: SqliteHubStore,
+    selected_context: ContextKind,
+) -> Result<(), McpError> {
+    if !config.babelfish.enabled {
+        return Err(McpError::new(
+            "Babelfish ist deaktiviert (Settings). MCP startet nicht.",
+        ));
+    }
     eprintln!("xbabel --mcp: listening on stdio (Content-Length, draft-only)");
     let stdin = io::stdin();
     let mut stdout = io::stdout();
     let mut reader = stdin.lock();
-    serve_stdio(config, store, &mut reader, &mut stdout)
+    serve_stdio(config, store, selected_context, &mut reader, &mut stdout)
 }

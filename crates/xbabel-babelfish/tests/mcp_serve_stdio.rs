@@ -19,7 +19,14 @@ fn serve_stdio_answers_tools_list() {
 
     let mut reader = Cursor::new(stdin);
     let mut stdout = Vec::new();
-    serve_stdio(HubConfig::default(), store, &mut reader, &mut stdout).expect("serve");
+    serve_stdio(
+        HubConfig::default(),
+        store,
+        xbabel_core::ContextKind::Work,
+        &mut reader,
+        &mut stdout,
+    )
+    .expect("serve");
 
     let mut out = Cursor::new(stdout);
     let response_text = read_message(&mut out)

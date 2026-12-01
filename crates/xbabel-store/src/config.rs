@@ -48,6 +48,7 @@ impl Default for QuietHoursConfig {
 
 /// Opt-in Babelfish local LLM settings (ADR-0013). Default **disabled**.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
 pub struct BabelfishConfig {
     pub enabled: bool,
     pub ollama_base_url: String,
