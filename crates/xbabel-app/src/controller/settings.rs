@@ -1,8 +1,103 @@
 use super::*;
-use xbabel_core::{MailSourceConfig, MailSourceKind};
+use xbabel_core::{MailSourceConfig, MailSourceKind, SessionHealth, SipEndpointConfig, SipTransport};
 use xbabel_mail::imap_secret_key;
+use xbabel_sip::sip_secret_key;
 
 impl HubController {
+    pub fn add_sip_account(
+        &mut self,
+        name: &str,
+        registrar: &str,
+        username: &str,
+        password: &str,
+        context: ContextKind,
+        transport: SipTransport,
+    ) -> Result<String, StoreError> {
+        let registrar = registrar.trim();
+        let username = username.trim();
+        if registrar.is_empty() || username.is_empty() || password.is_empty() {
+            return Err(StoreError::new(
+                "SIP registrar, username und Passwort sind Pflicht",
+            ));
+        }
+        let idx = self.config.sip_endpoints.len() + 1;
+        let account_id = AccountId(format!("sip-{idx}"));
+        let endpoint_id = format!("sip-ep-{idx}");
+        self.secrets
+            .set_secret(&sip_secret_key(&account_id, &endpoint_id), password)?;
+        let display = if name.trim().is_empty() {
+            format!("SIP · {username}")
+        } else {
+            name.trim().to_string()
+        };
+        self.config.accounts.push(AccountConfig {
+            id: account_id.clone(),
+            display_name: display.clone(),
+            provider: ProviderKind::Sip,
+            context,
+        });
+        self.config.sip_endpoints.push(SipEndpointConfig {
+            id: endpoint_id.clone(),
+            account_id,
+            context,
+            name: display,
+            enabled: true,
+            registrar: registrar.to_string(),
+            username: username.to_string(),
+            transport,
+            stun_url: None,
+        });
+        self.persist_config()?;
+        let _ = self.register_sip_endpoint(&endpoint_id)?;
+        Ok(endpoint_id)
+    }
+
+    pub fn register_sip_endpoint(&mut self, endpoint_id: &str) -> Result<SessionHealth, StoreError> {
+        let endpoint = self
+            .config
+            .sip_endpoints
+            .iter()
+            .find(|ep| ep.id == endpoint_id)
+            .cloned()
+            .ok_or_else(|| StoreError::new(format!("SIP-Endpoint '{endpoint_id}' nicht gefunden")))?;
+        if !endpoint.enabled {
+            self.sip_registrar.unregister(&endpoint.id)?;
+            return Ok(SessionHealth::Offline);
+        }
+        let password = self
+            .secrets
+            .get_secret(&sip_secret_key(&endpoint.account_id, &endpoint.id))?
+            .ok_or_else(|| StoreError::new("SIP-Passwort fehlt im SecretStore"))?;
+        self.sip_registrar.register(&endpoint, &password)?;
+        Ok(self
+            .sip_registrar
+            .health(&endpoint.id)
+            .unwrap_or(SessionHealth::Connected))
+    }
+
+    #[cfg_attr(not(test), allow(dead_code))]
+    pub fn sip_registration_health(&self, endpoint_id: &str) -> Option<SessionHealth> {
+        self.sip_registrar.health(endpoint_id)
+    }
+
+    #[cfg_attr(not(test), allow(dead_code))]
+    pub fn set_sip_endpoint_enabled(
+        &mut self,
+        endpoint_id: &str,
+        enabled: bool,
+    ) -> Result<(), StoreError> {
+        let endpoint = self
+            .config
+            .sip_endpoints
+            .iter_mut()
+            .find(|ep| ep.id == endpoint_id)
+            .ok_or_else(|| StoreError::new(format!("SIP-Endpoint '{endpoint_id}' nicht gefunden")))?;
+        endpoint.enabled = enabled;
+        self.persist_config()?;
+        let _ = self.register_sip_endpoint(endpoint_id)?;
+        Ok(())
+    }
+
     pub fn add_imap_mail_source(
         &mut self,
         name: &str,
@@ -232,12 +327,28 @@ impl HubController {
             .filter(|source| &source.account_id == account_id)
             .map(|source| source.id.clone())
             .collect();
+        let removed_sip: Vec<String> = self
+            .config
+            .sip_endpoints
+            .iter()
+            .filter(|ep| &ep.account_id == account_id)
+            .map(|ep| ep.id.clone())
+            .collect();
+        for endpoint_id in &removed_sip {
+            let _ = self.sip_registrar.unregister(endpoint_id);
+            let _ = self
+                .secrets
+                .delete_secret(&sip_secret_key(account_id, endpoint_id));
+        }
         self.config
             .accounts
             .retain(|account| &account.id != account_id);
         self.config
             .calendar_sources
             .retain(|source| &source.account_id != account_id);
+        self.config
+            .sip_endpoints
+            .retain(|ep| &ep.account_id != account_id);
         if self
             .config
             .work_default_calendar_id

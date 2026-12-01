@@ -18,6 +18,7 @@ impl XbabelHubView {
             OnboardingMode::TeamsPersonal => "https://teams.live.com/v2/",
             OnboardingMode::IcsFeed => "https://example.com/calendar.ics",
             OnboardingMode::ImapMail => "imap.example.com",
+            OnboardingMode::SipAccount => "sip:pbx.example.com",
         };
         self.url_input
             .update(cx, |input, cx| input.set_value(default_url, window, cx));
@@ -233,6 +234,43 @@ impl XbabelHubView {
             return;
         }
 
+        if self.onboarding_mode == OnboardingMode::SipAccount {
+            if raw_url.is_empty() {
+                self.onboarding_status = Some("Bitte einen SIP-Registrar eingeben.".into());
+                return;
+            }
+            if username.is_empty() || password.is_empty() {
+                self.onboarding_status =
+                    Some("Für SIP bitte Benutzername und Passwort eingeben.".into());
+                return;
+            }
+            match self.hub.add_sip_account(
+                &name,
+                &raw_url,
+                &username,
+                &password,
+                self.onboarding_context,
+                xbabel_core::SipTransport::Udp,
+            ) {
+                Ok(_) => {
+                    let label = if name.is_empty() {
+                        format!("SIP · {username}")
+                    } else {
+                        name
+                    };
+                    self.onboarding_status = Some(format!(
+                        "SIP-Account '{label}' verbunden (Passwort im Keyring, REGISTER gestartet)."
+                    ));
+                    self.name_input
+                        .update(cx, |input, cx| input.set_value("", window, cx));
+                    self.password_input
+                        .update(cx, |input, cx| input.set_value("", window, cx));
+                }
+                Err(err) => self.onboarding_status = Some(format!("Fehler: {err}")),
+            }
+            return;
+        }
+
         if username.is_empty() || password.is_empty() {
             self.onboarding_status =
                 Some("Für CalDAV bitte Benutzername und Passwort eingeben.".into());
@@ -247,7 +285,8 @@ impl XbabelHubView {
             | OnboardingMode::TeamsOrg
             | OnboardingMode::TeamsPersonal
             | OnboardingMode::IcsFeed
-            | OnboardingMode::ImapMail => return,
+            | OnboardingMode::ImapMail
+            | OnboardingMode::SipAccount => return,
         };
         let normalized_url = preset.normalize_url(&raw_url);
         let display = if name.is_empty() {
@@ -347,6 +386,7 @@ impl XbabelHubView {
         let mode = self.onboarding_mode;
         let is_ics = mode == OnboardingMode::IcsFeed;
         let is_imap = mode == OnboardingMode::ImapMail;
+        let is_sip = mode == OnboardingMode::SipAccount;
         let is_google = mode == OnboardingMode::GoogleCalendar;
         let is_teams = matches!(
             mode,
@@ -370,6 +410,9 @@ impl XbabelHubView {
             }
             OnboardingMode::ImapMail => {
                 "IMAP-MailSource (TLS, Default-Port 993). Passwort nur im OS-Keyring — Person-Mail-History, kein Inbox-Client (ADR-0007)."
+            }
+            OnboardingMode::SipAccount => {
+                "SIP-Softphone (UDP REGISTER, ADR-0008). Mehrere Nebenstellen möglich; Passwort nur im OS-Keyring."
             }
         };
 
@@ -507,6 +550,19 @@ impl XbabelHubView {
                                     )
                                 },
                                 cx,
+                            ))
+                            .child(Self::pill_button(
+                                "preset-sip",
+                                "SIP",
+                                mode == OnboardingMode::SipAccount,
+                                |this, window, cx| {
+                                    this.select_onboarding_mode(
+                                        OnboardingMode::SipAccount,
+                                        window,
+                                        cx,
+                                    )
+                                },
+                                cx,
                             )),
                     )
                     .child(div().text_xs().text_color(rgb(TEXT_MUTED)).child(hint))
@@ -526,6 +582,8 @@ impl XbabelHubView {
                                         .text_color(rgb(TEXT_MUTED))
                                         .child(if is_imap {
                                             "IMAP-Host (optional :Port)"
+                                        } else if is_sip {
+                                            "SIP-Registrar"
                                         } else {
                                             "Server- / Feed-URL"
                                         }),
@@ -542,6 +600,8 @@ impl XbabelHubView {
                                         "Google OAuth Client-ID"
                                     } else if is_imap {
                                         "IMAP-Benutzername"
+                                    } else if is_sip {
+                                        "SIP-Benutzername / Extension"
                                     } else {
                                         "Benutzername / Apple-ID"
                                     },
@@ -556,6 +616,8 @@ impl XbabelHubView {
                                         "Google Client-Secret (optional)"
                                     } else if is_imap {
                                         "IMAP-Passwort / App-Passwort"
+                                    } else if is_sip {
+                                        "SIP-Passwort"
                                     } else {
                                         "Passwort / App-Passwort"
                                     },

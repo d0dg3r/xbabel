@@ -4,9 +4,9 @@
 
 **Blocked by:** None (can start immediately)
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] Multiple SIP **Account**s of the same kind can be stored with `#[serde(default)]` config and keyring secrets (never in `config.toml`).
-- [ ] Enabling an account triggers REGISTER; disable/remove unregisters; errors surface without wiping other Hub state.
-- [ ] Hub tests use a fake registrar/`CallProvider` path; adapter loopback may use `Config::local` style — no live PBX credentials in CI.
-- [ ] `xbabel-sip` crate exists and wires toward `CallProvider` / ADR-0008 without owning MeetingStage.
+- [x] Multiple SIP **Account**s of the same kind can be stored with `#[serde(default)]` config and keyring secrets (never in `config.toml`).
+- [x] Enabling an account triggers REGISTER; disable/remove unregisters; errors surface without wiping other Hub state.
+- [x] Hub tests use a fake registrar/`CallProvider` path; adapter loopback may use `Config::local` style — no live PBX credentials in CI.
+- [x] `xbabel-sip` crate exists and wires toward `CallProvider` / ADR-0008 without owning MeetingStage.

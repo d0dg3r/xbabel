@@ -68,6 +68,7 @@ enum OnboardingMode {
     TeamsPersonal,
     IcsFeed,
     ImapMail,
+    SipAccount,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

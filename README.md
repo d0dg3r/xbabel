@@ -51,6 +51,7 @@ Person-centric mail history — a person's messages, not an inbox — is specifi
 | [`xbabel-store`](crates/xbabel-store) | `config.toml`, OS keyring, SQLite and FTS |
 | [`xbabel-calendar`](crates/xbabel-calendar) | CalDAV, ICS, Google, Outlook, merge |
 | [`xbabel-mail`](crates/xbabel-mail) | Graph/Google/IMAP person & mail sync |
+| [`xbabel-sip`](crates/xbabel-sip) | SIP softphone seam (ADR-0008) |
 | [`xbabel-teams`](crates/xbabel-teams) | Dual Teams sessions, Graph calendar, chat and call bridge |
 | [`xbabel-stage`](crates/xbabel-stage) | Chromium MeetingStage, CDP, reminders |
 | [`xbabel-app`](crates/xbabel-app) | GPUI shell |

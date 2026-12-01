@@ -29,6 +29,7 @@ pub(crate) use xbabel_core::{
 pub(crate) use xbabel_stage::MeetingStageController;
 pub(crate) use xbabel_stage::chromium::stage_partition_name;
 pub(crate) use xbabel_stage::reminders::{DueReminder, QuietHoursWindow, ReminderScheduler};
+pub(crate) use xbabel_sip::{FakeSipRegistrar, SipRegistrar};
 pub(crate) use xbabel_store::{
     AccountConfig, CalendarSourceConfig, HubConfig, HubStore, HubStoreEventCache,
     InMemorySecretStore, SecretStore, StoreError, save_config,
@@ -173,6 +174,7 @@ pub struct HubController {
     last_sync_errors: Vec<SourceSyncError>,
     person_mail_index: PersonMailIndex,
     person_sheet: Option<PersonSheet>,
+    sip_registrar: Box<dyn SipRegistrar>,
 }
 
 mod calendar;
@@ -252,6 +254,7 @@ impl HubController {
             last_sync_errors: Vec::new(),
             person_mail_index: PersonMailIndex::default(),
             person_sheet: None,
+            sip_registrar: Box::new(FakeSipRegistrar::default()),
         })
     }
     pub fn config(&self) -> &HubConfig {
@@ -2783,6 +2786,74 @@ mod tests {
         assert_eq!(
             hub.secrets().get_secret(&key).expect("get").as_deref(),
             Some("app-password-secret")
+        );
+    }
+
+    #[test]
+    fn add_sip_account_stores_password_in_secret_store_and_can_register() {
+        use xbabel_core::{ProviderKind, SessionHealth, SipTransport};
+        use xbabel_sip::sip_secret_key;
+        use xbabel_store::{InMemorySecretStore, load_config};
+
+        let dir = tempfile::tempdir().expect("dir");
+        let cfg_path = dir.path().join("config.toml");
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot_with_secrets(
+            HubConfig::default(),
+            Some(cfg_path.clone()),
+            Box::new(store),
+            Box::new(InMemorySecretStore::default()),
+        )
+        .expect("boot");
+
+        let endpoint_id = hub
+            .add_sip_account(
+                "Büro Nebenstelle",
+                "sip:pbx.example.test",
+                "1001",
+                "sip-password-secret",
+                ContextKind::Work,
+                SipTransport::Udp,
+            )
+            .expect("add sip");
+
+        let saved = std::fs::read_to_string(&cfg_path).expect("read config");
+        assert!(!saved.contains("sip-password-secret"));
+        let reloaded = load_config(&cfg_path).expect("reload");
+        assert_eq!(reloaded.sip_endpoints.len(), 1);
+        assert_eq!(reloaded.sip_endpoints[0].id, endpoint_id);
+        assert_eq!(reloaded.sip_endpoints[0].registrar, "sip:pbx.example.test");
+        assert_eq!(reloaded.sip_endpoints[0].username, "1001");
+        assert_eq!(reloaded.sip_endpoints[0].transport, SipTransport::Udp);
+        assert!(reloaded.sip_endpoints[0].enabled);
+        assert_eq!(
+            reloaded
+                .accounts
+                .iter()
+                .find(|a| a.provider == ProviderKind::Sip)
+                .map(|a| a.display_name.as_str()),
+            Some("Büro Nebenstelle")
+        );
+
+        let account_id = reloaded.sip_endpoints[0].account_id.clone();
+        let key = sip_secret_key(&account_id, &endpoint_id);
+        assert_eq!(
+            hub.secrets().get_secret(&key).expect("get").as_deref(),
+            Some("sip-password-secret")
+        );
+
+        let health = hub.register_sip_endpoint(&endpoint_id).expect("register");
+        assert_eq!(health, SessionHealth::Connected);
+        assert_eq!(
+            hub.sip_registration_health(&endpoint_id),
+            Some(SessionHealth::Connected)
+        );
+
+        hub.set_sip_endpoint_enabled(&endpoint_id, false)
+            .expect("disable");
+        assert_eq!(
+            hub.sip_registration_health(&endpoint_id),
+            Some(SessionHealth::Offline)
         );
     }
 }

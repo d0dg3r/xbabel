@@ -105,6 +105,32 @@ pub struct MailSourceConfig {
     pub imap_port: Option<u16>,
 }
 
+/// SIP signalling transport for softphone v1 (ADR-0008).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, Default)]
+#[serde(rename_all = "lowercase")]
+pub enum SipTransport {
+    #[default]
+    Udp,
+    Tcp,
+}
+
+/// Configured SIP softphone endpoint. Password stays in `SecretStore`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SipEndpointConfig {
+    pub id: String,
+    pub account_id: AccountId,
+    pub context: ContextKind,
+    pub name: String,
+    pub enabled: bool,
+    /// Registrar URI (`sip:host` or host).
+    pub registrar: String,
+    pub username: String,
+    #[serde(default)]
+    pub transport: SipTransport,
+    #[serde(default)]
+    pub stun_url: Option<String>,
+}
+
 /// Configured `CalendarSource`. Credentials stay in `SecretStore`, not in this struct.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct CalendarSourceConfig {

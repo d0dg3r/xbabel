@@ -20,6 +20,7 @@
 | `crates/xbabel-store` | XDG config (`config.toml`), `SecretStore` (`OsKeyringSecretStore` / `InMemorySecretStore`), SQLite + FTS5 cache (`SqliteHubStore`) |
 | `crates/xbabel-calendar` | CalDAV, ICS + RRULE expansion, Google Calendar API v3 + PKCE, Outlook Graph `calendarView`, overlap layout & conflict helpers, sync & merge engine |
 | `crates/xbabel-mail` | Graph contacts/mail, Google People/Gmail, IMAP **MailSource** (fake + live TLS `LiveImapMailbox`), person/mail sync orchestration |
+| `crates/xbabel-sip` | SIP softphone seam (`FakeSipRegistrar`, secret keys); live `rvoip-sip` in later telephony tickets (ADR-0008) |
 | `crates/xbabel-stage` | `MeetingStageController`, CDP HTTP/WebSocket client, isolated Chromium `--app` launcher & profile partitioner, pre-join `ReminderScheduler` |
 | `crates/xbabel-teams` | `TeamsSessionSpec`, `TeamsSessionManager`, MSAL storage/cookie CDP probes (zero tokens on plain disk) |
 | `crates/xbabel-app` | `HubController` modules & GPUI desktop shell (`src/main.rs`) |
@@ -60,4 +61,4 @@ Status of findings from the two-axis review (`Standards` + `Spec`):
 
 1. **Feature #2 — Teams Chat & Calls (Milestone 1 completion):** Chat/call Hub tickets and page-bridge `01`–`03` are `done`. The page bridge installs `window.xbabel` for list, presence, thread send/read, and Org call controls (place/answer/reject/mute/hangup) against the signed-in Teams **Session**. Spec: `docs/specs/teams-page-bridge/spec.md`.
 2. **Feature #3 — Person, address books & mail-on-participant:** Spec + tickets `01`–`06` under [`docs/specs/person-mail/`](specs/person-mail/spec.md) are `done`. `PersonMailIndex` + Graph/Google/IMAP sync live in `xbabel-mail`; Hub Settings can add an IMAP **MailSource** (password in keyring); sync pulls into the in-memory person index; person sheet opens from Chats («Mails»). CardDAV still later. No Mail rail / full client (ADR-0007).
-3. **Milestone 2 — Telephony & Focus:** Spec + tickets `01`–`05` under [`telephony-focus`](specs/telephony-focus/spec.md). Frontier: `01` SIP account + register → `02` call path → `03`/`04`/`05` parallel.
+3. **Milestone 2 — Telephony & Focus:** Spec + tickets `01`–`05` under [`telephony-focus`](specs/telephony-focus/spec.md). `01` SIP account + register `done` (`xbabel-sip` + Settings). Frontier: `02` call path → `03`/`04`/`05` parallel.

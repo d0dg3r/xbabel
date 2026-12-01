@@ -50,6 +50,7 @@ fn missing_config_returns_defaults_and_round_trips_without_secrets() {
         }],
         address_book_sources: Vec::new(),
         mail_sources: Vec::new(),
+        sip_endpoints: Vec::new(),
     };
 
     save_config(&config_path, &custom).expect("save config");

@@ -10,6 +10,7 @@ xbabel-core = { workspace = true }
 xbabel-store = { workspace = true }
 xbabel-calendar = { workspace = true }
 xbabel-mail = { workspace = true }
+xbabel-sip = { workspace = true }
 xbabel-stage = { workspace = true }
 xbabel-teams = { workspace = true }
 chrono = { workspace = true }
