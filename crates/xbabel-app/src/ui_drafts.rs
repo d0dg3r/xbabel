@@ -1,5 +1,4 @@
 use super::*;
-use xbabel_core::DraftProposalKind;
 
 impl XbabelHubView {
     pub(crate) fn render_drafts(&mut self, cx: &mut Context<Self>) -> impl IntoElement {
@@ -17,7 +16,7 @@ impl XbabelHubView {
         let selected_kind = drafts
             .iter()
             .find(|d| Some(d.id.as_str()) == selected_id.as_deref())
-            .map(|d| draft_kind_label(d.kind));
+            .map(|d| self.hub.draft_kind_label(d.kind));
 
         h_flex()
             .flex_1()
@@ -31,20 +30,20 @@ impl XbabelHubView {
                             .text_sm()
                             .font_semibold()
                             .text_color(rgb(TEXT_MAIN))
-                            .child("Entwürfe"),
+                            .child(self.hub.drafts_heading()),
                     )
                     .child(
                         div()
                             .text_xs()
                             .text_color(rgb(TEXT_MUTED))
-                            .child("Gefiltert nach aktivem Kontext"),
+                            .child(self.hub.drafts_context_filter()),
                     )
                     .children(if drafts.is_empty() {
                         vec![
                             div()
                                 .text_xs()
                                 .text_color(rgb(TEXT_MUTED))
-                                .child("Keine Entwürfe in diesem Kontext.")
+                                .child(self.hub.drafts_empty())
                                 .into_any_element(),
                         ]
                     } else {
@@ -55,7 +54,10 @@ impl XbabelHubView {
                                 let id_for_select = id.clone();
                                 let row_id = format!("draft-row-{id}");
                                 let active = selected_id.as_deref() == Some(id.as_str());
-                                let title = draft_list_title(&draft.body, draft.kind);
+                                let title = draft_list_title(
+                                    &draft.body,
+                                    self.hub.draft_kind_label(draft.kind),
+                                );
                                 Self::pill_button(
                                     row_id,
                                     title,
@@ -85,11 +87,11 @@ impl XbabelHubView {
                             .text_sm()
                             .font_semibold()
                             .text_color(rgb(GOLD))
-                            .child(selected_kind.unwrap_or("Vorschau")),
+                            .child(selected_kind.unwrap_or(self.hub.drafts_preview_title())),
                     )
                     .child(div().text_sm().text_color(rgb(TEXT_MAIN)).child(
                         if preview_body.is_empty() {
-                            "Wähle einen Entwurf für die Vorschau.".into()
+                            self.hub.drafts_preview_prompt().into()
                         } else {
                             preview_body
                         },
@@ -102,7 +104,7 @@ impl XbabelHubView {
                                 .gap_2()
                                 .child(Self::pill_button(
                                     "draft-accept",
-                                    "Annehmen",
+                                    self.hub.drafts_accept(),
                                     false,
                                     move |this, window, cx| {
                                         if this.hub.accept_draft(&accept_id).is_ok() {
@@ -114,7 +116,7 @@ impl XbabelHubView {
                                 ))
                                 .child(Self::pill_button(
                                     "draft-discard",
-                                    "Verwerfen",
+                                    self.hub.drafts_discard(),
                                     false,
                                     move |this, _, cx| {
                                         let _ = this.hub.discard_draft(&discard_id);
@@ -145,16 +147,8 @@ impl XbabelHubView {
     }
 }
 
-fn draft_kind_label(kind: DraftProposalKind) -> &'static str {
-    match kind {
-        DraftProposalKind::ChatReply => "Chat-Antwort",
-        DraftProposalKind::CalendarCreate => "Termin erstellen",
-        DraftProposalKind::CalendarUpdate => "Termin aktualisieren",
-    }
-}
-
-fn draft_list_title(body: &str, kind: DraftProposalKind) -> String {
+fn draft_list_title(body: &str, kind: &str) -> String {
     let snippet: String = body.chars().take(48).collect();
     let suffix = if body.chars().count() > 48 { "…" } else { "" };
-    format!("{} · {snippet}{suffix}", draft_kind_label(kind))
+    format!("{kind} · {snippet}{suffix}")
 }
