@@ -163,10 +163,19 @@ pub fn drive_teams_call(
     conversation_id: Option<&str>,
 ) -> Result<CallState, ProviderError> {
     let expression = match conversation_id {
-        Some(conversation_id) => format!("xbabel.call({action:?},{conversation_id:?})"),
-        None => format!("xbabel.call({action:?})"),
+        Some(conversation_id) => {
+            format!("window.xbabel.call({action:?},{conversation_id:?})")
+        }
+        None => format!("window.xbabel.call({action:?})"),
     };
-    let value = eval_teams(port, 36, &expression, false)?;
+    let value = eval_bridged(port, 36, &expression)?;
+    if value["ok"].as_bool() == Some(false) {
+        return Err(ProviderError::new(
+            value["error"]
+                .as_str()
+                .unwrap_or("Teams-Anruf fehlgeschlagen"),
+        ));
+    }
     parse_call_state(&value).ok_or_else(|| ProviderError::new("Teams-Call-Status fehlt"))
 }
 

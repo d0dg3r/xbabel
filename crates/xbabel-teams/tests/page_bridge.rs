@@ -230,6 +230,141 @@ function matches(el, sel) {
     serde_json::from_slice(&output.stdout).expect("thread json")
 }
 
+fn run_calls(scenario: &str) -> serde_json::Value {
+    let script = concat!(env!("CARGO_MANIFEST_DIR"), "/src/page_bridge.js");
+    let harness = r#"
+const fs = require("fs");
+const scenario = process.argv[1];
+const ada = "19:ada@unq.gbl.spaces";
+let calls = [];
+let muteClicks = 0;
+const mute = node({ "data-tid": "toggle-mute" }, []);
+mute.click = () => { muteClicks += 1; };
+const document = {
+  querySelector(sel) { return sel.includes("toggle-mute") ? mute : null; },
+  querySelectorAll() { return []; },
+};
+const callingService = {
+  async startCall(input) {
+    if (scenario === "missing") throw new Error("missing");
+    calls = [{ state: "dialing", conversationId: input.conversationId }];
+  },
+  async acceptCall() { calls = [{ state: "connected" }]; },
+  async leaveCall() { calls = []; },
+  async rejectCall() { calls = []; },
+};
+const window = {
+  document,
+  msTeamsCalling: {
+    acct: {
+      deref() {
+        if (scenario === "down") return null;
+        return {
+          callingService: scenario === "missing-actions" ? {} : callingService,
+          activeCallsService: {
+            getActiveCalls() { return calls.slice(); },
+          },
+        };
+      },
+    },
+  },
+};
+global.document = document;
+global.window = window;
+eval(fs.readFileSync(process.argv[2], "utf8"));
+(async () => {
+  if (scenario === "missing-actions" || scenario === "down") {
+    const missing = await window.xbabel.call("place", ada);
+    console.log(JSON.stringify({ missing, muteClicks }));
+    return;
+  }
+  const place = await window.xbabel.call("place", ada);
+  const afterPlace = await window.xbabel.call("state");
+  const answer = await window.xbabel.call("answer");
+  const mute = await window.xbabel.call("mute");
+  const unmute = await window.xbabel.call("unmute");
+  const hangup = await window.xbabel.call("hangup");
+  calls = [{ state: "ringing_incoming" }];
+  const reject = await window.xbabel.call("reject");
+  console.log(JSON.stringify({
+    place, afterPlace, answer, mute, unmute, hangup, reject, muteClicks,
+  }));
+})();
+
+function node(attrs, children, text) {
+  return {
+    attrs, children: children || [], text: text || "",
+    get textContent() { return this.text; },
+    getAttribute(name) { return Object.prototype.hasOwnProperty.call(this.attrs, name) ? this.attrs[name] : null; },
+    querySelector() { return null; },
+    querySelectorAll() { return []; },
+  };
+}
+"#;
+    let output = Command::new("node")
+        .arg("-e")
+        .arg(harness)
+        .arg(scenario)
+        .arg(script)
+        .output()
+        .expect("node runs the call bridge");
+    assert!(
+        output.status.success(),
+        "call bridge failed: {}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    serde_json::from_slice(&output.stdout).expect("call json")
+}
+
+#[test]
+fn page_bridge_drives_org_call_controls_and_fails_closed() {
+    use xbabel_core::CallState;
+    use xbabel_teams::chats::parse_call_state;
+
+    let up = run_calls("up");
+    assert_eq!(
+        parse_call_state(&up["place"]).expect("place"),
+        CallState::Dialing
+    );
+    assert_eq!(
+        parse_call_state(&up["afterPlace"]).expect("state"),
+        CallState::Dialing
+    );
+    assert_eq!(
+        parse_call_state(&up["answer"]).expect("answer"),
+        CallState::Connected
+    );
+    assert_eq!(
+        parse_call_state(&up["mute"]).expect("mute"),
+        CallState::Connected
+    );
+    assert_eq!(
+        parse_call_state(&up["unmute"]).expect("unmute"),
+        CallState::Connected
+    );
+    assert_eq!(up["muteClicks"], 2);
+    assert_eq!(
+        parse_call_state(&up["hangup"]).expect("hangup"),
+        CallState::Ended
+    );
+    assert_eq!(
+        parse_call_state(&up["reject"]).expect("reject"),
+        CallState::Ended
+    );
+
+    let missing = run_calls("missing-actions");
+    assert_eq!(missing["missing"]["ok"], false);
+    assert!(
+        missing["missing"]["error"]
+            .as_str()
+            .unwrap_or_default()
+            .contains("nicht verfügbar")
+    );
+
+    let down = run_calls("down");
+    assert_eq!(down["missing"]["ok"], false);
+}
+
 #[test]
 fn page_bridge_reads_sends_and_marks_the_open_thread() {
     let up = run_thread("up");

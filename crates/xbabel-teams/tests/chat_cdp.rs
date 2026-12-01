@@ -126,7 +126,7 @@ fn reads_chat_list_presence_thread_and_call_controls_over_loopback_cdp() {
     assert!(
         expressions
             .iter()
-            .any(|expr| expr.contains("xbabel.call(\"place\",\"ada\")"))
+            .any(|expr| expr.contains("window.xbabel.call(\"place\",\"ada\")"))
     );
     assert!(expressions.iter().any(|expr| expr.contains("\"reject\"")));
     assert!(expressions.iter().any(|expr| expr.contains("\"mute\"")));

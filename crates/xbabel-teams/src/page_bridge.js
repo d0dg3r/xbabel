@@ -155,3 +155,88 @@ window.xbabel.presence = function () {
   const mapped = xbabelMapPresence(text);
   return mapped || xbabelNotReady();
 };
+
+function xbabelActiveCallState(live) {
+  if (!live || !live.activeCallsService || typeof live.activeCallsService.getActiveCalls !== "function") {
+    return null;
+  }
+  const calls = live.activeCallsService.getActiveCalls() || [];
+  if (!calls.length) return "ended";
+  const first = calls[0] || {};
+  const raw = String(first.state || first.status || first.phase || "").toLowerCase();
+  if (raw.includes("ring") || raw.includes("incoming")) return "ringing_incoming";
+  if (raw.includes("dial") || raw.includes("outgoing") || raw.includes("connecting")) return "dialing";
+  if (raw.includes("end") || raw.includes("idle")) return "ended";
+  return "connected";
+}
+
+function xbabelToggleLocalMute() {
+  const button =
+    document.querySelector('[data-tid="toggle-mute"]') ||
+    document.querySelector('[aria-label*="Stumm"]') ||
+    document.querySelector('[aria-label*="Mute"]') ||
+    document.querySelector('[aria-label*="Unmute"]');
+  if (!button || typeof button.click !== "function") return false;
+  button.click();
+  return true;
+}
+
+window.xbabel.call = async function (action, conversationId) {
+  const live = xbabelServices();
+  if (!live) return xbabelNotReady();
+  const calling = live.callingService || {};
+  try {
+    if (action === "state") {
+      const state = xbabelActiveCallState(live);
+      if (!state) return xbabelNotReady();
+      return { state: state };
+    }
+    if (action === "place") {
+      if (!conversationId || typeof calling.startCall !== "function") {
+        return { ok: false, error: "Teams-Anruf nicht verfügbar" };
+      }
+      await calling.startCall({ conversationId: conversationId });
+      const state = xbabelActiveCallState(live) || "dialing";
+      return { state: state };
+    }
+    if (action === "answer") {
+      if (typeof calling.acceptCall !== "function") {
+        return { ok: false, error: "Teams-Anruf nicht verfügbar" };
+      }
+      await calling.acceptCall();
+      return { state: xbabelActiveCallState(live) || "connected" };
+    }
+    if (action === "hangup") {
+      if (typeof calling.leaveCall !== "function") {
+        return { ok: false, error: "Teams-Anruf nicht verfügbar" };
+      }
+      await calling.leaveCall();
+      return { state: xbabelActiveCallState(live) || "ended" };
+    }
+    if (action === "reject") {
+      if (typeof calling.rejectCall === "function") {
+        await calling.rejectCall();
+      } else if (typeof calling.dismissCall === "function") {
+        await calling.dismissCall();
+      } else if (typeof calling.leaveCall === "function") {
+        await calling.leaveCall();
+      } else {
+        return { ok: false, error: "Teams-Anruf nicht verfügbar" };
+      }
+      const state = xbabelActiveCallState(live);
+      if (state && state !== "ended" && state !== "ringing_incoming") {
+        return { ok: false, error: "Teams-Anruf nicht beendet" };
+      }
+      return { state: "ended" };
+    }
+    if (action === "mute" || action === "unmute") {
+      if (!xbabelToggleLocalMute()) {
+        return { ok: false, error: "Teams-Mikrofon nicht verfügbar" };
+      }
+      return { state: xbabelActiveCallState(live) || "connected" };
+    }
+    return { ok: false, error: "Unbekannte Call-Aktion" };
+  } catch (_) {
+    return { ok: false, error: "Teams-Anruf fehlgeschlagen" };
+  }
+};
