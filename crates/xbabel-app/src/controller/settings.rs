@@ -25,9 +25,7 @@ impl HubController {
         let registrar = registrar.trim();
         let username = username.trim();
         if registrar.is_empty() || username.is_empty() || password.is_empty() {
-            return Err(StoreError::new(
-                "SIP registrar, username und Passwort sind Pflicht",
-            ));
+            return Err(StoreError::new(self.settings_sip_credentials_required()));
         }
         let idx = self.config.sip_endpoints.len() + 1;
         let account_id = AccountId(format!("sip-{idx}"));
@@ -35,7 +33,7 @@ impl HubController {
         self.secrets
             .set_secret(&sip_secret_key(&account_id, &endpoint_id), password)?;
         let display = if name.trim().is_empty() {
-            format!("SIP · {username}")
+            self.settings_sip_account_line(username)
         } else {
             name.trim().to_string()
         };
@@ -58,20 +56,24 @@ impl HubController {
         });
         self.persist_config()?;
         self.attach_call_provider(Box::new(FakeSipCallProvider::new(account_id.clone())));
-        self.session_use
-            .insert(account_id, SessionUse::TeamsClient);
+        self.session_use.insert(account_id, SessionUse::TeamsClient);
         let _ = self.register_sip_endpoint(&endpoint_id)?;
         Ok(endpoint_id)
     }
 
-    pub fn register_sip_endpoint(&mut self, endpoint_id: &str) -> Result<SessionHealth, StoreError> {
+    pub fn register_sip_endpoint(
+        &mut self,
+        endpoint_id: &str,
+    ) -> Result<SessionHealth, StoreError> {
         let endpoint = self
             .config
             .sip_endpoints
             .iter()
             .find(|ep| ep.id == endpoint_id)
             .cloned()
-            .ok_or_else(|| StoreError::new(format!("SIP-Endpoint '{endpoint_id}' nicht gefunden")))?;
+            .ok_or_else(|| {
+                StoreError::new(format!("SIP-Endpoint '{endpoint_id}' nicht gefunden"))
+            })?;
         if !endpoint.enabled {
             self.sip_registrar.unregister(&endpoint.id)?;
             return Ok(SessionHealth::Offline);
@@ -103,7 +105,9 @@ impl HubController {
             .sip_endpoints
             .iter_mut()
             .find(|ep| ep.id == endpoint_id)
-            .ok_or_else(|| StoreError::new(format!("SIP-Endpoint '{endpoint_id}' nicht gefunden")))?;
+            .ok_or_else(|| {
+                StoreError::new(format!("SIP-Endpoint '{endpoint_id}' nicht gefunden"))
+            })?;
         endpoint.enabled = enabled;
         self.persist_config()?;
         let _ = self.register_sip_endpoint(endpoint_id)?;
@@ -122,7 +126,7 @@ impl HubController {
         let host = host.trim();
         let username = username.trim();
         if host.is_empty() || username.is_empty() || password.is_empty() {
-            return Err(StoreError::new("IMAP host, username und Passwort sind Pflicht"));
+            return Err(StoreError::new(self.settings_imap_credentials_required()));
         }
         let idx = self.config.mail_sources.len() + 1;
         let account_id = AccountId(format!("imap-{idx}"));
@@ -132,7 +136,7 @@ impl HubController {
         self.config.accounts.push(AccountConfig {
             id: account_id.clone(),
             display_name: if name.trim().is_empty() {
-                format!("IMAP · {username}")
+                self.settings_imap_account_line(username)
             } else {
                 name.trim().to_string()
             },
@@ -145,7 +149,7 @@ impl HubController {
             kind: MailSourceKind::Imap,
             context,
             name: if name.trim().is_empty() {
-                format!("IMAP · {username}")
+                self.settings_imap_account_line(username)
             } else {
                 name.trim().to_string()
             },
@@ -177,7 +181,7 @@ impl HubController {
             &session.access_token,
         )?;
         let display = if name.trim().is_empty() {
-            format!("Matrix · {}", session.user_id)
+            self.settings_matrix_account_line(&session.user_id)
         } else {
             name.trim().to_string()
         };
@@ -209,8 +213,7 @@ impl HubController {
                 access_token: session.access_token,
             },
         )));
-        self.session_use
-            .insert(account_id, SessionUse::TeamsClient);
+        self.session_use.insert(account_id, SessionUse::TeamsClient);
         Ok(matrix_id)
     }
 
@@ -228,9 +231,7 @@ impl HubController {
         let user_id = user_id.trim();
         let token = token.trim();
         if team_id.is_empty() || user_id.is_empty() || token.is_empty() {
-            return Err(StoreError::new(
-                "Slack team_id, user_id und Token sind Pflicht",
-            ));
+            return Err(StoreError::new(self.settings_slack_credentials_required()));
         }
         let idx = self.config.slack_accounts.len() + 1;
         let account_id = AccountId(format!("slack-{idx}"));
@@ -243,7 +244,7 @@ impl HubController {
             } else {
                 team_name
             };
-            format!("Slack · {label}")
+            self.settings_slack_account_line(label)
         } else {
             name.trim().to_string()
         };
@@ -272,8 +273,7 @@ impl HubController {
             "https://slack.com/api",
             context,
         )));
-        self.session_use
-            .insert(account_id, SessionUse::TeamsClient);
+        self.session_use.insert(account_id, SessionUse::TeamsClient);
         Ok(slack_id)
     }
 
@@ -289,9 +289,7 @@ impl HubController {
         let username = username.trim();
         let app_password = app_password.trim();
         if base_url.is_empty() || username.is_empty() || app_password.is_empty() {
-            return Err(StoreError::new(
-                "Talk base URL, username und App-Passwort sind Pflicht",
-            ));
+            return Err(StoreError::new(self.settings_talk_credentials_required()));
         }
         let idx = self.config.talk_accounts.len() + 1;
         let account_id = AccountId(format!("talk-{idx}"));
@@ -299,7 +297,7 @@ impl HubController {
         self.secrets
             .set_secret(&talk_secret_key(&account_id, &talk_id), app_password)?;
         let display = if name.trim().is_empty() {
-            format!("Talk · {username}")
+            self.settings_talk_account_line(username)
         } else {
             name.trim().to_string()
         };
@@ -327,8 +325,7 @@ impl HubController {
             app_password.to_string(),
             context,
         )));
-        self.session_use
-            .insert(account_id, SessionUse::TeamsClient);
+        self.session_use.insert(account_id, SessionUse::TeamsClient);
         Ok(talk_id)
     }
 
@@ -430,7 +427,9 @@ impl HubController {
             .matrix_accounts
             .iter_mut()
             .find(|a| a.id == matrix_id)
-            .ok_or_else(|| StoreError::new(format!("Matrix-Account '{matrix_id}' nicht gefunden")))?;
+            .ok_or_else(|| {
+                StoreError::new(format!("Matrix-Account '{matrix_id}' nicht gefunden"))
+            })?;
         account.enabled = enabled;
         self.persist_config()?;
         Ok(())
@@ -480,18 +479,14 @@ impl HubController {
     ) -> Result<String, StoreError> {
         let command = command.trim();
         if command.is_empty() {
-            return Err(StoreError::new("Plugin-Command ist Pflicht"));
+            return Err(StoreError::new(self.settings_plugin_command_required()));
         }
         let idx = self.config.plugin_accounts.len() + 1;
         let account_id = AccountId(format!("plugin-{idx}"));
         let plugin_id = format!("src-plugin-{idx}");
-        let plugin_name = command
-            .rsplit('/')
-            .next()
-            .unwrap_or(command)
-            .to_string();
+        let plugin_name = command.rsplit('/').next().unwrap_or(command).to_string();
         let display = if name.trim().is_empty() {
-            format!("Plugin · {plugin_name}")
+            self.settings_plugin_account_line(&plugin_name)
         } else {
             name.trim().to_string()
         };
@@ -499,8 +494,7 @@ impl HubController {
         let transport = match transport {
             Some(transport) => transport,
             None => Box::new(
-                spawn_stdio_transport(command, args)
-                    .map_err(|err| StoreError::new(err.message))?,
+                spawn_stdio_transport(command, args).map_err(|err| StoreError::new(err.message))?,
             ),
         };
         self.config.accounts.push(AccountConfig {
@@ -523,8 +517,7 @@ impl HubController {
             account_id.clone(),
             transport,
         )));
-        self.session_use
-            .insert(account_id, SessionUse::TeamsClient);
+        self.session_use.insert(account_id, SessionUse::TeamsClient);
         Ok(plugin_id)
     }
 
@@ -539,7 +532,9 @@ impl HubController {
             .plugin_accounts
             .iter_mut()
             .find(|a| a.id == plugin_id)
-            .ok_or_else(|| StoreError::new(format!("Plugin-Account '{plugin_id}' nicht gefunden")))?;
+            .ok_or_else(|| {
+                StoreError::new(format!("Plugin-Account '{plugin_id}' nicht gefunden"))
+            })?;
         account.enabled = enabled;
         self.persist_config()?;
         Ok(())
@@ -557,7 +552,7 @@ impl HubController {
         let username = username.trim();
         if url.is_empty() || username.is_empty() || password.is_empty() {
             return Err(StoreError::new(
-                "CardDAV URL, username und Passwort sind Pflicht",
+                self.settings_carddav_credentials_required(),
             ));
         }
         let idx = self.config.address_book_sources.len() + 1;
@@ -568,27 +563,29 @@ impl HubController {
         self.config.accounts.push(AccountConfig {
             id: account_id.clone(),
             display_name: if name.trim().is_empty() {
-                format!("CardDAV · {username}")
+                self.settings_carddav_account_line(username)
             } else {
                 name.trim().to_string()
             },
             provider: ProviderKind::ExternalPlugin("carddav".into()),
             context,
         });
-        self.config.address_book_sources.push(AddressBookSourceConfig {
-            id: source_id.clone(),
-            account_id,
-            kind: AddressBookSourceKind::CardDav,
-            context,
-            name: if name.trim().is_empty() {
-                format!("CardDAV · {username}")
-            } else {
-                name.trim().to_string()
-            },
-            enabled: true,
-            url: url.to_string(),
-            username: Some(username.to_string()),
-        });
+        self.config
+            .address_book_sources
+            .push(AddressBookSourceConfig {
+                id: source_id.clone(),
+                account_id,
+                kind: AddressBookSourceKind::CardDav,
+                context,
+                name: if name.trim().is_empty() {
+                    self.settings_carddav_account_line(username)
+                } else {
+                    name.trim().to_string()
+                },
+                enabled: true,
+                url: url.to_string(),
+                username: Some(username.to_string()),
+            });
         self.persist_config()?;
         Ok(source_id)
     }
@@ -762,10 +759,9 @@ impl HubController {
             .iter()
             .any(|account| &account.id == account_id)
         {
-            return Err(StoreError::new(format!(
-                "Konto '{}' nicht gefunden",
-                account_id.0
-            )));
+            return Err(StoreError::new(
+                self.settings_account_not_found(&account_id.0),
+            ));
         }
         let removed_sources: Vec<String> = self
             .config
@@ -884,7 +880,7 @@ impl HubController {
     pub fn set_default_jitsi_base_url(&mut self, base_url: &str) -> Result<(), StoreError> {
         let trimmed = base_url.trim().trim_end_matches('/');
         if trimmed.is_empty() {
-            return Err(StoreError::new("Jitsi Basis-URL darf nicht leer sein"));
+            return Err(StoreError::new(self.settings_jitsi_url_required()));
         }
         self.config.default_jitsi_base_url = trimmed.to_string();
         self.persist_config()
@@ -924,7 +920,7 @@ impl HubController {
     pub fn set_babelfish_ollama_base_url(&mut self, base_url: &str) -> Result<(), StoreError> {
         let trimmed = base_url.trim().trim_end_matches('/');
         if trimmed.is_empty() {
-            return Err(StoreError::new("Ollama Basis-URL darf nicht leer sein"));
+            return Err(StoreError::new(self.settings_ollama_url_required()));
         }
         self.config.babelfish.ollama_base_url = trimmed.to_string();
         self.persist_config()
@@ -933,7 +929,7 @@ impl HubController {
     pub fn set_babelfish_model(&mut self, model: &str) -> Result<(), StoreError> {
         let trimmed = model.trim();
         if trimmed.is_empty() {
-            return Err(StoreError::new("Babelfish-Modell darf nicht leer sein"));
+            return Err(StoreError::new(self.settings_babelfish_model_required()));
         }
         self.config.babelfish.model = trimmed.to_string();
         self.persist_config()
@@ -943,7 +939,7 @@ impl HubController {
         let trimmed = lang.trim();
         if trimmed.is_empty() {
             return Err(StoreError::new(
-                "Babelfish-Übersetzungsziel darf nicht leer sein",
+                self.settings_babelfish_translation_required(),
             ));
         }
         self.config.babelfish.translate_default = trimmed.to_string();

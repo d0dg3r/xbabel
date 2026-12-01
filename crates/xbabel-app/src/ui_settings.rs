@@ -157,7 +157,7 @@ impl XbabelHubView {
             let _ = XdgUrlOpener.open_url(&auth_url);
 
             let display = if name.is_empty() {
-                String::from("Google Calendar")
+                self.hub.settings_google_calendar_preset().to_string()
             } else {
                 name
             };
@@ -278,7 +278,7 @@ impl XbabelHubView {
             ) {
                 Ok(_) => {
                     let label = if name.is_empty() {
-                        format!("IMAP · {username}")
+                        self.hub.settings_imap_account_line(&username)
                     } else {
                         name
                     };
@@ -316,7 +316,7 @@ impl XbabelHubView {
             ) {
                 Ok(_) => {
                     let label = if name.is_empty() {
-                        format!("CardDAV · {username}")
+                        self.hub.settings_carddav_account_line(&username)
                     } else {
                         name
                     };
@@ -351,7 +351,7 @@ impl XbabelHubView {
                 name.as_str()
             };
             match self.hub.add_matrix_account(
-                &format!("Matrix · {username}"),
+                &self.hub.settings_matrix_account_line(&username),
                 &raw_url,
                 &username,
                 device_id,
@@ -469,7 +469,7 @@ impl XbabelHubView {
             let display = if name.is_empty() {
                 String::new()
             } else {
-                format!("Slack · {name}")
+                self.hub.settings_slack_account_line(&name)
             };
             match self.hub.add_slack_account(
                 &display,
@@ -524,7 +524,7 @@ impl XbabelHubView {
             ) {
                 Ok(_) => {
                     let label = if name.is_empty() {
-                        format!("Talk · {username}")
+                        self.hub.settings_talk_account_line(&username)
                     } else {
                         name.clone()
                     };
@@ -595,7 +595,7 @@ impl XbabelHubView {
             ) {
                 Ok(_) => {
                     let label = if name.is_empty() {
-                        format!("SIP · {username}")
+                        self.hub.settings_sip_account_line(&username)
                     } else {
                         name
                     };
@@ -778,7 +778,7 @@ impl XbabelHubView {
         for account in &hub_config.matrix_accounts {
             chat_account_rows.push((
                 account.id.clone(),
-                format!("Matrix · {}", account.name),
+                self.hub.settings_matrix_account_line(&account.name),
                 account.enabled,
                 "matrix".into(),
                 account.account_id.clone(),
@@ -787,7 +787,7 @@ impl XbabelHubView {
         for account in &hub_config.slack_accounts {
             chat_account_rows.push((
                 account.id.clone(),
-                format!("Slack · {}", account.name),
+                self.hub.settings_slack_account_line(&account.name),
                 account.enabled,
                 "slack".into(),
                 account.account_id.clone(),
@@ -796,7 +796,7 @@ impl XbabelHubView {
         for account in &hub_config.talk_accounts {
             chat_account_rows.push((
                 account.id.clone(),
-                format!("Talk · {}", account.name),
+                self.hub.settings_talk_account_line(&account.name),
                 account.enabled,
                 "talk".into(),
                 account.account_id.clone(),
@@ -805,7 +805,7 @@ impl XbabelHubView {
         for account in &hub_config.plugin_accounts {
             chat_account_rows.push((
                 account.id.clone(),
-                format!("Plugin · {}", account.name),
+                self.hub.settings_plugin_account_line(&account.name),
                 account.enabled,
                 "plugin".into(),
                 account.account_id.clone(),
@@ -954,7 +954,7 @@ impl XbabelHubView {
                             .gap_2()
                             .child(Self::pill_button(
                                 "preset-icloud",
-                                "Apple iCloud",
+                                self.hub.settings_icloud_preset(),
                                 mode == OnboardingMode::AppleIcloud,
                                 |this, window, cx| {
                                     this.select_onboarding_mode(
@@ -967,7 +967,7 @@ impl XbabelHubView {
                             ))
                             .child(Self::pill_button(
                                 "preset-nc",
-                                "Nextcloud",
+                                self.hub.settings_nextcloud_preset(),
                                 mode == OnboardingMode::Nextcloud,
                                 |this, window, cx| {
                                     this.select_onboarding_mode(
@@ -980,7 +980,7 @@ impl XbabelHubView {
                             ))
                             .child(Self::pill_button(
                                 "preset-caldav",
-                                "Custom CalDAV",
+                                self.hub.settings_custom_caldav_preset(),
                                 mode == OnboardingMode::CustomCaldav,
                                 |this, window, cx| {
                                     this.select_onboarding_mode(
@@ -993,7 +993,7 @@ impl XbabelHubView {
                             ))
                             .child(Self::pill_button(
                                 "preset-google",
-                                "Google Calendar",
+                                self.hub.settings_google_calendar_preset(),
                                 mode == OnboardingMode::GoogleCalendar,
                                 |this, window, cx| {
                                     this.select_onboarding_mode(
@@ -1006,7 +1006,7 @@ impl XbabelHubView {
                             ))
                             .child(Self::pill_button(
                                 "preset-teams-org",
-                                "Teams Org",
+                                self.hub.settings_teams_org_preset(),
                                 mode == OnboardingMode::TeamsOrg,
                                 |this, window, cx| {
                                     this.select_onboarding_mode(
@@ -1041,7 +1041,7 @@ impl XbabelHubView {
                             ))
                             .child(Self::pill_button(
                                 "preset-imap",
-                                "IMAP Mail",
+                                self.hub.settings_imap_mail_preset(),
                                 mode == OnboardingMode::ImapMail,
                                 |this, window, cx| {
                                     this.select_onboarding_mode(
@@ -1054,7 +1054,7 @@ impl XbabelHubView {
                             ))
                             .child(Self::pill_button(
                                 "preset-carddav",
-                                "CardDAV",
+                                self.hub.settings_carddav_preset(),
                                 mode == OnboardingMode::CardDavContacts,
                                 |this, window, cx| {
                                     this.select_onboarding_mode(
@@ -1067,7 +1067,7 @@ impl XbabelHubView {
                             ))
                             .child(Self::pill_button(
                                 "preset-matrix",
-                                "Matrix",
+                                self.hub.settings_matrix_preset(),
                                 mode == OnboardingMode::MatrixChat,
                                 |this, window, cx| {
                                     this.select_onboarding_mode(
@@ -1080,7 +1080,7 @@ impl XbabelHubView {
                             ))
                             .child(Self::pill_button(
                                 "preset-slack",
-                                "Slack",
+                                self.hub.settings_slack_preset(),
                                 mode == OnboardingMode::SlackChat,
                                 |this, window, cx| {
                                     this.select_onboarding_mode(
@@ -1093,7 +1093,7 @@ impl XbabelHubView {
                             ))
                             .child(Self::pill_button(
                                 "preset-talk",
-                                "Talk",
+                                self.hub.settings_talk_preset(),
                                 mode == OnboardingMode::TalkChat,
                                 |this, window, cx| {
                                     this.select_onboarding_mode(
@@ -1119,7 +1119,7 @@ impl XbabelHubView {
                             ))
                             .child(Self::pill_button(
                                 "preset-sip",
-                                "SIP",
+                                self.hub.settings_sip_preset(),
                                 mode == OnboardingMode::SipAccount,
                                 |this, window, cx| {
                                     this.select_onboarding_mode(

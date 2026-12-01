@@ -903,6 +903,81 @@ impl HubController {
         }
     }
 
+    /// SIP preset. The product name is shared.
+    pub fn settings_sip_preset(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German | InterfaceLanguage::English => "SIP",
+        }
+    }
+
+    /// Nextcloud Talk preset. The product name is shared.
+    pub fn settings_talk_preset(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German | InterfaceLanguage::English => "Talk",
+        }
+    }
+
+    /// Slack preset. The product name is shared.
+    pub fn settings_slack_preset(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German | InterfaceLanguage::English => "Slack",
+        }
+    }
+
+    /// Matrix preset. The product name is shared.
+    pub fn settings_matrix_preset(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German | InterfaceLanguage::English => "Matrix",
+        }
+    }
+
+    /// CardDAV preset. The product name is shared.
+    pub fn settings_carddav_preset(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German | InterfaceLanguage::English => "CardDAV",
+        }
+    }
+
+    /// IMAP Mail preset. The product name is shared.
+    pub fn settings_imap_mail_preset(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German | InterfaceLanguage::English => "IMAP Mail",
+        }
+    }
+
+    /// Teams Org preset. The product name is shared.
+    pub fn settings_teams_org_preset(&self) -> &'static str {
+        self.teams_account_preset(TeamsAccountKind::Org)
+    }
+
+    /// Google Calendar preset and default account name. The product name is shared.
+    pub fn settings_google_calendar_preset(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German | InterfaceLanguage::English => "Google Calendar",
+        }
+    }
+
+    /// Custom CalDAV preset. The product name is shared.
+    pub fn settings_custom_caldav_preset(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German | InterfaceLanguage::English => "Custom CalDAV",
+        }
+    }
+
+    /// Nextcloud preset. The product name is shared.
+    pub fn settings_nextcloud_preset(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German | InterfaceLanguage::English => "Nextcloud",
+        }
+    }
+
+    /// Apple iCloud preset. The product name is shared.
+    pub fn settings_icloud_preset(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German | InterfaceLanguage::English => "Apple iCloud",
+        }
+    }
+
     /// Chat plugin preset in the active **InterfaceLanguage**.
     pub fn settings_chat_plugin_preset(&self) -> &'static str {
         match self.interface_language {
@@ -925,6 +1000,171 @@ impl HubController {
             (InterfaceLanguage::English, TeamsAccountKind::Personal) => "Teams Personal",
             (InterfaceLanguage::German, TeamsAccountKind::Personal) => "Teams Privat",
             (_, TeamsAccountKind::Org) => "Teams Org",
+        }
+    }
+
+    /// Teams session started. Profile name and CDP port stay verbatim.
+    pub fn settings_teams_session_started(
+        &self,
+        profile: &str,
+        mode_label: &str,
+        port: u16,
+    ) -> String {
+        match self.interface_language {
+            InterfaceLanguage::German => format!(
+                "Teams Session '{profile}' ({mode_label}, CDP :{port}) gestartet — zero tokens auf Disk."
+            ),
+            InterfaceLanguage::English => format!(
+                "Teams session '{profile}' ({mode_label}, CDP :{port}) started — zero tokens on disk."
+            ),
+        }
+    }
+
+    /// Visible Teams login mode inside the session-start line. The mode name is shared.
+    pub fn settings_visible_login_mode(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German | InterfaceLanguage::English => "Visible-Login",
+        }
+    }
+
+    /// SIP account label. The product name is shared.
+    pub fn settings_sip_account_line(&self, username: &str) -> String {
+        match self.interface_language {
+            InterfaceLanguage::German | InterfaceLanguage::English => format!("SIP · {username}"),
+        }
+    }
+
+    /// Chat-plugin account label. The product name is shared.
+    pub fn settings_plugin_account_line(&self, name: &str) -> String {
+        match self.interface_language {
+            InterfaceLanguage::German | InterfaceLanguage::English => format!("Plugin · {name}"),
+        }
+    }
+
+    /// Talk account label. The product name is shared.
+    pub fn settings_talk_account_line(&self, username: &str) -> String {
+        match self.interface_language {
+            InterfaceLanguage::German | InterfaceLanguage::English => {
+                format!("Talk · {username}")
+            }
+        }
+    }
+
+    /// Slack account label. The product name is shared.
+    pub fn settings_slack_account_line(&self, name: &str) -> String {
+        match self.interface_language {
+            InterfaceLanguage::German | InterfaceLanguage::English => format!("Slack · {name}"),
+        }
+    }
+
+    /// Matrix account label. The product name is shared.
+    pub fn settings_matrix_account_line(&self, name: &str) -> String {
+        match self.interface_language {
+            InterfaceLanguage::German | InterfaceLanguage::English => format!("Matrix · {name}"),
+        }
+    }
+
+    /// CardDAV account label. The product name is shared.
+    pub fn settings_carddav_account_line(&self, username: &str) -> String {
+        match self.interface_language {
+            InterfaceLanguage::German | InterfaceLanguage::English => {
+                format!("CardDAV · {username}")
+            }
+        }
+    }
+
+    /// IMAP account label. The product name is shared.
+    pub fn settings_imap_account_line(&self, username: &str) -> String {
+        match self.interface_language {
+            InterfaceLanguage::German | InterfaceLanguage::English => format!("IMAP · {username}"),
+        }
+    }
+
+    /// Empty Babelfish translation target.
+    pub fn settings_babelfish_translation_required(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => "Babelfish-Übersetzungsziel darf nicht leer sein",
+            InterfaceLanguage::English => "Babelfish translation target must not be empty",
+        }
+    }
+
+    /// Empty Babelfish model.
+    pub fn settings_babelfish_model_required(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => "Babelfish-Modell darf nicht leer sein",
+            InterfaceLanguage::English => "Babelfish model must not be empty",
+        }
+    }
+
+    /// Empty Ollama base URL.
+    pub fn settings_ollama_url_required(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => "Ollama Basis-URL darf nicht leer sein",
+            InterfaceLanguage::English => "Ollama base URL must not be empty",
+        }
+    }
+
+    /// Empty Jitsi base URL.
+    pub fn settings_jitsi_url_required(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => "Jitsi Basis-URL darf nicht leer sein",
+            InterfaceLanguage::English => "Jitsi base URL must not be empty",
+        }
+    }
+
+    /// Missing account the user tried to remove.
+    pub fn settings_account_not_found(&self, account_id: &str) -> String {
+        match self.interface_language {
+            InterfaceLanguage::German => format!("Konto '{account_id}' nicht gefunden"),
+            InterfaceLanguage::English => format!("Account '{account_id}' not found"),
+        }
+    }
+
+    /// Missing CardDAV URL, username, or password.
+    pub fn settings_carddav_credentials_required(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => "CardDAV URL, username und Passwort sind Pflicht",
+            InterfaceLanguage::English => "CardDAV URL, username, and password are required",
+        }
+    }
+
+    /// Missing chat-plugin command.
+    pub fn settings_plugin_command_required(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => "Plugin-Command ist Pflicht",
+            InterfaceLanguage::English => "Plugin command is required",
+        }
+    }
+
+    /// Missing Talk base URL, username, or app password.
+    pub fn settings_talk_credentials_required(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => "Talk base URL, username und App-Passwort sind Pflicht",
+            InterfaceLanguage::English => "Talk base URL, username, and app password are required",
+        }
+    }
+
+    /// Missing Slack team id, user id, or token.
+    pub fn settings_slack_credentials_required(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => "Slack team_id, user_id und Token sind Pflicht",
+            InterfaceLanguage::English => "Slack team_id, user_id, and token are required",
+        }
+    }
+
+    /// Missing IMAP host, username, or password.
+    pub fn settings_imap_credentials_required(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => "IMAP host, username und Passwort sind Pflicht",
+            InterfaceLanguage::English => "IMAP host, username, and password are required",
+        }
+    }
+
+    /// Missing SIP registrar, username, or password.
+    pub fn settings_sip_credentials_required(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => "SIP registrar, username und Passwort sind Pflicht",
+            InterfaceLanguage::English => "SIP registrar, username, and password are required",
         }
     }
 
@@ -1089,6 +1329,228 @@ mod tests {
             hub.settings_nextcloud_hint(),
             "Enter your Nextcloud base URL; `/remote.php/dav` is added automatically."
         );
+    }
+
+    #[test]
+    fn english_teams_session_started_names_the_profile_and_port() {
+        let hub = english_hub();
+        assert_eq!(
+            hub.settings_teams_session_started("work", "Visible-Login", 9222),
+            "Teams session 'work' (Visible-Login, CDP :9222) started — zero tokens on disk."
+        );
+    }
+
+    #[test]
+    fn english_visible_login_mode_keeps_the_hyphenated_name() {
+        let hub = english_hub();
+        assert_eq!(hub.settings_visible_login_mode(), "Visible-Login");
+    }
+
+    #[test]
+    fn english_sip_account_line_keeps_the_product_name() {
+        let hub = english_hub();
+        assert_eq!(hub.settings_sip_account_line("ada"), "SIP · ada");
+    }
+
+    #[test]
+    fn english_plugin_account_line_keeps_the_product_name() {
+        let hub = english_hub();
+        assert_eq!(hub.settings_plugin_account_line("ada"), "Plugin · ada");
+    }
+
+    #[test]
+    fn english_talk_account_line_keeps_the_product_name() {
+        let hub = english_hub();
+        assert_eq!(hub.settings_talk_account_line("ada"), "Talk · ada");
+    }
+
+    #[test]
+    fn english_slack_account_line_keeps_the_product_name() {
+        let hub = english_hub();
+        assert_eq!(hub.settings_slack_account_line("ada"), "Slack · ada");
+    }
+
+    #[test]
+    fn english_matrix_account_line_keeps_the_product_name() {
+        let hub = english_hub();
+        assert_eq!(hub.settings_matrix_account_line("ada"), "Matrix · ada");
+    }
+
+    #[test]
+    fn english_carddav_account_line_keeps_the_product_name() {
+        let hub = english_hub();
+        assert_eq!(hub.settings_carddav_account_line("ada"), "CardDAV · ada");
+    }
+
+    #[test]
+    fn english_imap_account_line_keeps_the_product_name() {
+        let hub = english_hub();
+        assert_eq!(hub.settings_imap_account_line("ada"), "IMAP · ada");
+    }
+
+    #[test]
+    fn english_babelfish_translation_error_rejects_an_empty_target() {
+        let hub = english_hub();
+        assert_eq!(
+            hub.settings_babelfish_translation_required(),
+            "Babelfish translation target must not be empty"
+        );
+    }
+
+    #[test]
+    fn english_babelfish_model_error_rejects_an_empty_model() {
+        let hub = english_hub();
+        assert_eq!(
+            hub.settings_babelfish_model_required(),
+            "Babelfish model must not be empty"
+        );
+    }
+
+    #[test]
+    fn english_ollama_url_error_rejects_an_empty_url() {
+        let hub = english_hub();
+        assert_eq!(
+            hub.settings_ollama_url_required(),
+            "Ollama base URL must not be empty"
+        );
+    }
+
+    #[test]
+    fn english_jitsi_url_error_rejects_an_empty_url() {
+        let hub = english_hub();
+        assert_eq!(
+            hub.settings_jitsi_url_required(),
+            "Jitsi base URL must not be empty"
+        );
+    }
+
+    #[test]
+    fn english_missing_account_error_names_the_account() {
+        let hub = english_hub();
+        assert_eq!(
+            hub.settings_account_not_found("acct-1"),
+            "Account 'acct-1' not found"
+        );
+    }
+
+    #[test]
+    fn english_carddav_credentials_error_names_the_required_fields() {
+        let hub = english_hub();
+        assert_eq!(
+            hub.settings_carddav_credentials_required(),
+            "CardDAV URL, username, and password are required"
+        );
+    }
+
+    #[test]
+    fn english_plugin_command_error_says_it_is_required() {
+        let hub = english_hub();
+        assert_eq!(
+            hub.settings_plugin_command_required(),
+            "Plugin command is required"
+        );
+    }
+
+    #[test]
+    fn english_talk_credentials_error_names_the_required_fields() {
+        let hub = english_hub();
+        assert_eq!(
+            hub.settings_talk_credentials_required(),
+            "Talk base URL, username, and app password are required"
+        );
+    }
+
+    #[test]
+    fn english_slack_credentials_error_names_the_required_fields() {
+        let hub = english_hub();
+        assert_eq!(
+            hub.settings_slack_credentials_required(),
+            "Slack team_id, user_id, and token are required"
+        );
+    }
+
+    #[test]
+    fn english_imap_credentials_error_names_the_required_fields() {
+        let hub = english_hub();
+        assert_eq!(
+            hub.settings_imap_credentials_required(),
+            "IMAP host, username, and password are required"
+        );
+    }
+
+    #[test]
+    fn english_sip_credentials_error_names_the_required_fields() {
+        let hub = english_hub();
+        assert_eq!(
+            hub.settings_sip_credentials_required(),
+            "SIP registrar, username, and password are required"
+        );
+    }
+
+    #[test]
+    fn english_sip_preset_says_sip() {
+        let hub = english_hub();
+        assert_eq!(hub.settings_sip_preset(), "SIP");
+    }
+
+    #[test]
+    fn english_talk_preset_says_talk() {
+        let hub = english_hub();
+        assert_eq!(hub.settings_talk_preset(), "Talk");
+    }
+
+    #[test]
+    fn english_slack_preset_says_slack() {
+        let hub = english_hub();
+        assert_eq!(hub.settings_slack_preset(), "Slack");
+    }
+
+    #[test]
+    fn english_matrix_preset_says_matrix() {
+        let hub = english_hub();
+        assert_eq!(hub.settings_matrix_preset(), "Matrix");
+    }
+
+    #[test]
+    fn english_carddav_preset_says_carddav() {
+        let hub = english_hub();
+        assert_eq!(hub.settings_carddav_preset(), "CardDAV");
+    }
+
+    #[test]
+    fn english_imap_mail_preset_says_imap_mail() {
+        let hub = english_hub();
+        assert_eq!(hub.settings_imap_mail_preset(), "IMAP Mail");
+    }
+
+    #[test]
+    fn english_teams_org_preset_says_teams_org() {
+        let hub = english_hub();
+        assert_eq!(hub.settings_teams_org_preset(), "Teams Org");
+    }
+
+    #[test]
+    fn english_google_calendar_preset_says_google_calendar() {
+        let hub = english_hub();
+        assert_eq!(hub.settings_google_calendar_preset(), "Google Calendar");
+    }
+
+    #[test]
+    fn english_custom_caldav_preset_says_custom_caldav() {
+        let hub = english_hub();
+        assert_eq!(hub.settings_custom_caldav_preset(), "Custom CalDAV");
+    }
+
+    #[test]
+    fn english_nextcloud_preset_says_nextcloud() {
+        let hub = english_hub();
+        assert_eq!(hub.settings_nextcloud_preset(), "Nextcloud");
+    }
+
+    #[test]
+    fn english_icloud_preset_says_apple_icloud() {
+        let hub = english_hub();
+        assert_eq!(hub.settings_icloud_preset(), "Apple iCloud");
     }
 
     #[test]

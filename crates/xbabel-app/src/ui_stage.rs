@@ -17,12 +17,13 @@ impl XbabelHubView {
                 self.hub.refresh_live_inbox();
                 self.refresh_teams_graph_tokens();
                 let mode_label = match mode {
-                    TeamsLaunchMode::Visible => "Visible-Login",
-                    TeamsLaunchMode::Headless => "Headless",
+                    TeamsLaunchMode::Visible => self.hub.settings_visible_login_mode(),
+                    TeamsLaunchMode::Headless => self.hub.settings_headless_button(),
                 };
-                self.onboarding_status = Some(format!(
-                    "Teams Session '{}' ({mode_label}, CDP :{port}) gestartet — zero tokens auf Disk.",
-                    spec.partition_name
+                self.onboarding_status = Some(self.hub.settings_teams_session_started(
+                    &spec.partition_name,
+                    mode_label,
+                    port,
                 ));
             }
             Err(err) => {
