@@ -1,5 +1,6 @@
 use super::*;
 
+#[cfg_attr(not(test), allow(dead_code))]
 impl HubController {
     fn hub_backup_dir(&self) -> Option<PathBuf> {
         self.config_path
@@ -274,6 +275,7 @@ impl HubController {
     }
 }
 
+#[cfg_attr(not(test), allow(dead_code))]
 fn seal_payload(passphrase: &str, payload: &[u8]) -> Result<Vec<u8>, StoreError> {
     use aes_gcm::aead::Aead;
     use aes_gcm::{Aes256Gcm, KeyInit};
@@ -306,6 +308,7 @@ fn seal_payload(passphrase: &str, payload: &[u8]) -> Result<Vec<u8>, StoreError>
     Ok(sealed)
 }
 
+#[cfg_attr(not(test), allow(dead_code))]
 fn profile_files(root: &std::path::Path) -> Result<Vec<serde_json::Value>, StoreError> {
     let mut files = Vec::new();
     if !root.exists() {
@@ -475,8 +478,10 @@ mod tests {
 
     fn sealed_len_for_jitsi_url(url: &str) -> usize {
         let dir = tempfile::tempdir().expect("tempdir");
-        let mut config = HubConfig::default();
-        config.default_jitsi_base_url = url.to_string();
+        let config = HubConfig {
+            default_jitsi_base_url: url.to_string(),
+            ..HubConfig::default()
+        };
         let store = SqliteHubStore::open_in_memory().expect("store");
         let mut hub = HubController::boot_with_secrets(
             config,
@@ -576,8 +581,10 @@ mod tests {
     #[test]
     fn the_stored_bytes_are_not_a_readable_hub_config() {
         let dir = tempfile::tempdir().expect("tempdir");
-        let mut config = HubConfig::default();
-        config.default_jitsi_base_url = "https://meet.example.test/xbabel-marker-room".into();
+        let config = HubConfig {
+            default_jitsi_base_url: "https://meet.example.test/xbabel-marker-room".into(),
+            ..HubConfig::default()
+        };
         let store = SqliteHubStore::open_in_memory().expect("store");
         let mut hub = HubController::boot_with_secrets(
             config,
