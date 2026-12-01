@@ -99,4 +99,4 @@ Shell copy and column placement follow the controller model. They are not a seco
 
 - Glossary: **Today**, **Hub**, **Context**, **UnifiedEvent**, **CalendarSource**, **Conversation**, **Call**, **MeetingStage**, **Account**.
 - Prototype verdict: `spikes/today-variants`, variant A. The HTML stays throwaway.
-- Tickets: `docs/specs/today/issues/01`–`06`. Frontier is `01`.
+- Tickets `01`–`06` are done on `feat/today`.
