@@ -15,6 +15,13 @@ impl HubController {
         }
     }
 
+    pub fn chats_draft_placeholder(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => "Nachricht",
+            InterfaceLanguage::English => "Message",
+        }
+    }
+
     pub fn chats_send_label(&self) -> &'static str {
         match self.interface_language {
             InterfaceLanguage::German => "Senden",
@@ -185,6 +192,12 @@ mod tests {
         hub.set_interface_language(InterfaceLanguage::English)
             .expect("save language");
         assert_eq!(hub.chats_refresh_label(), "Refresh Chats");
+    }
+
+    #[test]
+    fn english_chat_draft_placeholder_is_message() {
+        let hub = hub_with_language("en");
+        assert_eq!(hub.chats_draft_placeholder(), "Message");
     }
 
     #[test]

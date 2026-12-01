@@ -95,6 +95,14 @@ impl HubController {
         self.phrase("Kalender verbinden", "Connect a calendar")
     }
 
+    pub fn calendar_title_placeholder(&self) -> &'static str {
+        self.phrase("Termin-Titel", "Event title")
+    }
+
+    pub fn calendar_location_placeholder(&self) -> &'static str {
+        self.phrase("Ort / Raum (optional)", "Location / room (optional)")
+    }
+
     pub fn calendar_editor_new(&self) -> &'static str {
         self.phrase("Neuer Termin", "New event")
     }
@@ -423,6 +431,21 @@ mod tests {
     fn german_calendar_heading_is_unified_kalender() {
         let hub = hub_in("de");
         assert_eq!(hub.calendar_heading(), "Unified Kalender");
+    }
+
+    #[test]
+    fn english_event_location_placeholder_is_location_or_room() {
+        let hub = hub_in("en");
+        assert_eq!(
+            hub.calendar_location_placeholder(),
+            "Location / room (optional)"
+        );
+    }
+
+    #[test]
+    fn english_event_title_placeholder_is_event_title() {
+        let hub = hub_in("en");
+        assert_eq!(hub.calendar_title_placeholder(), "Event title");
     }
 
     #[test]

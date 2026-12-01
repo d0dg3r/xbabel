@@ -65,6 +65,133 @@ impl HubController {
         .into()
     }
 
+    /// Work or personal context choice in the active **InterfaceLanguage**.
+    pub fn context_choice_label(&self, context: ContextKind) -> &'static str {
+        match (self.interface_language, context) {
+            (InterfaceLanguage::English, ContextKind::Work) => "Context: Work",
+            (InterfaceLanguage::English, ContextKind::Personal) => "Context: Personal",
+            (InterfaceLanguage::German, ContextKind::Work) => "Kontext: Arbeit",
+            (InterfaceLanguage::German, ContextKind::Personal) => "Kontext: Privat",
+        }
+    }
+
+    /// Babelfish card heading in the active **InterfaceLanguage**.
+    pub fn settings_babelfish_card(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => "Babelfish (lokal, opt-in)",
+            InterfaceLanguage::English => "Babelfish (local, opt-in)",
+        }
+    }
+
+    /// Hub preferences card heading in the active **InterfaceLanguage**.
+    pub fn settings_hub_card(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => "Einstellungen (Standard-Kalender, Quiet Hours & Jitsi)",
+            InterfaceLanguage::English => "Settings (default calendars, quiet hours & Jitsi)",
+        }
+    }
+
+    /// Calendar source access badge in the active **InterfaceLanguage**.
+    pub fn settings_access_label(&self, writable: bool) -> &'static str {
+        match (self.interface_language, writable) {
+            (InterfaceLanguage::English, true) => "Writable",
+            (InterfaceLanguage::English, false) => "Read only",
+            (InterfaceLanguage::German, true) => "Schreibbar",
+            (InterfaceLanguage::German, false) => "Nur Lesen",
+        }
+    }
+
+    /// Teams visible-login button in the active **InterfaceLanguage**.
+    pub fn settings_open_teams_login(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => "Teams-Login öffnen (Visible)",
+            InterfaceLanguage::English => "Open Teams login (Visible)",
+        }
+    }
+
+    /// Google connect button in the active **InterfaceLanguage**.
+    pub fn settings_start_google_oauth(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => "Google OAuth starten",
+            InterfaceLanguage::English => "Start Google OAuth",
+        }
+    }
+
+    /// ICS submit button in the active **InterfaceLanguage**.
+    pub fn settings_add_ics(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => "ICS-Abo hinzufügen",
+            InterfaceLanguage::English => "Add ICS subscription",
+        }
+    }
+
+    /// CalDAV connect button in the active **InterfaceLanguage**.
+    pub fn settings_discover_calendars(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => "Verbinden & Kalender entdecken",
+            InterfaceLanguage::English => "Connect & discover calendars",
+        }
+    }
+
+    /// Chat plugin preset in the active **InterfaceLanguage**.
+    pub fn settings_chat_plugin_preset(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => "Chat-Plugin",
+            InterfaceLanguage::English => "Chat plugin",
+        }
+    }
+
+    /// ICS feed preset in the active **InterfaceLanguage**.
+    pub fn settings_ics_preset(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => "ICS-Abo",
+            InterfaceLanguage::English => "ICS subscription",
+        }
+    }
+
+    /// Default Teams account name in the active **InterfaceLanguage**.
+    pub fn teams_account_preset(&self, kind: TeamsAccountKind) -> &'static str {
+        match (self.interface_language, kind) {
+            (InterfaceLanguage::English, TeamsAccountKind::Personal) => "Teams Personal",
+            (InterfaceLanguage::German, TeamsAccountKind::Personal) => "Teams Privat",
+            (_, TeamsAccountKind::Org) => "Teams Org",
+        }
+    }
+
+    /// Account delete failure in the active **InterfaceLanguage**.
+    ///
+    /// The provider error stays as returned.
+    pub fn settings_delete_failed(&self, error: &str) -> String {
+        match self.interface_language {
+            InterfaceLanguage::German => format!("Löschen fehlgeschlagen: {error}"),
+            InterfaceLanguage::English => format!("Delete failed: {error}"),
+        }
+    }
+
+    /// Chat account removed notice in the active **InterfaceLanguage**.
+    pub fn settings_chat_account_deleted(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => "Chat-Konto gelöscht.",
+            InterfaceLanguage::English => "Chat account deleted.",
+        }
+    }
+
+    /// Account removed notice in the active **InterfaceLanguage**.
+    pub fn settings_account_deleted(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => "Konto gelöscht.",
+            InterfaceLanguage::English => "Account deleted.",
+        }
+    }
+
+    /// Connected chat accounts heading in the active **InterfaceLanguage**.
+    pub fn settings_connected_chats(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => "Verbundene Chat-Accounts",
+            InterfaceLanguage::English => "Connected chat accounts",
+        }
+    }
+
     /// Remove-account button in the active **InterfaceLanguage**.
     pub fn settings_delete_account(&self) -> &'static str {
         match self.interface_language {
@@ -168,6 +295,157 @@ impl HubController {
 mod tests {
     use super::*;
     use xbabel_store::SqliteHubStore;
+
+    #[test]
+    fn english_teams_submit_says_open_teams_login() {
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+        hub.resolve_interface_language("en");
+        assert_eq!(
+            hub.settings_open_teams_login(),
+            "Open Teams login (Visible)"
+        );
+    }
+
+    #[test]
+    fn english_google_submit_says_start_google_oauth() {
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+        hub.resolve_interface_language("en");
+        assert_eq!(hub.settings_start_google_oauth(), "Start Google OAuth");
+    }
+
+    #[test]
+    fn english_ics_submit_says_add_ics_subscription() {
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+        hub.resolve_interface_language("en");
+        assert_eq!(hub.settings_add_ics(), "Add ICS subscription");
+    }
+
+    #[test]
+    fn english_caldav_discover_button_says_connect_and_discover() {
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+        hub.resolve_interface_language("en");
+        assert_eq!(
+            hub.settings_discover_calendars(),
+            "Connect & discover calendars"
+        );
+    }
+
+    #[test]
+    fn english_chat_plugin_preset_says_chat_plugin() {
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+        hub.resolve_interface_language("en");
+        assert_eq!(hub.settings_chat_plugin_preset(), "Chat plugin");
+    }
+
+    #[test]
+    fn english_ics_preset_says_ics_subscription() {
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+        hub.resolve_interface_language("en");
+        assert_eq!(hub.settings_ics_preset(), "ICS subscription");
+    }
+
+    #[test]
+    fn english_teams_personal_preset_says_teams_personal() {
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+        hub.resolve_interface_language("en");
+        assert_eq!(
+            hub.teams_account_preset(TeamsAccountKind::Personal),
+            "Teams Personal"
+        );
+    }
+
+    #[test]
+    fn english_settings_delete_failed_says_delete_failed() {
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+        hub.resolve_interface_language("en");
+        assert_eq!(hub.settings_delete_failed("busy"), "Delete failed: busy");
+    }
+
+    #[test]
+    fn english_settings_says_chat_account_deleted() {
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+        hub.resolve_interface_language("en");
+        assert_eq!(hub.settings_chat_account_deleted(), "Chat account deleted.");
+    }
+
+    #[test]
+    fn english_settings_says_account_deleted() {
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+        hub.resolve_interface_language("en");
+        assert_eq!(hub.settings_account_deleted(), "Account deleted.");
+    }
+
+    #[test]
+    fn english_onboarding_context_personal_says_context_personal() {
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+        hub.resolve_interface_language("en");
+        assert_eq!(
+            hub.context_choice_label(ContextKind::Personal),
+            "Context: Personal"
+        );
+    }
+
+    #[test]
+    fn english_onboarding_context_work_says_context_work() {
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+        hub.resolve_interface_language("en");
+        assert_eq!(hub.context_choice_label(ContextKind::Work), "Context: Work");
+    }
+
+    #[test]
+    fn english_babelfish_card_says_local_opt_in() {
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+        hub.resolve_interface_language("en");
+        assert_eq!(hub.settings_babelfish_card(), "Babelfish (local, opt-in)");
+    }
+
+    #[test]
+    fn english_hub_settings_card_names_calendars_quiet_hours_and_jitsi() {
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+        hub.resolve_interface_language("en");
+        assert_eq!(
+            hub.settings_hub_card(),
+            "Settings (default calendars, quiet hours & Jitsi)"
+        );
+    }
+
+    #[test]
+    fn english_read_only_source_says_read_only() {
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+        hub.resolve_interface_language("en");
+        assert_eq!(hub.settings_access_label(false), "Read only");
+    }
+
+    #[test]
+    fn english_writable_source_says_writable() {
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+        hub.resolve_interface_language("en");
+        assert_eq!(hub.settings_access_label(true), "Writable");
+    }
+
+    #[test]
+    fn english_settings_names_connected_chat_accounts() {
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+        hub.resolve_interface_language("en");
+        assert_eq!(hub.settings_connected_chats(), "Connected chat accounts");
+    }
 
     #[test]
     fn english_settings_delete_account_is_delete_account() {

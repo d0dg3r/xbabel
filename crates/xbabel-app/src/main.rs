@@ -159,15 +159,17 @@ impl XbabelHubView {
         password_input.update(cx, |input, cx| input.toggle_masked(window, cx));
 
         let today_str = Local::now().date_naive().format("%Y-%m-%d").to_string();
-        let ed_title_input = cx.new(|cx| InputState::new(window, cx).placeholder("Termin-Titel"));
+        let ed_title_input =
+            cx.new(|cx| InputState::new(window, cx).placeholder(hub.calendar_title_placeholder()));
         let ed_date_input = cx.new(|cx| InputState::new(window, cx).default_value(today_str));
         let ed_start_input = cx.new(|cx| InputState::new(window, cx).default_value("10:00"));
         let ed_end_input = cx.new(|cx| InputState::new(window, cx).default_value("11:00"));
-        let ed_location_input =
-            cx.new(|cx| InputState::new(window, cx).placeholder("Ort / Raum (optional)"));
+        let ed_location_input = cx
+            .new(|cx| InputState::new(window, cx).placeholder(hub.calendar_location_placeholder()));
         let ed_custom_link_input =
             cx.new(|cx| InputState::new(window, cx).placeholder("https://zoom.us/j/..."));
-        let chat_draft = cx.new(|cx| InputState::new(window, cx).placeholder("Nachricht"));
+        let chat_draft =
+            cx.new(|cx| InputState::new(window, cx).placeholder(hub.chats_draft_placeholder()));
         let palette_input =
             cx.new(|cx| InputState::new(window, cx).placeholder(hub.palette_placeholder()));
         let _palette_sub = cx.subscribe(

@@ -26,6 +26,18 @@ impl XbabelHubView {
         self.palette_input.update(cx, |input, cx| {
             input.set_placeholder(palette_placeholder, window, cx);
         });
+        let title_placeholder = self.hub.calendar_title_placeholder().to_string();
+        self.ed_title_input.update(cx, |input, cx| {
+            input.set_placeholder(title_placeholder, window, cx);
+        });
+        let draft_placeholder = self.hub.chats_draft_placeholder().to_string();
+        self.chat_draft.update(cx, |input, cx| {
+            input.set_placeholder(draft_placeholder, window, cx);
+        });
+        let location_placeholder = self.hub.calendar_location_placeholder().to_string();
+        self.ed_location_input.update(cx, |input, cx| {
+            input.set_placeholder(location_placeholder, window, cx);
+        });
     }
 
     pub(crate) fn select_onboarding_mode(
@@ -94,10 +106,7 @@ impl XbabelHubView {
                 TeamsAccountKind::Personal
             };
             let display = if name.is_empty() {
-                match kind {
-                    TeamsAccountKind::Org => String::from("Teams Org"),
-                    TeamsAccountKind::Personal => String::from("Teams Privat"),
-                }
+                self.hub.teams_account_preset(kind).to_string()
             } else {
                 name
             };
@@ -672,7 +681,7 @@ impl XbabelHubView {
                             }
                             Err(err) => {
                                 view.onboarding_status =
-                                    Some(format!("Speichern fehlgeschlagen: {err}"));
+                                    Some(view.hub.calendar_save_failed(&err.to_string()));
                             }
                         }
                     }
@@ -1034,7 +1043,7 @@ impl XbabelHubView {
                             ))
                             .child(Self::pill_button(
                                 "preset-teams-pers",
-                                "Teams Privat",
+                                self.hub.teams_account_preset(TeamsAccountKind::Personal),
                                 mode == OnboardingMode::TeamsPersonal,
                                 |this, window, cx| {
                                     this.select_onboarding_mode(
@@ -1047,7 +1056,7 @@ impl XbabelHubView {
                             ))
                             .child(Self::pill_button(
                                 "preset-ics",
-                                "ICS-Abo",
+                                self.hub.settings_ics_preset(),
                                 mode == OnboardingMode::IcsFeed,
                                 |this, window, cx| {
                                     this.select_onboarding_mode(OnboardingMode::IcsFeed, window, cx)
@@ -1121,7 +1130,7 @@ impl XbabelHubView {
                             ))
                             .child(Self::pill_button(
                                 "preset-plugin",
-                                "Chat-Plugin",
+                                self.hub.settings_chat_plugin_preset(),
                                 mode == OnboardingMode::ChatPlugin,
                                 |this, window, cx| {
                                     this.select_onboarding_mode(
@@ -1258,14 +1267,14 @@ impl XbabelHubView {
                                     .gap_2()
                                     .child(Self::pill_button(
                                         "onb-ctx-work",
-                                        "Kontext: Arbeit",
+                                        self.hub.context_choice_label(ContextKind::Work),
                                         self.onboarding_context == ContextKind::Work,
                                         |this, _, _| this.onboarding_context = ContextKind::Work,
                                         cx,
                                     ))
                                     .child(Self::pill_button(
                                         "onb-ctx-pers",
-                                        "Kontext: Privat",
+                                        self.hub.context_choice_label(ContextKind::Personal),
                                         self.onboarding_context == ContextKind::Personal,
                                         |this, _, _| {
                                             this.onboarding_context = ContextKind::Personal
@@ -1304,13 +1313,13 @@ impl XbabelHubView {
                             .child(Self::pill_button(
                                 "onb-submit",
                                 if is_ics {
-                                    "ICS-Abo hinzufügen"
+                                    self.hub.settings_add_ics()
                                 } else if is_google {
-                                    "Google OAuth starten"
+                                    self.hub.settings_start_google_oauth()
                                 } else if is_teams {
-                                    "Teams-Login öffnen (Visible)"
+                                    self.hub.settings_open_teams_login()
                                 } else {
-                                    "Verbinden & Kalender entdecken"
+                                    self.hub.settings_discover_calendars()
                                 },
                                 true,
                                 |this, window, cx| this.submit_onboarding(window, cx),
@@ -1336,7 +1345,7 @@ impl XbabelHubView {
                                 .text_sm()
                                 .font_bold()
                                 .text_color(rgb(GOLD))
-                                .child("Verbundene Chat-Accounts"),
+                                .child(self.hub.settings_connected_chats()),
                         )
                         .children(chat_account_rows.into_iter().enumerate().map(
                             |(idx, (config_id, label, enabled, kind, account_id))| {
@@ -1404,12 +1413,10 @@ impl XbabelHubView {
                                                     match this.hub.remove_account(&delete_id) {
                                                         Ok(()) => {
                                                             this.onboarding_status =
-                                                                Some("Chat-Konto gelöscht.".into());
+                                                                Some(this.hub.settings_chat_account_deleted().into());
                                                         }
                                                         Err(err) => {
-                                                            this.onboarding_status = Some(format!(
-                                                                "Löschen fehlgeschlagen: {err}"
-                                                            ));
+                                                            this.onboarding_status = Some(this.hub.settings_delete_failed(&err.to_string()));
                                                         }
                                                     }
                                                     cx.notify();
@@ -1456,11 +1463,7 @@ impl XbabelHubView {
                         let next_enabled = !src.enabled;
                         let dot_color = parse_hex_color(&src.color_hex);
                         let next_color = next_swatch(&src.color_hex);
-                        let access_badge = if src.writable {
-                            "Schreibbar"
-                        } else {
-                            "Nur Lesen"
-                        };
+                        let access_badge = self.hub.settings_access_label(src.writable);
                         let account_id = src.account_id.clone();
                         h_flex()
                             .items_center()
@@ -1518,12 +1521,10 @@ impl XbabelHubView {
                                             match this.hub.remove_account(&account_id) {
                                                 Ok(()) => {
                                                     this.onboarding_status =
-                                                        Some("Konto gelöscht.".into());
+                                                        Some(this.hub.settings_account_deleted().into());
                                                 }
                                                 Err(err) => {
-                                                    this.onboarding_status = Some(format!(
-                                                        "Löschen fehlgeschlagen: {err}"
-                                                    ));
+                                                    this.onboarding_status = Some(this.hub.settings_delete_failed(&err.to_string()));
                                                 }
                                             }
                                             cx.notify();
@@ -1632,12 +1633,10 @@ impl XbabelHubView {
                                                 match this.hub.remove_account(&delete_id) {
                                                     Ok(()) => {
                                                         this.onboarding_status =
-                                                            Some("Konto gelöscht.".into());
+                                                            Some(this.hub.settings_account_deleted().into());
                                                     }
                                                     Err(err) => {
-                                                        this.onboarding_status = Some(format!(
-                                                            "Löschen fehlgeschlagen: {err}"
-                                                        ));
+                                                        this.onboarding_status = Some(this.hub.settings_delete_failed(&err.to_string()));
                                                     }
                                                 }
                                                 cx.notify();
@@ -1662,7 +1661,7 @@ impl XbabelHubView {
                             .text_sm()
                             .font_bold()
                             .text_color(rgb(GOLD))
-                            .child("Einstellungen (Standard-Kalender, Quiet Hours & Jitsi)"),
+                            .child(self.hub.settings_hub_card()),
                     )
                     .when(show_language, |card| {
                         let control = self.hub.interface_language_control();
@@ -1917,7 +1916,7 @@ impl XbabelHubView {
                             .text_sm()
                             .font_bold()
                             .text_color(rgb(GOLD))
-                            .child("Babelfish (lokal, opt-in)"),
+                            .child(self.hub.settings_babelfish_card()),
                     )
                     .child(
                         h_flex()
