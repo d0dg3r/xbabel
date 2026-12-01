@@ -64,12 +64,210 @@ impl HubController {
         }
         .into()
     }
+
+    /// Remove-account button in the active **InterfaceLanguage**.
+    pub fn settings_delete_account(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => "Konto löschen",
+            InterfaceLanguage::English => "Delete account",
+        }
+    }
+
+    /// Empty calendar-source list in the active **InterfaceLanguage**.
+    pub fn settings_empty_sources(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => "Noch keine Quellen konfiguriert.",
+            InterfaceLanguage::English => "No sources configured yet.",
+        }
+    }
+
+    /// Rail line that counts calendar sources.
+    pub fn rail_source_count(&self, total: usize, active: usize) -> String {
+        match self.interface_language {
+            InterfaceLanguage::German => format!("Quellen: {total} ({active} aktiv)"),
+            InterfaceLanguage::English => format!("Sources: {total} ({active} active)"),
+        }
+    }
+
+    /// Rail button that opens the command palette.
+    pub fn palette_rail_label(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => "Suche / Befehle (Ctrl+K)",
+            InterfaceLanguage::English => "Search / commands (Ctrl+K)",
+        }
+    }
+
+    /// Rail heading above the context filters.
+    pub fn context_heading(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => "KONTEXT",
+            InterfaceLanguage::English => "CONTEXT",
+        }
+    }
+
+    /// Context filter the rail shows, in the active **InterfaceLanguage**.
+    pub fn context_filter_label(&self, filter: ContextFilter) -> &'static str {
+        match filter {
+            ContextFilter::All => match self.interface_language {
+                InterfaceLanguage::German => "Alle",
+                InterfaceLanguage::English => "All",
+            },
+            ContextFilter::Work => self.calendar_context_work(),
+            ContextFilter::Personal => self.calendar_context_personal(),
+        }
+    }
+
+    /// On/off switch in the active **InterfaceLanguage**.
+    pub fn settings_switch_label(&self, enabled: bool) -> &'static str {
+        match (self.interface_language, enabled) {
+            (InterfaceLanguage::English, true) => "On",
+            (InterfaceLanguage::English, false) => "Off",
+            (InterfaceLanguage::German, true) => "An",
+            (InterfaceLanguage::German, false) => "Aus",
+        }
+    }
+
+    /// Save button in the active **InterfaceLanguage**.
+    pub fn settings_save_label(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => "Speichern",
+            InterfaceLanguage::English => "Save",
+        }
+    }
+
+    /// Settings failure the user can see, in the active **InterfaceLanguage**.
+    pub fn visible_failure(&self, message: &str) -> String {
+        match self.interface_language {
+            InterfaceLanguage::German => format!("Fehler: {message}"),
+            InterfaceLanguage::English => format!("Error: {message}"),
+        }
+    }
+
+    /// Stage status the user can see, in the active **InterfaceLanguage**.
+    pub fn visible_notice(&self, message: &str) -> String {
+        match self.interface_language {
+            InterfaceLanguage::German => format!("Hinweis: {message}"),
+            InterfaceLanguage::English => format!("Notice: {message}"),
+        }
+    }
+
+    /// Title of the open Hub section in the active **InterfaceLanguage**.
+    pub fn section_heading(&self) -> String {
+        match self.section {
+            HubSection::Today => self.today_heading().into(),
+            HubSection::Calendar => self.calendar_heading().into(),
+            HubSection::Chats => self.chats_heading().into(),
+            HubSection::Calls => self.calls_heading().into(),
+            HubSection::Drafts => self.drafts_heading().into(),
+            HubSection::Settings => self.settings_rail_label(),
+        }
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
     use xbabel_store::SqliteHubStore;
+
+    #[test]
+    fn english_settings_delete_account_is_delete_account() {
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+        hub.resolve_interface_language("en");
+        assert_eq!(hub.settings_delete_account(), "Delete account");
+    }
+
+    #[test]
+    fn english_settings_empty_sources_says_none_are_configured() {
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+        hub.resolve_interface_language("en");
+        assert_eq!(hub.settings_empty_sources(), "No sources configured yet.");
+    }
+
+    #[test]
+    fn english_rail_counts_calendar_sources() {
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+        hub.resolve_interface_language("en");
+        assert_eq!(hub.rail_source_count(2, 1), "Sources: 2 (1 active)");
+    }
+
+    #[test]
+    fn english_palette_rail_label_names_search_and_commands() {
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+        hub.resolve_interface_language("en");
+        assert_eq!(hub.palette_rail_label(), "Search / commands (Ctrl+K)");
+    }
+
+    #[test]
+    fn english_context_heading_is_context() {
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+        hub.resolve_interface_language("en");
+        assert_eq!(hub.context_heading(), "CONTEXT");
+    }
+
+    #[test]
+    fn english_context_filter_all_is_all() {
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+        hub.resolve_interface_language("en");
+        assert_eq!(hub.context_filter_label(ContextFilter::All), "All");
+    }
+
+    #[test]
+    fn english_settings_switch_says_off_when_disabled() {
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+        hub.resolve_interface_language("en");
+        assert_eq!(hub.settings_switch_label(false), "Off");
+    }
+
+    #[test]
+    fn english_settings_switch_says_on_when_enabled() {
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+        hub.resolve_interface_language("en");
+        assert_eq!(hub.settings_switch_label(true), "On");
+    }
+
+    #[test]
+    fn english_settings_save_label_is_save() {
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+        hub.resolve_interface_language("en");
+        assert_eq!(hub.settings_save_label(), "Save");
+    }
+
+    #[test]
+    fn english_settings_failure_says_error() {
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+        hub.resolve_interface_language("en");
+        assert_eq!(hub.visible_failure("empty name"), "Error: empty name");
+    }
+
+    #[test]
+    fn english_stage_notice_says_notice() {
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+        hub.resolve_interface_language("en");
+        assert_eq!(
+            hub.visible_notice("Teams failed to start"),
+            "Notice: Teams failed to start"
+        );
+    }
+
+    #[test]
+    fn english_drafts_section_heading_is_drafts() {
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+        hub.resolve_interface_language("en");
+        hub.set_section(HubSection::Drafts);
+        assert_eq!(hub.section_heading(), "Drafts");
+    }
 
     #[test]
     fn system_code_de_resolves_to_german_when_nothing_is_saved() {

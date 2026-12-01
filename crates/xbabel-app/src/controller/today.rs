@@ -37,6 +37,7 @@ pub enum TodaySlot {
     Call {
         account_id: AccountId,
         state: CallState,
+        label: String,
         actions: CallActions,
         stage_line: Option<TodayStageLine>,
     },
@@ -98,6 +99,10 @@ impl HubController {
             return TodaySlot::Call {
                 account_id: banner.account_id.clone(),
                 state: banner.state,
+                label: self.call_banner_label(
+                    banner.state,
+                    &self.account_display_name(&banner.account_id),
+                ),
                 actions: self.call_actions(),
                 stage_line: self.active_stage.as_ref().map(|stage| {
                     today_stage_line(
@@ -312,6 +317,33 @@ fn event_on_local_day(ev: &UnifiedEvent, day: NaiveDate) -> bool {
 mod tests {
     use super::super::*;
     use xbabel_store::SqliteHubStore;
+
+    #[test]
+    fn english_today_slot_names_an_incoming_call() {
+        let store = SqliteHubStore::open_in_memory().expect("open store");
+        let config = HubConfig {
+            accounts: vec![AccountConfig {
+                id: AccountId("personal".into()),
+                display_name: "Privat".into(),
+                provider: ProviderKind::TeamsPersonal,
+                context: ContextKind::Personal,
+            }],
+            ..HubConfig::default()
+        };
+        let mut hub = HubController::boot(config, Box::new(store)).expect("boot");
+        hub.resolve_interface_language("en");
+        let now = Local
+            .with_ymd_and_hms(2026, 6, 15, 10, 0, 0)
+            .single()
+            .expect("now");
+        hub.receive_incoming_call(&AccountId("personal".into()), 10);
+        match hub.today_slot(now) {
+            super::TodaySlot::Call { label, .. } => {
+                assert_eq!(label, "Call incoming · Privat");
+            }
+            other => panic!("expected a call slot, got {other:?}"),
+        }
+    }
 
     #[test]
     fn today_starts_with_no_selected_unified_event() {
@@ -1226,6 +1258,7 @@ mod tests {
             super::TodaySlot::Call {
                 account_id: AccountId("personal".into()),
                 state: CallState::RingingIncoming,
+                label: "Call eingehend · Privat".into(),
                 actions: super::super::chats::CallActions {
                     answer: true,
                     reject: true,
@@ -1271,6 +1304,7 @@ mod tests {
             super::TodaySlot::Call {
                 account_id: AccountId("work".into()),
                 state: CallState::Dialing,
+                label: "Call wählt · Arbeit".into(),
                 actions: super::super::chats::CallActions {
                     answer: false,
                     reject: false,
@@ -1317,6 +1351,7 @@ mod tests {
             super::TodaySlot::Call {
                 account_id: AccountId("work".into()),
                 state: CallState::Connected,
+                label: "Call verbunden · Arbeit".into(),
                 actions: super::super::chats::CallActions {
                     answer: false,
                     reject: false,
@@ -1419,6 +1454,7 @@ mod tests {
             super::TodaySlot::Call {
                 account_id: AccountId("personal".into()),
                 state: CallState::RingingIncoming,
+                label: "Call eingehend · Privat".into(),
                 actions: super::super::chats::CallActions {
                     answer: true,
                     reject: true,

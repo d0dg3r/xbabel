@@ -22,6 +22,10 @@ impl XbabelHubView {
         self.settings_search_input.update(cx, |input, cx| {
             input.set_placeholder(placeholder, window, cx);
         });
+        let palette_placeholder = self.hub.palette_placeholder().to_string();
+        self.palette_input.update(cx, |input, cx| {
+            input.set_placeholder(palette_placeholder, window, cx);
+        });
     }
 
     pub(crate) fn select_onboarding_mode(
@@ -230,7 +234,9 @@ impl XbabelHubView {
                         .update(cx, |input, cx| input.set_value("", window, cx));
                     self.trigger_sync(cx);
                 }
-                Err(err) => self.onboarding_status = Some(format!("Fehler: {err}")),
+                Err(err) => {
+                    self.onboarding_status = Some(self.hub.visible_failure(&err.to_string()))
+                }
             }
             return;
         }
@@ -269,7 +275,9 @@ impl XbabelHubView {
                         .update(cx, |input, cx| input.set_value("", window, cx));
                     self.trigger_sync(cx);
                 }
-                Err(err) => self.onboarding_status = Some(format!("Fehler: {err}")),
+                Err(err) => {
+                    self.onboarding_status = Some(self.hub.visible_failure(&err.to_string()))
+                }
             }
             return;
         }
@@ -306,7 +314,9 @@ impl XbabelHubView {
                         .update(cx, |input, cx| input.set_value("", window, cx));
                     self.trigger_sync(cx);
                 }
-                Err(err) => self.onboarding_status = Some(format!("Fehler: {err}")),
+                Err(err) => {
+                    self.onboarding_status = Some(self.hub.visible_failure(&err.to_string()))
+                }
             }
             return;
         }
@@ -344,7 +354,9 @@ impl XbabelHubView {
                         .update(cx, |input, cx| input.set_value("", window, cx));
                     self.trigger_sync(cx);
                 }
-                Err(err) => self.onboarding_status = Some(format!("Fehler: {err}")),
+                Err(err) => {
+                    self.onboarding_status = Some(self.hub.visible_failure(&err.to_string()))
+                }
             }
             return;
         }
@@ -423,11 +435,11 @@ impl XbabelHubView {
                                     this.trigger_sync(cx);
                                 }
                                 Err(err) => {
-                                    this.onboarding_status = Some(format!("Fehler: {err}"))
+                                    this.onboarding_status = Some(this.hub.visible_failure(&err.to_string()))
                                 }
                             }
                         }
-                        Err(err) => this.onboarding_status = Some(format!("Fehler: {err}")),
+                        Err(err) => this.onboarding_status = Some(this.hub.visible_failure(&err.to_string())),
                     })
                     .ok();
                 })
@@ -473,7 +485,9 @@ impl XbabelHubView {
                         .update(cx, |input, cx| input.set_value("", window, cx));
                     self.trigger_sync(cx);
                 }
-                Err(err) => self.onboarding_status = Some(format!("Fehler: {err}")),
+                Err(err) => {
+                    self.onboarding_status = Some(self.hub.visible_failure(&err.to_string()))
+                }
             }
             return;
         }
@@ -515,7 +529,9 @@ impl XbabelHubView {
                         .update(cx, |input, cx| input.set_value("", window, cx));
                     self.trigger_sync(cx);
                 }
-                Err(err) => self.onboarding_status = Some(format!("Fehler: {err}")),
+                Err(err) => {
+                    self.onboarding_status = Some(self.hub.visible_failure(&err.to_string()))
+                }
             }
             return;
         }
@@ -546,7 +562,9 @@ impl XbabelHubView {
                         .update(cx, |input, cx| input.set_value("", window, cx));
                     self.trigger_sync(cx);
                 }
-                Err(err) => self.onboarding_status = Some(format!("Fehler: {err}")),
+                Err(err) => {
+                    self.onboarding_status = Some(self.hub.visible_failure(&err.to_string()))
+                }
             }
             return;
         }
@@ -583,7 +601,9 @@ impl XbabelHubView {
                     self.password_input
                         .update(cx, |input, cx| input.set_value("", window, cx));
                 }
-                Err(err) => self.onboarding_status = Some(format!("Fehler: {err}")),
+                Err(err) => {
+                    self.onboarding_status = Some(self.hub.visible_failure(&err.to_string()))
+                }
             }
             return;
         }
@@ -1336,7 +1356,7 @@ impl XbabelHubView {
                                             .gap_2()
                                             .child(Self::pill_button(
                                                 ("chat-toggle", idx),
-                                                if enabled { "An" } else { "Aus" },
+                                                self.hub.settings_switch_label(enabled),
                                                 enabled,
                                                 move |this, _, cx| {
                                                     let result = match kind_toggle.as_str() {
@@ -1378,7 +1398,7 @@ impl XbabelHubView {
                                             ))
                                             .child(Self::pill_button(
                                                 ("chat-delete", idx),
-                                                "Konto löschen",
+                                                self.hub.settings_delete_account(),
                                                 false,
                                                 move |this, _, cx| {
                                                     match this.hub.remove_account(&delete_id) {
@@ -1427,7 +1447,7 @@ impl XbabelHubView {
                             div()
                                 .text_xs()
                                 .text_color(rgb(TEXT_MUTED))
-                                .child("Noch keine Quellen konfiguriert."),
+                                .child(self.hub.settings_empty_sources()),
                         )
                     })
                     .children(sources.into_iter().enumerate().map(|(idx, src)| {
@@ -1480,7 +1500,7 @@ impl XbabelHubView {
                                     .gap_2()
                                     .child(Self::pill_button(
                                         ("src-toggle", idx),
-                                        if src.enabled { "An" } else { "Aus" },
+                                        self.hub.settings_switch_label(src.enabled),
                                         src.enabled,
                                         move |this, _, _| {
                                             let _ = this
@@ -1491,7 +1511,7 @@ impl XbabelHubView {
                                     ))
                                     .child(Self::pill_button(
                                         ("src-delete", idx),
-                                        "Konto löschen",
+                                        self.hub.settings_delete_account(),
                                         false,
                                         move |this, _, cx| {
                                             this.hub.teams_runtime_mut().stop_session(&account_id);
@@ -1605,7 +1625,7 @@ impl XbabelHubView {
                                         ))
                                         .child(Self::pill_button(
                                             ("teams-delete", idx),
-                                            "Konto löschen",
+                                            self.hub.settings_delete_account(),
                                             false,
                                             move |this, _, cx| {
                                                 this.hub.teams_runtime_mut().stop_session(&delete_id);
@@ -1713,7 +1733,7 @@ impl XbabelHubView {
                             .child(div().flex_1().child(Input::new(&self.jitsi_base_input)))
                             .child(Self::pill_button(
                                 "cfg-save-jitsi",
-                                "Speichern",
+                                self.hub.settings_save_label(),
                                 false,
                                 |this, _, cx| {
                                     let val = this.jitsi_base_input.read(cx).value().to_string();
@@ -1723,7 +1743,7 @@ impl XbabelHubView {
                                                 Some("Jitsi Basis-URL gespeichert.".into());
                                         }
                                         Err(err) => {
-                                            this.onboarding_status = Some(format!("Fehler: {err}"));
+                                            this.onboarding_status = Some(this.hub.visible_failure(&err.to_string()));
                                         }
                                     }
                                 },
@@ -1777,7 +1797,7 @@ impl XbabelHubView {
                                     "Arbeit ({:02}-{:02}h): {}",
                                     work_qh.active_start_hour,
                                     work_qh.active_end_hour,
-                                    if work_qh.enabled { "An" } else { "Aus" }
+                                    self.hub.settings_switch_label(work_qh.enabled)
                                 ),
                                 work_qh.enabled,
                                 move |this, _, _| {
@@ -1793,7 +1813,7 @@ impl XbabelHubView {
                                     "Privat ({:02}-{:02}h): {}",
                                     pers_qh.active_start_hour,
                                     pers_qh.active_end_hour,
-                                    if pers_qh.enabled { "An" } else { "Aus" }
+                                    self.hub.settings_switch_label(pers_qh.enabled)
                                 ),
                                 pers_qh.enabled,
                                 move |this, _, _| {
@@ -1917,7 +1937,7 @@ impl XbabelHubView {
                             )
                             .child(Self::pill_button(
                                 "babelfish-toggle",
-                                if babelfish_enabled { "An" } else { "Aus" },
+                                self.hub.settings_switch_label(babelfish_enabled),
                                 babelfish_enabled,
                                 move |this, _, cx| {
                                     let next = !this.hub.babelfish_enabled();
@@ -1930,7 +1950,7 @@ impl XbabelHubView {
                                             });
                                         }
                                         Err(err) => {
-                                            this.onboarding_status = Some(format!("Fehler: {err}"));
+                                            this.onboarding_status = Some(this.hub.visible_failure(&err.to_string()));
                                         }
                                     }
                                     cx.notify();
@@ -1957,7 +1977,7 @@ impl XbabelHubView {
                             .child(div().flex_1().child(Input::new(&self.babelfish_ollama_input)))
                             .child(Self::pill_button(
                                 "babelfish-save-ollama",
-                                "Speichern",
+                                self.hub.settings_save_label(),
                                 false,
                                 |this, _, cx| {
                                     let val = this.babelfish_ollama_input.read(cx).value().to_string();
@@ -1967,7 +1987,7 @@ impl XbabelHubView {
                                                 Some("Ollama Basis-URL gespeichert.".into());
                                         }
                                         Err(err) => {
-                                            this.onboarding_status = Some(format!("Fehler: {err}"));
+                                            this.onboarding_status = Some(this.hub.visible_failure(&err.to_string()));
                                         }
                                     }
                                     cx.notify();
@@ -1994,7 +2014,7 @@ impl XbabelHubView {
                             .child(div().flex_1().child(Input::new(&self.babelfish_model_input)))
                             .child(Self::pill_button(
                                 "babelfish-save-model",
-                                "Speichern",
+                                self.hub.settings_save_label(),
                                 false,
                                 |this, _, cx| {
                                     let val = this.babelfish_model_input.read(cx).value().to_string();
@@ -2004,7 +2024,7 @@ impl XbabelHubView {
                                                 Some("Babelfish-Modell gespeichert.".into());
                                         }
                                         Err(err) => {
-                                            this.onboarding_status = Some(format!("Fehler: {err}"));
+                                            this.onboarding_status = Some(this.hub.visible_failure(&err.to_string()));
                                         }
                                     }
                                     cx.notify();
@@ -2039,7 +2059,7 @@ impl XbabelHubView {
                             )
                             .child(Self::pill_button(
                                 "babelfish-save-lang",
-                                "Speichern",
+                                self.hub.settings_save_label(),
                                 false,
                                 |this, _, cx| {
                                     let val =
@@ -2050,7 +2070,7 @@ impl XbabelHubView {
                                                 Some("Übersetzungsziel gespeichert.".into());
                                         }
                                         Err(err) => {
-                                            this.onboarding_status = Some(format!("Fehler: {err}"));
+                                            this.onboarding_status = Some(this.hub.visible_failure(&err.to_string()));
                                         }
                                     }
                                     cx.notify();

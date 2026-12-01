@@ -199,11 +199,11 @@ impl HubController {
         if trimmed.is_empty() {
             results.append(&mut command_items);
             for ev in event_candidates.drain(..) {
-                results.push(event_to_palette_item(&ev));
+                results.push(event_to_palette_item(self, &ev));
             }
         } else {
             for ev in event_candidates.drain(..) {
-                results.push(event_to_palette_item(&ev));
+                results.push(event_to_palette_item(self, &ev));
             }
             results.append(&mut command_items);
         }
@@ -222,7 +222,14 @@ impl HubController {
                     .find(|ev| &ev.id == event_id)
                     .cloned()
                     .ok_or_else(|| {
-                        ProviderError::new(format!("Termin '{event_id}' nicht sichtbar"))
+                        ProviderError::new(match self.interface_language {
+                            InterfaceLanguage::German => {
+                                format!("Termin '{event_id}' nicht sichtbar")
+                            }
+                            InterfaceLanguage::English => {
+                                format!("Event '{event_id}' is not visible")
+                            }
+                        })
                     })?;
                 if let Some(date) = event_local_date(&ev) {
                     self.anchor_date = date;
@@ -299,6 +306,12 @@ impl HubController {
                 "Keine passenden Termine oder Befehle im Offline-Cache gefunden."
             }
             InterfaceLanguage::English => "No matching events or commands in the offline cache.",
+        }
+    }
+    pub fn palette_placeholder(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => "Termine durchsuchen oder Befehl eingeben…",
+            InterfaceLanguage::English => "Search events or enter a command…",
         }
     }
     pub fn palette_title(&self) -> &'static str {
@@ -618,6 +631,57 @@ mod tests {
             hub.palette_no_next_meeting(),
             "Kein anstehendes Meeting mit Link gefunden."
         );
+    }
+
+    #[test]
+    fn english_palette_placeholder_invites_a_search_or_a_command() {
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+        hub.resolve_interface_language("en");
+        assert_eq!(
+            hub.palette_placeholder(),
+            "Search events or enter a command…"
+        );
+    }
+
+    #[test]
+    fn english_palette_names_a_hidden_event() {
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+        hub.resolve_interface_language("en");
+        let item = PaletteItem::Event {
+            event_id: "missing".into(),
+            title: "Missing".into(),
+            subtitle: String::new(),
+            has_meeting_link: false,
+        };
+        let err = hub
+            .execute_palette_item(&item, 0)
+            .expect_err("hidden event");
+        assert_eq!(err.to_string(), "Event 'missing' is not visible");
+    }
+
+    #[test]
+    fn english_palette_labels_an_all_day_event_all_day() {
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+        hub.resolve_interface_language("en");
+        hub.cached_events.push(UnifiedEvent {
+            id: "feiertag".into(),
+            title: "Feiertag".into(),
+            all_day_date: Some("2026-10-09".into()),
+            ..UnifiedEvent::default()
+        });
+        let subtitle = hub
+            .search_palette("")
+            .expect("palette")
+            .into_iter()
+            .find_map(|item| match item {
+                PaletteItem::Event { subtitle, .. } => Some(subtitle),
+                _ => None,
+            })
+            .expect("all-day event");
+        assert_eq!(subtitle, "All day (2026-10-09)");
     }
 
     #[test]

@@ -110,9 +110,10 @@ impl XbabelHubView {
         for rem in &due {
             let mins = (rem.seconds_until_start + 59) / 60;
             let body = if let Some(link) = &rem.primary_link {
-                format!("Beginnt in ~{mins} Min ({})", platform_label(link.platform))
+                self.hub
+                    .desktop_reminder(mins, Some(platform_label(link.platform)))
             } else {
-                format!("Beginnt in ~{mins} Min")
+                self.hub.desktop_reminder(mins, None)
             };
             let _ = notify_rust::Notification::new()
                 .summary(&format!("xbabel: {}", rem.title))
@@ -140,8 +141,8 @@ impl XbabelHubView {
         for alert in self.hub.take_message_alerts() {
             if alert.desktop {
                 let mut note = notify_rust::Notification::new();
-                note.summary("xbabel: Nachricht")
-                    .body("Neue Chat-Nachricht");
+                note.summary(self.hub.desktop_message_summary())
+                    .body(self.hub.desktop_message_body());
                 if alert.sound {
                     note.sound_name("message-new-instant");
                 }
@@ -151,7 +152,8 @@ impl XbabelHubView {
         if let Some(alert) = self.hub.poll_calls(local_hour) {
             if alert.desktop {
                 let mut note = notify_rust::Notification::new();
-                note.summary("xbabel: Anruf").body("Eingehender Call");
+                note.summary(self.hub.desktop_call_summary())
+                    .body(self.hub.desktop_call_body());
                 if alert.sound {
                     note.sound_name("phone-incoming-call");
                 }

@@ -168,9 +168,8 @@ impl XbabelHubView {
         let ed_custom_link_input =
             cx.new(|cx| InputState::new(window, cx).placeholder("https://zoom.us/j/..."));
         let chat_draft = cx.new(|cx| InputState::new(window, cx).placeholder("Nachricht"));
-        let palette_input = cx.new(|cx| {
-            InputState::new(window, cx).placeholder("Termine durchsuchen oder Befehl eingeben…")
-        });
+        let palette_input =
+            cx.new(|cx| InputState::new(window, cx).placeholder(hub.palette_placeholder()));
         let _palette_sub = cx.subscribe(
             &palette_input,
             |this: &mut Self, _, event: &InputEvent, cx| {
@@ -380,7 +379,7 @@ impl XbabelHubView {
                     )
                     .child(Self::pill_button(
                         "rail-palette",
-                        "Suche / Befehle (Ctrl+K)",
+                        self.hub.palette_rail_label(),
                         self.palette_open,
                         |this, window, cx| {
                             if this.palette_open {
@@ -399,14 +398,14 @@ impl XbabelHubView {
                                     .text_xs()
                                     .font_semibold()
                                     .text_color(rgb(TEXT_MUTED))
-                                    .child("KONTEXT"),
+                                    .child(self.hub.context_heading()),
                             )
                             .child(
                                 h_flex()
                                     .gap_1()
                                     .child(Self::pill_button(
                                         "ctx-all",
-                                        "Alle",
+                                        self.hub.context_filter_label(ContextFilter::All),
                                         filter == ContextFilter::All,
                                         |this, _, _| {
                                             this.hub.set_context_filter(ContextFilter::All)
@@ -415,7 +414,7 @@ impl XbabelHubView {
                                     ))
                                     .child(Self::pill_button(
                                         "ctx-work",
-                                        "Arbeit",
+                                        self.hub.context_filter_label(ContextFilter::Work),
                                         filter == ContextFilter::Work,
                                         |this, _, _| {
                                             this.hub.set_context_filter(ContextFilter::Work)
@@ -424,7 +423,7 @@ impl XbabelHubView {
                                     ))
                                     .child(Self::pill_button(
                                         "ctx-pers",
-                                        "Privat",
+                                        self.hub.context_filter_label(ContextFilter::Personal),
                                         filter == ContextFilter::Personal,
                                         |this, _, _| {
                                             this.hub.set_context_filter(ContextFilter::Personal)
@@ -464,16 +463,13 @@ impl XbabelHubView {
                         |this, _, _| this.hub.set_section(HubSection::Settings),
                         cx,
                     ))
-                    .child(div().text_xs().text_color(rgb(TEXT_MUTED)).child(format!(
-                        "Quellen: {} ({} aktiv)",
-                        self.hub.config().calendar_sources.len(),
-                        self.hub
-                            .config()
-                            .calendar_sources
-                            .iter()
-                            .filter(|s| s.enabled)
-                            .count()
-                    ))),
+                    .child(div().text_xs().text_color(rgb(TEXT_MUTED)).child({
+                        let sources = &self.hub.config().calendar_sources;
+                        self.hub.rail_source_count(
+                            sources.len(),
+                            sources.iter().filter(|source| source.enabled).count(),
+                        )
+                    })),
             )
     }
 }

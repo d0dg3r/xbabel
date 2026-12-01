@@ -271,4 +271,96 @@ impl HubController {
             })
         })
     }
+
+    /// Desktop chat-message summary. The product name stays **xbabel**.
+    pub fn desktop_message_summary(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => "xbabel: Nachricht",
+            InterfaceLanguage::English => "xbabel: Message",
+        }
+    }
+
+    /// Desktop chat-message body in the active **InterfaceLanguage**.
+    pub fn desktop_message_body(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => "Neue Chat-Nachricht",
+            InterfaceLanguage::English => "New chat message",
+        }
+    }
+
+    /// Desktop incoming-call summary. The product name stays **xbabel**.
+    pub fn desktop_call_summary(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => "xbabel: Anruf",
+            InterfaceLanguage::English => "xbabel: Call",
+        }
+    }
+
+    /// Desktop incoming-call body in the active **InterfaceLanguage**.
+    pub fn desktop_call_body(&self) -> &'static str {
+        self.meeting_stage_incoming_call_label()
+    }
+
+    /// Desktop reminder body in the active **InterfaceLanguage**.
+    pub fn desktop_reminder(&self, minutes: i64, platform: Option<&str>) -> String {
+        match (self.interface_language, platform) {
+            (InterfaceLanguage::German, Some(platform)) => {
+                format!("Beginnt in ~{minutes} Min ({platform})")
+            }
+            (InterfaceLanguage::German, None) => format!("Beginnt in ~{minutes} Min"),
+            (InterfaceLanguage::English, Some(platform)) => {
+                format!("Starts in ~{minutes} min ({platform})")
+            }
+            (InterfaceLanguage::English, None) => format!("Starts in ~{minutes} min"),
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use xbabel_store::SqliteHubStore;
+
+    #[test]
+    fn english_desktop_message_summary_keeps_xbabel() {
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+        hub.resolve_interface_language("en");
+        assert_eq!(hub.desktop_message_summary(), "xbabel: Message");
+    }
+
+    #[test]
+    fn english_desktop_message_body_is_a_new_chat_message() {
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+        hub.resolve_interface_language("en");
+        assert_eq!(hub.desktop_message_body(), "New chat message");
+    }
+
+    #[test]
+    fn english_desktop_call_summary_keeps_xbabel() {
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+        hub.resolve_interface_language("en");
+        assert_eq!(hub.desktop_call_summary(), "xbabel: Call");
+    }
+
+    #[test]
+    fn english_desktop_call_body_is_incoming_call() {
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+        hub.resolve_interface_language("en");
+        assert_eq!(hub.desktop_call_body(), "Incoming Call");
+    }
+
+    #[test]
+    fn english_desktop_reminder_names_the_platform() {
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+        hub.resolve_interface_language("en");
+        assert_eq!(
+            hub.desktop_reminder(5, Some("Teams")),
+            "Starts in ~5 min (Teams)"
+        );
+    }
 }

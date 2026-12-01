@@ -63,7 +63,7 @@ impl XbabelHubView {
                     .child(
                         div()
                             .text_color(rgb(GOLD))
-                            .child(format!("Person · {}", sheet.display_name)),
+                            .child(self.hub.person_sheet_title(&sheet.display_name)),
                     )
                     .child(
                         div()

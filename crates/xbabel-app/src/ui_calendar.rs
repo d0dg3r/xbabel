@@ -319,12 +319,7 @@ impl XbabelHubView {
                 .items_center()
                 .justify_between()
                 .gap_3()
-                .child(
-                    div()
-                        .text_sm()
-                        .font_semibold()
-                        .child(title),
-                )
+                .child(div().text_sm().font_semibold().child(title))
                 .child(
                     h_flex()
                         .gap_2()
@@ -1069,15 +1064,19 @@ impl XbabelHubView {
                 .into_any_element(),
             controller::TodaySlot::Call {
                 account_id,
-                state,
+                label,
                 actions,
                 stage_line,
+                ..
             } => {
                 let answer_id = account_id.clone();
                 let reject_id = account_id.clone();
                 let mute_id = account_id.clone();
                 let hangup_id = account_id.clone();
-                let name = self.hub.account_display_name(&account_id);
+                let answer_label = self.hub.calls_answer_label().to_string();
+                let reject_label = self.hub.calls_reject_label().to_string();
+                let mute_label = self.hub.calls_mute_label().to_string();
+                let hangup_label = self.hub.calls_hangup_label().to_string();
                 let slot_h = if stage_line.is_some() { 128. } else { 88. };
                 v_flex()
                     .id("today-slot")
@@ -1100,7 +1099,7 @@ impl XbabelHubView {
                                     .text_sm()
                                     .font_semibold()
                                     .text_color(rgb(TEXT_MAIN))
-                                    .child(format!("Call {state:?} · {name}")),
+                                    .child(label),
                             )
                             .child(
                                 h_flex()
@@ -1108,7 +1107,7 @@ impl XbabelHubView {
                                     .when(actions.answer, |row| {
                                         row.child(Self::pill_button(
                                             "today-call-answer",
-                                            "Annehmen",
+                                            answer_label,
                                             true,
                                             move |this, _, cx| {
                                                 let _ = this.hub.answer_call(&answer_id);
@@ -1120,7 +1119,7 @@ impl XbabelHubView {
                                     .when(actions.reject, |row| {
                                         row.child(Self::pill_button(
                                             "today-call-reject",
-                                            "Ablehnen",
+                                            reject_label,
                                             false,
                                             move |this, _, cx| {
                                                 let _ = this.hub.reject_call(&reject_id);
@@ -1132,7 +1131,7 @@ impl XbabelHubView {
                                     .when(actions.mute, |row| {
                                         row.child(Self::pill_button(
                                             "today-call-mute",
-                                            "Stumm",
+                                            mute_label,
                                             false,
                                             move |this, _, cx| {
                                                 let _ = this.hub.mute_call(&mute_id, true);
@@ -1144,7 +1143,7 @@ impl XbabelHubView {
                                     .when(actions.hangup, |row| {
                                         row.child(Self::pill_button(
                                             "today-call-hangup",
-                                            "Auflegen",
+                                            hangup_label,
                                             false,
                                             move |this, _, cx| {
                                                 let _ = this.hub.hangup_call(&hangup_id);
@@ -1503,14 +1502,7 @@ impl XbabelHubView {
                             .text_lg()
                             .font_bold()
                             .text_color(rgb(TEXT_MAIN))
-                            .child(match self.hub.section() {
-                                HubSection::Today => self.hub.today_heading(),
-                                HubSection::Calendar => self.hub.calendar_heading(),
-                                HubSection::Chats => self.hub.chats_heading(),
-                                HubSection::Calls => self.hub.calls_heading(),
-                                HubSection::Drafts => "Entwürfe",
-                                HubSection::Settings => "Accounts & Settings",
-                            }),
+                            .child(self.hub.section_heading()),
                     )
                     .when(self.hub.section() == HubSection::Calendar, |el| {
                         el.child(Self::pill_button(
@@ -1800,7 +1792,7 @@ impl XbabelHubView {
                             .rounded_md()
                             .bg(rgb(DANGER_BG))
                             .text_xs()
-                            .child(format!("Hinweis: {err_msg}")),
+                            .child(self.hub.visible_notice(&err_msg)),
                     )
                 },
             )

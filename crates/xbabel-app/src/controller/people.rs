@@ -64,6 +64,15 @@ impl HubController {
         }
     }
 
+    /// Sheet title. **Person** stays the shared product name.
+    pub fn person_sheet_title(&self, display_name: &str) -> String {
+        match self.interface_language {
+            InterfaceLanguage::German | InterfaceLanguage::English => {
+                format!("Person · {display_name}")
+            }
+        }
+    }
+
     pub fn person_close(&self) -> &'static str {
         match self.interface_language {
             InterfaceLanguage::German => "Schliessen",
@@ -289,6 +298,13 @@ mod tests {
             Box::new(InMemorySecretStore::default()),
         )
         .expect("boot")
+    }
+
+    #[test]
+    fn english_person_sheet_title_keeps_the_word_person() {
+        let mut hub = boot_hub();
+        hub.resolve_interface_language("en");
+        assert_eq!(hub.person_sheet_title("Ada"), "Person · Ada");
     }
 
     #[test]

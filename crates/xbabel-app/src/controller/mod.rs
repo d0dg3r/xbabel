@@ -438,11 +438,11 @@ impl HubController {
     }
 }
 
-fn event_to_palette_item(ev: &UnifiedEvent) -> PaletteItem {
+fn event_to_palette_item(hub: &HubController, ev: &UnifiedEvent) -> PaletteItem {
     PaletteItem::Event {
         event_id: ev.id.clone(),
         title: ev.title.clone(),
-        subtitle: format_palette_subtitle(ev),
+        subtitle: format_palette_subtitle(hub, ev),
         has_meeting_link: !ev.meeting_links.is_empty(),
     }
 }
@@ -456,9 +456,9 @@ fn event_local_date(ev: &UnifiedEvent) -> Option<NaiveDate> {
     DateTime::from_timestamp(ev.start_epoch_secs, 0).map(|dt| dt.with_timezone(&Local).date_naive())
 }
 
-fn format_palette_subtitle(ev: &UnifiedEvent) -> String {
+fn format_palette_subtitle(hub: &HubController, ev: &UnifiedEvent) -> String {
     if let Some(day) = &ev.all_day_date {
-        return format!("Ganztägig ({day})");
+        return hub.calendar_all_day_dated(day);
     }
     let start = DateTime::from_timestamp(ev.start_epoch_secs, 0)
         .map(|dt| {
