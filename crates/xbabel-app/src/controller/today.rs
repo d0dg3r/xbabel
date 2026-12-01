@@ -15,6 +15,14 @@ pub struct TodayUnreadColumn {
     pub show_all_chats: bool,
 }
 
+/// A **MeetingStage** line: title, that it is running, and Leave.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TodayStageLine {
+    pub title: String,
+    pub running: String,
+    pub leave_label: String,
+}
+
 /// The next-event slot above the **Today** agenda.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum TodaySlot {
@@ -23,6 +31,20 @@ pub enum TodaySlot {
         event_id: String,
         title: String,
         time_label: String,
+    },
+    /// An active **Call**, with the same actions as the call banner.
+    /// `stage_line` is set when a **MeetingStage** stays beside the **Call**.
+    Call {
+        account_id: AccountId,
+        state: CallState,
+        actions: CallActions,
+        stage_line: Option<TodayStageLine>,
+    },
+    /// An active **MeetingStage** when no **Call** owns the slot.
+    Stage {
+        title: String,
+        running: String,
+        leave_label: String,
     },
 }
 
@@ -68,8 +90,33 @@ impl HubController {
             .collect()
     }
 
-    /// Earliest joinable UnifiedEvent still ongoing or starting later today.
+    /// Live **Call** or **MeetingStage** ahead of the next joinable **UnifiedEvent**.
+    /// A **Call** keeps a **MeetingStage** as `stage_line`. Neither is filtered by **Context**.
     pub fn today_slot(&self, now: DateTime<Local>) -> TodaySlot {
+        if let Some(banner) = self.call_banner.as_ref().filter(|banner| {
+            matches!(
+                banner.state,
+                CallState::RingingIncoming | CallState::Dialing | CallState::Connected
+            )
+        }) {
+            return TodaySlot::Call {
+                account_id: banner.account_id.clone(),
+                state: banner.state,
+                actions: self.call_actions(),
+                stage_line: self.active_stage.as_ref().map(|stage| TodayStageLine {
+                    title: stage.title.clone(),
+                    running: "läuft".into(),
+                    leave_label: "Verlassen".into(),
+                }),
+            };
+        }
+        if let Some(stage) = &self.active_stage {
+            return TodaySlot::Stage {
+                title: stage.title.clone(),
+                running: "läuft".into(),
+                leave_label: "Verlassen".into(),
+            };
+        }
         let day = now.date_naive();
         let now_secs = now.timestamp();
         let mut events: Vec<&UnifiedEvent> = self
@@ -100,6 +147,24 @@ impl HubController {
         };
         self.join_event_meeting(&event_id, now.timestamp())?;
         Ok(())
+    }
+
+    /// The 5-minute reminder banner. **Today** omits it; the due reminder itself stays.
+    pub fn reminder_banner(&self) -> Option<&DueReminder> {
+        if self.section == HubSection::Today {
+            None
+        } else {
+            self.active_reminder()
+        }
+    }
+
+    /// The stage bar. **Today** omits it so Leave lives in the slot.
+    pub fn stage_bar(&self) -> Option<&ActiveStageInfo> {
+        if self.section == HubSection::Today {
+            None
+        } else {
+            self.active_stage.as_ref()
+        }
     }
 
     fn first_source_color(&self, ev: &UnifiedEvent) -> String {
@@ -568,7 +633,13 @@ mod tests {
             .expect("now");
 
         push_timed(&mut hub, "arbeit", "Arbeit", (2026, 6, 15, 9, 0), "work");
-        push_timed(&mut hub, "privat", "Privat", (2026, 6, 15, 10, 0), "personal");
+        push_timed(
+            &mut hub,
+            "privat",
+            "Privat",
+            (2026, 6, 15, 10, 0),
+            "personal",
+        );
         push_timed(&mut hub, "morgen", "Morgen", (2026, 6, 16, 9, 0), "work");
         push_timed(&mut hub, "gestern", "Gestern", (2026, 6, 14, 9, 0), "work");
         hub.cached_events.push(UnifiedEvent {
@@ -913,6 +984,457 @@ mod tests {
     }
 
     #[test]
+    fn ringing_call_outside_the_context_occupies_the_slot_with_answer_and_reject() {
+        let store = SqliteHubStore::open_in_memory().expect("open store");
+        let config = HubConfig {
+            accounts: vec![
+                AccountConfig {
+                    id: AccountId("work".into()),
+                    display_name: "Arbeit".into(),
+                    provider: ProviderKind::TeamsOrg,
+                    context: ContextKind::Work,
+                },
+                AccountConfig {
+                    id: AccountId("personal".into()),
+                    display_name: "Privat".into(),
+                    provider: ProviderKind::TeamsPersonal,
+                    context: ContextKind::Personal,
+                },
+            ],
+            ..HubConfig::default()
+        };
+        let mut hub = HubController::boot(config, Box::new(store)).expect("boot");
+        hub.set_context_filter(ContextFilter::Work);
+        let now = Local
+            .with_ymd_and_hms(2026, 6, 15, 10, 0, 0)
+            .single()
+            .expect("now");
+        let mut work = timed_event("arbeit", "Arbeit", 15, 0);
+        work.source_accounts = vec![AccountId("work".into())];
+        work.meeting_links = vec![join_link("https://meet.jit.si/arbeit")];
+        hub.cached_events.push(work);
+
+        hub.receive_incoming_call(&AccountId("personal".into()), 10);
+
+        assert_eq!(
+            hub.today_slot(now),
+            super::TodaySlot::Call {
+                account_id: AccountId("personal".into()),
+                state: CallState::RingingIncoming,
+                actions: super::super::chats::CallActions {
+                    answer: true,
+                    reject: true,
+                    mute: false,
+                    hangup: false,
+                },
+                stage_line: None,
+            }
+        );
+    }
+
+    #[test]
+    fn dialing_call_occupies_the_slot_with_hangup() {
+        let store = SqliteHubStore::open_in_memory().expect("open store");
+        let config = HubConfig {
+            accounts: vec![AccountConfig {
+                id: AccountId("work".into()),
+                display_name: "Arbeit".into(),
+                provider: ProviderKind::TeamsOrg,
+                context: ContextKind::Work,
+            }],
+            ..HubConfig::default()
+        };
+        let mut hub = HubController::boot(config, Box::new(store)).expect("boot");
+        let now = Local
+            .with_ymd_and_hms(2026, 6, 15, 10, 0, 0)
+            .single()
+            .expect("now");
+        let mut later = timed_event("spaeter", "Später", 15, 0);
+        later.meeting_links = vec![join_link("https://meet.jit.si/spaeter")];
+        hub.cached_events.push(later);
+        hub.cached_conversations.push(direct_chat("ada", "work"));
+        hub.note_live_session(AccountId("work".into()), 9222);
+        hub.attach_call_provider(Box::new(ReportedCall {
+            account_id: AccountId("work".into()),
+            state: CallState::Dialing,
+        }));
+
+        hub.place_call("ada").expect("dial");
+
+        assert_eq!(
+            hub.today_slot(now),
+            super::TodaySlot::Call {
+                account_id: AccountId("work".into()),
+                state: CallState::Dialing,
+                actions: super::super::chats::CallActions {
+                    answer: false,
+                    reject: false,
+                    mute: false,
+                    hangup: true,
+                },
+                stage_line: None,
+            }
+        );
+    }
+
+    #[test]
+    fn connected_call_occupies_the_slot_with_mute_and_hangup() {
+        let store = SqliteHubStore::open_in_memory().expect("open store");
+        let config = HubConfig {
+            accounts: vec![AccountConfig {
+                id: AccountId("work".into()),
+                display_name: "Arbeit".into(),
+                provider: ProviderKind::TeamsOrg,
+                context: ContextKind::Work,
+            }],
+            ..HubConfig::default()
+        };
+        let mut hub = HubController::boot(config, Box::new(store)).expect("boot");
+        let now = Local
+            .with_ymd_and_hms(2026, 6, 15, 10, 0, 0)
+            .single()
+            .expect("now");
+        let mut later = timed_event("spaeter", "Später", 15, 0);
+        later.meeting_links = vec![join_link("https://meet.jit.si/spaeter")];
+        hub.cached_events.push(later);
+        hub.cached_conversations.push(direct_chat("ada", "work"));
+        hub.note_live_session(AccountId("work".into()), 9222);
+        hub.attach_call_provider(Box::new(ReportedCall {
+            account_id: AccountId("work".into()),
+            state: CallState::Connected,
+        }));
+
+        hub.place_call("ada").expect("connect");
+        hub.set_section(HubSection::Today);
+
+        assert_eq!(
+            hub.today_slot(now),
+            super::TodaySlot::Call {
+                account_id: AccountId("work".into()),
+                state: CallState::Connected,
+                actions: super::super::chats::CallActions {
+                    answer: false,
+                    reject: false,
+                    mute: true,
+                    hangup: true,
+                },
+                stage_line: None,
+            }
+        );
+    }
+
+    #[test]
+    fn meeting_stage_outside_the_context_occupies_the_slot_with_leave() {
+        let store = SqliteHubStore::open_in_memory().expect("open store");
+        let config = HubConfig {
+            accounts: vec![
+                AccountConfig {
+                    id: AccountId("work".into()),
+                    display_name: "Arbeit".into(),
+                    provider: ProviderKind::TeamsOrg,
+                    context: ContextKind::Work,
+                },
+                AccountConfig {
+                    id: AccountId("personal".into()),
+                    display_name: "Privat".into(),
+                    provider: ProviderKind::TeamsPersonal,
+                    context: ContextKind::Personal,
+                },
+            ],
+            ..HubConfig::default()
+        };
+        let mut hub = HubController::boot(config, Box::new(store)).expect("boot");
+        hub.set_context_filter(ContextFilter::Work);
+        let now = Local
+            .with_ymd_and_hms(2026, 6, 15, 10, 0, 0)
+            .single()
+            .expect("now");
+        let mut personal = timed_event("privat", "Zahnarzt", 9, 0);
+        personal.source_accounts = vec![AccountId("personal".into())];
+        personal.meeting_links = vec![join_link("https://meet.jit.si/zahnarzt")];
+        let mut work = timed_event("arbeit", "Arbeit", 15, 0);
+        work.source_accounts = vec![AccountId("work".into())];
+        work.meeting_links = vec![join_link("https://meet.jit.si/arbeit")];
+        hub.cached_events.push(personal);
+        hub.cached_events.push(work);
+
+        hub.join_event_meeting("privat", now.timestamp())
+            .expect("join stage");
+
+        assert_eq!(
+            hub.today_slot(now),
+            super::TodaySlot::Stage {
+                title: "Zahnarzt".into(),
+                running: "läuft".into(),
+                leave_label: "Verlassen".into(),
+            }
+        );
+    }
+
+    #[test]
+    fn call_owns_the_slot_and_keeps_the_meeting_stage_as_a_second_line() {
+        let store = SqliteHubStore::open_in_memory().expect("open store");
+        let config = HubConfig {
+            accounts: vec![
+                AccountConfig {
+                    id: AccountId("work".into()),
+                    display_name: "Arbeit".into(),
+                    provider: ProviderKind::TeamsOrg,
+                    context: ContextKind::Work,
+                },
+                AccountConfig {
+                    id: AccountId("personal".into()),
+                    display_name: "Privat".into(),
+                    provider: ProviderKind::TeamsPersonal,
+                    context: ContextKind::Personal,
+                },
+            ],
+            ..HubConfig::default()
+        };
+        let mut hub = HubController::boot(config, Box::new(store)).expect("boot");
+        hub.set_context_filter(ContextFilter::Work);
+        let now = Local
+            .with_ymd_and_hms(2026, 6, 15, 10, 0, 0)
+            .single()
+            .expect("now");
+        let mut personal = timed_event("privat", "Zahnarzt", 9, 0);
+        personal.source_accounts = vec![AccountId("personal".into())];
+        personal.meeting_links = vec![join_link("https://meet.jit.si/zahnarzt")];
+        let mut work = timed_event("arbeit", "Arbeit", 15, 0);
+        work.source_accounts = vec![AccountId("work".into())];
+        work.meeting_links = vec![join_link("https://meet.jit.si/arbeit")];
+        hub.cached_events.push(personal);
+        hub.cached_events.push(work);
+        hub.join_event_meeting("privat", now.timestamp())
+            .expect("join stage");
+        hub.receive_incoming_call(&AccountId("personal".into()), 10);
+
+        assert_eq!(
+            hub.today_slot(now),
+            super::TodaySlot::Call {
+                account_id: AccountId("personal".into()),
+                state: CallState::RingingIncoming,
+                actions: super::super::chats::CallActions {
+                    answer: true,
+                    reject: true,
+                    mute: false,
+                    hangup: false,
+                },
+                stage_line: Some(super::TodayStageLine {
+                    title: "Zahnarzt".into(),
+                    running: "läuft".into(),
+                    leave_label: "Verlassen".into(),
+                }),
+            }
+        );
+    }
+
+    #[test]
+    fn ending_the_call_leaves_the_meeting_stage_in_the_slot() {
+        let store = SqliteHubStore::open_in_memory().expect("open store");
+        let config = HubConfig {
+            accounts: vec![
+                AccountConfig {
+                    id: AccountId("work".into()),
+                    display_name: "Arbeit".into(),
+                    provider: ProviderKind::TeamsOrg,
+                    context: ContextKind::Work,
+                },
+                AccountConfig {
+                    id: AccountId("personal".into()),
+                    display_name: "Privat".into(),
+                    provider: ProviderKind::TeamsPersonal,
+                    context: ContextKind::Personal,
+                },
+            ],
+            ..HubConfig::default()
+        };
+        let mut hub = HubController::boot(config, Box::new(store)).expect("boot");
+        let now = Local
+            .with_ymd_and_hms(2026, 6, 15, 10, 0, 0)
+            .single()
+            .expect("now");
+        let mut personal = timed_event("privat", "Zahnarzt", 9, 0);
+        personal.source_accounts = vec![AccountId("personal".into())];
+        personal.meeting_links = vec![join_link("https://meet.jit.si/zahnarzt")];
+        let mut work = timed_event("arbeit", "Arbeit", 15, 0);
+        work.source_accounts = vec![AccountId("work".into())];
+        work.meeting_links = vec![join_link("https://meet.jit.si/arbeit")];
+        hub.cached_events.push(personal);
+        hub.cached_events.push(work);
+        hub.join_event_meeting("privat", now.timestamp())
+            .expect("join stage");
+        hub.receive_incoming_call(&AccountId("personal".into()), 10);
+        hub.attach_call_provider(Box::new(ReportedCall {
+            account_id: AccountId("personal".into()),
+            state: CallState::RingingIncoming,
+        }));
+
+        hub.hangup_call(&AccountId("personal".into()))
+            .expect("end call");
+
+        assert_eq!(
+            hub.today_slot(now),
+            super::TodaySlot::Stage {
+                title: "Zahnarzt".into(),
+                running: "läuft".into(),
+                leave_label: "Verlassen".into(),
+            }
+        );
+    }
+
+    #[test]
+    fn ending_the_last_session_restores_the_next_unified_event() {
+        let store = SqliteHubStore::open_in_memory().expect("open store");
+        let config = HubConfig {
+            accounts: vec![AccountConfig {
+                id: AccountId("personal".into()),
+                display_name: "Privat".into(),
+                provider: ProviderKind::TeamsPersonal,
+                context: ContextKind::Personal,
+            }],
+            ..HubConfig::default()
+        };
+        let mut hub = HubController::boot(config, Box::new(store)).expect("boot");
+        let now = Local
+            .with_ymd_and_hms(2026, 6, 15, 10, 0, 0)
+            .single()
+            .expect("now");
+        let mut personal = timed_event("privat", "Zahnarzt", 9, 0);
+        personal.source_accounts = vec![AccountId("personal".into())];
+        personal.meeting_links = vec![join_link("https://meet.jit.si/zahnarzt")];
+        let mut later = timed_event("spaeter", "Später", 15, 0);
+        later.meeting_links = vec![join_link("https://meet.jit.si/spaeter")];
+        hub.cached_events.push(personal);
+        hub.cached_events.push(later);
+        hub.join_event_meeting("privat", now.timestamp())
+            .expect("join stage");
+
+        hub.leave_stage().expect("leave stage");
+
+        assert_eq!(
+            hub.today_slot(now),
+            super::TodaySlot::Event {
+                event_id: "spaeter".into(),
+                title: "Später".into(),
+                time_label: "15:00–16:00".into(),
+            }
+        );
+    }
+
+    #[test]
+    fn activating_the_live_slot_does_not_join_a_meeting() {
+        let store = SqliteHubStore::open_in_memory().expect("open store");
+        let config = HubConfig {
+            accounts: vec![AccountConfig {
+                id: AccountId("personal".into()),
+                display_name: "Privat".into(),
+                provider: ProviderKind::TeamsPersonal,
+                context: ContextKind::Personal,
+            }],
+            ..HubConfig::default()
+        };
+        let mut hub = HubController::boot(config, Box::new(store)).expect("boot");
+        let now = Local
+            .with_ymd_and_hms(2026, 6, 15, 10, 0, 0)
+            .single()
+            .expect("now");
+        let mut later = timed_event("spaeter", "Später", 15, 0);
+        later.meeting_links = vec![join_link("https://meet.jit.si/spaeter")];
+        hub.cached_events.push(later);
+        hub.receive_incoming_call(&AccountId("personal".into()), 10);
+
+        let joined = hub.join_today_slot(now);
+
+        assert!(joined.is_err());
+        assert!(hub.active_stage().is_none());
+        assert_eq!(hub.section(), HubSection::Today);
+    }
+
+    #[test]
+    fn today_omits_the_reminder_banner() {
+        let mut store = SqliteHubStore::open_in_memory().expect("open store");
+        let event = UnifiedEvent {
+            id: "ev-w".into(),
+            title: "Standup".into(),
+            start_epoch_secs: 20_000,
+            end_epoch_secs: 21_800,
+            meeting_links: vec![join_link("https://meet.jit.si/standup")],
+            ..UnifiedEvent::default()
+        };
+        store.upsert_unified_event(&event).expect("store event");
+        let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+
+        let due = hub.poll_reminders(19_800, 12);
+
+        assert_eq!(due.len(), 1);
+        assert_eq!(due[0].event_id, "ev-w");
+        assert!(hub.reminder_banner().is_none());
+    }
+
+    #[test]
+    fn calendar_still_exposes_the_reminder_banner() {
+        let mut store = SqliteHubStore::open_in_memory().expect("open store");
+        let event = UnifiedEvent {
+            id: "ev-w".into(),
+            title: "Standup".into(),
+            start_epoch_secs: 20_000,
+            end_epoch_secs: 21_800,
+            meeting_links: vec![join_link("https://meet.jit.si/standup")],
+            ..UnifiedEvent::default()
+        };
+        store.upsert_unified_event(&event).expect("store event");
+        let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+        hub.poll_reminders(19_800, 12);
+        hub.set_section(HubSection::Calendar);
+
+        assert_eq!(
+            hub.reminder_banner()
+                .map(|reminder| reminder.event_id.as_str()),
+            Some("ev-w")
+        );
+    }
+
+    #[test]
+    fn today_omits_the_stage_bar() {
+        let store = SqliteHubStore::open_in_memory().expect("open store");
+        let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+        let now = Local
+            .with_ymd_and_hms(2026, 6, 15, 10, 0, 0)
+            .single()
+            .expect("now");
+        let mut call = timed_event("call", "Standup", 11, 0);
+        call.meeting_links = vec![join_link("https://meet.jit.si/standup")];
+        hub.cached_events.push(call);
+        hub.join_event_meeting("call", now.timestamp())
+            .expect("join stage");
+
+        assert!(hub.active_stage().is_some());
+        assert!(hub.stage_bar().is_none());
+    }
+
+    #[test]
+    fn calendar_still_exposes_the_stage_bar() {
+        let store = SqliteHubStore::open_in_memory().expect("open store");
+        let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+        let now = Local
+            .with_ymd_and_hms(2026, 6, 15, 10, 0, 0)
+            .single()
+            .expect("now");
+        let mut call = timed_event("call", "Standup", 11, 0);
+        call.meeting_links = vec![join_link("https://meet.jit.si/standup")];
+        hub.cached_events.push(call);
+        hub.join_event_meeting("call", now.timestamp())
+            .expect("join stage");
+        hub.set_section(HubSection::Calendar);
+
+        assert_eq!(
+            hub.stage_bar().map(|stage| stage.event_id.as_str()),
+            Some("call")
+        );
+    }
+
+    #[test]
     fn palette_join_next_meeting_joins_a_later_day_and_switches_to_calendar() {
         let store = SqliteHubStore::open_in_memory().expect("open store");
         let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
@@ -1020,6 +1542,48 @@ mod tests {
             start_epoch_secs: start.timestamp(),
             end_epoch_secs: start.timestamp() + 3600,
             ..UnifiedEvent::default()
+        }
+    }
+
+    struct ReportedCall {
+        account_id: AccountId,
+        state: CallState,
+    }
+
+    impl CallProvider for ReportedCall {
+        fn account_id(&self) -> &AccountId {
+            &self.account_id
+        }
+        fn call_state(&self) -> Option<CallState> {
+            Some(self.state)
+        }
+        fn place_call(&mut self, _conversation_id: &str) -> Result<(), ProviderError> {
+            Ok(())
+        }
+        fn answer(&mut self) -> Result<(), ProviderError> {
+            Ok(())
+        }
+        fn reject(&mut self) -> Result<(), ProviderError> {
+            Ok(())
+        }
+        fn hangup(&mut self) -> Result<(), ProviderError> {
+            Ok(())
+        }
+        fn set_muted(&mut self, _muted: bool) -> Result<(), ProviderError> {
+            Ok(())
+        }
+    }
+
+    fn direct_chat(id: &str, account: &str) -> ConversationSummary {
+        ConversationSummary {
+            id: id.into(),
+            account_id: AccountId(account.into()),
+            context: ContextKind::Work,
+            kind: ConversationKind::Direct,
+            title: id.into(),
+            unread_count: 0,
+            latest_line: String::new(),
+            presence: None,
         }
     }
 
