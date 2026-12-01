@@ -11,7 +11,7 @@ use xbabel_matrix::{
 use xbabel_plugin::{IpcChatProvider, spawn_stdio_transport};
 use xbabel_sip::{FakeSipCallProvider, sip_secret_key};
 use xbabel_slack::{SlackHttpChatProvider, slack_secret_key};
-use xbabel_talk::{FakeTalkChatProvider, talk_secret_key};
+use xbabel_talk::{TalkHttpChatProvider, talk_secret_key};
 impl HubController {
     pub fn add_sip_account(
         &mut self,
@@ -319,9 +319,13 @@ impl HubController {
             username: username.to_string(),
         });
         self.persist_config()?;
-        // Fake provider until live Spreed OCS (ticket 06); tests may replace via `attach_chat_provider`.
-        self.attach_chat_provider(Box::new(FakeTalkChatProvider::new(
+        // Live Spreed OCS provider (ADR-0012); Hub tests may replace via `attach_chat_provider(Fake…)`.
+        self.attach_chat_provider(Box::new(TalkHttpChatProvider::with_context(
             account_id.clone(),
+            base_url,
+            username.to_string(),
+            app_password.to_string(),
+            context,
         )));
         self.session_use
             .insert(account_id, SessionUse::TeamsClient);

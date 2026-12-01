@@ -4,7 +4,7 @@
 
 **Blocked by:** 01–05 Hub seams
 
-**Status:** claimed
+**Status:** done
 
 ## Seams
 
@@ -14,6 +14,6 @@
 
 ## Acceptance
 
-- [ ] Live provider maps Spike G OCS JSON onto `ChatProvider` (mock HTTP in CI).
-- [ ] Hub `add_talk_account` attaches the live provider (`has_chat_provider`).
-- [ ] Public/changelog rooms still dropped.
+- [x] Live provider maps Spike G OCS JSON onto `ChatProvider` (mock HTTP in CI).
+- [x] Hub `add_talk_account` attaches the live provider (`has_chat_provider`).
+- [x] Public/changelog rooms still dropped.
