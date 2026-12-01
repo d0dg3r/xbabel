@@ -17,6 +17,7 @@ impl XbabelHubView {
             OnboardingMode::TeamsOrg => "https://teams.cloud.microsoft/",
             OnboardingMode::TeamsPersonal => "https://teams.live.com/v2/",
             OnboardingMode::IcsFeed => "https://example.com/calendar.ics",
+            OnboardingMode::ImapMail => "imap.example.com",
         };
         self.url_input
             .update(cx, |input, cx| input.set_value(default_url, window, cx));
@@ -194,6 +195,44 @@ impl XbabelHubView {
             return;
         }
 
+        if self.onboarding_mode == OnboardingMode::ImapMail {
+            if raw_url.is_empty() {
+                self.onboarding_status = Some("Bitte einen IMAP-Host eingeben.".into());
+                return;
+            }
+            if username.is_empty() || password.is_empty() {
+                self.onboarding_status =
+                    Some("Für IMAP bitte Benutzername und Passwort eingeben.".into());
+                return;
+            }
+            let (host, port) = parse_imap_host_port(&raw_url);
+            match self.hub.add_imap_mail_source(
+                &name,
+                &host,
+                &username,
+                &password,
+                self.onboarding_context,
+                port,
+            ) {
+                Ok(_) => {
+                    let label = if name.is_empty() {
+                        format!("IMAP · {username}")
+                    } else {
+                        name
+                    };
+                    self.onboarding_status =
+                        Some(format!("IMAP-MailSource '{label}' verbunden (Passwort im Keyring)."));
+                    self.name_input
+                        .update(cx, |input, cx| input.set_value("", window, cx));
+                    self.password_input
+                        .update(cx, |input, cx| input.set_value("", window, cx));
+                    self.trigger_sync(cx);
+                }
+                Err(err) => self.onboarding_status = Some(format!("Fehler: {err}")),
+            }
+            return;
+        }
+
         if username.is_empty() || password.is_empty() {
             self.onboarding_status =
                 Some("Für CalDAV bitte Benutzername und Passwort eingeben.".into());
@@ -207,7 +246,8 @@ impl XbabelHubView {
             OnboardingMode::GoogleCalendar
             | OnboardingMode::TeamsOrg
             | OnboardingMode::TeamsPersonal
-            | OnboardingMode::IcsFeed => return,
+            | OnboardingMode::IcsFeed
+            | OnboardingMode::ImapMail => return,
         };
         let normalized_url = preset.normalize_url(&raw_url);
         let display = if name.is_empty() {
@@ -289,6 +329,14 @@ impl XbabelHubView {
                 let _ = view
                     .hub
                     .apply_fetched_sync(events, synced, errors, now_secs);
+                let mail_report = view.hub.sync_person_mail_now(now_secs);
+                if !mail_report.errors.is_empty() {
+                    let first = &mail_report.errors[0];
+                    view.onboarding_status = Some(format!(
+                        "Mail-Sync: {} ({})",
+                        first.message, first.source_name
+                    ));
+                }
                 view.poll_and_notify_reminders(cx);
                 cx.notify();
             });
@@ -298,6 +346,7 @@ impl XbabelHubView {
     pub(crate) fn render_settings(&self, cx: &mut Context<Self>) -> impl IntoElement {
         let mode = self.onboarding_mode;
         let is_ics = mode == OnboardingMode::IcsFeed;
+        let is_imap = mode == OnboardingMode::ImapMail;
         let is_google = mode == OnboardingMode::GoogleCalendar;
         let is_teams = matches!(
             mode,
@@ -318,6 +367,9 @@ impl XbabelHubView {
             }
             OnboardingMode::IcsFeed => {
                 "Schreibgeschützter ICS-Kalender-Feed (.ics HTTP/HTTPS URL)."
+            }
+            OnboardingMode::ImapMail => {
+                "IMAP-MailSource (TLS, Default-Port 993). Passwort nur im OS-Keyring — Person-Mail-History, kein Inbox-Client (ADR-0007)."
             }
         };
 
@@ -442,6 +494,19 @@ impl XbabelHubView {
                                     this.select_onboarding_mode(OnboardingMode::IcsFeed, window, cx)
                                 },
                                 cx,
+                            ))
+                            .child(Self::pill_button(
+                                "preset-imap",
+                                "IMAP Mail",
+                                mode == OnboardingMode::ImapMail,
+                                |this, window, cx| {
+                                    this.select_onboarding_mode(
+                                        OnboardingMode::ImapMail,
+                                        window,
+                                        cx,
+                                    )
+                                },
+                                cx,
                             )),
                     )
                     .child(div().text_xs().text_color(rgb(TEXT_MUTED)).child(hint))
@@ -459,7 +524,11 @@ impl XbabelHubView {
                                     div()
                                         .text_xs()
                                         .text_color(rgb(TEXT_MUTED))
-                                        .child("Server- / Feed-URL"),
+                                        .child(if is_imap {
+                                            "IMAP-Host (optional :Port)"
+                                        } else {
+                                            "Server- / Feed-URL"
+                                        }),
                                 )
                                 .child(Input::new(&self.url_input)),
                         )
@@ -471,6 +540,8 @@ impl XbabelHubView {
                                 .child(div().text_xs().text_color(rgb(TEXT_MUTED)).child(
                                     if is_google {
                                         "Google OAuth Client-ID"
+                                    } else if is_imap {
+                                        "IMAP-Benutzername"
                                     } else {
                                         "Benutzername / Apple-ID"
                                     },
@@ -483,6 +554,8 @@ impl XbabelHubView {
                                 .child(div().text_xs().text_color(rgb(TEXT_MUTED)).child(
                                     if is_google {
                                         "Google Client-Secret (optional)"
+                                    } else if is_imap {
+                                        "IMAP-Passwort / App-Passwort"
                                     } else {
                                         "Passwort / App-Passwort"
                                     },

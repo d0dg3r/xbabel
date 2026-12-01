@@ -14,7 +14,8 @@ pub use google::{
     gmail_secret_key, people_secret_key,
 };
 pub use imap_mail::{
-    FakeImapMailbox, ImapMailProvider, ImapMailbox, imap_secret_key, parse_imap_envelope_addrs,
+    FakeImapMailbox, ImapMailProvider, ImapMailbox, LiveImapMailbox, imap_secret_key,
+    parse_imap_envelope_addrs,
 };
 pub use sync::{
     MailSyncError, MailSyncReport, sync_address_book_sources, sync_mail_sources,

@@ -10,7 +10,9 @@ use crate::graph::{GRAPH_API_BASE, GraphContactsProvider, GraphMailProvider, gra
 use crate::google::{
     GMAIL_API_BASE, GoogleGmailProvider, GooglePeopleProvider, PEOPLE_API_BASE, gmail_secret_key,
 };
-use crate::imap_mail::{FakeImapMailbox, ImapMailProvider, ImapMailbox, load_imap_password};
+use crate::imap_mail::{
+    FakeImapMailbox, ImapMailProvider, ImapMailbox, LiveImapMailbox, load_imap_password,
+};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct MailSyncError {
@@ -172,17 +174,23 @@ pub fn sync_mail_sources(
                 }
             }
             MailSourceKind::Imap => {
-                // Password must exist in the keyring even when a fake mailbox is injected.
                 match load_imap_password(secrets, &source.account_id, &source.id) {
                     Ok(None) => Err(ProviderError::new("missing IMAP password in secret store")),
-                    Ok(Some(_)) => {
+                    Ok(Some(password)) => {
                         if let Some(mailbox) = imap_mailbox {
                             let provider = ImapMailProvider { source, mailbox };
                             provider.list_messages(from, now_epoch_secs)
                         } else {
-                            Err(ProviderError::new(
-                                "IMAP mailbox adapter not configured for this sync",
-                            ))
+                            match LiveImapMailbox::from_source(source, &password) {
+                                Ok(live) => {
+                                    let provider = ImapMailProvider {
+                                        source,
+                                        mailbox: &live,
+                                    };
+                                    provider.list_messages(from, now_epoch_secs)
+                                }
+                                Err(err) => Err(ProviderError::new(err)),
+                            }
                         }
                     }
                     Err(err) => Err(err),

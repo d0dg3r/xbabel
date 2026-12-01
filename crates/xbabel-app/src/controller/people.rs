@@ -182,7 +182,6 @@ impl HubController {
             .is_some_and(|sheet| sheet.opened_ids.contains(message_id))
     }
 
-    #[allow(dead_code)]
     pub fn sync_person_mail_now(&mut self, now_epoch_secs: i64) -> MailSyncReport {
         let address_book_sources = self.config.address_book_sources.clone();
         let mail_sources = self.config.mail_sources.clone();

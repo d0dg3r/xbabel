@@ -67,6 +67,7 @@ enum OnboardingMode {
     TeamsOrg,
     TeamsPersonal,
     IcsFeed,
+    ImapMail,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -552,6 +553,19 @@ fn format_short_time(ev: &UnifiedEvent) -> String {
 fn parse_hex_color(hex: &str) -> u32 {
     let trimmed = hex.trim().trim_start_matches('#');
     u32::from_str_radix(trimmed, 16).unwrap_or(GOLD)
+}
+
+/// Split `host` or `host:port` for IMAP onboarding (default port stays unset → 993).
+fn parse_imap_host_port(raw: &str) -> (String, Option<u16>) {
+    let raw = raw.trim();
+    if let Some((host, port)) = raw.rsplit_once(':')
+        && !host.is_empty()
+        && !host.contains(']')
+        && let Ok(port) = port.parse::<u16>()
+    {
+        return (host.to_string(), Some(port));
+    }
+    (raw.to_string(), None)
 }
 
 fn next_swatch(current: &str) -> &'static str {

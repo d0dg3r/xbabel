@@ -1,6 +1,56 @@
 use super::*;
+use xbabel_core::{MailSourceConfig, MailSourceKind};
+use xbabel_mail::imap_secret_key;
 
 impl HubController {
+    pub fn add_imap_mail_source(
+        &mut self,
+        name: &str,
+        host: &str,
+        username: &str,
+        password: &str,
+        context: ContextKind,
+        imap_port: Option<u16>,
+    ) -> Result<String, StoreError> {
+        let host = host.trim();
+        let username = username.trim();
+        if host.is_empty() || username.is_empty() || password.is_empty() {
+            return Err(StoreError::new("IMAP host, username und Passwort sind Pflicht"));
+        }
+        let idx = self.config.mail_sources.len() + 1;
+        let account_id = AccountId(format!("imap-{idx}"));
+        let source_id = format!("src-imap-{idx}");
+        self.secrets
+            .set_secret(&imap_secret_key(&account_id, &source_id), password)?;
+        self.config.accounts.push(AccountConfig {
+            id: account_id.clone(),
+            display_name: if name.trim().is_empty() {
+                format!("IMAP · {username}")
+            } else {
+                name.trim().to_string()
+            },
+            provider: ProviderKind::ExternalPlugin("imap".into()),
+            context,
+        });
+        self.config.mail_sources.push(MailSourceConfig {
+            id: source_id.clone(),
+            account_id,
+            kind: MailSourceKind::Imap,
+            context,
+            name: if name.trim().is_empty() {
+                format!("IMAP · {username}")
+            } else {
+                name.trim().to_string()
+            },
+            enabled: true,
+            url: host.to_string(),
+            username: Some(username.to_string()),
+            imap_port,
+        });
+        self.persist_config()?;
+        Ok(source_id)
+    }
+
     pub fn add_ics_source(
         &mut self,
         name: &str,

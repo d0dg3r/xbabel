@@ -2740,4 +2740,49 @@ mod tests {
         assert_eq!(events.len(), 1);
         assert_eq!(events[0].title, "Feiertag");
     }
+
+    #[test]
+    fn add_imap_mail_source_stores_password_in_secret_store_not_config() {
+        use xbabel_core::MailSourceKind;
+        use xbabel_mail::imap_secret_key;
+        use xbabel_store::{InMemorySecretStore, load_config};
+
+        let dir = tempfile::tempdir().expect("dir");
+        let cfg_path = dir.path().join("config.toml");
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot_with_secrets(
+            HubConfig::default(),
+            Some(cfg_path.clone()),
+            Box::new(store),
+            Box::new(InMemorySecretStore::default()),
+        )
+        .expect("boot");
+
+        let source_id = hub
+            .add_imap_mail_source(
+                "Privat IMAP",
+                "imap.example.test",
+                "joe@example.test",
+                "app-password-secret",
+                ContextKind::Personal,
+                Some(993),
+            )
+            .expect("add imap");
+
+        let saved = std::fs::read_to_string(&cfg_path).expect("read config");
+        assert!(!saved.contains("app-password-secret"));
+        let reloaded = load_config(&cfg_path).expect("reload");
+        assert_eq!(reloaded.mail_sources.len(), 1);
+        assert_eq!(reloaded.mail_sources[0].id, source_id);
+        assert_eq!(reloaded.mail_sources[0].kind, MailSourceKind::Imap);
+        assert_eq!(reloaded.mail_sources[0].url, "imap.example.test");
+        assert_eq!(reloaded.mail_sources[0].imap_port, Some(993));
+
+        let account_id = reloaded.mail_sources[0].account_id.clone();
+        let key = imap_secret_key(&account_id, &source_id);
+        assert_eq!(
+            hub.secrets().get_secret(&key).expect("get").as_deref(),
+            Some("app-password-secret")
+        );
+    }
 }

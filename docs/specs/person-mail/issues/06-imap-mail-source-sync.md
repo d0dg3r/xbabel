@@ -11,3 +11,4 @@
 - [x] Synced **MailMessage**s link to **Person**s by the same From/To/Cc rules as Graph/Gmail.
 - [x] Sync is read-only; body fetch on open can reuse the ticket-05 path once the sheet exists (metadata sync alone is enough for this ticket’s acceptance).
 - [x] Tests use a local/fake IMAP double or loopback fixture — no production mailbox credentials in the suite.
+- [x] Live TLS IMAP client (`LiveImapMailbox`) is wired when no fake mailbox is injected; Settings onboarding can add an IMAP **MailSource** (host/user/password → keyring).
