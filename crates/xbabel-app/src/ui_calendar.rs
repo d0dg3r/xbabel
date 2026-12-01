@@ -1124,6 +1124,89 @@ impl XbabelHubView {
                     )))
             }))
     }
+    pub(crate) fn render_today(&mut self, cx: &mut Context<Self>) -> impl IntoElement {
+        let column = self.hub.today_unread_column();
+        let rows = if column.rows.is_empty() {
+            div()
+                .text_sm()
+                .text_color(rgb(TEXT_MUTED))
+                .child("Nichts ungelesen")
+                .into_any_element()
+        } else {
+            v_flex()
+                .gap_2()
+                .children(column.rows.iter().cloned().enumerate().map(|(idx, row)| {
+                    let conversation_id = row.conversation_id.clone();
+                    div()
+                        .id(("today-unread", idx))
+                        .p_3()
+                        .rounded_md()
+                        .bg(rgb(PANEL_BG))
+                        .border_1()
+                        .border_color(rgb(BORDER_HEX))
+                        .cursor_pointer()
+                        .on_click(cx.listener(move |this, _, _, cx| {
+                            let _ = this.hub.open_today_unread(&conversation_id);
+                            cx.notify();
+                        }))
+                        .child(
+                            h_flex()
+                                .items_center()
+                                .justify_between()
+                                .gap_2()
+                                .child(div().text_sm().font_semibold().child(row.title.clone()))
+                                .child(
+                                    h_flex()
+                                        .gap_2()
+                                        .items_center()
+                                        .child(
+                                            div()
+                                                .text_xs()
+                                                .px_2()
+                                                .rounded_full()
+                                                .bg(rgb(BORDER_HEX))
+                                                .child(row.account_badge.clone()),
+                                        )
+                                        .child(
+                                            div()
+                                                .text_xs()
+                                                .text_color(rgb(GOLD))
+                                                .child(row.unread_count.to_string()),
+                                        ),
+                                ),
+                        )
+                        .child(
+                            div()
+                                .text_xs()
+                                .text_color(rgb(TEXT_MUTED))
+                                .child(row.latest_line.clone()),
+                        )
+                }))
+                .into_any_element()
+        };
+
+        h_flex()
+            .flex_1()
+            .min_h_0()
+            .items_start()
+            .child(div().flex_1())
+            .child(
+                v_flex()
+                    .w(px(320.))
+                    .gap_2()
+                    .child(rows)
+                    .when(column.show_all_chats, |column| {
+                        column.child(Self::pill_button(
+                            "today-all-chats",
+                            "Alle Chats",
+                            false,
+                            |this, _, _| this.hub.open_today_all_chats(),
+                            cx,
+                        ))
+                    }),
+            )
+    }
+
     pub(crate) fn render_center(&mut self, cx: &mut Context<Self>) -> impl IntoElement {
         let view = self.hub.calendar_view();
         let events = self.hub.events_for_active_view();
@@ -1240,7 +1323,7 @@ impl XbabelHubView {
             );
 
         let body = match self.hub.section() {
-            HubSection::Today => v_flex().flex_1().into_any_element(),
+            HubSection::Today => self.render_today(cx).into_any_element(),
             HubSection::Calendar => {
                 if self.editor_open {
                     self.render_event_editor(cx).into_any_element()
