@@ -26,12 +26,16 @@ use xbabel_calendar::google::{
 };
 use xbabel_calendar::layout::{SimpleRepeat, layout_day_events};
 use xbabel_calendar::sync::{SYNC_INTERVAL_SECS, fetch_all_enabled_sources};
-use xbabel_core::{ContextFilter, ContextKind, MeetingPlatform, RsvpStatus, UnifiedEvent};
-use xbabel_stage::chromium::ChromiumStageController;
+use xbabel_core::{
+    ContextFilter, ContextKind, MeetingPlatform, ProviderKind, RsvpStatus, UnifiedEvent,
+};
+use xbabel_stage::chromium::{ChromiumStageController, stage_partition_name};
 use xbabel_store::{
     CalendarSourceConfig, HubConfig, OsKeyringSecretStore, SecretStore, SqliteHubStore, XdgPaths,
     load_config,
 };
+use xbabel_teams::session::{TeamsLaunchMode, TeamsSessionManager};
+use xbabel_teams::{TeamsAccountKind, TeamsSessionSpec};
 
 const BG_NAVY: u32 = 0x0B132B;
 const RAIL_BG: u32 = 0x091024;
@@ -54,6 +58,8 @@ enum OnboardingMode {
     Nextcloud,
     CustomCaldav,
     GoogleCalendar,
+    TeamsOrg,
+    TeamsPersonal,
     IcsFeed,
 }
 
@@ -62,6 +68,7 @@ enum EditorLinkMode {
     None,
     Jitsi,
     GoogleMeet,
+    TeamsMeeting,
     Custom,
 }
 
@@ -80,6 +87,7 @@ struct XbabelHubView {
     password_input: Entity<InputState>,
     sync_in_flight: bool,
     stage_status: Option<String>,
+    teams_sessions: TeamsSessionManager,
     // Command Palette state
     palette_open: bool,
     palette_input: Entity<InputState>,
@@ -142,6 +150,7 @@ impl XbabelHubView {
             }
         });
 
+        let teams_sessions = TeamsSessionManager::new(paths.profiles_dir.clone());
         let mut view = Self {
             hub,
             paths,
@@ -157,6 +166,7 @@ impl XbabelHubView {
             password_input,
             sync_in_flight: false,
             stage_status: None,
+            teams_sessions,
             palette_open: false,
             palette_input,
             palette_selected_idx: 0,
@@ -358,6 +368,10 @@ impl XbabelHubView {
                 self.ed_link_mode = EditorLinkMode::GoogleMeet;
                 self.ed_custom_link_input
                     .update(cx, |i, cx| i.set_value("", window, cx));
+            } else if link.platform == MeetingPlatform::Teams {
+                self.ed_link_mode = EditorLinkMode::TeamsMeeting;
+                self.ed_custom_link_input
+                    .update(cx, |i, cx| i.set_value("", window, cx));
             } else {
                 self.ed_link_mode = EditorLinkMode::Custom;
                 self.ed_custom_link_input
@@ -413,6 +427,7 @@ impl XbabelHubView {
             EditorLinkMode::None => MeetingLinkChoice::None,
             EditorLinkMode::Jitsi => MeetingLinkChoice::Jitsi,
             EditorLinkMode::GoogleMeet => MeetingLinkChoice::GoogleMeet,
+            EditorLinkMode::TeamsMeeting => MeetingLinkChoice::TeamsMeeting,
             EditorLinkMode::Custom => {
                 MeetingLinkChoice::Custom(self.ed_custom_link_input.read(cx).value().to_string())
             }
@@ -456,6 +471,8 @@ impl XbabelHubView {
             OnboardingMode::Nextcloud => CalDavPreset::Nextcloud.default_url(),
             OnboardingMode::CustomCaldav => CalDavPreset::Custom.default_url(),
             OnboardingMode::GoogleCalendar => GOOGLE_CALENDAR_API_BASE,
+            OnboardingMode::TeamsOrg => "https://teams.cloud.microsoft/",
+            OnboardingMode::TeamsPersonal => "https://teams.live.com/v2/",
             OnboardingMode::IcsFeed => "https://example.com/calendar.ics",
         };
         self.url_input
@@ -467,6 +484,43 @@ impl XbabelHubView {
                 .update(cx, |input, cx| input.set_value(env_id, window, cx));
             self.password_input
                 .update(cx, |input, cx| input.set_value(env_secret, window, cx));
+        } else if mode == OnboardingMode::TeamsOrg {
+            self.onboarding_context = ContextKind::Work;
+        } else if mode == OnboardingMode::TeamsPersonal {
+            self.onboarding_context = ContextKind::Personal;
+        }
+    }
+
+    fn launch_teams_session(&mut self, spec: &TeamsSessionSpec, mode: TeamsLaunchMode) {
+        match self.teams_sessions.start_session(spec, mode) {
+            Ok(port) => {
+                let mode_label = match mode {
+                    TeamsLaunchMode::Visible => "Visible-Login",
+                    TeamsLaunchMode::Headless => "Headless",
+                };
+                self.onboarding_status = Some(format!(
+                    "Teams Session '{}' ({mode_label}, CDP :{port}) gestartet — zero tokens auf Disk.",
+                    spec.partition_name
+                ));
+            }
+            Err(err) => self.onboarding_status = Some(format!("Teams Start fehlgeschlagen: {err}")),
+        }
+    }
+
+    fn probe_teams_account_session(&mut self, account_id: &xbabel_core::AccountId) {
+        match self.teams_sessions.probe(account_id) {
+            Ok(probe) => {
+                let health = match probe.session_health() {
+                    xbabel_core::SessionHealth::Connected => "Connected",
+                    xbabel_core::SessionHealth::NeedsSignIn => "NeedsSignIn",
+                    xbabel_core::SessionHealth::Offline => "Offline",
+                };
+                self.onboarding_status = Some(format!(
+                    "Teams Probe ({}): {health} | MSAL Keys={} | Cookie msal.cache.encryption={}",
+                    account_id.0, probe.storage.msal_keys, probe.has_msal_encryption_cookie
+                ));
+            }
+            Err(err) => self.onboarding_status = Some(format!("Teams Probe: {err}")),
         }
     }
 
@@ -475,6 +529,37 @@ impl XbabelHubView {
         let raw_url = self.url_input.read(cx).value().trim().to_string();
         let username = self.username_input.read(cx).value().trim().to_string();
         let password = self.password_input.read(cx).value().trim().to_string();
+
+        if matches!(
+            self.onboarding_mode,
+            OnboardingMode::TeamsOrg | OnboardingMode::TeamsPersonal
+        ) {
+            let kind = if self.onboarding_mode == OnboardingMode::TeamsOrg {
+                TeamsAccountKind::Org
+            } else {
+                TeamsAccountKind::Personal
+            };
+            let display = if name.is_empty() {
+                match kind {
+                    TeamsAccountKind::Org => String::from("Teams Org"),
+                    TeamsAccountKind::Personal => String::from("Teams Privat"),
+                }
+            } else {
+                name
+            };
+            match self
+                .hub
+                .add_teams_account(&display, kind, self.onboarding_context)
+            {
+                Ok(spec) => {
+                    self.launch_teams_session(&spec, TeamsLaunchMode::Visible);
+                }
+                Err(err) => {
+                    self.onboarding_status = Some(format!("Teams-Konto speichern fehlgeschlagen: {err}"));
+                }
+            }
+            return;
+        }
 
         if self.onboarding_mode == OnboardingMode::GoogleCalendar {
             let (client_id, client_secret) =
@@ -608,7 +693,10 @@ impl XbabelHubView {
             OnboardingMode::AppleIcloud => CalDavPreset::AppleIcloud,
             OnboardingMode::Nextcloud => CalDavPreset::Nextcloud,
             OnboardingMode::CustomCaldav => CalDavPreset::Custom,
-            OnboardingMode::GoogleCalendar | OnboardingMode::IcsFeed => return,
+            OnboardingMode::GoogleCalendar
+            | OnboardingMode::TeamsOrg
+            | OnboardingMode::TeamsPersonal
+            | OnboardingMode::IcsFeed => return,
         };
         let normalized_url = preset.normalize_url(&raw_url);
         let display = if name.is_empty() {
@@ -1028,6 +1116,13 @@ impl XbabelHubView {
                         cx,
                     ))
                     .child(Self::pill_button(
+                        "ed-link-teams",
+                        "Teams-Meeting",
+                        self.ed_link_mode == EditorLinkMode::TeamsMeeting,
+                        |this, _, _| this.ed_link_mode = EditorLinkMode::TeamsMeeting,
+                        cx,
+                    ))
+                    .child(Self::pill_button(
                         "ed-link-custom",
                         "Eigene URL",
                         self.ed_link_mode == EditorLinkMode::Custom,
@@ -1420,6 +1515,7 @@ impl XbabelHubView {
         let mode = self.onboarding_mode;
         let is_ics = mode == OnboardingMode::IcsFeed;
         let is_google = mode == OnboardingMode::GoogleCalendar;
+        let is_teams = matches!(mode, OnboardingMode::TeamsOrg | OnboardingMode::TeamsPersonal);
         let hint = match mode {
             OnboardingMode::AppleIcloud => CalDavPreset::AppleIcloud.guidance_hint(),
             OnboardingMode::Nextcloud => CalDavPreset::Nextcloud.guidance_hint(),
@@ -1427,10 +1523,35 @@ impl XbabelHubView {
             OnboardingMode::GoogleCalendar => {
                 "OAuth 2.0 Desktop PKCE (Client-ID/Secret hier oder via XBABEL_GOOGLE_CLIENT_ID / XBABEL_GOOGLE_CLIENT_SECRET)."
             }
+            OnboardingMode::TeamsOrg => {
+                "Microsoft Teams Org (teams.cloud.microsoft) mit isoliertem Chromium-Profil & zero tokens auf Disk (ADR-0004)."
+            }
+            OnboardingMode::TeamsPersonal => {
+                "Microsoft Teams Privat (teams.live.com/v2/) mit separatem Chromium-Profil & zero tokens auf Disk."
+            }
             OnboardingMode::IcsFeed => "Schreibgeschützter ICS-Kalender-Feed (.ics HTTP/HTTPS URL).",
         };
 
         let sources: Vec<CalendarSourceConfig> = self.hub.config().calendar_sources.clone();
+        let teams_specs: Vec<TeamsSessionSpec> = self
+            .hub
+            .config()
+            .accounts
+            .iter()
+            .filter_map(|acc| {
+                let kind = match acc.provider {
+                    ProviderKind::TeamsOrg => TeamsAccountKind::Org,
+                    ProviderKind::TeamsPersonal => TeamsAccountKind::Personal,
+                    _ => return None,
+                };
+                Some(TeamsSessionSpec {
+                    account_id: acc.id.clone(),
+                    context: acc.context,
+                    kind,
+                    partition_name: stage_partition_name(&acc.id, acc.context),
+                })
+            })
+            .collect();
 
         v_flex()
             .flex_1()
@@ -1506,6 +1627,28 @@ impl XbabelHubView {
                                 cx,
                             ))
                             .child(Self::pill_button(
+                                "preset-teams-org",
+                                "Teams Org",
+                                mode == OnboardingMode::TeamsOrg,
+                                |this, window, cx| {
+                                    this.select_onboarding_mode(OnboardingMode::TeamsOrg, window, cx)
+                                },
+                                cx,
+                            ))
+                            .child(Self::pill_button(
+                                "preset-teams-pers",
+                                "Teams Privat",
+                                mode == OnboardingMode::TeamsPersonal,
+                                |this, window, cx| {
+                                    this.select_onboarding_mode(
+                                        OnboardingMode::TeamsPersonal,
+                                        window,
+                                        cx,
+                                    )
+                                },
+                                cx,
+                            ))
+                            .child(Self::pill_button(
                                 "preset-ics",
                                 "ICS-Abo",
                                 mode == OnboardingMode::IcsFeed,
@@ -1522,7 +1665,7 @@ impl XbabelHubView {
                             .child(div().text_xs().text_color(rgb(TEXT_MUTED)).child("Name"))
                             .child(Input::new(&self.name_input)),
                     )
-                    .when(!is_google, |el| {
+                    .when(!is_google && !is_teams, |el| {
                         el.child(
                             v_flex()
                                 .gap_1()
@@ -1535,7 +1678,7 @@ impl XbabelHubView {
                                 .child(Input::new(&self.url_input)),
                         )
                     })
-                    .when(!is_ics, |el| {
+                    .when(!is_ics && !is_teams, |el| {
                         el.child(
                             v_flex()
                                 .gap_1()
@@ -1629,6 +1772,8 @@ impl XbabelHubView {
                                     "ICS-Abo hinzufügen"
                                 } else if is_google {
                                     "Google OAuth starten"
+                                } else if is_teams {
+                                    "Teams-Login öffnen (Visible)"
                                 } else {
                                     "Verbinden & Kalender entdecken"
                                 },
@@ -1718,6 +1863,88 @@ impl XbabelHubView {
                             ))
                     })),
             )
+            .when(!teams_specs.is_empty(), |el| {
+                el.child(
+                    v_flex()
+                        .p_4()
+                        .rounded_lg()
+                        .bg(rgb(PANEL_BG))
+                        .border_1()
+                        .border_color(rgb(BORDER_HEX))
+                        .gap_2()
+                        .child(
+                            div()
+                                .text_sm()
+                                .font_bold()
+                                .text_color(rgb(GOLD))
+                                .child("Teams Sessions (Zero-Token)"),
+                        )
+                        .children(teams_specs.into_iter().enumerate().map(|(idx, spec)| {
+                            let spec_vis = spec.clone();
+                            let spec_head = spec.clone();
+                            let probe_id = spec.account_id.clone();
+                            let active_mode = self.teams_sessions.launch_mode(&spec.account_id);
+                            let mode_txt = match active_mode {
+                                Some(TeamsLaunchMode::Visible) => "Aktiv (Visible)",
+                                Some(TeamsLaunchMode::Headless) => "Aktiv (Headless)",
+                                None => "Inaktiv",
+                            };
+                            h_flex()
+                                .items_center()
+                                .justify_between()
+                                .p_2()
+                                .rounded_md()
+                                .bg(rgb(CARD_BG))
+                                .child(
+                                    v_flex()
+                                        .gap_1()
+                                        .child(
+                                            div()
+                                                .text_xs()
+                                                .font_semibold()
+                                                .child(format!("{} · {mode_txt}", spec.account_id.0)),
+                                        )
+                                        .child(
+                                            div()
+                                                .text_xs()
+                                                .text_color(rgb(TEXT_MUTED))
+                                                .child(format!("Profil: {} | {}", spec.partition_name, spec.entry_url())),
+                                        ),
+                                )
+                                .child(
+                                    h_flex()
+                                        .gap_2()
+                                        .child(Self::pill_button(
+                                            ("teams-vis", idx),
+                                            "Visible Login",
+                                            false,
+                                            move |this, _, _| {
+                                                this.launch_teams_session(&spec_vis, TeamsLaunchMode::Visible);
+                                            },
+                                            cx,
+                                        ))
+                                        .child(Self::pill_button(
+                                            ("teams-head", idx),
+                                            "Headless",
+                                            false,
+                                            move |this, _, _| {
+                                                this.launch_teams_session(&spec_head, TeamsLaunchMode::Headless);
+                                            },
+                                            cx,
+                                        ))
+                                        .child(Self::pill_button(
+                                            ("teams-probe", idx),
+                                            "Session prüfen",
+                                            false,
+                                            move |this, _, _| {
+                                                this.probe_teams_account_session(&probe_id);
+                                            },
+                                            cx,
+                                        )),
+                                )
+                        })),
+                )
+            })
             .child(div().text_xs().text_color(rgb(TEXT_MUTED)).child(format!(
                 "Config: {} | SQLite: {} | Secrets: OS-Keyring",
                 self.paths.config_file.display(),

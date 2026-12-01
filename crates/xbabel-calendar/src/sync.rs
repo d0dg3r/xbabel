@@ -6,6 +6,10 @@ use crate::google::{
     refresh_access_token, rsvp_google_event, split_google_calendar_source_url, upsert_google_event,
 };
 use crate::ics_feed::fetch_ics_feed;
+use crate::outlook::{
+    OutlookEventWrite, OutlookWriteResult, fetch_outlook_calendar_view, outlook_secret_key,
+    rsvp_outlook_event, split_outlook_calendar_source_url, upsert_outlook_event,
+};
 use crate::{SourceEventRecord, merge_calendar_events};
 use xbabel_core::{AccountId, CalendarSourceKind, RsvpStatus, UnifiedEvent};
 use xbabel_store::{CalendarSourceConfig, HubConfig, HubStore, SecretStore, StoreError};
@@ -83,7 +87,9 @@ pub fn fetch_all_enabled_sources(
             CalendarSourceKind::GoogleCalendar => {
                 sync_fetch_google(source, secrets, window_start, window_end)
             }
-            CalendarSourceKind::OutlookTeams => continue,
+            CalendarSourceKind::OutlookTeams => {
+                sync_fetch_outlook(source, secrets, window_start, window_end)
+            }
         };
 
         match fetch_res {
@@ -172,11 +178,85 @@ pub fn write_event_to_source(
             )?;
             Ok(Some(res.remote_href))
         }
-        _ => Err(format!(
+        CalendarSourceKind::OutlookTeams => {
+            let event_id = event
+                .remote_href
+                .as_deref()
+                .and_then(|href| href.rsplit_once("/events/").map(|(_, id)| id.to_string()));
+            let res = write_outlook_event_to_source(
+                source,
+                secrets,
+                &OutlookEventWrite {
+                    event_id,
+                    title: event.title.clone(),
+                    start_epoch_secs: event.start_epoch_secs,
+                    end_epoch_secs: event.end_epoch_secs,
+                    description: event.description.clone(),
+                    location: event.location.clone(),
+                    create_teams_meeting: false,
+                },
+            )?;
+            Ok(Some(res.remote_href))
+        }
+        CalendarSourceKind::IcsFeed => Err(format!(
             "write_event_to_source not yet implemented for {:?}",
             source.kind
         )),
     }
+}
+
+pub fn write_outlook_event_to_source(
+    source: &CalendarSourceConfig,
+    secrets: &dyn SecretStore,
+    event: &OutlookEventWrite,
+) -> Result<OutlookWriteResult, String> {
+    if !source.writable || source.kind != CalendarSourceKind::OutlookTeams {
+        return Err(format!(
+            "CalendarSource '{}' unterstützt keinen Outlook/Teams-Kalender-Write",
+            source.name
+        ));
+    }
+    let (api_base, calendar_id) =
+        split_outlook_calendar_source_url(&source.url).ok_or_else(|| {
+            format!("Ungültige Outlook/Teams Source-URL '{}'", source.url)
+        })?;
+    let access_token = secrets
+        .get_secret(&outlook_secret_key(&source.account_id))
+        .map_err(|e| e.to_string())?
+        .ok_or_else(|| {
+            format!(
+                "Kein Laufzeit-Graph-Token für Teams-Konto {} aktiv (bitte Teams-Session verbinden)",
+                source.account_id.0
+            )
+        })?;
+    upsert_outlook_event(&api_base, &calendar_id, &access_token, event)
+}
+
+fn sync_fetch_outlook(
+    source: &CalendarSourceConfig,
+    secrets: &dyn SecretStore,
+    window_start: i64,
+    window_end: i64,
+) -> Result<Vec<SourceEventRecord>, String> {
+    let Some(token) = secrets
+        .get_secret(&outlook_secret_key(&source.account_id))
+        .map_err(|e| e.to_string())?
+    else {
+        return Ok(Vec::new());
+    };
+    let (api_base, calendar_id) =
+        split_outlook_calendar_source_url(&source.url).ok_or_else(|| {
+            format!("Ungültige Outlook/Teams Source-URL '{}'", source.url)
+        })?;
+    fetch_outlook_calendar_view(
+        &api_base,
+        &calendar_id,
+        &token,
+        &source.account_id,
+        &source.id,
+        window_start,
+        window_end,
+    )
 }
 
 pub fn write_google_event_to_source(
@@ -307,7 +387,33 @@ pub fn rsvp_on_source(
             )?;
             Ok(Some(updated_href))
         }
-        _ => Err(format!(
+        CalendarSourceKind::OutlookTeams => {
+            let (api_base, calendar_id) =
+                split_outlook_calendar_source_url(&source.url).ok_or_else(|| {
+                    format!("Ungültige Outlook/Teams Source-URL '{}'", source.url)
+                })?;
+            let access_token = secrets
+                .get_secret(&outlook_secret_key(&source.account_id))
+                .map_err(|e| e.to_string())?
+                .ok_or_else(|| {
+                    format!(
+                        "Kein Laufzeit-Graph-Token für Teams-Konto {} aktiv",
+                        source.account_id.0
+                    )
+                })?;
+            let event_id = remote_href
+                .and_then(|href| href.rsplit_once("/events/").map(|(_, id)| id))
+                .unwrap_or(uid);
+            let updated_href = rsvp_outlook_event(
+                &api_base,
+                &calendar_id,
+                &access_token,
+                event_id,
+                status,
+            )?;
+            Ok(Some(updated_href))
+        }
+        CalendarSourceKind::IcsFeed => Err(format!(
             "rsvp_on_source not yet implemented for {:?}",
             source.kind
         )),

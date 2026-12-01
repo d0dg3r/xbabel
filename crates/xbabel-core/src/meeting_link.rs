@@ -70,8 +70,12 @@ pub fn normalize_join_url(raw_url: &str) -> String {
     };
 
     let normalized_base = base.trim_end_matches('/').to_ascii_lowercase();
+    let strip_query = normalized_base.starts_with("https://meet.google.com/")
+        || normalized_base.starts_with("https://teams.microsoft.com/l/meetup-join/")
+        || normalized_base.starts_with("https://teams.cloud.microsoft/l/meetup-join/")
+        || normalized_base.starts_with("https://teams.live.com/meet/");
     match query {
-        Some(q) if !q.is_empty() && !normalized_base.starts_with("https://meet.google.com/") => {
+        Some(q) if !q.is_empty() && !strip_query => {
             format!("{normalized_base}?{q}")
         }
         _ => normalized_base,

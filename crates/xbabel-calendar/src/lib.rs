@@ -5,6 +5,7 @@ pub mod google;
 pub mod ics;
 pub mod ics_feed;
 pub mod layout;
+pub mod outlook;
 pub mod sync;
 
 use xbabel_core::{

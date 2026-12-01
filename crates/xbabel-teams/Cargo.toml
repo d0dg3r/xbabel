@@ -7,3 +7,9 @@ publish.workspace = true
 
 [dependencies]
 xbabel-core = { workspace = true }
+xbabel-stage = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+
+[dev-dependencies]
+tungstenite = { workspace = true }

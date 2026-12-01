@@ -25,6 +25,7 @@ rusqlite = { version = "0.37", features = ["bundled"] }
 keyring = { version = "3", features = ["apple-native", "windows-native", "sync-secret-service", "crypto-rust"] }
 tungstenite = "0.26"
 xbabel-stage = { path = "crates/xbabel-stage" }
+xbabel-teams = { path = "crates/xbabel-teams" }
 notify-rust = "4"
 sha2 = "0.10"
 base64 = "0.22"

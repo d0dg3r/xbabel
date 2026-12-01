@@ -8749,6 +8749,7 @@ dependencies = [
  "xbabel-core",
  "xbabel-stage",
  "xbabel-store",
+ "xbabel-teams",
 ]
 
 [[package]]
@@ -8803,7 +8804,11 @@ dependencies = [
 name = "xbabel-teams"
 version = "0.1.0"
 dependencies = [
+ "serde",
+ "serde_json",
+ "tungstenite",
  "xbabel-core",
+ "xbabel-stage",
 ]
 
 [[package]]

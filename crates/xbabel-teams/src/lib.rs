@@ -1,5 +1,7 @@
 //! Microsoft Teams (Org & Personal) provider boundaries using isolated browser/WebView sessions.
 
+pub mod session;
+
 use xbabel_core::{AccountId, ContextKind, ProviderKind};
 
 /// Distinguishes corporate Microsoft Entra tenants from personal MSA (`teams.live.com`) accounts.
@@ -32,7 +34,7 @@ impl TeamsSessionSpec {
     pub fn entry_url(&self) -> &'static str {
         match self.kind {
             TeamsAccountKind::Org => "https://teams.cloud.microsoft/",
-            TeamsAccountKind::Personal => "https://teams.live.com/",
+            TeamsAccountKind::Personal => "https://teams.live.com/v2/",
         }
     }
 }

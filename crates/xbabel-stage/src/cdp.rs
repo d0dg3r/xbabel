@@ -137,7 +137,7 @@ pub fn cdp_toggle_mute(ws_url: &str) -> Result<String, ProviderError> {
         .to_string())
 }
 
-fn send_cdp_command(
+pub fn send_cdp_command(
     ws_url: &str,
     id: u64,
     method: &str,

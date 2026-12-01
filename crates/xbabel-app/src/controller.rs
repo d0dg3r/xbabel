@@ -7,16 +7,22 @@ use xbabel_calendar::google::{
     google_secret_key,
 };
 use xbabel_calendar::layout::{SimpleRepeat, conflicting_events, generate_jitsi_room_url};
+use xbabel_calendar::outlook::{
+    OUTLOOK_GRAPH_API_BASE, OutlookEventWrite, outlook_calendar_source_url,
+};
 use xbabel_calendar::sync::{
     SYNC_INTERVAL_SECS, SourceSyncError, SyncReport, caldav_secret_key, rsvp_on_source,
     sync_calendar_sources, write_event_to_source, write_google_event_to_source,
+    write_outlook_event_to_source,
 };
 use xbabel_core::{
     AccountId, CalendarSourceKind, ContextFilter, ContextKind, MeetingLink, MeetingPlatform,
     ProviderError, ProviderKind, RsvpStatus, UnifiedEvent, detect_meeting_platform,
 };
+use xbabel_stage::chromium::stage_partition_name;
 use xbabel_stage::reminders::{DueReminder, QuietHoursWindow, ReminderScheduler};
 use xbabel_stage::MeetingStageController;
+use xbabel_teams::{TeamsAccountKind, TeamsSessionSpec};
 use xbabel_store::{
     AccountConfig, CalendarSourceConfig, HubConfig, HubStore, InMemorySecretStore, SecretStore,
     StoreError, save_config,
@@ -27,6 +33,7 @@ pub enum MeetingLinkChoice {
     None,
     Jitsi,
     GoogleMeet,
+    TeamsMeeting,
     Custom(String),
 }
 
@@ -378,7 +385,7 @@ impl HubController {
                     url,
                 });
             }
-            MeetingLinkChoice::GoogleMeet => {}
+            MeetingLinkChoice::GoogleMeet | MeetingLinkChoice::TeamsMeeting => {}
             MeetingLinkChoice::Custom(raw) => {
                 let trimmed = raw.trim().to_string();
                 if !trimmed.is_empty() {
@@ -463,6 +470,42 @@ impl HubController {
                         });
                     }
                 }
+            } else if src.kind == CalendarSourceKind::OutlookTeams && !src.url.is_empty() {
+                let want_teams = draft.meeting_link == MeetingLinkChoice::TeamsMeeting;
+                let o_write = OutlookEventWrite {
+                    event_id: None,
+                    title: draft.title.clone(),
+                    start_epoch_secs: draft.start_epoch_secs,
+                    end_epoch_secs: draft.end_epoch_secs,
+                    description: draft.description.clone(),
+                    location: location.clone(),
+                    create_teams_meeting: want_teams,
+                };
+                match write_outlook_event_to_source(src, &*self.secrets, &o_write) {
+                    Ok(res) => {
+                        if remote_href.is_none() {
+                            remote_href = Some(res.remote_href);
+                        }
+                        if let Some(join_url) = res.teams_join_url
+                            && !meeting_links.iter().any(|l| l.url == join_url)
+                        {
+                            if location.as_deref().unwrap_or("").is_empty() {
+                                location = Some(join_url.clone());
+                            }
+                            meeting_links.push(MeetingLink {
+                                platform: MeetingPlatform::Teams,
+                                url: join_url,
+                            });
+                        }
+                    }
+                    Err(msg) => {
+                        self.last_sync_errors.push(SourceSyncError {
+                            source_id: src.id.clone(),
+                            source_name: src.name.clone(),
+                            message: msg,
+                        });
+                    }
+                }
             }
         }
 
@@ -530,7 +573,7 @@ impl HubController {
                     url,
                 }];
             }
-            MeetingLinkChoice::GoogleMeet => {}
+            MeetingLinkChoice::GoogleMeet | MeetingLinkChoice::TeamsMeeting => {}
             MeetingLinkChoice::Custom(raw) => {
                 let trimmed = raw.trim().to_string();
                 if !trimmed.is_empty() {
@@ -595,6 +638,40 @@ impl HubController {
                                 updated.meeting_links.push(MeetingLink {
                                     platform: MeetingPlatform::GoogleMeet,
                                     url: meet_url,
+                                });
+                            }
+                        }
+                        Err(msg) => {
+                            self.last_sync_errors.push(SourceSyncError {
+                                source_id: src.id.clone(),
+                                source_name: src.name.clone(),
+                                message: msg,
+                            });
+                        }
+                    }
+                } else if src.kind == CalendarSourceKind::OutlookTeams {
+                    let event_id = updated
+                        .remote_href
+                        .as_deref()
+                        .and_then(|href| href.rsplit_once("/events/").map(|(_, id)| id.to_string()));
+                    let o_write = OutlookEventWrite {
+                        event_id,
+                        title: updated.title.clone(),
+                        start_epoch_secs: updated.start_epoch_secs,
+                        end_epoch_secs: updated.end_epoch_secs,
+                        description: updated.description.clone(),
+                        location: updated.location.clone(),
+                        create_teams_meeting: draft.meeting_link == MeetingLinkChoice::TeamsMeeting,
+                    };
+                    match write_outlook_event_to_source(src, &*self.secrets, &o_write) {
+                        Ok(res) => {
+                            updated.remote_href = Some(res.remote_href);
+                            if let Some(join_url) = res.teams_join_url
+                                && !updated.meeting_links.iter().any(|l| l.url == join_url)
+                            {
+                                updated.meeting_links.push(MeetingLink {
+                                    platform: MeetingPlatform::Teams,
+                                    url: join_url,
                                 });
                             }
                         }
@@ -910,6 +987,50 @@ impl HubController {
         }
         self.persist_config()?;
         Ok(added)
+    }
+
+    pub fn add_teams_account(
+        &mut self,
+        display_name: &str,
+        kind: TeamsAccountKind,
+        context: ContextKind,
+    ) -> Result<TeamsSessionSpec, StoreError> {
+        let idx = self.config.accounts.len() + 1;
+        let slug = match kind {
+            TeamsAccountKind::Org => "org",
+            TeamsAccountKind::Personal => "personal",
+        };
+        let account_id = AccountId(format!("teams:{slug}:{idx}"));
+        let partition_name = stage_partition_name(&account_id, context);
+        let spec = TeamsSessionSpec {
+            account_id: account_id.clone(),
+            context,
+            kind,
+            partition_name,
+        };
+
+        self.config.accounts.push(AccountConfig {
+            id: account_id.clone(),
+            display_name: display_name.to_string(),
+            provider: spec.provider_kind(),
+            context,
+        });
+
+        let src_idx = self.config.calendar_sources.len() + 1;
+        self.config.calendar_sources.push(CalendarSourceConfig {
+            id: format!("src-teams-{src_idx}"),
+            account_id,
+            kind: CalendarSourceKind::OutlookTeams,
+            context,
+            name: format!("{display_name} Kalender"),
+            color_hex: String::from("#60A5FA"),
+            enabled: true,
+            writable: true,
+            url: outlook_calendar_source_url(OUTLOOK_GRAPH_API_BASE, "primary"),
+            username: None,
+        });
+        self.persist_config()?;
+        Ok(spec)
     }
 
     pub fn toggle_calendar_source(&mut self, source_id: &str, enabled: bool) -> Result<(), StoreError> {
@@ -2340,5 +2461,103 @@ mod tests {
             created.meeting_links.first().map(|l| l.url.as_str()),
             Some("https://meet.google.com/ctrl-meet-xyz")
         );
+    }
+
+    #[test]
+    fn connects_dual_teams_org_and_personal_accounts_and_routes_join_to_matching_partition() {
+        use xbabel_teams::TeamsAccountKind;
+
+        let opened = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
+        let muted = std::rc::Rc::new(std::cell::RefCell::new(false));
+        let closed = std::rc::Rc::new(std::cell::RefCell::new(0));
+
+        let dir = tempfile::tempdir().expect("tempdir");
+        let config_path = dir.path().join("config.toml");
+        let mut store = SqliteHubStore::open_in_memory().expect("open store");
+
+        let org_ev = UnifiedEvent {
+            id: "ev-teams-org".into(),
+            title: "Enterprise Townhall".into(),
+            start_epoch_secs: 10_000,
+            end_epoch_secs: 11_800,
+            source_accounts: vec![AccountId("cal:work".into())],
+            meeting_links: vec![MeetingLink {
+                platform: MeetingPlatform::Teams,
+                url: "https://teams.microsoft.com/l/meetup-join/org-room".into(),
+            }],
+            ..UnifiedEvent::default()
+        };
+        let pers_ev = UnifiedEvent {
+            id: "ev-teams-pers".into(),
+            title: "Family Weekend Catchup".into(),
+            start_epoch_secs: 20_000,
+            end_epoch_secs: 21_800,
+            source_accounts: vec![AccountId("cal:pers".into())],
+            meeting_links: vec![MeetingLink {
+                platform: MeetingPlatform::Teams,
+                url: "https://teams.live.com/meet/pers-room".into(),
+            }],
+            ..UnifiedEvent::default()
+        };
+        store.upsert_unified_event(&org_ev).unwrap();
+        store.upsert_unified_event(&pers_ev).unwrap();
+
+        let stage = FakeStage {
+            opened: std::rc::Rc::clone(&opened),
+            muted,
+            closed,
+        };
+        let mut hub = HubController::boot_with_stage(
+            HubConfig {
+                accounts: vec![
+                    AccountConfig {
+                        id: AccountId("cal:work".into()),
+                        display_name: "Cal Work".into(),
+                        provider: ProviderKind::ExternalPlugin("caldav".into()),
+                        context: ContextKind::Work,
+                    },
+                    AccountConfig {
+                        id: AccountId("cal:pers".into()),
+                        display_name: "Cal Pers".into(),
+                        provider: ProviderKind::ExternalPlugin("caldav".into()),
+                        context: ContextKind::Personal,
+                    },
+                ],
+                ..HubConfig::default()
+            },
+            Some(config_path.clone()),
+            Box::new(store),
+            Box::new(InMemorySecretStore::default()),
+            Box::new(stage),
+        )
+        .expect("boot with stage");
+
+        let org_spec = hub
+            .add_teams_account("Teams Contoso", TeamsAccountKind::Org, ContextKind::Work)
+            .expect("add teams org");
+        let pers_spec = hub
+            .add_teams_account(
+                "Teams Privat",
+                TeamsAccountKind::Personal,
+                ContextKind::Personal,
+            )
+            .expect("add teams personal");
+
+        assert!(org_spec.account_id.0.starts_with("teams:org:"));
+        assert!(pers_spec.account_id.0.starts_with("teams:personal:"));
+        assert_ne!(org_spec.partition_name, pers_spec.partition_name);
+
+        let cfg_raw = std::fs::read_to_string(&config_path).unwrap();
+        assert!(!cfg_raw.contains("msal.cache.encryption"));
+
+        hub.join_event_meeting("ev-teams-org", 10_000).unwrap();
+        hub.join_event_meeting("ev-teams-pers", 20_000).unwrap();
+
+        let joins = opened.borrow();
+        assert_eq!(joins.len(), 2);
+        assert_eq!(joins[0].0, org_spec.account_id);
+        assert_eq!(joins[0].1, ContextKind::Work);
+        assert_eq!(joins[1].0, pers_spec.account_id);
+        assert_eq!(joins[1].1, ContextKind::Personal);
     }
 }
