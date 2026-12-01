@@ -364,6 +364,23 @@ impl HubController {
     }
 
     #[cfg_attr(not(test), allow(dead_code))]
+    pub fn set_talk_account_enabled(
+        &mut self,
+        talk_id: &str,
+        enabled: bool,
+    ) -> Result<(), StoreError> {
+        let account = self
+            .config
+            .talk_accounts
+            .iter_mut()
+            .find(|a| a.id == talk_id)
+            .ok_or_else(|| StoreError::new(format!("Talk-Account '{talk_id}' nicht gefunden")))?;
+        account.enabled = enabled;
+        self.persist_config()?;
+        Ok(())
+    }
+
+    #[cfg_attr(not(test), allow(dead_code))]
     pub fn add_plugin_account(
         &mut self,
         name: &str,
