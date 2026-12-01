@@ -4,7 +4,7 @@
 
 **Blocked by:** 01
 
-**Status:** ready-for-agent
+**Status:** claimed
 
 - [ ] Onboarding stores config non-secrets + keyring token.
 - [ ] Enable/disable Slack **Account**.

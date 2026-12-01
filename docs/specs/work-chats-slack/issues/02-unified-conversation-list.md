@@ -4,7 +4,7 @@
 
 **Blocked by:** 01
 
-**Status:** ready-for-agent
+**Status:** claimed
 
 - [ ] Refresh upserts Slack summaries into the cache.
 - [ ] Context filter hides Slack chats outside Work/Personal/All.
