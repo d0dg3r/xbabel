@@ -48,6 +48,8 @@ fn missing_config_returns_defaults_and_round_trips_without_secrets() {
             url: "https://cloud.example.lan/remote.php/dav/calendars/joe/work/".into(),
             username: Some("joe".into()),
         }],
+        address_book_sources: Vec::new(),
+        mail_sources: Vec::new(),
     };
 
     save_config(&config_path, &custom).expect("save config");

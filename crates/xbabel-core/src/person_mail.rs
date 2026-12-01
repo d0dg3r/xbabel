@@ -1,0 +1,267 @@
+//! Person merge, mail linking, and person-centric history (ADR-0007).
+
+use crate::domain::{ContextFilter, ContextKind};
+use serde::{Deserialize, Serialize};
+use std::collections::{HashMap, HashSet};
+
+/// Default metadata window for person mail history (~24 months).
+pub const MAIL_HISTORY_WINDOW_SECS: i64 = 730 * 24 * 60 * 60;
+
+/// Stable id for a merged **Person**.
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub struct PersonId(pub String);
+
+/// Merged real-world identity anchored by normalized emails.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Person {
+    pub id: PersonId,
+    pub display_name: String,
+    pub emails: Vec<String>,
+}
+
+/// One contact row from an **AddressBookSource** before merge.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AddressBookEntry {
+    pub source_id: String,
+    pub display_name: String,
+    pub emails: Vec<String>,
+    pub context: ContextKind,
+}
+
+/// One email synced from a **MailSource**.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct MailMessage {
+    pub id: String,
+    pub source_id: String,
+    pub context: ContextKind,
+    pub subject: String,
+    pub snippet: String,
+    pub sent_at_epoch_secs: i64,
+    pub from: Vec<String>,
+    pub to: Vec<String>,
+    pub cc: Vec<String>,
+    #[serde(default)]
+    pub bcc: Vec<String>,
+    #[serde(default)]
+    pub body: Option<String>,
+    #[serde(default)]
+    pub attachments: Vec<MailAttachmentMeta>,
+}
+
+/// Attachment metadata only (download is later).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct MailAttachmentMeta {
+    pub name: String,
+    pub size_bytes: u64,
+    pub content_type: String,
+}
+
+/// Normalize an email for merge and linking (trim + lowercase).
+pub fn normalize_email(raw: &str) -> String {
+    raw.trim().to_ascii_lowercase()
+}
+
+fn normalize_list(emails: &[String]) -> Vec<String> {
+    let mut out = Vec::new();
+    let mut seen = HashSet::new();
+    for email in emails {
+        let n = normalize_email(email);
+        if n.is_empty() || !seen.insert(n.clone()) {
+            continue;
+        }
+        out.push(n);
+    }
+    out
+}
+
+#[derive(Debug, Default)]
+pub struct PersonMailIndex {
+    people: Vec<Person>,
+    messages: Vec<MailMessage>,
+    /// message id -> person ids linked via From/To/Cc
+    links: HashMap<String, HashSet<PersonId>>,
+}
+
+impl PersonMailIndex {
+    pub fn people(&self) -> &[Person] {
+        &self.people
+    }
+
+    pub fn ingest_address_book(&mut self, entries: Vec<AddressBookEntry>) {
+        self.people = merge_address_book_entries(entries);
+        self.recompute_links();
+    }
+
+    pub fn ingest_mail(&mut self, messages: Vec<MailMessage>) {
+        for message in messages {
+            if let Some(existing) = self.messages.iter_mut().find(|m| m.id == message.id) {
+                *existing = message;
+            } else {
+                self.messages.push(message);
+            }
+        }
+        self.recompute_links();
+    }
+
+    pub fn assign_email(&mut self, person_id: &PersonId, email: &str) {
+        let normalized = normalize_email(email);
+        if normalized.is_empty() {
+            return;
+        }
+        if let Some(person) = self.people.iter_mut().find(|p| &p.id == person_id)
+            && !person.emails.iter().any(|e| e == &normalized)
+        {
+            person.emails.push(normalized);
+        }
+        self.recompute_links();
+    }
+
+    pub fn ensure_person_for_email(&mut self, display_name: &str, email: &str) -> PersonId {
+        let normalized = normalize_email(email);
+        if let Some(person) = self
+            .people
+            .iter()
+            .find(|p| p.emails.iter().any(|e| e == &normalized))
+        {
+            return person.id.clone();
+        }
+        let id = PersonId(format!("person:{}", normalized));
+        self.people.push(Person {
+            id: id.clone(),
+            display_name: display_name.to_string(),
+            emails: vec![normalized],
+        });
+        self.recompute_links();
+        id
+    }
+
+    pub fn history_for(
+        &self,
+        person_id: &PersonId,
+        filter: ContextFilter,
+        now_epoch_secs: i64,
+    ) -> Vec<MailMessage> {
+        let cutoff = now_epoch_secs.saturating_sub(MAIL_HISTORY_WINDOW_SECS);
+        let mut out: Vec<MailMessage> = self
+            .messages
+            .iter()
+            .filter(|m| {
+                self.links
+                    .get(&m.id)
+                    .is_some_and(|people| people.contains(person_id))
+                    && filter.matches(m.context)
+                    && m.sent_at_epoch_secs >= cutoff
+            })
+            .cloned()
+            .collect();
+        out.sort_by_key(|a| std::cmp::Reverse(a.sent_at_epoch_secs));
+        out
+    }
+
+    pub fn resolve_by_email(&self, email: &str) -> Option<&Person> {
+        let normalized = normalize_email(email);
+        self.people
+            .iter()
+            .find(|p| p.emails.iter().any(|e| e == &normalized))
+    }
+
+    fn recompute_links(&mut self) {
+        self.links.clear();
+        for message in &self.messages {
+            let addrs = linkable_addresses(message);
+            let mut linked = HashSet::new();
+            for person in &self.people {
+                if person.emails.iter().any(|e| addrs.contains(e)) {
+                    linked.insert(person.id.clone());
+                }
+            }
+            if !linked.is_empty() {
+                self.links.insert(message.id.clone(), linked);
+            }
+        }
+    }
+}
+
+fn linkable_addresses(message: &MailMessage) -> HashSet<String> {
+    let mut set = HashSet::new();
+    for list in [&message.from, &message.to, &message.cc] {
+        for email in list {
+            let n = normalize_email(email);
+            if !n.is_empty() {
+                set.insert(n);
+            }
+        }
+    }
+    set
+}
+
+fn merge_address_book_entries(entries: Vec<AddressBookEntry>) -> Vec<Person> {
+    let mut parent: Vec<usize> = (0..entries.len()).collect();
+    let mut emails_of: Vec<HashSet<String>> = entries
+        .iter()
+        .map(|e| normalize_list(&e.emails).into_iter().collect())
+        .collect();
+
+    fn find(parent: &mut [usize], i: usize) -> usize {
+        let mut root = i;
+        while parent[root] != root {
+            root = parent[root];
+        }
+        let mut cur = i;
+        while parent[cur] != root {
+            let next = parent[cur];
+            parent[cur] = root;
+            cur = next;
+        }
+        root
+    }
+
+    fn union(parent: &mut [usize], emails_of: &mut [HashSet<String>], a: usize, b: usize) {
+        let ra = find(parent, a);
+        let rb = find(parent, b);
+        if ra == rb {
+            return;
+        }
+        parent[rb] = ra;
+        let take = std::mem::take(&mut emails_of[rb]);
+        emails_of[ra].extend(take);
+    }
+
+    // Union entries that already share an email.
+    for i in 0..entries.len() {
+        for j in (i + 1)..entries.len() {
+            if emails_of[i].iter().any(|e| emails_of[j].contains(e)) {
+                union(&mut parent, &mut emails_of, i, j);
+            }
+        }
+    }
+
+    let mut roots: HashMap<usize, Vec<usize>> = HashMap::new();
+    for i in 0..entries.len() {
+        let root = find(&mut parent, i);
+        roots.entry(root).or_default().push(i);
+    }
+
+    let mut people = Vec::new();
+    for (root, members) in roots {
+        let mut emails: Vec<String> = emails_of[root].iter().cloned().collect();
+        emails.sort();
+        let display_name = members
+            .iter()
+            .map(|&i| entries[i].display_name.as_str())
+            .find(|n| !n.is_empty())
+            .unwrap_or("")
+            .to_string();
+        let id_key = emails
+            .first()
+            .cloned()
+            .unwrap_or_else(|| format!("anon:{root}"));
+        people.push(Person {
+            id: PersonId(format!("person:{id_key}")),
+            display_name,
+            emails,
+        });
+    }
+    people.sort_by(|a, b| a.id.0.cmp(&b.id.0));
+    people
+}

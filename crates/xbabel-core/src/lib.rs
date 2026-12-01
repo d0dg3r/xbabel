@@ -5,20 +5,27 @@ pub mod cdp;
 pub mod contracts;
 pub mod domain;
 pub mod meeting_link;
+pub mod person_mail;
 pub mod platform;
 pub mod profile_lock;
 pub mod secrets;
 
 pub use browser::{stage_partition_name, stage_profile_dir};
 pub use contracts::{
-    CalendarProvider, CallProvider, ChatProvider, EventCache, PresenceProvider, ProviderError,
+    AddressBookProvider, CalendarProvider, CallProvider, ChatProvider, EventCache, MailProvider,
+    PersonMailCache, PresenceProvider, ProviderError,
 };
 pub use domain::{
-    AccountId, CalendarSourceConfig, CalendarSourceKind, CallState, ChatLine, ContextFilter,
-    ContextKind, ConversationKind, ConversationSummary, DraftProposal, MeetingLink,
+    AccountId, AddressBookSourceConfig, AddressBookSourceKind, CalendarSourceConfig,
+    CalendarSourceKind, CallState, ChatLine, ContextFilter, ContextKind, ConversationKind,
+    ConversationSummary, DraftProposal, MailSourceConfig, MailSourceKind, MeetingLink,
     MeetingPlatform, PresenceStatus, ProviderKind, RsvpStatus, SessionHealth, UnifiedEvent,
 };
 pub use meeting_link::{detect_meeting_platform, normalize_join_url};
+pub use person_mail::{
+    AddressBookEntry, MAIL_HISTORY_WINDOW_SECS, MailAttachmentMeta, MailMessage, Person, PersonId,
+    PersonMailIndex, normalize_email,
+};
 pub use platform::{
     ManagedProcess, OsProcessSpawner, ProcessCommand, ProcessSpawner, RecordingProcessSpawner,
     RecordingUrlOpener, UrlOpener, XdgUrlOpener,

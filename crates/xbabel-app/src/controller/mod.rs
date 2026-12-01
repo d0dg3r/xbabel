@@ -23,8 +23,8 @@ pub(crate) use xbabel_calendar::sync::{
 pub(crate) use xbabel_core::{
     AccountId, CalendarSourceKind, CallProvider, CallState, ChatLine, ChatProvider, ContextFilter,
     ContextKind, ConversationKind, ConversationSummary, MeetingLink, MeetingPlatform,
-    PresenceProvider, PresenceStatus, ProviderError, ProviderKind, RsvpStatus, SessionHealth,
-    UnifiedEvent, detect_meeting_platform,
+    PersonMailIndex, PresenceProvider, PresenceStatus, ProviderError, ProviderKind, RsvpStatus,
+    SessionHealth, UnifiedEvent, detect_meeting_platform,
 };
 pub(crate) use xbabel_stage::MeetingStageController;
 pub(crate) use xbabel_stage::chromium::stage_partition_name;
@@ -171,15 +171,19 @@ pub struct HubController {
     selected_event_id: Option<String>,
     last_sync_epoch_secs: Option<i64>,
     last_sync_errors: Vec<SourceSyncError>,
+    person_mail_index: PersonMailIndex,
+    person_sheet: Option<PersonSheet>,
 }
 
 mod calendar;
 mod chats;
 mod palette;
+mod people;
 mod settings;
 mod stage;
 
 use chats::{CallBanner, HubAlert, OpenThread, SessionUse};
+use people::PersonSheet;
 
 impl HubController {
     #[allow(dead_code)]
@@ -246,6 +250,8 @@ impl HubController {
             selected_event_id: None,
             last_sync_epoch_secs: None,
             last_sync_errors: Vec::new(),
+            person_mail_index: PersonMailIndex::default(),
+            person_sheet: None,
         })
     }
     pub fn config(&self) -> &HubConfig {

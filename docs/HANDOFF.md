@@ -16,12 +16,13 @@
 
 | Crate | Purpose |
 | --- | --- |
-| `crates/xbabel-core` | Canonical domain types (`UnifiedEvent`, `ContextKind`, `MeetingPlatform`), Smart-Join link normalization, `CalendarProvider` / `ChatProvider` / `CallProvider` / `PresenceProvider` traits |
+| `crates/xbabel-core` | Canonical domain types (`UnifiedEvent`, `Person`, `MailMessage`, …), Smart-Join, provider traits incl. `AddressBookProvider` / `MailProvider`, `PersonMailIndex` |
 | `crates/xbabel-store` | XDG config (`config.toml`), `SecretStore` (`OsKeyringSecretStore` / `InMemorySecretStore`), SQLite + FTS5 cache (`SqliteHubStore`) |
 | `crates/xbabel-calendar` | CalDAV, ICS + RRULE expansion, Google Calendar API v3 + PKCE, Outlook Graph `calendarView`, overlap layout & conflict helpers, sync & merge engine |
+| `crates/xbabel-mail` | Graph contacts/mail, Google People/Gmail, IMAP **MailSource** (fake mailbox seam), person/mail sync orchestration |
 | `crates/xbabel-stage` | `MeetingStageController`, CDP HTTP/WebSocket client, isolated Chromium `--app` launcher & profile partitioner, pre-join `ReminderScheduler` |
 | `crates/xbabel-teams` | `TeamsSessionSpec`, `TeamsSessionManager`, MSAL storage/cookie CDP probes (zero tokens on plain disk) |
-| `crates/xbabel-app` | `HubController` (`src/controller.rs`) & GPUI desktop shell (`src/main.rs`) |
+| `crates/xbabel-app` | `HubController` modules & GPUI desktop shell (`src/main.rs`) |
 
 ## Daily Commands & Runtime Paths
 
@@ -58,5 +59,5 @@ Status of findings from the two-axis review (`Standards` + `Spec`):
 ## Recommended Next Features (Roadmap)
 
 1. **Feature #2 — Teams Chat & Calls (Milestone 1 completion):** Tickets `01`–`05` are done, and the code-review findings on borrow, call controls, send, errors, and presence are closed. A Teams meeting join navigates the already running Chromium for that Account and leave sends it back to the Teams client. Chats has a text field. Call buttons follow ringing versus connected, and the banner stays up during quiet hours. Live list, send, and call control still go through CDP `Runtime.evaluate`. Spike C found `window.xbabel` missing on a signed-in page. Spec: `docs/specs/teams-page-bridge/spec.md`. Ticket `01` installs the list and presence bridge. Ticket `02` opens the thread in the Teams page, reads the visible plain-text lines, sends through `createMessage`, and marks the row read. An empty page list does not wipe the cached inbox. Call actions are ticket `03` and are not in the page yet. The meeting navigation itself does not need the script.
-2. **Feature #3 — Person, address books & mail-on-participant:** Spec + tickets under [`docs/specs/person-mail/`](specs/person-mail/spec.md). Frontier: `issues/01-person-domain-cache-email-merge.md`. After `01`: Graph (`02`), Google (`03`), and IMAP (`06`) in parallel; Hub person sheet (`04`) also unblocks from `01`; manual link/body/attachments (`05`) after `04`. No Mail rail / full client (ADR-0007). CardDAV still later.
+2. **Feature #3 — Person, address books & mail-on-participant:** Spec + tickets `01`–`06` under [`docs/specs/person-mail/`](specs/person-mail/spec.md) are `done`. `PersonMailIndex` + Graph/Google/IMAP sync live in `xbabel-mail`; Hub person sheet opens from Chats («Mails»). CardDAV still later. No Mail rail / full client (ADR-0007).
 3. **Milestone 2 — Telephony & Focus:** Native SIP/VoIP, system tray, global hotkeys (after Feature #3).

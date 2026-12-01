@@ -3,6 +3,7 @@
 mod controller;
 mod ui_calendar;
 mod ui_palette;
+mod ui_people;
 mod ui_settings;
 mod ui_stage;
 

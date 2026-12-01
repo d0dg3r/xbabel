@@ -4,7 +4,10 @@ use crate::StoreError;
 use directories::ProjectDirs;
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
-use xbabel_core::{AccountId, CalendarSourceConfig, ContextKind, ProviderKind};
+use xbabel_core::{
+    AccountId, AddressBookSourceConfig, CalendarSourceConfig, ContextKind, MailSourceConfig,
+    ProviderKind,
+};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct XdgPaths {
@@ -62,6 +65,10 @@ pub struct HubConfig {
     pub accounts: Vec<AccountConfig>,
     #[serde(default)]
     pub calendar_sources: Vec<CalendarSourceConfig>,
+    #[serde(default)]
+    pub address_book_sources: Vec<AddressBookSourceConfig>,
+    #[serde(default)]
+    pub mail_sources: Vec<MailSourceConfig>,
 }
 
 fn default_personal_quiet_hours() -> QuietHoursConfig {
@@ -82,6 +89,8 @@ impl Default for HubConfig {
             personal_quiet_hours: default_personal_quiet_hours(),
             accounts: Vec::new(),
             calendar_sources: Vec::new(),
+            address_book_sources: Vec::new(),
+            mail_sources: Vec::new(),
         }
     }
 }

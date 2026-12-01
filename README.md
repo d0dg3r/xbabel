@@ -38,7 +38,7 @@ Person-centric mail history — a person's messages, not an inbox — is specifi
 | --- | --- | --- |
 | **1** | Daily driver | Hub shell, contexts, calendar read/write, Smart-Join, Teams sessions, MeetingStage. **In the tree.** |
 | **1b** | Teams page bridge | Live chat list, thread send/read, and Org call controls via the Teams page. Spec: [teams-page-bridge](docs/specs/teams-page-bridge/spec.md). |
-| **2** | Person & mail | Address books sync into a **Person**; mail history opens from chat/call/meeting participants — not an inbox. Spec: [person-mail](docs/specs/person-mail/spec.md) (`ready-for-agent`). |
+| **2** | Person & mail | Address books sync into a **Person**; mail history opens from chat/call/meeting participants — not an inbox. Spec: [person-mail](docs/specs/person-mail/spec.md) (tickets `01`–`06` done). |
 | **3** | Telephony & focus | Native SIP/VoIP, tray, global hotkeys, scheduled quiet hours. |
 | **4** | More work chats | Matrix, Slack, deeper Nextcloud Talk and BigBlueButton, out-of-process plugins. |
 | **5** | Babelfish | Local MCP that may only draft. Translation and summaries stay opt-in. |
@@ -47,9 +47,10 @@ Person-centric mail history — a person's messages, not an inbox — is specifi
 
 | Crate | Owns |
 | --- | --- |
-| [`xbabel-core`](crates/xbabel-core) | Domain types, provider traits, Smart-Join, secret and browser boundaries |
+| [`xbabel-core`](crates/xbabel-core) | Domain types, provider traits, Smart-Join, `PersonMailIndex`, secret and browser boundaries |
 | [`xbabel-store`](crates/xbabel-store) | `config.toml`, OS keyring, SQLite and FTS |
 | [`xbabel-calendar`](crates/xbabel-calendar) | CalDAV, ICS, Google, Outlook, merge |
+| [`xbabel-mail`](crates/xbabel-mail) | Graph/Google/IMAP person & mail sync |
 | [`xbabel-teams`](crates/xbabel-teams) | Dual Teams sessions, Graph calendar, chat and call bridge |
 | [`xbabel-stage`](crates/xbabel-stage) | Chromium MeetingStage, CDP, reminders |
 | [`xbabel-app`](crates/xbabel-app) | GPUI shell |

@@ -8747,6 +8747,7 @@ dependencies = [
  "tempfile",
  "xbabel-calendar",
  "xbabel-core",
+ "xbabel-mail",
  "xbabel-stage",
  "xbabel-store",
  "xbabel-teams",
@@ -8775,6 +8776,18 @@ dependencies = [
  "serde",
  "serde_json",
  "tungstenite",
+]
+
+[[package]]
+name = "xbabel-mail"
+version = "0.1.0"
+dependencies = [
+ "chrono",
+ "reqwest",
+ "serde",
+ "serde_json",
+ "url",
+ "xbabel-core",
 ]
 
 [[package]]

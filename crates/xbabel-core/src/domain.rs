@@ -58,6 +58,53 @@ pub enum CalendarSourceKind {
     IcsFeed,
 }
 
+/// Supported address-book directory kinds.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum AddressBookSourceKind {
+    GraphContacts,
+    GooglePeople,
+    CardDav,
+}
+
+/// Configured **AddressBookSource**. Credentials stay in `SecretStore`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AddressBookSourceConfig {
+    pub id: String,
+    pub account_id: AccountId,
+    pub kind: AddressBookSourceKind,
+    pub context: ContextKind,
+    pub name: String,
+    pub enabled: bool,
+    #[serde(default)]
+    pub url: String,
+}
+
+/// Supported mailbox kinds.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum MailSourceKind {
+    GraphMail,
+    Gmail,
+    Imap,
+}
+
+/// Configured **MailSource**. Credentials stay in `SecretStore`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct MailSourceConfig {
+    pub id: String,
+    pub account_id: AccountId,
+    pub kind: MailSourceKind,
+    pub context: ContextKind,
+    pub name: String,
+    pub enabled: bool,
+    /// IMAP host or Graph/Gmail API base override for tests.
+    #[serde(default)]
+    pub url: String,
+    #[serde(default)]
+    pub username: Option<String>,
+    #[serde(default)]
+    pub imap_port: Option<u16>,
+}
+
 /// Configured `CalendarSource`. Credentials stay in `SecretStore`, not in this struct.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct CalendarSourceConfig {

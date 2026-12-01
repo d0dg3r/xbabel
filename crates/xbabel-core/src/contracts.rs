@@ -4,6 +4,7 @@ use crate::domain::{
     AccountId, CallState, ChatLine, ConversationSummary, PresenceStatus, SessionHealth,
     UnifiedEvent,
 };
+use crate::person_mail::{AddressBookEntry, MailMessage, Person};
 use std::fmt;
 
 /// Uniform error returned by `Provider` capability calls.
@@ -68,4 +69,27 @@ pub trait CalendarProvider {
 pub trait PresenceProvider {
     fn account_id(&self) -> &AccountId;
     fn current_presence(&self) -> Result<PresenceStatus, ProviderError>;
+}
+
+/// Read-only contacts directory for an **AddressBookSource**.
+pub trait AddressBookProvider {
+    fn account_id(&self) -> &AccountId;
+    fn list_entries(&self) -> Result<Vec<AddressBookEntry>, ProviderError>;
+}
+
+/// Read-only mailbox for a **MailSource**.
+pub trait MailProvider {
+    fn account_id(&self) -> &AccountId;
+    fn list_messages(
+        &self,
+        from_epoch_secs: i64,
+        to_epoch_secs: i64,
+    ) -> Result<Vec<MailMessage>, ProviderError>;
+    fn fetch_body(&self, message_id: &str) -> Result<Option<String>, ProviderError>;
+}
+
+/// Offline cache seam for **Person** and **MailMessage** rows. Persistence stays in `xbabel-store`.
+pub trait PersonMailCache {
+    fn upsert_person(&mut self, person: &Person) -> Result<(), ProviderError>;
+    fn upsert_mail_message(&mut self, message: &MailMessage) -> Result<(), ProviderError>;
 }

@@ -31,7 +31,12 @@ impl XbabelHubView {
             }))
     }
 
-    pub(crate) fn render_chats(&self, cx: &mut Context<Self>) -> impl IntoElement {
+    pub(crate) fn render_chats(&mut self, cx: &mut Context<Self>) -> impl IntoElement {
+        let sheet = self
+            .hub
+            .person_sheet()
+            .is_some()
+            .then(|| self.render_person_sheet(cx).into_any_element());
         let conversations = self.hub.visible_conversations();
         let thread = self.hub.open_thread().cloned();
         v_flex()
@@ -53,6 +58,7 @@ impl XbabelHubView {
                     .chat_error()
                     .map(|err| div().text_xs().text_color(rgb(GOLD)).child(err.to_string())),
             )
+            .children(sheet)
             .child(if let Some(thread) = thread {
                 let title = conversations
                     .iter()
@@ -60,7 +66,13 @@ impl XbabelHubView {
                     .find(|chat| chat.id == thread.conversation_id)
                     .map(|chat| chat.title.clone())
                     .unwrap_or_else(|| "Chat".into());
+                let peer_title = title.clone();
                 let conversation_id = thread.conversation_id.clone();
+                let is_group = conversations
+                    .iter()
+                    .copied()
+                    .find(|chat| chat.id == conversation_id)
+                    .is_some_and(|chat| chat.kind == xbabel_core::ConversationKind::Group);
                 v_flex()
                     .gap_2()
                     .child(
@@ -68,16 +80,45 @@ impl XbabelHubView {
                             .items_center()
                             .justify_between()
                             .child(div().text_sm().font_semibold().child(title))
-                            .child(Self::pill_button(
-                                "chat-back",
-                                "Zurück",
-                                false,
-                                |this, _, cx| {
-                                    this.hub.close_thread();
-                                    cx.notify();
-                                },
-                                cx,
-                            )),
+                            .child(
+                                h_flex()
+                                    .gap_2()
+                                    .child(Self::pill_button(
+                                        "chat-mails",
+                                        "Mails",
+                                        false,
+                                        move |this, _, cx| {
+                                            if is_group {
+                                                // Group chats require picking a participant first.
+                                                let _ =
+                                                    this.hub.open_person_sheet_from_group_requires_pick();
+                                                this.hub.open_person_sheet_for_participant(
+                                                    &peer_title,
+                                                    None,
+                                                    Utc::now().timestamp(),
+                                                );
+                                            } else {
+                                                this.hub.open_person_sheet_for_participant(
+                                                    &peer_title,
+                                                    None,
+                                                    Utc::now().timestamp(),
+                                                );
+                                            }
+                                            cx.notify();
+                                        },
+                                        cx,
+                                    ))
+                                    .child(Self::pill_button(
+                                        "chat-back",
+                                        "Zurück",
+                                        false,
+                                        |this, _, cx| {
+                                            this.hub.close_thread();
+                                            cx.notify();
+                                        },
+                                        cx,
+                                    )),
+                            ),
                     )
                     .children(
                         thread
@@ -993,11 +1034,11 @@ impl XbabelHubView {
                     )))
             }))
     }
-    pub(crate) fn render_center(&self, cx: &mut Context<Self>) -> impl IntoElement {
+    pub(crate) fn render_center(&mut self, cx: &mut Context<Self>) -> impl IntoElement {
         let view = self.hub.calendar_view();
         let events = self.hub.events_for_active_view();
         let selected_id = self.hub.selected_event().map(|ev| ev.id.clone());
-        let sync_errors = self.hub.last_sync_errors();
+        let sync_errors = self.hub.last_sync_errors().to_vec();
         let period_label = self.hub.anchor_date().format("%B %Y (%d.%m.)").to_string();
 
         let header = h_flex()

@@ -4,10 +4,10 @@
 
 **Blocked by:** 01 — Person domain, cache & email merge
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] Opening from a 1:1 **Conversation** peer shows the cached history for the resolved **Person**.
-- [ ] Opening from a **Call** peer and from a **MeetingStage** **Participant** uses the same sheet behaviour.
-- [ ] A **Participant** without a resolvable email shows an honest empty state, not a fake list.
-- [ ] The list is flat chronological; the Hub **Context** filter applies.
-- [ ] Group **Conversation**s do not dump everyone's mail; the user picks a **Participant** first.
+- [x] Opening from a 1:1 **Conversation** peer shows the cached history for the resolved **Person**.
+- [x] Opening from a **Call** peer and from a **MeetingStage** **Participant** uses the same sheet behaviour.
+- [x] A **Participant** without a resolvable email shows an honest empty state, not a fake list.
+- [x] The list is flat chronological; the Hub **Context** filter applies.
+- [x] Group **Conversation**s do not dump everyone's mail; the user picks a **Participant** first.

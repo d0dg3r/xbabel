@@ -4,10 +4,10 @@
 
 **Blocked by:** None (can start immediately)
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] Two fake **AddressBookSource** entries that share an email become one **Person**; display-name-only pairs stay separate.
-- [ ] A fake **MailMessage** links to that **Person** when From, To, or Cc contains one of its emails; Bcc does not link.
-- [ ] The Hub **Context** filter hides **MailMessage**s outside the selected **Context**.
-- [ ] Metadata/snippet outside the default 24-month window are not in the default person history set.
-- [ ] Tests use fakes only: no browser, no live Graph/Gmail/IMAP, no tokens on plain disk.
+- [x] Two fake **AddressBookSource** entries that share an email become one **Person**; display-name-only pairs stay separate.
+- [x] A fake **MailMessage** links to that **Person** when From, To, or Cc contains one of its emails; Bcc does not link.
+- [x] The Hub **Context** filter hides **MailMessage**s outside the selected **Context**.
+- [x] Metadata/snippet outside the default 24-month window are not in the default person history set.
+- [x] Tests use fakes only: no browser, no live Graph/Gmail/IMAP, no tokens on plain disk.
