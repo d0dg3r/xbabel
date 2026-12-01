@@ -10,11 +10,7 @@ impl XbabelHubView {
 
         let mut list = v_flex().gap_1().w_full();
         if let Some(reason) = &sheet.empty_reason {
-            list = list.child(
-                div()
-                    .text_color(rgb(AMBER_WARN_TEXT))
-                    .child(reason.clone()),
-            );
+            list = list.child(div().text_color(rgb(AMBER_WARN_TEXT)).child(reason.clone()));
         }
         for message in &sheet.messages {
             let id = message.id.clone();
@@ -37,7 +33,7 @@ impl XbabelHubView {
                         div()
                             .text_color(rgb(TEXT_MAIN))
                             .child(if subject.is_empty() {
-                                "(ohne Betreff)".to_string()
+                                self.hub.person_missing_subject().to_string()
                             } else {
                                 subject
                             }),
@@ -74,7 +70,7 @@ impl XbabelHubView {
                             .id("person-sheet-close")
                             .cursor_pointer()
                             .text_color(rgb(TEXT_MUTED))
-                            .child("Schliessen")
+                            .child(self.hub.person_close())
                             .on_click(cx.listener(|this, _, _, cx| {
                                 this.hub.close_person_sheet();
                                 cx.notify();

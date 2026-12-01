@@ -85,6 +85,18 @@ impl HubController {
         });
         Ok(self.active_stage.as_ref().expect("just set"))
     }
+    pub fn meeting_stage_leave_label(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => "Verlassen",
+            InterfaceLanguage::English => "Leave",
+        }
+    }
+    pub fn meeting_stage_running_label(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => "läuft",
+            InterfaceLanguage::English => "running",
+        }
+    }
     pub fn meeting_stage_microphone_label(&self) -> &'static str {
         match self.interface_language {
             InterfaceLanguage::German => "Mikrofon",

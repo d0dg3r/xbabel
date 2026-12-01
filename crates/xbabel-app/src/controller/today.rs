@@ -99,14 +99,21 @@ impl HubController {
                 account_id: banner.account_id.clone(),
                 state: banner.state,
                 actions: self.call_actions(),
-                stage_line: self
-                    .active_stage
-                    .as_ref()
-                    .map(|stage| today_stage_line(stage, self.interface_language)),
+                stage_line: self.active_stage.as_ref().map(|stage| {
+                    today_stage_line(
+                        stage,
+                        self.meeting_stage_running_label(),
+                        self.meeting_stage_leave_label(),
+                    )
+                }),
             };
         }
         if let Some(stage) = &self.active_stage {
-            return TodaySlot::Stage(today_stage_line(stage, self.interface_language));
+            return TodaySlot::Stage(today_stage_line(
+                stage,
+                self.meeting_stage_running_label(),
+                self.meeting_stage_leave_label(),
+            ));
         }
         let day = now.date_naive();
         let now_secs = now.timestamp();
@@ -252,17 +259,11 @@ impl HubController {
     }
 }
 
-fn today_stage_line(stage: &ActiveStageInfo, language: InterfaceLanguage) -> TodayStageLine {
+fn today_stage_line(stage: &ActiveStageInfo, running: &str, leave: &str) -> TodayStageLine {
     TodayStageLine {
         title: stage.title.clone(),
-        running: match language {
-            InterfaceLanguage::German => "läuft".into(),
-            InterfaceLanguage::English => "running".into(),
-        },
-        leave_label: match language {
-            InterfaceLanguage::German => "Verlassen".into(),
-            InterfaceLanguage::English => "Leave".into(),
-        },
+        running: running.into(),
+        leave_label: leave.into(),
     }
 }
 

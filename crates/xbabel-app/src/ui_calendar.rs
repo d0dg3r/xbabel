@@ -1658,11 +1658,7 @@ impl XbabelHubView {
                     .timestamp()
                     .saturating_sub(stage.started_epoch_secs);
                 let timer_str = format!("{:02}:{:02}", elapsed / 60, elapsed % 60);
-                let mute_label = if stage.muted {
-                    "Unmute (CDP)"
-                } else {
-                    "Mute (CDP)"
-                };
+                let mute_label = self.hub.meeting_stage_mute_label();
                 let status_line = stage_status.clone();
                 el.child(
                     h_flex()
@@ -1688,7 +1684,8 @@ impl XbabelHubView {
                                         .font_bold()
                                         .text_color(rgb(TEAL))
                                         .child(format!(
-                                            "LIVE · {} · {timer_str}",
+                                            "{} · {} · {timer_str}",
+                                            self.hub.meeting_stage_live_label(),
                                             platform_label(stage.link.platform)
                                         )),
                                 )
@@ -1699,7 +1696,7 @@ impl XbabelHubView {
                                             .text_xs()
                                             .font_semibold()
                                             .text_color(rgb(GOLD))
-                                            .child("Eingehender Call"),
+                                            .child(self.hub.meeting_stage_incoming_call_label()),
                                     )
                                 })
                                 .when_some(status_line, |el, msg| {
@@ -1718,7 +1715,7 @@ impl XbabelHubView {
                                 ))
                                 .child(Self::pill_button(
                                     "stage-leave",
-                                    "Verlassen",
+                                    self.hub.meeting_stage_leave_label(),
                                     false,
                                     |this, _, cx| this.leave_stage(cx),
                                     cx,
