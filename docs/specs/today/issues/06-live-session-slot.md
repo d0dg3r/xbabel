@@ -4,11 +4,11 @@
 
 **Blocked by:** 03: Next-event slot
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] An active **Call** occupies the slot outside the **Context** filter and exposes the existing call actions for its state.
-- [ ] An active **MeetingStage** occupies the slot with Leave when no **Call** is active.
-- [ ] A **Call** and a **MeetingStage** together show the **Call** first and the **MeetingStage** as a second line with Leave.
-- [ ] Ending the **Call** leaves the **MeetingStage** in the slot. Ending the last session restores the next **UnifiedEvent**.
-- [ ] The live slot does not join a meeting when its background is activated.
-- [ ] **Today** suppresses the reminder banner and the stage bar. Other sections still expose them.
+- [x] An active **Call** occupies the slot outside the **Context** filter and exposes the existing call actions for its state.
+- [x] An active **MeetingStage** occupies the slot with Leave when no **Call** is active.
+- [x] A **Call** and a **MeetingStage** together show the **Call** first and the **MeetingStage** as a second line with Leave.
+- [x] Ending the **Call** leaves the **MeetingStage** in the slot. Ending the last session restores the next **UnifiedEvent**.
+- [x] The live slot does not join a meeting when its background is activated.
+- [x] **Today** suppresses the reminder banner and the stage bar. Other sections still expose them.

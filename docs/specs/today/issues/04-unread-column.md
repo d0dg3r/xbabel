@@ -4,11 +4,11 @@
 
 **Blocked by:** 01: Today is the landing section
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] The column lists **Conversation**s with `unread_count > 0`, title order, active **Context**, capped at five.
-- [ ] Each row exposes title, account badge, unread count, and the latest line.
-- [ ] A sixth unread **Conversation** adds an action that opens the Chats section.
-- [ ] Five or fewer unread **Conversation**s do not add that action.
-- [ ] Choosing a row opens Chats on that **Conversation**.
-- [ ] Zero unread is an empty column, not a missing one.
+- [x] The column lists **Conversation**s with `unread_count > 0`, title order, active **Context**, capped at five.
+- [x] Each row exposes title, account badge, unread count, and the latest line.
+- [x] A sixth unread **Conversation** adds an action that opens the Chats section.
+- [x] Five or fewer unread **Conversation**s do not add that action.
+- [x] Choosing a row opens Chats on that **Conversation**.
+- [x] Zero unread is an empty column, not a missing one.

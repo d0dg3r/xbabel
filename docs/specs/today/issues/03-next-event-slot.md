@@ -4,10 +4,10 @@
 
 **Blocked by:** 02: Local-day agenda
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] The slot picks the earliest eligible **UnifiedEvent** (ongoing before later, today only, **Context**, join target).
-- [ ] All-day events and events without a join target are not the slot.
-- [ ] When none remain today, the slot is empty, including when a later day has a joinable event.
-- [ ] Joining from the slot stays on **Today**.
-- [ ] Palette «Join next meeting» still selects a later day's event and switches to Calendar.
+- [x] The slot picks the earliest eligible **UnifiedEvent** (ongoing before later, today only, **Context**, join target).
+- [x] All-day events and events without a join target are not the slot.
+- [x] When none remain today, the slot is empty, including when a later day has a joinable event.
+- [x] Joining from the slot stays on **Today**.
+- [x] Palette «Join next meeting» still selects a later day's event and switches to Calendar.

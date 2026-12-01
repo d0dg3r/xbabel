@@ -4,12 +4,12 @@
 
 **Blocked by:** 02: Local-day agenda, 03: Next-event slot
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] **Today** starts with no selected **UnifiedEvent**.
-- [ ] Selecting a row exposes that **UnifiedEvent** for the inspector and hides the agenda list until the selection clears.
-- [ ] «Zur Agenda» and Esc (palette closed) clear the selection.
-- [ ] Esc while the palette is open closes the palette and keeps the selection.
-- [ ] Leaving **Today**, or a **Context** change that hides the event, clears the selection.
-- [ ] A timed **UnifiedEvent** whose end is at or before `now` has no Join. An all-day one with a join target has Join while that local day is in progress.
-- [ ] Join from the selected **UnifiedEvent** stays on **Today** and keeps the selection.
+- [x] **Today** starts with no selected **UnifiedEvent**.
+- [x] Selecting a row exposes that **UnifiedEvent** for the inspector and hides the agenda list until the selection clears.
+- [x] «Zur Agenda» and Esc (palette closed) clear the selection.
+- [x] Esc while the palette is open closes the palette and keeps the selection.
+- [x] Leaving **Today**, or a **Context** change that hides the event, clears the selection.
+- [x] A timed **UnifiedEvent** whose end is at or before `now` has no Join. An all-day one with a join target has Join while that local day is in progress.
+- [x] Join from the selected **UnifiedEvent** stays on **Today** and keeps the selection.

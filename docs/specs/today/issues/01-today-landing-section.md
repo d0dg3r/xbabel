@@ -4,10 +4,10 @@
 
 **Blocked by:** None (can start immediately)
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] A fresh Hub opens on **Today**.
-- [ ] The rail lists «Heute» above Calendar, and choosing it sets the section to **Today**.
-- [ ] Palette «Heute» sets the section to **Today** and does not switch to Calendar.
-- [ ] The calendar Heute control moves the calendar anchor to the local day and does not change the section.
-- [ ] Palette «Neues Ereignis» still opens the Calendar editor.
+- [x] A fresh Hub opens on **Today**.
+- [x] The rail lists «Heute» above Calendar, and choosing it sets the section to **Today**.
+- [x] Palette «Heute» sets the section to **Today** and does not switch to Calendar.
+- [x] The calendar Heute control moves the calendar anchor to the local day and does not change the section.
+- [x] Palette «Neues Ereignis» still opens the Calendar editor.

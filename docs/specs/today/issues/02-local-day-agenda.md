@@ -4,11 +4,11 @@
 
 **Blocked by:** 01: Today is the landing section
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] The agenda contains only **UnifiedEvent**s on the local day of `now`, filtered by **Context**.
-- [ ] Order is all-day by title, then timed by start, ties by title.
-- [ ] Events that already ended stay on the agenda.
-- [ ] An empty day is reported as empty so the shell can show «Der Tag ist frei».
-- [ ] Each row exposes time-or-«ganztägig», title, and the first **CalendarSource** color.
-- [ ] A later `now` on the next local date replaces the agenda with that date.
+- [x] The agenda contains only **UnifiedEvent**s on the local day of `now`, filtered by **Context**.
+- [x] Order is all-day by title, then timed by start, ties by title.
+- [x] Events that already ended stay on the agenda.
+- [x] An empty day is reported as empty so the shell can show «Der Tag ist frei».
+- [x] Each row exposes time-or-«ganztägig», title, and the first **CalendarSource** color.
+- [x] A later `now` on the next local date replaces the agenda with that date.
