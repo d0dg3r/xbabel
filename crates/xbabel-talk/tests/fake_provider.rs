@@ -31,6 +31,23 @@ fn fake_talk_mark_read_clears_unread_count() {
 }
 
 #[test]
+fn fake_talk_send_text_records_outbound_message() {
+    let account_id = AccountId("talk-1".into());
+    let mut provider = FakeTalkChatProvider::new(account_id);
+    provider.send_text("room-token", "pong").expect("send");
+    assert_eq!(provider.sent, vec![("room-token".into(), "pong".into())]);
+}
+
+#[test]
+fn fake_talk_send_error_surfaces_from_send_text() {
+    let account_id = AccountId("talk-1".into());
+    let mut provider = FakeTalkChatProvider::new(account_id);
+    provider.send_error = Some(ProviderError::new("talk send down"));
+    let err = provider.send_text("room-token", "nope").expect_err("send");
+    assert_eq!(err.message, "talk send down");
+}
+
+#[test]
 fn fake_talk_history_error_surfaces_from_latest_messages() {
     let account_id = AccountId("talk-1".into());
     let mut provider = FakeTalkChatProvider::new(account_id);
