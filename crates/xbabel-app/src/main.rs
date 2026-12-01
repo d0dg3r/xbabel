@@ -16,7 +16,8 @@ use chrono::{
 };
 use controller::{
     CalendarView, CdpGraphProbe, EventDraft, HubController, HubOpenMode, HubSection,
-    InterfaceLanguage, MeetingLinkChoice, PaletteItem, PaletteOutcome, local_day_changed,
+    InterfaceLanguage, MeetingLinkChoice, PaletteItem, PaletteOutcome, SettingsArea,
+    SettingsField, local_day_changed,
 };
 use gpui_kit::component::{
     StyledExt as _, h_flex,
@@ -440,45 +441,6 @@ impl XbabelHubView {
             .child(
                 v_flex()
                     .gap_2()
-                    .child({
-                        let control = self.hub.interface_language_control();
-                        let active = self.hub.interface_language();
-                        v_flex()
-                            .gap_1()
-                            .child(
-                                div()
-                                    .text_xs()
-                                    .font_semibold()
-                                    .text_color(rgb(TEXT_MUTED))
-                                    .child(control.label.clone()),
-                            )
-                            .child(
-                                h_flex()
-                                    .gap_1()
-                                    .child(Self::pill_button(
-                                        "lang-de",
-                                        control.german_option.clone(),
-                                        active == InterfaceLanguage::German,
-                                        |this, _, _| {
-                                            this.hub
-                                                .set_interface_language(InterfaceLanguage::German)
-                                                .ok();
-                                        },
-                                        cx,
-                                    ))
-                                    .child(Self::pill_button(
-                                        "lang-en",
-                                        control.english_option.clone(),
-                                        active == InterfaceLanguage::English,
-                                        |this, _, _| {
-                                            this.hub
-                                                .set_interface_language(InterfaceLanguage::English)
-                                                .ok();
-                                        },
-                                        cx,
-                                    )),
-                            )
-                    })
                     .child(Self::pill_button(
                         "nav-settings",
                         self.hub.settings_rail_label(),

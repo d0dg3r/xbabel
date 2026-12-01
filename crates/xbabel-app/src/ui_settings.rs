@@ -1,6 +1,15 @@
 use super::*;
 use crate::settings_onboarding::TALK_ONBOARDING_HINT;
 
+fn settings_area_button_id(area: SettingsArea) -> &'static str {
+    match area {
+        SettingsArea::Accounts => "settings-area-accounts",
+        SettingsArea::Hub => "settings-area-hub",
+        SettingsArea::Babelfish => "settings-area-babelfish",
+        SettingsArea::HubBackup => "settings-area-backup",
+    }
+}
+
 impl XbabelHubView {
     pub(crate) fn select_onboarding_mode(
         &mut self,
@@ -789,12 +798,69 @@ impl XbabelHubView {
             ));
         }
 
-        v_flex()
+        let selected = self.hub.selected_settings_area();
+        let fields = self.hub.settings_fields(selected);
+        let show_connect = fields.contains(&SettingsField::AccountConnect);
+        let show_remove = fields.contains(&SettingsField::AccountRemove);
+        let show_jitsi = fields.contains(&SettingsField::JitsiBaseUrl);
+        let show_quiet_hours = fields.contains(&SettingsField::WorkQuietHours)
+            || fields.contains(&SettingsField::PersonalQuietHours);
+        let show_default_calendars = fields.contains(&SettingsField::WorkDefaultCalendar)
+            || fields.contains(&SettingsField::PersonalDefaultCalendar);
+        let show_language = fields.contains(&SettingsField::InterfaceLanguage);
+        let show_hub = show_jitsi || show_quiet_hours || show_default_calendars || show_language;
+        let show_babelfish = fields.contains(&SettingsField::BabelfishOptIn)
+            || fields.contains(&SettingsField::BabelfishOllamaUrl)
+            || fields.contains(&SettingsField::BabelfishModel)
+            || fields.contains(&SettingsField::BabelfishTranslateDefault);
+        let selected_name = self
+            .hub
+            .settings_areas()
+            .into_iter()
+            .find(|entry| entry.area == selected)
+            .map(|entry| entry.name)
+            .unwrap_or_default();
+        let hub_backups = self.hub.hub_backups();
+        let mut areas = v_flex()
+            .w(px(200.))
+            .h_full()
+            .gap_2()
+            .p_4()
+            .bg(rgb(RAIL_BG))
+            .border_r_1()
+            .border_color(rgb(BORDER_HEX));
+        for entry in self.hub.settings_areas() {
+            let area = entry.area;
+            areas = areas.child(Self::pill_button(
+                settings_area_button_id(area),
+                entry.name,
+                area == selected,
+                move |this, _, _| this.hub.select_settings_area(area),
+                cx,
+            ));
+        }
+
+        h_flex().flex_1().h_full().child(areas).child(
+            v_flex()
             .id("settings-scroll")
             .flex_1()
             .overflow_y_scroll()
             .gap_4()
+            .p_4()
             .child(
+                div()
+                    .text_sm()
+                    .font_bold()
+                    .text_color(rgb(GOLD))
+                    .child(selected_name),
+            )
+            .when(selected == SettingsArea::HubBackup, |column| {
+                column.children(hub_backups.into_iter().map(|name| {
+                    div().text_sm().text_color(rgb(TEXT_MAIN)).child(name)
+                }))
+            })
+            .when(show_connect, |column| {
+                column.child(
                 v_flex()
                     .p_4()
                     .rounded_lg()
@@ -1165,8 +1231,9 @@ impl XbabelHubView {
                                 el.child(div().text_xs().text_color(rgb(TEAL)).child(status))
                             }),
                     ),
-            )
-            .when(!chat_account_rows.is_empty(), |el| {
+                )
+            })
+            .when(show_remove && !chat_account_rows.is_empty(), |el| {
                 el.child(
                     v_flex()
                         .p_4()
@@ -1265,7 +1332,8 @@ impl XbabelHubView {
                         )),
                 )
             })
-            .child(
+            .when(show_remove, |el| {
+                el.child(
                 v_flex()
                     .p_4()
                     .rounded_lg()
@@ -1370,8 +1438,9 @@ impl XbabelHubView {
                                     )),
                             )
                     })),
-            )
-            .when(!teams_specs.is_empty(), |el| {
+                )
+            })
+            .when(show_remove && !teams_specs.is_empty(), |el| {
                 el.child(
                     v_flex()
                         .p_4()
@@ -1485,7 +1554,8 @@ impl XbabelHubView {
                         })),
                 )
             })
-            .child(
+            .when(show_hub, |el| {
+                el.child(
                 v_flex()
                     .p_4()
                     .rounded_lg()
@@ -1500,7 +1570,52 @@ impl XbabelHubView {
                             .text_color(rgb(GOLD))
                             .child("Einstellungen (Standard-Kalender, Quiet Hours & Jitsi)"),
                     )
-                    .child(
+                    .when(show_language, |card| {
+                        let control = self.hub.interface_language_control();
+                        let active = self.hub.interface_language();
+                        card.child(
+                            v_flex()
+                                .gap_1()
+                                .child(
+                                    div()
+                                        .text_xs()
+                                        .text_color(rgb(TEXT_MUTED))
+                                        .child(control.label.clone()),
+                                )
+                                .child(
+                                    h_flex()
+                                        .gap_1()
+                                        .child(Self::pill_button(
+                                            "lang-de",
+                                            control.german_option.clone(),
+                                            active == InterfaceLanguage::German,
+                                            |this, _, _| {
+                                                this.hub
+                                                    .set_interface_language(
+                                                        InterfaceLanguage::German,
+                                                    )
+                                                    .ok();
+                                            },
+                                            cx,
+                                        ))
+                                        .child(Self::pill_button(
+                                            "lang-en",
+                                            control.english_option.clone(),
+                                            active == InterfaceLanguage::English,
+                                            |this, _, _| {
+                                                this.hub
+                                                    .set_interface_language(
+                                                        InterfaceLanguage::English,
+                                                    )
+                                                    .ok();
+                                            },
+                                            cx,
+                                        )),
+                                ),
+                        )
+                    })
+                    .when(show_jitsi, |card| {
+                        card.child(
                         h_flex()
                             .items_center()
                             .gap_2()
@@ -1530,8 +1645,10 @@ impl XbabelHubView {
                                 },
                                 cx,
                             )),
-                    )
-                    .child(
+                        )
+                    })
+                    .when(show_quiet_hours, |card| {
+                        card.child(
                         h_flex()
                             .items_center()
                             .gap_2()
@@ -1574,8 +1691,9 @@ impl XbabelHubView {
                                 },
                                 cx,
                             )),
-                    )
-                    .when(!writable_sources.is_empty(), |el| {
+                        )
+                    })
+                    .when(show_default_calendars && !writable_sources.is_empty(), |el| {
                         el.child(
                             h_flex()
                                 .items_center()
@@ -1633,8 +1751,10 @@ impl XbabelHubView {
                                 })),
                         )
                     }),
-            )
-            .child(
+                )
+            })
+            .when(show_babelfish, |el| {
+                el.child(
                 v_flex()
                     .p_4()
                     .rounded_lg()
@@ -1784,11 +1904,13 @@ impl XbabelHubView {
                                 cx,
                             )),
                     ),
-            )
+                )
+            })
             .child(div().text_xs().text_color(rgb(TEXT_MUTED)).child(format!(
                 "Config: {} | SQLite: {} | Secrets: OS-Keyring",
                 self.paths.config_file.display(),
                 self.paths.sqlite_db.display()
-            )))
+            ))),
+        )
     }
 }
