@@ -15,5 +15,6 @@ Current specs:
 - [Work Chats — Matrix](work-chats-matrix/spec.md)
 - [IPC Chat Plugin Host](ipc-chat-plugins/spec.md)
 - [Work Chats — Slack](work-chats-slack/spec.md)
+- [Work Chats — Nextcloud Talk](work-chats-nextcloud-talk/spec.md)
 
 See [docs/agents/issue-tracker.md](../agents/issue-tracker.md) for status conventions.

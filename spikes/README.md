@@ -16,3 +16,5 @@ Throwaway technical spikes created with `/prototype` before locking down Milesto
    `matrix-sdk` `0.20` restore_session / sync_once / joined_rooms / send maps to `ChatProvider`. Access token in keyring; `user_id` + `device_id` stay in config. See [matrix-chat README](matrix-chat/README.md).
 6. **Spike F — `spikes/slack-chat` (Web API dry-run + mock + optional live token)**
    OAuth v2 user_scope URL shape, `auth.test` / `conversations.list` (im+mpim+private) / history / `chat.postMessage` map to `ChatProvider`. Tokens in keyring; `team_id`/`user_id` in config. See [slack-chat README](slack-chat/README.md).
+7. **Spike G — `spikes/nextcloud-talk` (Spreed OCS dry-run + mock + optional live app password)**
+   Room list / chat history / send / mark-read map to `ChatProvider`; keep type 1+2, drop public+changelog. Calls stay on **MeetingStage**. See [nextcloud-talk README](nextcloud-talk/README.md).
