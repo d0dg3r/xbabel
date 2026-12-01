@@ -3745,7 +3745,7 @@ while True:
     }
 
     #[test]
-    fn add_talk_account_stores_app_password_in_secret_store_and_attaches_fake_provider() {
+    fn add_talk_account_stores_app_password_in_secret_store_and_attaches_live_provider() {
         use xbabel_core::ProviderKind;
         use xbabel_store::{InMemorySecretStore, load_config};
         use xbabel_talk::talk_secret_key;
@@ -3797,7 +3797,7 @@ while True:
         );
         assert!(
             hub.has_chat_provider(&account_id),
-            "FakeTalkChatProvider must attach on add"
+            "live TalkHttpChatProvider must attach on add"
         );
     }
 
