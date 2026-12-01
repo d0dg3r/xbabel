@@ -4,7 +4,7 @@
 
 **Blocked by:** 01, 04
 
-**Status:** ready-for-agent
+**Status:** claimed
 
 - [ ] Rail visible when Babelfish enabled
 - [ ] List filtered by active **Context**; badge = count

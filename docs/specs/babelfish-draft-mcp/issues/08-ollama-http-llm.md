@@ -4,7 +4,7 @@
 
 **Blocked by:** 02, 04
 
-**Status:** ready-for-agent
+**Status:** claimed
 
 - [ ] HTTP client respects Settings URL + model
 - [ ] Down/unreachable Ollama → error, no fake-success draft
