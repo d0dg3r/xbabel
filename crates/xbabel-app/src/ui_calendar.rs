@@ -73,6 +73,7 @@ impl XbabelHubView {
                     .copied()
                     .find(|chat| chat.id == conversation_id)
                     .is_some_and(|chat| chat.kind == xbabel_core::ConversationKind::Group);
+                let show_babelfish = crate::babelfish::babelfish_actions_visible(self.hub.config());
                 v_flex()
                     .gap_2()
                     .child(
@@ -83,6 +84,55 @@ impl XbabelHubView {
                             .child(
                                 h_flex()
                                     .gap_2()
+                                    .when(show_babelfish, |el| {
+                                        el.child(
+                                            h_flex()
+                                                .id("babelfish-actions")
+                                                .gap_2()
+                                                .child(Self::pill_button(
+                                                    "chat-babelfish-summary",
+                                                    "Zusammenfassen",
+                                                    false,
+                                                    |this, _, cx| {
+                                                        match crate::babelfish::babelfish_ui_outcome(
+                                                            this.hub.summarize_open_thread(),
+                                                        ) {
+                                                            crate::babelfish::BabelfishUiOutcome::DraftCreated { draft_id } => {
+                                                                this.stage_status = None;
+                                                                this.hub.select_draft(Some(&draft_id));
+                                                                this.hub.set_section(HubSection::Drafts);
+                                                            }
+                                                            crate::babelfish::BabelfishUiOutcome::Failed { message } => {
+                                                                this.stage_status = Some(message);
+                                                            }
+                                                        }
+                                                        cx.notify();
+                                                    },
+                                                    cx,
+                                                ))
+                                                .child(Self::pill_button(
+                                                    "chat-babelfish-translate",
+                                                    "Übersetzen",
+                                                    false,
+                                                    |this, _, cx| {
+                                                        match crate::babelfish::babelfish_ui_outcome(
+                                                            this.hub.translate_open_thread(None),
+                                                        ) {
+                                                            crate::babelfish::BabelfishUiOutcome::DraftCreated { draft_id } => {
+                                                                this.stage_status = None;
+                                                                this.hub.select_draft(Some(&draft_id));
+                                                                this.hub.set_section(HubSection::Drafts);
+                                                            }
+                                                            crate::babelfish::BabelfishUiOutcome::Failed { message } => {
+                                                                this.stage_status = Some(message);
+                                                            }
+                                                        }
+                                                        cx.notify();
+                                                    },
+                                                    cx,
+                                                )),
+                                        )
+                                    })
                                     .child(Self::pill_button(
                                         "chat-mails",
                                         "Mails",
@@ -90,8 +140,9 @@ impl XbabelHubView {
                                         move |this, _, cx| {
                                             if is_group {
                                                 // Group chats require picking a participant first.
-                                                let _ =
-                                                    this.hub.open_person_sheet_from_group_requires_pick();
+                                                let _ = this
+                                                    .hub
+                                                    .open_person_sheet_from_group_requires_pick();
                                                 this.hub.open_person_sheet_for_participant(
                                                     &peer_title,
                                                     None,
@@ -368,6 +419,45 @@ impl XbabelHubView {
                     .child("Kein verbundener Call")
                     .into_any_element()
             })
+    }
+
+    pub(crate) fn open_prefilled_event_editor(
+        &mut self,
+        prefill: controller::EventEditorPrefill,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let local_start = DateTime::from_timestamp(prefill.start_epoch_secs, 0)
+            .map(|dt| dt.with_timezone(&Local))
+            .unwrap_or_else(Local::now);
+        let local_end = DateTime::from_timestamp(prefill.end_epoch_secs, 0)
+            .map(|dt| dt.with_timezone(&Local))
+            .unwrap_or(local_start + Duration::hours(1));
+
+        self.editing_event_id = prefill.event_id;
+        self.editor_open = true;
+        self.editor_status = None;
+        self.ed_repeat = SimpleRepeat::None;
+        self.ed_link_mode = EditorLinkMode::None;
+        self.ed_extra_sources.clear();
+        self.ed_title_input
+            .update(cx, |i, cx| i.set_value(prefill.title, window, cx));
+        self.ed_date_input.update(cx, |i, cx| {
+            i.set_value(local_start.format("%Y-%m-%d").to_string(), window, cx)
+        });
+        self.ed_start_input.update(cx, |i, cx| {
+            i.set_value(local_start.format("%H:%M").to_string(), window, cx)
+        });
+        self.ed_end_input.update(cx, |i, cx| {
+            i.set_value(local_end.format("%H:%M").to_string(), window, cx)
+        });
+        self.ed_location_input.update(cx, |i, cx| {
+            i.set_value(prefill.location.unwrap_or_default(), window, cx)
+        });
+        self.ed_custom_link_input
+            .update(cx, |i, cx| i.set_value("", window, cx));
+        // Event-Editor UI has no description field yet; keep value on the prefill model only.
+        let _description = prefill.description;
     }
 
     pub(crate) fn open_new_event_editor(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -1060,6 +1150,7 @@ impl XbabelHubView {
                                 HubSection::Calendar => "Unified Kalender",
                                 HubSection::Chats => "Chats",
                                 HubSection::Calls => "Calls & Meetings",
+                                HubSection::Drafts => "Entwürfe",
                                 HubSection::Settings => "Accounts & Settings",
                             }),
                     )
@@ -1203,6 +1294,7 @@ impl XbabelHubView {
             HubSection::Settings => self.render_settings(cx).into_any_element(),
             HubSection::Chats => self.render_chats(cx).into_any_element(),
             HubSection::Calls => self.render_calls(cx).into_any_element(),
+            HubSection::Drafts => self.render_drafts(cx).into_any_element(),
         };
 
         let active_stage = self.hub.active_stage().cloned();
@@ -1354,7 +1446,7 @@ impl XbabelHubView {
                             .rounded_md()
                             .bg(rgb(DANGER_BG))
                             .text_xs()
-                            .child(format!("MeetingStage-Hinweis: {err_msg}")),
+                            .child(format!("Hinweis: {err_msg}")),
                     )
                 },
             )
@@ -1408,6 +1500,8 @@ impl XbabelHubView {
 
                 let ev_join_id = ev.id.clone();
                 let first_link = ev.meeting_links.first().cloned();
+                let show_babelfish =
+                    crate::babelfish::babelfish_actions_visible(self.hub.config());
 
                 v_flex()
                     .gap_3()
@@ -1418,6 +1512,55 @@ impl XbabelHubView {
                             .text_color(rgb(GOLD))
                             .child(ev.title.clone()),
                     )
+                    .when(show_babelfish, |el| {
+                        el.child(
+                            h_flex()
+                                .id("babelfish-event-actions")
+                                .gap_2()
+                                .child(Self::pill_button(
+                                    "event-babelfish-summary",
+                                    "Zusammenfassen",
+                                    false,
+                                    |this, _, cx| {
+                                        match crate::babelfish::babelfish_ui_outcome(
+                                            this.hub.summarize_selected_event(),
+                                        ) {
+                                            crate::babelfish::BabelfishUiOutcome::DraftCreated { draft_id } => {
+                                                this.stage_status = None;
+                                                this.hub.select_draft(Some(&draft_id));
+                                                this.hub.set_section(HubSection::Drafts);
+                                            }
+                                            crate::babelfish::BabelfishUiOutcome::Failed { message } => {
+                                                this.stage_status = Some(message);
+                                            }
+                                        }
+                                        cx.notify();
+                                    },
+                                    cx,
+                                ))
+                                .child(Self::pill_button(
+                                    "event-babelfish-translate",
+                                    "Übersetzen",
+                                    false,
+                                    |this, _, cx| {
+                                        match crate::babelfish::babelfish_ui_outcome(
+                                            this.hub.translate_selected_event(None),
+                                        ) {
+                                            crate::babelfish::BabelfishUiOutcome::DraftCreated { draft_id } => {
+                                                this.stage_status = None;
+                                                this.hub.select_draft(Some(&draft_id));
+                                                this.hub.set_section(HubSection::Drafts);
+                                            }
+                                            crate::babelfish::BabelfishUiOutcome::Failed { message } => {
+                                                this.stage_status = Some(message);
+                                            }
+                                        }
+                                        cx.notify();
+                                    },
+                                    cx,
+                                )),
+                        )
+                    })
                     .child(
                         div()
                             .text_xs()

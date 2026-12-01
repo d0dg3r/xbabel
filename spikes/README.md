@@ -18,3 +18,5 @@ Throwaway technical spikes created with `/prototype` before locking down Milesto
    OAuth v2 user_scope URL shape, `auth.test` / `conversations.list` (im+mpim+private) / history / `chat.postMessage` map to `ChatProvider`. Tokens in keyring; `team_id`/`user_id` in config. See [slack-chat README](slack-chat/README.md).
 7. **Spike G — `spikes/nextcloud-talk` (Spreed OCS dry-run + mock + optional live app password)**
    Room list / chat history / send / mark-read map to `ChatProvider`; keep type 1+2, drop public+changelog. Calls stay on **MeetingStage**. See [nextcloud-talk README](nextcloud-talk/README.md).
+8. **Spike H — `spikes/babelfish-mcp` (draft-only stdio MCP + fake Hub state)**
+   Content-Length JSON-RPC, whitelist reads + `create_draft`, no send/call tools; optional Ollama smoke. See [babelfish-mcp README](babelfish-mcp/README.md) and [ADR-0013](../docs/adr/0013-babelfish-draft-only-mcp.md).

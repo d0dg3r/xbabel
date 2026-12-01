@@ -1,8 +1,10 @@
 //! Desktop Hub entrypoint (GPUI 3-zone shell backed by `HubController`).
 
+mod babelfish;
 mod controller;
 mod settings_onboarding;
 mod ui_calendar;
+mod ui_drafts;
 mod ui_palette;
 mod ui_people;
 mod ui_settings;
@@ -14,7 +16,7 @@ use chrono::{
 };
 use controller::{
     CalendarView, EventDraft, HubController, HubSection, MeetingLinkChoice, PaletteItem,
-    PaletteOutcome,
+    PaletteOutcome, drafts_rail_label,
 };
 use gpui_kit::component::{
     StyledExt as _, h_flex,
@@ -101,6 +103,9 @@ struct XbabelHubView {
     username_input: Entity<InputState>,
     password_input: Entity<InputState>,
     jitsi_base_input: Entity<InputState>,
+    babelfish_ollama_input: Entity<InputState>,
+    babelfish_model_input: Entity<InputState>,
+    babelfish_translate_input: Entity<InputState>,
     sync_in_flight: bool,
     stage_status: Option<String>,
     teams_sessions: TeamsSessionManager,
@@ -185,6 +190,22 @@ impl XbabelHubView {
                 .default_value(jitsi_default)
                 .placeholder("https://meet.jit.si")
         });
+        let babelfish_cfg = hub.config().babelfish.clone();
+        let babelfish_ollama_input = cx.new(|cx| {
+            InputState::new(window, cx)
+                .default_value(babelfish_cfg.ollama_base_url.clone())
+                .placeholder("http://127.0.0.1:11434")
+        });
+        let babelfish_model_input = cx.new(|cx| {
+            InputState::new(window, cx)
+                .default_value(babelfish_cfg.model.clone())
+                .placeholder("llama3.2")
+        });
+        let babelfish_translate_input = cx.new(|cx| {
+            InputState::new(window, cx)
+                .default_value(babelfish_cfg.translate_default.clone())
+                .placeholder("de-CH")
+        });
         let mut view = Self {
             hub,
             paths,
@@ -199,6 +220,9 @@ impl XbabelHubView {
             username_input,
             password_input,
             jitsi_base_input,
+            babelfish_ollama_input,
+            babelfish_model_input,
+            babelfish_translate_input,
             sync_in_flight: false,
             stage_status: None,
             teams_sessions,
@@ -414,7 +438,17 @@ impl XbabelHubView {
                                 section == HubSection::Calls,
                                 |this, _, _| this.hub.set_section(HubSection::Calls),
                                 cx,
-                            )),
+                            ))
+                            .when(self.hub.drafts_rail_visible(), |el| {
+                                let count = self.hub.drafts_badge_count().unwrap_or(0);
+                                el.child(Self::pill_button(
+                                    "nav-drafts",
+                                    drafts_rail_label(count),
+                                    section == HubSection::Drafts,
+                                    |this, _, _| this.hub.set_section(HubSection::Drafts),
+                                    cx,
+                                ))
+                            }),
                     ),
             )
             .child(
@@ -618,10 +652,40 @@ fn run_check() -> Result<(), String> {
     Ok(())
 }
 
+fn run_mcp() -> Result<(), String> {
+    let paths = XdgPaths::resolve().map_err(|e| e.to_string())?;
+    let config = load_config(&paths.config_file).map_err(|e| e.to_string())?;
+    if !config.babelfish.enabled {
+        return Err(
+            "Babelfish ist deaktiviert (Settings). MCP startet nicht.".into(),
+        );
+    }
+    if let Some(parent) = paths.sqlite_db.parent() {
+        std::fs::create_dir_all(parent).map_err(|e| e.to_string())?;
+    }
+    let store = SqliteHubStore::open(&paths.sqlite_db).map_err(|e| e.to_string())?;
+    // Mirror Hub boot defaults for the active Context (filter is not persisted yet).
+    let hub = HubController::boot(
+        config.clone(),
+        Box::new(SqliteHubStore::open_in_memory().map_err(|e| e.to_string())?),
+    )
+    .map_err(|e| e.to_string())?;
+    let selected = babelfish::mcp_selected_context(hub.context_filter());
+    xbabel_babelfish::mcp::run_stdio_mcp(config, store, selected).map_err(|e| e.to_string())
+}
+
 fn main() {
     if std::env::args().any(|arg| arg == "--check") {
         if let Err(err) = run_check() {
             eprintln!("check failed: {err}");
+            std::process::exit(1);
+        }
+        return;
+    }
+
+    if std::env::args().any(|arg| arg == "--mcp") {
+        if let Err(err) = run_mcp() {
+            eprintln!("mcp failed: {err}");
             std::process::exit(1);
         }
         return;

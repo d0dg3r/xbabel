@@ -74,6 +74,10 @@ _Avoid_: Appointment, meeting item, merged invite
 
 ### Agent & Intelligence
 
+**Babelfish**:
+The draft-only local MCP server and opt-in Hub UI (translate / summarise) that may only create **DraftProposal**s for human Accept — never auto-send or place calls (ADR-0013).
+_Avoid_: Copilot, autopilot agent, autonomous assistant
+
 **DraftProposal**:
-A read-derived reply, emoji reaction, or scheduling suggestion produced by an AI agent over the local MCP server that always requires explicit human confirmation before sending.
+A read-derived reply or scheduling suggestion (`ChatReply` / `CalendarCreate` / `CalendarUpdate`) produced by Babelfish (MCP or Hub UI) that always requires explicit human confirmation before send/save. Bound to a **Context**; stored until Accept (Composer / Event-Editor prefill) or discard.
 _Avoid_: Auto-reply, bot message, autonomous action

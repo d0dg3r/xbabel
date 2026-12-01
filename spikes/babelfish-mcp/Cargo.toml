@@ -1,0 +1,19 @@
+# Throwaway spike — not a workspace member.
+[workspace]
+
+[package]
+name = "xbabel-spike-babelfish-mcp"
+version = "0.0.0"
+edition = "2024"
+publish = false
+license = "MIT"
+
+[[bin]]
+name = "babelfish-mcp-spike"
+path = "src/main.rs"
+
+[dependencies]
+anyhow = "1"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+uuid = { version = "1", features = ["v4"] }
