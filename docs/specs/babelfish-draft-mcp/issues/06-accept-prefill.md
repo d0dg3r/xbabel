@@ -4,8 +4,8 @@
 
 **Blocked by:** 05
 
-**Status:** claimed
+**Status:** done
 
-- [ ] ChatReply Accept opens/fills Composer only
-- [ ] Calendar Accept opens Event-Editor prefilled only
-- [ ] No `send_text` / calendar write on Accept itself
+- [x] ChatReply Accept opens/fills Composer only
+- [x] Calendar Accept opens Event-Editor prefilled only
+- [x] No `send_text` / calendar write on Accept itself

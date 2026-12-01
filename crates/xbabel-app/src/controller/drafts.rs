@@ -1,11 +1,11 @@
-//! Babelfish «Entwürfe» rail: list / preview / discard via `DraftStore`.
+//! Babelfish «Entwürfe» rail: list / preview / discard / accept-prefill via `DraftStore`.
 
 use super::*;
 use xbabel_babelfish::{
     create_summary_draft, create_translate_draft, BabelfishError, BabelfishLlm, DraftTarget,
     FakeBabelfishLlm, OllamaHttpLlm,
 };
-use xbabel_core::DraftProposal;
+use xbabel_core::{DraftProposal, DraftProposalKind};
 
 impl HubController {
     fn open_thread_draft_target(
@@ -180,6 +180,59 @@ impl HubController {
             .into_iter()
             .find(|d| d.id == id)
             .map(|d| d.body))
+    }
+
+    /// Accept a draft: prefill Composer (`ChatReply`) or Event-Editor (calendar kinds).
+    /// Never calls `send_text` or calendar write; discards the draft after successful prefill.
+    pub fn accept_draft(&mut self, id: &str) -> Result<(), StoreError> {
+        let draft = self
+            .list_drafts_for_active_context()?
+            .into_iter()
+            .find(|d| d.id == id)
+            .ok_or_else(|| StoreError::new(format!("Draft not found: {id}")))?;
+
+        match draft.kind {
+            DraftProposalKind::ChatReply => {
+                self.composer_prefill = Some(ComposerPrefill {
+                    conversation_id: draft.conversation_id.clone(),
+                    body: draft.body.clone(),
+                });
+                self.event_editor_prefill = None;
+                self.section = HubSection::Chats;
+            }
+            DraftProposalKind::CalendarCreate | DraftProposalKind::CalendarUpdate => {
+                let start = draft
+                    .start_epoch_secs
+                    .unwrap_or_else(|| Local::now().timestamp());
+                let end = draft.end_epoch_secs.unwrap_or(start + 3_600);
+                self.event_editor_prefill = Some(EventEditorPrefill {
+                    event_id: draft.event_id.clone(),
+                    title: draft.title.clone().unwrap_or_default(),
+                    start_epoch_secs: start,
+                    end_epoch_secs: end,
+                    description: draft.description.clone(),
+                    location: draft.location.clone(),
+                });
+                self.composer_prefill = None;
+                self.section = HubSection::Calendar;
+            }
+        }
+
+        self.store.discard_draft(id)?;
+        if self.selected_draft_id.as_deref() == Some(id) {
+            self.selected_draft_id = None;
+        }
+        Ok(())
+    }
+
+    /// Take Composer prefill once the UI has applied it to the input.
+    pub fn take_composer_prefill(&mut self) -> Option<ComposerPrefill> {
+        self.composer_prefill.take()
+    }
+
+    /// Take Event-Editor prefill once the UI has applied it to the editor.
+    pub fn take_event_editor_prefill(&mut self) -> Option<EventEditorPrefill> {
+        self.event_editor_prefill.take()
     }
 }
 
@@ -498,5 +551,99 @@ mod tests {
         let listed = hub.list_drafts_for_active_context().expect("list");
         assert_eq!(listed.len(), 1);
         assert_eq!(listed[0].body, "[fake-translate:de-CH] Kickoff\nWelcome aboard");
+    }
+
+    #[test]
+    fn accept_chat_reply_draft_prefills_composer_only() {
+        let mut hub = boot_with_drafts(&[sample_draft(
+            "draft-reply",
+            ContextKind::Work,
+            "Hallo aus dem Entwurf",
+        )]);
+        hub.set_context_filter(ContextFilter::Work);
+
+        hub.accept_draft("draft-reply").expect("accept");
+
+        let prefill = hub.take_composer_prefill().expect("composer prefill");
+        assert_eq!(prefill.body, "Hallo aus dem Entwurf");
+        assert_eq!(prefill.conversation_id.as_deref(), Some("conv-1"));
+        assert!(hub.take_event_editor_prefill().is_none());
+        assert_eq!(hub.section(), HubSection::Chats);
+        assert!(
+            hub.list_drafts_for_active_context()
+                .expect("list after accept")
+                .is_empty()
+        );
+    }
+
+    #[test]
+    fn accept_calendar_create_draft_prefills_event_editor_only() {
+        let draft = DraftProposal {
+            id: "draft-cal".into(),
+            kind: DraftProposalKind::CalendarCreate,
+            context_id: ContextKind::Work,
+            account_id: AccountId("acc-1".into()),
+            conversation_id: None,
+            body: "Propose dentist".into(),
+            event_id: None,
+            title: Some("Dentist".into()),
+            start_epoch_secs: Some(1_700_001_000),
+            end_epoch_secs: Some(1_700_004_600),
+            description: Some("Bring x-rays".into()),
+            location: Some("Zurich".into()),
+        };
+        let mut hub = boot_with_drafts(&[draft]);
+        hub.set_context_filter(ContextFilter::Work);
+        let events_before = hub.visible_events().len();
+
+        hub.accept_draft("draft-cal").expect("accept");
+
+        let prefill = hub
+            .take_event_editor_prefill()
+            .expect("event editor prefill");
+        assert_eq!(prefill.title, "Dentist");
+        assert_eq!(prefill.start_epoch_secs, 1_700_001_000);
+        assert_eq!(prefill.end_epoch_secs, 1_700_004_600);
+        assert_eq!(prefill.description.as_deref(), Some("Bring x-rays"));
+        assert_eq!(prefill.location.as_deref(), Some("Zurich"));
+        assert!(prefill.event_id.is_none());
+        assert!(hub.take_composer_prefill().is_none());
+        assert_eq!(hub.section(), HubSection::Calendar);
+        assert_eq!(hub.visible_events().len(), events_before);
+        assert!(
+            hub.list_drafts_for_active_context()
+                .expect("list after accept")
+                .is_empty()
+        );
+    }
+
+    #[test]
+    fn accept_calendar_update_draft_prefills_event_editor_with_event_id() {
+        let draft = DraftProposal {
+            id: "draft-cal-upd".into(),
+            kind: DraftProposalKind::CalendarUpdate,
+            context_id: ContextKind::Work,
+            account_id: AccountId("acc-1".into()),
+            conversation_id: None,
+            body: "Move standup".into(),
+            event_id: Some("ev-standup".into()),
+            title: Some("Standup".into()),
+            start_epoch_secs: Some(1_700_010_000),
+            end_epoch_secs: Some(1_700_013_600),
+            description: None,
+            location: None,
+        };
+        let mut hub = boot_with_drafts(&[draft]);
+        hub.set_context_filter(ContextFilter::Work);
+
+        hub.accept_draft("draft-cal-upd").expect("accept");
+
+        let prefill = hub
+            .take_event_editor_prefill()
+            .expect("event editor prefill");
+        assert_eq!(prefill.event_id.as_deref(), Some("ev-standup"));
+        assert_eq!(prefill.title, "Standup");
+        assert!(hub.take_composer_prefill().is_none());
+        assert_eq!(hub.section(), HubSection::Calendar);
     }
 }

@@ -73,8 +73,7 @@ impl XbabelHubView {
                     .copied()
                     .find(|chat| chat.id == conversation_id)
                     .is_some_and(|chat| chat.kind == xbabel_core::ConversationKind::Group);
-                let show_babelfish =
-                    crate::babelfish::babelfish_actions_visible(self.hub.config());
+                let show_babelfish = crate::babelfish::babelfish_actions_visible(self.hub.config());
                 v_flex()
                     .gap_2()
                     .child(
@@ -131,8 +130,9 @@ impl XbabelHubView {
                                         move |this, _, cx| {
                                             if is_group {
                                                 // Group chats require picking a participant first.
-                                                let _ =
-                                                    this.hub.open_person_sheet_from_group_requires_pick();
+                                                let _ = this
+                                                    .hub
+                                                    .open_person_sheet_from_group_requires_pick();
                                                 this.hub.open_person_sheet_for_participant(
                                                     &peer_title,
                                                     None,
@@ -409,6 +409,45 @@ impl XbabelHubView {
                     .child("Kein verbundener Call")
                     .into_any_element()
             })
+    }
+
+    pub(crate) fn open_prefilled_event_editor(
+        &mut self,
+        prefill: controller::EventEditorPrefill,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let local_start = DateTime::from_timestamp(prefill.start_epoch_secs, 0)
+            .map(|dt| dt.with_timezone(&Local))
+            .unwrap_or_else(Local::now);
+        let local_end = DateTime::from_timestamp(prefill.end_epoch_secs, 0)
+            .map(|dt| dt.with_timezone(&Local))
+            .unwrap_or(local_start + Duration::hours(1));
+
+        self.editing_event_id = prefill.event_id;
+        self.editor_open = true;
+        self.editor_status = None;
+        self.ed_repeat = SimpleRepeat::None;
+        self.ed_link_mode = EditorLinkMode::None;
+        self.ed_extra_sources.clear();
+        self.ed_title_input
+            .update(cx, |i, cx| i.set_value(prefill.title, window, cx));
+        self.ed_date_input.update(cx, |i, cx| {
+            i.set_value(local_start.format("%Y-%m-%d").to_string(), window, cx)
+        });
+        self.ed_start_input.update(cx, |i, cx| {
+            i.set_value(local_start.format("%H:%M").to_string(), window, cx)
+        });
+        self.ed_end_input.update(cx, |i, cx| {
+            i.set_value(local_end.format("%H:%M").to_string(), window, cx)
+        });
+        self.ed_location_input.update(cx, |i, cx| {
+            i.set_value(prefill.location.unwrap_or_default(), window, cx)
+        });
+        self.ed_custom_link_input
+            .update(cx, |i, cx| i.set_value("", window, cx));
+        // Event-Editor UI has no description field yet; keep value on the prefill model only.
+        let _description = prefill.description;
     }
 
     pub(crate) fn open_new_event_editor(&mut self, window: &mut Window, cx: &mut Context<Self>) {
