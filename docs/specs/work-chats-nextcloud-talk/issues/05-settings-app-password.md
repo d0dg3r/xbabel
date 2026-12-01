@@ -4,7 +4,7 @@
 
 **Blocked by:** 01 — Talk Account + Fake ChatProvider
 
-**Status:** ready-for-agent
+**Status:** claimed
 
 - [ ] Settings form stores app-password only in `SecretStore`.
 - [ ] Enable/disable Talk **Account** toggles sync/list participation.

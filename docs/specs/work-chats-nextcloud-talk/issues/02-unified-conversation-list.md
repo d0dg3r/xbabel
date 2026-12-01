@@ -4,7 +4,7 @@
 
 **Blocked by:** 01 — Talk Account + Fake ChatProvider
 
-**Status:** ready-for-agent
+**Status:** claimed
 
 - [ ] Fake Talk list merges with Teams/Matrix/Slack under **Context**.
 - [ ] Disabled Talk **Account** skipped on refresh.

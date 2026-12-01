@@ -4,7 +4,7 @@
 
 **Blocked by:** 01 — Talk Account exists for partition key (BBB may use event URL host)
 
-**Status:** ready-for-agent
+**Status:** claimed
 
 - [ ] Partition name derived from Talk base URL (and BBB join host) without writing tokens to disk.
 - [ ] Mute/Leave continue to work on Talk/BBB Stage sessions.
