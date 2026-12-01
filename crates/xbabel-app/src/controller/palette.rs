@@ -681,7 +681,7 @@ mod tests {
                 _ => None,
             })
             .expect("all-day event");
-        assert_eq!(subtitle, "All day (2026-10-09)");
+        assert_eq!(subtitle, "All day (9 Oct 2026)");
     }
 
     #[test]

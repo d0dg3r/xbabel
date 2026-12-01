@@ -16,13 +16,9 @@ impl XbabelHubView {
                 self.hub.note_live_session(spec.account_id.clone(), port);
                 self.hub.refresh_live_inbox();
                 self.refresh_teams_graph_tokens();
-                let mode_label = match mode {
-                    TeamsLaunchMode::Visible => "Visible-Login",
-                    TeamsLaunchMode::Headless => "Headless",
-                };
-                self.onboarding_status = Some(format!(
-                    "Teams Session '{}' ({mode_label}, CDP :{port}) gestartet — zero tokens auf Disk.",
-                    spec.partition_name
+                self.onboarding_status = Some(self.hub.settings_teams_started(
+                    &spec.partition_name,
+                    mode == TeamsLaunchMode::Visible,
                 ));
             }
             Err(err) => {
@@ -36,17 +32,15 @@ impl XbabelHubView {
                 if let Ok(Some(token)) = self.hub.teams_runtime_mut().read_graph_token(account_id) {
                     let _ = install_runtime_graph_token(self.hub.secrets_mut(), account_id, &token);
                 }
-                let health = match probe.session_health() {
-                    xbabel_core::SessionHealth::Connected => "Connected",
-                    xbabel_core::SessionHealth::NeedsSignIn => "NeedsSignIn",
-                    xbabel_core::SessionHealth::Offline => "Offline",
-                };
-                self.onboarding_status = Some(format!(
-                    "Teams Probe ({}): {health} | MSAL Keys={} | Cookie msal.cache.encryption={}",
-                    account_id.0, probe.storage.msal_keys, probe.has_msal_encryption_cookie
+                let health = probe.session_health();
+                self.onboarding_status = Some(self.hub.settings_teams_check_result(
+                    health == xbabel_core::SessionHealth::Connected,
+                    health == xbabel_core::SessionHealth::NeedsSignIn,
                 ));
             }
-            Err(err) => self.onboarding_status = Some(format!("Teams Probe: {err}")),
+            Err(err) => {
+                self.onboarding_status = Some(self.hub.visible_failure(&err.to_string()))
+            }
         }
     }
     pub(crate) fn refresh_teams_graph_tokens(&mut self) {

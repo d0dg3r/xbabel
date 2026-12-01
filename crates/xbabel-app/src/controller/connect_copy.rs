@@ -1,0 +1,625 @@
+use super::*;
+
+impl HubController {
+    fn connect_phrase(&self, german: &'static str, english: &'static str) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => german,
+            InterfaceLanguage::English => english,
+        }
+    }
+
+    pub fn settings_apple_hint(&self) -> &'static str {
+        self.connect_phrase(
+            "Apple iCloud braucht ein App-spezifisches Passwort (account.apple.com) und die Apple-ID.",
+            "Apple iCloud needs an app-specific password (account.apple.com) and the Apple ID.",
+        )
+    }
+
+    pub fn settings_nextcloud_hint(&self) -> &'static str {
+        self.connect_phrase(
+            "Nextcloud-Basis-URL eingeben. `/remote.php/dav` wird ergänzt.",
+            "Enter the Nextcloud base URL. `/remote.php/dav` is added.",
+        )
+    }
+
+    pub fn settings_custom_caldav_hint(&self) -> &'static str {
+        self.connect_phrase(
+            "Basis-URL oder CalDAV-Endpunkt. `.well-known/caldav` wird aufgelöst.",
+            "Base URL or CalDAV endpoint. `.well-known/caldav` is resolved.",
+        )
+    }
+
+    pub fn settings_google_hint(&self) -> &'static str {
+        self.connect_phrase(
+            "Google Kalender über OAuth. Client-ID und optionales Geheimnis bleiben im OS-Schlüsselbund.",
+            "Google Calendar via OAuth. The client ID and optional secret stay in the OS keyring.",
+        )
+    }
+
+    pub fn settings_teams_org_hint(&self) -> &'static str {
+        self.connect_phrase(
+            "Microsoft Teams Org (teams.cloud.microsoft) mit eigenem Chromium-Profil. Geheimnisse bleiben im OS-Schlüsselbund.",
+            "Microsoft Teams Org (teams.cloud.microsoft) with its own Chromium profile. Secrets stay in the OS keyring.",
+        )
+    }
+
+    pub fn settings_teams_personal_hint(&self) -> &'static str {
+        self.connect_phrase(
+            "Microsoft Teams Privat (teams.live.com/v2/) mit eigenem Chromium-Profil. Geheimnisse bleiben im OS-Schlüsselbund.",
+            "Microsoft Teams Personal (teams.live.com/v2/) with its own Chromium profile. Secrets stay in the OS keyring.",
+        )
+    }
+
+    pub fn settings_ics_hint(&self) -> &'static str {
+        self.connect_phrase(
+            "Schreibgeschützter ICS-Kalender (HTTP- oder HTTPS-Adresse).",
+            "Read-only ICS calendar (HTTP or HTTPS address).",
+        )
+    }
+
+    pub fn settings_imap_hint(&self) -> &'static str {
+        self.connect_phrase(
+            "IMAP-Mail. Das Passwort bleibt im OS-Schlüsselbund.",
+            "IMAP mail. The password stays in the OS keyring.",
+        )
+    }
+
+    pub fn settings_carddav_hint(&self) -> &'static str {
+        self.connect_phrase(
+            "CardDAV-Adressbuch. Das Passwort bleibt im OS-Schlüsselbund.",
+            "CardDAV address book. The password stays in the OS keyring.",
+        )
+    }
+
+    pub fn settings_matrix_hint(&self) -> &'static str {
+        self.connect_phrase(
+            "Matrix. Homeserver, MXID und das Zugangs-Geheimnis bleiben im OS-Schlüsselbund.",
+            "Matrix. The homeserver, MXID, and access secret stay in the OS keyring.",
+        )
+    }
+
+    pub fn settings_slack_hint(&self) -> &'static str {
+        self.connect_phrase(
+            "Slack. Team, Benutzer und das Zugangs-Geheimnis bleiben im OS-Schlüsselbund.",
+            "Slack. The team, user, and access secret stay in the OS keyring.",
+        )
+    }
+
+    pub fn settings_talk_hint(&self) -> &'static str {
+        self.connect_phrase(
+            "Nextcloud Talk: Basis-URL, Benutzername und App-Passwort (nicht das Konto-Passwort) nur im OS-Schlüsselbund. App-Passwort unter Sicherheit → Geräte & Sitzungen erstellen.",
+            "Nextcloud Talk: base URL, username, and app password (not the account password) stay in the OS keyring. Create the app password under Security → Devices & sessions.",
+        )
+    }
+
+    pub fn settings_plugin_hint(&self) -> &'static str {
+        self.connect_phrase(
+            "Externes Chat-Plugin. Nur der Befehlspfad, kein Geheimnis in den Argumenten.",
+            "External chat plugin. Command path only, with no secret in the arguments.",
+        )
+    }
+
+    pub fn settings_sip_hint(&self) -> &'static str {
+        self.connect_phrase(
+            "SIP-Telefon. Das Passwort bleibt im OS-Schlüsselbund.",
+            "SIP phone. The password stays in the OS keyring.",
+        )
+    }
+
+    pub fn settings_name_label(&self) -> &'static str {
+        self.connect_phrase("Name", "Name")
+    }
+
+    pub fn settings_display_name_label(&self) -> &'static str {
+        self.connect_phrase("Anzeigename (optional)", "Display name (optional)")
+    }
+
+    pub fn settings_team_name_label(&self) -> &'static str {
+        self.connect_phrase("Team-Name (optional)", "Team name (optional)")
+    }
+
+    pub fn settings_matrix_device_label(&self) -> &'static str {
+        self.connect_phrase("Geräte-ID (leer lässt XBABEL)", "Device ID (empty keeps XBABEL)")
+    }
+
+    pub fn settings_server_url_label(&self) -> &'static str {
+        self.connect_phrase("Server- oder Feed-Adresse", "Server or feed address")
+    }
+
+    pub fn settings_imap_host_label(&self) -> &'static str {
+        self.connect_phrase("IMAP-Host (optional :Port)", "IMAP host (optional :port)")
+    }
+
+    pub fn settings_carddav_url_label(&self) -> &'static str {
+        self.connect_phrase("CardDAV-Adresse", "CardDAV address")
+    }
+
+    pub fn settings_matrix_url_label(&self) -> &'static str {
+        self.connect_phrase("Matrix-Homeserver-Adresse", "Matrix homeserver address")
+    }
+
+    pub fn settings_slack_team_label(&self) -> &'static str {
+        self.connect_phrase("Slack-Team-ID", "Slack team ID")
+    }
+
+    pub fn settings_talk_url_label(&self) -> &'static str {
+        self.connect_phrase("Talk-Basis-Adresse", "Talk base address")
+    }
+
+    pub fn settings_plugin_command_label(&self) -> &'static str {
+        self.connect_phrase("Plugin-Befehl (Pfad)", "Plugin command (path)")
+    }
+
+    pub fn settings_sip_registrar_label(&self) -> &'static str {
+        self.connect_phrase("SIP-Registrar", "SIP registrar")
+    }
+
+    pub fn settings_username_label(&self) -> &'static str {
+        self.connect_phrase("Benutzername oder Apple-ID", "Username or Apple ID")
+    }
+
+    pub fn settings_google_client_label(&self) -> &'static str {
+        self.connect_phrase("Google OAuth Client-ID", "Google OAuth client ID")
+    }
+
+    pub fn settings_imap_user_label(&self) -> &'static str {
+        self.connect_phrase("IMAP-Benutzername", "IMAP username")
+    }
+
+    pub fn settings_carddav_user_label(&self) -> &'static str {
+        self.connect_phrase("CardDAV-Benutzername", "CardDAV username")
+    }
+
+    pub fn settings_matrix_user_label(&self) -> &'static str {
+        self.connect_phrase("MXID (@user:server)", "MXID (@user:server)")
+    }
+
+    pub fn settings_slack_user_label(&self) -> &'static str {
+        self.connect_phrase("Slack-Benutzer-ID", "Slack user ID")
+    }
+
+    pub fn settings_talk_user_label(&self) -> &'static str {
+        self.connect_phrase("Nextcloud-Benutzername", "Nextcloud username")
+    }
+
+    pub fn settings_plugin_args_label(&self) -> &'static str {
+        self.connect_phrase(
+            "Plugin-Argumente (optional)",
+            "Plugin arguments (optional)",
+        )
+    }
+
+    pub fn settings_sip_user_label(&self) -> &'static str {
+        self.connect_phrase("SIP-Benutzername", "SIP username")
+    }
+
+    pub fn settings_secret_label(&self) -> &'static str {
+        self.connect_phrase("Passwort oder App-Passwort", "Password or app password")
+    }
+
+    pub fn settings_google_secret_label(&self) -> &'static str {
+        self.connect_phrase(
+            "Google-Client-Geheimnis (optional)",
+            "Google client secret (optional)",
+        )
+    }
+
+    pub fn settings_imap_secret_label(&self) -> &'static str {
+        self.connect_phrase("IMAP-Passwort oder App-Passwort", "IMAP password or app password")
+    }
+
+    pub fn settings_carddav_secret_label(&self) -> &'static str {
+        self.connect_phrase(
+            "CardDAV-Passwort oder App-Passwort",
+            "CardDAV password or app password",
+        )
+    }
+
+    pub fn settings_matrix_secret_label(&self) -> &'static str {
+        self.connect_phrase("Matrix-Zugangs-Geheimnis", "Matrix access secret")
+    }
+
+    pub fn settings_slack_secret_label(&self) -> &'static str {
+        self.connect_phrase("Slack-Benutzer-Geheimnis", "Slack user secret")
+    }
+
+    pub fn settings_talk_secret_label(&self) -> &'static str {
+        self.connect_phrase("Nextcloud-App-Passwort", "Nextcloud app password")
+    }
+
+    pub fn settings_sip_secret_label(&self) -> &'static str {
+        self.connect_phrase("SIP-Passwort", "SIP password")
+    }
+
+    pub fn settings_teams_sessions_heading(&self) -> &'static str {
+        self.connect_phrase("Teams-Sessions", "Teams Sessions")
+    }
+
+    pub fn settings_teams_active_with_window(&self) -> &'static str {
+        self.connect_phrase("Aktiv (mit Fenster)", "Active (with a window)")
+    }
+
+    pub fn settings_teams_active_without_window(&self) -> &'static str {
+        self.connect_phrase("Aktiv (ohne Fenster)", "Active (no window)")
+    }
+
+    pub fn settings_teams_inactive(&self) -> &'static str {
+        self.connect_phrase("Inaktiv", "Inactive")
+    }
+
+    pub fn settings_teams_open_window(&self) -> &'static str {
+        self.connect_phrase("Fenster öffnen", "Open window")
+    }
+
+    pub fn settings_teams_without_window(&self) -> &'static str {
+        self.connect_phrase("Ohne Fenster", "No window")
+    }
+
+    pub fn settings_teams_check_session(&self) -> &'static str {
+        self.connect_phrase("Session prüfen", "Check Session")
+    }
+
+    pub fn settings_teams_profile_line(&self, partition: &str, url: &str) -> String {
+        match self.interface_language {
+            InterfaceLanguage::German => format!("Profil: {partition} | {url}"),
+            InterfaceLanguage::English => format!("Profile: {partition} | {url}"),
+        }
+    }
+
+    pub fn settings_teams_started(&self, name: &str, with_window: bool) -> String {
+        let mode = if with_window {
+            self.settings_teams_open_window()
+        } else {
+            self.settings_teams_without_window()
+        };
+        match self.interface_language {
+            InterfaceLanguage::German => format!("Teams-Session «{name}» gestartet ({mode})."),
+            InterfaceLanguage::English => format!("Teams Session «{name}» started ({mode})."),
+        }
+    }
+
+    pub fn settings_teams_check_result(&self, connected: bool, needs_sign_in: bool) -> String {
+        let health = if connected {
+            self.connect_phrase("verbunden", "connected")
+        } else if needs_sign_in {
+            self.connect_phrase("Anmeldung nötig", "sign-in needed")
+        } else {
+            self.connect_phrase("offline", "offline")
+        };
+        match self.interface_language {
+            InterfaceLanguage::German => format!("Teams-Session: {health}"),
+            InterfaceLanguage::English => format!("Teams Session: {health}"),
+        }
+    }
+
+    pub fn settings_save_teams_failed(&self, error: &str) -> String {
+        match self.interface_language {
+            InterfaceLanguage::German => format!("Teams-Konto speichern fehlgeschlagen: {error}"),
+            InterfaceLanguage::English => format!("Could not save the Teams Account: {error}"),
+        }
+    }
+
+    pub fn settings_need_url(&self) -> &'static str {
+        self.connect_phrase("Bitte eine Adresse eingeben.", "Enter an address.")
+    }
+
+    pub fn settings_ics_default_name(&self) -> &'static str {
+        self.connect_phrase("ICS-Kalender", "ICS calendar")
+    }
+
+    pub fn settings_ics_added(&self, name: &str) -> String {
+        match self.interface_language {
+            InterfaceLanguage::German => format!("ICS-Abo «{name}» hinzugefügt."),
+            InterfaceLanguage::English => format!("ICS subscription «{name}» added."),
+        }
+    }
+
+    pub fn settings_need_imap_host(&self) -> &'static str {
+        self.connect_phrase("Bitte einen IMAP-Host eingeben.", "Enter an IMAP host.")
+    }
+
+    pub fn settings_need_imap_secret(&self) -> &'static str {
+        self.connect_phrase(
+            "Für IMAP bitte Benutzername und Passwort eingeben.",
+            "Enter the IMAP username and password.",
+        )
+    }
+
+    pub fn settings_imap_connected(&self, name: &str) -> String {
+        match self.interface_language {
+            InterfaceLanguage::German => {
+                format!("IMAP-Konto «{name}» verbunden. Das Passwort bleibt im OS-Schlüsselbund.")
+            }
+            InterfaceLanguage::English => {
+                format!("IMAP account «{name}» connected. The password stays in the OS keyring.")
+            }
+        }
+    }
+
+    pub fn settings_need_carddav_url(&self) -> &'static str {
+        self.connect_phrase("Bitte eine CardDAV-Adresse eingeben.", "Enter a CardDAV address.")
+    }
+
+    pub fn settings_need_carddav_secret(&self) -> &'static str {
+        self.connect_phrase(
+            "Für CardDAV bitte Benutzername und Passwort eingeben.",
+            "Enter the CardDAV username and password.",
+        )
+    }
+
+    pub fn settings_carddav_connected(&self, name: &str) -> String {
+        match self.interface_language {
+            InterfaceLanguage::German => format!(
+                "CardDAV-Adressbuch «{name}» verbunden. Das Passwort bleibt im OS-Schlüsselbund."
+            ),
+            InterfaceLanguage::English => format!(
+                "CardDAV address book «{name}» connected. The password stays in the OS keyring."
+            ),
+        }
+    }
+
+    pub fn settings_need_matrix_url(&self) -> &'static str {
+        self.connect_phrase(
+            "Bitte eine Matrix-Homeserver-Adresse eingeben.",
+            "Enter a Matrix homeserver address.",
+        )
+    }
+
+    pub fn settings_need_matrix_secret(&self) -> &'static str {
+        self.connect_phrase(
+            "Für Matrix bitte MXID und Zugangs-Geheimnis eingeben.",
+            "Enter the Matrix MXID and access secret.",
+        )
+    }
+
+    pub fn settings_matrix_connected(&self, name: &str, device: &str) -> String {
+        match self.interface_language {
+            InterfaceLanguage::German => format!(
+                "Matrix-Account «{name}» verbunden. Das Geheimnis bleibt im OS-Schlüsselbund (Gerät {device})."
+            ),
+            InterfaceLanguage::English => format!(
+                "Matrix Account «{name}» connected. The secret stays in the OS keyring (device {device})."
+            ),
+        }
+    }
+
+    pub fn settings_slack_need_client(&self) -> &'static str {
+        self.connect_phrase(
+            "Slack OAuth braucht eine Client-ID und ein Client-Geheimnis.",
+            "Slack OAuth needs a client ID and a client secret.",
+        )
+    }
+
+    pub fn settings_browser_slack(&self) -> &'static str {
+        self.connect_phrase(
+            "Browser geöffnet. Bitte Slack bestätigen.",
+            "Browser opened. Confirm Slack there.",
+        )
+    }
+
+    pub fn settings_slack_connected(&self, name: &str) -> String {
+        match self.interface_language {
+            InterfaceLanguage::German => format!(
+                "Slack-Account «{name}» verbunden. Das Geheimnis bleibt im OS-Schlüsselbund."
+            ),
+            InterfaceLanguage::English => format!(
+                "Slack Account «{name}» connected. The secret stays in the OS keyring."
+            ),
+        }
+    }
+
+    pub fn settings_slack_need_team(&self) -> &'static str {
+        self.connect_phrase(
+            "Slack-Team-ID eingeben, oder «oauth» für die Browser-Anmeldung.",
+            "Enter a Slack team ID, or «oauth» for browser sign-in.",
+        )
+    }
+
+    pub fn settings_slack_need_secret(&self) -> &'static str {
+        self.connect_phrase(
+            "Für Slack bitte Benutzer-ID und Geheimnis eingeben.",
+            "Enter the Slack user ID and secret.",
+        )
+    }
+
+    pub fn settings_need_talk_url(&self) -> &'static str {
+        self.connect_phrase(
+            "Bitte die Talk-Basis-Adresse eingeben.",
+            "Enter the Talk base address.",
+        )
+    }
+
+    pub fn settings_need_talk_secret(&self) -> &'static str {
+        self.connect_phrase(
+            "Für Talk bitte Benutzername und App-Passwort eingeben.",
+            "Enter the Talk username and app password.",
+        )
+    }
+
+    pub fn settings_talk_connected(&self, name: &str) -> String {
+        match self.interface_language {
+            InterfaceLanguage::German => format!(
+                "Talk-Account «{name}» verbunden. Das App-Passwort bleibt im OS-Schlüsselbund."
+            ),
+            InterfaceLanguage::English => format!(
+                "Talk Account «{name}» connected. The app password stays in the OS keyring."
+            ),
+        }
+    }
+
+    pub fn settings_need_plugin_path(&self) -> &'static str {
+        self.connect_phrase(
+            "Bitte einen Plugin-Befehlspfad eingeben.",
+            "Enter a plugin command path.",
+        )
+    }
+
+    pub fn settings_plugin_started(&self, name: &str) -> String {
+        match self.interface_language {
+            InterfaceLanguage::German => format!("Chat-Plugin «{name}» gestartet."),
+            InterfaceLanguage::English => format!("Chat plugin «{name}» started."),
+        }
+    }
+
+    pub fn settings_need_sip_registrar(&self) -> &'static str {
+        self.connect_phrase(
+            "Bitte einen SIP-Registrar eingeben.",
+            "Enter a SIP registrar.",
+        )
+    }
+
+    pub fn settings_need_sip_secret(&self) -> &'static str {
+        self.connect_phrase(
+            "Für SIP bitte Benutzername und Passwort eingeben.",
+            "Enter the SIP username and password.",
+        )
+    }
+
+    pub fn settings_sip_connected(&self, name: &str) -> String {
+        match self.interface_language {
+            InterfaceLanguage::German => format!(
+                "SIP-Account «{name}» verbunden. Das Passwort bleibt im OS-Schlüsselbund."
+            ),
+            InterfaceLanguage::English => format!(
+                "SIP Account «{name}» connected. The password stays in the OS keyring."
+            ),
+        }
+    }
+
+    pub fn settings_need_caldav_secret(&self) -> &'static str {
+        self.connect_phrase(
+            "Für CalDAV bitte Benutzername und Passwort eingeben.",
+            "Enter the CalDAV username and password.",
+        )
+    }
+
+    pub fn settings_caldav_empty(&self) -> &'static str {
+        self.connect_phrase(
+            "Verbunden, aber keine Kalender gefunden.",
+            "Connected, but no calendars were found.",
+        )
+    }
+
+    pub fn settings_caldav_connected(&self, count: usize, name: &str) -> String {
+        match self.interface_language {
+            InterfaceLanguage::German => format!(
+                "{count} Kalender für «{name}» verbunden. Das Passwort bleibt im OS-Schlüsselbund."
+            ),
+            InterfaceLanguage::English => format!(
+                "{count} calendars for «{name}» connected. The password stays in the OS keyring."
+            ),
+        }
+    }
+
+    pub fn settings_caldav_failed(&self, error: &str) -> String {
+        match self.interface_language {
+            InterfaceLanguage::German => format!("CalDAV-Verbindung fehlgeschlagen: {error}"),
+            InterfaceLanguage::English => format!("CalDAV connection failed: {error}"),
+        }
+    }
+
+    pub fn settings_caldav_searching(&self) -> &'static str {
+        self.connect_phrase(
+            "Verbinde und suche Kalender…",
+            "Connecting and looking for calendars…",
+        )
+    }
+
+    pub fn settings_browser_google(&self) -> &'static str {
+        self.connect_phrase(
+            "Browser geöffnet. Bitte Google bestätigen.",
+            "Browser opened. Confirm Google there.",
+        )
+    }
+
+    pub fn settings_google_connected(&self, count: usize, name: &str) -> String {
+        match self.interface_language {
+            InterfaceLanguage::German => format!(
+                "{count} Google-Kalender für «{name}» verbunden. Das Geheimnis bleibt im OS-Schlüsselbund."
+            ),
+            InterfaceLanguage::English => format!(
+                "{count} Google calendars for «{name}» connected. The secret stays in the OS keyring."
+            ),
+        }
+    }
+
+    pub fn settings_google_save_failed(&self, error: &str) -> String {
+        match self.interface_language {
+            InterfaceLanguage::German => format!("Google-Speichern fehlgeschlagen: {error}"),
+            InterfaceLanguage::English => format!("Could not save Google: {error}"),
+        }
+    }
+
+    pub fn settings_google_oauth_failed(&self, error: &str) -> String {
+        match self.interface_language {
+            InterfaceLanguage::German => format!("Google-Anmeldung fehlgeschlagen: {error}"),
+            InterfaceLanguage::English => format!("Google sign-in failed: {error}"),
+        }
+    }
+
+    pub fn settings_google_no_refresh(&self) -> &'static str {
+        self.connect_phrase(
+            "Google hat kein Auffrisch-Geheimnis zurückgegeben.",
+            "Google did not return a refresh secret.",
+        )
+    }
+
+    pub fn settings_toggle_failed(&self, error: &str) -> String {
+        match self.interface_language {
+            InterfaceLanguage::German => format!("Umschalten fehlgeschlagen: {error}"),
+            InterfaceLanguage::English => format!("Could not switch: {error}"),
+        }
+    }
+
+    pub fn settings_mail_sync_notice(&self, message: &str, source: &str) -> String {
+        match self.interface_language {
+            InterfaceLanguage::German => format!("Mail-Sync: {message} ({source})"),
+            InterfaceLanguage::English => format!("Mail sync: {message} ({source})"),
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use xbabel_store::SqliteHubStore;
+
+    fn hub_in(language: &str) -> HubController {
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+        hub.resolve_interface_language(language);
+        hub
+    }
+
+    #[test]
+    fn english_teams_org_hint_has_no_disk_token_jargon() {
+        let hint = hub_in("en").settings_teams_org_hint();
+        assert_eq!(
+            hint,
+            "Microsoft Teams Org (teams.cloud.microsoft) with its own Chromium profile. Secrets stay in the OS keyring."
+        );
+        assert!(!hint.to_lowercase().contains("zero tokens"));
+        assert!(!hint.contains("Disk"));
+    }
+
+    #[test]
+    fn english_teams_without_a_window_is_not_headless_jargon() {
+        assert_eq!(
+            hub_in("en").settings_teams_active_without_window(),
+            "Active (no window)"
+        );
+    }
+
+    #[test]
+    fn english_ics_default_name_is_not_left_in_german() {
+        assert_eq!(hub_in("en").settings_ics_default_name(), "ICS calendar");
+    }
+
+    #[test]
+    fn german_talk_hint_avoids_the_login_word() {
+        let hint = hub_in("de").settings_talk_hint();
+        assert!(hint.contains("App-Passwort"));
+        assert!(hint.contains("Geräte & Sitzungen"));
+        assert!(!hint.to_lowercase().contains("login"));
+    }
+}

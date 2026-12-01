@@ -228,6 +228,7 @@ pub struct HubController {
 }
 
 mod calendar;
+mod connect_copy;
 mod catalog;
 mod catalog_calendar;
 mod chats;
@@ -461,11 +462,7 @@ fn format_palette_subtitle(hub: &HubController, ev: &UnifiedEvent) -> String {
         return hub.calendar_all_day_dated(day);
     }
     let start = DateTime::from_timestamp(ev.start_epoch_secs, 0)
-        .map(|dt| {
-            dt.with_timezone(&Local)
-                .format("%d.%m.%Y %H:%M")
-                .to_string()
-        })
+        .map(|dt| hub.visible_local_stamp(dt.with_timezone(&Local)))
         .unwrap_or_else(|| ev.start_epoch_secs.to_string());
     let end = DateTime::from_timestamp(ev.end_epoch_secs, 0)
         .map(|dt| dt.with_timezone(&Local).format("%H:%M").to_string())

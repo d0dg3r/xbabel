@@ -2,7 +2,6 @@
 
 mod babelfish;
 mod controller;
-mod settings_onboarding;
 mod ui_calendar;
 mod ui_drafts;
 mod ui_palette;
@@ -108,6 +107,11 @@ struct XbabelHubView {
     babelfish_model_input: Entity<InputState>,
     babelfish_translate_input: Entity<InputState>,
     settings_search_input: Entity<InputState>,
+    hub_backup_name_input: Entity<InputState>,
+    hub_backup_passphrase_input: Entity<InputState>,
+    hub_backup_passphrase_again_input: Entity<InputState>,
+    hub_backup_path_input: Entity<InputState>,
+    hub_backup_import_passphrase_input: Entity<InputState>,
     _settings_search_sub: Subscription,
     sync_in_flight: bool,
     stage_status: Option<String>,
@@ -215,6 +219,14 @@ impl XbabelHubView {
         });
         let settings_search_input =
             cx.new(|cx| InputState::new(window, cx).placeholder(hub.settings_search_placeholder()));
+        let hub_backup_name_input = cx.new(|cx| InputState::new(window, cx));
+        let hub_backup_passphrase_input = cx.new(|cx| InputState::new(window, cx));
+        hub_backup_passphrase_input.update(cx, |input, cx| input.toggle_masked(window, cx));
+        let hub_backup_passphrase_again_input = cx.new(|cx| InputState::new(window, cx));
+        hub_backup_passphrase_again_input.update(cx, |input, cx| input.toggle_masked(window, cx));
+        let hub_backup_path_input = cx.new(|cx| InputState::new(window, cx));
+        let hub_backup_import_passphrase_input = cx.new(|cx| InputState::new(window, cx));
+        hub_backup_import_passphrase_input.update(cx, |input, cx| input.toggle_masked(window, cx));
         let _settings_search_sub = cx.subscribe(
             &settings_search_input,
             |this: &mut Self, input, event: &InputEvent, cx| {
@@ -243,6 +255,11 @@ impl XbabelHubView {
             babelfish_model_input,
             babelfish_translate_input,
             settings_search_input,
+            hub_backup_name_input,
+            hub_backup_passphrase_input,
+            hub_backup_passphrase_again_input,
+            hub_backup_path_input,
+            hub_backup_import_passphrase_input,
             _settings_search_sub,
             sync_in_flight: false,
             stage_status: None,
@@ -577,16 +594,12 @@ fn event_falls_on_day(ev: &UnifiedEvent, day: NaiveDate) -> bool {
     }
 }
 
-fn format_event_time(ev: &UnifiedEvent, all_day: String) -> String {
-    if ev.all_day_date.is_some() {
-        return all_day;
+fn format_event_time(hub: &HubController, ev: &UnifiedEvent) -> String {
+    if let Some(day) = &ev.all_day_date {
+        return hub.calendar_all_day_dated(day);
     }
     let start = DateTime::from_timestamp(ev.start_epoch_secs, 0)
-        .map(|dt| {
-            dt.with_timezone(&Local)
-                .format("%d.%m.%Y %H:%M")
-                .to_string()
-        })
+        .map(|dt| hub.visible_local_stamp(dt.with_timezone(&Local)))
         .unwrap_or_else(|| ev.start_epoch_secs.to_string());
     let end = DateTime::from_timestamp(ev.end_epoch_secs, 0)
         .map(|dt| dt.with_timezone(&Local).format("%H:%M").to_string())
