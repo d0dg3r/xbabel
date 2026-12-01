@@ -1,6 +1,6 @@
 # Feature Spec: Babelfish — Draft-Only MCP & Opt-In Local LLM
 
-**Status:** ready-for-agent
+**Status:** done
 
 ## Problem Statement
 
