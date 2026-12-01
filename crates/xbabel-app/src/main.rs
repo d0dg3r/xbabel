@@ -2,7 +2,6 @@
 
 mod babelfish;
 mod controller;
-mod settings_onboarding;
 mod ui_calendar;
 mod ui_drafts;
 mod ui_palette;
@@ -16,7 +15,8 @@ use chrono::{
 };
 use controller::{
     CalendarView, CdpGraphProbe, EventDraft, HubController, HubOpenMode, HubSection,
-    MeetingLinkChoice, PaletteItem, PaletteOutcome, local_day_changed,
+    InterfaceLanguage, MeetingLinkChoice, PaletteItem, PaletteOutcome, SettingsArea, SettingsField,
+    local_day_changed,
 };
 use gpui_kit::component::{
     StyledExt as _, h_flex,
@@ -38,12 +38,12 @@ use xbabel_core::{
     AccountId, ChromiumProfileLock, ContextFilter, ContextKind, MeetingPlatform, RsvpStatus,
     UnifiedEvent, UrlOpener, XdgUrlOpener,
 };
+use xbabel_slack::{SlackOauthPkce, exchange_slack_oauth_code};
 use xbabel_stage::chromium::ChromiumStageController;
 use xbabel_store::{
     CalendarSourceConfig, HubConfig, OsKeyringSecretStore, SecretStore, SqliteHubStore, XdgPaths,
     load_config,
 };
-use xbabel_slack::{SlackOauthPkce, exchange_slack_oauth_code};
 use xbabel_teams::session::{TeamsLaunchMode, TeamsSessionManager, install_runtime_graph_token};
 use xbabel_teams::{TeamsAccountKind, TeamsSessionSpec};
 
@@ -106,6 +106,13 @@ struct XbabelHubView {
     babelfish_ollama_input: Entity<InputState>,
     babelfish_model_input: Entity<InputState>,
     babelfish_translate_input: Entity<InputState>,
+    settings_search_input: Entity<InputState>,
+    hub_backup_name_input: Entity<InputState>,
+    hub_backup_passphrase_input: Entity<InputState>,
+    hub_backup_passphrase_again_input: Entity<InputState>,
+    hub_backup_path_input: Entity<InputState>,
+    hub_backup_import_passphrase_input: Entity<InputState>,
+    _settings_search_sub: Subscription,
     sync_in_flight: bool,
     stage_status: Option<String>,
     // Command Palette state
@@ -156,18 +163,19 @@ impl XbabelHubView {
         password_input.update(cx, |input, cx| input.toggle_masked(window, cx));
 
         let today_str = Local::now().date_naive().format("%Y-%m-%d").to_string();
-        let ed_title_input = cx.new(|cx| InputState::new(window, cx).placeholder("Termin-Titel"));
+        let ed_title_input =
+            cx.new(|cx| InputState::new(window, cx).placeholder(hub.calendar_title_placeholder()));
         let ed_date_input = cx.new(|cx| InputState::new(window, cx).default_value(today_str));
         let ed_start_input = cx.new(|cx| InputState::new(window, cx).default_value("10:00"));
         let ed_end_input = cx.new(|cx| InputState::new(window, cx).default_value("11:00"));
-        let ed_location_input =
-            cx.new(|cx| InputState::new(window, cx).placeholder("Ort / Raum (optional)"));
+        let ed_location_input = cx
+            .new(|cx| InputState::new(window, cx).placeholder(hub.calendar_location_placeholder()));
         let ed_custom_link_input =
             cx.new(|cx| InputState::new(window, cx).placeholder("https://zoom.us/j/..."));
-        let chat_draft = cx.new(|cx| InputState::new(window, cx).placeholder("Nachricht"));
-        let palette_input = cx.new(|cx| {
-            InputState::new(window, cx).placeholder("Termine durchsuchen oder Befehl eingeben…")
-        });
+        let chat_draft =
+            cx.new(|cx| InputState::new(window, cx).placeholder(hub.chats_draft_placeholder()));
+        let palette_input =
+            cx.new(|cx| InputState::new(window, cx).placeholder(hub.palette_placeholder()));
         let _palette_sub = cx.subscribe(
             &palette_input,
             |this: &mut Self, _, event: &InputEvent, cx| {
@@ -209,6 +217,26 @@ impl XbabelHubView {
                 .default_value(babelfish_cfg.translate_default.clone())
                 .placeholder("de-CH")
         });
+        let settings_search_input =
+            cx.new(|cx| InputState::new(window, cx).placeholder(hub.settings_search_placeholder()));
+        let hub_backup_name_input = cx.new(|cx| InputState::new(window, cx));
+        let hub_backup_passphrase_input = cx.new(|cx| InputState::new(window, cx));
+        hub_backup_passphrase_input.update(cx, |input, cx| input.toggle_masked(window, cx));
+        let hub_backup_passphrase_again_input = cx.new(|cx| InputState::new(window, cx));
+        hub_backup_passphrase_again_input.update(cx, |input, cx| input.toggle_masked(window, cx));
+        let hub_backup_path_input = cx.new(|cx| InputState::new(window, cx));
+        let hub_backup_import_passphrase_input = cx.new(|cx| InputState::new(window, cx));
+        hub_backup_import_passphrase_input.update(cx, |input, cx| input.toggle_masked(window, cx));
+        let _settings_search_sub = cx.subscribe(
+            &settings_search_input,
+            |this: &mut Self, input, event: &InputEvent, cx| {
+                if matches!(event, InputEvent::Change) {
+                    let query = input.read(cx).value().to_string();
+                    this.hub.set_settings_search_query(&query);
+                    cx.notify();
+                }
+            },
+        );
         let mut view = Self {
             hub,
             paths,
@@ -226,6 +254,13 @@ impl XbabelHubView {
             babelfish_ollama_input,
             babelfish_model_input,
             babelfish_translate_input,
+            settings_search_input,
+            hub_backup_name_input,
+            hub_backup_passphrase_input,
+            hub_backup_passphrase_again_input,
+            hub_backup_path_input,
+            hub_backup_import_passphrase_input,
+            _settings_search_sub,
             sync_in_flight: false,
             stage_status: None,
             palette_open: false,
@@ -363,7 +398,7 @@ impl XbabelHubView {
                     )
                     .child(Self::pill_button(
                         "rail-palette",
-                        "Suche / Befehle (Ctrl+K)",
+                        self.hub.palette_rail_label(),
                         self.palette_open,
                         |this, window, cx| {
                             if this.palette_open {
@@ -382,14 +417,14 @@ impl XbabelHubView {
                                     .text_xs()
                                     .font_semibold()
                                     .text_color(rgb(TEXT_MUTED))
-                                    .child("KONTEXT"),
+                                    .child(self.hub.context_heading()),
                             )
                             .child(
                                 h_flex()
                                     .gap_1()
                                     .child(Self::pill_button(
                                         "ctx-all",
-                                        "Alle",
+                                        self.hub.context_filter_label(ContextFilter::All),
                                         filter == ContextFilter::All,
                                         |this, _, _| {
                                             this.hub.set_context_filter(ContextFilter::All)
@@ -398,7 +433,7 @@ impl XbabelHubView {
                                     ))
                                     .child(Self::pill_button(
                                         "ctx-work",
-                                        "Arbeit",
+                                        self.hub.context_filter_label(ContextFilter::Work),
                                         filter == ContextFilter::Work,
                                         |this, _, _| {
                                             this.hub.set_context_filter(ContextFilter::Work)
@@ -407,7 +442,7 @@ impl XbabelHubView {
                                     ))
                                     .child(Self::pill_button(
                                         "ctx-pers",
-                                        "Privat",
+                                        self.hub.context_filter_label(ContextFilter::Personal),
                                         filter == ContextFilter::Personal,
                                         |this, _, _| {
                                             this.hub.set_context_filter(ContextFilter::Personal)
@@ -422,7 +457,7 @@ impl XbabelHubView {
                                 .text_xs()
                                 .font_semibold()
                                 .text_color(rgb(TEXT_MUTED))
-                                .child("BEREICHE"),
+                                .child(self.hub.areas_heading()),
                         );
                         for entry in self.hub.area_rail() {
                             let target = entry.section;
@@ -442,21 +477,18 @@ impl XbabelHubView {
                     .gap_2()
                     .child(Self::pill_button(
                         "nav-settings",
-                        "Accounts & Settings",
+                        self.hub.settings_rail_label(),
                         section == HubSection::Settings,
                         |this, _, _| this.hub.set_section(HubSection::Settings),
                         cx,
                     ))
-                    .child(div().text_xs().text_color(rgb(TEXT_MUTED)).child(format!(
-                        "Quellen: {} ({} aktiv)",
-                        self.hub.config().calendar_sources.len(),
-                        self.hub
-                            .config()
-                            .calendar_sources
-                            .iter()
-                            .filter(|s| s.enabled)
-                            .count()
-                    ))),
+                    .child(div().text_xs().text_color(rgb(TEXT_MUTED)).child({
+                        let sources = &self.hub.config().calendar_sources;
+                        self.hub.rail_source_count(
+                            sources.len(),
+                            sources.iter().filter(|source| source.enabled).count(),
+                        )
+                    })),
             )
     }
 }
@@ -562,16 +594,12 @@ fn event_falls_on_day(ev: &UnifiedEvent, day: NaiveDate) -> bool {
     }
 }
 
-fn format_event_time(ev: &UnifiedEvent) -> String {
+fn format_event_time(hub: &HubController, ev: &UnifiedEvent) -> String {
     if let Some(day) = &ev.all_day_date {
-        return format!("Ganztägig ({day})");
+        return hub.calendar_all_day_dated(day);
     }
     let start = DateTime::from_timestamp(ev.start_epoch_secs, 0)
-        .map(|dt| {
-            dt.with_timezone(&Local)
-                .format("%d.%m.%Y %H:%M")
-                .to_string()
-        })
+        .map(|dt| hub.visible_local_stamp(dt.with_timezone(&Local)))
         .unwrap_or_else(|| ev.start_epoch_secs.to_string());
     let end = DateTime::from_timestamp(ev.end_epoch_secs, 0)
         .map(|dt| dt.with_timezone(&Local).format("%H:%M").to_string())
@@ -579,9 +607,9 @@ fn format_event_time(ev: &UnifiedEvent) -> String {
     format!("{start}–{end}")
 }
 
-fn format_short_time(ev: &UnifiedEvent) -> String {
+fn format_short_time(ev: &UnifiedEvent, all_day: &str) -> String {
     if ev.all_day_date.is_some() {
-        return "Ganztägig".into();
+        return all_day.to_string();
     }
     DateTime::from_timestamp(ev.start_epoch_secs, 0)
         .map(|dt| dt.with_timezone(&Local).format("%H:%M").to_string())
@@ -604,6 +632,14 @@ fn parse_imap_host_port(raw: &str) -> (String, Option<u16>) {
         return (host.to_string(), Some(port));
     }
     (raw.to_string(), None)
+}
+
+fn system_language_code() -> String {
+    ["LC_ALL", "LC_MESSAGES", "LANG"]
+        .into_iter()
+        .find_map(|key| std::env::var(key).ok())
+        .filter(|value| !value.is_empty())
+        .unwrap_or_default()
 }
 
 fn next_swatch(current: &str) -> &'static str {
@@ -637,6 +673,7 @@ fn run_check() -> Result<(), String> {
         Box::new(OsKeyringSecretStore),
     )
     .map_err(|e| e.to_string())?;
+    hub.resolve_interface_language(&system_language_code());
     hub.open_hub(HubOpenMode::Check);
     let _ = hub.secrets();
     println!(
@@ -653,9 +690,7 @@ fn run_mcp() -> Result<(), String> {
     let paths = XdgPaths::resolve().map_err(|e| e.to_string())?;
     let config = load_config(&paths.config_file).map_err(|e| e.to_string())?;
     if !config.babelfish.enabled {
-        return Err(
-            "Babelfish ist deaktiviert (Settings). MCP startet nicht.".into(),
-        );
+        return Err("Babelfish ist deaktiviert (Settings). MCP startet nicht.".into());
     }
     if let Some(parent) = paths.sqlite_db.parent() {
         std::fs::create_dir_all(parent).map_err(|e| e.to_string())?;
@@ -693,7 +728,7 @@ fn main() {
     let config = load_config(&paths.config_file).expect("load hub config");
     let store = SqliteHubStore::open(&paths.sqlite_db).expect("open sqlite store");
     let profile_lock = std::sync::Arc::new(std::sync::Mutex::new(ChromiumProfileLock::default()));
-    let hub = HubController::boot_with_stage(
+    let mut hub = HubController::boot_with_stage(
         config,
         Some(paths.config_file.clone()),
         Box::new(store),
@@ -705,6 +740,7 @@ fn main() {
         )),
     )
     .expect("boot hub controller");
+    hub.resolve_interface_language(&system_language_code());
 
     gpui_kit::application()
         .with_assets(gpui_kit::assets::Assets)

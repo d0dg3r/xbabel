@@ -14,11 +14,18 @@ impl HubController {
             .iter()
             .find(|ev| ev.id == event_id)
             .cloned()
-            .ok_or_else(|| ProviderError::new(format!("Termin '{event_id}' nicht gefunden")))?;
-        let link =
-            event.meeting_links.first().cloned().ok_or_else(|| {
-                ProviderError::new("Termin enthält keinen erkannten Meeting-Link")
+            .ok_or_else(|| {
+                ProviderError::new(match self.interface_language {
+                    InterfaceLanguage::German => format!("Termin '{event_id}' nicht gefunden"),
+                    InterfaceLanguage::English => format!("Event '{event_id}' was not found"),
+                })
             })?;
+        let link = event.meeting_links.first().cloned().ok_or_else(|| {
+            ProviderError::new(match self.interface_language {
+                InterfaceLanguage::German => "Termin enthält keinen erkannten Meeting-Link",
+                InterfaceLanguage::English => "Event has no recognized meeting link",
+            })
+        })?;
         let context = self.resolve_event_context(&event);
         let account_id = self.resolve_stage_account(&event, link.platform, context);
         let talk_base_url = (link.platform == MeetingPlatform::NextcloudTalk)
@@ -33,9 +40,10 @@ impl HubController {
         let teams_meeting = link.platform == MeetingPlatform::Teams;
         let previous_use = self.session_use(&account_id);
         if self.active_call_media() || (teams_meeting && self.blocks_teams_join(&account_id)) {
-            return Err(ProviderError::new(
-                "Aktiver Call blockiert den MeetingStage-Join",
-            ));
+            return Err(ProviderError::new(match self.interface_language {
+                InterfaceLanguage::German => "Aktiver Call blockiert den MeetingStage-Join",
+                InterfaceLanguage::English => "An active Call blocks joining the MeetingStage",
+            }));
         }
         if teams_meeting {
             self.mark_session_borrowed(&account_id);
@@ -76,6 +84,50 @@ impl HubController {
             muted: false,
         });
         Ok(self.active_stage.as_ref().expect("just set"))
+    }
+    pub fn meeting_stage_leave_label(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => "Verlassen",
+            InterfaceLanguage::English => "Leave",
+        }
+    }
+    pub fn meeting_stage_running_label(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => "läuft",
+            InterfaceLanguage::English => "running",
+        }
+    }
+    pub fn meeting_stage_microphone_label(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => "Mikrofon",
+            InterfaceLanguage::English => "Microphone",
+        }
+    }
+    pub fn teams_start_failed(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => "Teams Start fehlgeschlagen",
+            InterfaceLanguage::English => "Teams failed to start",
+        }
+    }
+    pub fn meeting_stage_live_label(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German | InterfaceLanguage::English => "LIVE",
+        }
+    }
+    pub fn meeting_stage_incoming_call_label(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => "Eingehender Call",
+            InterfaceLanguage::English => "Incoming Call",
+        }
+    }
+    pub fn meeting_stage_mute_label(&self) -> &'static str {
+        let muted = self.active_stage.as_ref().is_some_and(|stage| stage.muted);
+        match (self.interface_language, muted) {
+            (InterfaceLanguage::English, true) => "Unmute",
+            (InterfaceLanguage::English, false) => "Mute",
+            (InterfaceLanguage::German, true) => "Ton an",
+            (InterfaceLanguage::German, false) => "Stumm",
+        }
     }
     pub fn toggle_stage_mute(&mut self) -> Result<String, ProviderError> {
         let status = self.stage.toggle_mute()?;
@@ -218,5 +270,97 @@ impl HubController {
                 ContextKind::Personal => String::from("stage:personal"),
             })
         })
+    }
+
+    /// Desktop chat-message summary. The product name stays **xbabel**.
+    pub fn desktop_message_summary(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => "xbabel: Nachricht",
+            InterfaceLanguage::English => "xbabel: Message",
+        }
+    }
+
+    /// Desktop chat-message body in the active **InterfaceLanguage**.
+    pub fn desktop_message_body(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => "Neue Chat-Nachricht",
+            InterfaceLanguage::English => "New chat message",
+        }
+    }
+
+    /// Desktop incoming-call summary. The product name stays **xbabel**.
+    pub fn desktop_call_summary(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => "xbabel: Anruf",
+            InterfaceLanguage::English => "xbabel: Call",
+        }
+    }
+
+    /// Desktop incoming-call body in the active **InterfaceLanguage**.
+    pub fn desktop_call_body(&self) -> &'static str {
+        self.meeting_stage_incoming_call_label()
+    }
+
+    /// Desktop reminder body in the active **InterfaceLanguage**.
+    pub fn desktop_reminder(&self, minutes: i64, platform: Option<&str>) -> String {
+        match (self.interface_language, platform) {
+            (InterfaceLanguage::German, Some(platform)) => {
+                format!("Beginnt in ~{minutes} Min ({platform})")
+            }
+            (InterfaceLanguage::German, None) => format!("Beginnt in ~{minutes} Min"),
+            (InterfaceLanguage::English, Some(platform)) => {
+                format!("Starts in ~{minutes} min ({platform})")
+            }
+            (InterfaceLanguage::English, None) => format!("Starts in ~{minutes} min"),
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use xbabel_store::SqliteHubStore;
+
+    #[test]
+    fn english_desktop_message_summary_keeps_xbabel() {
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+        hub.resolve_interface_language("en");
+        assert_eq!(hub.desktop_message_summary(), "xbabel: Message");
+    }
+
+    #[test]
+    fn english_desktop_message_body_is_a_new_chat_message() {
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+        hub.resolve_interface_language("en");
+        assert_eq!(hub.desktop_message_body(), "New chat message");
+    }
+
+    #[test]
+    fn english_desktop_call_summary_keeps_xbabel() {
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+        hub.resolve_interface_language("en");
+        assert_eq!(hub.desktop_call_summary(), "xbabel: Call");
+    }
+
+    #[test]
+    fn english_desktop_call_body_is_incoming_call() {
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+        hub.resolve_interface_language("en");
+        assert_eq!(hub.desktop_call_body(), "Incoming Call");
+    }
+
+    #[test]
+    fn english_desktop_reminder_names_the_platform() {
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+        hub.resolve_interface_language("en");
+        assert_eq!(
+            hub.desktop_reminder(5, Some("Teams")),
+            "Starts in ~5 min (Teams)"
+        );
     }
 }

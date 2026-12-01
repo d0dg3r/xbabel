@@ -216,21 +216,34 @@ pub struct HubController {
     teams_window: HashMap<AccountId, session_lifecycle::TeamsWindow>,
     /// Call providers this Hub attached from the Teams page. A test double stays put.
     teams_page_calls: HashSet<AccountId>,
+    interface_language: InterfaceLanguage,
+    selected_settings_area: SettingsArea,
+    selected_settings_field: Option<SettingsField>,
+    settings_search_query: String,
+    pending_hub_backup_import: Option<Vec<u8>>,
 }
 
 mod calendar;
+mod connect_copy;
+mod catalog;
+mod catalog_calendar;
 mod chats;
 mod drafts;
+mod hub_backup;
+mod interface_language;
 mod palette;
 mod people;
 mod session_lifecycle;
 mod settings;
+mod settings_areas;
 mod stage;
 mod today;
 
 pub use chats::CallActions;
 pub use drafts::drafts_rail_label;
+pub use interface_language::InterfaceLanguage;
 pub use session_lifecycle::{CdpGraphProbe, HubOpenMode};
+pub use settings_areas::{SettingsArea, SettingsField};
 pub use today::{TodaySlot, TodayStageLine, local_day_changed};
 
 use chats::{CallBanner, HubAlert, OpenThread, SessionUse};
@@ -316,6 +329,11 @@ impl HubController {
             teams_probe_status: HashMap::new(),
             teams_window: HashMap::new(),
             teams_page_calls: HashSet::new(),
+            interface_language: InterfaceLanguage::German,
+            selected_settings_area: SettingsArea::Accounts,
+            selected_settings_field: None,
+            settings_search_query: String::new(),
+            pending_hub_backup_import: None,
         };
         hub.restore_persisted_chat_providers()?;
         Ok(hub)
@@ -344,22 +362,34 @@ impl HubController {
         let mut entries = vec![
             RailEntry {
                 id: "nav-today",
-                label: "Heute".into(),
+                label: match self.interface_language {
+                    InterfaceLanguage::German => "Heute".into(),
+                    InterfaceLanguage::English => "Today".into(),
+                },
                 section: HubSection::Today,
             },
             RailEntry {
                 id: "nav-cal",
-                label: "Kalender".into(),
+                label: match self.interface_language {
+                    InterfaceLanguage::German => "Kalender".into(),
+                    InterfaceLanguage::English => "Calendar".into(),
+                },
                 section: HubSection::Calendar,
             },
             RailEntry {
                 id: "nav-chats",
-                label: "Chats (bald)".into(),
+                label: match self.interface_language {
+                    InterfaceLanguage::German => "Chats (bald)".into(),
+                    InterfaceLanguage::English => "Chats (soon)".into(),
+                },
                 section: HubSection::Chats,
             },
             RailEntry {
                 id: "nav-calls",
-                label: "Calls (bald)".into(),
+                label: match self.interface_language {
+                    InterfaceLanguage::German => "Calls (bald)".into(),
+                    InterfaceLanguage::English => "Calls (soon)".into(),
+                },
                 section: HubSection::Calls,
             },
         ];
@@ -367,7 +397,10 @@ impl HubController {
             let count = self.drafts_badge_count().unwrap_or(0);
             entries.push(RailEntry {
                 id: "nav-drafts",
-                label: drafts_rail_label(count),
+                label: match self.interface_language {
+                    InterfaceLanguage::German => drafts_rail_label(count),
+                    InterfaceLanguage::English => format!("Drafts ({count})"),
+                },
                 section: HubSection::Drafts,
             });
         }
@@ -400,11 +433,11 @@ impl HubController {
     }
 }
 
-fn event_to_palette_item(ev: &UnifiedEvent) -> PaletteItem {
+fn event_to_palette_item(hub: &HubController, ev: &UnifiedEvent) -> PaletteItem {
     PaletteItem::Event {
         event_id: ev.id.clone(),
         title: ev.title.clone(),
-        subtitle: format_palette_subtitle(ev),
+        subtitle: format_palette_subtitle(hub, ev),
         has_meeting_link: !ev.meeting_links.is_empty(),
     }
 }
@@ -418,16 +451,12 @@ fn event_local_date(ev: &UnifiedEvent) -> Option<NaiveDate> {
     DateTime::from_timestamp(ev.start_epoch_secs, 0).map(|dt| dt.with_timezone(&Local).date_naive())
 }
 
-fn format_palette_subtitle(ev: &UnifiedEvent) -> String {
+fn format_palette_subtitle(hub: &HubController, ev: &UnifiedEvent) -> String {
     if let Some(day) = &ev.all_day_date {
-        return format!("Ganztägig ({day})");
+        return hub.calendar_all_day_dated(day);
     }
     let start = DateTime::from_timestamp(ev.start_epoch_secs, 0)
-        .map(|dt| {
-            dt.with_timezone(&Local)
-                .format("%d.%m.%Y %H:%M")
-                .to_string()
-        })
+        .map(|dt| hub.visible_local_stamp(dt.with_timezone(&Local)))
         .unwrap_or_else(|| ev.start_epoch_secs.to_string());
     let end = DateTime::from_timestamp(ev.end_epoch_secs, 0)
         .map(|dt| dt.with_timezone(&Local).format("%H:%M").to_string())
@@ -5537,6 +5566,69 @@ while True:
         hub.hangup_call(&account_id).expect("hangup");
         hub.join_event_meeting("meet-1", 1_700_000_100)
             .expect("join after hangup");
+    }
+
+    #[test]
+    fn english_active_call_blocks_the_meeting_stage() {
+        use xbabel_core::{MeetingLink, MeetingPlatform};
+
+        let (mut hub, endpoint_id, _account_id) = boot_sip_hub();
+        hub.resolve_interface_language("en");
+        hub.place_sip_call(&endpoint_id, "sip:1002@pbx.example.test")
+            .expect("place");
+        hub.store
+            .upsert_unified_event(&UnifiedEvent {
+                id: "meet-1".into(),
+                title: "Standup".into(),
+                start_epoch_secs: 1_700_000_000,
+                end_epoch_secs: 1_700_003_600,
+                meeting_links: vec![MeetingLink {
+                    platform: MeetingPlatform::Jitsi,
+                    url: "https://meet.jit.si/xbabel-test".into(),
+                }],
+                ..UnifiedEvent::default()
+            })
+            .expect("event");
+        hub.refresh_from_store().expect("refresh");
+        let err = hub
+            .join_event_meeting("meet-1", 1_700_000_100)
+            .expect_err("blocked");
+        assert_eq!(
+            err.message,
+            "An active Call blocks joining the MeetingStage"
+        );
+    }
+
+    #[test]
+    fn english_teams_start_failure_keeps_the_teams_name() {
+        let store = SqliteHubStore::open_in_memory().expect("open store");
+        let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+        hub.resolve_interface_language("en");
+        assert_eq!(hub.teams_start_failed(), "Teams failed to start");
+    }
+
+    #[test]
+    fn german_teams_start_failure_keeps_the_teams_name() {
+        let store = SqliteHubStore::open_in_memory().expect("open store");
+        let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+        hub.resolve_interface_language("de");
+        assert_eq!(hub.teams_start_failed(), "Teams Start fehlgeschlagen");
+    }
+
+    #[test]
+    fn english_microphone_label_is_microphone() {
+        let store = SqliteHubStore::open_in_memory().expect("open store");
+        let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+        hub.resolve_interface_language("en");
+        assert_eq!(hub.meeting_stage_microphone_label(), "Microphone");
+    }
+
+    #[test]
+    fn german_microphone_label_is_mikrofon() {
+        let store = SqliteHubStore::open_in_memory().expect("open store");
+        let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+        hub.resolve_interface_language("de");
+        assert_eq!(hub.meeting_stage_microphone_label(), "Mikrofon");
     }
 
     #[test]

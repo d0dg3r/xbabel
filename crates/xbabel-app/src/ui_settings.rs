@@ -1,7 +1,44 @@
 use super::*;
-use crate::settings_onboarding::TALK_ONBOARDING_HINT;
+
+fn settings_area_button_id(area: SettingsArea) -> &'static str {
+    match area {
+        SettingsArea::Accounts => "settings-area-accounts",
+        SettingsArea::Hub => "settings-area-hub",
+        SettingsArea::Babelfish => "settings-area-babelfish",
+        SettingsArea::HubBackup => "settings-area-backup",
+    }
+}
 
 impl XbabelHubView {
+    fn apply_interface_language(
+        &mut self,
+        language: InterfaceLanguage,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.hub.set_interface_language(language).ok();
+        let placeholder = self.hub.settings_search_placeholder();
+        self.settings_search_input.update(cx, |input, cx| {
+            input.set_placeholder(placeholder, window, cx);
+        });
+        let palette_placeholder = self.hub.palette_placeholder().to_string();
+        self.palette_input.update(cx, |input, cx| {
+            input.set_placeholder(palette_placeholder, window, cx);
+        });
+        let title_placeholder = self.hub.calendar_title_placeholder().to_string();
+        self.ed_title_input.update(cx, |input, cx| {
+            input.set_placeholder(title_placeholder, window, cx);
+        });
+        let draft_placeholder = self.hub.chats_draft_placeholder().to_string();
+        self.chat_draft.update(cx, |input, cx| {
+            input.set_placeholder(draft_placeholder, window, cx);
+        });
+        let location_placeholder = self.hub.calendar_location_placeholder().to_string();
+        self.ed_location_input.update(cx, |input, cx| {
+            input.set_placeholder(location_placeholder, window, cx);
+        });
+    }
+
     pub(crate) fn select_onboarding_mode(
         &mut self,
         mode: OnboardingMode,
@@ -52,6 +89,106 @@ impl XbabelHubView {
             self.onboarding_context = ContextKind::Personal;
         }
     }
+    fn create_hub_backup_from_fields(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let name = self
+            .hub_backup_name_input
+            .read(cx)
+            .value()
+            .trim()
+            .to_string();
+        let passphrase = self.hub_backup_passphrase_input.read(cx).value().to_string();
+        let again = self
+            .hub_backup_passphrase_again_input
+            .read(cx)
+            .value()
+            .to_string();
+        match self.hub.create_hub_backup(&name, &passphrase, &again) {
+            Ok(()) => {
+                self.onboarding_status = None;
+                self.hub_backup_passphrase_input
+                    .update(cx, |input, cx| input.set_value(String::new(), window, cx));
+                self.hub_backup_passphrase_again_input
+                    .update(cx, |input, cx| input.set_value(String::new(), window, cx));
+            }
+            Err(err) => {
+                self.onboarding_status = Some(self.hub.visible_failure(&err.to_string()));
+            }
+        }
+    }
+
+    fn delete_listed_hub_backup(&mut self, name: &str, _cx: &mut Context<Self>) {
+        match self.hub.delete_hub_backup(name) {
+            Ok(()) => self.onboarding_status = None,
+            Err(err) => {
+                self.onboarding_status = Some(self.hub.visible_failure(&err.to_string()));
+            }
+        }
+    }
+
+    fn save_listed_hub_backup(&mut self, name: &str, cx: &mut Context<Self>) {
+        let path = self
+            .hub_backup_path_input
+            .read(cx)
+            .value()
+            .trim()
+            .to_string();
+        match self
+            .hub
+            .save_hub_backup_aside(name, std::path::Path::new(&path))
+        {
+            Ok(()) => self.onboarding_status = None,
+            Err(err) => {
+                self.onboarding_status = Some(self.hub.visible_failure(&err.to_string()));
+            }
+        }
+    }
+
+    fn import_listed_hub_backup(&mut self, name: &str, cx: &mut Context<Self>) {
+        let passphrase = self
+            .hub_backup_import_passphrase_input
+            .read(cx)
+            .value()
+            .to_string();
+        match self.hub.begin_hub_backup_import_from_list(name, &passphrase) {
+            Ok(_) => self.onboarding_status = None,
+            Err(err) => {
+                self.onboarding_status = Some(self.hub.visible_failure(&err.to_string()));
+            }
+        }
+    }
+
+    fn import_hub_backup_file(&mut self, cx: &mut Context<Self>) {
+        let path = self
+            .hub_backup_path_input
+            .read(cx)
+            .value()
+            .trim()
+            .to_string();
+        let passphrase = self
+            .hub_backup_import_passphrase_input
+            .read(cx)
+            .value()
+            .to_string();
+        match self
+            .hub
+            .begin_hub_backup_import_from_file(std::path::Path::new(&path), &passphrase)
+        {
+            Ok(_) => self.onboarding_status = None,
+            Err(err) => {
+                self.onboarding_status = Some(self.hub.visible_failure(&err.to_string()));
+            }
+        }
+    }
+
+    fn confirm_hub_backup_replace(&mut self, _cx: &mut Context<Self>) {
+        match self.hub.confirm_hub_backup_import() {
+            Ok(()) => self.onboarding_status = None,
+            Err(err) => {
+                self.onboarding_status = Some(self.hub.visible_failure(&err.to_string()));
+            }
+        }
+    }
+
     pub(crate) fn submit_onboarding(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let name = self.name_input.read(cx).value().trim().to_string();
         let raw_url = self.url_input.read(cx).value().trim().to_string();
@@ -68,10 +205,7 @@ impl XbabelHubView {
                 TeamsAccountKind::Personal
             };
             let display = if name.is_empty() {
-                match kind {
-                    TeamsAccountKind::Org => String::from("Teams Org"),
-                    TeamsAccountKind::Personal => String::from("Teams Privat"),
-                }
+                self.hub.teams_account_preset(kind).to_string()
             } else {
                 name
             };
@@ -83,8 +217,7 @@ impl XbabelHubView {
                     self.launch_teams_session(&spec, TeamsLaunchMode::Visible);
                 }
                 Err(err) => {
-                    self.onboarding_status =
-                        Some(format!("Teams-Konto speichern fehlgeschlagen: {err}"));
+                    self.onboarding_status = Some(self.hub.settings_save_teams_failed(&err.to_string()));
                 }
             }
             return;
@@ -117,10 +250,8 @@ impl XbabelHubView {
                 name
             };
             let context = self.onboarding_context;
-            self.onboarding_status = Some(
-                "Browser geöffnet — bitte Google OAuth im Browser bestätigen (Timeout 120s)…"
-                    .into(),
-            );
+            let no_refresh = self.hub.settings_google_no_refresh().to_string();
+            self.onboarding_status = Some(self.hub.settings_browser_google().into());
 
             cx.spawn(async move |this, cx| {
                 let result = cx
@@ -135,9 +266,9 @@ impl XbabelHubView {
                             &redirect_uri,
                             &pkce.verifier,
                         )?;
-                        let refresh_token = tokens.refresh_token.ok_or_else(|| {
-                            String::from("Google hat keinen Refresh-Token zurückgegeben")
-                        })?;
+                        let refresh_token = tokens
+                            .refresh_token
+                            .ok_or_else(|| no_refresh.clone())?;
                         let calendars =
                             discover_google_calendars(GOOGLE_CALENDAR_API_BASE, &tokens.access_token)?;
                         let oauth_secret = GoogleOAuthSecret {
@@ -163,19 +294,19 @@ impl XbabelHubView {
                                 calendars,
                             ) {
                                 Ok(_) => {
-                                    view.onboarding_status = Some(format!(
-                                        "{count} Google-Kalender für '{display}' verbunden (Refresh-Token im SecretStore)."
-                                    ));
+                                    view.onboarding_status =
+                                        Some(view.hub.settings_google_connected(count, &display));
                                     view.trigger_sync(cx);
                                 }
                                 Err(err) => {
                                     view.onboarding_status =
-                                        Some(format!("Google-Speichern fehlgeschlagen: {err}"));
+                                        Some(view.hub.settings_google_save_failed(&err.to_string()));
                                 }
                             }
                         }
                         Err(err) => {
-                            view.onboarding_status = Some(format!("Google OAuth fehlgeschlagen: {err}"));
+                            view.onboarding_status =
+                                Some(view.hub.settings_google_oauth_failed(&err));
                         }
                     }
                     cx.notify();
@@ -186,13 +317,13 @@ impl XbabelHubView {
         }
 
         if raw_url.is_empty() {
-            self.onboarding_status = Some("Bitte eine URL eingeben.".into());
+            self.onboarding_status = Some(self.hub.settings_need_url().into());
             return;
         }
 
         if self.onboarding_mode == OnboardingMode::IcsFeed {
             let display = if name.is_empty() {
-                "ICS-Kalender".to_string()
+                self.hub.settings_ics_default_name().to_string()
             } else {
                 name
             };
@@ -203,24 +334,25 @@ impl XbabelHubView {
                 self.onboarding_color,
             ) {
                 Ok(_) => {
-                    self.onboarding_status = Some(format!("ICS-Abo '{display}' hinzugefügt."));
+                    self.onboarding_status = Some(self.hub.settings_ics_added(&display));
                     self.name_input
                         .update(cx, |input, cx| input.set_value("", window, cx));
                     self.trigger_sync(cx);
                 }
-                Err(err) => self.onboarding_status = Some(format!("Fehler: {err}")),
+                Err(err) => {
+                    self.onboarding_status = Some(self.hub.visible_failure(&err.to_string()))
+                }
             }
             return;
         }
 
         if self.onboarding_mode == OnboardingMode::ImapMail {
             if raw_url.is_empty() {
-                self.onboarding_status = Some("Bitte einen IMAP-Host eingeben.".into());
+                self.onboarding_status = Some(self.hub.settings_need_imap_host().into());
                 return;
             }
             if username.is_empty() || password.is_empty() {
-                self.onboarding_status =
-                    Some("Für IMAP bitte Benutzername und Passwort eingeben.".into());
+                self.onboarding_status = Some(self.hub.settings_need_imap_secret().into());
                 return;
             }
             let (host, port) = parse_imap_host_port(&raw_url);
@@ -238,28 +370,27 @@ impl XbabelHubView {
                     } else {
                         name
                     };
-                    self.onboarding_status = Some(format!(
-                        "IMAP-MailSource '{label}' verbunden (Passwort im Keyring)."
-                    ));
+                    self.onboarding_status = Some(self.hub.settings_imap_connected(&label));
                     self.name_input
                         .update(cx, |input, cx| input.set_value("", window, cx));
                     self.password_input
                         .update(cx, |input, cx| input.set_value("", window, cx));
                     self.trigger_sync(cx);
                 }
-                Err(err) => self.onboarding_status = Some(format!("Fehler: {err}")),
+                Err(err) => {
+                    self.onboarding_status = Some(self.hub.visible_failure(&err.to_string()))
+                }
             }
             return;
         }
 
         if self.onboarding_mode == OnboardingMode::CardDavContacts {
             if raw_url.is_empty() {
-                self.onboarding_status = Some("Bitte eine CardDAV-URL eingeben.".into());
+                self.onboarding_status = Some(self.hub.settings_need_carddav_url().into());
                 return;
             }
             if username.is_empty() || password.is_empty() {
-                self.onboarding_status =
-                    Some("Für CardDAV bitte Benutzername und Passwort eingeben.".into());
+                self.onboarding_status = Some(self.hub.settings_need_carddav_secret().into());
                 return;
             }
             match self.hub.add_carddav_address_book(
@@ -275,28 +406,27 @@ impl XbabelHubView {
                     } else {
                         name
                     };
-                    self.onboarding_status = Some(format!(
-                        "CardDAV-AddressBookSource '{label}' verbunden (Passwort im Keyring)."
-                    ));
+                    self.onboarding_status = Some(self.hub.settings_carddav_connected(&label));
                     self.name_input
                         .update(cx, |input, cx| input.set_value("", window, cx));
                     self.password_input
                         .update(cx, |input, cx| input.set_value("", window, cx));
                     self.trigger_sync(cx);
                 }
-                Err(err) => self.onboarding_status = Some(format!("Fehler: {err}")),
+                Err(err) => {
+                    self.onboarding_status = Some(self.hub.visible_failure(&err.to_string()))
+                }
             }
             return;
         }
 
         if self.onboarding_mode == OnboardingMode::MatrixChat {
             if raw_url.is_empty() {
-                self.onboarding_status = Some("Bitte eine Matrix-Homeserver-URL eingeben.".into());
+                self.onboarding_status = Some(self.hub.settings_need_matrix_url().into());
                 return;
             }
             if username.is_empty() || password.is_empty() {
-                self.onboarding_status =
-                    Some("Für Matrix bitte MXID und Access-Token eingeben.".into());
+                self.onboarding_status = Some(self.hub.settings_need_matrix_secret().into());
                 return;
             }
             let device_id = if name.is_empty() {
@@ -313,16 +443,17 @@ impl XbabelHubView {
                 self.onboarding_context,
             ) {
                 Ok(_) => {
-                    self.onboarding_status = Some(format!(
-                        "Matrix-Account '{username}' verbunden (Token im Keyring, Device {device_id})."
-                    ));
+                    self.onboarding_status =
+                        Some(self.hub.settings_matrix_connected(&username, device_id));
                     self.name_input
                         .update(cx, |input, cx| input.set_value("", window, cx));
                     self.password_input
                         .update(cx, |input, cx| input.set_value("", window, cx));
                     self.trigger_sync(cx);
                 }
-                Err(err) => self.onboarding_status = Some(format!("Fehler: {err}")),
+                Err(err) => {
+                    self.onboarding_status = Some(self.hub.visible_failure(&err.to_string()))
+                }
             }
             return;
         }
@@ -340,10 +471,7 @@ impl XbabelHubView {
                     password.clone()
                 };
                 if client_id.is_empty() || client_secret.is_empty() {
-                    self.onboarding_status = Some(
-                        "Slack OAuth: Client-ID (Benutzer) + Client-Secret (Passwort) oder Env XBABEL_SLACK_CLIENT_*."
-                            .into(),
-                    );
+                    self.onboarding_status = Some(self.hub.settings_slack_need_client().into());
                     return;
                 }
                 let listener = match OAuthLoopbackListener::bind() {
@@ -359,8 +487,7 @@ impl XbabelHubView {
                 let _ = XdgUrlOpener.open_url(&auth_url);
                 let display = name.clone();
                 let context = self.onboarding_context;
-                self.onboarding_status =
-                    Some("Browser geöffnet — bitte Slack OAuth bestätigen (Timeout 120s)…".into());
+                self.onboarding_status = Some(self.hub.settings_browser_slack().into());
                 cx.spawn(async move |this, cx| {
                     let result = cx
                         .background_executor()
@@ -395,17 +522,16 @@ impl XbabelHubView {
                                 context,
                             ) {
                                 Ok(_) => {
-                                    this.onboarding_status = Some(format!(
-                                        "Slack-Account '{label}' via OAuth verbunden (Token im Keyring)."
-                                    ));
+                                    this.onboarding_status =
+                                        Some(this.hub.settings_slack_connected(&label));
                                     this.trigger_sync(cx);
                                 }
                                 Err(err) => {
-                                    this.onboarding_status = Some(format!("Fehler: {err}"))
+                                    this.onboarding_status = Some(this.hub.visible_failure(&err.to_string()))
                                 }
                             }
                         }
-                        Err(err) => this.onboarding_status = Some(format!("Fehler: {err}")),
+                        Err(err) => this.onboarding_status = Some(this.hub.visible_failure(&err.to_string())),
                     })
                     .ok();
                 })
@@ -413,13 +539,11 @@ impl XbabelHubView {
                 return;
             }
             if raw_url.is_empty() {
-                self.onboarding_status =
-                    Some("Slack team_id eingeben — oder «oauth» für Loopback-PKCE.".into());
+                self.onboarding_status = Some(self.hub.settings_slack_need_team().into());
                 return;
             }
             if username.is_empty() || password.is_empty() {
-                self.onboarding_status =
-                    Some("Für Slack-Paste bitte user_id und User-Token eingeben.".into());
+                self.onboarding_status = Some(self.hub.settings_slack_need_secret().into());
                 return;
             }
             let team_name = name.as_str();
@@ -442,28 +566,27 @@ impl XbabelHubView {
                     } else {
                         name.clone()
                     };
-                    self.onboarding_status = Some(format!(
-                        "Slack-Account '{label}' verbunden (Token im Keyring)."
-                    ));
+                    self.onboarding_status = Some(self.hub.settings_slack_connected(&label));
                     self.name_input
                         .update(cx, |input, cx| input.set_value("", window, cx));
                     self.password_input
                         .update(cx, |input, cx| input.set_value("", window, cx));
                     self.trigger_sync(cx);
                 }
-                Err(err) => self.onboarding_status = Some(format!("Fehler: {err}")),
+                Err(err) => {
+                    self.onboarding_status = Some(self.hub.visible_failure(&err.to_string()))
+                }
             }
             return;
         }
 
         if self.onboarding_mode == OnboardingMode::TalkChat {
             if raw_url.is_empty() {
-                self.onboarding_status = Some("Bitte die Talk Basis-URL eingeben.".into());
+                self.onboarding_status = Some(self.hub.settings_need_talk_url().into());
                 return;
             }
             if username.is_empty() || password.is_empty() {
-                self.onboarding_status =
-                    Some("Für Talk bitte Benutzername und App-Passwort eingeben.".into());
+                self.onboarding_status = Some(self.hub.settings_need_talk_secret().into());
                 return;
             }
             let display = if name.is_empty() {
@@ -484,23 +607,23 @@ impl XbabelHubView {
                     } else {
                         name.clone()
                     };
-                    self.onboarding_status = Some(format!(
-                        "Talk-Account '{label}' verbunden (App-Passwort im Keyring)."
-                    ));
+                    self.onboarding_status = Some(self.hub.settings_talk_connected(&label));
                     self.name_input
                         .update(cx, |input, cx| input.set_value("", window, cx));
                     self.password_input
                         .update(cx, |input, cx| input.set_value("", window, cx));
                     self.trigger_sync(cx);
                 }
-                Err(err) => self.onboarding_status = Some(format!("Fehler: {err}")),
+                Err(err) => {
+                    self.onboarding_status = Some(self.hub.visible_failure(&err.to_string()))
+                }
             }
             return;
         }
 
         if self.onboarding_mode == OnboardingMode::ChatPlugin {
             if raw_url.is_empty() {
-                self.onboarding_status = Some("Bitte einen Plugin-Command-Pfad eingeben.".into());
+                self.onboarding_status = Some(self.hub.settings_need_plugin_path().into());
                 return;
             }
             let args: Vec<String> = if username.is_empty() {
@@ -518,25 +641,25 @@ impl XbabelHubView {
                     } else {
                         name
                     };
-                    self.onboarding_status =
-                        Some(format!("Chat-Plugin '{label}' gestartet (stdio JSON-RPC)."));
+                    self.onboarding_status = Some(self.hub.settings_plugin_started(&label));
                     self.name_input
                         .update(cx, |input, cx| input.set_value("", window, cx));
                     self.trigger_sync(cx);
                 }
-                Err(err) => self.onboarding_status = Some(format!("Fehler: {err}")),
+                Err(err) => {
+                    self.onboarding_status = Some(self.hub.visible_failure(&err.to_string()))
+                }
             }
             return;
         }
 
         if self.onboarding_mode == OnboardingMode::SipAccount {
             if raw_url.is_empty() {
-                self.onboarding_status = Some("Bitte einen SIP-Registrar eingeben.".into());
+                self.onboarding_status = Some(self.hub.settings_need_sip_registrar().into());
                 return;
             }
             if username.is_empty() || password.is_empty() {
-                self.onboarding_status =
-                    Some("Für SIP bitte Benutzername und Passwort eingeben.".into());
+                self.onboarding_status = Some(self.hub.settings_need_sip_secret().into());
                 return;
             }
             match self.hub.add_sip_account(
@@ -553,22 +676,21 @@ impl XbabelHubView {
                     } else {
                         name
                     };
-                    self.onboarding_status = Some(format!(
-                        "SIP-Account '{label}' verbunden (Passwort im Keyring, REGISTER gestartet)."
-                    ));
+                    self.onboarding_status = Some(self.hub.settings_sip_connected(&label));
                     self.name_input
                         .update(cx, |input, cx| input.set_value("", window, cx));
                     self.password_input
                         .update(cx, |input, cx| input.set_value("", window, cx));
                 }
-                Err(err) => self.onboarding_status = Some(format!("Fehler: {err}")),
+                Err(err) => {
+                    self.onboarding_status = Some(self.hub.visible_failure(&err.to_string()))
+                }
             }
             return;
         }
 
         if username.is_empty() || password.is_empty() {
-            self.onboarding_status =
-                Some("Für CalDAV bitte Benutzername und Passwort eingeben.".into());
+            self.onboarding_status = Some(self.hub.settings_need_caldav_secret().into());
             return;
         }
 
@@ -595,7 +717,7 @@ impl XbabelHubView {
             name
         };
         let context = self.onboarding_context;
-        self.onboarding_status = Some("Verbinde und suche Kalender…".into());
+        self.onboarding_status = Some(self.hub.settings_caldav_searching().into());
 
         cx.spawn(async move |this, cx| {
             let user_for_task = username.clone();
@@ -610,8 +732,7 @@ impl XbabelHubView {
             let _ = this.update(cx, |view, cx| {
                 match result {
                     Ok(calendars) if calendars.is_empty() => {
-                        view.onboarding_status =
-                            Some("Verbunden, aber keine Kalender gefunden.".into());
+                        view.onboarding_status = Some(view.hub.settings_caldav_empty().into());
                     }
                     Ok(calendars) => {
                         let count = calendars.len();
@@ -623,20 +744,18 @@ impl XbabelHubView {
                             calendars,
                         ) {
                             Ok(_) => {
-                                view.onboarding_status = Some(format!(
-                                    "{count} Kalender für '{display}' verbunden (Passwort im OS-Keyring)."
-                                ));
+                                view.onboarding_status =
+                                    Some(view.hub.settings_caldav_connected(count, &display));
                                 view.trigger_sync(cx);
                             }
                             Err(err) => {
                                 view.onboarding_status =
-                                    Some(format!("Speichern fehlgeschlagen: {err}"));
+                                    Some(view.hub.calendar_save_failed(&err.to_string()));
                             }
                         }
                     }
                     Err(err) => {
-                        view.onboarding_status =
-                            Some(format!("CalDAV-Verbindung fehlgeschlagen: {err}"));
+                        view.onboarding_status = Some(view.hub.settings_caldav_failed(&err));
                     }
                 }
                 cx.notify();
@@ -671,9 +790,9 @@ impl XbabelHubView {
                 let mail_report = view.hub.sync_person_mail_now(now_secs);
                 if !mail_report.errors.is_empty() {
                     let first = &mail_report.errors[0];
-                    view.onboarding_status = Some(format!(
-                        "Mail-Sync: {} ({})",
-                        first.message, first.source_name
+                    view.onboarding_status = Some(view.hub.settings_mail_sync_notice(
+                        &first.message,
+                        &first.source_name,
                     ));
                 }
                 view.poll_and_notify_reminders(cx);
@@ -698,40 +817,20 @@ impl XbabelHubView {
             OnboardingMode::TeamsOrg | OnboardingMode::TeamsPersonal
         );
         let hint = match mode {
-            OnboardingMode::AppleIcloud => CalDavPreset::AppleIcloud.guidance_hint(),
-            OnboardingMode::Nextcloud => CalDavPreset::Nextcloud.guidance_hint(),
-            OnboardingMode::CustomCaldav => CalDavPreset::Custom.guidance_hint(),
-            OnboardingMode::GoogleCalendar => {
-                "OAuth 2.0 Desktop PKCE (Client-ID/Secret hier oder via XBABEL_GOOGLE_CLIENT_ID / XBABEL_GOOGLE_CLIENT_SECRET)."
-            }
-            OnboardingMode::TeamsOrg => {
-                "Microsoft Teams Org (teams.cloud.microsoft) mit isoliertem Chromium-Profil & zero tokens auf Disk (ADR-0004)."
-            }
-            OnboardingMode::TeamsPersonal => {
-                "Microsoft Teams Privat (teams.live.com/v2/) mit separatem Chromium-Profil & zero tokens auf Disk."
-            }
-            OnboardingMode::IcsFeed => {
-                "Schreibgeschützter ICS-Kalender-Feed (.ics HTTP/HTTPS URL)."
-            }
-            OnboardingMode::ImapMail => {
-                "IMAP-MailSource (TLS, Default-Port 993). Passwort nur im OS-Keyring — Person-Mail-History, kein Inbox-Client (ADR-0007)."
-            }
-            OnboardingMode::CardDavContacts => {
-                "CardDAV-AddressBookSource (iCloud/Nextcloud). Passwort nur im OS-Keyring — Kontakte mergen in Person (ADR-0007)."
-            }
-            OnboardingMode::MatrixChat => {
-                "Matrix-ChatProvider (ADR-0009). Homeserver + MXID + Device-ID (Name-Feld) + Access-Token nur im Keyring."
-            }
-            OnboardingMode::SlackChat => {
-                "Slack (ADR-0011): Paste team_id + user_id + Token — oder URL «oauth» + Client-ID/Secret (Env XBABEL_SLACK_CLIENT_*) für Loopback-PKCE."
-            }
-            OnboardingMode::TalkChat => TALK_ONBOARDING_HINT,
-            OnboardingMode::ChatPlugin => {
-                "Externes Chat-Plugin (ADR-0010 JSON-RPC). Command-Pfad; optionale Args im Benutzername-Feld; kein Secret auf argv."
-            }
-            OnboardingMode::SipAccount => {
-                "SIP-Softphone (UDP REGISTER, ADR-0008). Mehrere Nebenstellen möglich; Passwort nur im OS-Keyring."
-            }
+            OnboardingMode::AppleIcloud => self.hub.settings_apple_hint(),
+            OnboardingMode::Nextcloud => self.hub.settings_nextcloud_hint(),
+            OnboardingMode::CustomCaldav => self.hub.settings_custom_caldav_hint(),
+            OnboardingMode::GoogleCalendar => self.hub.settings_google_hint(),
+            OnboardingMode::TeamsOrg => self.hub.settings_teams_org_hint(),
+            OnboardingMode::TeamsPersonal => self.hub.settings_teams_personal_hint(),
+            OnboardingMode::IcsFeed => self.hub.settings_ics_hint(),
+            OnboardingMode::ImapMail => self.hub.settings_imap_hint(),
+            OnboardingMode::CardDavContacts => self.hub.settings_carddav_hint(),
+            OnboardingMode::MatrixChat => self.hub.settings_matrix_hint(),
+            OnboardingMode::SlackChat => self.hub.settings_slack_hint(),
+            OnboardingMode::TalkChat => self.hub.settings_talk_hint(),
+            OnboardingMode::ChatPlugin => self.hub.settings_plugin_hint(),
+            OnboardingMode::SipAccount => self.hub.settings_sip_hint(),
         };
 
         let sources: Vec<CalendarSourceConfig> = self.hub.config().calendar_sources.clone();
@@ -785,25 +884,200 @@ impl XbabelHubView {
             ));
         }
 
-        v_flex()
+        let selected = self.hub.selected_settings_area();
+        let fields = self.hub.settings_fields(selected);
+        let show_connect = fields.contains(&SettingsField::AccountConnect);
+        let show_remove = fields.contains(&SettingsField::AccountRemove);
+        let show_jitsi = fields.contains(&SettingsField::JitsiBaseUrl);
+        let show_quiet_hours = fields.contains(&SettingsField::WorkQuietHours)
+            || fields.contains(&SettingsField::PersonalQuietHours);
+        let show_default_calendars = fields.contains(&SettingsField::WorkDefaultCalendar)
+            || fields.contains(&SettingsField::PersonalDefaultCalendar);
+        let show_language = fields.contains(&SettingsField::InterfaceLanguage);
+        let show_hub = show_jitsi || show_quiet_hours || show_default_calendars || show_language;
+        let show_babelfish = fields.contains(&SettingsField::BabelfishOptIn)
+            || fields.contains(&SettingsField::BabelfishOllamaUrl)
+            || fields.contains(&SettingsField::BabelfishModel)
+            || fields.contains(&SettingsField::BabelfishTranslateDefault);
+        let selected_name = self
+            .hub
+            .settings_areas()
+            .into_iter()
+            .find(|entry| entry.area == selected)
+            .map(|entry| entry.name)
+            .unwrap_or_default();
+        let hub_backups = self.hub.hub_backups();
+        let hub_backup_create = self.hub.hub_backup_create_label();
+        let hub_backup_delete = self.hub.hub_backup_delete_label();
+        let hub_backup_save = self.hub.hub_backup_save_aside_label();
+        let hub_backup_import = self.hub.hub_backup_import_label();
+        let identified = self.hub.selected_settings_field();
+        let search_hits = self.hub.settings_search_hits();
+        let search_empty = self.hub.settings_search_empty_result();
+        let mut areas = v_flex()
+            .w(px(200.))
+            .h_full()
+            .gap_2()
+            .p_4()
+            .bg(rgb(RAIL_BG))
+            .border_r_1()
+            .border_color(rgb(BORDER_HEX))
+            .child(Input::new(&self.settings_search_input));
+        if let Some(message) = search_empty {
+            areas = areas.child(
+                div()
+                    .id("settings-search-empty")
+                    .text_xs()
+                    .text_color(rgb(TEXT_MUTED))
+                    .child(message),
+            );
+        }
+        for (index, hit) in search_hits.into_iter().enumerate() {
+            let area = hit.area;
+            let field = hit.field;
+            areas = areas.child(Self::pill_button(
+                ("settings-search-hit", index),
+                hit.label,
+                false,
+                move |this, _, _| {
+                    this.hub.choose_settings_search_hit(area, field);
+                },
+                cx,
+            ));
+        }
+        for entry in self.hub.settings_areas() {
+            let area = entry.area;
+            areas = areas.child(Self::pill_button(
+                settings_area_button_id(area),
+                entry.name,
+                area == selected,
+                move |this, _, _| this.hub.select_settings_area(area),
+                cx,
+            ));
+        }
+
+        h_flex().flex_1().h_full().child(areas).child(
+            v_flex()
             .id("settings-scroll")
             .flex_1()
             .overflow_y_scroll()
             .gap_4()
+            .p_4()
             .child(
+                div()
+                    .text_sm()
+                    .font_bold()
+                    .text_color(rgb(GOLD))
+                    .child(selected_name),
+            )
+            .when(selected == SettingsArea::HubBackup, |column| {
+                let pending = self.hub.hub_backup_accounts_that_will_disappear();
+                column
+                    .child(self.hub.settings_field_label(SettingsField::HubBackupName))
+                    .child(Input::new(&self.hub_backup_name_input))
+                    .child(self.hub.settings_field_label(SettingsField::HubBackupPassphrase))
+                    .child(Input::new(&self.hub_backup_passphrase_input).mask_toggle())
+                    .child(
+                        self.hub
+                            .settings_field_label(SettingsField::HubBackupPassphraseAgain),
+                    )
+                    .child(Input::new(&self.hub_backup_passphrase_again_input).mask_toggle())
+                    .child(Self::pill_button(
+                        "hub-backup-create",
+                        hub_backup_create,
+                        false,
+                        |this, window, cx| this.create_hub_backup_from_fields(window, cx),
+                        cx,
+                    ))
+                    .child(self.hub.settings_field_label(SettingsField::HubBackupPath))
+                    .child(Input::new(&self.hub_backup_path_input))
+                    .child(
+                        self.hub
+                            .settings_field_label(SettingsField::HubBackupPassphrase),
+                    )
+                    .child(Input::new(&self.hub_backup_import_passphrase_input).mask_toggle())
+                    .child(Self::pill_button(
+                        "hub-backup-import-file",
+                        hub_backup_import,
+                        false,
+                        |this, _, cx| this.import_hub_backup_file(cx),
+                        cx,
+                    ))
+                    .children(hub_backups.into_iter().enumerate().map(|(index, name)| {
+                        let delete_name = name.clone();
+                        let save_name = name.clone();
+                        let import_name = name.clone();
+                        h_flex()
+                            .gap_2()
+                            .items_center()
+                            .child(div().text_sm().text_color(rgb(TEXT_MAIN)).child(name))
+                            .child(Self::pill_button(
+                                ("hub-backup-delete", index),
+                                hub_backup_delete,
+                                false,
+                                move |this, _, cx| this.delete_listed_hub_backup(&delete_name, cx),
+                                cx,
+                            ))
+                            .child(Self::pill_button(
+                                ("hub-backup-save", index),
+                                hub_backup_save,
+                                false,
+                                move |this, _, cx| this.save_listed_hub_backup(&save_name, cx),
+                                cx,
+                            ))
+                            .child(Self::pill_button(
+                                ("hub-backup-import", index),
+                                hub_backup_import,
+                                false,
+                                move |this, _, cx| {
+                                    this.import_listed_hub_backup(&import_name, cx)
+                                },
+                                cx,
+                            ))
+                    }))
+                    .when_some(pending, |column, names| {
+                        column
+                            .child(self.hub.hub_backup_replace_warning(&names))
+                            .child(Self::pill_button(
+                                "hub-backup-confirm",
+                                self.hub.settings_field_label(SettingsField::HubBackupConfirm),
+                                true,
+                                |this, _, cx| this.confirm_hub_backup_replace(cx),
+                                cx,
+                            ))
+                            .child(Self::pill_button(
+                                "hub-backup-cancel",
+                                self.hub.settings_field_label(SettingsField::HubBackupCancel),
+                                false,
+                                |this, _, cx| {
+                                    this.hub.cancel_hub_backup_import();
+                                    this.onboarding_status = None;
+                                    cx.notify();
+                                },
+                                cx,
+                            ))
+                    })
+            })
+            .when(show_connect, |column| {
+                column.child(
                 v_flex()
                     .p_4()
                     .rounded_lg()
                     .bg(rgb(PANEL_BG))
                     .border_1()
-                    .border_color(rgb(BORDER_HEX))
+                    .border_color(rgb(if identified == Some(SettingsField::AccountConnect) {
+                        GOLD
+                    } else {
+                        BORDER_HEX
+                    }))
                     .gap_3()
                     .child(
                         div()
+                            .id("settings-field-account-connect")
                             .text_sm()
                             .font_bold()
                             .text_color(rgb(GOLD))
-                            .child("Kalender-Account verbinden"),
+                            .child(self.hub.settings_field_label(SettingsField::AccountConnect)),
                     )
                     .child(
                         h_flex()
@@ -875,7 +1149,7 @@ impl XbabelHubView {
                             ))
                             .child(Self::pill_button(
                                 "preset-teams-pers",
-                                "Teams Privat",
+                                self.hub.teams_account_preset(TeamsAccountKind::Personal),
                                 mode == OnboardingMode::TeamsPersonal,
                                 |this, window, cx| {
                                     this.select_onboarding_mode(
@@ -888,7 +1162,7 @@ impl XbabelHubView {
                             ))
                             .child(Self::pill_button(
                                 "preset-ics",
-                                "ICS-Abo",
+                                self.hub.settings_ics_preset(),
                                 mode == OnboardingMode::IcsFeed,
                                 |this, window, cx| {
                                     this.select_onboarding_mode(OnboardingMode::IcsFeed, window, cx)
@@ -962,7 +1236,7 @@ impl XbabelHubView {
                             ))
                             .child(Self::pill_button(
                                 "preset-plugin",
-                                "Chat-Plugin",
+                                self.hub.settings_chat_plugin_preset(),
                                 mode == OnboardingMode::ChatPlugin,
                                 |this, window, cx| {
                                     this.select_onboarding_mode(
@@ -996,13 +1270,13 @@ impl XbabelHubView {
                                     .text_xs()
                                     .text_color(rgb(TEXT_MUTED))
                                     .child(if is_matrix {
-                                        "Device-ID (leer → XBABEL)"
+                                        self.hub.settings_matrix_device_label()
                                     } else if is_slack {
-                                        "Team-Name (optional)"
+                                        self.hub.settings_team_name_label()
                                     } else if is_talk || is_plugin {
-                                        "Anzeigename (optional)"
+                                        self.hub.settings_display_name_label()
                                     } else {
-                                        "Name"
+                                        self.hub.settings_name_label()
                                     }),
                             )
                             .child(Input::new(&self.name_input)),
@@ -1016,21 +1290,21 @@ impl XbabelHubView {
                                         .text_xs()
                                         .text_color(rgb(TEXT_MUTED))
                                         .child(if is_imap {
-                                            "IMAP-Host (optional :Port)"
+                                            self.hub.settings_imap_host_label()
                                         } else if is_carddav {
-                                            "CardDAV-AddressBook-URL"
+                                            self.hub.settings_carddav_url_label()
                                         } else if is_matrix {
-                                            "Matrix-Homeserver-URL"
+                                            self.hub.settings_matrix_url_label()
                                         } else if is_slack {
-                                            "Slack team_id (T…)"
+                                            self.hub.settings_slack_team_label()
                                         } else if is_talk {
-                                            "Talk Basis-URL (https://…)"
+                                            self.hub.settings_talk_url_label()
                                         } else if is_plugin {
-                                            "Plugin-Command (Pfad)"
+                                            self.hub.settings_plugin_command_label()
                                         } else if is_sip {
-                                            "SIP-Registrar"
+                                            self.hub.settings_sip_registrar_label()
                                         } else {
-                                            "Server- / Feed-URL"
+                                            self.hub.settings_server_url_label()
                                         }),
                                 )
                                 .child(Input::new(&self.url_input)),
@@ -1042,23 +1316,23 @@ impl XbabelHubView {
                                 .gap_1()
                                 .child(div().text_xs().text_color(rgb(TEXT_MUTED)).child(
                                     if is_google {
-                                        "Google OAuth Client-ID"
+                                        self.hub.settings_google_client_label()
                                     } else if is_imap {
-                                        "IMAP-Benutzername"
+                                        self.hub.settings_imap_user_label()
                                     } else if is_carddav {
-                                        "CardDAV-Benutzername"
+                                        self.hub.settings_carddav_user_label()
                                     } else if is_matrix {
-                                        "MXID (@user:server)"
+                                        self.hub.settings_matrix_user_label()
                                     } else if is_slack {
-                                        "Slack user_id (U…)"
+                                        self.hub.settings_slack_user_label()
                                     } else if is_talk {
-                                        "Nextcloud-Benutzername"
+                                        self.hub.settings_talk_user_label()
                                     } else if is_plugin {
-                                        "Plugin-Args (optional, leerzeichengetrennt)"
+                                        self.hub.settings_plugin_args_label()
                                     } else if is_sip {
-                                        "SIP-Benutzername / Extension"
+                                        self.hub.settings_sip_user_label()
                                     } else {
-                                        "Benutzername / Apple-ID"
+                                        self.hub.settings_username_label()
                                     },
                                 ))
                                 .child(Input::new(&self.username_input)),
@@ -1069,21 +1343,21 @@ impl XbabelHubView {
                                     .gap_1()
                                     .child(div().text_xs().text_color(rgb(TEXT_MUTED)).child(
                                         if is_google {
-                                            "Google Client-Secret (optional)"
+                                            self.hub.settings_google_secret_label()
                                         } else if is_imap {
-                                            "IMAP-Passwort / App-Passwort"
+                                            self.hub.settings_imap_secret_label()
                                         } else if is_carddav {
-                                            "CardDAV-Passwort / App-Passwort"
+                                            self.hub.settings_carddav_secret_label()
                                         } else if is_matrix {
-                                            "Matrix Access-Token"
+                                            self.hub.settings_matrix_secret_label()
                                         } else if is_slack {
-                                            "Slack User-Token (xoxp-…)"
+                                            self.hub.settings_slack_secret_label()
                                         } else if is_talk {
-                                            "Nextcloud App-Passwort"
+                                            self.hub.settings_talk_secret_label()
                                         } else if is_sip {
-                                            "SIP-Passwort"
+                                            self.hub.settings_sip_secret_label()
                                         } else {
-                                            "Passwort / App-Passwort"
+                                            self.hub.settings_secret_label()
                                         },
                                     ))
                                     .child(Input::new(&self.password_input).mask_toggle()),
@@ -1099,14 +1373,14 @@ impl XbabelHubView {
                                     .gap_2()
                                     .child(Self::pill_button(
                                         "onb-ctx-work",
-                                        "Kontext: Arbeit",
+                                        self.hub.context_choice_label(ContextKind::Work),
                                         self.onboarding_context == ContextKind::Work,
                                         |this, _, _| this.onboarding_context = ContextKind::Work,
                                         cx,
                                     ))
                                     .child(Self::pill_button(
                                         "onb-ctx-pers",
-                                        "Kontext: Privat",
+                                        self.hub.context_choice_label(ContextKind::Personal),
                                         self.onboarding_context == ContextKind::Personal,
                                         |this, _, _| {
                                             this.onboarding_context = ContextKind::Personal
@@ -1145,13 +1419,13 @@ impl XbabelHubView {
                             .child(Self::pill_button(
                                 "onb-submit",
                                 if is_ics {
-                                    "ICS-Abo hinzufügen"
+                                    self.hub.settings_add_ics()
                                 } else if is_google {
-                                    "Google OAuth starten"
+                                    self.hub.settings_start_google_oauth()
                                 } else if is_teams {
-                                    "Teams-Login öffnen (Visible)"
+                                    self.hub.settings_open_teams_sign_in()
                                 } else {
-                                    "Verbinden & Kalender entdecken"
+                                    self.hub.settings_discover_calendars()
                                 },
                                 true,
                                 |this, window, cx| this.submit_onboarding(window, cx),
@@ -1161,8 +1435,9 @@ impl XbabelHubView {
                                 el.child(div().text_xs().text_color(rgb(TEAL)).child(status))
                             }),
                     ),
-            )
-            .when(!chat_account_rows.is_empty(), |el| {
+                )
+            })
+            .when(show_remove && !chat_account_rows.is_empty(), |el| {
                 el.child(
                     v_flex()
                         .p_4()
@@ -1176,7 +1451,7 @@ impl XbabelHubView {
                                 .text_sm()
                                 .font_bold()
                                 .text_color(rgb(GOLD))
-                                .child("Verbundene Chat-Accounts"),
+                                .child(self.hub.settings_connected_chats()),
                         )
                         .children(chat_account_rows.into_iter().enumerate().map(
                             |(idx, (config_id, label, enabled, kind, account_id))| {
@@ -1196,7 +1471,7 @@ impl XbabelHubView {
                                             .gap_2()
                                             .child(Self::pill_button(
                                                 ("chat-toggle", idx),
-                                                if enabled { "An" } else { "Aus" },
+                                                self.hub.settings_switch_label(enabled),
                                                 enabled,
                                                 move |this, _, cx| {
                                                     let result = match kind_toggle.as_str() {
@@ -1227,8 +1502,9 @@ impl XbabelHubView {
                                                         _ => Ok(()),
                                                     };
                                                     if let Err(err) = result {
-                                                        this.onboarding_status =
-                                                            Some(format!("Toggle fehlgeschlagen: {err}"));
+                                                        this.onboarding_status = Some(
+                                                            this.hub.settings_toggle_failed(&err.to_string()),
+                                                        );
                                                     } else {
                                                         this.trigger_sync(cx);
                                                     }
@@ -1238,18 +1514,16 @@ impl XbabelHubView {
                                             ))
                                             .child(Self::pill_button(
                                                 ("chat-delete", idx),
-                                                "Konto löschen",
+                                                self.hub.settings_delete_account(),
                                                 false,
                                                 move |this, _, cx| {
                                                     match this.hub.remove_account(&delete_id) {
                                                         Ok(()) => {
                                                             this.onboarding_status =
-                                                                Some("Chat-Konto gelöscht.".into());
+                                                                Some(this.hub.settings_chat_account_deleted().into());
                                                         }
                                                         Err(err) => {
-                                                            this.onboarding_status = Some(format!(
-                                                                "Löschen fehlgeschlagen: {err}"
-                                                            ));
+                                                            this.onboarding_status = Some(this.hub.settings_delete_failed(&err.to_string()));
                                                         }
                                                     }
                                                     cx.notify();
@@ -1261,27 +1535,33 @@ impl XbabelHubView {
                         )),
                 )
             })
-            .child(
+            .when(show_remove, |el| {
+                el.child(
                 v_flex()
                     .p_4()
                     .rounded_lg()
                     .bg(rgb(PANEL_BG))
                     .border_1()
-                    .border_color(rgb(BORDER_HEX))
+                    .border_color(rgb(if identified == Some(SettingsField::AccountRemove) {
+                        GOLD
+                    } else {
+                        BORDER_HEX
+                    }))
                     .gap_2()
                     .child(
                         div()
+                            .id("settings-field-account-remove")
                             .text_sm()
                             .font_bold()
                             .text_color(rgb(GOLD))
-                            .child("Verbundene Kalender-Quellen"),
+                            .child(self.hub.settings_field_label(SettingsField::AccountRemove)),
                     )
                     .when(sources.is_empty(), |el| {
                         el.child(
                             div()
                                 .text_xs()
                                 .text_color(rgb(TEXT_MUTED))
-                                .child("Noch keine Quellen konfiguriert."),
+                                .child(self.hub.settings_empty_sources()),
                         )
                     })
                     .children(sources.into_iter().enumerate().map(|(idx, src)| {
@@ -1290,11 +1570,7 @@ impl XbabelHubView {
                         let next_enabled = !src.enabled;
                         let dot_color = parse_hex_color(&src.color_hex);
                         let next_color = next_swatch(&src.color_hex);
-                        let access_badge = if src.writable {
-                            "Schreibbar"
-                        } else {
-                            "Nur Lesen"
-                        };
+                        let access_badge = self.hub.settings_access_label(src.writable);
                         let account_id = src.account_id.clone();
                         h_flex()
                             .items_center()
@@ -1334,7 +1610,7 @@ impl XbabelHubView {
                                     .gap_2()
                                     .child(Self::pill_button(
                                         ("src-toggle", idx),
-                                        if src.enabled { "An" } else { "Aus" },
+                                        self.hub.settings_switch_label(src.enabled),
                                         src.enabled,
                                         move |this, _, _| {
                                             let _ = this
@@ -1345,19 +1621,17 @@ impl XbabelHubView {
                                     ))
                                     .child(Self::pill_button(
                                         ("src-delete", idx),
-                                        "Konto löschen",
+                                        self.hub.settings_delete_account(),
                                         false,
                                         move |this, _, cx| {
                                             this.hub.stop_teams_account(&account_id);
                                             match this.hub.remove_account(&account_id) {
                                                 Ok(()) => {
                                                     this.onboarding_status =
-                                                        Some("Konto gelöscht.".into());
+                                                        Some(this.hub.settings_account_deleted().into());
                                                 }
                                                 Err(err) => {
-                                                    this.onboarding_status = Some(format!(
-                                                        "Löschen fehlgeschlagen: {err}"
-                                                    ));
+                                                    this.onboarding_status = Some(this.hub.settings_delete_failed(&err.to_string()));
                                                 }
                                             }
                                             cx.notify();
@@ -1366,8 +1640,9 @@ impl XbabelHubView {
                                     )),
                             )
                     })),
-            )
-            .when(!teams_specs.is_empty(), |el| {
+                )
+            })
+            .when(show_remove && !teams_specs.is_empty(), |el| {
                 el.child(
                     v_flex()
                         .p_4()
@@ -1381,7 +1656,7 @@ impl XbabelHubView {
                                 .text_sm()
                                 .font_bold()
                                 .text_color(rgb(GOLD))
-                                .child("Teams Sessions (Zero-Token)"),
+                                .child(self.hub.settings_teams_sessions_heading()),
                         )
                         .children(teams_specs.into_iter().enumerate().map(|(idx, spec)| {
                             let spec_vis = spec.clone();
@@ -1391,12 +1666,16 @@ impl XbabelHubView {
                             let stop_id = spec.account_id.clone();
                             let active_mode = self.hub.teams_runtime().launch_mode(&spec.account_id);
                             let mode_txt = match active_mode {
-                                Some(TeamsLaunchMode::Visible) => "Aktiv (Visible)".to_string(),
-                                Some(TeamsLaunchMode::Headless) => "Aktiv (Headless)".to_string(),
+                                Some(TeamsLaunchMode::Visible) => {
+                                    self.hub.settings_teams_active_with_window().to_string()
+                                }
+                                Some(TeamsLaunchMode::Headless) => {
+                                    self.hub.settings_teams_active_without_window().to_string()
+                                }
                                 None => self
                                     .hub
                                     .teams_start_status(&spec.account_id)
-                                    .unwrap_or_else(|| "Inaktiv".into()),
+                                    .unwrap_or_else(|| self.hub.settings_teams_inactive().into()),
                             };
                             h_flex()
                                 .items_center()
@@ -1414,10 +1693,9 @@ impl XbabelHubView {
                                             )),
                                         )
                                         .child(div().text_xs().text_color(rgb(TEXT_MUTED)).child(
-                                            format!(
-                                                "Profil: {} | {}",
-                                                spec.partition_name,
-                                                spec.entry_url()
+                                            self.hub.settings_teams_profile_line(
+                                                &spec.partition_name,
+                                                spec.entry_url(),
                                             ),
                                         )),
                                 )
@@ -1426,7 +1704,7 @@ impl XbabelHubView {
                                         .gap_2()
                                         .child(Self::pill_button(
                                             ("teams-vis", idx),
-                                            "Visible",
+                                            self.hub.settings_teams_open_window(),
                                             false,
                                             move |this, _, cx| {
                                                 let account_id = spec_vis.account_id.clone();
@@ -1461,7 +1739,7 @@ impl XbabelHubView {
                                         ))
                                         .child(Self::pill_button(
                                             ("teams-head", idx),
-                                            "Headless",
+                                            self.hub.settings_teams_without_window(),
                                             false,
                                             move |this, _, _| {
                                                 this.launch_teams_session(
@@ -1473,7 +1751,7 @@ impl XbabelHubView {
                                         ))
                                         .child(Self::pill_button(
                                             ("teams-probe", idx),
-                                            "Session prüfen",
+                                            self.hub.settings_teams_check_session(),
                                             false,
                                             move |this, _, _| {
                                                 this.probe_teams_account_session(&probe_id);
@@ -1482,19 +1760,17 @@ impl XbabelHubView {
                                         ))
                                         .child(Self::pill_button(
                                             ("teams-delete", idx),
-                                            "Konto löschen",
+                                            self.hub.settings_delete_account(),
                                             false,
                                             move |this, _, cx| {
                                                 this.hub.stop_teams_account(&delete_id);
                                                 match this.hub.remove_account(&delete_id) {
                                                     Ok(()) => {
                                                         this.onboarding_status =
-                                                            Some("Konto gelöscht.".into());
+                                                            Some(this.hub.settings_account_deleted().into());
                                                     }
                                                     Err(err) => {
-                                                        this.onboarding_status = Some(format!(
-                                                            "Löschen fehlgeschlagen: {err}"
-                                                        ));
+                                                        this.onboarding_status = Some(this.hub.settings_delete_failed(&err.to_string()));
                                                     }
                                                 }
                                                 cx.notify();
@@ -1505,7 +1781,8 @@ impl XbabelHubView {
                         })),
                 )
             })
-            .child(
+            .when(show_hub, |el| {
+                el.child(
                 v_flex()
                     .p_4()
                     .rounded_lg()
@@ -1518,9 +1795,59 @@ impl XbabelHubView {
                             .text_sm()
                             .font_bold()
                             .text_color(rgb(GOLD))
-                            .child("Einstellungen (Standard-Kalender, Quiet Hours & Jitsi)"),
+                            .child(self.hub.settings_hub_card()),
                     )
-                    .child(
+                    .when(show_language, |card| {
+                        let control = self.hub.interface_language_control();
+                        let active = self.hub.interface_language();
+                        card.child(
+                            v_flex()
+                                .gap_1()
+                                .child(
+                                    div()
+                                        .id("settings-field-language")
+                                        .text_xs()
+                                        .text_color(rgb(if identified == Some(SettingsField::InterfaceLanguage) {
+                                            GOLD
+                                        } else {
+                                            TEXT_MUTED
+                                        }))
+                                        .child(self.hub.settings_field_label(SettingsField::InterfaceLanguage)),
+                                )
+                                .child(
+                                    h_flex()
+                                        .gap_1()
+                                        .child(Self::pill_button(
+                                            "lang-de",
+                                            control.german_option.clone(),
+                                            active == InterfaceLanguage::German,
+                                            |this, window, cx| {
+                                                this.apply_interface_language(
+                                                    InterfaceLanguage::German,
+                                                    window,
+                                                    cx,
+                                                );
+                                            },
+                                            cx,
+                                        ))
+                                        .child(Self::pill_button(
+                                            "lang-en",
+                                            control.english_option.clone(),
+                                            active == InterfaceLanguage::English,
+                                            |this, window, cx| {
+                                                this.apply_interface_language(
+                                                    InterfaceLanguage::English,
+                                                    window,
+                                                    cx,
+                                                );
+                                            },
+                                            cx,
+                                        )),
+                                ),
+                        )
+                    })
+                    .when(show_jitsi, |card| {
+                        card.child(
                         h_flex()
                             .items_center()
                             .gap_2()
@@ -1528,13 +1855,18 @@ impl XbabelHubView {
                                 div()
                                     .w(px(140.))
                                     .text_xs()
-                                    .text_color(rgb(TEXT_MUTED))
-                                    .child("Jitsi Basis-URL:"),
+                                    .id("settings-field-jitsi")
+                                    .text_color(rgb(if identified == Some(SettingsField::JitsiBaseUrl) {
+                                        GOLD
+                                    } else {
+                                        TEXT_MUTED
+                                    }))
+                                    .child(self.hub.settings_field_label(SettingsField::JitsiBaseUrl)),
                             )
                             .child(div().flex_1().child(Input::new(&self.jitsi_base_input)))
                             .child(Self::pill_button(
                                 "cfg-save-jitsi",
-                                "Speichern",
+                                self.hub.settings_save_label(),
                                 false,
                                 |this, _, cx| {
                                     let val = this.jitsi_base_input.read(cx).value().to_string();
@@ -1544,23 +1876,53 @@ impl XbabelHubView {
                                                 Some("Jitsi Basis-URL gespeichert.".into());
                                         }
                                         Err(err) => {
-                                            this.onboarding_status = Some(format!("Fehler: {err}"));
+                                            this.onboarding_status = Some(this.hub.visible_failure(&err.to_string()));
                                         }
                                     }
                                 },
                                 cx,
                             )),
-                    )
-                    .child(
+                        )
+                    })
+                    .when(show_quiet_hours, |card| {
+                        card.child(
                         h_flex()
                             .items_center()
                             .gap_2()
                             .child(
-                                div()
-                                    .w(px(140.))
-                                    .text_xs()
-                                    .text_color(rgb(TEXT_MUTED))
-                                    .child("Quiet Hours:"),
+                                v_flex()
+                                    .w(px(160.))
+                                    .gap_1()
+                                    .child(
+                                        div()
+                                            .text_xs()
+                                            .id("settings-field-work-quiet-hours")
+                                            .text_color(rgb(if identified
+                                                == Some(SettingsField::WorkQuietHours)
+                                            {
+                                                GOLD
+                                            } else {
+                                                TEXT_MUTED
+                                            }))
+                                            .child(self.hub.settings_field_label(
+                                                SettingsField::WorkQuietHours,
+                                            )),
+                                    )
+                                    .child(
+                                        div()
+                                            .text_xs()
+                                            .id("settings-field-personal-quiet-hours")
+                                            .text_color(rgb(if identified
+                                                == Some(SettingsField::PersonalQuietHours)
+                                            {
+                                                GOLD
+                                            } else {
+                                                TEXT_MUTED
+                                            }))
+                                            .child(self.hub.settings_field_label(
+                                                SettingsField::PersonalQuietHours,
+                                            )),
+                                    ),
                             )
                             .child(Self::pill_button(
                                 "qh-work-toggle",
@@ -1568,7 +1930,7 @@ impl XbabelHubView {
                                     "Arbeit ({:02}-{:02}h): {}",
                                     work_qh.active_start_hour,
                                     work_qh.active_end_hour,
-                                    if work_qh.enabled { "An" } else { "Aus" }
+                                    self.hub.settings_switch_label(work_qh.enabled)
                                 ),
                                 work_qh.enabled,
                                 move |this, _, _| {
@@ -1584,7 +1946,7 @@ impl XbabelHubView {
                                     "Privat ({:02}-{:02}h): {}",
                                     pers_qh.active_start_hour,
                                     pers_qh.active_end_hour,
-                                    if pers_qh.enabled { "An" } else { "Aus" }
+                                    self.hub.settings_switch_label(pers_qh.enabled)
                                 ),
                                 pers_qh.enabled,
                                 move |this, _, _| {
@@ -1594,8 +1956,9 @@ impl XbabelHubView {
                                 },
                                 cx,
                             )),
-                    )
-                    .when(!writable_sources.is_empty(), |el| {
+                        )
+                    })
+                    .when(show_default_calendars && !writable_sources.is_empty(), |el| {
                         el.child(
                             h_flex()
                                 .items_center()
@@ -1604,8 +1967,17 @@ impl XbabelHubView {
                                     div()
                                         .w(px(140.))
                                         .text_xs()
-                                        .text_color(rgb(TEXT_MUTED))
-                                        .child("Standard Arbeit:"),
+                                        .id("settings-field-work-calendar")
+                                        .text_color(rgb(if identified
+                                            == Some(SettingsField::WorkDefaultCalendar)
+                                        {
+                                            GOLD
+                                        } else {
+                                            TEXT_MUTED
+                                        }))
+                                        .child(self.hub.settings_field_label(
+                                            SettingsField::WorkDefaultCalendar,
+                                        )),
                                 )
                                 .children(writable_sources.iter().enumerate().map(|(i, s)| {
                                     let sid = s.id.clone();
@@ -1632,8 +2004,17 @@ impl XbabelHubView {
                                     div()
                                         .w(px(140.))
                                         .text_xs()
-                                        .text_color(rgb(TEXT_MUTED))
-                                        .child("Standard Privat:"),
+                                        .id("settings-field-personal-calendar")
+                                        .text_color(rgb(if identified
+                                            == Some(SettingsField::PersonalDefaultCalendar)
+                                        {
+                                            GOLD
+                                        } else {
+                                            TEXT_MUTED
+                                        }))
+                                        .child(self.hub.settings_field_label(
+                                            SettingsField::PersonalDefaultCalendar,
+                                        )),
                                 )
                                 .children(writable_sources.iter().enumerate().map(|(i, s)| {
                                     let sid = s.id.clone();
@@ -1653,8 +2034,10 @@ impl XbabelHubView {
                                 })),
                         )
                     }),
-            )
-            .child(
+                )
+            })
+            .when(show_babelfish, |el| {
+                el.child(
                 v_flex()
                     .p_4()
                     .rounded_lg()
@@ -1667,7 +2050,7 @@ impl XbabelHubView {
                             .text_sm()
                             .font_bold()
                             .text_color(rgb(GOLD))
-                            .child("Babelfish (lokal, opt-in)"),
+                            .child(self.hub.settings_babelfish_card()),
                     )
                     .child(
                         h_flex()
@@ -1677,12 +2060,17 @@ impl XbabelHubView {
                                 div()
                                     .w(px(140.))
                                     .text_xs()
-                                    .text_color(rgb(TEXT_MUTED))
-                                    .child("Babelfish:"),
+                                    .id("settings-field-babelfish")
+                                    .text_color(rgb(if identified == Some(SettingsField::BabelfishOptIn) {
+                                        GOLD
+                                    } else {
+                                        TEXT_MUTED
+                                    }))
+                                    .child(self.hub.settings_field_label(SettingsField::BabelfishOptIn)),
                             )
                             .child(Self::pill_button(
                                 "babelfish-toggle",
-                                if babelfish_enabled { "An" } else { "Aus" },
+                                self.hub.settings_switch_label(babelfish_enabled),
                                 babelfish_enabled,
                                 move |this, _, cx| {
                                     let next = !this.hub.babelfish_enabled();
@@ -1695,7 +2083,7 @@ impl XbabelHubView {
                                             });
                                         }
                                         Err(err) => {
-                                            this.onboarding_status = Some(format!("Fehler: {err}"));
+                                            this.onboarding_status = Some(this.hub.visible_failure(&err.to_string()));
                                         }
                                     }
                                     cx.notify();
@@ -1711,13 +2099,18 @@ impl XbabelHubView {
                                 div()
                                     .w(px(140.))
                                     .text_xs()
-                                    .text_color(rgb(TEXT_MUTED))
-                                    .child("Ollama URL:"),
+                                    .id("settings-field-ollama")
+                                    .text_color(rgb(if identified == Some(SettingsField::BabelfishOllamaUrl) {
+                                        GOLD
+                                    } else {
+                                        TEXT_MUTED
+                                    }))
+                                    .child(self.hub.settings_field_label(SettingsField::BabelfishOllamaUrl)),
                             )
                             .child(div().flex_1().child(Input::new(&self.babelfish_ollama_input)))
                             .child(Self::pill_button(
                                 "babelfish-save-ollama",
-                                "Speichern",
+                                self.hub.settings_save_label(),
                                 false,
                                 |this, _, cx| {
                                     let val = this.babelfish_ollama_input.read(cx).value().to_string();
@@ -1727,7 +2120,7 @@ impl XbabelHubView {
                                                 Some("Ollama Basis-URL gespeichert.".into());
                                         }
                                         Err(err) => {
-                                            this.onboarding_status = Some(format!("Fehler: {err}"));
+                                            this.onboarding_status = Some(this.hub.visible_failure(&err.to_string()));
                                         }
                                     }
                                     cx.notify();
@@ -1743,13 +2136,18 @@ impl XbabelHubView {
                                 div()
                                     .w(px(140.))
                                     .text_xs()
-                                    .text_color(rgb(TEXT_MUTED))
-                                    .child("Modell:"),
+                                    .id("settings-field-model")
+                                    .text_color(rgb(if identified == Some(SettingsField::BabelfishModel) {
+                                        GOLD
+                                    } else {
+                                        TEXT_MUTED
+                                    }))
+                                    .child(self.hub.settings_field_label(SettingsField::BabelfishModel)),
                             )
                             .child(div().flex_1().child(Input::new(&self.babelfish_model_input)))
                             .child(Self::pill_button(
                                 "babelfish-save-model",
-                                "Speichern",
+                                self.hub.settings_save_label(),
                                 false,
                                 |this, _, cx| {
                                     let val = this.babelfish_model_input.read(cx).value().to_string();
@@ -1759,7 +2157,7 @@ impl XbabelHubView {
                                                 Some("Babelfish-Modell gespeichert.".into());
                                         }
                                         Err(err) => {
-                                            this.onboarding_status = Some(format!("Fehler: {err}"));
+                                            this.onboarding_status = Some(this.hub.visible_failure(&err.to_string()));
                                         }
                                     }
                                     cx.notify();
@@ -1775,8 +2173,17 @@ impl XbabelHubView {
                                 div()
                                     .w(px(140.))
                                     .text_xs()
-                                    .text_color(rgb(TEXT_MUTED))
-                                    .child("Übersetzen nach:"),
+                                    .id("settings-field-translate")
+                                    .text_color(rgb(if identified
+                                        == Some(SettingsField::BabelfishTranslateDefault)
+                                    {
+                                        GOLD
+                                    } else {
+                                        TEXT_MUTED
+                                    }))
+                                    .child(self.hub.settings_field_label(
+                                        SettingsField::BabelfishTranslateDefault,
+                                    )),
                             )
                             .child(
                                 div()
@@ -1785,7 +2192,7 @@ impl XbabelHubView {
                             )
                             .child(Self::pill_button(
                                 "babelfish-save-lang",
-                                "Speichern",
+                                self.hub.settings_save_label(),
                                 false,
                                 |this, _, cx| {
                                     let val =
@@ -1796,7 +2203,7 @@ impl XbabelHubView {
                                                 Some("Übersetzungsziel gespeichert.".into());
                                         }
                                         Err(err) => {
-                                            this.onboarding_status = Some(format!("Fehler: {err}"));
+                                            this.onboarding_status = Some(this.hub.visible_failure(&err.to_string()));
                                         }
                                     }
                                     cx.notify();
@@ -1804,11 +2211,13 @@ impl XbabelHubView {
                                 cx,
                             )),
                     ),
-            )
+                )
+            })
             .child(div().text_xs().text_color(rgb(TEXT_MUTED)).child(format!(
                 "Config: {} | SQLite: {} | Secrets: OS-Keyring",
                 self.paths.config_file.display(),
                 self.paths.sqlite_db.display()
-            )))
+            ))),
+        )
     }
 }

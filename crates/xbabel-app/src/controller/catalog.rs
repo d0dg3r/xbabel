@@ -1,0 +1,561 @@
+use super::*;
+
+impl HubController {
+    pub fn chats_refresh_label(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => "Chats aktualisieren",
+            InterfaceLanguage::English => "Refresh Chats",
+        }
+    }
+
+    pub fn chats_empty_label(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => "Noch keine Chats im lokalen Cache",
+            InterfaceLanguage::English => "No Chats in the local cache yet",
+        }
+    }
+
+    pub fn chats_draft_placeholder(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => "Nachricht",
+            InterfaceLanguage::English => "Message",
+        }
+    }
+
+    pub fn chats_send_label(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => "Senden",
+            InterfaceLanguage::English => "Send",
+        }
+    }
+
+    pub fn chats_back_label(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => "Zurück",
+            InterfaceLanguage::English => "Back",
+        }
+    }
+
+    pub fn chats_place_call_label(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => "Anrufen",
+            InterfaceLanguage::English => "Call",
+        }
+    }
+
+    pub fn chats_summarize_label(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => "Zusammenfassen",
+            InterfaceLanguage::English => "Summarize",
+        }
+    }
+
+    pub fn chats_translate_label(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => "Übersetzen",
+            InterfaceLanguage::English => "Translate",
+        }
+    }
+
+    pub fn chats_heading(&self) -> &'static str {
+        let _ = self;
+        "Chats"
+    }
+
+    pub fn calls_heading(&self) -> &'static str {
+        let _ = self;
+        "Calls & Meetings"
+    }
+
+    pub fn chats_untitled_label(&self) -> &'static str {
+        let _ = self;
+        "Chat"
+    }
+
+    pub fn chats_mails_label(&self) -> &'static str {
+        let _ = self;
+        "Mails"
+    }
+
+    pub fn session_kind_label(&self, kind: TeamsAccountKind) -> &'static str {
+        let _ = self;
+        match kind {
+            TeamsAccountKind::Org => "Org",
+            TeamsAccountKind::Personal => "Personal",
+        }
+    }
+
+    pub fn calls_empty_label(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => "Kein verbundener Call",
+            InterfaceLanguage::English => "No connected Call",
+        }
+    }
+
+    pub fn calls_answer_label(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => "Annehmen",
+            InterfaceLanguage::English => "Answer",
+        }
+    }
+
+    pub fn calls_reject_label(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => "Ablehnen",
+            InterfaceLanguage::English => "Decline",
+        }
+    }
+
+    pub fn calls_mute_label(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => "Stumm",
+            InterfaceLanguage::English => "Mute",
+        }
+    }
+
+    pub fn calls_hangup_label(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => "Auflegen",
+            InterfaceLanguage::English => "Hang up",
+        }
+    }
+
+    pub fn calls_session_window_label(&self, name: &str) -> String {
+        match self.interface_language {
+            InterfaceLanguage::German => format!("Session-Fenster · {name}"),
+            InterfaceLanguage::English => format!("Session window · {name}"),
+        }
+    }
+
+    pub fn calls_media_hint(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => {
+                "Bild und Ton laufen im Teams-Fenster dieses Kontos. Die Steuerung bleibt hier."
+            }
+            InterfaceLanguage::English => {
+                "Picture and sound run in this account's Teams window. Controls stay here."
+            }
+        }
+    }
+
+    pub fn call_banner_label(&self, state: CallState, name: &str) -> String {
+        let state_label = match (self.interface_language, state) {
+            (InterfaceLanguage::German, CallState::RingingIncoming) => "eingehend",
+            (InterfaceLanguage::German, CallState::Dialing) => "wählt",
+            (InterfaceLanguage::German, CallState::Connected) => "verbunden",
+            (InterfaceLanguage::German, CallState::Ended) => "beendet",
+            (InterfaceLanguage::English, CallState::RingingIncoming) => "incoming",
+            (InterfaceLanguage::English, CallState::Dialing) => "dialing",
+            (InterfaceLanguage::English, CallState::Connected) => "connected",
+            (InterfaceLanguage::English, CallState::Ended) => "ended",
+        };
+        format!("Call {state_label} · {name}")
+    }
+
+    pub fn presence_label(&self, status: PresenceStatus) -> &'static str {
+        match (self.interface_language, status) {
+            (InterfaceLanguage::German, PresenceStatus::Available) => "Verfügbar",
+            (InterfaceLanguage::German, PresenceStatus::Busy) => "Beschäftigt",
+            (InterfaceLanguage::German, PresenceStatus::InCall) => "Im Call",
+            (InterfaceLanguage::German, PresenceStatus::Away) => "Abwesend",
+            (InterfaceLanguage::German, PresenceStatus::Offline) => "Offline",
+            (InterfaceLanguage::English, PresenceStatus::Available) => "Available",
+            (InterfaceLanguage::English, PresenceStatus::Busy) => "Busy",
+            (InterfaceLanguage::English, PresenceStatus::InCall) => "In Call",
+            (InterfaceLanguage::English, PresenceStatus::Away) => "Away",
+            (InterfaceLanguage::English, PresenceStatus::Offline) => "Offline",
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use xbabel_store::SqliteHubStore;
+
+    fn hub_with_language(system_language: &str) -> HubController {
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+        hub.resolve_interface_language(system_language);
+        hub
+    }
+
+    #[test]
+    fn german_chats_refresh_label_is_chats_aktualisieren() {
+        let hub = hub_with_language("de");
+        assert_eq!(hub.chats_refresh_label(), "Chats aktualisieren");
+    }
+
+    #[test]
+    fn switching_to_english_updates_the_chats_refresh_label_immediately() {
+        let mut hub = hub_with_language("de");
+        hub.set_interface_language(InterfaceLanguage::English)
+            .expect("save language");
+        assert_eq!(hub.chats_refresh_label(), "Refresh Chats");
+    }
+
+    #[test]
+    fn english_chat_draft_placeholder_is_message() {
+        let hub = hub_with_language("en");
+        assert_eq!(hub.chats_draft_placeholder(), "Message");
+    }
+
+    #[test]
+    fn german_chats_empty_state_is_noch_keine_chats_im_lokalen_cache() {
+        let hub = hub_with_language("de");
+        assert_eq!(hub.chats_empty_label(), "Noch keine Chats im lokalen Cache");
+    }
+
+    #[test]
+    fn english_chats_empty_state_is_no_chats_in_the_local_cache_yet() {
+        let hub = hub_with_language("en");
+        assert_eq!(hub.chats_empty_label(), "No Chats in the local cache yet");
+    }
+
+    #[test]
+    fn german_chats_send_label_is_senden() {
+        let hub = hub_with_language("de");
+        assert_eq!(hub.chats_send_label(), "Senden");
+    }
+
+    #[test]
+    fn english_chats_send_label_is_send() {
+        let hub = hub_with_language("en");
+        assert_eq!(hub.chats_send_label(), "Send");
+    }
+
+    #[test]
+    fn german_chats_back_label_is_zurueck() {
+        let hub = hub_with_language("de");
+        assert_eq!(hub.chats_back_label(), "Zurück");
+    }
+
+    #[test]
+    fn english_chats_back_label_is_back() {
+        let hub = hub_with_language("en");
+        assert_eq!(hub.chats_back_label(), "Back");
+    }
+
+    #[test]
+    fn german_chats_place_call_label_is_anrufen() {
+        let hub = hub_with_language("de");
+        assert_eq!(hub.chats_place_call_label(), "Anrufen");
+    }
+
+    #[test]
+    fn english_chats_place_call_label_keeps_call() {
+        let hub = hub_with_language("en");
+        assert_eq!(hub.chats_place_call_label(), "Call");
+    }
+
+    #[test]
+    fn german_chats_summarize_label_is_zusammenfassen() {
+        let hub = hub_with_language("de");
+        assert_eq!(hub.chats_summarize_label(), "Zusammenfassen");
+    }
+
+    #[test]
+    fn english_chats_summarize_label_is_summarize() {
+        let hub = hub_with_language("en");
+        assert_eq!(hub.chats_summarize_label(), "Summarize");
+    }
+
+    #[test]
+    fn german_chats_translate_label_is_uebersetzen() {
+        let hub = hub_with_language("de");
+        assert_eq!(hub.chats_translate_label(), "Übersetzen");
+    }
+
+    #[test]
+    fn english_chats_translate_label_is_translate() {
+        let hub = hub_with_language("en");
+        assert_eq!(hub.chats_translate_label(), "Translate");
+    }
+
+    #[test]
+    fn chats_heading_keeps_the_product_name_when_language_changes() {
+        let mut hub = hub_with_language("de");
+        assert_eq!(hub.chats_heading(), "Chats");
+        hub.set_interface_language(InterfaceLanguage::English)
+            .expect("save language");
+        assert_eq!(hub.chats_heading(), "Chats");
+    }
+
+    #[test]
+    fn calls_heading_keeps_the_product_names_when_language_changes() {
+        let mut hub = hub_with_language("de");
+        assert_eq!(hub.calls_heading(), "Calls & Meetings");
+        hub.set_interface_language(InterfaceLanguage::English)
+            .expect("save language");
+        assert_eq!(hub.calls_heading(), "Calls & Meetings");
+    }
+
+    #[test]
+    fn untitled_chat_keeps_the_product_name_when_language_changes() {
+        let mut hub = hub_with_language("de");
+        assert_eq!(hub.chats_untitled_label(), "Chat");
+        hub.set_interface_language(InterfaceLanguage::English)
+            .expect("save language");
+        assert_eq!(hub.chats_untitled_label(), "Chat");
+    }
+
+    #[test]
+    fn chats_mails_label_keeps_the_product_name_when_language_changes() {
+        let mut hub = hub_with_language("de");
+        assert_eq!(hub.chats_mails_label(), "Mails");
+        hub.set_interface_language(InterfaceLanguage::English)
+            .expect("save language");
+        assert_eq!(hub.chats_mails_label(), "Mails");
+    }
+
+    #[test]
+    fn org_session_label_stays_org_when_language_changes() {
+        let mut hub = hub_with_language("de");
+        assert_eq!(hub.session_kind_label(TeamsAccountKind::Org), "Org");
+        hub.set_interface_language(InterfaceLanguage::English)
+            .expect("save language");
+        assert_eq!(hub.session_kind_label(TeamsAccountKind::Org), "Org");
+    }
+
+    #[test]
+    fn personal_session_label_stays_personal_when_language_changes() {
+        let mut hub = hub_with_language("de");
+        assert_eq!(
+            hub.session_kind_label(TeamsAccountKind::Personal),
+            "Personal"
+        );
+        hub.set_interface_language(InterfaceLanguage::English)
+            .expect("save language");
+        assert_eq!(
+            hub.session_kind_label(TeamsAccountKind::Personal),
+            "Personal"
+        );
+    }
+
+    #[test]
+    fn german_calls_empty_state_is_kein_verbundener_call() {
+        let hub = hub_with_language("de");
+        assert_eq!(hub.calls_empty_label(), "Kein verbundener Call");
+    }
+
+    #[test]
+    fn switching_to_english_updates_the_calls_empty_label_immediately() {
+        let mut hub = hub_with_language("de");
+        hub.set_interface_language(InterfaceLanguage::English)
+            .expect("save language");
+        assert_eq!(hub.calls_empty_label(), "No connected Call");
+    }
+
+    #[test]
+    fn german_calls_answer_label_is_annehmen() {
+        let hub = hub_with_language("de");
+        assert_eq!(hub.calls_answer_label(), "Annehmen");
+    }
+
+    #[test]
+    fn english_calls_answer_label_is_answer() {
+        let hub = hub_with_language("en");
+        assert_eq!(hub.calls_answer_label(), "Answer");
+    }
+
+    #[test]
+    fn german_calls_reject_label_is_ablehnen() {
+        let hub = hub_with_language("de");
+        assert_eq!(hub.calls_reject_label(), "Ablehnen");
+    }
+
+    #[test]
+    fn english_calls_reject_label_is_decline() {
+        let hub = hub_with_language("en");
+        assert_eq!(hub.calls_reject_label(), "Decline");
+    }
+
+    #[test]
+    fn german_calls_mute_label_is_stumm() {
+        let hub = hub_with_language("de");
+        assert_eq!(hub.calls_mute_label(), "Stumm");
+    }
+
+    #[test]
+    fn english_calls_mute_label_is_mute() {
+        let hub = hub_with_language("en");
+        assert_eq!(hub.calls_mute_label(), "Mute");
+    }
+
+    #[test]
+    fn german_calls_hangup_label_is_auflegen() {
+        let hub = hub_with_language("de");
+        assert_eq!(hub.calls_hangup_label(), "Auflegen");
+    }
+
+    #[test]
+    fn english_calls_hangup_label_is_hang_up() {
+        let hub = hub_with_language("en");
+        assert_eq!(hub.calls_hangup_label(), "Hang up");
+    }
+
+    #[test]
+    fn german_calls_session_window_names_the_session_and_account() {
+        let hub = hub_with_language("de");
+        assert_eq!(
+            hub.calls_session_window_label("Ada"),
+            "Session-Fenster · Ada"
+        );
+    }
+
+    #[test]
+    fn english_calls_session_window_keeps_session_and_translates_window() {
+        let hub = hub_with_language("en");
+        assert_eq!(
+            hub.calls_session_window_label("Ada"),
+            "Session window · Ada"
+        );
+    }
+
+    #[test]
+    fn german_calls_media_hint_uses_swiss_spelling() {
+        let hub = hub_with_language("de");
+        assert_eq!(
+            hub.calls_media_hint(),
+            "Bild und Ton laufen im Teams-Fenster dieses Kontos. Die Steuerung bleibt hier."
+        );
+    }
+
+    #[test]
+    fn english_calls_media_hint_keeps_the_teams_name() {
+        let hub = hub_with_language("en");
+        assert_eq!(
+            hub.calls_media_hint(),
+            "Picture and sound run in this account's Teams window. Controls stay here."
+        );
+    }
+
+    #[test]
+    fn german_call_banner_names_an_incoming_call() {
+        let hub = hub_with_language("de");
+        assert_eq!(
+            hub.call_banner_label(CallState::RingingIncoming, "Ada"),
+            "Call eingehend · Ada"
+        );
+    }
+
+    #[test]
+    fn english_call_banner_names_an_incoming_call() {
+        let hub = hub_with_language("en");
+        assert_eq!(
+            hub.call_banner_label(CallState::RingingIncoming, "Ada"),
+            "Call incoming · Ada"
+        );
+    }
+
+    #[test]
+    fn german_call_banner_names_a_dialing_call() {
+        let hub = hub_with_language("de");
+        assert_eq!(
+            hub.call_banner_label(CallState::Dialing, "Ada"),
+            "Call wählt · Ada"
+        );
+    }
+
+    #[test]
+    fn english_call_banner_names_a_dialing_call() {
+        let hub = hub_with_language("en");
+        assert_eq!(
+            hub.call_banner_label(CallState::Dialing, "Ada"),
+            "Call dialing · Ada"
+        );
+    }
+
+    #[test]
+    fn german_call_banner_names_a_connected_call() {
+        let hub = hub_with_language("de");
+        assert_eq!(
+            hub.call_banner_label(CallState::Connected, "Ada"),
+            "Call verbunden · Ada"
+        );
+    }
+
+    #[test]
+    fn english_call_banner_names_a_connected_call() {
+        let hub = hub_with_language("en");
+        assert_eq!(
+            hub.call_banner_label(CallState::Connected, "Ada"),
+            "Call connected · Ada"
+        );
+    }
+
+    #[test]
+    fn german_call_banner_names_an_ended_call() {
+        let hub = hub_with_language("de");
+        assert_eq!(
+            hub.call_banner_label(CallState::Ended, "Ada"),
+            "Call beendet · Ada"
+        );
+    }
+
+    #[test]
+    fn english_call_banner_names_an_ended_call() {
+        let hub = hub_with_language("en");
+        assert_eq!(
+            hub.call_banner_label(CallState::Ended, "Ada"),
+            "Call ended · Ada"
+        );
+    }
+
+    #[test]
+    fn german_chat_presence_available_is_verfuegbar() {
+        let hub = hub_with_language("de");
+        assert_eq!(hub.presence_label(PresenceStatus::Available), "Verfügbar");
+    }
+
+    #[test]
+    fn english_chat_presence_available_is_available() {
+        let hub = hub_with_language("en");
+        assert_eq!(hub.presence_label(PresenceStatus::Available), "Available");
+    }
+
+    #[test]
+    fn german_chat_presence_busy_is_beschaeftigt() {
+        let hub = hub_with_language("de");
+        assert_eq!(hub.presence_label(PresenceStatus::Busy), "Beschäftigt");
+    }
+
+    #[test]
+    fn english_chat_presence_busy_is_busy() {
+        let hub = hub_with_language("en");
+        assert_eq!(hub.presence_label(PresenceStatus::Busy), "Busy");
+    }
+
+    #[test]
+    fn german_chat_presence_in_call_keeps_call() {
+        let hub = hub_with_language("de");
+        assert_eq!(hub.presence_label(PresenceStatus::InCall), "Im Call");
+    }
+
+    #[test]
+    fn english_chat_presence_in_call_keeps_call() {
+        let hub = hub_with_language("en");
+        assert_eq!(hub.presence_label(PresenceStatus::InCall), "In Call");
+    }
+
+    #[test]
+    fn german_chat_presence_away_is_abwesend() {
+        let hub = hub_with_language("de");
+        assert_eq!(hub.presence_label(PresenceStatus::Away), "Abwesend");
+    }
+
+    #[test]
+    fn english_chat_presence_away_is_away() {
+        let hub = hub_with_language("en");
+        assert_eq!(hub.presence_label(PresenceStatus::Away), "Away");
+    }
+
+    #[test]
+    fn offline_presence_stays_offline_when_language_changes() {
+        let mut hub = hub_with_language("de");
+        assert_eq!(hub.presence_label(PresenceStatus::Offline), "Offline");
+        hub.set_interface_language(InterfaceLanguage::English)
+            .expect("save language");
+        assert_eq!(hub.presence_label(PresenceStatus::Offline), "Offline");
+    }
+}

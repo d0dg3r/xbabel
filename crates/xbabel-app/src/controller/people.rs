@@ -1,6 +1,6 @@
 use super::*;
 use xbabel_core::{
-    MailAttachmentMeta, MailMessage, Person, PersonId, PersonMailIndex, PersonMailCache,
+    MailAttachmentMeta, MailMessage, Person, PersonId, PersonMailCache, PersonMailIndex,
     ProviderError, normalize_email, normalize_phone,
 };
 use xbabel_mail::sync::{MailSyncReport, sync_address_book_sources, sync_mail_sources};
@@ -57,6 +57,36 @@ impl HubController {
     }
 
     /// Open the person sheet from a 1:1 / call / meeting participant.
+    pub fn person_missing_subject(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => "(ohne Betreff)",
+            InterfaceLanguage::English => "(no subject)",
+        }
+    }
+
+    /// Sheet title. **Person** stays the shared product name.
+    pub fn person_sheet_title(&self, display_name: &str) -> String {
+        match self.interface_language {
+            InterfaceLanguage::German | InterfaceLanguage::English => {
+                format!("Person · {display_name}")
+            }
+        }
+    }
+
+    pub fn person_close(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => "Schliessen",
+            InterfaceLanguage::English => "Close",
+        }
+    }
+
+    pub fn person_missing_mail_identity(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => "keine Mail-Identität",
+            InterfaceLanguage::English => "No mail identity",
+        }
+    }
+
     pub fn open_person_sheet_for_participant(
         &mut self,
         display_name: &str,
@@ -65,14 +95,13 @@ impl HubController {
     ) {
         match email.map(normalize_email).filter(|e| !e.is_empty()) {
             Some(email) => {
-                let person_id = if let Some(existing) =
-                    self.person_mail_index.resolve_by_email(&email)
-                {
-                    existing.id.clone()
-                } else {
-                    self.person_mail_index
-                        .ensure_person_for_email(display_name, &email)
-                };
+                let person_id =
+                    if let Some(existing) = self.person_mail_index.resolve_by_email(&email) {
+                        existing.id.clone()
+                    } else {
+                        self.person_mail_index
+                            .ensure_person_for_email(display_name, &email)
+                    };
                 let messages = self.person_mail_index.history_for(
                     &person_id,
                     self.context_filter,
@@ -95,7 +124,7 @@ impl HubController {
                     person_id: None,
                     display_name: display_name.to_string(),
                     email: None,
-                    empty_reason: Some("keine Mail-Identität".into()),
+                    empty_reason: Some(self.person_missing_mail_identity().into()),
                     messages: Vec::new(),
                     selected_message_id: None,
                     selected_body: None,
@@ -140,11 +169,9 @@ impl HubController {
         };
         sheet.email = Some(normalized);
         sheet.empty_reason = None;
-        sheet.messages = self.person_mail_index.history_for(
-            &person_id,
-            self.context_filter,
-            now_epoch_secs,
-        );
+        sheet.messages =
+            self.person_mail_index
+                .history_for(&person_id, self.context_filter, now_epoch_secs);
         Ok(())
     }
 
@@ -192,7 +219,11 @@ impl HubController {
     }
 
     #[cfg_attr(not(test), allow(dead_code))]
-    pub fn dial_sip_target(&mut self, endpoint_id: &str, target: &str) -> Result<(), ProviderError> {
+    pub fn dial_sip_target(
+        &mut self,
+        endpoint_id: &str,
+        target: &str,
+    ) -> Result<(), ProviderError> {
         let normalized = normalize_phone(target);
         if normalized.is_empty() {
             return Err(ProviderError::new("Wählziel fehlt"));
@@ -270,15 +301,23 @@ mod tests {
     }
 
     #[test]
+    fn english_person_sheet_title_keeps_the_word_person() {
+        let mut hub = boot_hub();
+        hub.resolve_interface_language("en");
+        assert_eq!(hub.person_sheet_title("Ada"), "Person · Ada");
+    }
+
+    #[test]
     fn person_sheet_from_participant_lists_flat_history_and_respects_context() {
         let mut hub = boot_hub();
-        hub.person_mail_index_mut().ingest_address_book(vec![AddressBookEntry {
-            source_id: "ab".into(),
-            display_name: "Ada".into(),
-            emails: vec!["ada@example.com".into()],
-            phones: Vec::new(),
-            context: ContextKind::Work,
-        }]);
+        hub.person_mail_index_mut()
+            .ingest_address_book(vec![AddressBookEntry {
+                source_id: "ab".into(),
+                display_name: "Ada".into(),
+                emails: vec!["ada@example.com".into()],
+                phones: Vec::new(),
+                context: ContextKind::Work,
+            }]);
         hub.person_mail_index_mut().ingest_mail(vec![
             MailMessage {
                 id: "w".into(),
@@ -324,10 +363,44 @@ mod tests {
         hub.open_person_sheet_for_participant("Mystery", None, 1_700_000_000);
         let sheet = hub.person_sheet().expect("sheet");
         assert!(sheet.messages.is_empty());
-        assert_eq!(
-            sheet.empty_reason.as_deref(),
-            Some("keine Mail-Identität")
-        );
+        assert_eq!(sheet.empty_reason.as_deref(), Some("keine Mail-Identität"));
+    }
+
+    #[test]
+    fn english_person_without_email_explains_the_missing_identity() {
+        let mut hub = boot_hub();
+        hub.resolve_interface_language("en");
+        hub.open_person_sheet_for_participant("Mystery", None, 1_700_000_000);
+        let sheet = hub.person_sheet().expect("sheet");
+        assert_eq!(sheet.empty_reason.as_deref(), Some("No mail identity"));
+    }
+
+    #[test]
+    fn german_person_sheet_closes_with_swiss_spelling() {
+        let mut hub = boot_hub();
+        hub.resolve_interface_language("de");
+        assert_eq!(hub.person_close(), "Schliessen");
+    }
+
+    #[test]
+    fn english_person_sheet_closes() {
+        let mut hub = boot_hub();
+        hub.resolve_interface_language("en");
+        assert_eq!(hub.person_close(), "Close");
+    }
+
+    #[test]
+    fn english_person_sheet_names_a_missing_subject() {
+        let mut hub = boot_hub();
+        hub.resolve_interface_language("en");
+        assert_eq!(hub.person_missing_subject(), "(no subject)");
+    }
+
+    #[test]
+    fn german_person_sheet_names_a_missing_subject() {
+        let mut hub = boot_hub();
+        hub.resolve_interface_language("de");
+        assert_eq!(hub.person_missing_subject(), "(ohne Betreff)");
     }
 
     #[test]

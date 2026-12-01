@@ -13,6 +13,13 @@ pub enum ContextKind {
     Personal,
 }
 
+/// The Hub's single **InterfaceLanguage**: German or English.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum InterfaceLanguage {
+    German,
+    English,
+}
+
 /// Active context filter in the Hub UI.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum ContextFilter {

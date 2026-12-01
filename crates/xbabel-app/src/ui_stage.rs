@@ -16,16 +16,14 @@ impl XbabelHubView {
                 self.hub.note_live_session(spec.account_id.clone(), port);
                 self.hub.refresh_live_inbox();
                 self.refresh_teams_graph_tokens();
-                let mode_label = match mode {
-                    TeamsLaunchMode::Visible => "Visible-Login",
-                    TeamsLaunchMode::Headless => "Headless",
-                };
-                self.onboarding_status = Some(format!(
-                    "Teams Session '{}' ({mode_label}, CDP :{port}) gestartet — zero tokens auf Disk.",
-                    spec.partition_name
+                self.onboarding_status = Some(self.hub.settings_teams_started(
+                    &spec.partition_name,
+                    mode == TeamsLaunchMode::Visible,
                 ));
             }
-            Err(err) => self.onboarding_status = Some(format!("Teams Start fehlgeschlagen: {err}")),
+            Err(err) => {
+                self.onboarding_status = Some(format!("{}: {err}", self.hub.teams_start_failed()));
+            }
         }
     }
     pub(crate) fn probe_teams_account_session(&mut self, account_id: &xbabel_core::AccountId) {
@@ -34,17 +32,15 @@ impl XbabelHubView {
                 if let Ok(Some(token)) = self.hub.teams_runtime_mut().read_graph_token(account_id) {
                     let _ = install_runtime_graph_token(self.hub.secrets_mut(), account_id, &token);
                 }
-                let health = match probe.session_health() {
-                    xbabel_core::SessionHealth::Connected => "Connected",
-                    xbabel_core::SessionHealth::NeedsSignIn => "NeedsSignIn",
-                    xbabel_core::SessionHealth::Offline => "Offline",
-                };
-                self.onboarding_status = Some(format!(
-                    "Teams Probe ({}): {health} | MSAL Keys={} | Cookie msal.cache.encryption={}",
-                    account_id.0, probe.storage.msal_keys, probe.has_msal_encryption_cookie
+                let health = probe.session_health();
+                self.onboarding_status = Some(self.hub.settings_teams_check_result(
+                    health == xbabel_core::SessionHealth::Connected,
+                    health == xbabel_core::SessionHealth::NeedsSignIn,
                 ));
             }
-            Err(err) => self.onboarding_status = Some(format!("Teams Probe: {err}")),
+            Err(err) => {
+                self.onboarding_status = Some(self.hub.visible_failure(&err.to_string()))
+            }
         }
     }
     pub(crate) fn refresh_teams_graph_tokens(&mut self) {
@@ -84,7 +80,12 @@ impl XbabelHubView {
     }
     pub(crate) fn toggle_stage_mute(&mut self, cx: &mut Context<Self>) {
         match self.hub.toggle_stage_mute() {
-            Ok(status) => self.stage_status = Some(format!("Mikrofon: {status}")),
+            Ok(status) => {
+                self.stage_status = Some(format!(
+                    "{}: {status}",
+                    self.hub.meeting_stage_microphone_label()
+                ))
+            }
             Err(err) => self.stage_status = Some(err.to_string()),
         }
         cx.notify();
@@ -103,9 +104,10 @@ impl XbabelHubView {
         for rem in &due {
             let mins = (rem.seconds_until_start + 59) / 60;
             let body = if let Some(link) = &rem.primary_link {
-                format!("Beginnt in ~{mins} Min ({})", platform_label(link.platform))
+                self.hub
+                    .desktop_reminder(mins, Some(platform_label(link.platform)))
             } else {
-                format!("Beginnt in ~{mins} Min")
+                self.hub.desktop_reminder(mins, None)
             };
             let _ = notify_rust::Notification::new()
                 .summary(&format!("xbabel: {}", rem.title))
@@ -134,8 +136,8 @@ impl XbabelHubView {
         for alert in self.hub.take_message_alerts() {
             if alert.desktop {
                 let mut note = notify_rust::Notification::new();
-                note.summary("xbabel: Nachricht")
-                    .body("Neue Chat-Nachricht");
+                note.summary(self.hub.desktop_message_summary())
+                    .body(self.hub.desktop_message_body());
                 if alert.sound {
                     note.sound_name("message-new-instant");
                 }
@@ -145,7 +147,8 @@ impl XbabelHubView {
         if let Some(alert) = self.hub.poll_calls(local_hour) {
             if alert.desktop {
                 let mut note = notify_rust::Notification::new();
-                note.summary("xbabel: Anruf").body("Eingehender Call");
+                note.summary(self.hub.desktop_call_summary())
+                    .body(self.hub.desktop_call_body());
                 if alert.sound {
                     note.sound_name("phone-incoming-call");
                 }

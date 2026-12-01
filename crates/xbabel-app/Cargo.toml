@@ -19,6 +19,10 @@ xbabel-plugin = { workspace = true }
 xbabel-stage = { workspace = true }
 xbabel-teams = { workspace = true }
 chrono = { workspace = true }
+base64 = { workspace = true }
+argon2 = "0.5"
+aes-gcm = "0.10"
+rand = { workspace = true }
 gpui-kit = { workspace = true }
 notify-rust = { workspace = true }
 serde_json = { workspace = true }
