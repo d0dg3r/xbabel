@@ -1,8 +1,12 @@
 use super::*;
-use xbabel_core::{MailSourceConfig, MailSourceKind, SessionHealth, SipEndpointConfig, SipTransport};
-use xbabel_mail::imap_secret_key;
+use xbabel_core::{
+    AddressBookSourceConfig, AddressBookSourceKind, MailSourceConfig, MailSourceKind,
+    MatrixAccountConfig, PluginAccountConfig, SessionHealth, SipEndpointConfig, SipTransport,
+};
+use xbabel_mail::{carddav_secret_key, imap_secret_key};
+use xbabel_matrix::{FakeMatrixChatProvider, matrix_secret_key, prepare_restore_session};
+use xbabel_plugin::{IpcChatProvider, spawn_stdio_transport};
 use xbabel_sip::{FakeSipCallProvider, sip_secret_key};
-
 impl HubController {
     pub fn add_sip_account(
         &mut self,
@@ -144,6 +148,193 @@ impl HubController {
             url: host.to_string(),
             username: Some(username.to_string()),
             imap_port,
+        });
+        self.persist_config()?;
+        Ok(source_id)
+    }
+
+    pub fn add_matrix_account(
+        &mut self,
+        name: &str,
+        homeserver_url: &str,
+        user_id: &str,
+        device_id: &str,
+        access_token: &str,
+        context: ContextKind,
+    ) -> Result<String, StoreError> {
+        let session = prepare_restore_session(homeserver_url, user_id, device_id, access_token)
+            .map_err(StoreError::new)?;
+        let idx = self.config.matrix_accounts.len() + 1;
+        let account_id = AccountId(format!("matrix-{idx}"));
+        let matrix_id = format!("src-matrix-{idx}");
+        self.secrets.set_secret(
+            &matrix_secret_key(&account_id, &matrix_id),
+            &session.access_token,
+        )?;
+        let display = if name.trim().is_empty() {
+            format!("Matrix · {}", session.user_id)
+        } else {
+            name.trim().to_string()
+        };
+        self.config.accounts.push(AccountConfig {
+            id: account_id.clone(),
+            display_name: display.clone(),
+            provider: ProviderKind::Matrix,
+            context,
+        });
+        self.config.matrix_accounts.push(MatrixAccountConfig {
+            id: matrix_id.clone(),
+            account_id: account_id.clone(),
+            context,
+            name: display,
+            enabled: true,
+            homeserver_url: session.homeserver_url,
+            user_id: session.user_id,
+            device_id: session.device_id,
+        });
+        self.persist_config()?;
+        self.attach_chat_provider(Box::new(FakeMatrixChatProvider::new(account_id.clone())));
+        self.session_use
+            .insert(account_id, SessionUse::TeamsClient);
+        Ok(matrix_id)
+    }
+
+    #[cfg_attr(not(test), allow(dead_code))]
+    pub fn set_matrix_account_enabled(
+        &mut self,
+        matrix_id: &str,
+        enabled: bool,
+    ) -> Result<(), StoreError> {
+        let account = self
+            .config
+            .matrix_accounts
+            .iter_mut()
+            .find(|a| a.id == matrix_id)
+            .ok_or_else(|| StoreError::new(format!("Matrix-Account '{matrix_id}' nicht gefunden")))?;
+        account.enabled = enabled;
+        self.persist_config()?;
+        Ok(())
+    }
+
+    #[cfg_attr(not(test), allow(dead_code))]
+    pub fn add_plugin_account(
+        &mut self,
+        name: &str,
+        command: &str,
+        args: &[String],
+        context: ContextKind,
+        transport: Option<Box<dyn xbabel_plugin::PluginTransport>>,
+    ) -> Result<String, StoreError> {
+        let command = command.trim();
+        if command.is_empty() {
+            return Err(StoreError::new("Plugin-Command ist Pflicht"));
+        }
+        let idx = self.config.plugin_accounts.len() + 1;
+        let account_id = AccountId(format!("plugin-{idx}"));
+        let plugin_id = format!("src-plugin-{idx}");
+        let plugin_name = command
+            .rsplit('/')
+            .next()
+            .unwrap_or(command)
+            .to_string();
+        let display = if name.trim().is_empty() {
+            format!("Plugin · {plugin_name}")
+        } else {
+            name.trim().to_string()
+        };
+        let plugin_kind = plugin_name.clone();
+        let transport = match transport {
+            Some(transport) => transport,
+            None => Box::new(
+                spawn_stdio_transport(command, args)
+                    .map_err(|err| StoreError::new(err.message))?,
+            ),
+        };
+        self.config.accounts.push(AccountConfig {
+            id: account_id.clone(),
+            display_name: display.clone(),
+            provider: ProviderKind::ExternalPlugin(plugin_kind),
+            context,
+        });
+        self.config.plugin_accounts.push(PluginAccountConfig {
+            id: plugin_id.clone(),
+            account_id: account_id.clone(),
+            context,
+            name: display,
+            enabled: true,
+            command: command.to_string(),
+            args: args.to_vec(),
+        });
+        self.persist_config()?;
+        self.attach_chat_provider(Box::new(IpcChatProvider::new(
+            account_id.clone(),
+            transport,
+        )));
+        self.session_use
+            .insert(account_id, SessionUse::TeamsClient);
+        Ok(plugin_id)
+    }
+
+    #[cfg_attr(not(test), allow(dead_code))]
+    pub fn set_plugin_account_enabled(
+        &mut self,
+        plugin_id: &str,
+        enabled: bool,
+    ) -> Result<(), StoreError> {
+        let account = self
+            .config
+            .plugin_accounts
+            .iter_mut()
+            .find(|a| a.id == plugin_id)
+            .ok_or_else(|| StoreError::new(format!("Plugin-Account '{plugin_id}' nicht gefunden")))?;
+        account.enabled = enabled;
+        self.persist_config()?;
+        Ok(())
+    }
+
+    pub fn add_carddav_address_book(
+        &mut self,
+        name: &str,
+        url: &str,
+        username: &str,
+        password: &str,
+        context: ContextKind,
+    ) -> Result<String, StoreError> {
+        let url = url.trim();
+        let username = username.trim();
+        if url.is_empty() || username.is_empty() || password.is_empty() {
+            return Err(StoreError::new(
+                "CardDAV URL, username und Passwort sind Pflicht",
+            ));
+        }
+        let idx = self.config.address_book_sources.len() + 1;
+        let account_id = AccountId(format!("carddav-{idx}"));
+        let source_id = format!("src-carddav-{idx}");
+        self.secrets
+            .set_secret(&carddav_secret_key(&account_id, &source_id), password)?;
+        self.config.accounts.push(AccountConfig {
+            id: account_id.clone(),
+            display_name: if name.trim().is_empty() {
+                format!("CardDAV · {username}")
+            } else {
+                name.trim().to_string()
+            },
+            provider: ProviderKind::ExternalPlugin("carddav".into()),
+            context,
+        });
+        self.config.address_book_sources.push(AddressBookSourceConfig {
+            id: source_id.clone(),
+            account_id,
+            kind: AddressBookSourceKind::CardDav,
+            context,
+            name: if name.trim().is_empty() {
+                format!("CardDAV · {username}")
+            } else {
+                name.trim().to_string()
+            },
+            enabled: true,
+            url: url.to_string(),
+            username: Some(username.to_string()),
         });
         self.persist_config()?;
         Ok(source_id)

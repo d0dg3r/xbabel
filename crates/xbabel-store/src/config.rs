@@ -6,7 +6,7 @@ use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 use xbabel_core::{
     AccountId, AddressBookSourceConfig, CalendarSourceConfig, ContextKind, MailSourceConfig,
-    ProviderKind, SipEndpointConfig,
+    MatrixAccountConfig, PluginAccountConfig, ProviderKind, SipEndpointConfig,
 };
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -71,6 +71,10 @@ pub struct HubConfig {
     pub mail_sources: Vec<MailSourceConfig>,
     #[serde(default)]
     pub sip_endpoints: Vec<SipEndpointConfig>,
+    #[serde(default)]
+    pub matrix_accounts: Vec<MatrixAccountConfig>,
+    #[serde(default)]
+    pub plugin_accounts: Vec<PluginAccountConfig>,
 }
 
 fn default_personal_quiet_hours() -> QuietHoursConfig {
@@ -94,6 +98,8 @@ impl Default for HubConfig {
             address_book_sources: Vec::new(),
             mail_sources: Vec::new(),
             sip_endpoints: Vec::new(),
+            matrix_accounts: Vec::new(),
+            plugin_accounts: Vec::new(),
         }
     }
 }

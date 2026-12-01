@@ -82,6 +82,7 @@ pub fn fetch_google_people(
             source_id: source_id.to_string(),
             display_name,
             emails,
+            phones: Vec::new(),
             context,
         });
     }

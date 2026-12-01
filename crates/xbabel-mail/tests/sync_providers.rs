@@ -4,14 +4,17 @@ use std::thread;
 
 use serde_json::json;
 use xbabel_core::{
-    AccountId, AddressBookSourceConfig, AddressBookSourceKind, ContextFilter, ContextKind,
-    InMemorySecretStore, MAIL_HISTORY_WINDOW_SECS, MailMessage, MailSourceConfig, MailSourceKind,
-    Person, PersonMailCache, PersonMailIndex, ProviderError, SecretStore,
+    AccountId, AddressBookEntry, AddressBookSourceConfig, AddressBookSourceKind, ContextFilter,
+    ContextKind, InMemorySecretStore, MAIL_HISTORY_WINDOW_SECS, MailMessage, MailSourceConfig,
+    MailSourceKind, Person, PersonMailCache, PersonMailIndex, ProviderError, SecretStore,
 };
 use xbabel_mail::graph::graph_mail_secret_key;
 use xbabel_mail::google::gmail_secret_key;
+use xbabel_mail::carddav::{FakeCardDavDirectory, carddav_secret_key};
 use xbabel_mail::imap_mail::{FakeImapMailbox, imap_secret_key};
-use xbabel_mail::sync::{sync_address_book_sources, sync_imap_with_fake, sync_mail_sources};
+use xbabel_mail::sync::{
+    sync_address_book_sources, sync_carddav_with_fake, sync_imap_with_fake, sync_mail_sources,
+};
 
 struct MemoryPersonMailCache {
     people: Vec<Person>,
@@ -93,6 +96,7 @@ fn graph_contacts_and_mail_sync_into_person_index() {
         name: "Graph".into(),
         enabled: true,
         url: contacts_base,
+        username: None,
     };
     let mail = MailSourceConfig {
         id: "mail-graph".into(),
@@ -112,7 +116,7 @@ fn graph_contacts_and_mail_sync_into_person_index() {
         messages: Vec::new(),
     };
 
-    let ab_report = sync_address_book_sources(&[ab], &secrets, &mut index, &mut cache);
+    let ab_report = sync_address_book_sources(&[ab], &secrets, &mut index, &mut cache, None);
     assert_eq!(ab_report.errors, vec![]);
     assert_eq!(ab_report.synced_address_books, 1);
     assert_eq!(index.people().len(), 1);
@@ -189,6 +193,7 @@ fn google_people_and_gmail_sync_into_person_index() {
         name: "People".into(),
         enabled: true,
         url: people_base,
+        username: None,
     };
     let mail = MailSourceConfig {
         id: "mail-gmail".into(),
@@ -207,7 +212,7 @@ fn google_people_and_gmail_sync_into_person_index() {
         people: Vec::new(),
         messages: Vec::new(),
     };
-    let ab_report = sync_address_book_sources(&[ab], &secrets, &mut index, &mut cache);
+    let ab_report = sync_address_book_sources(&[ab], &secrets, &mut index, &mut cache, None);
     assert!(ab_report.errors.is_empty(), "{:?}", ab_report.errors);
 
     let now = 1_705_320_000;
@@ -331,4 +336,95 @@ fn mail_sync_error_preserves_existing_cache_messages() {
             .len(),
         1
     );
+}
+
+#[test]
+fn live_carddav_sync_parses_addressbook_query_multistatus() {
+    use xbabel_mail::carddav::{CardDavDirectory, LiveCardDavDirectory};
+
+    let vcard = "BEGIN:VCARD\nVERSION:3.0\nFN:Ada Lovelace\nEMAIL:ada@example.com\nEND:VCARD";
+    let xml = format!(
+        r#"<?xml version="1.0"?>
+<d:multistatus xmlns:d="DAV:" xmlns:card="urn:ietf:params:xml:ns:carddav">
+  <d:response>
+    <d:href>/addressbooks/joe/default/ada.vcf</d:href>
+    <d:propstat>
+      <d:prop>
+        <card:address-data><![CDATA[{vcard}]]></card:address-data>
+      </d:prop>
+      <d:status>HTTP/1.1 200 OK</d:status>
+    </d:propstat>
+  </d:response>
+</d:multistatus>"#
+    );
+    let base = serve_xml(xml);
+
+    let live = LiveCardDavDirectory {
+        url: base,
+        username: "joe".into(),
+        password: "s3cret".into(),
+    };
+    let entries = live.list_entries().expect("list");
+    assert_eq!(entries.len(), 1);
+    assert_eq!(entries[0].display_name, "Ada Lovelace");
+    assert_eq!(entries[0].emails, vec!["ada@example.com".to_string()]);
+}
+
+fn serve_xml(body: String) -> String {
+    let listener = TcpListener::bind("127.0.0.1:0").expect("bind");
+    let addr = listener.local_addr().unwrap();
+    thread::spawn(move || {
+        let (mut stream, _) = listener.accept().unwrap();
+        let mut buf = [0u8; 8192];
+        let _ = stream.read(&mut buf);
+        let resp = format!(
+            "HTTP/1.1 207 Multi-Status\r\nContent-Type: application/xml\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+            body.len()
+        );
+        let _ = stream.write_all(resp.as_bytes());
+    });
+    format!("http://{addr}/addressbooks/joe/default/")
+}
+
+#[test]
+fn carddav_address_book_sync_uses_secret_store_and_fake_directory() {
+    let account = AccountId("home".into());
+    let source = AddressBookSourceConfig {
+        id: "ab-carddav".into(),
+        account_id: account.clone(),
+        kind: AddressBookSourceKind::CardDav,
+        context: ContextKind::Personal,
+        name: "CardDAV".into(),
+        enabled: true,
+        url: "https://carddav.example.com/addressbooks/joe/default/".into(),
+        username: Some("joe@example.com".into()),
+    };
+
+    let mut secrets = InMemorySecretStore::default();
+    secrets
+        .set_secret(&carddav_secret_key(&account, &source.id), "s3cret")
+        .unwrap();
+
+    let fake = FakeCardDavDirectory {
+        entries: vec![AddressBookEntry {
+            source_id: String::new(),
+            display_name: "Ada Lovelace".into(),
+            emails: vec!["ada@example.com".into()],
+            phones: Vec::new(),
+            context: ContextKind::Personal,
+        }],
+    };
+
+    let mut index = PersonMailIndex::default();
+    let mut cache = MemoryPersonMailCache {
+        people: Vec::new(),
+        messages: Vec::new(),
+    };
+
+    let report = sync_carddav_with_fake(&source, &secrets, &fake, &mut index, &mut cache);
+    assert!(report.errors.is_empty(), "{:?}", report.errors);
+    assert_eq!(report.synced_address_books, 1);
+    assert_eq!(index.people().len(), 1);
+    let person = index.resolve_by_email("ada@example.com").unwrap();
+    assert_eq!(person.display_name, "Ada Lovelace");
 }

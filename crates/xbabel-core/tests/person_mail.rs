@@ -8,6 +8,7 @@ fn entry(source_id: &str, name: &str, emails: &[&str], context: ContextKind) -> 
         source_id: source_id.into(),
         display_name: name.into(),
         emails: emails.iter().map(|e| (*e).into()).collect(),
+        phones: Vec::new(),
         context,
     }
 }
@@ -34,6 +35,27 @@ fn message(
         body: None,
         attachments: Vec::new(),
     }
+}
+
+#[test]
+fn address_book_entry_phones_attach_to_merged_person() {
+    let mut index = PersonMailIndex::default();
+    index.ingest_address_book(vec![AddressBookEntry {
+        source_id: "ab-carddav".into(),
+        display_name: "Ada Lovelace".into(),
+        emails: vec!["ada@example.com".into()],
+        phones: vec!["+41 79 123 45 67".into(), "sip:ada@example.com".into()],
+        context: ContextKind::Personal,
+    }]);
+
+    let person = index.resolve_by_email("ada@example.com").unwrap();
+    assert_eq!(
+        person.phones,
+        vec![
+            "+41791234567".to_string(),
+            "sip:ada@example.com".to_string()
+        ]
+    );
 }
 
 #[test]

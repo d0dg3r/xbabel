@@ -68,6 +68,9 @@ enum OnboardingMode {
     TeamsPersonal,
     IcsFeed,
     ImapMail,
+    CardDavContacts,
+    MatrixChat,
+    ChatPlugin,
     SipAccount,
 }
 

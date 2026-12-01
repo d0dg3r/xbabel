@@ -235,6 +235,7 @@ impl HubController {
             &*self.secrets,
             &mut self.person_mail_index,
             &mut cache,
+            None,
         );
         let mail_report = sync_mail_sources(
             &mail_sources,
@@ -275,6 +276,7 @@ mod tests {
             source_id: "ab".into(),
             display_name: "Ada".into(),
             emails: vec!["ada@example.com".into()],
+            phones: Vec::new(),
             context: ContextKind::Work,
         }]);
         hub.person_mail_index_mut().ingest_mail(vec![

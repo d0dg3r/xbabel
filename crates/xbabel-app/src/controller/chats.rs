@@ -90,6 +90,14 @@ impl HubController {
         self.chat_providers.push(provider);
     }
 
+    #[cfg_attr(not(test), allow(dead_code))]
+    pub fn chat_provider_health(&self, account_id: &AccountId) -> Option<SessionHealth> {
+        self.chat_providers
+            .iter()
+            .find(|p| p.account_id() == account_id)
+            .map(|p| p.session_health())
+    }
+
     pub fn attach_call_provider(&mut self, provider: Box<dyn CallProvider>) {
         let account_id = provider.account_id().clone();
         self.call_providers

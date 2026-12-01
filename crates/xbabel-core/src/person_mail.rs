@@ -28,6 +28,9 @@ pub struct AddressBookEntry {
     pub source_id: String,
     pub display_name: String,
     pub emails: Vec<String>,
+    /// Optional dial targets from the source (`TEL`, Graph mobile, …).
+    #[serde(default)]
+    pub phones: Vec<String>,
     pub context: ContextKind,
 }
 
@@ -294,11 +297,22 @@ fn merge_address_book_entries(entries: Vec<AddressBookEntry>) -> Vec<Person> {
             .first()
             .cloned()
             .unwrap_or_else(|| format!("anon:{root}"));
+        let mut phones = Vec::new();
+        let mut seen_phones = HashSet::new();
+        for &i in &members {
+            for phone in &entries[i].phones {
+                let normalized = normalize_phone(phone);
+                if normalized.is_empty() || !seen_phones.insert(normalized.clone()) {
+                    continue;
+                }
+                phones.push(normalized);
+            }
+        }
         people.push(Person {
             id: PersonId(format!("person:{id_key}")),
             display_name,
             emails,
-            phones: Vec::new(),
+            phones,
         });
     }
     people.sort_by(|a, b| a.id.0.cmp(&b.id.0));

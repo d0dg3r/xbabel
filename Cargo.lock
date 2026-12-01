@@ -8884,6 +8884,8 @@ dependencies = [
  "xbabel-calendar",
  "xbabel-core",
  "xbabel-mail",
+ "xbabel-matrix",
+ "xbabel-plugin",
  "xbabel-sip",
  "xbabel-stage",
  "xbabel-store",
@@ -8926,6 +8928,22 @@ dependencies = [
  "serde",
  "serde_json",
  "url",
+ "xbabel-core",
+]
+
+[[package]]
+name = "xbabel-matrix"
+version = "0.1.0"
+dependencies = [
+ "xbabel-core",
+]
+
+[[package]]
+name = "xbabel-plugin"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
  "xbabel-core",
 ]
 

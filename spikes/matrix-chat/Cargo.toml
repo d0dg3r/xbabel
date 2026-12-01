@@ -1,0 +1,19 @@
+# Throwaway spike — not a workspace member.
+[workspace]
+
+[package]
+name = "xbabel-spike-matrix-chat"
+version = "0.0.0"
+edition = "2024"
+publish = false
+license = "MIT"
+
+[[bin]]
+name = "matrix-chat-spike"
+path = "src/main.rs"
+
+[dependencies]
+matrix-sdk = { version = "0.20", default-features = true, features = ["e2e-encryption"] }
+tokio = { version = "1", features = ["rt-multi-thread", "macros"] }
+url = "2"
+anyhow = "1"

@@ -6,6 +6,10 @@ use xbabel_core::{
     ProviderError, SecretStore,
 };
 
+use crate::carddav::{
+    CardDavAddressBookProvider, CardDavDirectory, FakeCardDavDirectory, LiveCardDavDirectory,
+    load_carddav_password,
+};
 use crate::graph::{GRAPH_API_BASE, GraphContactsProvider, GraphMailProvider, graph_mail_secret_key};
 use crate::google::{
     GMAIL_API_BASE, GoogleGmailProvider, GooglePeopleProvider, PEOPLE_API_BASE, gmail_secret_key,
@@ -45,6 +49,7 @@ pub fn sync_address_book_sources(
     secrets: &dyn SecretStore,
     index: &mut PersonMailIndex,
     cache: &mut dyn PersonMailCache,
+    carddav_directory: Option<&dyn CardDavDirectory>,
 ) -> MailSyncReport {
     let mut report = MailSyncReport::default();
     let mut all_entries = Vec::new();
@@ -91,7 +96,31 @@ pub fn sync_address_book_sources(
                     Err(err) => Err(err),
                 }
             }
-            AddressBookSourceKind::CardDav => Err(ProviderError::new("CardDAV not implemented yet")),
+            AddressBookSourceKind::CardDav => {
+                match load_carddav_password(secrets, &source.account_id, &source.id) {
+                    Ok(None) => Err(ProviderError::new(
+                        "missing CardDAV password in secret store",
+                    )),
+                    Ok(Some(password)) => {
+                        if let Some(directory) = carddav_directory {
+                            let provider = CardDavAddressBookProvider { source, directory };
+                            provider.list_entries()
+                        } else {
+                            match LiveCardDavDirectory::from_source(source, &password) {
+                                Ok(live) => {
+                                    let provider = CardDavAddressBookProvider {
+                                        source,
+                                        directory: &live,
+                                    };
+                                    provider.list_entries()
+                                }
+                                Err(err) => Err(ProviderError::new(err)),
+                            }
+                        }
+                    }
+                    Err(err) => Err(err),
+                }
+            }
         };
 
         match result {
@@ -239,6 +268,23 @@ pub fn sync_imap_with_fake(
         index,
         cache,
         now_epoch_secs,
+        Some(fake),
+    )
+}
+
+/// Convenience for unit tests that only have a fake CardDAV directory.
+pub fn sync_carddav_with_fake(
+    source: &AddressBookSourceConfig,
+    secrets: &dyn SecretStore,
+    fake: &FakeCardDavDirectory,
+    index: &mut PersonMailIndex,
+    cache: &mut dyn PersonMailCache,
+) -> MailSyncReport {
+    sync_address_book_sources(
+        std::slice::from_ref(source),
+        secrets,
+        index,
+        cache,
         Some(fake),
     )
 }

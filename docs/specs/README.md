@@ -12,5 +12,8 @@ Current specs:
 - [Teams Page Bridge](teams-page-bridge/spec.md)
 - [Person, Address Books & Mail-on-Participant](person-mail/spec.md)
 - [Telephony & Focus (SIP, Tray, Hotkeys)](telephony-focus/spec.md)
+- [Work Chats — Matrix](work-chats-matrix/spec.md)
+- [IPC Chat Plugin Host](ipc-chat-plugins/spec.md)
+- [Work Chats — Slack](work-chats-slack/spec.md)
 
 See [docs/agents/issue-tracker.md](../agents/issue-tracker.md) for status conventions.
