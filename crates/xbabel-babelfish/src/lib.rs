@@ -1,5 +1,7 @@
 //! Babelfish: draft-only local LLM seam + MCP helpers (ADR-0013).
 
+pub mod mcp;
+
 use std::fmt;
 use xbabel_core::{AccountId, ContextKind, DraftProposal, DraftProposalKind};
 use xbabel_store::{DraftStore, StoreError};

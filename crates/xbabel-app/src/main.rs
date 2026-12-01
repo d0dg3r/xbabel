@@ -619,10 +619,28 @@ fn run_check() -> Result<(), String> {
     Ok(())
 }
 
+fn run_mcp() -> Result<(), String> {
+    let paths = XdgPaths::resolve().map_err(|e| e.to_string())?;
+    let config = load_config(&paths.config_file).map_err(|e| e.to_string())?;
+    if let Some(parent) = paths.sqlite_db.parent() {
+        std::fs::create_dir_all(parent).map_err(|e| e.to_string())?;
+    }
+    let store = SqliteHubStore::open(&paths.sqlite_db).map_err(|e| e.to_string())?;
+    xbabel_babelfish::mcp::run_stdio_mcp(config, store).map_err(|e| e.to_string())
+}
+
 fn main() {
     if std::env::args().any(|arg| arg == "--check") {
         if let Err(err) = run_check() {
             eprintln!("check failed: {err}");
+            std::process::exit(1);
+        }
+        return;
+    }
+
+    if std::env::args().any(|arg| arg == "--mcp") {
+        if let Err(err) = run_mcp() {
+            eprintln!("mcp failed: {err}");
             std::process::exit(1);
         }
         return;

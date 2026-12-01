@@ -7,6 +7,7 @@ publish.workspace = true
 
 [dependencies]
 xbabel-core = { workspace = true }
+xbabel-babelfish = { workspace = true }
 xbabel-store = { workspace = true }
 xbabel-calendar = { workspace = true }
 xbabel-mail = { workspace = true }
@@ -15,7 +16,6 @@ xbabel-matrix = { workspace = true }
 xbabel-slack = { workspace = true }
 xbabel-talk = { workspace = true }
 xbabel-plugin = { workspace = true }
-xbabel-babelfish = { workspace = true }
 xbabel-stage = { workspace = true }
 xbabel-teams = { workspace = true }
 chrono = { workspace = true }
