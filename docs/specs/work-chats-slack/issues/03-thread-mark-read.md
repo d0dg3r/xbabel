@@ -4,7 +4,7 @@
 
 **Blocked by:** 02
 
-**Status:** ready-for-agent
+**Status:** claimed
 
 - [ ] `latest_messages` round-trip via Hub `open_conversation`.
 - [ ] `mark_read` clears unread when **Session** is up.
