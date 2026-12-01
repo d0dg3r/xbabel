@@ -1,12 +1,12 @@
 //! SQLite + FTS5 persistence backing `HubStore`.
 
-use crate::{HubStore, StoreError};
+use crate::{DraftStore, HubStore, StoreError};
 use rusqlite::{Connection, params};
 use std::collections::HashSet;
 use std::path::Path;
 use xbabel_core::{
-    AccountId, ContextKind, ConversationKind, ConversationSummary, MeetingLink, PresenceStatus,
-    RsvpStatus, UnifiedEvent,
+    AccountId, ContextKind, ConversationKind, ConversationSummary, DraftProposal,
+    DraftProposalKind, MeetingLink, PresenceStatus, RsvpStatus, UnifiedEvent,
 };
 
 pub struct SqliteHubStore {
@@ -73,6 +73,22 @@ impl SqliteHubStore {
                     latest_line TEXT NOT NULL,
                     presence TEXT
                 );
+                CREATE TABLE IF NOT EXISTS draft_proposals (
+                    id TEXT PRIMARY KEY,
+                    kind TEXT NOT NULL,
+                    context_id TEXT NOT NULL,
+                    account_id TEXT NOT NULL,
+                    conversation_id TEXT,
+                    body TEXT NOT NULL,
+                    event_id TEXT,
+                    title TEXT,
+                    start_epoch_secs INTEGER,
+                    end_epoch_secs INTEGER,
+                    description TEXT,
+                    location TEXT
+                );
+                CREATE INDEX IF NOT EXISTS idx_draft_proposals_context
+                    ON draft_proposals (context_id);
                 ",
             )
             .map_err(|err| StoreError::new(format!("init schema failed: {err}")))?;
@@ -391,6 +407,105 @@ impl HubStore for SqliteHubStore {
         }
         Ok(())
     }
+}
+
+impl DraftStore for SqliteHubStore {
+    fn create_draft(&mut self, draft: &DraftProposal) -> Result<(), StoreError> {
+        self.conn
+            .execute(
+                "INSERT INTO draft_proposals (
+                    id, kind, context_id, account_id, conversation_id, body,
+                    event_id, title, start_epoch_secs, end_epoch_secs, description, location
+                 ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12)",
+                params![
+                    draft.id,
+                    draft_kind_to_str(draft.kind),
+                    context_to_str(draft.context_id),
+                    draft.account_id.0,
+                    draft.conversation_id,
+                    draft.body,
+                    draft.event_id,
+                    draft.title,
+                    draft.start_epoch_secs,
+                    draft.end_epoch_secs,
+                    draft.description,
+                    draft.location,
+                ],
+            )
+            .map_err(|err| StoreError::new(format!("create draft failed: {err}")))?;
+        Ok(())
+    }
+
+    fn list_drafts_by_context(
+        &self,
+        context_id: ContextKind,
+    ) -> Result<Vec<DraftProposal>, StoreError> {
+        let mut stmt = self
+            .conn
+            .prepare(
+                "SELECT id, kind, context_id, account_id, conversation_id, body,
+                        event_id, title, start_epoch_secs, end_epoch_secs, description, location
+                 FROM draft_proposals
+                 WHERE context_id = ?1
+                 ORDER BY id ASC",
+            )
+            .map_err(|err| StoreError::new(format!("prepare draft list failed: {err}")))?;
+        let rows = stmt
+            .query_map(params![context_to_str(context_id)], row_to_draft)
+            .map_err(|err| StoreError::new(format!("query drafts failed: {err}")))?;
+        let mut drafts = Vec::new();
+        for row in rows {
+            drafts.push(row.map_err(|err| StoreError::new(format!("row decode failed: {err}")))?);
+        }
+        Ok(drafts)
+    }
+
+    fn discard_draft(&mut self, id: &str) -> Result<(), StoreError> {
+        self.conn
+            .execute("DELETE FROM draft_proposals WHERE id = ?1", params![id])
+            .map_err(|err| StoreError::new(format!("discard draft failed: {err}")))?;
+        Ok(())
+    }
+}
+
+fn draft_kind_to_str(kind: DraftProposalKind) -> &'static str {
+    match kind {
+        DraftProposalKind::ChatReply => "ChatReply",
+        DraftProposalKind::CalendarCreate => "CalendarCreate",
+        DraftProposalKind::CalendarUpdate => "CalendarUpdate",
+    }
+}
+
+fn draft_kind_from_str(raw: &str) -> Result<DraftProposalKind, StoreError> {
+    match raw {
+        "ChatReply" => Ok(DraftProposalKind::ChatReply),
+        "CalendarCreate" => Ok(DraftProposalKind::CalendarCreate),
+        "CalendarUpdate" => Ok(DraftProposalKind::CalendarUpdate),
+        other => Err(StoreError::new(format!("unknown draft kind {other}"))),
+    }
+}
+
+fn row_to_draft(row: &rusqlite::Row<'_>) -> rusqlite::Result<DraftProposal> {
+    let kind: String = row.get(1)?;
+    let context: String = row.get(2)?;
+    Ok(DraftProposal {
+        id: row.get(0)?,
+        kind: draft_kind_from_str(&kind).map_err(|err| {
+            rusqlite::Error::FromSqlConversionFailure(1, rusqlite::types::Type::Text, Box::new(err))
+        })?,
+        context_id: context_from_str(&context).map_err(|err| {
+            rusqlite::Error::FromSqlConversionFailure(2, rusqlite::types::Type::Text, Box::new(err))
+        })?,
+        account_id: AccountId(row.get(3)?),
+        conversation_id: row.get(4)?,
+        body: row.get(5)?,
+        event_id: row.get(6)?,
+        title: row.get(7)?,
+        start_epoch_secs: row.get(8)?,
+        end_epoch_secs: row.get(9)?,
+        description: row.get(10)?,
+        location: row.get(11)?,
+    })
 }
 
 fn presence_to_str(presence: PresenceStatus) -> &'static str {

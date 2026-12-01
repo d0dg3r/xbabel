@@ -4,9 +4,9 @@
 
 **Blocked by:** None (can start immediately)
 
-**Status:** claimed
+**Status:** done
 
-- [ ] `DraftProposal` supports `ChatReply` | `CalendarCreate` | `CalendarUpdate` plus `context_id`
-- [ ] `DraftStore` persists drafts across reopen of the same DB
-- [ ] List filters by **Context**; discard removes the row
-- [ ] Tests at the `DraftStore` seam (no MCP/UI yet)
+- [x] `DraftProposal` supports `ChatReply` | `CalendarCreate` | `CalendarUpdate` plus `context_id`
+- [x] `DraftStore` persists drafts across reopen of the same DB
+- [x] List filters by **Context**; discard removes the row
+- [x] Tests at the `DraftStore` seam (no MCP/UI yet)

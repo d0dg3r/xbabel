@@ -10,7 +10,10 @@ pub use sqlite::SqliteHubStore;
 pub use xbabel_core::{CalendarSourceConfig, InMemorySecretStore, SecretStore};
 
 use std::fmt;
-use xbabel_core::{AccountId, ConversationSummary, EventCache, ProviderError, UnifiedEvent};
+use xbabel_core::{
+    AccountId, ContextKind, ConversationSummary, DraftProposal, EventCache, ProviderError,
+    UnifiedEvent,
+};
 
 impl From<ProviderError> for StoreError {
     fn from(err: ProviderError) -> Self {
@@ -70,4 +73,14 @@ pub trait HubStore {
         account_id: &AccountId,
         removed_source_ids: &[String],
     ) -> Result<(), StoreError>;
+}
+
+/// Persistence for Babelfish **DraftProposal**s (create / list-by-**Context** / discard).
+pub trait DraftStore {
+    fn create_draft(&mut self, draft: &DraftProposal) -> Result<(), StoreError>;
+    fn list_drafts_by_context(
+        &self,
+        context_id: ContextKind,
+    ) -> Result<Vec<DraftProposal>, StoreError>;
+    fn discard_draft(&mut self, id: &str) -> Result<(), StoreError>;
 }

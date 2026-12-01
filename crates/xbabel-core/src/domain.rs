@@ -352,11 +352,27 @@ pub struct UnifiedEvent {
     pub meeting_links: Vec<MeetingLink>,
 }
 
-/// Agent-generated reply or reaction draft requiring explicit human approval.
+/// Kind of Babelfish **DraftProposal** (chat reply or calendar create/update).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum DraftProposalKind {
+    ChatReply,
+    CalendarCreate,
+    CalendarUpdate,
+}
+
+/// Agent-generated reply or scheduling draft requiring explicit human approval.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct DraftProposal {
     pub id: String,
+    pub kind: DraftProposalKind,
+    pub context_id: ContextKind,
     pub account_id: AccountId,
-    pub conversation_id: String,
+    pub conversation_id: Option<String>,
     pub body: String,
+    pub event_id: Option<String>,
+    pub title: Option<String>,
+    pub start_epoch_secs: Option<i64>,
+    pub end_epoch_secs: Option<i64>,
+    pub description: Option<String>,
+    pub location: Option<String>,
 }
