@@ -3599,6 +3599,44 @@ while True:
     }
 
     #[test]
+    fn set_talk_account_enabled_toggles_without_wiping_app_password() {
+        use xbabel_store::InMemorySecretStore;
+        use xbabel_talk::talk_secret_key;
+
+        let dir = tempfile::tempdir().expect("dir");
+        let cfg_path = dir.path().join("config.toml");
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot_with_secrets(
+            HubConfig::default(),
+            Some(cfg_path),
+            Box::new(store),
+            Box::new(InMemorySecretStore::default()),
+        )
+        .expect("boot");
+        let talk_id = hub
+            .add_talk_account(
+                "Talk",
+                "https://cloud.example.lan",
+                "joe",
+                "keep-app-password-secret",
+                ContextKind::Work,
+            )
+            .expect("add");
+        hub.set_talk_account_enabled(&talk_id, false)
+            .expect("disable");
+        assert!(!hub.config().talk_accounts[0].enabled);
+        let account_id = hub.config().talk_accounts[0].account_id.clone();
+        let key = talk_secret_key(&account_id, &talk_id);
+        assert_eq!(
+            hub.secrets().get_secret(&key).expect("get").as_deref(),
+            Some("keep-app-password-secret")
+        );
+        hub.set_talk_account_enabled(&talk_id, true)
+            .expect("enable");
+        assert!(hub.config().talk_accounts[0].enabled);
+    }
+
+    #[test]
     fn add_talk_account_stores_app_password_in_secret_store_and_attaches_fake_provider() {
         use xbabel_core::ProviderKind;
         use xbabel_store::{InMemorySecretStore, load_config};
@@ -3656,6 +3694,31 @@ while True:
     }
 
     #[test]
+    fn talk_refresh_skips_disabled_accounts() {
+        use xbabel_core::{ConversationKind, ConversationSummary};
+        use xbabel_talk::FakeTalkChatProvider;
+
+        let (mut hub, talk_account) = boot_talk_hub(ContextKind::Work);
+        let talk_id = hub.config().talk_accounts[0].id.clone();
+        let mut talk = FakeTalkChatProvider::new(talk_account.clone());
+        talk.conversations = vec![ConversationSummary {
+            id: "room-token".into(),
+            account_id: talk_account,
+            context: ContextKind::Work,
+            kind: ConversationKind::Direct,
+            title: "Talk Ada".into(),
+            unread_count: 1,
+            latest_line: "ping".into(),
+            presence: None,
+        }];
+        hub.attach_chat_provider(Box::new(talk));
+        hub.set_talk_account_enabled(&talk_id, false)
+            .expect("disable");
+        hub.refresh_live_inbox();
+        assert!(hub.visible_conversations().is_empty());
+    }
+
+    #[test]
     fn slack_refresh_skips_disabled_accounts() {
         use xbabel_core::{ConversationKind, ConversationSummary};
         use xbabel_slack::FakeSlackChatProvider;
@@ -3705,6 +3768,36 @@ while True:
             .slack_accounts
             .iter()
             .find(|a| a.id == slack_id)
+            .unwrap()
+            .account_id
+            .clone();
+        (hub, account_id)
+    }
+
+    fn boot_talk_hub(context: ContextKind) -> (HubController, AccountId) {
+        use xbabel_store::InMemorySecretStore;
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot_with_secrets(
+            HubConfig::default(),
+            None,
+            Box::new(store),
+            Box::new(InMemorySecretStore::default()),
+        )
+        .expect("boot");
+        let talk_id = hub
+            .add_talk_account(
+                "Talk",
+                "https://cloud.example.lan",
+                "joe",
+                "app-password",
+                context,
+            )
+            .expect("talk");
+        let account_id = hub
+            .config()
+            .talk_accounts
+            .iter()
+            .find(|a| a.id == talk_id)
             .unwrap()
             .account_id
             .clone();
