@@ -11,7 +11,10 @@ fn persists_and_queries_unified_events_by_time_range() {
         title: "Architecture Sync".into(),
         start_epoch_secs: 1_700_001_000,
         end_epoch_secs: 1_700_004_600,
-        source_accounts: vec![AccountId("work-teams".into()), AccountId("work-google".into())],
+        source_accounts: vec![
+            AccountId("work-teams".into()),
+            AccountId("work-google".into()),
+        ],
         meeting_links: vec![MeetingLink {
             platform: MeetingPlatform::Jitsi,
             url: "https://meet.jit.si/xbabel-arch".into(),
@@ -30,7 +33,9 @@ fn persists_and_queries_unified_events_by_time_range() {
     };
 
     store.upsert_unified_event(&in_range).expect("upsert ev-1");
-    store.upsert_unified_event(&out_of_range).expect("upsert ev-2");
+    store
+        .upsert_unified_event(&out_of_range)
+        .expect("upsert ev-2");
 
     let events = store
         .list_events_in_range(1_700_000_000, 1_700_100_000)
@@ -65,14 +70,26 @@ fn searches_events_with_fts_and_updates_on_upsert() {
     };
 
     store.upsert_unified_event(&arch).expect("upsert arch");
-    store.upsert_unified_event(&dentist).expect("upsert dentist");
+    store
+        .upsert_unified_event(&dentist)
+        .expect("upsert dentist");
 
     let arch_hits = store.search_events("arch").expect("search arch");
     assert_eq!(arch_hits, vec![arch.clone()]);
 
     arch.title = "Platform Review".into();
-    store.upsert_unified_event(&arch).expect("re-upsert updated title");
+    store
+        .upsert_unified_event(&arch)
+        .expect("re-upsert updated title");
 
-    assert!(store.search_events("arch").expect("stale title gone").is_empty());
-    assert_eq!(store.search_events("plat").expect("search updated title"), vec![arch]);
+    assert!(
+        store
+            .search_events("arch")
+            .expect("stale title gone")
+            .is_empty()
+    );
+    assert_eq!(
+        store.search_events("plat").expect("search updated title"),
+        vec![arch]
+    );
 }

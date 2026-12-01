@@ -4,15 +4,32 @@ pub mod config;
 pub mod secrets;
 pub mod sqlite;
 
-pub use config::{
-    AccountConfig, CalendarSourceConfig, HubConfig, QuietHoursConfig, XdgPaths, load_config,
-    save_config,
-};
-pub use secrets::{InMemorySecretStore, OsKeyringSecretStore, SecretStore};
+pub use config::{AccountConfig, HubConfig, QuietHoursConfig, XdgPaths, load_config, save_config};
+pub use secrets::OsKeyringSecretStore;
 pub use sqlite::SqliteHubStore;
+pub use xbabel_core::{CalendarSourceConfig, InMemorySecretStore, SecretStore};
 
 use std::fmt;
-use xbabel_core::{ConversationSummary, UnifiedEvent};
+use xbabel_core::{ConversationSummary, EventCache, ProviderError, UnifiedEvent};
+
+impl From<ProviderError> for StoreError {
+    fn from(err: ProviderError) -> Self {
+        StoreError::new(err.message)
+    }
+}
+
+/// Adapts a `HubStore` to the calendar `EventCache` seam.
+pub struct HubStoreEventCache<'a> {
+    pub inner: &'a mut dyn HubStore,
+}
+
+impl EventCache for HubStoreEventCache<'_> {
+    fn upsert_unified_event(&mut self, event: &UnifiedEvent) -> Result<(), ProviderError> {
+        self.inner
+            .upsert_unified_event(event)
+            .map_err(|err| ProviderError::new(err.to_string()))
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct StoreError {
@@ -37,6 +54,9 @@ impl std::error::Error for StoreError {}
 
 /// Repository contract backing instant startup, offline reading, and `Ctrl+K` FTS.
 pub trait HubStore {
+    fn upsert_conversation(&mut self, conversation: &ConversationSummary)
+    -> Result<(), StoreError>;
+    fn list_conversations(&self) -> Result<Vec<ConversationSummary>, StoreError>;
     fn search_conversations(&self, query: &str) -> Result<Vec<ConversationSummary>, StoreError>;
     fn upsert_unified_event(&mut self, event: &UnifiedEvent) -> Result<(), StoreError>;
     fn list_events_in_range(

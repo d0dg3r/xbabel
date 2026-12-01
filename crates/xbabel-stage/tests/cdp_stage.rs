@@ -6,11 +6,9 @@ use std::thread;
 
 use serde_json::json;
 use xbabel_core::{AccountId, ContextKind, MeetingPlatform};
-use xbabel_stage::cdp::{cdp_navigate, cdp_toggle_mute, query_page_targets};
-use xbabel_stage::chromium::{
-    effective_stage_route, stage_partition_name, stage_profile_dir,
-};
 use xbabel_stage::StageRoute;
+use xbabel_stage::cdp::{cdp_navigate, cdp_toggle_mute, query_page_targets};
+use xbabel_stage::chromium::{effective_stage_route, stage_partition_name, stage_profile_dir};
 
 #[test]
 fn reads_cdp_targets_on_keep_alive_socket_without_waiting_for_eof() {

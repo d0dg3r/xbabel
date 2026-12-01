@@ -29,11 +29,11 @@ _Avoid_: Token, cookie jar, login state
 ### Chat, Calls & Meetings
 
 **Conversation**:
-A chat or channel thread belonging to a specific **Account**, displayed with its account badge inside either a filtered **Context** view or a unified inbox.
+A 1:1 or group chat belonging to a specific **Account**, displayed with its account badge inside either a filtered **Context** view or a unified inbox.
 _Avoid_: Room, DM, channel, thread (when referring to the top-level entity)
 
 **Call**:
-A native real-time audio/video or telephony session handled directly in Rust (Microsoft Teams Org calling or SIP/VoIP).
+A 1:1 real-time audio/video session on a Teams Org **Account**, or a telephony session (SIP/VoIP), owned by the **Hub** and distinct from a **MeetingStage**.
 _Avoid_: Web meeting, conference tab
 
 **MeetingStage**:

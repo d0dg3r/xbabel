@@ -4,11 +4,11 @@ use std::path::PathBuf;
 use std::thread;
 
 use serde_json::json;
-use xbabel_core::{AccountId, ContextKind, ProviderKind, SessionHealth};
-use xbabel_stage::chromium::stage_partition_name;
+use xbabel_core::{AccountId, ContextKind, ProviderKind, SessionHealth, stage_partition_name};
+use xbabel_core::{InMemorySecretStore, SecretStore};
 use xbabel_teams::session::{
-    TeamsSessionState, classify_teams_session_state, probe_teams_session,
-    teams_session_profile_dir,
+    TeamsSessionState, classify_teams_session_state, install_runtime_graph_token,
+    probe_teams_session, read_graph_access_token, teams_session_profile_dir,
 };
 use xbabel_teams::{TeamsAccountKind, TeamsSessionSpec};
 
@@ -147,5 +147,67 @@ fn manages_concurrent_org_and_personal_specs_with_distinct_partitions() {
     assert_eq!(
         pers_dir,
         PathBuf::from("/tmp/xbabel-teams-test/stage/teams-personal-2")
+    );
+}
+
+#[test]
+fn reads_a_graph_token_from_cdp_into_the_secret_store_only() {
+    let ws_listener = TcpListener::bind("127.0.0.1:0").expect("bind mock cdp ws");
+    let ws_addr = ws_listener.local_addr().unwrap();
+    let http_listener = TcpListener::bind("127.0.0.1:0").expect("bind mock cdp http");
+    let http_port = http_listener.local_addr().unwrap().port();
+
+    let http_srv = thread::spawn(move || {
+        let (mut stream, _) = http_listener.accept().unwrap();
+        let mut buf = [0u8; 512];
+        let _ = stream.read(&mut buf);
+        let body = json!([{
+            "id": "teams-page-1",
+            "type": "page",
+            "title": "Chat | Microsoft Teams",
+            "url": "https://teams.cloud.microsoft/",
+            "webSocketDebuggerUrl": format!("ws://{ws_addr}/devtools/page/teams-page-1")
+        }])
+        .to_string();
+        let hdr = format!(
+            "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: keep-alive\r\n\r\n",
+            body.len()
+        );
+        stream.write_all(hdr.as_bytes()).unwrap();
+        stream.write_all(body.as_bytes()).unwrap();
+        thread::sleep(std::time::Duration::from_millis(300));
+    });
+
+    let ws_srv = thread::spawn(move || {
+        let (stream, _) = ws_listener.accept().unwrap();
+        let mut ws = tungstenite::accept(stream).unwrap();
+        let msg = ws.read().unwrap();
+        let req: serde_json::Value = serde_json::from_str(msg.to_text().unwrap()).unwrap();
+        let id = req["id"].as_u64().unwrap();
+        let reply = json!({
+            "id": id,
+            "result": { "result": { "type": "string", "value": "ey.graph-token-test" } }
+        });
+        ws.send(tungstenite::Message::Text(reply.to_string().into()))
+            .unwrap();
+        let _ = ws.close(None);
+    });
+
+    let token = read_graph_access_token(http_port)
+        .expect("read")
+        .expect("token present");
+    http_srv.join().unwrap();
+    ws_srv.join().unwrap();
+    assert_eq!(token, "ey.graph-token-test");
+
+    let account = AccountId("teams:org:1".into());
+    let mut secrets = InMemorySecretStore::default();
+    install_runtime_graph_token(&mut secrets, &account, &token).expect("store");
+    assert_eq!(
+        secrets
+            .get_secret("outlook:graph:teams:org:1")
+            .expect("get")
+            .as_deref(),
+        Some("ey.graph-token-test")
     );
 }

@@ -27,8 +27,11 @@ pub fn route_meeting(platform: MeetingPlatform) -> StageRoute {
 
 /// Lifecycle handle for an active embedded `MeetingStage`.
 pub trait MeetingStageController {
-    fn open_stage(&mut self, account_id: &AccountId, link: &MeetingLink)
-    -> Result<(), ProviderError>;
+    fn open_stage(
+        &mut self,
+        account_id: &AccountId,
+        link: &MeetingLink,
+    ) -> Result<(), ProviderError>;
 
     /// Opens a meeting stage partitioned for `context` (Work vs Personal) when applicable.
     fn open_stage_in_context(
@@ -52,7 +55,10 @@ mod tests {
 
     #[test]
     fn routes_native_and_embedded_platforms_per_adr_0003() {
-        assert_eq!(route_meeting(MeetingPlatform::Teams), StageRoute::NativeCall);
+        assert_eq!(
+            route_meeting(MeetingPlatform::Teams),
+            StageRoute::NativeCall
+        );
         assert_eq!(route_meeting(MeetingPlatform::Sip), StageRoute::NativeCall);
         assert_eq!(
             route_meeting(MeetingPlatform::GoogleMeet),

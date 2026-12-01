@@ -83,6 +83,7 @@ fn simple_repeat_renders_rrule_and_round_trips_through_ics_parser() {
         None,
         None,
         SimpleRepeat::Weekly.to_rrule(),
+        None,
     );
     assert!(ics.contains("RRULE:FREQ=WEEKLY"));
 

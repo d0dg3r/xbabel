@@ -41,6 +41,11 @@ pub trait CallProvider {
     fn set_muted(&mut self, muted: bool) -> Result<(), ProviderError>;
 }
 
+/// Offline cache seam used by calendar sync. Persistence stays in `xbabel-store`.
+pub trait EventCache {
+    fn upsert_unified_event(&mut self, event: &UnifiedEvent) -> Result<(), ProviderError>;
+}
+
 /// Contract for Read/Write `CalendarSource`s.
 pub trait CalendarProvider {
     fn account_id(&self) -> &AccountId;

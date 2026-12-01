@@ -1,32 +1,38 @@
-use chrono::{DateTime, Datelike, Duration, Local, Months, NaiveDate, TimeZone, Utc, Weekday};
-use std::collections::{HashMap, HashSet};
-use std::path::PathBuf;
-use xbabel_calendar::caldav::{CalDavEventWrite, DiscoveredCalendar};
-use xbabel_calendar::google::{
+pub(crate) use chrono::{
+    DateTime, Datelike, Duration, Local, Months, NaiveDate, TimeZone, Utc, Weekday,
+};
+pub(crate) use std::collections::{HashMap, HashSet};
+pub(crate) use std::path::PathBuf;
+pub(crate) use xbabel_calendar::caldav::{CalDavEventWrite, DiscoveredCalendar};
+pub(crate) use xbabel_calendar::google::{
     GoogleCalendarInfo, GoogleEventWrite, GoogleOAuthSecret, google_calendar_source_url,
     google_secret_key,
 };
-use xbabel_calendar::layout::{SimpleRepeat, conflicting_events, generate_jitsi_room_url};
-use xbabel_calendar::outlook::{
+pub(crate) use xbabel_calendar::ics::split_series_occurrence;
+pub(crate) use xbabel_calendar::layout::{
+    SimpleRepeat, conflicting_events, generate_jitsi_room_url,
+};
+pub(crate) use xbabel_calendar::outlook::{
     OUTLOOK_GRAPH_API_BASE, OutlookEventWrite, outlook_calendar_source_url,
 };
-use xbabel_calendar::sync::{
+pub(crate) use xbabel_calendar::sync::{
     SYNC_INTERVAL_SECS, SourceSyncError, SyncReport, caldav_secret_key, rsvp_on_source,
     sync_calendar_sources, write_event_to_source, write_google_event_to_source,
     write_outlook_event_to_source,
 };
-use xbabel_core::{
-    AccountId, CalendarSourceKind, ContextFilter, ContextKind, MeetingLink, MeetingPlatform,
-    ProviderError, ProviderKind, RsvpStatus, UnifiedEvent, detect_meeting_platform,
+pub(crate) use xbabel_core::{
+    AccountId, CalendarSourceKind, ContextFilter, ContextKind, ConversationSummary, MeetingLink,
+    MeetingPlatform, ProviderError, ProviderKind, RsvpStatus, UnifiedEvent,
+    detect_meeting_platform,
 };
-use xbabel_stage::chromium::stage_partition_name;
-use xbabel_stage::reminders::{DueReminder, QuietHoursWindow, ReminderScheduler};
-use xbabel_stage::MeetingStageController;
-use xbabel_teams::{TeamsAccountKind, TeamsSessionSpec};
-use xbabel_store::{
-    AccountConfig, CalendarSourceConfig, HubConfig, HubStore, InMemorySecretStore, SecretStore,
-    StoreError, save_config,
+pub(crate) use xbabel_stage::MeetingStageController;
+pub(crate) use xbabel_stage::chromium::stage_partition_name;
+pub(crate) use xbabel_stage::reminders::{DueReminder, QuietHoursWindow, ReminderScheduler};
+pub(crate) use xbabel_store::{
+    AccountConfig, CalendarSourceConfig, HubConfig, HubStore, HubStoreEventCache,
+    InMemorySecretStore, SecretStore, StoreError, save_config,
 };
+pub(crate) use xbabel_teams::{TeamsAccountKind, TeamsSessionSpec};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum MeetingLinkChoice {
@@ -147,10 +153,17 @@ pub struct HubController {
     calendar_view: CalendarView,
     anchor_date: NaiveDate,
     cached_events: Vec<UnifiedEvent>,
+    cached_conversations: Vec<ConversationSummary>,
     selected_event_id: Option<String>,
     last_sync_epoch_secs: Option<i64>,
     last_sync_errors: Vec<SourceSyncError>,
 }
+
+mod calendar;
+mod chats;
+mod palette;
+mod settings;
+mod stage;
 
 impl HubController {
     #[allow(dead_code)]
@@ -162,7 +175,6 @@ impl HubController {
             Box::new(InMemorySecretStore::default()),
         )
     }
-
     #[allow(dead_code)]
     pub fn boot_with_secrets(
         config: HubConfig,
@@ -178,7 +190,6 @@ impl HubController {
             Box::new(NoopStageController),
         )
     }
-
     pub fn boot_with_stage(
         config: HubConfig,
         config_path: Option<PathBuf>,
@@ -187,6 +198,7 @@ impl HubController {
         stage: Box<dyn MeetingStageController>,
     ) -> Result<Self, StoreError> {
         let cached_events = store.list_events_in_range(i64::MIN / 2, i64::MAX / 2)?;
+        let cached_conversations = store.list_conversations()?;
         Ok(Self {
             config,
             config_path,
@@ -201,32 +213,30 @@ impl HubController {
             calendar_view: CalendarView::Week,
             anchor_date: Local::now().date_naive(),
             cached_events,
+            cached_conversations,
             selected_event_id: None,
             last_sync_epoch_secs: None,
             last_sync_errors: Vec::new(),
         })
     }
-
     pub fn config(&self) -> &HubConfig {
         &self.config
     }
-
     pub fn secrets(&self) -> &dyn SecretStore {
         &*self.secrets
     }
-
+    pub fn secrets_mut(&mut self) -> &mut dyn SecretStore {
+        &mut *self.secrets
+    }
     pub fn section(&self) -> HubSection {
         self.section
     }
-
     pub fn set_section(&mut self, section: HubSection) {
         self.section = section;
     }
-
     pub fn context_filter(&self) -> ContextFilter {
         self.context_filter
     }
-
     pub fn set_context_filter(&mut self, filter: ContextFilter) {
         self.context_filter = filter;
         let still_visible = self
@@ -237,1267 +247,17 @@ impl HubController {
             self.selected_event_id = None;
         }
     }
-
-    pub fn calendar_view(&self) -> CalendarView {
-        self.calendar_view
-    }
-
-    pub fn set_calendar_view(&mut self, view: CalendarView) {
-        self.calendar_view = view;
-    }
-
-    pub fn anchor_date(&self) -> NaiveDate {
-        self.anchor_date
-    }
-
-    #[cfg_attr(not(test), allow(dead_code))]
-    pub fn set_anchor_date(&mut self, date: NaiveDate) {
-        self.anchor_date = date;
-    }
-
-    pub fn step_period(&mut self, delta: i32) {
-        self.anchor_date = match self.calendar_view {
-            CalendarView::Day | CalendarView::Agenda => {
-                self.anchor_date + Duration::days(i64::from(delta))
-            }
-            CalendarView::Week => self.anchor_date + Duration::days(i64::from(delta) * 7),
-            CalendarView::Month => {
-                let first = NaiveDate::from_ymd_opt(self.anchor_date.year(), self.anchor_date.month(), 1)
-                    .unwrap_or(self.anchor_date);
-                if delta >= 0 {
-                    first
-                        .checked_add_months(Months::new(delta as u32))
-                        .unwrap_or(first)
-                } else {
-                    first
-                        .checked_sub_months(Months::new((-delta) as u32))
-                        .unwrap_or(first)
-                }
-            }
-        };
-    }
-
-    pub fn jump_today(&mut self) {
-        self.anchor_date = Local::now().date_naive();
-    }
-
-    pub fn events_for_active_view(&self) -> Vec<&UnifiedEvent> {
-        let visible = self.visible_events();
-        let (range_start, range_end) = self.active_date_range();
-
-        visible
-            .into_iter()
-            .filter(|ev| {
-                if let Some(day_str) = &ev.all_day_date
-                    && let Ok(start_d) = NaiveDate::parse_from_str(day_str, "%Y-%m-%d")
-                {
-                    let end_d = ev
-                        .all_day_end_date
-                        .as_deref()
-                        .and_then(|s| NaiveDate::parse_from_str(s, "%Y-%m-%d").ok())
-                        .unwrap_or_else(|| start_d + Duration::days(1));
-                    return match range_end {
-                        Some(r_end) => start_d <= r_end && end_d > range_start,
-                        None => end_d > range_start,
-                    };
-                }
-
-                let start_ts = range_start
-                    .and_hms_opt(0, 0, 0)
-                    .map(|ndt| Utc.from_utc_datetime(&ndt).timestamp())
-                    .unwrap_or(0);
-                match range_end {
-                    Some(r_end) => {
-                        let end_ts = r_end
-                            .and_hms_opt(23, 59, 59)
-                            .map(|ndt| Utc.from_utc_datetime(&ndt).timestamp())
-                            .unwrap_or(i64::MAX);
-                        ev.end_epoch_secs >= start_ts && ev.start_epoch_secs <= end_ts
-                    }
-                    None => ev.end_epoch_secs >= start_ts,
-                }
-            })
-            .collect()
-    }
-
-    pub fn active_date_range(&self) -> (NaiveDate, Option<NaiveDate>) {
-        match self.calendar_view {
-            CalendarView::Day => (self.anchor_date, Some(self.anchor_date)),
-            CalendarView::Week => {
-                let week = self.anchor_date.week(Weekday::Mon);
-                (week.first_day(), Some(week.last_day()))
-            }
-            CalendarView::Month => {
-                let start = NaiveDate::from_ymd_opt(self.anchor_date.year(), self.anchor_date.month(), 1)
-                    .unwrap_or(self.anchor_date);
-                let next_month = start.checked_add_months(Months::new(1)).unwrap_or(start);
-                let end = next_month - Duration::days(1);
-                (start, Some(end))
-            }
-            CalendarView::Agenda => (self.anchor_date, None),
-        }
-    }
-
-    pub fn selected_event_conflicts(&self) -> Vec<&UnifiedEvent> {
-        let Some(selected) = self.selected_event() else {
-            return Vec::new();
-        };
-        let visible = self.visible_events();
-        conflicting_events(selected, &visible)
-    }
-
-    pub fn writable_sources_for_active_context(&self) -> Vec<&CalendarSourceConfig> {
-        self.config
-            .calendar_sources
-            .iter()
-            .filter(|s| s.enabled && s.writable && self.context_filter.matches(s.context))
-            .collect()
-    }
-
-    pub fn create_event(&mut self, draft: EventDraft) -> Result<UnifiedEvent, StoreError> {
-        let targets = self.resolve_write_targets(&draft.extra_target_source_ids);
-        let source_ids: Vec<String> = targets.iter().map(|s| s.id.clone()).collect();
-        let mut source_accounts: Vec<AccountId> = Vec::new();
-        for src in &targets {
-            if !source_accounts.contains(&src.account_id) {
-                source_accounts.push(src.account_id.clone());
-            }
-        }
-
-        let stamp = Utc::now().timestamp_nanos_opt().unwrap_or(draft.start_epoch_secs);
-        let uid = format!("xbabel-{}@xbabel.local", stamp.abs());
-
-        let mut meeting_links = Vec::new();
-        let mut location = draft.location.clone();
-        match &draft.meeting_link {
-            MeetingLinkChoice::None => {}
-            MeetingLinkChoice::Jitsi => {
-                let url = generate_jitsi_room_url(
-                    &self.config.default_jitsi_base_url,
-                    &draft.title,
-                    stamp.unsigned_abs(),
-                );
-                if location.as_deref().unwrap_or("").is_empty() {
-                    location = Some(url.clone());
-                }
-                meeting_links.push(MeetingLink {
-                    platform: MeetingPlatform::Jitsi,
-                    url,
-                });
-            }
-            MeetingLinkChoice::GoogleMeet | MeetingLinkChoice::TeamsMeeting => {}
-            MeetingLinkChoice::Custom(raw) => {
-                let trimmed = raw.trim().to_string();
-                if !trimmed.is_empty() {
-                    if location.as_deref().unwrap_or("").is_empty() {
-                        location = Some(trimmed.clone());
-                    }
-                    let platform = detect_meeting_platform(&trimmed).unwrap_or(MeetingPlatform::Jitsi);
-                    meeting_links.push(MeetingLink {
-                        platform,
-                        url: trimmed,
-                    });
-                }
-            }
-        }
-
-        let want_meet = draft.meeting_link == MeetingLinkChoice::GoogleMeet;
-        let mut remote_href = None;
-        let mut etag = None;
-        for src in &targets {
-            if src.kind == CalendarSourceKind::CalDav && !src.url.is_empty() {
-                let write = CalDavEventWrite {
-                    uid: uid.clone(),
-                    title: draft.title.clone(),
-                    start_epoch_secs: draft.start_epoch_secs,
-                    end_epoch_secs: draft.end_epoch_secs,
-                    description: draft.description.clone(),
-                    location: location.clone(),
-                    attendee_email: src.username.clone(),
-                    rsvp_status: None,
-                    remote_href: None,
-                    rrule: draft.repeat.to_rrule().map(ToString::to_string),
-                };
-                match write_event_to_source(src, &*self.secrets, &write) {
-                    Ok(new_etag) => {
-                        if remote_href.is_none() {
-                            remote_href =
-                                Some(format!("{}/{}.ics", src.url.trim_end_matches('/'), uid));
-                            etag = new_etag;
-                        }
-                    }
-                    Err(msg) => {
-                        self.last_sync_errors.push(SourceSyncError {
-                            source_id: src.id.clone(),
-                            source_name: src.name.clone(),
-                            message: msg,
-                        });
-                    }
-                }
-            } else if src.kind == CalendarSourceKind::GoogleCalendar && !src.url.is_empty() {
-                let g_write = GoogleEventWrite {
-                    event_id: None,
-                    ical_uid: uid.clone(),
-                    title: draft.title.clone(),
-                    start_epoch_secs: draft.start_epoch_secs,
-                    end_epoch_secs: draft.end_epoch_secs,
-                    description: draft.description.clone(),
-                    location: location.clone(),
-                    create_meet_link: want_meet,
-                };
-                match write_google_event_to_source(src, &*self.secrets, &g_write) {
-                    Ok(res) => {
-                        if remote_href.is_none() {
-                            remote_href = Some(res.remote_href);
-                        }
-                        if let Some(meet_url) = res.meet_url
-                            && !meeting_links.iter().any(|l| l.url == meet_url)
-                        {
-                            if location.as_deref().unwrap_or("").is_empty() {
-                                location = Some(meet_url.clone());
-                            }
-                            meeting_links.push(MeetingLink {
-                                platform: MeetingPlatform::GoogleMeet,
-                                url: meet_url,
-                            });
-                        }
-                    }
-                    Err(msg) => {
-                        self.last_sync_errors.push(SourceSyncError {
-                            source_id: src.id.clone(),
-                            source_name: src.name.clone(),
-                            message: msg,
-                        });
-                    }
-                }
-            } else if src.kind == CalendarSourceKind::OutlookTeams && !src.url.is_empty() {
-                let want_teams = draft.meeting_link == MeetingLinkChoice::TeamsMeeting;
-                let o_write = OutlookEventWrite {
-                    event_id: None,
-                    title: draft.title.clone(),
-                    start_epoch_secs: draft.start_epoch_secs,
-                    end_epoch_secs: draft.end_epoch_secs,
-                    description: draft.description.clone(),
-                    location: location.clone(),
-                    create_teams_meeting: want_teams,
-                };
-                match write_outlook_event_to_source(src, &*self.secrets, &o_write) {
-                    Ok(res) => {
-                        if remote_href.is_none() {
-                            remote_href = Some(res.remote_href);
-                        }
-                        if let Some(join_url) = res.teams_join_url
-                            && !meeting_links.iter().any(|l| l.url == join_url)
-                        {
-                            if location.as_deref().unwrap_or("").is_empty() {
-                                location = Some(join_url.clone());
-                            }
-                            meeting_links.push(MeetingLink {
-                                platform: MeetingPlatform::Teams,
-                                url: join_url,
-                            });
-                        }
-                    }
-                    Err(msg) => {
-                        self.last_sync_errors.push(SourceSyncError {
-                            source_id: src.id.clone(),
-                            source_name: src.name.clone(),
-                            message: msg,
-                        });
-                    }
-                }
-            }
-        }
-
-        let event = UnifiedEvent {
-            id: uid.clone(),
-            ical_uid: Some(uid),
-            title: draft.title,
-            start_epoch_secs: draft.start_epoch_secs,
-            end_epoch_secs: draft.end_epoch_secs,
-            all_day_date: None,
-            all_day_end_date: None,
-            description: draft.description,
-            location,
-            source_accounts,
-            source_ids,
-            read_only: false,
-            rsvp_status: None,
-            remote_href,
-            etag,
-            meeting_links,
-        };
-
-        self.store.upsert_unified_event(&event)?;
-        self.refresh_from_store()?;
-        self.selected_event_id = Some(event.id.clone());
-        Ok(event)
-    }
-
-    pub fn update_event(
-        &mut self,
-        event_id: &str,
-        draft: EventDraft,
-    ) -> Result<UnifiedEvent, StoreError> {
-        let existing = self
-            .cached_events
-            .iter()
-            .find(|e| e.id == event_id)
-            .cloned()
-            .ok_or_else(|| StoreError::new(format!("event {event_id} not found")))?;
-
-        if existing.read_only {
-            return Err(StoreError::new(
-                "Event is read-only and cannot be modified",
-            ));
-        }
-
-        let mut updated = existing;
-        updated.title = draft.title;
-        updated.start_epoch_secs = draft.start_epoch_secs;
-        updated.end_epoch_secs = draft.end_epoch_secs;
-        updated.location = draft.location;
-        updated.description = draft.description;
-
-        match &draft.meeting_link {
-            MeetingLinkChoice::None => {}
-            MeetingLinkChoice::Jitsi => {
-                let stamp = Utc::now().timestamp_nanos_opt().unwrap_or(draft.start_epoch_secs);
-                let url = generate_jitsi_room_url(
-                    &self.config.default_jitsi_base_url,
-                    &updated.title,
-                    stamp.unsigned_abs(),
-                );
-                updated.meeting_links = vec![MeetingLink {
-                    platform: MeetingPlatform::Jitsi,
-                    url,
-                }];
-            }
-            MeetingLinkChoice::GoogleMeet | MeetingLinkChoice::TeamsMeeting => {}
-            MeetingLinkChoice::Custom(raw) => {
-                let trimmed = raw.trim().to_string();
-                if !trimmed.is_empty() {
-                    let platform = detect_meeting_platform(&trimmed).unwrap_or(MeetingPlatform::Jitsi);
-                    updated.meeting_links = vec![MeetingLink {
-                        platform,
-                        url: trimmed,
-                    }];
-                }
-            }
-        }
-
-        let want_meet = draft.meeting_link == MeetingLinkChoice::GoogleMeet;
-        let uid = updated.ical_uid.clone().unwrap_or_else(|| updated.id.clone());
-        let target_src_ids = updated.source_ids.clone();
-        for src_id in &target_src_ids {
-            if let Some(src) = self.config.calendar_sources.iter().find(|s| &s.id == src_id)
-                && src.writable
-                && !src.url.is_empty()
-            {
-                if src.kind == CalendarSourceKind::CalDav {
-                    let write = CalDavEventWrite {
-                        uid: uid.clone(),
-                        title: updated.title.clone(),
-                        start_epoch_secs: updated.start_epoch_secs,
-                        end_epoch_secs: updated.end_epoch_secs,
-                        description: updated.description.clone(),
-                        location: updated.location.clone(),
-                        attendee_email: src.username.clone(),
-                        rsvp_status: updated.rsvp_status,
-                        remote_href: updated.remote_href.clone(),
-                        rrule: draft.repeat.to_rrule().map(ToString::to_string),
-                    };
-                    if let Err(msg) = write_event_to_source(src, &*self.secrets, &write) {
-                        self.last_sync_errors.push(SourceSyncError {
-                            source_id: src.id.clone(),
-                            source_name: src.name.clone(),
-                            message: msg,
-                        });
-                    }
-                } else if src.kind == CalendarSourceKind::GoogleCalendar {
-                    let event_id = updated
-                        .remote_href
-                        .as_deref()
-                        .and_then(|href| href.rsplit_once("/events/").map(|(_, id)| id.to_string()));
-                    let g_write = GoogleEventWrite {
-                        event_id,
-                        ical_uid: uid.clone(),
-                        title: updated.title.clone(),
-                        start_epoch_secs: updated.start_epoch_secs,
-                        end_epoch_secs: updated.end_epoch_secs,
-                        description: updated.description.clone(),
-                        location: updated.location.clone(),
-                        create_meet_link: want_meet,
-                    };
-                    match write_google_event_to_source(src, &*self.secrets, &g_write) {
-                        Ok(res) => {
-                            updated.remote_href = Some(res.remote_href);
-                            if let Some(meet_url) = res.meet_url
-                                && !updated.meeting_links.iter().any(|l| l.url == meet_url)
-                            {
-                                updated.meeting_links.push(MeetingLink {
-                                    platform: MeetingPlatform::GoogleMeet,
-                                    url: meet_url,
-                                });
-                            }
-                        }
-                        Err(msg) => {
-                            self.last_sync_errors.push(SourceSyncError {
-                                source_id: src.id.clone(),
-                                source_name: src.name.clone(),
-                                message: msg,
-                            });
-                        }
-                    }
-                } else if src.kind == CalendarSourceKind::OutlookTeams {
-                    let event_id = updated
-                        .remote_href
-                        .as_deref()
-                        .and_then(|href| href.rsplit_once("/events/").map(|(_, id)| id.to_string()));
-                    let o_write = OutlookEventWrite {
-                        event_id,
-                        title: updated.title.clone(),
-                        start_epoch_secs: updated.start_epoch_secs,
-                        end_epoch_secs: updated.end_epoch_secs,
-                        description: updated.description.clone(),
-                        location: updated.location.clone(),
-                        create_teams_meeting: draft.meeting_link == MeetingLinkChoice::TeamsMeeting,
-                    };
-                    match write_outlook_event_to_source(src, &*self.secrets, &o_write) {
-                        Ok(res) => {
-                            updated.remote_href = Some(res.remote_href);
-                            if let Some(join_url) = res.teams_join_url
-                                && !updated.meeting_links.iter().any(|l| l.url == join_url)
-                            {
-                                updated.meeting_links.push(MeetingLink {
-                                    platform: MeetingPlatform::Teams,
-                                    url: join_url,
-                                });
-                            }
-                        }
-                        Err(msg) => {
-                            self.last_sync_errors.push(SourceSyncError {
-                                source_id: src.id.clone(),
-                                source_name: src.name.clone(),
-                                message: msg,
-                            });
-                        }
-                    }
-                }
-                break;
-            }
-        }
-
-        self.store.upsert_unified_event(&updated)?;
-        self.refresh_from_store()?;
-        Ok(updated)
-    }
-
-    pub fn rsvp_selected_event(&mut self, status: RsvpStatus) -> Result<(), StoreError> {
-        let mut selected = self
-            .selected_event()
-            .cloned()
-            .ok_or_else(|| StoreError::new("no event selected"))?;
-
-        if selected.read_only {
-            return Err(StoreError::new(
-                "Event is read-only and does not support RSVP",
-            ));
-        }
-
-        selected.rsvp_status = Some(status);
-        let uid = selected.ical_uid.clone().unwrap_or_else(|| selected.id.clone());
-
-        for src_id in &selected.source_ids {
-            if let Some(src) = self.config.calendar_sources.iter().find(|s| &s.id == src_id)
-                && src.writable
-                && !src.url.is_empty()
-            {
-                let attendee = src.username.as_deref().unwrap_or("user@xbabel.local");
-                if let Err(msg) = rsvp_on_source(
-                    src,
-                    &*self.secrets,
-                    &uid,
-                    &selected.title,
-                    selected.start_epoch_secs,
-                    selected.end_epoch_secs,
-                    attendee,
-                    status,
-                    selected.remote_href.as_deref(),
-                ) {
-                    self.last_sync_errors.push(SourceSyncError {
-                        source_id: src.id.clone(),
-                        source_name: src.name.clone(),
-                        message: msg,
-                    });
-                }
-                break;
-            }
-        }
-
-        self.store.upsert_unified_event(&selected)?;
-        self.refresh_from_store()?;
-        Ok(())
-    }
-
-    fn resolve_write_targets(&self, extra_ids: &[String]) -> Vec<CalendarSourceConfig> {
-        let preferred_default = match self.context_filter {
-            ContextFilter::Work => self.config.work_default_calendar_id.as_deref(),
-            ContextFilter::Personal => self.config.personal_default_calendar_id.as_deref(),
-            ContextFilter::All => self
-                .config
-                .work_default_calendar_id
-                .as_deref()
-                .or(self.config.personal_default_calendar_id.as_deref()),
-        };
-
-        let mut selected: Vec<CalendarSourceConfig> = Vec::new();
-        if let Some(default_id) = preferred_default
-            && let Some(src) = self
-                .config
-                .calendar_sources
-                .iter()
-                .find(|s| s.id == default_id && s.enabled && s.writable)
-        {
-            selected.push(src.clone());
-        } else if let Some(first_writable) = self
-            .config
-            .calendar_sources
-            .iter()
-            .find(|s| s.enabled && s.writable && self.context_filter.matches(s.context))
-        {
-            selected.push(first_writable.clone());
-        }
-
-        for extra_id in extra_ids {
-            if let Some(src) = self
-                .config
-                .calendar_sources
-                .iter()
-                .find(|s| &s.id == extra_id && s.enabled && s.writable)
-                && !selected.iter().any(|existing| existing.id == src.id)
-            {
-                selected.push(src.clone());
-            }
-        }
-
-        selected
-    }
-
-    pub fn visible_events(&self) -> Vec<&UnifiedEvent> {
-        let account_contexts = self.account_context_map();
-        let disabled_sources = self.disabled_source_set();
-        let known_sources = self.known_source_set();
-
-        self.cached_events
-            .iter()
-            .filter(|ev| {
-                self.event_visible_with_lookup(
-                    ev,
-                    &account_contexts,
-                    &disabled_sources,
-                    &known_sources,
-                )
-            })
-            .collect()
-    }
-
-    fn account_context_map(&self) -> HashMap<&AccountId, ContextKind> {
-        self.config
-            .accounts
-            .iter()
-            .map(|acc| (&acc.id, acc.context))
-            .collect()
-    }
-
-    fn disabled_source_set(&self) -> HashSet<&str> {
-        self.config
-            .calendar_sources
-            .iter()
-            .filter(|s| !s.enabled)
-            .map(|s| s.id.as_str())
-            .collect()
-    }
-
-    fn known_source_set(&self) -> HashSet<&str> {
-        self.config
-            .calendar_sources
-            .iter()
-            .map(|s| s.id.as_str())
-            .collect()
-    }
-
-    fn event_visible_with_lookup(
-        &self,
-        ev: &UnifiedEvent,
-        account_contexts: &HashMap<&AccountId, ContextKind>,
-        disabled_sources: &HashSet<&str>,
-        known_sources: &HashSet<&str>,
-    ) -> bool {
-        if !ev.source_ids.is_empty()
-            && ev.source_ids.iter().all(|id| known_sources.contains(id.as_str()))
-            && ev.source_ids.iter().all(|id| disabled_sources.contains(id.as_str()))
-        {
-            return false;
-        }
-
-        if self.context_filter == ContextFilter::All {
-            return true;
-        }
-        if ev.source_accounts.is_empty() {
-            return true;
-        }
-        ev.source_accounts.iter().any(|acc_id| {
-            account_contexts
-                .get(acc_id)
-                .copied()
-                .is_some_and(|ctx| self.context_filter.matches(ctx))
-        })
-    }
-
-    pub fn select_event(&mut self, event_id: &str) {
-        if self.visible_events().iter().any(|ev| ev.id == event_id) {
-            self.selected_event_id = Some(event_id.to_string());
-        } else {
-            self.selected_event_id = None;
-        }
-    }
-
-    pub fn selected_event(&self) -> Option<&UnifiedEvent> {
-        let id = self.selected_event_id.as_deref()?;
-        self.visible_events().into_iter().find(|ev| ev.id == id)
-    }
-
-    pub fn add_ics_source(
-        &mut self,
-        name: &str,
-        url: &str,
-        context: ContextKind,
-        color_hex: &str,
-    ) -> Result<String, StoreError> {
-        let idx = self.config.calendar_sources.len() + 1;
-        let account_id = AccountId(format!("ics-{idx}"));
-        let source_id = format!("src-ics-{idx}");
-
-        self.config.accounts.push(AccountConfig {
-            id: account_id.clone(),
-            display_name: name.to_string(),
-            provider: ProviderKind::ExternalPlugin("ics".into()),
-            context,
-        });
-        self.config.calendar_sources.push(CalendarSourceConfig {
-            id: source_id.clone(),
-            account_id,
-            kind: CalendarSourceKind::IcsFeed,
-            context,
-            name: name.to_string(),
-            color_hex: color_hex.to_string(),
-            enabled: true,
-            writable: false,
-            url: url.trim().to_string(),
-            username: None,
-        });
-        self.persist_config()?;
-        Ok(source_id)
-    }
-
-    pub fn add_caldav_sources(
-        &mut self,
-        display_name: &str,
-        username: &str,
-        password: &str,
-        context: ContextKind,
-        calendars: Vec<DiscoveredCalendar>,
-    ) -> Result<Vec<String>, StoreError> {
-        let idx = self.config.accounts.len() + 1;
-        let account_id = AccountId(format!("caldav-{idx}"));
-        let secret_key = caldav_secret_key(&account_id);
-        self.secrets.set_secret(&secret_key, password)?;
-
-        self.config.accounts.push(AccountConfig {
-            id: account_id.clone(),
-            display_name: display_name.to_string(),
-            provider: ProviderKind::ExternalPlugin("caldav".into()),
-            context,
-        });
-
-        let mut added_ids = Vec::new();
-        for cal in calendars {
-            let src_idx = self.config.calendar_sources.len() + 1;
-            let source_id = format!("src-caldav-{src_idx}");
-            self.config.calendar_sources.push(CalendarSourceConfig {
-                id: source_id.clone(),
-                account_id: account_id.clone(),
-                kind: CalendarSourceKind::CalDav,
-                context,
-                name: cal.name,
-                color_hex: cal.color_hex,
-                enabled: true,
-                writable: cal.writable,
-                url: cal.url,
-                username: Some(username.to_string()),
-            });
-            added_ids.push(source_id);
-        }
-        self.persist_config()?;
-        Ok(added_ids)
-    }
-
-    pub fn add_google_calendar_sources(
-        &mut self,
-        display_name: String,
-        email: Option<String>,
-        context: ContextKind,
-        secret: &GoogleOAuthSecret,
-        api_base: &str,
-        discovered: Vec<GoogleCalendarInfo>,
-    ) -> Result<Vec<CalendarSourceConfig>, StoreError> {
-        let idx = self.config.accounts.len() + 1;
-        let account_id = AccountId(format!("google-{idx}"));
-        let secret_key = google_secret_key(&account_id);
-        let serialized_secret = serde_json::to_string(secret)
-            .map_err(|err| StoreError::new(format!("serialize google secret failed: {err}")))?;
-        self.secrets.set_secret(&secret_key, &serialized_secret)?;
-
-        self.config.accounts.push(AccountConfig {
-            id: account_id.clone(),
-            display_name,
-            provider: ProviderKind::ExternalPlugin("google-calendar".into()),
-            context,
-        });
-
-        let mut added = Vec::new();
-        for cal in discovered {
-            let src_idx = self.config.calendar_sources.len() + 1;
-            let cfg = CalendarSourceConfig {
-                id: format!("src-google-{src_idx}"),
-                account_id: account_id.clone(),
-                kind: CalendarSourceKind::GoogleCalendar,
-                context,
-                name: cal.summary,
-                color_hex: cal
-                    .background_color
-                    .unwrap_or_else(|| String::from("#4285F4")),
-                enabled: true,
-                writable: cal.writable,
-                url: google_calendar_source_url(api_base, &cal.id),
-                username: email.clone(),
-            };
-            self.config.calendar_sources.push(cfg.clone());
-            added.push(cfg);
-        }
-        self.persist_config()?;
-        Ok(added)
-    }
-
-    pub fn add_teams_account(
-        &mut self,
-        display_name: &str,
-        kind: TeamsAccountKind,
-        context: ContextKind,
-    ) -> Result<TeamsSessionSpec, StoreError> {
-        let idx = self.config.accounts.len() + 1;
-        let slug = match kind {
-            TeamsAccountKind::Org => "org",
-            TeamsAccountKind::Personal => "personal",
-        };
-        let account_id = AccountId(format!("teams:{slug}:{idx}"));
-        let partition_name = stage_partition_name(&account_id, context);
-        let spec = TeamsSessionSpec {
-            account_id: account_id.clone(),
-            context,
-            kind,
-            partition_name,
-        };
-
-        self.config.accounts.push(AccountConfig {
-            id: account_id.clone(),
-            display_name: display_name.to_string(),
-            provider: spec.provider_kind(),
-            context,
-        });
-
-        let src_idx = self.config.calendar_sources.len() + 1;
-        self.config.calendar_sources.push(CalendarSourceConfig {
-            id: format!("src-teams-{src_idx}"),
-            account_id,
-            kind: CalendarSourceKind::OutlookTeams,
-            context,
-            name: format!("{display_name} Kalender"),
-            color_hex: String::from("#60A5FA"),
-            enabled: true,
-            writable: true,
-            url: outlook_calendar_source_url(OUTLOOK_GRAPH_API_BASE, "primary"),
-            username: None,
-        });
-        self.persist_config()?;
-        Ok(spec)
-    }
-
-    pub fn toggle_calendar_source(&mut self, source_id: &str, enabled: bool) -> Result<(), StoreError> {
-        let src = self
-            .config
-            .calendar_sources
-            .iter_mut()
-            .find(|s| s.id == source_id)
-            .ok_or_else(|| StoreError::new(format!("unknown source {source_id}")))?;
-        src.enabled = enabled;
-        self.persist_config()
-    }
-
-    pub fn set_source_color(&mut self, source_id: &str, color_hex: &str) -> Result<(), StoreError> {
-        let src = self
-            .config
-            .calendar_sources
-            .iter_mut()
-            .find(|s| s.id == source_id)
-            .ok_or_else(|| StoreError::new(format!("unknown source {source_id}")))?;
-        src.color_hex = color_hex.to_string();
-        self.persist_config()
-    }
-
-    pub fn set_default_jitsi_base_url(&mut self, base_url: &str) -> Result<(), StoreError> {
-        let trimmed = base_url.trim().trim_end_matches('/');
-        if trimmed.is_empty() {
-            return Err(StoreError::new("Jitsi Basis-URL darf nicht leer sein"));
-        }
-        self.config.default_jitsi_base_url = trimmed.to_string();
-        self.persist_config()
-    }
-
-    pub fn set_context_default_calendar(
-        &mut self,
-        context: ContextKind,
-        source_id: Option<String>,
-    ) -> Result<(), StoreError> {
-        match context {
-            ContextKind::Work => self.config.work_default_calendar_id = source_id,
-            ContextKind::Personal => self.config.personal_default_calendar_id = source_id,
-        }
-        self.persist_config()
-    }
-
-    pub fn set_quiet_hours(&mut self, context: ContextKind, enabled: bool) -> Result<(), StoreError> {
-        match context {
-            ContextKind::Work => self.config.work_quiet_hours.enabled = enabled,
-            ContextKind::Personal => self.config.personal_quiet_hours.enabled = enabled,
-        }
-        self.persist_config()
-    }
-
-    #[cfg_attr(not(test), allow(dead_code))]
-    pub fn sync_now(&mut self, now_epoch_secs: i64) -> Result<SyncReport, StoreError> {
-        let report =
-            sync_calendar_sources(&self.config, &*self.secrets, &mut *self.store, now_epoch_secs)?;
-        self.last_sync_epoch_secs = Some(now_epoch_secs);
-        self.last_sync_errors = report.errors.clone();
-        self.refresh_from_store()?;
-        Ok(report)
-    }
-
-    pub fn apply_fetched_sync(
-        &mut self,
-        events: Vec<UnifiedEvent>,
-        synced_sources: usize,
-        errors: Vec<SourceSyncError>,
-        now_epoch_secs: i64,
-    ) -> Result<SyncReport, StoreError> {
-        let mut upserted_events = 0usize;
-        for ev in &events {
-            self.store.upsert_unified_event(ev)?;
-            upserted_events += 1;
-        }
-        self.last_sync_epoch_secs = Some(now_epoch_secs);
-        self.last_sync_errors = errors.clone();
-        self.refresh_from_store()?;
-        Ok(SyncReport {
-            synced_sources,
-            upserted_events,
-            errors,
-        })
-    }
-
-    pub fn last_sync_errors(&self) -> &[SourceSyncError] {
-        &self.last_sync_errors
-    }
-
-    #[allow(dead_code)]
-    pub fn is_sync_due(&self, now_epoch_secs: i64) -> bool {
-        match self.last_sync_epoch_secs {
-            Some(last) => now_epoch_secs.saturating_sub(last) >= SYNC_INTERVAL_SECS as i64,
-            None => true,
-        }
-    }
-
     fn refresh_from_store(&mut self) -> Result<(), StoreError> {
-        self.cached_events = self.store.list_events_in_range(i64::MIN / 2, i64::MAX / 2)?;
+        self.cached_events = self
+            .store
+            .list_events_in_range(i64::MIN / 2, i64::MAX / 2)?;
         Ok(())
     }
-
     fn persist_config(&self) -> Result<(), StoreError> {
         if let Some(path) = &self.config_path {
             save_config(path, &self.config)?;
         }
         Ok(())
-    }
-
-    pub fn active_stage(&self) -> Option<&ActiveStageInfo> {
-        self.active_stage.as_ref()
-    }
-
-    pub fn join_event_meeting(
-        &mut self,
-        event_id: &str,
-        now_epoch_secs: i64,
-    ) -> Result<&ActiveStageInfo, ProviderError> {
-        let event = self
-            .cached_events
-            .iter()
-            .find(|ev| ev.id == event_id)
-            .cloned()
-            .ok_or_else(|| ProviderError::new(format!("Termin '{event_id}' nicht gefunden")))?;
-        let link = event
-            .meeting_links
-            .first()
-            .cloned()
-            .ok_or_else(|| ProviderError::new("Termin enthält keinen erkannten Meeting-Link"))?;
-        let context = self.resolve_event_context(&event);
-        let account_id = self.resolve_stage_account(&event, link.platform, context);
-
-        self.stage
-            .open_stage_in_context(&account_id, context, &link)?;
-        self.reminders.dismiss(&event.id);
-        self.pending_reminders.retain(|rem| rem.event_id != event.id);
-
-        self.active_stage = Some(ActiveStageInfo {
-            event_id: event.id,
-            title: event.title,
-            account_id,
-            context,
-            link,
-            started_epoch_secs: now_epoch_secs,
-            muted: false,
-        });
-        Ok(self.active_stage.as_ref().expect("just set"))
-    }
-
-    pub fn toggle_stage_mute(&mut self) -> Result<String, ProviderError> {
-        let status = self.stage.toggle_mute()?;
-        if let Some(stage) = self.active_stage.as_mut() {
-            stage.muted = !stage.muted;
-        }
-        Ok(status)
-    }
-
-    pub fn leave_stage(&mut self) -> Result<(), ProviderError> {
-        self.stage.close_stage()?;
-        self.active_stage = None;
-        Ok(())
-    }
-
-    pub fn poll_reminders(&mut self, now_epoch_secs: i64, local_hour: u8) -> Vec<DueReminder> {
-        let with_context: Vec<(UnifiedEvent, ContextKind)> = self
-            .cached_events
-            .iter()
-            .map(|ev| (ev.clone(), self.resolve_event_context(ev)))
-            .collect();
-        let work_quiet = QuietHoursWindow {
-            enabled: self.config.work_quiet_hours.enabled,
-            active_start_hour: self.config.work_quiet_hours.active_start_hour,
-            active_end_hour: self.config.work_quiet_hours.active_end_hour,
-        };
-        let personal_quiet = QuietHoursWindow {
-            enabled: self.config.personal_quiet_hours.enabled,
-            active_start_hour: self.config.personal_quiet_hours.active_start_hour,
-            active_end_hour: self.config.personal_quiet_hours.active_end_hour,
-        };
-        let due = self.reminders.poll_with_quiet_hours(
-            &with_context,
-            now_epoch_secs,
-            local_hour,
-            work_quiet,
-            personal_quiet,
-        );
-        self.pending_reminders.retain(|rem| {
-            let until = rem.start_epoch_secs - now_epoch_secs;
-            until >= -60
-        });
-        for item in &due {
-            if !self
-                .pending_reminders
-                .iter()
-                .any(|existing| existing.event_id == item.event_id)
-            {
-                self.pending_reminders.push(item.clone());
-            }
-        }
-        due
-    }
-
-    pub fn active_reminder(&self) -> Option<&DueReminder> {
-        self.pending_reminders.first()
-    }
-
-    pub fn dismiss_reminder(&mut self, event_id: &str) {
-        self.reminders.dismiss(event_id);
-        self.pending_reminders.retain(|rem| rem.event_id != event_id);
-    }
-
-    fn resolve_event_context(&self, event: &UnifiedEvent) -> ContextKind {
-        for acc_id in &event.source_accounts {
-            if let Some(acc) = self.config.accounts.iter().find(|a| &a.id == acc_id) {
-                return acc.context;
-            }
-        }
-        for src_id in &event.source_ids {
-            if let Some(src) = self.config.calendar_sources.iter().find(|s| &s.id == src_id) {
-                return src.context;
-            }
-        }
-        ContextKind::Personal
-    }
-
-    fn resolve_stage_account(
-        &self,
-        event: &UnifiedEvent,
-        platform: MeetingPlatform,
-        context: ContextKind,
-    ) -> AccountId {
-        if platform == MeetingPlatform::Teams {
-            let preferred_provider = match context {
-                ContextKind::Work => ProviderKind::TeamsOrg,
-                ContextKind::Personal => ProviderKind::TeamsPersonal,
-            };
-            if let Some(acc) = self
-                .config
-                .accounts
-                .iter()
-                .find(|a| a.provider == preferred_provider)
-            {
-                return acc.id.clone();
-            }
-        }
-        event.source_accounts.first().cloned().unwrap_or_else(|| {
-            AccountId(match context {
-                ContextKind::Work => String::from("stage:work"),
-                ContextKind::Personal => String::from("stage:personal"),
-            })
-        })
-    }
-
-    pub fn search_palette(&self, query: &str) -> Result<Vec<PaletteItem>, StoreError> {
-        let trimmed = query.trim();
-        let needle = trimmed.to_lowercase();
-
-        let catalog: [(&'static str, &'static str, &'static str, &'static str, QuickCommand); 7] = [
-            (
-                "cmd-new-event",
-                "Neuer Termin",
-                "Kalender · New Event",
-                "neuer termin new event create erstellen",
-                QuickCommand::NewEvent,
-            ),
-            (
-                "cmd-join-next",
-                "Nächstes Meeting beitreten",
-                "Smart-Join · Join Next",
-                "naechstes nächstes meeting join beitreten call stage",
-                QuickCommand::JoinNextMeeting,
-            ),
-            (
-                "cmd-sync-now",
-                "Kalender jetzt syncen",
-                "Sync Now",
-                "sync aktualisieren refresh kalender",
-                QuickCommand::SyncNow,
-            ),
-            (
-                "cmd-jump-today",
-                "Heute anzeigen",
-                "Navigation · Jump Today",
-                "heute today jump",
-                QuickCommand::JumpToday,
-            ),
-            (
-                "cmd-ctx-all",
-                "Kontext: Alle",
-                "Switch Context",
-                "kontext context alle all switch",
-                QuickCommand::SwitchContext(ContextFilter::All),
-            ),
-            (
-                "cmd-ctx-work",
-                "Kontext: Arbeit",
-                "Switch Context",
-                "kontext context arbeit work switch",
-                QuickCommand::SwitchContext(ContextFilter::Work),
-            ),
-            (
-                "cmd-ctx-personal",
-                "Kontext: Privat",
-                "Switch Context",
-                "kontext context privat personal switch",
-                QuickCommand::SwitchContext(ContextFilter::Personal),
-            ),
-        ];
-
-        let mut command_items: Vec<PaletteItem> = catalog
-            .into_iter()
-            .filter(|(_, label, hint, keywords, _)| {
-                needle.is_empty()
-                    || label.to_lowercase().contains(&needle)
-                    || hint.to_lowercase().contains(&needle)
-                    || keywords.contains(&needle)
-            })
-            .map(|(id, label, hint, _, action)| PaletteItem::Command {
-                id,
-                label,
-                hint,
-                action,
-            })
-            .collect();
-
-        let account_contexts = self.account_context_map();
-        let disabled_sources = self.disabled_source_set();
-        let known_sources = self.known_source_set();
-
-        let mut event_candidates: Vec<UnifiedEvent> = if trimmed.is_empty() {
-            let now_secs = Utc::now().timestamp();
-            let mut upcoming: Vec<UnifiedEvent> = self
-                .cached_events
-                .iter()
-                .filter(|ev| ev.end_epoch_secs >= now_secs)
-                .filter(|ev| {
-                    self.event_visible_with_lookup(
-                        ev,
-                        &account_contexts,
-                        &disabled_sources,
-                        &known_sources,
-                    )
-                })
-                .cloned()
-                .collect();
-            upcoming.sort_by_key(|ev| ev.start_epoch_secs);
-            if upcoming.is_empty() {
-                upcoming = self
-                    .cached_events
-                    .iter()
-                    .filter(|ev| {
-                        self.event_visible_with_lookup(
-                            ev,
-                            &account_contexts,
-                            &disabled_sources,
-                            &known_sources,
-                        )
-                    })
-                    .cloned()
-                    .collect();
-                upcoming.sort_by_key(|ev| std::cmp::Reverse(ev.start_epoch_secs));
-            }
-            upcoming.truncate(6);
-            upcoming
-        } else {
-            let mut hits: Vec<UnifiedEvent> = self
-                .store
-                .search_events(trimmed)?
-                .into_iter()
-                .filter(|ev| {
-                    self.event_visible_with_lookup(
-                        ev,
-                        &account_contexts,
-                        &disabled_sources,
-                        &known_sources,
-                    )
-                })
-                .collect();
-            hits.sort_by_key(|ev| {
-                let lower = ev.title.to_lowercase();
-                let rank = if lower == needle {
-                    0u8
-                } else if lower.starts_with(&needle) {
-                    1u8
-                } else {
-                    2u8
-                };
-                (rank, ev.start_epoch_secs)
-            });
-            hits.truncate(12);
-            hits
-        };
-
-        let mut results = Vec::new();
-        if trimmed.is_empty() {
-            results.append(&mut command_items);
-            for ev in event_candidates.drain(..) {
-                results.push(event_to_palette_item(&ev));
-            }
-        } else {
-            for ev in event_candidates.drain(..) {
-                results.push(event_to_palette_item(&ev));
-            }
-            results.append(&mut command_items);
-        }
-        Ok(results)
-    }
-
-    pub fn execute_palette_item(
-        &mut self,
-        item: &PaletteItem,
-        now_epoch_secs: i64,
-    ) -> Result<PaletteOutcome, ProviderError> {
-        match item {
-            PaletteItem::Event { event_id, .. } => {
-                let ev = self
-                    .visible_events()
-                    .into_iter()
-                    .find(|ev| &ev.id == event_id)
-                    .cloned()
-                    .ok_or_else(|| {
-                        ProviderError::new(format!("Termin '{event_id}' nicht sichtbar"))
-                    })?;
-                if let Some(date) = event_local_date(&ev) {
-                    self.anchor_date = date;
-                }
-                self.section = HubSection::Calendar;
-                self.select_event(event_id);
-                Ok(PaletteOutcome::JumpedToEvent(event_id.clone()))
-            }
-            PaletteItem::Command { action, .. } => match action {
-                QuickCommand::NewEvent => {
-                    self.section = HubSection::Calendar;
-                    Ok(PaletteOutcome::OpenNewEventEditor)
-                }
-                QuickCommand::SyncNow => Ok(PaletteOutcome::TriggerSync),
-                QuickCommand::JumpToday => {
-                    self.section = HubSection::Calendar;
-                    self.jump_today();
-                    Ok(PaletteOutcome::JumpedToday)
-                }
-                QuickCommand::SwitchContext(filter) => {
-                    self.set_context_filter(*filter);
-                    Ok(PaletteOutcome::SwitchedContext(*filter))
-                }
-                QuickCommand::JoinNextMeeting => {
-                    let mut upcoming: Vec<UnifiedEvent> = self
-                        .visible_events()
-                        .into_iter()
-                        .filter(|ev| ev.end_epoch_secs >= now_epoch_secs && !ev.meeting_links.is_empty())
-                        .cloned()
-                        .collect();
-                    upcoming.sort_by_key(|ev| ev.start_epoch_secs);
-                    let Some(next) = upcoming.into_iter().next() else {
-                        return Ok(PaletteOutcome::NoNextMeeting);
-                    };
-                    if let Some(date) = event_local_date(&next) {
-                        self.anchor_date = date;
-                    }
-                    self.section = HubSection::Calendar;
-                    self.select_event(&next.id);
-                    self.join_event_meeting(&next.id, now_epoch_secs)?;
-                    Ok(PaletteOutcome::JoinedMeeting(next.id))
-                }
-            },
-        }
     }
 }
 
@@ -1524,7 +284,11 @@ fn format_palette_subtitle(ev: &UnifiedEvent) -> String {
         return format!("Ganztägig ({day})");
     }
     let start = DateTime::from_timestamp(ev.start_epoch_secs, 0)
-        .map(|dt| dt.with_timezone(&Local).format("%d.%m.%Y %H:%M").to_string())
+        .map(|dt| {
+            dt.with_timezone(&Local)
+                .format("%d.%m.%Y %H:%M")
+                .to_string()
+        })
         .unwrap_or_else(|| ev.start_epoch_secs.to_string());
     let end = DateTime::from_timestamp(ev.end_epoch_secs, 0)
         .map(|dt| dt.with_timezone(&Local).format("%H:%M").to_string())
@@ -1535,7 +299,9 @@ fn format_palette_subtitle(ev: &UnifiedEvent) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use xbabel_core::{AccountId, CalendarSourceKind, ContextFilter, ContextKind, ProviderKind, UnifiedEvent};
+    use xbabel_core::{
+        AccountId, CalendarSourceKind, ContextFilter, ContextKind, ProviderKind, UnifiedEvent,
+    };
     use xbabel_store::{AccountConfig, CalendarSourceConfig, HubConfig, HubStore, SqliteHubStore};
 
     #[test]
@@ -1592,7 +358,9 @@ mod tests {
             ..UnifiedEvent::default()
         };
         store.upsert_unified_event(&work_ev).expect("upsert work");
-        store.upsert_unified_event(&personal_ev).expect("upsert personal");
+        store
+            .upsert_unified_event(&personal_ev)
+            .expect("upsert personal");
 
         let mut hub = HubController::boot(config, Box::new(store)).expect("boot hub");
         assert_eq!(hub.section(), HubSection::Calendar);
@@ -1617,6 +385,130 @@ mod tests {
         hub.set_calendar_view(CalendarView::Agenda);
         assert_eq!(hub.section(), HubSection::Chats);
         assert_eq!(hub.calendar_view(), CalendarView::Agenda);
+    }
+
+    #[test]
+    fn boots_cached_conversations_filters_by_context_and_keeps_palette_on_events() {
+        use xbabel_core::{ConversationKind, ConversationSummary};
+
+        let config = HubConfig {
+            accounts: vec![
+                AccountConfig {
+                    id: AccountId("work-teams".into()),
+                    display_name: "Work".into(),
+                    provider: ProviderKind::TeamsOrg,
+                    context: ContextKind::Work,
+                },
+                AccountConfig {
+                    id: AccountId("pers-teams".into()),
+                    display_name: "Personal".into(),
+                    provider: ProviderKind::TeamsPersonal,
+                    context: ContextKind::Personal,
+                },
+            ],
+            ..HubConfig::default()
+        };
+        let dir = tempfile::tempdir().expect("tempdir");
+        let path = dir.path().join("hub.sqlite");
+        {
+            let mut store = SqliteHubStore::open(&path).expect("open store");
+            store
+                .upsert_conversation(&ConversationSummary {
+                    id: "chat-ada".into(),
+                    account_id: AccountId("work-teams".into()),
+                    context: ContextKind::Work,
+                    kind: ConversationKind::Direct,
+                    title: "Ada Lovelace".into(),
+                    unread_count: 2,
+                    latest_line: "Ship the hub".into(),
+                })
+                .expect("upsert direct");
+            store
+                .upsert_conversation(&ConversationSummary {
+                    id: "chat-family".into(),
+                    account_id: AccountId("pers-teams".into()),
+                    context: ContextKind::Personal,
+                    kind: ConversationKind::Group,
+                    title: "Family".into(),
+                    unread_count: 0,
+                    latest_line: "Dinner?".into(),
+                })
+                .expect("upsert group");
+            store
+                .upsert_conversation(&ConversationSummary {
+                    id: "chat-bot".into(),
+                    account_id: AccountId("work-teams".into()),
+                    context: ContextKind::Work,
+                    kind: ConversationKind::Bot,
+                    title: "Deploy bot".into(),
+                    unread_count: 1,
+                    latest_line: "Build finished".into(),
+                })
+                .expect("upsert bot");
+            let channel = store.upsert_conversation(&ConversationSummary {
+                id: "chan-general".into(),
+                account_id: AccountId("work-teams".into()),
+                context: ContextKind::Work,
+                kind: ConversationKind::Channel,
+                title: "General".into(),
+                unread_count: 4,
+                latest_line: "stand-up".into(),
+            });
+            assert!(channel.is_err(), "channels are not stored");
+            let meeting = store.upsert_conversation(&ConversationSummary {
+                id: "meet-chat".into(),
+                account_id: AccountId("work-teams".into()),
+                context: ContextKind::Work,
+                kind: ConversationKind::MeetingChat,
+                title: "Sprint meeting".into(),
+                unread_count: 1,
+                latest_line: "notes".into(),
+            });
+            assert!(meeting.is_err(), "meeting chats are not stored");
+        }
+
+        let store = SqliteHubStore::open(&path).expect("reopen store");
+        let mut hub = HubController::boot(config, Box::new(store)).expect("boot hub");
+        assert_eq!(
+            hub.account_display_name(&AccountId("work-teams".into())),
+            "Work"
+        );
+        let all = hub.visible_conversations();
+        assert_eq!(
+            all.iter()
+                .map(|chat| chat.title.as_str())
+                .collect::<Vec<_>>(),
+            vec!["Ada Lovelace", "Deploy bot", "Family"]
+        );
+        assert_eq!(all[0].unread_count, 2);
+        assert_eq!(all[0].latest_line, "Ship the hub");
+        assert_eq!(all[0].kind, ConversationKind::Direct);
+
+        hub.set_context_filter(ContextFilter::Work);
+        assert_eq!(
+            hub.visible_conversations()
+                .iter()
+                .map(|chat| chat.title.as_str())
+                .collect::<Vec<_>>(),
+            vec!["Ada Lovelace", "Deploy bot"]
+        );
+        hub.set_context_filter(ContextFilter::Personal);
+        assert_eq!(
+            hub.visible_conversations()
+                .iter()
+                .map(|chat| chat.title.as_str())
+                .collect::<Vec<_>>(),
+            vec!["Family"]
+        );
+
+        for query in ["Ada Lovelace", "Ship the hub"] {
+            let hits = hub.search_palette(query).expect("palette");
+            assert!(
+                hits.iter()
+                    .all(|item| matches!(item, PaletteItem::Command { .. })),
+                "palette stays on events and commands for {query}"
+            );
+        }
     }
 
     #[test]
@@ -1682,24 +574,32 @@ mod tests {
         let reloaded = load_config(&cfg_path).expect("reload");
         assert_eq!(reloaded.calendar_sources.len(), 2);
 
-        hub.toggle_calendar_source(&ics_id, false).expect("disable ics");
+        hub.toggle_calendar_source(&ics_id, false)
+            .expect("disable ics");
         assert!(!hub.config().calendar_sources[0].enabled);
-        hub.toggle_calendar_source(&ics_id, true).expect("enable ics");
+        hub.toggle_calendar_source(&ics_id, true)
+            .expect("enable ics");
         hub.set_source_color(&ics_id, "#FB923C").expect("set color");
         assert_eq!(hub.config().calendar_sources[0].color_hex, "#FB923C");
 
         // Disable CalDAV source so sync_now only fetches our local mock ICS server.
         let caldav_id = hub.config().calendar_sources[1].id.clone();
-        hub.toggle_calendar_source(&caldav_id, false).expect("disable caldav");
+        hub.toggle_calendar_source(&caldav_id, false)
+            .expect("disable caldav");
 
         let now = chrono::Utc::now().timestamp();
         let report = hub.sync_now(now).expect("sync_now");
         handle.join().expect("mock join");
         assert_eq!(report.synced_sources, 1);
-        assert!(hub.visible_events().iter().any(|e| e.title == "Synced Holiday"));
+        assert!(
+            hub.visible_events()
+                .iter()
+                .any(|e| e.title == "Synced Holiday")
+        );
 
         // Toggling the source off hides its events immediately.
-        hub.toggle_calendar_source(&ics_id, false).expect("disable ics");
+        hub.toggle_calendar_source(&ics_id, false)
+            .expect("disable ics");
         assert!(hub.visible_events().is_empty());
     }
 
@@ -1754,9 +654,18 @@ mod tests {
         use chrono::{NaiveDate, TimeZone, Utc};
 
         let mut store = SqliteHubStore::open_in_memory().expect("open store");
-        let day1 = Utc.with_ymd_and_hms(2026, 12, 1, 9, 0, 0).unwrap().timestamp();
-        let day5 = Utc.with_ymd_and_hms(2026, 12, 5, 11, 0, 0).unwrap().timestamp();
-        let next_month = Utc.with_ymd_and_hms(2027, 1, 10, 14, 0, 0).unwrap().timestamp();
+        let day1 = Utc
+            .with_ymd_and_hms(2026, 12, 1, 9, 0, 0)
+            .unwrap()
+            .timestamp();
+        let day5 = Utc
+            .with_ymd_and_hms(2026, 12, 5, 11, 0, 0)
+            .unwrap()
+            .timestamp();
+        let next_month = Utc
+            .with_ymd_and_hms(2027, 1, 10, 14, 0, 0)
+            .unwrap()
+            .timestamp();
 
         for (id, title, start) in [
             ("d1", "Day 1", day1),
@@ -1788,7 +697,10 @@ mod tests {
         assert_eq!(hub.events_for_active_view().len(), 2);
 
         hub.step_period(1);
-        assert_eq!(hub.anchor_date(), NaiveDate::from_ymd_opt(2027, 1, 1).unwrap());
+        assert_eq!(
+            hub.anchor_date(),
+            NaiveDate::from_ymd_opt(2027, 1, 1).unwrap()
+        );
         assert_eq!(hub.events_for_active_view().len(), 1);
         assert_eq!(hub.events_for_active_view()[0].id, "m2");
 
@@ -1883,7 +795,10 @@ mod tests {
         let mut hub = HubController::boot(config, Box::new(store)).expect("boot");
         hub.set_context_filter(ContextFilter::Work);
 
-        let start = Utc.with_ymd_and_hms(2026, 12, 2, 10, 0, 0).unwrap().timestamp();
+        let start = Utc
+            .with_ymd_and_hms(2026, 12, 2, 10, 0, 0)
+            .unwrap()
+            .timestamp();
         let created = hub
             .create_event(EventDraft {
                 title: "Design Review".into(),
@@ -2218,8 +1133,16 @@ mod tests {
         )));
 
         let empty_hits = hub.search_palette("").expect("empty query");
-        assert!(empty_hits.iter().any(|i| matches!(i, PaletteItem::Command { .. })));
-        assert!(empty_hits.iter().any(|i| matches!(i, PaletteItem::Event { .. })));
+        assert!(
+            empty_hits
+                .iter()
+                .any(|i| matches!(i, PaletteItem::Command { .. }))
+        );
+        assert!(
+            empty_hits
+                .iter()
+                .any(|i| matches!(i, PaletteItem::Event { .. }))
+        );
     }
 
     #[test]
@@ -2254,7 +1177,10 @@ mod tests {
             hub.anchor_date(),
             target_dt.with_timezone(&Local).date_naive()
         );
-        assert_eq!(hub.selected_event().map(|e| e.id.as_str()), Some("ev-target"));
+        assert_eq!(
+            hub.selected_event().map(|e| e.id.as_str()),
+            Some("ev-target")
+        );
     }
 
     #[test]
@@ -2477,7 +1403,10 @@ mod tests {
         assert!(stored_secret.contains("super-secret-refresh-token"));
 
         hub.set_context_filter(ContextFilter::Work);
-        let start = Utc.with_ymd_and_hms(2026, 12, 4, 15, 0, 0).unwrap().timestamp();
+        let start = Utc
+            .with_ymd_and_hms(2026, 12, 4, 15, 0, 0)
+            .unwrap()
+            .timestamp();
         let created = hub
             .create_event(EventDraft {
                 title: "Google Meet Design".into(),
@@ -2689,5 +1618,65 @@ mod tests {
                 && r.contains("/calendars/primary/events/g-rsvp-1")
                 && r.contains("\"responseStatus\":\"accepted\"")
         }));
+    }
+
+    #[test]
+    fn teams_session_holds_the_partition_so_the_stage_does_not_spawn() {
+        use std::time::Duration;
+        use xbabel_core::{
+            ChromiumProfileLock, MeetingLink, MeetingPlatform, RecordingProcessSpawner,
+        };
+        use xbabel_stage::MeetingStageController;
+        use xbabel_stage::chromium::ChromiumStageController;
+        use xbabel_teams::session::{TeamsLaunchMode, TeamsSessionManager};
+        use xbabel_teams::{TeamsAccountKind, TeamsSessionSpec};
+
+        let dir = tempfile::tempdir().expect("profile dir");
+        let lock = std::sync::Arc::new(std::sync::Mutex::new(ChromiumProfileLock::default()));
+        let teams_spawn = RecordingProcessSpawner::with_binary("chromium-test");
+        let stage_spawn = RecordingProcessSpawner::with_binary("chromium-test");
+        let mut teams = TeamsSessionManager::with_runtime(
+            dir.path().to_path_buf(),
+            lock.clone(),
+            Box::new(teams_spawn.clone()),
+            Duration::ZERO,
+        );
+        let mut stage = ChromiumStageController::with_runtime(
+            dir.path().to_path_buf(),
+            lock,
+            Box::new(stage_spawn.clone()),
+        );
+        let account = AccountId("teams:org:1".into());
+        teams
+            .start_session(
+                &TeamsSessionSpec {
+                    account_id: account.clone(),
+                    context: ContextKind::Work,
+                    kind: TeamsAccountKind::Org,
+                    partition_name: "teams-org-1".into(),
+                },
+                TeamsLaunchMode::Headless,
+            )
+            .expect("start teams");
+
+        let err = stage
+            .open_stage_in_context(
+                &account,
+                ContextKind::Work,
+                &MeetingLink {
+                    platform: MeetingPlatform::Jitsi,
+                    url: "https://meet.jit.si/room".into(),
+                },
+            )
+            .expect_err("partition busy");
+        assert!(err.to_string().contains("bereits"));
+        assert_eq!(teams_spawn.commands().len(), 1);
+        assert!(
+            teams_spawn.commands()[0]
+                .args
+                .iter()
+                .any(|arg| arg == "--headless=new")
+        );
+        assert!(stage_spawn.commands().is_empty());
     }
 }

@@ -8766,7 +8766,6 @@ dependencies = [
  "sha2 0.10.9",
  "url",
  "xbabel-core",
- "xbabel-store",
 ]
 
 [[package]]
@@ -8774,13 +8773,14 @@ name = "xbabel-core"
 version = "0.1.0"
 dependencies = [
  "serde",
+ "serde_json",
+ "tungstenite",
 ]
 
 [[package]]
 name = "xbabel-stage"
 version = "0.1.0"
 dependencies = [
- "serde",
  "serde_json",
  "tungstenite",
  "xbabel-core",
@@ -8808,7 +8808,6 @@ dependencies = [
  "serde_json",
  "tungstenite",
  "xbabel-core",
- "xbabel-stage",
 ]
 
 [[package]]

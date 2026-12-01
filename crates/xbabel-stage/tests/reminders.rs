@@ -1,8 +1,6 @@
-use xbabel_core::{
-    AccountId, ContextKind, MeetingLink, MeetingPlatform, RsvpStatus, UnifiedEvent,
-};
+use xbabel_core::{AccountId, ContextKind, MeetingLink, MeetingPlatform, RsvpStatus, UnifiedEvent};
 use xbabel_stage::reminders::{
-    DueReminder, QuietHoursWindow, ReminderScheduler, PRE_JOIN_LEAD_SECS,
+    DueReminder, PRE_JOIN_LEAD_SECS, QuietHoursWindow, ReminderScheduler,
 };
 
 fn sample_event(id: &str, start_epoch_secs: i64, rsvp: Option<RsvpStatus>) -> UnifiedEvent {
@@ -103,9 +101,11 @@ fn suppresses_personal_reminders_outside_personal_quiet_hours() {
     let pers_ev = sample_event("pers-q1", 60_000, None);
     let events = [(pers_ev, ContextKind::Personal)];
 
-    assert!(scheduler
-        .poll_with_quiet_hours(&events, 59_800, 22, work_quiet, personal_quiet)
-        .is_empty());
+    assert!(
+        scheduler
+            .poll_with_quiet_hours(&events, 59_800, 22, work_quiet, personal_quiet)
+            .is_empty()
+    );
     let due = scheduler.poll_with_quiet_hours(&events, 59_850, 12, work_quiet, personal_quiet);
     assert_eq!(due.len(), 1);
     assert_eq!(due[0].event_id, "pers-q1");

@@ -53,7 +53,9 @@ fn pkce_generates_s256_challenge_and_validates_callback_state() {
     thread::spawn(move || {
         let client = reqwest::blocking::Client::new();
         let _ = client
-            .get(format!("{redirect_copy}?code=auth-code-99&state={state_copy}"))
+            .get(format!(
+                "{redirect_copy}?code=auth-code-99&state={state_copy}"
+            ))
             .send();
     });
 
@@ -201,7 +203,10 @@ fn discovers_google_calendars_and_maps_timed_utc_and_all_day_events_with_dedup()
     assert_eq!(gcal_records[0].end_epoch_secs, 1796295600);
     assert_eq!(gcal_records[0].rsvp_status, Some(RsvpStatus::Accepted));
     assert_eq!(gcal_records[1].all_day_date.as_deref(), Some("2026-12-05"));
-    assert_eq!(gcal_records[1].all_day_end_date.as_deref(), Some("2026-12-06"));
+    assert_eq!(
+        gcal_records[1].all_day_end_date.as_deref(),
+        Some("2026-12-06")
+    );
 
     // Simulate matching CalDAV invite sharing the same iCalUID and verify dedup.
     let caldav_dup = SourceEventRecord {

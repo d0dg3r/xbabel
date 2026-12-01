@@ -4,17 +4,19 @@
 use std::collections::HashMap;
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::process::{Child, Command, Stdio};
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use serde::Deserialize;
 use serde_json::json;
-use xbabel_core::{AccountId, ProviderError, SessionHealth};
-use xbabel_stage::cdp::{
-    detect_chromium_binary, pick_free_port, query_page_targets, send_cdp_command,
-    wait_for_page_target,
+use xbabel_core::cdp::{
+    pick_free_port, query_page_targets, send_cdp_command, wait_for_page_target,
 };
-use xbabel_stage::chromium::stage_profile_dir;
+use xbabel_core::{
+    AccountId, ChromiumProfileLock, ManagedProcess, OsProcessSpawner, ProcessCommand,
+    ProcessSpawner, ProviderError, SecretStore, SessionHealth, outlook_graph_secret_key,
+    stage_profile_dir,
+};
 
 use crate::TeamsSessionSpec;
 
@@ -72,6 +74,89 @@ impl TeamsSessionProbe {
 /// Resolves the isolated Chromium `--user-data-dir` matching `MeetingStage` partitioning.
 pub fn teams_session_profile_dir(profiles_root: &Path, spec: &TeamsSessionSpec) -> PathBuf {
     stage_profile_dir(profiles_root, &spec.account_id, spec.context)
+}
+
+/// Chromium argv for a Teams session. Spawn goes through `ProcessSpawner`.
+pub fn teams_chromium_command(
+    binary: &str,
+    profile_dir: &Path,
+    port: u16,
+    partition: &str,
+    mode: TeamsLaunchMode,
+    entry_url: &str,
+) -> ProcessCommand {
+    let mut args = vec![
+        format!("--user-data-dir={}", profile_dir.display()),
+        format!("--remote-debugging-port={port}"),
+        format!("--class=xbabel-teams-{partition}"),
+        "--ozone-platform-hint=auto".into(),
+        "--no-first-run".into(),
+        "--no-default-browser-check".into(),
+    ];
+    match mode {
+        TeamsLaunchMode::Visible => args.push(format!("--app={entry_url}")),
+        TeamsLaunchMode::Headless => {
+            args.push("--headless=new".into());
+            args.push(entry_url.to_string());
+        }
+    }
+    ProcessCommand {
+        program: binary.to_string(),
+        args,
+    }
+}
+
+/// Reads a Graph access token from the live Teams page. The token is returned in memory only.
+pub fn read_graph_access_token(debug_port: u16) -> Result<Option<String>, ProviderError> {
+    let targets = query_page_targets(debug_port)?;
+    let target = targets
+        .into_iter()
+        .find(|page| !page.url.starts_with("devtools://"))
+        .ok_or_else(|| ProviderError::new("Kein aktives Teams-Browser-Target gefunden"))?;
+
+    let js = r#"(() => {
+        const keys = Object.keys(localStorage || {});
+        for (const key of keys) {
+            const lower = key.toLowerCase();
+            if (!lower.includes('accesstoken') && !lower.includes('access_token')) continue;
+            const raw = localStorage.getItem(key);
+            if (!raw) continue;
+            try {
+                const parsed = JSON.parse(raw);
+                const secret = parsed.secret || parsed.accessToken || parsed.access_token;
+                if (typeof secret === 'string' && secret.length > 0) return secret;
+            } catch (_) {
+                if (raw.length > 0 && !raw.startsWith('{')) return raw;
+            }
+        }
+        return '';
+    })()"#;
+
+    let eval_resp = send_cdp_command(
+        &target.web_socket_debugger_url,
+        21,
+        "Runtime.evaluate",
+        json!({ "expression": js, "returnByValue": true }),
+    )?;
+    let token = eval_resp["result"]["result"]["value"]
+        .as_str()
+        .unwrap_or("")
+        .trim()
+        .to_string();
+    if token.is_empty() {
+        Ok(None)
+    } else {
+        Ok(Some(token))
+    }
+}
+
+/// Stores a runtime Graph token in `SecretStore` (keyring or the in-memory double), never in a file.
+pub fn install_runtime_graph_token(
+    secrets: &mut dyn SecretStore,
+    account_id: &AccountId,
+    token: &str,
+) -> Result<(), ProviderError> {
+    secrets.set_secret(&outlook_graph_secret_key(account_id), token)
 }
 
 /// Classifies the current Teams navigation URL into signed-in vs auth gate vs loading.
@@ -148,8 +233,12 @@ pub fn probe_teams_session(debug_port: u16) -> Result<TeamsSessionProbe, Provide
     let storage: MsalStorageSummary =
         serde_json::from_value(eval_resp["result"]["result"]["value"].clone()).unwrap_or_default();
 
-    let cookie_resp =
-        send_cdp_command(&target.web_socket_debugger_url, 11, "Network.getCookies", json!({}))?;
+    let cookie_resp = send_cdp_command(
+        &target.web_socket_debugger_url,
+        11,
+        "Network.getCookies",
+        json!({}),
+    )?;
     let cookies = cookie_resp["result"]["cookies"]
         .as_array()
         .cloned()
@@ -198,23 +287,50 @@ pub fn wait_for_msal_hydration(
 }
 
 struct RunningTeamsSession {
+    partition: String,
     mode: TeamsLaunchMode,
     debug_port: u16,
-    child: Child,
+    child: Box<dyn ManagedProcess>,
 }
 
 /// Manages concurrent Teams Org and Teams Personal isolated Chromium sessions.
 pub struct TeamsSessionManager {
     profiles_root: PathBuf,
     sessions: HashMap<AccountId, RunningTeamsSession>,
+    spawner: Box<dyn ProcessSpawner>,
+    profile_lock: Arc<Mutex<ChromiumProfileLock>>,
+    startup_timeout: Duration,
 }
 
 impl TeamsSessionManager {
     pub fn new(profiles_root: PathBuf) -> Self {
+        Self::with_runtime(
+            profiles_root,
+            Arc::new(Mutex::new(ChromiumProfileLock::default())),
+            Box::new(OsProcessSpawner),
+            Duration::from_secs(5),
+        )
+    }
+
+    pub fn with_runtime(
+        profiles_root: PathBuf,
+        profile_lock: Arc<Mutex<ChromiumProfileLock>>,
+        spawner: Box<dyn ProcessSpawner>,
+        startup_timeout: Duration,
+    ) -> Self {
         Self {
             profiles_root,
             sessions: HashMap::new(),
+            spawner,
+            profile_lock,
+            startup_timeout,
         }
+    }
+
+    fn lock(&self) -> std::sync::MutexGuard<'_, ChromiumProfileLock> {
+        self.profile_lock
+            .lock()
+            .unwrap_or_else(|err| err.into_inner())
     }
 
     pub fn start_session(
@@ -223,53 +339,75 @@ impl TeamsSessionManager {
         mode: TeamsLaunchMode,
     ) -> Result<u16, ProviderError> {
         self.stop_session(&spec.account_id);
+        let partition = spec.partition_name.clone();
+        self.lock().try_acquire(&partition)?;
 
-        let binary = detect_chromium_binary().ok_or_else(|| {
-            ProviderError::new("Kein Chromium/Chrome-Binary für Teams-Session gefunden")
-        })?;
+        let binary = match self.spawner.chromium_binary() {
+            Some(binary) => binary,
+            None => {
+                self.lock().release(&partition);
+                return Err(ProviderError::new(
+                    "Kein Chromium/Chrome-Binary für Teams-Session gefunden",
+                ));
+            }
+        };
         let profile_dir = teams_session_profile_dir(&self.profiles_root, spec);
-        fs::create_dir_all(&profile_dir).map_err(|err| {
-            ProviderError::new(format!(
+        if let Err(err) = fs::create_dir_all(&profile_dir) {
+            self.lock().release(&partition);
+            return Err(ProviderError::new(format!(
                 "Teams-Profilverzeichnis '{}' erstellen fehlgeschlagen: {err}",
                 profile_dir.display()
-            ))
-        })?;
-
-        let port = pick_free_port()?;
-        let mut cmd = Command::new(binary);
-        cmd.arg(format!("--user-data-dir={}", profile_dir.display()))
-            .arg(format!("--remote-debugging-port={port}"))
-            .arg(format!("--class=xbabel-teams-{}", spec.partition_name))
-            .arg("--ozone-platform-hint=auto")
-            .arg("--no-first-run")
-            .arg("--no-default-browser-check")
-            .stdin(Stdio::null())
-            .stdout(Stdio::null())
-            .stderr(Stdio::null());
-
-        match mode {
-            TeamsLaunchMode::Visible => {
-                cmd.arg(format!("--app={}", spec.entry_url()));
-            }
-            TeamsLaunchMode::Headless => {
-                cmd.arg("--headless=new").arg(spec.entry_url());
-            }
+            )));
         }
 
-        let child = cmd
-            .spawn()
-            .map_err(|err| ProviderError::new(format!("Teams Chromium starten fehlgeschlagen: {err}")))?;
-        let _ = wait_for_page_target(port, Duration::from_secs(5));
+        let port = match pick_free_port() {
+            Ok(port) => port,
+            Err(err) => {
+                self.lock().release(&partition);
+                return Err(err);
+            }
+        };
+        let command = teams_chromium_command(
+            &binary,
+            &profile_dir,
+            port,
+            &partition,
+            mode,
+            spec.entry_url(),
+        );
+        let child = match self.spawner.spawn(&command) {
+            Ok(child) => child,
+            Err(err) => {
+                self.lock().release(&partition);
+                return Err(err);
+            }
+        };
+        let _ = wait_for_page_target(port, self.startup_timeout);
 
         self.sessions.insert(
             spec.account_id.clone(),
             RunningTeamsSession {
+                partition,
                 mode,
                 debug_port: port,
                 child,
             },
         );
         Ok(port)
+    }
+
+    pub fn read_graph_token(
+        &mut self,
+        account_id: &AccountId,
+    ) -> Result<Option<String>, ProviderError> {
+        let port = self
+            .sessions
+            .get(account_id)
+            .map(|session| session.debug_port)
+            .ok_or_else(|| {
+                ProviderError::new(format!("Keine laufende Teams-Session für {}", account_id.0))
+            })?;
+        read_graph_access_token(port)
     }
 
     pub fn probe(&mut self, account_id: &AccountId) -> Result<TeamsSessionProbe, ProviderError> {
@@ -295,17 +433,24 @@ impl TeamsSessionManager {
 
     pub fn stop_session(&mut self, account_id: &AccountId) {
         if let Some(mut session) = self.sessions.remove(account_id) {
-            let _ = session.child.kill();
-            let _ = session.child.wait();
+            session.child.stop();
+            self.lock().release(&session.partition);
         }
     }
 }
 
 impl Drop for TeamsSessionManager {
     fn drop(&mut self) {
+        let partitions: Vec<String> = self
+            .sessions
+            .values()
+            .map(|session| session.partition.clone())
+            .collect();
         for (_, mut session) in self.sessions.drain() {
-            let _ = session.child.kill();
-            let _ = session.child.wait();
+            session.child.stop();
+        }
+        for partition in partitions {
+            self.lock().release(&partition);
         }
     }
 }

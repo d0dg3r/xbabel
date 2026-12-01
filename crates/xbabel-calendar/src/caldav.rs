@@ -83,6 +83,7 @@ pub struct CalDavEventWrite {
     pub rsvp_status: Option<RsvpStatus>,
     pub remote_href: Option<String>,
     pub rrule: Option<String>,
+    pub recurrence_id_epoch_secs: Option<i64>,
 }
 
 fn build_client() -> Result<Client, String> {
@@ -158,13 +159,18 @@ pub fn discover_caldav_sources(
     };
 
     let (resolved_entry, principal_href) = match well_known_url {
-        Some(wk) => match fetch_current_user_principal(&client, &wk, username, password, principal_req)
-        {
-            Ok(found) => found,
-            Err(_) => {
-                fetch_current_user_principal(&client, &direct_url, username, password, principal_req)?
+        Some(wk) => {
+            match fetch_current_user_principal(&client, &wk, username, password, principal_req) {
+                Ok(found) => found,
+                Err(_) => fetch_current_user_principal(
+                    &client,
+                    &direct_url,
+                    username,
+                    password,
+                    principal_req,
+                )?,
             }
-        },
+        }
         None => {
             fetch_current_user_principal(&client, &direct_url, username, password, principal_req)?
         }
@@ -298,6 +304,36 @@ pub fn fetch_caldav_events(
     )
 }
 
+/// Href for a CalDAV PUT. A single occurrence gets its own resource so the master stays intact.
+pub fn caldav_write_target(calendar_url: &str, event: &CalDavEventWrite) -> Result<String, String> {
+    if let Some(stamp) = event.recurrence_id_epoch_secs {
+        let safe_uid: String = event
+            .uid
+            .chars()
+            .map(|ch| {
+                if ch.is_ascii_alphanumeric() || ch == '-' || ch == '_' {
+                    ch
+                } else {
+                    '-'
+                }
+            })
+            .collect();
+        return Ok(format!(
+            "{}/{}-{stamp}.ics",
+            calendar_url.trim_end_matches('/'),
+            safe_uid
+        ));
+    }
+    match &event.remote_href {
+        Some(href) => resolve_href(calendar_url, href),
+        None => Ok(format!(
+            "{}/{}.ics",
+            calendar_url.trim_end_matches('/'),
+            event.uid
+        )),
+    }
+}
+
 pub fn put_caldav_event(
     calendar_url: &str,
     username: &str,
@@ -305,10 +341,7 @@ pub fn put_caldav_event(
     event: &CalDavEventWrite,
 ) -> Result<Option<String>, String> {
     let client = build_client()?;
-    let target_url = match &event.remote_href {
-        Some(href) => resolve_href(calendar_url, href)?,
-        None => format!("{}/{}.ics", calendar_url.trim_end_matches('/'), event.uid),
-    };
+    let target_url = caldav_write_target(calendar_url, event)?;
 
     let ics = render_vevent_ics(
         &event.uid,
@@ -320,6 +353,7 @@ pub fn put_caldav_event(
         event.attendee_email.as_deref(),
         event.rsvp_status,
         event.rrule.as_deref(),
+        event.recurrence_id_epoch_secs,
     );
 
     let (_, resp) = send_webdav_with_redirects(
@@ -372,6 +406,7 @@ pub fn rsvp_caldav_event(
             rsvp_status: Some(status),
             remote_href: Some(event_href_url.to_string()),
             rrule: None,
+            recurrence_id_epoch_secs: None,
         },
     )
 }
@@ -387,9 +422,9 @@ fn parse_calendar_collections(
         .descendants()
         .filter(|n| n.is_element() && n.tag_name().name().eq_ignore_ascii_case("response"))
     {
-        let has_calendar = response.descendants().any(|n| {
-            n.is_element() && n.tag_name().name().eq_ignore_ascii_case("calendar")
-        });
+        let has_calendar = response
+            .descendants()
+            .any(|n| n.is_element() && n.tag_name().name().eq_ignore_ascii_case("calendar"));
         if !has_calendar {
             continue;
         }
@@ -492,8 +527,8 @@ fn normalize_color_hex(raw: &str) -> String {
 }
 
 fn join_well_known(url: &str) -> Result<String, String> {
-    let mut parsed = reqwest::Url::parse(url)
-        .map_err(|err| format!("invalid CalDAV URL {url}: {err}"))?;
+    let mut parsed =
+        reqwest::Url::parse(url).map_err(|err| format!("invalid CalDAV URL {url}: {err}"))?;
     parsed.set_path("/.well-known/caldav");
     parsed.set_query(None);
     parsed.set_fragment(None);

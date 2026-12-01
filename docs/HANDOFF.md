@@ -49,13 +49,13 @@ Status of findings from the two-axis review (`Standards` + `Spec`):
 - [x] **Delete old prototype spike branches** (`spike/wayland-stage`, `spike/teams-dual-session`; code stays in `spikes/` or git history if needed).
 
 ### Larger Architectural Follow-Ups (Next Refactor / Feature #2)
-- [ ] **Enforce ADR-0005 crate boundaries:** Unify `CalendarSourceConfig`/provider dispatch behind `xbabel_core::CalendarProvider` and decouple `xbabel-teams` from `xbabel-stage` internals + `xbabel-calendar` from `xbabel-store`.
-- [ ] **Platform trait boundaries (ADR-0002):** Move `xdg-open` and browser/process spawning behind platform traits.
-- [ ] **Split `controller.rs` & `main.rs`:** Extract focused modules for Calendar CRUD/views, Settings/Onboarding, Stage/Reminders, and Command Palette.
-- [ ] **CalDAV `RECURRENCE-ID` single-instance edits (`ics.rs`, `controller.rs`):** Emit `RECURRENCE-ID` when editing a single occurrence instead of overwriting the recurring master `VEVENT`.
-- [ ] **Teams Chromium profile-lock coordination & CDP-to-Graph token bridge:** Coordinate active Chromium instances per partition (`TeamsSessionManager` vs `ChromiumStageController`) and acquire runtime Graph tokens from the active Teams WebView session (still zero tokens on plain disk) so live Outlook/Teams `calendarView` sync populates without external token injection.
+- [x] **Enforce ADR-0005 crate boundaries:** `xbabel-calendar` and `xbabel-teams` depend on `xbabel-core` for this boundary, not on each other's crates. `CalendarSourceConfig`, `SecretStore`, `InMemorySecretStore`, the CDP client, and `stage_partition_name` / `stage_profile_dir` live in `xbabel-core`. Sync reads go through `CalendarProvider`; cache writes go through `EventCache` (`HubStoreEventCache` adapts SQLite). OS keyring stays in `xbabel-store`. Write and RSVP still branch on `CalendarSourceKind`.
+- [x] **Platform trait boundaries (ADR-0002):** `UrlOpener` (`XdgUrlOpener`) opens OAuth URLs. `ProcessSpawner` (`OsProcessSpawner`) starts Chromium for MeetingStage and Teams. Tests use `RecordingUrlOpener` / `RecordingProcessSpawner` and do not launch a browser.
+- [x] **Split `controller.rs` & `main.rs`:** `HubController` lives in `controller/{calendar,settings,stage,palette}.rs`. The GPUI shell is split into `ui_calendar.rs`, `ui_settings.rs`, `ui_stage.rs`, and `ui_palette.rs`.
+- [x] **CalDAV `RECURRENCE-ID` single-instance edits (`ics.rs`, `controller.rs`):** An occurrence id `uid#epoch` becomes a master UID plus `RECURRENCE-ID`. The exception is PUT to its own href, so the recurring master `VEVENT` stays in place. Series edits still send `RRULE`.
+- [x] **Teams Chromium profile-lock coordination & CDP-to-Graph token bridge:** `ChromiumProfileLock` is shared by `TeamsSessionManager` and `ChromiumStageController`. A second launch of the same partition fails. `read_graph_access_token` reads a runtime Graph token over CDP and `install_runtime_graph_token` stores it under `outlook:graph:<account>` in `SecretStore` (keyring or the in-memory double), not in a file.
 
 ## Recommended Next Features (Roadmap)
 
-1. **Feature #2 — Teams Chat & Calls (Milestone 1 completion):** Activate *Chats* and *Calls* in the left rail backed by dual Teams sessions, `ChatProvider`, `CallProvider`, and `PresenceProvider` (start with `/domain-modeling` + `/grill-me` -> `docs/specs/teams-chat-calls/`).
+1. **Feature #2 — Teams Chat & Calls (Milestone 1 completion):** Spec and five vertical slices are `ready-for-agent` under `docs/specs/teams-chat-calls/`. ADR-0006 keeps chat and Teams Org call media in the existing per-account Chromium session. `01` is done. Frontier: `issues/02-live-conversation-list-and-presence.md`. `03` and `04` can run in parallel after `02`. `05` is blocked by both.
 2. **Milestone 2 — Telephony & Focus:** Native SIP/VoIP, system tray, global hotkeys.

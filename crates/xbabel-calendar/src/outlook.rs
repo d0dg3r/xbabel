@@ -15,7 +15,7 @@ pub const OUTLOOK_GRAPH_API_BASE: &str = "https://graph.microsoft.com/v1.0/me";
 const HTTP_TIMEOUT: Duration = Duration::from_secs(15);
 
 pub fn outlook_secret_key(account_id: &AccountId) -> String {
-    format!("outlook:graph:{}", account_id.0)
+    xbabel_core::outlook_graph_secret_key(account_id)
 }
 
 pub fn outlook_calendar_source_url(api_base: &str, calendar_id: &str) -> String {
@@ -79,7 +79,10 @@ pub fn fetch_outlook_calendar_view(
         .text()
         .map_err(|err| format!("Outlook calendarView Antwort lesen fehlgeschlagen: {err}"))?;
     if !status.is_success() {
-        return Err(format!("Outlook calendarView HTTP {}: {body}", status.as_u16()));
+        return Err(format!(
+            "Outlook calendarView HTTP {}: {body}",
+            status.as_u16()
+        ));
     }
 
     let parsed: Value = serde_json::from_str(&body)
@@ -138,7 +141,10 @@ pub fn fetch_outlook_calendar_view(
                 .as_str()
                 .map(ToOwned::to_owned)
                 .or_else(|| Some(event_id.to_string())),
-            title: item["subject"].as_str().unwrap_or("(Ohne Titel)").to_string(),
+            title: item["subject"]
+                .as_str()
+                .unwrap_or("(Ohne Titel)")
+                .to_string(),
             start_epoch_secs,
             end_epoch_secs,
             all_day_date,
@@ -227,7 +233,10 @@ pub fn upsert_outlook_event(
         .text()
         .map_err(|err| format!("Outlook Event-Write lesen fehlgeschlagen: {err}"))?;
     if !status.is_success() {
-        return Err(format!("Outlook Event-Write HTTP {}: {body}", status.as_u16()));
+        return Err(format!(
+            "Outlook Event-Write HTTP {}: {body}",
+            status.as_u16()
+        ));
     }
 
     let parsed: Value = serde_json::from_str(&body)

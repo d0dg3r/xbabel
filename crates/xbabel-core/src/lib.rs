@@ -1,15 +1,32 @@
 //! Core domain model, provider capability contracts, and Smart-Join URL detection for xbabel.
 
+pub mod browser;
+pub mod cdp;
 pub mod contracts;
 pub mod domain;
 pub mod meeting_link;
+pub mod platform;
+pub mod profile_lock;
+pub mod secrets;
 
+pub use browser::{stage_partition_name, stage_profile_dir};
 pub use contracts::{
-    CalendarProvider, CallProvider, ChatProvider, PresenceProvider, ProviderError,
+    CalendarProvider, CallProvider, ChatProvider, EventCache, PresenceProvider, ProviderError,
 };
 pub use domain::{
-    AccountId, CalendarSourceKind, CallState, ContextFilter, ContextKind, ConversationSummary,
-    DraftProposal, MeetingLink, MeetingPlatform, PresenceStatus, ProviderKind, RsvpStatus,
-    SessionHealth, UnifiedEvent,
+    AccountId, CalendarSourceConfig, CalendarSourceKind, CallState, ContextFilter, ContextKind,
+    ConversationKind, ConversationSummary, DraftProposal, MeetingLink, MeetingPlatform,
+    PresenceStatus, ProviderKind, RsvpStatus, SessionHealth, UnifiedEvent,
 };
 pub use meeting_link::{detect_meeting_platform, normalize_join_url};
+pub use platform::{
+    ManagedProcess, OsProcessSpawner, ProcessCommand, ProcessSpawner, RecordingProcessSpawner,
+    RecordingUrlOpener, UrlOpener, XdgUrlOpener,
+};
+pub use profile_lock::ChromiumProfileLock;
+pub use secrets::{InMemorySecretStore, SecretStore};
+
+/// Keyring key for a runtime Outlook/Graph access token. The value is never written to a file.
+pub fn outlook_graph_secret_key(account_id: &AccountId) -> String {
+    format!("outlook:graph:{}", account_id.0)
+}

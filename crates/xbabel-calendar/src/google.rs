@@ -134,14 +134,15 @@ pub fn parse_oauth_callback_request(request: &str, expected_state: &str) -> Resu
     let params: HashMap<String, String> = parsed.query_pairs().into_owned().collect();
 
     if let Some(err) = params.get("error") {
-        return Err(format!("Google OAuth abgebrochen oder fehlgeschlagen: {err}"));
+        return Err(format!(
+            "Google OAuth abgebrochen oder fehlgeschlagen: {err}"
+        ));
     }
-    let state = params
-        .get("state")
-        .map(String::as_str)
-        .unwrap_or("");
+    let state = params.get("state").map(String::as_str).unwrap_or("");
     if state != expected_state {
-        return Err(String::from("OAuth State-Parameter stimmt nicht überein (CSRF-Schutz)"));
+        return Err(String::from(
+            "OAuth State-Parameter stimmt nicht überein (CSRF-Schutz)",
+        ));
     }
     params
         .get("code")
@@ -185,8 +186,12 @@ impl OAuthLoopbackListener {
                     let request = String::from_utf8_lossy(&buf[..n]);
                     let parsed = parse_oauth_callback_request(&request, expected_state);
                     let html = match &parsed {
-                        Ok(_) => "<html><body><h3>xbabel</h3><p>Google Calendar verbunden. Dieses Fenster kann geschlossen werden.</p></body></html>",
-                        Err(_) => "<html><body><h3>xbabel</h3><p>Google OAuth fehlgeschlagen.</p></body></html>",
+                        Ok(_) => {
+                            "<html><body><h3>xbabel</h3><p>Google Calendar verbunden. Dieses Fenster kann geschlossen werden.</p></body></html>"
+                        }
+                        Err(_) => {
+                            "<html><body><h3>xbabel</h3><p>Google OAuth fehlgeschlagen.</p></body></html>"
+                        }
                     };
                     let response = format!(
                         "HTTP/1.1 200 OK\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
@@ -203,7 +208,9 @@ impl OAuthLoopbackListener {
                 Err(err) => return Err(format!("OAuth-Callback-Accept fehlgeschlagen: {err}")),
             }
         }
-        Err(String::from("Zeitüberschreitung beim Warten auf Google OAuth-Callback"))
+        Err(String::from(
+            "Zeitüberschreitung beim Warten auf Google OAuth-Callback",
+        ))
     }
 }
 
@@ -255,10 +262,12 @@ pub fn exchange_pkce_code(
         .text()
         .map_err(|err| format!("Google Token-Antwort lesen fehlgeschlagen: {err}"))?;
     if !status.is_success() {
-        return Err(format!("Google Token-Exchange HTTP {}: {text}", status.as_u16()));
+        return Err(format!(
+            "Google Token-Exchange HTTP {}: {text}",
+            status.as_u16()
+        ));
     }
-    serde_json::from_str(&text)
-        .map_err(|err| format!("Google Token-JSON ungültig: {err}"))
+    serde_json::from_str(&text).map_err(|err| format!("Google Token-JSON ungültig: {err}"))
 }
 
 pub fn refresh_access_token(secret: &GoogleOAuthSecret) -> Result<GoogleTokenResponse, String> {
@@ -286,10 +295,12 @@ pub fn refresh_access_token(secret: &GoogleOAuthSecret) -> Result<GoogleTokenRes
         .text()
         .map_err(|err| format!("Google Refresh-Antwort lesen fehlgeschlagen: {err}"))?;
     if !status.is_success() {
-        return Err(format!("Google Token-Refresh HTTP {}: {text}", status.as_u16()));
+        return Err(format!(
+            "Google Token-Refresh HTTP {}: {text}",
+            status.as_u16()
+        ));
     }
-    serde_json::from_str(&text)
-        .map_err(|err| format!("Google Refresh-JSON ungültig: {err}"))
+    serde_json::from_str(&text).map_err(|err| format!("Google Refresh-JSON ungültig: {err}"))
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -330,7 +341,10 @@ pub fn discover_google_calendars(
         .text()
         .map_err(|err| format!("Google CalendarList lesen fehlgeschlagen: {err}"))?;
     if !status.is_success() {
-        return Err(format!("Google CalendarList HTTP {}: {body}", status.as_u16()));
+        return Err(format!(
+            "Google CalendarList HTTP {}: {body}",
+            status.as_u16()
+        ));
     }
 
     let parsed: Value = serde_json::from_str(&body)
@@ -395,8 +409,8 @@ pub fn fetch_google_events(
         return Err(format!("Google Events HTTP {}: {body}", status.as_u16()));
     }
 
-    let parsed: Value = serde_json::from_str(&body)
-        .map_err(|err| format!("Google Events JSON ungültig: {err}"))?;
+    let parsed: Value =
+        serde_json::from_str(&body).map_err(|err| format!("Google Events JSON ungültig: {err}"))?;
     let items = parsed["items"].as_array().cloned().unwrap_or_default();
     let mut records = Vec::new();
     for item in items {
@@ -449,7 +463,10 @@ pub fn fetch_google_events(
                 .as_str()
                 .map(ToOwned::to_owned)
                 .or_else(|| Some(event_id.to_string())),
-            title: item["summary"].as_str().unwrap_or("(Ohne Titel)").to_string(),
+            title: item["summary"]
+                .as_str()
+                .unwrap_or("(Ohne Titel)")
+                .to_string(),
             start_epoch_secs,
             end_epoch_secs,
             all_day_date,
@@ -545,7 +562,10 @@ pub fn upsert_google_event(
         .text()
         .map_err(|err| format!("Google Event-Write lesen fehlgeschlagen: {err}"))?;
     if !status.is_success() {
-        return Err(format!("Google Event-Write HTTP {}: {body}", status.as_u16()));
+        return Err(format!(
+            "Google Event-Write HTTP {}: {body}",
+            status.as_u16()
+        ));
     }
 
     let parsed: Value = serde_json::from_str(&body)

@@ -58,6 +58,17 @@ pub fn parse_ics_events(
     records
 }
 
+/// Splits an expanded occurrence id `uid#epoch` into the master UID and its `RECURRENCE-ID`.
+pub fn split_series_occurrence(ical_uid: &str) -> (String, Option<i64>) {
+    match ical_uid.rsplit_once('#') {
+        Some((uid, stamp)) => match stamp.parse::<i64>() {
+            Ok(epoch) => (uid.to_string(), Some(epoch)),
+            Err(_) => (ical_uid.to_string(), None),
+        },
+        None => (ical_uid.to_string(), None),
+    }
+}
+
 #[allow(clippy::too_many_arguments)]
 pub fn render_vevent_ics(
     uid: &str,
@@ -69,6 +80,7 @@ pub fn render_vevent_ics(
     attendee_email: Option<&str>,
     partstat: Option<RsvpStatus>,
     rrule: Option<&str>,
+    recurrence_id_epoch_secs: Option<i64>,
 ) -> String {
     let start_dt = Utc
         .timestamp_opt(start_epoch_secs, 0)
@@ -96,8 +108,17 @@ pub fn render_vevent_ics(
     if let Some(loc) = location.filter(|l| !l.is_empty()) {
         lines.push(format!("LOCATION:{}", escape_ics_text(loc)));
     }
-    if let Some(rule) = rrule.filter(|r| !r.is_empty()) {
+    if recurrence_id_epoch_secs.is_none()
+        && let Some(rule) = rrule.filter(|r| !r.is_empty())
+    {
         lines.push(format!("RRULE:{rule}"));
+    }
+    if let Some(stamp) = recurrence_id_epoch_secs {
+        let when = Utc
+            .timestamp_opt(stamp, 0)
+            .single()
+            .unwrap_or_else(Utc::now);
+        lines.push(format!("RECURRENCE-ID:{}", when.format("%Y%m%dT%H%M%SZ")));
     }
     if let Some(email) = attendee_email {
         let status = match partstat.unwrap_or(RsvpStatus::NeedsAction) {
@@ -276,7 +297,11 @@ fn expand_vevent(
                 _ => 1,
             };
             let start_str = occ_date.map(|d| d.format("%Y-%m-%d").to_string());
-            let end_str = occ_date.map(|d| (d + Duration::days(span_days)).format("%Y-%m-%d").to_string());
+            let end_str = occ_date.map(|d| {
+                (d + Duration::days(span_days))
+                    .format("%Y-%m-%d")
+                    .to_string()
+            });
             (start_str, end_str)
         } else {
             (None, None)
@@ -449,7 +474,8 @@ fn expand_occurrences(
 
 pub(crate) fn extract_urls_from_text(text: &str, out: &mut Vec<String>) {
     for token in text.split_whitespace() {
-        let cleaned = token.trim_matches(|c: char| matches!(c, '<' | '>' | '"' | '\'' | '(' | ')' | ',' | ';'));
+        let cleaned = token
+            .trim_matches(|c: char| matches!(c, '<' | '>' | '"' | '\'' | '(' | ')' | ',' | ';'));
         let lower = cleaned.to_ascii_lowercase();
         if lower.starts_with("https://")
             || lower.starts_with("http://")

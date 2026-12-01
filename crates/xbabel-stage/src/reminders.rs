@@ -91,7 +91,13 @@ impl ReminderScheduler {
             active_start_hour: 0,
             active_end_hour: 24,
         };
-        self.poll_with_quiet_hours(events, now_epoch_secs, local_hour, work_quiet_hours, disabled)
+        self.poll_with_quiet_hours(
+            events,
+            now_epoch_secs,
+            local_hour,
+            work_quiet_hours,
+            disabled,
+        )
     }
 
     /// Evaluates upcoming `(event, context)` items with independent Work and Personal quiet-hour windows.

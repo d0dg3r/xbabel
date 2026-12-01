@@ -7,12 +7,24 @@ use std::sync::{
 };
 use xbabel_calendar::caldav::CalDavEventWrite;
 use xbabel_calendar::sync::{
-    SYNC_INTERVAL_SECS, rsvp_on_source, sync_calendar_sources, write_event_to_source,
+    SYNC_INTERVAL_SECS, calendar_provider, rsvp_on_source, sync_calendar_sources,
+    write_event_to_source,
 };
-use xbabel_core::{AccountId, CalendarSourceKind, ContextKind, RsvpStatus};
-use xbabel_store::{
-    CalendarSourceConfig, HubConfig, HubStore, InMemorySecretStore, SecretStore, SqliteHubStore,
+use xbabel_core::{
+    AccountId, CalendarSourceConfig, CalendarSourceKind, ContextKind, EventCache,
+    InMemorySecretStore, ProviderError, RsvpStatus, SecretStore, UnifiedEvent,
 };
+
+struct RecordingEventCache {
+    events: Vec<UnifiedEvent>,
+}
+
+impl EventCache for RecordingEventCache {
+    fn upsert_unified_event(&mut self, event: &UnifiedEvent) -> Result<(), ProviderError> {
+        self.events.push(event.clone());
+        Ok(())
+    }
+}
 
 fn spawn_sync_mock(max_requests: usize) -> (String, std::thread::JoinHandle<()>) {
     let listener = TcpListener::bind("127.0.0.1:0").expect("bind mock");
@@ -77,7 +89,55 @@ END:VCALENDAR</c:calendar-data>
 }
 
 #[test]
-fn syncs_window_merges_into_sqlite_skips_disabled_and_guards_read_only() {
+fn lists_ics_feed_events_through_calendar_provider() {
+    let listener = TcpListener::bind("127.0.0.1:0").expect("bind mock");
+    let addr = listener.local_addr().expect("local addr");
+    let handle = std::thread::spawn(move || {
+        let (mut stream, _) = listener.accept().expect("accept");
+        let mut buf = [0u8; 1024];
+        let _ = stream.read(&mut buf);
+        let body = "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nBEGIN:VEVENT\r\nUID:holiday-1\r\nSUMMARY:Holiday\r\nDTSTART:20261202T140000Z\r\nDTEND:20261202T150000Z\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n";
+        let resp = format!(
+            "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+            body.len()
+        );
+        let _ = stream.write_all(resp.as_bytes());
+    });
+
+    let source = CalendarSourceConfig {
+        id: "src-ics".into(),
+        account_id: AccountId("acc-holidays".into()),
+        kind: CalendarSourceKind::IcsFeed,
+        context: ContextKind::Personal,
+        name: "Holidays".into(),
+        color_hex: "#2DD4BF".into(),
+        enabled: true,
+        writable: false,
+        url: format!("http://{addr}/holidays.ics"),
+        username: None,
+    };
+    let secrets = InMemorySecretStore::default();
+    let provider = calendar_provider(&source, &secrets);
+    assert_eq!(provider.account_id().0, "acc-holidays");
+
+    let from = Utc
+        .with_ymd_and_hms(2026, 11, 1, 0, 0, 0)
+        .unwrap()
+        .timestamp();
+    let to = Utc
+        .with_ymd_and_hms(2027, 1, 1, 0, 0, 0)
+        .unwrap()
+        .timestamp();
+    let events = provider.list_events(from, to).expect("list events");
+    handle.join().expect("mock join");
+
+    assert_eq!(events.len(), 1);
+    assert_eq!(events[0].title, "Holiday");
+    assert!(events[0].read_only);
+}
+
+#[test]
+fn syncs_enabled_sources_into_event_cache_skips_disabled_and_guards_read_only() {
     assert_eq!(SYNC_INTERVAL_SECS, 300);
 
     let (base, handle) = spawn_sync_mock(3);
@@ -135,29 +195,25 @@ fn syncs_window_merges_into_sqlite_skips_disabled_and_guards_read_only() {
         username: None,
     };
 
-    let config = HubConfig {
-        calendar_sources: vec![caldav_src, ics_src.clone(), disabled_src, broken_src],
-        ..HubConfig::default()
-    };
-
-    let mut store = SqliteHubStore::open_in_memory().expect("open store");
+    let sources = vec![caldav_src, ics_src.clone(), disabled_src, broken_src];
+    let mut cache = RecordingEventCache { events: Vec::new() };
     let now = Utc
         .with_ymd_and_hms(2026, 11, 30, 12, 0, 0)
         .unwrap()
         .timestamp();
 
-    let report = sync_calendar_sources(&config, &secrets, &mut store, now).expect("run sync");
+    let report = sync_calendar_sources(&sources, &secrets, &mut cache, now).expect("run sync");
     handle.join().expect("mock join");
 
     assert_eq!(report.synced_sources, 2);
+    assert_eq!(report.upserted_events, 1);
     assert_eq!(report.errors.len(), 1);
     assert_eq!(report.errors[0].source_id, "src-broken");
 
-    // Deduplicated across CalDAV + ICS into 1 UnifiedEvent and searchable via FTS5.
-    let hits = store.search_events("Cross-Calendar").expect("fts search");
-    assert_eq!(hits.len(), 1);
-    assert_eq!(hits[0].source_accounts.len(), 2);
-    assert!(!hits[0].read_only);
+    assert_eq!(cache.events.len(), 1);
+    assert_eq!(cache.events[0].title, "Cross-Calendar Sync");
+    assert_eq!(cache.events[0].source_accounts.len(), 2);
+    assert!(!cache.events[0].read_only);
 
     // Read-only guard rejects writes/RSVPs to ICS sources cleanly.
     let err = write_event_to_source(
@@ -174,6 +230,7 @@ fn syncs_window_merges_into_sqlite_skips_disabled_and_guards_read_only() {
             rsvp_status: None,
             remote_href: None,
             rrule: None,
+            recurrence_id_epoch_secs: None,
         },
     )
     .expect_err("ics write must fail");

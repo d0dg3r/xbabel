@@ -1,0 +1,905 @@
+use super::*;
+
+impl XbabelHubView {
+    pub(crate) fn select_onboarding_mode(
+        &mut self,
+        mode: OnboardingMode,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.onboarding_mode = mode;
+        self.onboarding_status = None;
+        let default_url = match mode {
+            OnboardingMode::AppleIcloud => CalDavPreset::AppleIcloud.default_url(),
+            OnboardingMode::Nextcloud => CalDavPreset::Nextcloud.default_url(),
+            OnboardingMode::CustomCaldav => CalDavPreset::Custom.default_url(),
+            OnboardingMode::GoogleCalendar => GOOGLE_CALENDAR_API_BASE,
+            OnboardingMode::TeamsOrg => "https://teams.cloud.microsoft/",
+            OnboardingMode::TeamsPersonal => "https://teams.live.com/v2/",
+            OnboardingMode::IcsFeed => "https://example.com/calendar.ics",
+        };
+        self.url_input
+            .update(cx, |input, cx| input.set_value(default_url, window, cx));
+        if mode == OnboardingMode::GoogleCalendar {
+            let env_id = std::env::var("XBABEL_GOOGLE_CLIENT_ID").unwrap_or_default();
+            let env_secret = std::env::var("XBABEL_GOOGLE_CLIENT_SECRET").unwrap_or_default();
+            self.username_input
+                .update(cx, |input, cx| input.set_value(env_id, window, cx));
+            self.password_input
+                .update(cx, |input, cx| input.set_value(env_secret, window, cx));
+        } else if mode == OnboardingMode::TeamsOrg {
+            self.onboarding_context = ContextKind::Work;
+        } else if mode == OnboardingMode::TeamsPersonal {
+            self.onboarding_context = ContextKind::Personal;
+        }
+    }
+    pub(crate) fn submit_onboarding(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let name = self.name_input.read(cx).value().trim().to_string();
+        let raw_url = self.url_input.read(cx).value().trim().to_string();
+        let username = self.username_input.read(cx).value().trim().to_string();
+        let password = self.password_input.read(cx).value().trim().to_string();
+
+        if matches!(
+            self.onboarding_mode,
+            OnboardingMode::TeamsOrg | OnboardingMode::TeamsPersonal
+        ) {
+            let kind = if self.onboarding_mode == OnboardingMode::TeamsOrg {
+                TeamsAccountKind::Org
+            } else {
+                TeamsAccountKind::Personal
+            };
+            let display = if name.is_empty() {
+                match kind {
+                    TeamsAccountKind::Org => String::from("Teams Org"),
+                    TeamsAccountKind::Personal => String::from("Teams Privat"),
+                }
+            } else {
+                name
+            };
+            match self
+                .hub
+                .add_teams_account(&display, kind, self.onboarding_context)
+            {
+                Ok(spec) => {
+                    self.launch_teams_session(&spec, TeamsLaunchMode::Visible);
+                }
+                Err(err) => {
+                    self.onboarding_status =
+                        Some(format!("Teams-Konto speichern fehlgeschlagen: {err}"));
+                }
+            }
+            return;
+        }
+
+        if self.onboarding_mode == OnboardingMode::GoogleCalendar {
+            let (client_id, client_secret) =
+                match resolve_google_client_credentials(Some(&username), Some(&password)) {
+                    Ok(creds) => creds,
+                    Err(err) => {
+                        self.onboarding_status = Some(err);
+                        return;
+                    }
+                };
+            let listener = match OAuthLoopbackListener::bind() {
+                Ok(l) => l,
+                Err(err) => {
+                    self.onboarding_status = Some(err);
+                    return;
+                }
+            };
+            let redirect_uri = listener.redirect_uri();
+            let pkce = PkceSession::generate();
+            let auth_url = pkce.authorize_url(&client_id, &redirect_uri);
+            let _ = XdgUrlOpener.open_url(&auth_url);
+
+            let display = if name.is_empty() {
+                String::from("Google Calendar")
+            } else {
+                name
+            };
+            let context = self.onboarding_context;
+            self.onboarding_status = Some(
+                "Browser geöffnet — bitte Google OAuth im Browser bestätigen (Timeout 120s)…"
+                    .into(),
+            );
+
+            cx.spawn(async move |this, cx| {
+                let result = cx
+                    .background_executor()
+                    .spawn(async move {
+                        let code = listener.wait_for_code(&pkce.state, StdDuration::from_secs(120))?;
+                        let tokens = exchange_pkce_code(
+                            GOOGLE_TOKEN_URL,
+                            &client_id,
+                            client_secret.as_deref(),
+                            &code,
+                            &redirect_uri,
+                            &pkce.verifier,
+                        )?;
+                        let refresh_token = tokens.refresh_token.ok_or_else(|| {
+                            String::from("Google hat keinen Refresh-Token zurückgegeben")
+                        })?;
+                        let calendars =
+                            discover_google_calendars(GOOGLE_CALENDAR_API_BASE, &tokens.access_token)?;
+                        let oauth_secret = GoogleOAuthSecret {
+                            client_id,
+                            client_secret,
+                            refresh_token,
+                            token_endpoint: None,
+                        };
+                        Ok::<_, String>((oauth_secret, calendars))
+                    })
+                    .await;
+
+                let _ = this.update(cx, |view, cx| {
+                    match result {
+                        Ok((oauth_secret, calendars)) => {
+                            let count = calendars.len();
+                            match view.hub.add_google_calendar_sources(
+                                display.clone(),
+                                None,
+                                context,
+                                &oauth_secret,
+                                GOOGLE_CALENDAR_API_BASE,
+                                calendars,
+                            ) {
+                                Ok(_) => {
+                                    view.onboarding_status = Some(format!(
+                                        "{count} Google-Kalender für '{display}' verbunden (Refresh-Token im SecretStore)."
+                                    ));
+                                    view.trigger_sync(cx);
+                                }
+                                Err(err) => {
+                                    view.onboarding_status =
+                                        Some(format!("Google-Speichern fehlgeschlagen: {err}"));
+                                }
+                            }
+                        }
+                        Err(err) => {
+                            view.onboarding_status = Some(format!("Google OAuth fehlgeschlagen: {err}"));
+                        }
+                    }
+                    cx.notify();
+                });
+            })
+            .detach();
+            return;
+        }
+
+        if raw_url.is_empty() {
+            self.onboarding_status = Some("Bitte eine URL eingeben.".into());
+            return;
+        }
+
+        if self.onboarding_mode == OnboardingMode::IcsFeed {
+            let display = if name.is_empty() {
+                "ICS-Kalender".to_string()
+            } else {
+                name
+            };
+            match self.hub.add_ics_source(
+                &display,
+                &raw_url,
+                self.onboarding_context,
+                self.onboarding_color,
+            ) {
+                Ok(_) => {
+                    self.onboarding_status = Some(format!("ICS-Abo '{display}' hinzugefügt."));
+                    self.name_input
+                        .update(cx, |input, cx| input.set_value("", window, cx));
+                    self.trigger_sync(cx);
+                }
+                Err(err) => self.onboarding_status = Some(format!("Fehler: {err}")),
+            }
+            return;
+        }
+
+        if username.is_empty() || password.is_empty() {
+            self.onboarding_status =
+                Some("Für CalDAV bitte Benutzername und Passwort eingeben.".into());
+            return;
+        }
+
+        let preset = match self.onboarding_mode {
+            OnboardingMode::AppleIcloud => CalDavPreset::AppleIcloud,
+            OnboardingMode::Nextcloud => CalDavPreset::Nextcloud,
+            OnboardingMode::CustomCaldav => CalDavPreset::Custom,
+            OnboardingMode::GoogleCalendar
+            | OnboardingMode::TeamsOrg
+            | OnboardingMode::TeamsPersonal
+            | OnboardingMode::IcsFeed => return,
+        };
+        let normalized_url = preset.normalize_url(&raw_url);
+        let display = if name.is_empty() {
+            username.clone()
+        } else {
+            name
+        };
+        let context = self.onboarding_context;
+        self.onboarding_status = Some("Verbinde und suche Kalender…".into());
+
+        cx.spawn(async move |this, cx| {
+            let user_for_task = username.clone();
+            let pass_for_task = password.clone();
+            let result = cx
+                .background_executor()
+                .spawn(async move {
+                    discover_caldav_sources(&normalized_url, &user_for_task, &pass_for_task)
+                })
+                .await;
+
+            let _ = this.update(cx, |view, cx| {
+                match result {
+                    Ok(calendars) if calendars.is_empty() => {
+                        view.onboarding_status =
+                            Some("Verbunden, aber keine Kalender gefunden.".into());
+                    }
+                    Ok(calendars) => {
+                        let count = calendars.len();
+                        match view.hub.add_caldav_sources(
+                            &display,
+                            &username,
+                            &password,
+                            context,
+                            calendars,
+                        ) {
+                            Ok(_) => {
+                                view.onboarding_status = Some(format!(
+                                    "{count} Kalender für '{display}' verbunden (Passwort im OS-Keyring)."
+                                ));
+                                view.trigger_sync(cx);
+                            }
+                            Err(err) => {
+                                view.onboarding_status =
+                                    Some(format!("Speichern fehlgeschlagen: {err}"));
+                            }
+                        }
+                    }
+                    Err(err) => {
+                        view.onboarding_status =
+                            Some(format!("CalDAV-Verbindung fehlgeschlagen: {err}"));
+                    }
+                }
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+    pub(crate) fn trigger_sync(&mut self, cx: &mut Context<Self>) {
+        if self.sync_in_flight {
+            return;
+        }
+        self.sync_in_flight = true;
+        let config_snapshot: HubConfig = self.hub.config().clone();
+        let now_secs = Utc::now().timestamp();
+
+        cx.spawn(async move |this, cx| {
+            let (events, synced, errors) = cx
+                .background_executor()
+                .spawn(async move {
+                    let secrets = OsKeyringSecretStore;
+                    let _ = &secrets as &dyn SecretStore;
+                    fetch_all_enabled_sources(&config_snapshot.calendar_sources, &secrets, now_secs)
+                })
+                .await;
+
+            let _ = this.update(cx, |view, cx| {
+                view.sync_in_flight = false;
+                let _ = view
+                    .hub
+                    .apply_fetched_sync(events, synced, errors, now_secs);
+                view.poll_and_notify_reminders(cx);
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+    pub(crate) fn render_settings(&self, cx: &mut Context<Self>) -> impl IntoElement {
+        let mode = self.onboarding_mode;
+        let is_ics = mode == OnboardingMode::IcsFeed;
+        let is_google = mode == OnboardingMode::GoogleCalendar;
+        let is_teams = matches!(
+            mode,
+            OnboardingMode::TeamsOrg | OnboardingMode::TeamsPersonal
+        );
+        let hint = match mode {
+            OnboardingMode::AppleIcloud => CalDavPreset::AppleIcloud.guidance_hint(),
+            OnboardingMode::Nextcloud => CalDavPreset::Nextcloud.guidance_hint(),
+            OnboardingMode::CustomCaldav => CalDavPreset::Custom.guidance_hint(),
+            OnboardingMode::GoogleCalendar => {
+                "OAuth 2.0 Desktop PKCE (Client-ID/Secret hier oder via XBABEL_GOOGLE_CLIENT_ID / XBABEL_GOOGLE_CLIENT_SECRET)."
+            }
+            OnboardingMode::TeamsOrg => {
+                "Microsoft Teams Org (teams.cloud.microsoft) mit isoliertem Chromium-Profil & zero tokens auf Disk (ADR-0004)."
+            }
+            OnboardingMode::TeamsPersonal => {
+                "Microsoft Teams Privat (teams.live.com/v2/) mit separatem Chromium-Profil & zero tokens auf Disk."
+            }
+            OnboardingMode::IcsFeed => {
+                "Schreibgeschützter ICS-Kalender-Feed (.ics HTTP/HTTPS URL)."
+            }
+        };
+
+        let sources: Vec<CalendarSourceConfig> = self.hub.config().calendar_sources.clone();
+        let writable_sources: Vec<CalendarSourceConfig> = sources
+            .iter()
+            .filter(|s| s.enabled && s.writable)
+            .cloned()
+            .collect();
+        let work_default_id = self.hub.config().work_default_calendar_id.clone();
+        let pers_default_id = self.hub.config().personal_default_calendar_id.clone();
+        let work_qh = self.hub.config().work_quiet_hours.clone();
+        let pers_qh = self.hub.config().personal_quiet_hours.clone();
+        let teams_specs: Vec<TeamsSessionSpec> = self
+            .hub
+            .config()
+            .accounts
+            .iter()
+            .filter_map(|acc| {
+                let kind = match acc.provider {
+                    ProviderKind::TeamsOrg => TeamsAccountKind::Org,
+                    ProviderKind::TeamsPersonal => TeamsAccountKind::Personal,
+                    _ => return None,
+                };
+                Some(TeamsSessionSpec {
+                    account_id: acc.id.clone(),
+                    context: acc.context,
+                    kind,
+                    partition_name: stage_partition_name(&acc.id, acc.context),
+                })
+            })
+            .collect();
+
+        v_flex()
+            .id("settings-scroll")
+            .flex_1()
+            .overflow_y_scroll()
+            .gap_4()
+            .child(
+                v_flex()
+                    .p_4()
+                    .rounded_lg()
+                    .bg(rgb(PANEL_BG))
+                    .border_1()
+                    .border_color(rgb(BORDER_HEX))
+                    .gap_3()
+                    .child(
+                        div()
+                            .text_sm()
+                            .font_bold()
+                            .text_color(rgb(GOLD))
+                            .child("Kalender-Account verbinden"),
+                    )
+                    .child(
+                        h_flex()
+                            .gap_2()
+                            .child(Self::pill_button(
+                                "preset-icloud",
+                                "Apple iCloud",
+                                mode == OnboardingMode::AppleIcloud,
+                                |this, window, cx| {
+                                    this.select_onboarding_mode(
+                                        OnboardingMode::AppleIcloud,
+                                        window,
+                                        cx,
+                                    )
+                                },
+                                cx,
+                            ))
+                            .child(Self::pill_button(
+                                "preset-nc",
+                                "Nextcloud",
+                                mode == OnboardingMode::Nextcloud,
+                                |this, window, cx| {
+                                    this.select_onboarding_mode(
+                                        OnboardingMode::Nextcloud,
+                                        window,
+                                        cx,
+                                    )
+                                },
+                                cx,
+                            ))
+                            .child(Self::pill_button(
+                                "preset-caldav",
+                                "Custom CalDAV",
+                                mode == OnboardingMode::CustomCaldav,
+                                |this, window, cx| {
+                                    this.select_onboarding_mode(
+                                        OnboardingMode::CustomCaldav,
+                                        window,
+                                        cx,
+                                    )
+                                },
+                                cx,
+                            ))
+                            .child(Self::pill_button(
+                                "preset-google",
+                                "Google Calendar",
+                                mode == OnboardingMode::GoogleCalendar,
+                                |this, window, cx| {
+                                    this.select_onboarding_mode(
+                                        OnboardingMode::GoogleCalendar,
+                                        window,
+                                        cx,
+                                    )
+                                },
+                                cx,
+                            ))
+                            .child(Self::pill_button(
+                                "preset-teams-org",
+                                "Teams Org",
+                                mode == OnboardingMode::TeamsOrg,
+                                |this, window, cx| {
+                                    this.select_onboarding_mode(
+                                        OnboardingMode::TeamsOrg,
+                                        window,
+                                        cx,
+                                    )
+                                },
+                                cx,
+                            ))
+                            .child(Self::pill_button(
+                                "preset-teams-pers",
+                                "Teams Privat",
+                                mode == OnboardingMode::TeamsPersonal,
+                                |this, window, cx| {
+                                    this.select_onboarding_mode(
+                                        OnboardingMode::TeamsPersonal,
+                                        window,
+                                        cx,
+                                    )
+                                },
+                                cx,
+                            ))
+                            .child(Self::pill_button(
+                                "preset-ics",
+                                "ICS-Abo",
+                                mode == OnboardingMode::IcsFeed,
+                                |this, window, cx| {
+                                    this.select_onboarding_mode(OnboardingMode::IcsFeed, window, cx)
+                                },
+                                cx,
+                            )),
+                    )
+                    .child(div().text_xs().text_color(rgb(TEXT_MUTED)).child(hint))
+                    .child(
+                        v_flex()
+                            .gap_1()
+                            .child(div().text_xs().text_color(rgb(TEXT_MUTED)).child("Name"))
+                            .child(Input::new(&self.name_input)),
+                    )
+                    .when(!is_google && !is_teams, |el| {
+                        el.child(
+                            v_flex()
+                                .gap_1()
+                                .child(
+                                    div()
+                                        .text_xs()
+                                        .text_color(rgb(TEXT_MUTED))
+                                        .child("Server- / Feed-URL"),
+                                )
+                                .child(Input::new(&self.url_input)),
+                        )
+                    })
+                    .when(!is_ics && !is_teams, |el| {
+                        el.child(
+                            v_flex()
+                                .gap_1()
+                                .child(div().text_xs().text_color(rgb(TEXT_MUTED)).child(
+                                    if is_google {
+                                        "Google OAuth Client-ID"
+                                    } else {
+                                        "Benutzername / Apple-ID"
+                                    },
+                                ))
+                                .child(Input::new(&self.username_input)),
+                        )
+                        .child(
+                            v_flex()
+                                .gap_1()
+                                .child(div().text_xs().text_color(rgb(TEXT_MUTED)).child(
+                                    if is_google {
+                                        "Google Client-Secret (optional)"
+                                    } else {
+                                        "Passwort / App-Passwort"
+                                    },
+                                ))
+                                .child(Input::new(&self.password_input).mask_toggle()),
+                        )
+                    })
+                    .child(
+                        h_flex()
+                            .items_center()
+                            .justify_between()
+                            .child(
+                                h_flex()
+                                    .gap_2()
+                                    .child(Self::pill_button(
+                                        "onb-ctx-work",
+                                        "Kontext: Arbeit",
+                                        self.onboarding_context == ContextKind::Work,
+                                        |this, _, _| this.onboarding_context = ContextKind::Work,
+                                        cx,
+                                    ))
+                                    .child(Self::pill_button(
+                                        "onb-ctx-pers",
+                                        "Kontext: Privat",
+                                        self.onboarding_context == ContextKind::Personal,
+                                        |this, _, _| {
+                                            this.onboarding_context = ContextKind::Personal
+                                        },
+                                        cx,
+                                    )),
+                            )
+                            .child(h_flex().gap_2().children(
+                                COLOR_SWATCHES.iter().enumerate().map(|(idx, hex)| {
+                                    let selected = self.onboarding_color == *hex;
+                                    let color_u32 = parse_hex_color(hex);
+                                    div()
+                                        .id(("swatch", idx))
+                                        .w(px(22.))
+                                        .h(px(22.))
+                                        .rounded_full()
+                                        .bg(rgb(color_u32))
+                                        .border_2()
+                                        .border_color(rgb(if selected {
+                                            TEXT_MAIN
+                                        } else {
+                                            BG_NAVY
+                                        }))
+                                        .cursor_pointer()
+                                        .on_click(cx.listener(move |this, _, _, cx| {
+                                            this.onboarding_color = hex;
+                                            cx.notify();
+                                        }))
+                                }),
+                            )),
+                    )
+                    .child(
+                        h_flex()
+                            .items_center()
+                            .gap_3()
+                            .child(Self::pill_button(
+                                "onb-submit",
+                                if is_ics {
+                                    "ICS-Abo hinzufügen"
+                                } else if is_google {
+                                    "Google OAuth starten"
+                                } else if is_teams {
+                                    "Teams-Login öffnen (Visible)"
+                                } else {
+                                    "Verbinden & Kalender entdecken"
+                                },
+                                true,
+                                |this, window, cx| this.submit_onboarding(window, cx),
+                                cx,
+                            ))
+                            .when_some(self.onboarding_status.clone(), |el, status| {
+                                el.child(div().text_xs().text_color(rgb(TEAL)).child(status))
+                            }),
+                    ),
+            )
+            .child(
+                v_flex()
+                    .p_4()
+                    .rounded_lg()
+                    .bg(rgb(PANEL_BG))
+                    .border_1()
+                    .border_color(rgb(BORDER_HEX))
+                    .gap_2()
+                    .child(
+                        div()
+                            .text_sm()
+                            .font_bold()
+                            .text_color(rgb(GOLD))
+                            .child("Verbundene Kalender-Quellen"),
+                    )
+                    .when(sources.is_empty(), |el| {
+                        el.child(
+                            div()
+                                .text_xs()
+                                .text_color(rgb(TEXT_MUTED))
+                                .child("Noch keine Quellen konfiguriert."),
+                        )
+                    })
+                    .children(sources.into_iter().enumerate().map(|(idx, src)| {
+                        let id_toggle = src.id.clone();
+                        let id_color = src.id.clone();
+                        let next_enabled = !src.enabled;
+                        let dot_color = parse_hex_color(&src.color_hex);
+                        let next_color = next_swatch(&src.color_hex);
+                        let access_badge = if src.writable {
+                            "Schreibbar"
+                        } else {
+                            "Nur Lesen"
+                        };
+                        h_flex()
+                            .items_center()
+                            .justify_between()
+                            .p_2()
+                            .rounded_md()
+                            .bg(rgb(CARD_BG))
+                            .child(
+                                h_flex()
+                                    .items_center()
+                                    .gap_2()
+                                    .child(
+                                        div()
+                                            .id(("src-color", idx))
+                                            .w(px(12.))
+                                            .h(px(12.))
+                                            .rounded_full()
+                                            .bg(rgb(dot_color))
+                                            .cursor_pointer()
+                                            .on_click(cx.listener(move |this, _, _, cx| {
+                                                let _ = this
+                                                    .hub
+                                                    .set_source_color(&id_color, next_color);
+                                                cx.notify();
+                                            })),
+                                    )
+                                    .child(div().text_xs().font_semibold().child(src.name))
+                                    .child(
+                                        div()
+                                            .text_xs()
+                                            .text_color(rgb(TEXT_MUTED))
+                                            .child(access_badge),
+                                    ),
+                            )
+                            .child(Self::pill_button(
+                                ("src-toggle", idx),
+                                if src.enabled { "An" } else { "Aus" },
+                                src.enabled,
+                                move |this, _, _| {
+                                    let _ =
+                                        this.hub.toggle_calendar_source(&id_toggle, next_enabled);
+                                },
+                                cx,
+                            ))
+                    })),
+            )
+            .when(!teams_specs.is_empty(), |el| {
+                el.child(
+                    v_flex()
+                        .p_4()
+                        .rounded_lg()
+                        .bg(rgb(PANEL_BG))
+                        .border_1()
+                        .border_color(rgb(BORDER_HEX))
+                        .gap_2()
+                        .child(
+                            div()
+                                .text_sm()
+                                .font_bold()
+                                .text_color(rgb(GOLD))
+                                .child("Teams Sessions (Zero-Token)"),
+                        )
+                        .children(teams_specs.into_iter().enumerate().map(|(idx, spec)| {
+                            let spec_vis = spec.clone();
+                            let spec_head = spec.clone();
+                            let probe_id = spec.account_id.clone();
+                            let active_mode = self.teams_sessions.launch_mode(&spec.account_id);
+                            let mode_txt = match active_mode {
+                                Some(TeamsLaunchMode::Visible) => "Aktiv (Visible)",
+                                Some(TeamsLaunchMode::Headless) => "Aktiv (Headless)",
+                                None => "Inaktiv",
+                            };
+                            h_flex()
+                                .items_center()
+                                .justify_between()
+                                .p_2()
+                                .rounded_md()
+                                .bg(rgb(CARD_BG))
+                                .child(
+                                    v_flex()
+                                        .gap_1()
+                                        .child(
+                                            div().text_xs().font_semibold().child(format!(
+                                                "{} · {mode_txt}",
+                                                spec.account_id.0
+                                            )),
+                                        )
+                                        .child(div().text_xs().text_color(rgb(TEXT_MUTED)).child(
+                                            format!(
+                                                "Profil: {} | {}",
+                                                spec.partition_name,
+                                                spec.entry_url()
+                                            ),
+                                        )),
+                                )
+                                .child(
+                                    h_flex()
+                                        .gap_2()
+                                        .child(Self::pill_button(
+                                            ("teams-vis", idx),
+                                            "Visible Login",
+                                            false,
+                                            move |this, _, _| {
+                                                this.launch_teams_session(
+                                                    &spec_vis,
+                                                    TeamsLaunchMode::Visible,
+                                                );
+                                            },
+                                            cx,
+                                        ))
+                                        .child(Self::pill_button(
+                                            ("teams-head", idx),
+                                            "Headless",
+                                            false,
+                                            move |this, _, _| {
+                                                this.launch_teams_session(
+                                                    &spec_head,
+                                                    TeamsLaunchMode::Headless,
+                                                );
+                                            },
+                                            cx,
+                                        ))
+                                        .child(Self::pill_button(
+                                            ("teams-probe", idx),
+                                            "Session prüfen",
+                                            false,
+                                            move |this, _, _| {
+                                                this.probe_teams_account_session(&probe_id);
+                                            },
+                                            cx,
+                                        )),
+                                )
+                        })),
+                )
+            })
+            .child(
+                v_flex()
+                    .p_4()
+                    .rounded_lg()
+                    .bg(rgb(PANEL_BG))
+                    .border_1()
+                    .border_color(rgb(BORDER_HEX))
+                    .gap_3()
+                    .child(
+                        div()
+                            .text_sm()
+                            .font_bold()
+                            .text_color(rgb(GOLD))
+                            .child("Einstellungen (Standard-Kalender, Quiet Hours & Jitsi)"),
+                    )
+                    .child(
+                        h_flex()
+                            .items_center()
+                            .gap_2()
+                            .child(
+                                div()
+                                    .w(px(140.))
+                                    .text_xs()
+                                    .text_color(rgb(TEXT_MUTED))
+                                    .child("Jitsi Basis-URL:"),
+                            )
+                            .child(div().flex_1().child(Input::new(&self.jitsi_base_input)))
+                            .child(Self::pill_button(
+                                "cfg-save-jitsi",
+                                "Speichern",
+                                false,
+                                |this, _, cx| {
+                                    let val = this.jitsi_base_input.read(cx).value().to_string();
+                                    match this.hub.set_default_jitsi_base_url(&val) {
+                                        Ok(()) => {
+                                            this.onboarding_status =
+                                                Some("Jitsi Basis-URL gespeichert.".into());
+                                        }
+                                        Err(err) => {
+                                            this.onboarding_status = Some(format!("Fehler: {err}"));
+                                        }
+                                    }
+                                },
+                                cx,
+                            )),
+                    )
+                    .child(
+                        h_flex()
+                            .items_center()
+                            .gap_2()
+                            .child(
+                                div()
+                                    .w(px(140.))
+                                    .text_xs()
+                                    .text_color(rgb(TEXT_MUTED))
+                                    .child("Quiet Hours:"),
+                            )
+                            .child(Self::pill_button(
+                                "qh-work-toggle",
+                                format!(
+                                    "Arbeit ({:02}-{:02}h): {}",
+                                    work_qh.active_start_hour,
+                                    work_qh.active_end_hour,
+                                    if work_qh.enabled { "An" } else { "Aus" }
+                                ),
+                                work_qh.enabled,
+                                move |this, _, _| {
+                                    let _ = this
+                                        .hub
+                                        .set_quiet_hours(ContextKind::Work, !work_qh.enabled);
+                                },
+                                cx,
+                            ))
+                            .child(Self::pill_button(
+                                "qh-pers-toggle",
+                                format!(
+                                    "Privat ({:02}-{:02}h): {}",
+                                    pers_qh.active_start_hour,
+                                    pers_qh.active_end_hour,
+                                    if pers_qh.enabled { "An" } else { "Aus" }
+                                ),
+                                pers_qh.enabled,
+                                move |this, _, _| {
+                                    let _ = this
+                                        .hub
+                                        .set_quiet_hours(ContextKind::Personal, !pers_qh.enabled);
+                                },
+                                cx,
+                            )),
+                    )
+                    .when(!writable_sources.is_empty(), |el| {
+                        el.child(
+                            h_flex()
+                                .items_center()
+                                .gap_2()
+                                .child(
+                                    div()
+                                        .w(px(140.))
+                                        .text_xs()
+                                        .text_color(rgb(TEXT_MUTED))
+                                        .child("Standard Arbeit:"),
+                                )
+                                .children(writable_sources.iter().enumerate().map(|(i, s)| {
+                                    let sid = s.id.clone();
+                                    let active = work_default_id.as_deref() == Some(sid.as_str());
+                                    Self::pill_button(
+                                        ("def-work", i),
+                                        s.name.clone(),
+                                        active,
+                                        move |this, _, _| {
+                                            let _ = this.hub.set_context_default_calendar(
+                                                ContextKind::Work,
+                                                Some(sid.clone()),
+                                            );
+                                        },
+                                        cx,
+                                    )
+                                })),
+                        )
+                        .child(
+                            h_flex()
+                                .items_center()
+                                .gap_2()
+                                .child(
+                                    div()
+                                        .w(px(140.))
+                                        .text_xs()
+                                        .text_color(rgb(TEXT_MUTED))
+                                        .child("Standard Privat:"),
+                                )
+                                .children(writable_sources.iter().enumerate().map(|(i, s)| {
+                                    let sid = s.id.clone();
+                                    let active = pers_default_id.as_deref() == Some(sid.as_str());
+                                    Self::pill_button(
+                                        ("def-pers", i),
+                                        s.name.clone(),
+                                        active,
+                                        move |this, _, _| {
+                                            let _ = this.hub.set_context_default_calendar(
+                                                ContextKind::Personal,
+                                                Some(sid.clone()),
+                                            );
+                                        },
+                                        cx,
+                                    )
+                                })),
+                        )
+                    }),
+            )
+            .child(div().text_xs().text_color(rgb(TEXT_MUTED)).child(format!(
+                "Config: {} | SQLite: {} | Secrets: OS-Keyring",
+                self.paths.config_file.display(),
+                self.paths.sqlite_db.display()
+            )))
+    }
+}

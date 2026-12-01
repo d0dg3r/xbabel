@@ -4,7 +4,10 @@ use crate::{HubStore, StoreError};
 use rusqlite::{Connection, params};
 use std::collections::HashSet;
 use std::path::Path;
-use xbabel_core::{AccountId, ConversationSummary, MeetingLink, RsvpStatus, UnifiedEvent};
+use xbabel_core::{
+    AccountId, ContextKind, ConversationKind, ConversationSummary, MeetingLink, RsvpStatus,
+    UnifiedEvent,
+};
 
 pub struct SqliteHubStore {
     conn: Connection,
@@ -60,6 +63,15 @@ impl SqliteHubStore {
                     event_id UNINDEXED,
                     title
                 );
+                CREATE TABLE IF NOT EXISTS conversations (
+                    id TEXT PRIMARY KEY,
+                    account_id TEXT NOT NULL,
+                    context TEXT NOT NULL,
+                    kind TEXT NOT NULL,
+                    title TEXT NOT NULL,
+                    unread_count INTEGER NOT NULL,
+                    latest_line TEXT NOT NULL
+                );
                 ",
             )
             .map_err(|err| StoreError::new(format!("init schema failed: {err}")))?;
@@ -80,10 +92,22 @@ impl SqliteHubStore {
             .map_err(|err| StoreError::new(format!("collect table_info failed: {err}")))?;
 
         let migrations = [
-            ("all_day_date", "ALTER TABLE unified_events ADD COLUMN all_day_date TEXT"),
-            ("all_day_end_date", "ALTER TABLE unified_events ADD COLUMN all_day_end_date TEXT"),
-            ("description", "ALTER TABLE unified_events ADD COLUMN description TEXT"),
-            ("location", "ALTER TABLE unified_events ADD COLUMN location TEXT"),
+            (
+                "all_day_date",
+                "ALTER TABLE unified_events ADD COLUMN all_day_date TEXT",
+            ),
+            (
+                "all_day_end_date",
+                "ALTER TABLE unified_events ADD COLUMN all_day_end_date TEXT",
+            ),
+            (
+                "description",
+                "ALTER TABLE unified_events ADD COLUMN description TEXT",
+            ),
+            (
+                "location",
+                "ALTER TABLE unified_events ADD COLUMN location TEXT",
+            ),
             (
                 "source_ids_json",
                 "ALTER TABLE unified_events ADD COLUMN source_ids_json TEXT NOT NULL DEFAULT '[]'",
@@ -92,16 +116,22 @@ impl SqliteHubStore {
                 "read_only",
                 "ALTER TABLE unified_events ADD COLUMN read_only INTEGER NOT NULL DEFAULT 0",
             ),
-            ("rsvp_status_json", "ALTER TABLE unified_events ADD COLUMN rsvp_status_json TEXT"),
-            ("remote_href", "ALTER TABLE unified_events ADD COLUMN remote_href TEXT"),
+            (
+                "rsvp_status_json",
+                "ALTER TABLE unified_events ADD COLUMN rsvp_status_json TEXT",
+            ),
+            (
+                "remote_href",
+                "ALTER TABLE unified_events ADD COLUMN remote_href TEXT",
+            ),
             ("etag", "ALTER TABLE unified_events ADD COLUMN etag TEXT"),
         ];
 
         for (col, sql) in migrations {
             if !cols.contains(col) {
-                self.conn
-                    .execute(sql, [])
-                    .map_err(|err| StoreError::new(format!("migrate column {col} failed: {err}")))?;
+                self.conn.execute(sql, []).map_err(|err| {
+                    StoreError::new(format!("migrate column {col} failed: {err}"))
+                })?;
             }
         }
         Ok(())
@@ -109,6 +139,59 @@ impl SqliteHubStore {
 }
 
 impl HubStore for SqliteHubStore {
+    fn upsert_conversation(
+        &mut self,
+        conversation: &ConversationSummary,
+    ) -> Result<(), StoreError> {
+        if !conversation.kind.is_stored() {
+            return Err(StoreError::new("channels and meeting chats are not stored"));
+        }
+        self.conn
+            .execute(
+                "INSERT INTO conversations (
+                    id, account_id, context, kind, title, unread_count, latest_line
+                 ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)
+                 ON CONFLICT(id) DO UPDATE SET
+                    account_id = excluded.account_id,
+                    context = excluded.context,
+                    kind = excluded.kind,
+                    title = excluded.title,
+                    unread_count = excluded.unread_count,
+                    latest_line = excluded.latest_line",
+                params![
+                    conversation.id,
+                    conversation.account_id.0,
+                    context_to_str(conversation.context),
+                    conversation.kind.as_str(),
+                    conversation.title,
+                    conversation.unread_count,
+                    conversation.latest_line,
+                ],
+            )
+            .map_err(|err| StoreError::new(format!("upsert conversation failed: {err}")))?;
+        Ok(())
+    }
+
+    fn list_conversations(&self) -> Result<Vec<ConversationSummary>, StoreError> {
+        let mut stmt = self
+            .conn
+            .prepare(
+                "SELECT id, account_id, context, kind, title, unread_count, latest_line
+                 FROM conversations
+                 ORDER BY title ASC",
+            )
+            .map_err(|err| StoreError::new(format!("prepare conversation list failed: {err}")))?;
+        let rows = stmt
+            .query_map([], row_to_conversation)
+            .map_err(|err| StoreError::new(format!("query conversations failed: {err}")))?;
+        let mut conversations = Vec::new();
+        for row in rows {
+            conversations
+                .push(row.map_err(|err| StoreError::new(format!("row decode failed: {err}")))?);
+        }
+        Ok(conversations)
+    }
+
     fn search_conversations(&self, _query: &str) -> Result<Vec<ConversationSummary>, StoreError> {
         Ok(Vec::new())
     }
@@ -246,6 +329,43 @@ impl HubStore for SqliteHubStore {
         }
         Ok(events)
     }
+}
+
+fn context_to_str(context: ContextKind) -> &'static str {
+    match context {
+        ContextKind::Work => "work",
+        ContextKind::Personal => "personal",
+    }
+}
+
+fn context_from_str(raw: &str) -> Result<ContextKind, StoreError> {
+    match raw {
+        "work" => Ok(ContextKind::Work),
+        "personal" => Ok(ContextKind::Personal),
+        other => Err(StoreError::new(format!("unknown context {other}"))),
+    }
+}
+
+fn row_to_conversation(row: &rusqlite::Row<'_>) -> rusqlite::Result<ConversationSummary> {
+    let context: String = row.get(2)?;
+    let kind: String = row.get(3)?;
+    Ok(ConversationSummary {
+        id: row.get(0)?,
+        account_id: AccountId(row.get(1)?),
+        context: context_from_str(&context).map_err(|err| {
+            rusqlite::Error::FromSqlConversionFailure(2, rusqlite::types::Type::Text, Box::new(err))
+        })?,
+        kind: ConversationKind::parse(&kind).ok_or_else(|| {
+            rusqlite::Error::FromSqlConversionFailure(
+                3,
+                rusqlite::types::Type::Text,
+                Box::new(StoreError::new(format!("unknown conversation kind {kind}"))),
+            )
+        })?,
+        title: row.get(4)?,
+        unread_count: row.get(5)?,
+        latest_line: row.get(6)?,
+    })
 }
 
 fn build_fts_prefix_query(raw: &str) -> Option<String> {

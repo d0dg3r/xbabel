@@ -11,8 +11,10 @@ use crate::outlook::{
     rsvp_outlook_event, split_outlook_calendar_source_url, upsert_outlook_event,
 };
 use crate::{SourceEventRecord, merge_calendar_events};
-use xbabel_core::{AccountId, CalendarSourceKind, RsvpStatus, UnifiedEvent};
-use xbabel_store::{CalendarSourceConfig, HubConfig, HubStore, SecretStore, StoreError};
+use xbabel_core::{
+    AccountId, CalendarProvider, CalendarSourceConfig, CalendarSourceKind, EventCache,
+    ProviderError, RsvpStatus, SecretStore, UnifiedEvent,
+};
 
 pub const SYNC_PAST_DAYS: i64 = 30;
 pub const SYNC_FUTURE_DAYS: i64 = 90;
@@ -32,6 +34,173 @@ pub struct SyncReport {
     pub errors: Vec<SourceSyncError>,
 }
 
+struct CalDavCalendarProvider<'a> {
+    source: &'a CalendarSourceConfig,
+    secrets: &'a dyn SecretStore,
+}
+
+struct IcsCalendarProvider<'a> {
+    source: &'a CalendarSourceConfig,
+}
+
+struct GoogleCalendarProvider<'a> {
+    source: &'a CalendarSourceConfig,
+    secrets: &'a dyn SecretStore,
+}
+
+struct OutlookCalendarProvider<'a> {
+    source: &'a CalendarSourceConfig,
+    secrets: &'a dyn SecretStore,
+}
+
+fn listed(
+    records: Result<Vec<SourceEventRecord>, String>,
+) -> Result<Vec<UnifiedEvent>, ProviderError> {
+    records
+        .map(merge_calendar_events)
+        .map_err(ProviderError::new)
+}
+
+impl CalendarProvider for CalDavCalendarProvider<'_> {
+    fn account_id(&self) -> &AccountId {
+        &self.source.account_id
+    }
+
+    fn list_events(
+        &self,
+        from_epoch_secs: i64,
+        to_epoch_secs: i64,
+    ) -> Result<Vec<UnifiedEvent>, ProviderError> {
+        let username = self.source.username.as_deref().unwrap_or("");
+        let secret_key = caldav_secret_key(&self.source.account_id);
+        let records = match self.secrets.get_secret(&secret_key) {
+            Ok(Some(password)) => fetch_caldav_events(
+                &self.source.url,
+                username,
+                &password,
+                &self.source.account_id,
+                &self.source.id,
+                CalendarSourceKind::CalDav,
+                from_epoch_secs,
+                to_epoch_secs,
+            ),
+            Ok(None) => Err(format!(
+                "missing CalDAV credential in keyring for {}",
+                self.source.account_id.0
+            )),
+            Err(err) => Err(err.to_string()),
+        };
+        listed(records)
+    }
+}
+
+impl CalendarProvider for IcsCalendarProvider<'_> {
+    fn account_id(&self) -> &AccountId {
+        &self.source.account_id
+    }
+
+    fn list_events(
+        &self,
+        from_epoch_secs: i64,
+        to_epoch_secs: i64,
+    ) -> Result<Vec<UnifiedEvent>, ProviderError> {
+        listed(fetch_ics_feed(
+            &self.source.url,
+            &self.source.account_id,
+            &self.source.id,
+            from_epoch_secs,
+            to_epoch_secs,
+        ))
+    }
+}
+
+impl CalendarProvider for GoogleCalendarProvider<'_> {
+    fn account_id(&self) -> &AccountId {
+        &self.source.account_id
+    }
+
+    fn list_events(
+        &self,
+        from_epoch_secs: i64,
+        to_epoch_secs: i64,
+    ) -> Result<Vec<UnifiedEvent>, ProviderError> {
+        listed(sync_fetch_google(
+            self.source,
+            self.secrets,
+            from_epoch_secs,
+            to_epoch_secs,
+        ))
+    }
+}
+
+impl CalendarProvider for OutlookCalendarProvider<'_> {
+    fn account_id(&self) -> &AccountId {
+        &self.source.account_id
+    }
+
+    fn list_events(
+        &self,
+        from_epoch_secs: i64,
+        to_epoch_secs: i64,
+    ) -> Result<Vec<UnifiedEvent>, ProviderError> {
+        listed(sync_fetch_outlook(
+            self.source,
+            self.secrets,
+            from_epoch_secs,
+            to_epoch_secs,
+        ))
+    }
+}
+
+/// Builds the `CalendarProvider` for a configured `CalendarSource`.
+pub fn calendar_provider<'a>(
+    source: &'a CalendarSourceConfig,
+    secrets: &'a dyn SecretStore,
+) -> Box<dyn CalendarProvider + 'a> {
+    match source.kind {
+        CalendarSourceKind::CalDav => Box::new(CalDavCalendarProvider { source, secrets }),
+        CalendarSourceKind::IcsFeed => Box::new(IcsCalendarProvider { source }),
+        CalendarSourceKind::GoogleCalendar => Box::new(GoogleCalendarProvider { source, secrets }),
+        CalendarSourceKind::OutlookTeams => Box::new(OutlookCalendarProvider { source, secrets }),
+    }
+}
+
+fn records_from_unified(
+    source_kind: CalendarSourceKind,
+    events: Vec<UnifiedEvent>,
+) -> Vec<SourceEventRecord> {
+    events
+        .into_iter()
+        .map(|event| SourceEventRecord {
+            source_id: event.id,
+            source_calendar_id: event.source_ids.first().cloned().unwrap_or_default(),
+            account_id: event
+                .source_accounts
+                .first()
+                .cloned()
+                .unwrap_or_else(|| AccountId(String::new())),
+            source_kind,
+            ical_uid: event.ical_uid,
+            title: event.title,
+            start_epoch_secs: event.start_epoch_secs,
+            end_epoch_secs: event.end_epoch_secs,
+            all_day_date: event.all_day_date,
+            all_day_end_date: event.all_day_end_date,
+            description: event.description,
+            location: event.location,
+            read_only: event.read_only,
+            rsvp_status: event.rsvp_status,
+            remote_href: event.remote_href,
+            etag: event.etag,
+            raw_urls: event
+                .meeting_links
+                .iter()
+                .map(|link| link.url.clone())
+                .collect(),
+        })
+        .collect()
+}
+
 pub fn caldav_secret_key(account_id: &AccountId) -> String {
     format!("caldav:{}", account_id.0)
 }
@@ -42,10 +211,10 @@ pub fn sync_window(now_epoch_secs: i64) -> (i64, i64) {
     (now_epoch_secs - past, now_epoch_secs + future)
 }
 
-/// Fetches events from enabled `CalendarSource`s without requiring a mutable `HubStore`
+/// Fetches events from enabled `CalendarSource`s without writing them to an `EventCache`
 /// (useful for non-blocking background threads).
 pub fn fetch_all_enabled_sources(
-    config: &HubConfig,
+    sources: &[CalendarSourceConfig],
     secrets: &dyn SecretStore,
     now_epoch_secs: i64,
 ) -> (Vec<UnifiedEvent>, usize, Vec<SourceSyncError>) {
@@ -54,53 +223,17 @@ pub fn fetch_all_enabled_sources(
     let mut synced_sources = 0usize;
     let mut errors = Vec::new();
 
-    for source in config.calendar_sources.iter().filter(|s| s.enabled) {
-        let fetch_res = match source.kind {
-            CalendarSourceKind::CalDav => {
-                let username = source.username.as_deref().unwrap_or("");
-                let secret_key = caldav_secret_key(&source.account_id);
-                match secrets.get_secret(&secret_key) {
-                    Ok(Some(password)) => fetch_caldav_events(
-                        &source.url,
-                        username,
-                        &password,
-                        &source.account_id,
-                        &source.id,
-                        CalendarSourceKind::CalDav,
-                        window_start,
-                        window_end,
-                    ),
-                    Ok(None) => Err(format!(
-                        "missing CalDAV credential in keyring for {}",
-                        source.account_id.0
-                    )),
-                    Err(err) => Err(err.to_string()),
-                }
-            }
-            CalendarSourceKind::IcsFeed => fetch_ics_feed(
-                &source.url,
-                &source.account_id,
-                &source.id,
-                window_start,
-                window_end,
-            ),
-            CalendarSourceKind::GoogleCalendar => {
-                sync_fetch_google(source, secrets, window_start, window_end)
-            }
-            CalendarSourceKind::OutlookTeams => {
-                sync_fetch_outlook(source, secrets, window_start, window_end)
-            }
-        };
-
-        match fetch_res {
-            Ok(mut recs) => {
+    for source in sources.iter().filter(|s| s.enabled) {
+        let provider = calendar_provider(source, secrets);
+        match provider.list_events(window_start, window_end) {
+            Ok(events) => {
                 synced_sources += 1;
-                records.append(&mut recs);
+                records.extend(records_from_unified(source.kind, events));
             }
-            Err(message) => errors.push(SourceSyncError {
+            Err(err) => errors.push(SourceSyncError {
                 source_id: source.id.clone(),
                 source_name: source.name.clone(),
-                message,
+                message: err.to_string(),
             }),
         }
     }
@@ -110,17 +243,17 @@ pub fn fetch_all_enabled_sources(
 }
 
 pub fn sync_calendar_sources(
-    config: &HubConfig,
+    sources: &[CalendarSourceConfig],
     secrets: &dyn SecretStore,
-    store: &mut dyn HubStore,
+    cache: &mut dyn EventCache,
     now_epoch_secs: i64,
-) -> Result<SyncReport, StoreError> {
+) -> Result<SyncReport, ProviderError> {
     let (unified, synced_sources, errors) =
-        fetch_all_enabled_sources(config, secrets, now_epoch_secs);
+        fetch_all_enabled_sources(sources, secrets, now_epoch_secs);
 
     let mut upserted_events = 0usize;
     for event in &unified {
-        store.upsert_unified_event(event)?;
+        cache.upsert_unified_event(event)?;
         upserted_events += 1;
     }
 
@@ -216,10 +349,8 @@ pub fn write_outlook_event_to_source(
             source.name
         ));
     }
-    let (api_base, calendar_id) =
-        split_outlook_calendar_source_url(&source.url).ok_or_else(|| {
-            format!("Ungültige Outlook/Teams Source-URL '{}'", source.url)
-        })?;
+    let (api_base, calendar_id) = split_outlook_calendar_source_url(&source.url)
+        .ok_or_else(|| format!("Ungültige Outlook/Teams Source-URL '{}'", source.url))?;
     let access_token = secrets
         .get_secret(&outlook_secret_key(&source.account_id))
         .map_err(|e| e.to_string())?
@@ -244,10 +375,8 @@ fn sync_fetch_outlook(
     else {
         return Ok(Vec::new());
     };
-    let (api_base, calendar_id) =
-        split_outlook_calendar_source_url(&source.url).ok_or_else(|| {
-            format!("Ungültige Outlook/Teams Source-URL '{}'", source.url)
-        })?;
+    let (api_base, calendar_id) = split_outlook_calendar_source_url(&source.url)
+        .ok_or_else(|| format!("Ungültige Outlook/Teams Source-URL '{}'", source.url))?;
     fetch_outlook_calendar_view(
         &api_base,
         &calendar_id,
@@ -270,12 +399,8 @@ pub fn write_google_event_to_source(
             source.name
         ));
     }
-    let (api_base, calendar_id) = split_google_calendar_source_url(&source.url).ok_or_else(|| {
-        format!(
-            "Ungültige Google Calendar Source-URL '{}'",
-            source.url
-        )
-    })?;
+    let (api_base, calendar_id) = split_google_calendar_source_url(&source.url)
+        .ok_or_else(|| format!("Ungültige Google Calendar Source-URL '{}'", source.url))?;
     let access_token = load_google_access_token(source, secrets)?;
     upsert_google_event(&api_base, &calendar_id, &access_token, event)
 }
@@ -293,8 +418,8 @@ fn load_google_access_token(
                 source.account_id.0
             )
         })?;
-    let oauth_secret: GoogleOAuthSecret = serde_json::from_str(&raw)
-        .map_err(|e| format!("Google OAuth-Secret ungültig: {e}"))?;
+    let oauth_secret: GoogleOAuthSecret =
+        serde_json::from_str(&raw).map_err(|e| format!("Google OAuth-Secret ungültig: {e}"))?;
     let token_resp = refresh_access_token(&oauth_secret)?;
     Ok(token_resp.access_token)
 }
@@ -305,12 +430,8 @@ fn sync_fetch_google(
     window_start: i64,
     window_end: i64,
 ) -> Result<Vec<SourceEventRecord>, String> {
-    let (api_base, calendar_id) = split_google_calendar_source_url(&source.url).ok_or_else(|| {
-        format!(
-            "Ungültige Google Calendar Source-URL '{}'",
-            source.url
-        )
-    })?;
+    let (api_base, calendar_id) = split_google_calendar_source_url(&source.url)
+        .ok_or_else(|| format!("Ungültige Google Calendar Source-URL '{}'", source.url))?;
     let access_token = load_google_access_token(source, secrets)?;
     fetch_google_events(
         &api_base,
@@ -368,10 +489,8 @@ pub fn rsvp_on_source(
             )
         }
         CalendarSourceKind::GoogleCalendar => {
-            let (api_base, calendar_id) =
-                split_google_calendar_source_url(&source.url).ok_or_else(|| {
-                    format!("Ungültige Google Calendar Source-URL '{}'", source.url)
-                })?;
+            let (api_base, calendar_id) = split_google_calendar_source_url(&source.url)
+                .ok_or_else(|| format!("Ungültige Google Calendar Source-URL '{}'", source.url))?;
             let access_token = load_google_access_token(source, secrets)?;
             let event_id = remote_href
                 .and_then(|href| href.rsplit_once("/events/").map(|(_, id)| id))
@@ -388,10 +507,8 @@ pub fn rsvp_on_source(
             Ok(Some(updated_href))
         }
         CalendarSourceKind::OutlookTeams => {
-            let (api_base, calendar_id) =
-                split_outlook_calendar_source_url(&source.url).ok_or_else(|| {
-                    format!("Ungültige Outlook/Teams Source-URL '{}'", source.url)
-                })?;
+            let (api_base, calendar_id) = split_outlook_calendar_source_url(&source.url)
+                .ok_or_else(|| format!("Ungültige Outlook/Teams Source-URL '{}'", source.url))?;
             let access_token = secrets
                 .get_secret(&outlook_secret_key(&source.account_id))
                 .map_err(|e| e.to_string())?
@@ -404,13 +521,8 @@ pub fn rsvp_on_source(
             let event_id = remote_href
                 .and_then(|href| href.rsplit_once("/events/").map(|(_, id)| id))
                 .unwrap_or(uid);
-            let updated_href = rsvp_outlook_event(
-                &api_base,
-                &calendar_id,
-                &access_token,
-                event_id,
-                status,
-            )?;
+            let updated_href =
+                rsvp_outlook_event(&api_base, &calendar_id, &access_token, event_id, status)?;
             Ok(Some(updated_href))
         }
         CalendarSourceKind::IcsFeed => Err(format!(

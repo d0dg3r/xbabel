@@ -1,5 +1,6 @@
 use chrono::{TimeZone, Utc};
-use xbabel_calendar::ics::parse_ics_events;
+use xbabel_calendar::caldav::{CalDavEventWrite, caldav_write_target};
+use xbabel_calendar::ics::{parse_ics_events, render_vevent_ics, split_series_occurrence};
 use xbabel_core::{AccountId, CalendarSourceKind, MeetingPlatform};
 
 #[test]
@@ -23,8 +24,14 @@ DTEND;VALUE=DATE:20261202\r\n\
 END:VEVENT\r\n\
 END:VCALENDAR\r\n";
 
-    let window_start = Utc.with_ymd_and_hms(2026, 11, 1, 0, 0, 0).unwrap().timestamp();
-    let window_end = Utc.with_ymd_and_hms(2027, 1, 1, 0, 0, 0).unwrap().timestamp();
+    let window_start = Utc
+        .with_ymd_and_hms(2026, 11, 1, 0, 0, 0)
+        .unwrap()
+        .timestamp();
+    let window_end = Utc
+        .with_ymd_and_hms(2027, 1, 1, 0, 0, 0)
+        .unwrap()
+        .timestamp();
 
     let records = parse_ics_events(
         ics,
@@ -45,15 +52,29 @@ END:VCALENDAR\r\n";
     assert_eq!(timed.title, "Arch Sync");
     assert_eq!(
         timed.start_epoch_secs,
-        Utc.with_ymd_and_hms(2026, 12, 1, 9, 0, 0).unwrap().timestamp()
+        Utc.with_ymd_and_hms(2026, 12, 1, 9, 0, 0)
+            .unwrap()
+            .timestamp()
     );
     assert_eq!(
         timed.end_epoch_secs,
-        Utc.with_ymd_and_hms(2026, 12, 1, 10, 0, 0).unwrap().timestamp()
+        Utc.with_ymd_and_hms(2026, 12, 1, 10, 0, 0)
+            .unwrap()
+            .timestamp()
     );
     assert_eq!(timed.all_day_date, None);
-    assert!(timed.raw_urls.iter().any(|u| u.contains("meet.jit.si/xbabel-arch")));
-    assert!(timed.raw_urls.iter().any(|u| u.contains("meet.google.com/abc-defg-hij")));
+    assert!(
+        timed
+            .raw_urls
+            .iter()
+            .any(|u| u.contains("meet.jit.si/xbabel-arch"))
+    );
+    assert!(
+        timed
+            .raw_urls
+            .iter()
+            .any(|u| u.contains("meet.google.com/abc-defg-hij"))
+    );
 
     let all_day = &records[1];
     assert_eq!(all_day.title, "Company Holiday");
@@ -65,8 +86,14 @@ END:VCALENDAR\r\n";
         .iter()
         .find(|ev| ev.ical_uid.as_deref() == Some("arch-sync@xbabel"))
         .expect("arch sync merged");
-    assert_eq!(arch_merged.meeting_links[0].platform, MeetingPlatform::Jitsi);
-    assert_eq!(arch_merged.meeting_links[1].platform, MeetingPlatform::GoogleMeet);
+    assert_eq!(
+        arch_merged.meeting_links[0].platform,
+        MeetingPlatform::Jitsi
+    );
+    assert_eq!(
+        arch_merged.meeting_links[1].platform,
+        MeetingPlatform::GoogleMeet
+    );
 }
 
 #[test]
@@ -97,8 +124,14 @@ RRULE:FREQ=MONTHLY;COUNT=2\r\n\
 END:VEVENT\r\n\
 END:VCALENDAR\r\n";
 
-    let window_start = Utc.with_ymd_and_hms(2026, 12, 1, 0, 0, 0).unwrap().timestamp();
-    let window_end = Utc.with_ymd_and_hms(2027, 1, 20, 0, 0, 0).unwrap().timestamp();
+    let window_start = Utc
+        .with_ymd_and_hms(2026, 12, 1, 0, 0, 0)
+        .unwrap()
+        .timestamp();
+    let window_end = Utc
+        .with_ymd_and_hms(2027, 1, 20, 0, 0, 0)
+        .unwrap()
+        .timestamp();
 
     let records = parse_ics_events(
         ics,
@@ -112,12 +145,67 @@ END:VCALENDAR\r\n";
         window_end,
     );
 
-    let weekly: Vec<_> = records.iter().filter(|r| r.title == "Weekly Standup").collect();
-    let daily: Vec<_> = records.iter().filter(|r| r.title == "Daily Check").collect();
-    let monthly: Vec<_> = records.iter().filter(|r| r.title == "Monthly Retro").collect();
+    let weekly: Vec<_> = records
+        .iter()
+        .filter(|r| r.title == "Weekly Standup")
+        .collect();
+    let daily: Vec<_> = records
+        .iter()
+        .filter(|r| r.title == "Daily Check")
+        .collect();
+    let monthly: Vec<_> = records
+        .iter()
+        .filter(|r| r.title == "Monthly Retro")
+        .collect();
 
     assert_eq!(weekly.len(), 4);
     assert_eq!(daily.len(), 3);
     assert_eq!(monthly.len(), 2);
     assert_ne!(weekly[0].source_id, weekly[1].source_id);
+}
+
+#[test]
+fn single_occurrence_edit_emits_recurrence_id_on_its_own_href() {
+    let original = Utc
+        .with_ymd_and_hms(2026, 12, 2, 14, 0, 0)
+        .unwrap()
+        .timestamp();
+    let (uid, recurrence_id) = split_series_occurrence(&format!("series@xbabel#{original}"));
+    assert_eq!(uid, "series@xbabel");
+    assert_eq!(recurrence_id, Some(original));
+
+    let ics = render_vevent_ics(
+        &uid,
+        "Standup moved",
+        original + 3600,
+        original + 7200,
+        None,
+        None,
+        None,
+        None,
+        None,
+        recurrence_id,
+    );
+    assert!(ics.contains("UID:series@xbabel"));
+    assert!(ics.contains("RECURRENCE-ID:20261202T140000Z"));
+    assert!(!ics.contains("RRULE"));
+
+    let target = caldav_write_target(
+        "https://cal.example/work/",
+        &CalDavEventWrite {
+            uid,
+            title: "Standup moved".into(),
+            start_epoch_secs: original + 3600,
+            end_epoch_secs: original + 7200,
+            remote_href: Some("https://cal.example/work/master.ics".into()),
+            recurrence_id_epoch_secs: recurrence_id,
+            ..CalDavEventWrite::default()
+        },
+    )
+    .expect("target");
+    assert_eq!(
+        target,
+        format!("https://cal.example/work/series-xbabel-{original}.ics")
+    );
+    assert_ne!(target, "https://cal.example/work/master.ics");
 }

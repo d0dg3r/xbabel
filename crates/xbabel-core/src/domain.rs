@@ -58,6 +58,23 @@ pub enum CalendarSourceKind {
     IcsFeed,
 }
 
+/// Configured `CalendarSource`. Credentials stay in `SecretStore`, not in this struct.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct CalendarSourceConfig {
+    pub id: String,
+    pub account_id: AccountId,
+    pub kind: CalendarSourceKind,
+    pub context: ContextKind,
+    pub name: String,
+    pub color_hex: String,
+    pub enabled: bool,
+    pub writable: bool,
+    #[serde(default)]
+    pub url: String,
+    #[serde(default)]
+    pub username: Option<String>,
+}
+
 /// Detected video/voice platform for Smart-Join routing.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum MeetingPlatform {
@@ -104,14 +121,53 @@ pub enum CallState {
     Ended,
 }
 
-/// Lightweight summary of a `Conversation` for list rendering and FTS indexing.
+/// Kind of chat the Hub is willing to store. Channels and meeting chats are rejected.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum ConversationKind {
+    Direct,
+    Group,
+    Bot,
+    Channel,
+    MeetingChat,
+}
+
+impl ConversationKind {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Direct => "direct",
+            Self::Group => "group",
+            Self::Bot => "bot",
+            Self::Channel => "channel",
+            Self::MeetingChat => "meeting_chat",
+        }
+    }
+
+    pub fn parse(raw: &str) -> Option<Self> {
+        match raw {
+            "direct" => Some(Self::Direct),
+            "group" => Some(Self::Group),
+            "bot" => Some(Self::Bot),
+            "channel" => Some(Self::Channel),
+            "meeting_chat" => Some(Self::MeetingChat),
+            _ => None,
+        }
+    }
+
+    pub fn is_stored(self) -> bool {
+        matches!(self, Self::Direct | Self::Group | Self::Bot)
+    }
+}
+
+/// Lightweight summary of a `Conversation` for list rendering.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ConversationSummary {
     pub id: String,
     pub account_id: AccountId,
     pub context: ContextKind,
+    pub kind: ConversationKind,
     pub title: String,
     pub unread_count: u32,
+    pub latest_line: String,
 }
 
 /// Attendance response status for an invited `UnifiedEvent`.

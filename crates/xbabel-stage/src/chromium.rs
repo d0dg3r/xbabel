@@ -2,15 +2,41 @@
 
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::process::{Child, Command, Stdio};
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use xbabel_core::{AccountId, ContextKind, MeetingLink, MeetingPlatform, ProviderError};
-
-use crate::cdp::{
-    cdp_navigate, cdp_toggle_mute, detect_chromium_binary, pick_free_port, wait_for_page_target,
+use xbabel_core::{
+    AccountId, ChromiumProfileLock, ContextKind, ManagedProcess, MeetingLink, MeetingPlatform,
+    OsProcessSpawner, ProcessCommand, ProcessSpawner, ProviderError,
 };
-use crate::{route_meeting, MeetingStageController, StageRoute};
+
+use crate::cdp::{cdp_navigate, cdp_toggle_mute, pick_free_port, wait_for_page_target};
+use crate::{MeetingStageController, StageRoute, route_meeting};
+
+pub use xbabel_core::{stage_partition_name, stage_profile_dir};
+
+/// Chromium `--app` argv for a MeetingStage. Spawn goes through `ProcessSpawner`.
+pub fn stage_chromium_command(
+    binary: &str,
+    profile_dir: &Path,
+    port: u16,
+    partition: &str,
+    url: &str,
+) -> ProcessCommand {
+    ProcessCommand {
+        program: binary.to_string(),
+        args: vec![
+            format!("--app={url}"),
+            format!("--user-data-dir={}", profile_dir.display()),
+            format!("--remote-debugging-port={port}"),
+            format!("--class=xbabel-stage-{partition}"),
+            "--ozone-platform-hint=auto".into(),
+            "--enable-features=WebRTCPipeWireCapturer".into(),
+            "--no-first-run".into(),
+            "--no-default-browser-check".into(),
+        ],
+    }
+}
 
 /// Effective Stage route for Feature #1: Teams runs inside `EmbeddedChromium` with
 /// isolated per-account profile partitions while SIP remains `NativeCall`.
@@ -21,71 +47,62 @@ pub fn effective_stage_route(platform: MeetingPlatform) -> StageRoute {
     }
 }
 
-/// Resolves a filesystem-safe profile partition name per Teams account or Work/Personal context.
-pub fn stage_partition_name(account_id: &AccountId, context: ContextKind) -> String {
-    let raw = account_id.0.trim();
-    if raw.starts_with("teams:") {
-        let sanitized: String = raw
-            .chars()
-            .map(|ch| match ch {
-                'a'..='z' | 'A'..='Z' | '0'..='9' | '-' | '_' => ch.to_ascii_lowercase(),
-                _ => '-',
-            })
-            .collect();
-        return sanitized.trim_matches('-').to_string();
-    }
-
-    match context {
-        ContextKind::Work => String::from("work"),
-        ContextKind::Personal => String::from("personal"),
-    }
-}
-
-/// Returns `<profiles_root>/stage/<partition>` for isolated Chromium `--user-data-dir`.
-pub fn stage_profile_dir(
-    profiles_root: &Path,
-    account_id: &AccountId,
-    context: ContextKind,
-) -> PathBuf {
-    profiles_root
-        .join("stage")
-        .join(stage_partition_name(account_id, context))
-}
-
 struct RunningStage {
     partition: String,
     debug_port: u16,
-    child: Child,
+    child: Box<dyn ManagedProcess>,
 }
 
 /// Launches and controls an isolated Chromium `--app` window via CDP.
 pub struct ChromiumStageController {
     profiles_root: PathBuf,
     running: Option<RunningStage>,
+    spawner: Box<dyn ProcessSpawner>,
+    profile_lock: Arc<Mutex<ChromiumProfileLock>>,
 }
 
 impl ChromiumStageController {
     pub fn new(profiles_root: PathBuf) -> Self {
+        Self::with_runtime(
+            profiles_root,
+            Arc::new(Mutex::new(ChromiumProfileLock::default())),
+            Box::new(OsProcessSpawner),
+        )
+    }
+
+    pub fn with_runtime(
+        profiles_root: PathBuf,
+        profile_lock: Arc<Mutex<ChromiumProfileLock>>,
+        spawner: Box<dyn ProcessSpawner>,
+    ) -> Self {
         Self {
             profiles_root,
             running: None,
+            spawner,
+            profile_lock,
         }
+    }
+
+    fn lock(&self) -> std::sync::MutexGuard<'_, ChromiumProfileLock> {
+        self.profile_lock
+            .lock()
+            .unwrap_or_else(|err| err.into_inner())
     }
 
     fn kill_running(&mut self) {
         if let Some(mut stage) = self.running.take() {
-            let _ = stage.child.kill();
-            let _ = stage.child.wait();
+            stage.child.stop();
+            self.lock().release(&stage.partition);
         }
     }
 
     fn clear_if_exited(&mut self) {
-        let exited = match self.running.as_mut() {
-            Some(stage) => matches!(stage.child.try_wait(), Ok(Some(_)) | Err(_)),
-            None => false,
-        };
-        if exited {
-            self.running = None;
+        let exited = self
+            .running
+            .as_mut()
+            .is_some_and(|stage| stage.child.try_exited());
+        if exited && let Some(stage) = self.running.take() {
+            self.lock().release(&stage.partition);
         }
     }
 
@@ -114,36 +131,37 @@ impl ChromiumStageController {
 
         // Switching accounts/contexts or recovering a dead target starts a clean instance.
         self.kill_running();
+        self.lock().try_acquire(&partition)?;
 
-        let binary = detect_chromium_binary().ok_or_else(|| {
+        let binary = self.spawner.chromium_binary().ok_or_else(|| {
+            self.lock().release(&partition);
             ProviderError::new(
                 "Kein Chromium/Chrome-Binary gefunden (/usr/bin/chromium, google-chrome)",
             )
         })?;
         fs::create_dir_all(&profile_dir).map_err(|err| {
+            self.lock().release(&partition);
             ProviderError::new(format!(
                 "Stage-Profilverzeichnis '{}' erstellen fehlgeschlagen: {err}",
                 profile_dir.display()
             ))
         })?;
 
-        let port = pick_free_port()?;
-        let child = Command::new(binary)
-            .arg(format!("--app={}", link.url))
-            .arg(format!("--user-data-dir={}", profile_dir.display()))
-            .arg(format!("--remote-debugging-port={port}"))
-            .arg(format!("--class=xbabel-stage-{partition}"))
-            .arg("--ozone-platform-hint=auto")
-            .arg("--enable-features=WebRTCPipeWireCapturer")
-            .arg("--no-first-run")
-            .arg("--no-default-browser-check")
-            .stdin(Stdio::null())
-            .stdout(Stdio::null())
-            .stderr(Stdio::null())
-            .spawn()
-            .map_err(|err| {
-                ProviderError::new(format!("Chromium Stage starten fehlgeschlagen ({binary}): {err}"))
-            })?;
+        let port = match pick_free_port() {
+            Ok(port) => port,
+            Err(err) => {
+                self.lock().release(&partition);
+                return Err(err);
+            }
+        };
+        let command = stage_chromium_command(&binary, &profile_dir, port, &partition, &link.url);
+        let child = match self.spawner.spawn(&command) {
+            Ok(child) => child,
+            Err(err) => {
+                self.lock().release(&partition);
+                return Err(err);
+            }
+        };
 
         self.running = Some(RunningStage {
             partition,

@@ -23,12 +23,16 @@ pub fn layout_day_events<'a>(events: &[&'a UnifiedEvent]) -> Vec<PositionedEvent
     let mut idx = 0;
 
     while idx < timed.len() {
-        let mut cluster_end = timed[idx].end_epoch_secs.max(timed[idx].start_epoch_secs + 1);
+        let mut cluster_end = timed[idx]
+            .end_epoch_secs
+            .max(timed[idx].start_epoch_secs + 1);
         let cluster_start_idx = idx;
         idx += 1;
 
         while idx < timed.len() && timed[idx].start_epoch_secs < cluster_end {
-            let ev_end = timed[idx].end_epoch_secs.max(timed[idx].start_epoch_secs + 1);
+            let ev_end = timed[idx]
+                .end_epoch_secs
+                .max(timed[idx].start_epoch_secs + 1);
             if ev_end > cluster_end {
                 cluster_end = ev_end;
             }
@@ -41,10 +45,7 @@ pub fn layout_day_events<'a>(events: &[&'a UnifiedEvent]) -> Vec<PositionedEvent
 
         for ev in cluster {
             let ev_end = ev.end_epoch_secs.max(ev.start_epoch_secs + 1);
-            if let Some(col) = col_ends
-                .iter()
-                .position(|&end| end <= ev.start_epoch_secs)
-            {
+            if let Some(col) = col_ends.iter().position(|&end| end <= ev.start_epoch_secs) {
                 col_ends[col] = ev_end;
                 assigned_cols.push(col);
             } else {

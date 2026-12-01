@@ -4,7 +4,7 @@ use crate::StoreError;
 use directories::ProjectDirs;
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
-use xbabel_core::{AccountId, CalendarSourceKind, ContextKind, ProviderKind};
+use xbabel_core::{AccountId, CalendarSourceConfig, ContextKind, ProviderKind};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct XdgPaths {
@@ -51,22 +51,6 @@ pub struct AccountConfig {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct CalendarSourceConfig {
-    pub id: String,
-    pub account_id: AccountId,
-    pub kind: CalendarSourceKind,
-    pub context: ContextKind,
-    pub name: String,
-    pub color_hex: String,
-    pub enabled: bool,
-    pub writable: bool,
-    #[serde(default)]
-    pub url: String,
-    #[serde(default)]
-    pub username: Option<String>,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct HubConfig {
     pub default_jitsi_base_url: String,
     pub work_default_calendar_id: Option<String>,
@@ -104,8 +88,9 @@ impl Default for HubConfig {
 
 pub fn load_config(path: &Path) -> Result<HubConfig, StoreError> {
     match std::fs::read_to_string(path) {
-        Ok(raw) => toml::from_str(&raw)
-            .map_err(|err| StoreError::new(format!("parse config {} failed: {err}", path.display()))),
+        Ok(raw) => toml::from_str(&raw).map_err(|err| {
+            StoreError::new(format!("parse config {} failed: {err}", path.display()))
+        }),
         Err(err) if err.kind() == std::io::ErrorKind::NotFound => Ok(HubConfig::default()),
         Err(err) => Err(StoreError::new(format!(
             "read config {} failed: {err}",

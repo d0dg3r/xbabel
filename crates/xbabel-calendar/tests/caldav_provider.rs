@@ -5,14 +5,17 @@ use std::sync::{
     atomic::{AtomicUsize, Ordering},
 };
 use xbabel_calendar::caldav::{
-    CalDavEventWrite, CalDavPreset, discover_caldav_sources, fetch_caldav_events,
-    put_caldav_event, rsvp_caldav_event,
+    CalDavEventWrite, CalDavPreset, discover_caldav_sources, fetch_caldav_events, put_caldav_event,
+    rsvp_caldav_event,
 };
 use xbabel_core::{AccountId, CalendarSourceKind, RsvpStatus};
 
 fn spawn_http_mock<F>(max_requests: usize, handler: F) -> (String, std::thread::JoinHandle<()>)
 where
-    F: Fn(&str, &str, &str) -> (u16, Vec<(&'static str, &'static str)>, String) + Send + Sync + 'static,
+    F: Fn(&str, &str, &str) -> (u16, Vec<(&'static str, &'static str)>, String)
+        + Send
+        + Sync
+        + 'static,
 {
     let listener = TcpListener::bind("127.0.0.1:0").expect("bind mock server");
     let addr = listener.local_addr().expect("local addr");
@@ -61,7 +64,8 @@ where
                 }
                 body_bytes.extend_from_slice(&tmp[..n]);
             }
-            let body = String::from_utf8_lossy(&body_bytes[..body_bytes.len().min(content_len)]).to_string();
+            let body = String::from_utf8_lossy(&body_bytes[..body_bytes.len().min(content_len)])
+                .to_string();
             let first_line = head.lines().next().unwrap_or("");
             let mut parts = first_line.split_whitespace();
             let method = parts.next().unwrap_or("GET");
@@ -95,8 +99,16 @@ where
 
 #[test]
 fn preset_urls_and_well_known_discovery_find_caldav_calendars() {
-    assert_eq!(CalDavPreset::AppleIcloud.default_url(), "https://caldav.icloud.com");
-    assert!(CalDavPreset::AppleIcloud.guidance_hint().to_lowercase().contains("app"));
+    assert_eq!(
+        CalDavPreset::AppleIcloud.default_url(),
+        "https://caldav.icloud.com"
+    );
+    assert!(
+        CalDavPreset::AppleIcloud
+            .guidance_hint()
+            .to_lowercase()
+            .contains("app")
+    );
     assert_eq!(
         CalDavPreset::Nextcloud.normalize_url("https://cloud.example.lan"),
         "https://cloud.example.lan/remote.php/dav"
@@ -104,11 +116,7 @@ fn preset_urls_and_well_known_discovery_find_caldav_calendars() {
 
     let (base, handle) = spawn_http_mock(4, |method, path, body| {
         if method == "PROPFIND" && path == "/.well-known/caldav" {
-            return (
-                301,
-                vec![("Location", "/dav/")],
-                String::new(),
-            );
+            return (301, vec![("Location", "/dav/")], String::new());
         }
         if method == "PROPFIND" && path == "/dav/" && body.contains("current-user-principal") {
             return (
@@ -124,7 +132,8 @@ fn preset_urls_and_well_known_discovery_find_caldav_calendars() {
       </d:prop>
     </d:propstat>
   </d:response>
-</d:multistatus>"#.into(),
+</d:multistatus>"#
+                    .into(),
             );
         }
         if method == "PROPFIND" && path == "/dav/principals/joe/" {
@@ -141,7 +150,8 @@ fn preset_urls_and_well_known_discovery_find_caldav_calendars() {
       </d:prop>
     </d:propstat>
   </d:response>
-</d:multistatus>"#.into(),
+</d:multistatus>"#
+                    .into(),
             );
         }
         if method == "PROPFIND" && path == "/dav/calendars/joe/" {
@@ -206,7 +216,8 @@ END:VCALENDAR</c:calendar-data>
       </d:prop>
     </d:propstat>
   </d:response>
-</d:multistatus>"#.into(),
+</d:multistatus>"#
+                    .into(),
             );
         }
         if method == "PUT" && path == "/dav/calendars/joe/work/new-ev.ics" {
@@ -252,6 +263,7 @@ END:VCALENDAR</c:calendar-data>
             rsvp_status: None,
             remote_href: None,
             rrule: None,
+            recurrence_id_epoch_secs: None,
         },
     )
     .expect("put event");
