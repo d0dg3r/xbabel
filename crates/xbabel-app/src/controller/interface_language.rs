@@ -1160,6 +1160,192 @@ impl HubController {
         }
     }
 
+    /// Writing the sealed HubBackup file failed.
+    pub fn settings_hub_backup_write_failed(&self, name: &str, error: &str) -> String {
+        match self.interface_language {
+            InterfaceLanguage::German => {
+                format!("HubBackup '{name}' schreiben fehlgeschlagen: {error}")
+            }
+            InterfaceLanguage::English => format!("Could not write HubBackup '{name}': {error}"),
+        }
+    }
+
+    /// Creating the HubBackup directory failed.
+    pub fn settings_hub_backup_directory_create_failed(&self, error: &str) -> String {
+        match self.interface_language {
+            InterfaceLanguage::German => {
+                format!("HubBackup-Verzeichnis anlegen fehlgeschlagen: {error}")
+            }
+            InterfaceLanguage::English => {
+                format!("Could not create the HubBackup directory: {error}")
+            }
+        }
+    }
+
+    /// HubBackup name that is not on disk.
+    pub fn settings_hub_backup_missing(&self, name: &str) -> String {
+        match self.interface_language {
+            InterfaceLanguage::German => format!("HubBackup '{name}' fehlt"),
+            InterfaceLanguage::English => format!("HubBackup '{name}' is missing"),
+        }
+    }
+
+    /// HubBackup name that is already used.
+    pub fn settings_hub_backup_exists(&self, name: &str) -> String {
+        match self.interface_language {
+            InterfaceLanguage::German => format!("HubBackup '{name}' gibt es schon"),
+            InterfaceLanguage::English => format!("HubBackup '{name}' already exists"),
+        }
+    }
+
+    /// Calendar source the shell cannot find.
+    pub fn settings_unknown_source(&self, source_id: &str) -> String {
+        match self.interface_language {
+            InterfaceLanguage::German => format!("Unbekannte Quelle {source_id}"),
+            InterfaceLanguage::English => format!("unknown source {source_id}"),
+        }
+    }
+
+    /// Missing chat-plugin account.
+    pub fn settings_plugin_account_not_found(&self, plugin_id: &str) -> String {
+        match self.interface_language {
+            InterfaceLanguage::German => format!("Plugin-Account '{plugin_id}' nicht gefunden"),
+            InterfaceLanguage::English => format!("Plugin account '{plugin_id}' not found"),
+        }
+    }
+
+    /// Missing Talk account.
+    pub fn settings_talk_account_not_found(&self, talk_id: &str) -> String {
+        match self.interface_language {
+            InterfaceLanguage::German => format!("Talk-Account '{talk_id}' nicht gefunden"),
+            InterfaceLanguage::English => format!("Talk account '{talk_id}' not found"),
+        }
+    }
+
+    /// Missing Slack account.
+    pub fn settings_slack_account_not_found(&self, slack_id: &str) -> String {
+        match self.interface_language {
+            InterfaceLanguage::German => format!("Slack-Account '{slack_id}' nicht gefunden"),
+            InterfaceLanguage::English => format!("Slack account '{slack_id}' not found"),
+        }
+    }
+
+    /// Missing Matrix account.
+    pub fn settings_matrix_account_not_found(&self, matrix_id: &str) -> String {
+        match self.interface_language {
+            InterfaceLanguage::German => format!("Matrix-Account '{matrix_id}' nicht gefunden"),
+            InterfaceLanguage::English => format!("Matrix account '{matrix_id}' not found"),
+        }
+    }
+
+    /// SIP password missing from the SecretStore.
+    pub fn settings_sip_password_missing(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => "SIP-Passwort fehlt im SecretStore",
+            InterfaceLanguage::English => "SIP password is missing from the SecretStore",
+        }
+    }
+
+    /// Missing SIP endpoint.
+    pub fn settings_sip_endpoint_not_found(&self, endpoint_id: &str) -> String {
+        match self.interface_language {
+            InterfaceLanguage::German => format!("SIP-Endpoint '{endpoint_id}' nicht gefunden"),
+            InterfaceLanguage::English => format!("SIP endpoint '{endpoint_id}' not found"),
+        }
+    }
+
+    /// Teams calendar source name. Existing stored names stay as written.
+    pub fn settings_teams_calendar_name(&self, display_name: &str) -> String {
+        match self.interface_language {
+            InterfaceLanguage::German => format!("{display_name} Kalender"),
+            InterfaceLanguage::English => format!("{display_name} Calendar"),
+        }
+    }
+
+    /// Teams profile path that would leave the profile directory.
+    pub fn settings_hub_backup_profile_path_invalid(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => "Teams-Profilpfad ist ungültig",
+            InterfaceLanguage::English => "Teams profile path is invalid",
+        }
+    }
+
+    /// Teams profile bytes inside a HubBackup that cannot be read.
+    pub fn settings_hub_backup_profile_damaged(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => "Teams-Profil im HubBackup ist beschädigt",
+            InterfaceLanguage::English => "Teams profile in the HubBackup is damaged",
+        }
+    }
+
+    /// File that is not a HubBackup.
+    pub fn settings_hub_backup_not_a_file(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => "Datei ist kein HubBackup",
+            InterfaceLanguage::English => "File is not a HubBackup",
+        }
+    }
+
+    /// Confirm was pressed with no waiting HubBackup import.
+    pub fn settings_hub_backup_import_not_waiting(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => "Kein HubBackup-Import wartet auf Bestätigung",
+            InterfaceLanguage::English => "No HubBackup import is waiting for confirmation",
+        }
+    }
+
+    /// Missing directory for a HubBackup.
+    pub fn settings_hub_backup_directory_missing(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => "Kein Hub-Verzeichnis für HubBackup",
+            InterfaceLanguage::English => "No hub directory for HubBackup",
+        }
+    }
+
+    /// HubBackup passphrase that does not open the file.
+    pub fn settings_hub_backup_passphrase_wrong(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => "HubBackup-Passphrase stimmt nicht",
+            InterfaceLanguage::English => "HubBackup passphrase does not match",
+        }
+    }
+
+    /// HubBackup passphrases that do not match.
+    pub fn settings_hub_backup_passphrase_mismatch(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => "HubBackup-Passphrasen stimmen nicht überein",
+            InterfaceLanguage::English => "HubBackup passphrases do not match",
+        }
+    }
+
+    /// Empty HubBackup passphrase.
+    pub fn settings_hub_backup_passphrase_empty(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => "HubBackup-Passphrase ist leer",
+            InterfaceLanguage::English => "HubBackup passphrase is empty",
+        }
+    }
+
+    /// Empty HubBackup name.
+    pub fn settings_hub_backup_name_empty(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => "HubBackup-Name ist leer",
+            InterfaceLanguage::English => "HubBackup name is empty",
+        }
+    }
+
+    /// Missing Google OAuth client id.
+    pub fn settings_google_client_id_missing(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => {
+                "Google OAuth Client-ID fehlt (im Feld eingeben oder XBABEL_GOOGLE_CLIENT_ID setzen)"
+            }
+            InterfaceLanguage::English => {
+                "Google OAuth client id is missing (enter it in the field or set XBABEL_GOOGLE_CLIENT_ID)"
+            }
+        }
+    }
+
     /// Missing SIP registrar, username, or password.
     pub fn settings_sip_credentials_required(&self) -> &'static str {
         match self.interface_language {
@@ -1311,6 +1497,198 @@ mod tests {
         let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
         hub.resolve_interface_language("en");
         hub
+    }
+
+    #[test]
+    fn english_hub_backup_write_error_names_the_backup() {
+        let hub = english_hub();
+        assert_eq!(
+            hub.settings_hub_backup_write_failed("morning", "denied"),
+            "Could not write HubBackup 'morning': denied"
+        );
+    }
+
+    #[test]
+    fn english_hub_backup_directory_error_names_the_create_failure() {
+        let hub = english_hub();
+        assert_eq!(
+            hub.settings_hub_backup_directory_create_failed("denied"),
+            "Could not create the HubBackup directory: denied"
+        );
+    }
+
+    #[test]
+    fn english_hub_backup_missing_error_names_the_backup() {
+        let hub = english_hub();
+        assert_eq!(
+            hub.settings_hub_backup_missing("morning"),
+            "HubBackup 'morning' is missing"
+        );
+    }
+
+    #[test]
+    fn english_hub_backup_exists_error_names_the_backup() {
+        let hub = english_hub();
+        assert_eq!(
+            hub.settings_hub_backup_exists("morning"),
+            "HubBackup 'morning' already exists"
+        );
+    }
+
+    #[test]
+    fn english_unknown_source_error_names_the_source() {
+        let hub = english_hub();
+        assert_eq!(
+            hub.settings_unknown_source("src-1"),
+            "unknown source src-1"
+        );
+    }
+
+    #[test]
+    fn english_plugin_account_error_names_the_missing_account() {
+        let hub = english_hub();
+        assert_eq!(
+            hub.settings_plugin_account_not_found("src-plugin-1"),
+            "Plugin account 'src-plugin-1' not found"
+        );
+    }
+
+    #[test]
+    fn english_talk_account_error_names_the_missing_account() {
+        let hub = english_hub();
+        assert_eq!(
+            hub.settings_talk_account_not_found("src-talk-1"),
+            "Talk account 'src-talk-1' not found"
+        );
+    }
+
+    #[test]
+    fn english_slack_account_error_names_the_missing_account() {
+        let hub = english_hub();
+        assert_eq!(
+            hub.settings_slack_account_not_found("src-slack-1"),
+            "Slack account 'src-slack-1' not found"
+        );
+    }
+
+    #[test]
+    fn english_matrix_account_error_names_the_missing_account() {
+        let hub = english_hub();
+        assert_eq!(
+            hub.settings_matrix_account_not_found("src-matrix-1"),
+            "Matrix account 'src-matrix-1' not found"
+        );
+    }
+
+    #[test]
+    fn english_sip_password_error_names_the_secret_store() {
+        let hub = english_hub();
+        assert_eq!(
+            hub.settings_sip_password_missing(),
+            "SIP password is missing from the SecretStore"
+        );
+    }
+
+    #[test]
+    fn english_sip_endpoint_error_names_the_missing_endpoint() {
+        let hub = english_hub();
+        assert_eq!(
+            hub.settings_sip_endpoint_not_found("sip-ep-1"),
+            "SIP endpoint 'sip-ep-1' not found"
+        );
+    }
+
+    #[test]
+    fn english_teams_calendar_name_uses_calendar() {
+        let hub = english_hub();
+        assert_eq!(hub.settings_teams_calendar_name("Work"), "Work Calendar");
+    }
+
+    #[test]
+    fn english_hub_backup_profile_error_rejects_an_invalid_path() {
+        let hub = english_hub();
+        assert_eq!(
+            hub.settings_hub_backup_profile_path_invalid(),
+            "Teams profile path is invalid"
+        );
+    }
+
+    #[test]
+    fn english_hub_backup_profile_error_names_a_damaged_profile() {
+        let hub = english_hub();
+        assert_eq!(
+            hub.settings_hub_backup_profile_damaged(),
+            "Teams profile in the HubBackup is damaged"
+        );
+    }
+
+    #[test]
+    fn english_hub_backup_file_error_rejects_a_foreign_file() {
+        let hub = english_hub();
+        assert_eq!(
+            hub.settings_hub_backup_not_a_file(),
+            "File is not a HubBackup"
+        );
+    }
+
+    #[test]
+    fn english_hub_backup_import_error_says_nothing_is_waiting() {
+        let hub = english_hub();
+        assert_eq!(
+            hub.settings_hub_backup_import_not_waiting(),
+            "No HubBackup import is waiting for confirmation"
+        );
+    }
+
+    #[test]
+    fn english_hub_backup_directory_error_names_the_missing_directory() {
+        let hub = english_hub();
+        assert_eq!(
+            hub.settings_hub_backup_directory_missing(),
+            "No hub directory for HubBackup"
+        );
+    }
+
+    #[test]
+    fn english_hub_backup_passphrase_error_rejects_the_wrong_passphrase() {
+        let hub = english_hub();
+        assert_eq!(
+            hub.settings_hub_backup_passphrase_wrong(),
+            "HubBackup passphrase does not match"
+        );
+    }
+
+    #[test]
+    fn english_hub_backup_passphrase_error_rejects_a_mismatch() {
+        let hub = english_hub();
+        assert_eq!(
+            hub.settings_hub_backup_passphrase_mismatch(),
+            "HubBackup passphrases do not match"
+        );
+    }
+
+    #[test]
+    fn english_hub_backup_passphrase_error_rejects_an_empty_passphrase() {
+        let hub = english_hub();
+        assert_eq!(
+            hub.settings_hub_backup_passphrase_empty(),
+            "HubBackup passphrase is empty"
+        );
+    }
+
+    #[test]
+    fn english_hub_backup_name_error_rejects_an_empty_name() {
+        let hub = english_hub();
+        assert_eq!(hub.settings_hub_backup_name_empty(), "HubBackup name is empty");
+    }
+
+    #[test]
+    fn english_google_client_id_error_names_the_missing_field() {
+        let hub = english_hub();
+        assert_eq!(
+            hub.settings_google_client_id_missing(),
+            "Google OAuth client id is missing (enter it in the field or set XBABEL_GOOGLE_CLIENT_ID)"
+        );
     }
 
     #[test]

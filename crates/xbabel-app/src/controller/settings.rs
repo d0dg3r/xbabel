@@ -72,7 +72,7 @@ impl HubController {
             .find(|ep| ep.id == endpoint_id)
             .cloned()
             .ok_or_else(|| {
-                StoreError::new(format!("SIP-Endpoint '{endpoint_id}' nicht gefunden"))
+                StoreError::new(self.settings_sip_endpoint_not_found(endpoint_id))
             })?;
         if !endpoint.enabled {
             self.sip_registrar.unregister(&endpoint.id)?;
@@ -81,7 +81,7 @@ impl HubController {
         let password = self
             .secrets
             .get_secret(&sip_secret_key(&endpoint.account_id, &endpoint.id))?
-            .ok_or_else(|| StoreError::new("SIP-Passwort fehlt im SecretStore"))?;
+            .ok_or_else(|| StoreError::new(self.settings_sip_password_missing()))?;
         self.sip_registrar.register(&endpoint, &password)?;
         Ok(self
             .sip_registrar
@@ -100,14 +100,13 @@ impl HubController {
         endpoint_id: &str,
         enabled: bool,
     ) -> Result<(), StoreError> {
+        let missing = self.settings_sip_endpoint_not_found(endpoint_id);
         let endpoint = self
             .config
             .sip_endpoints
             .iter_mut()
             .find(|ep| ep.id == endpoint_id)
-            .ok_or_else(|| {
-                StoreError::new(format!("SIP-Endpoint '{endpoint_id}' nicht gefunden"))
-            })?;
+            .ok_or_else(|| StoreError::new(missing))?;
         endpoint.enabled = enabled;
         self.persist_config()?;
         let _ = self.register_sip_endpoint(endpoint_id)?;
@@ -422,14 +421,13 @@ impl HubController {
         matrix_id: &str,
         enabled: bool,
     ) -> Result<(), StoreError> {
+        let missing = self.settings_matrix_account_not_found(matrix_id);
         let account = self
             .config
             .matrix_accounts
             .iter_mut()
             .find(|a| a.id == matrix_id)
-            .ok_or_else(|| {
-                StoreError::new(format!("Matrix-Account '{matrix_id}' nicht gefunden"))
-            })?;
+            .ok_or_else(|| StoreError::new(missing))?;
         account.enabled = enabled;
         self.persist_config()?;
         Ok(())
@@ -441,12 +439,13 @@ impl HubController {
         slack_id: &str,
         enabled: bool,
     ) -> Result<(), StoreError> {
+        let missing = self.settings_slack_account_not_found(slack_id);
         let account = self
             .config
             .slack_accounts
             .iter_mut()
             .find(|a| a.id == slack_id)
-            .ok_or_else(|| StoreError::new(format!("Slack-Account '{slack_id}' nicht gefunden")))?;
+            .ok_or_else(|| StoreError::new(missing))?;
         account.enabled = enabled;
         self.persist_config()?;
         Ok(())
@@ -457,12 +456,13 @@ impl HubController {
         talk_id: &str,
         enabled: bool,
     ) -> Result<(), StoreError> {
+        let missing = self.settings_talk_account_not_found(talk_id);
         let account = self
             .config
             .talk_accounts
             .iter_mut()
             .find(|a| a.id == talk_id)
-            .ok_or_else(|| StoreError::new(format!("Talk-Account '{talk_id}' nicht gefunden")))?;
+            .ok_or_else(|| StoreError::new(missing))?;
         account.enabled = enabled;
         self.persist_config()?;
         Ok(())
@@ -527,14 +527,13 @@ impl HubController {
         plugin_id: &str,
         enabled: bool,
     ) -> Result<(), StoreError> {
+        let missing = self.settings_plugin_account_not_found(plugin_id);
         let account = self
             .config
             .plugin_accounts
             .iter_mut()
             .find(|a| a.id == plugin_id)
-            .ok_or_else(|| {
-                StoreError::new(format!("Plugin-Account '{plugin_id}' nicht gefunden"))
-            })?;
+            .ok_or_else(|| StoreError::new(missing))?;
         account.enabled = enabled;
         self.persist_config()?;
         Ok(())
@@ -742,7 +741,7 @@ impl HubController {
             account_id,
             kind: CalendarSourceKind::OutlookTeams,
             context,
-            name: format!("{display_name} Kalender"),
+            name: self.settings_teams_calendar_name(display_name),
             color_hex: String::from("#60A5FA"),
             enabled: true,
             writable: true,
@@ -858,22 +857,24 @@ impl HubController {
         source_id: &str,
         enabled: bool,
     ) -> Result<(), StoreError> {
+        let missing = self.settings_unknown_source(source_id);
         let src = self
             .config
             .calendar_sources
             .iter_mut()
             .find(|s| s.id == source_id)
-            .ok_or_else(|| StoreError::new(format!("unknown source {source_id}")))?;
+            .ok_or_else(|| StoreError::new(missing))?;
         src.enabled = enabled;
         self.persist_config()
     }
     pub fn set_source_color(&mut self, source_id: &str, color_hex: &str) -> Result<(), StoreError> {
+        let missing = self.settings_unknown_source(source_id);
         let src = self
             .config
             .calendar_sources
             .iter_mut()
             .find(|s| s.id == source_id)
-            .ok_or_else(|| StoreError::new(format!("unknown source {source_id}")))?;
+            .ok_or_else(|| StoreError::new(missing))?;
         src.color_hex = color_hex.to_string();
         self.persist_config()
     }

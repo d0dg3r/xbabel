@@ -139,8 +139,9 @@ impl XbabelHubView {
             let (client_id, client_secret) =
                 match resolve_google_client_credentials(Some(&username), Some(&password)) {
                     Ok(creds) => creds,
-                    Err(err) => {
-                        self.onboarding_status = Some(err);
+                    Err(_err) => {
+                        self.onboarding_status =
+                            Some(self.hub.settings_google_client_id_missing().into());
                         return;
                     }
                 };
