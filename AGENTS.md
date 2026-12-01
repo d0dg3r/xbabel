@@ -12,7 +12,7 @@ xbabel is a focused desktop communication and calendar hub written in Rust (GPUI
 
 ## Engineering Workflow (AI Hero Skills)
 
-Skills are installed locally under `.agents/skills/`:
+Skills are installed locally under `.agents/skills/`. Cheat sheet (Situation → Skill): [docs/skills.md](./docs/skills.md).
 
 1. **Explore & Design**: `/domain-modeling` (`GLOSSARY.md` + `docs/adr/`), `/codebase-design` (deep modules)
 2. **De-risk unknowns**: `/prototype` (throwaway spikes under `spikes/`)
