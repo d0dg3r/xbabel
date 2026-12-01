@@ -541,7 +541,7 @@ impl XbabelHubView {
     pub(crate) fn save_event_editor(&mut self, cx: &mut Context<Self>) {
         let title = self.ed_title_input.read(cx).value().trim().to_string();
         if title.is_empty() {
-            self.editor_status = Some("Bitte einen Termin-Titel eingeben.".into());
+            self.editor_status = Some(self.hub.calendar_title_required().to_string());
             return;
         }
         let date_str = self.ed_date_input.read(cx).value().trim().to_string();
@@ -549,15 +549,15 @@ impl XbabelHubView {
         let end_str = self.ed_end_input.read(cx).value().trim().to_string();
 
         let Ok(date) = NaiveDate::parse_from_str(&date_str, "%Y-%m-%d") else {
-            self.editor_status = Some("Datum bitte im Format YYYY-MM-DD eingeben.".into());
+            self.editor_status = Some(self.hub.calendar_date_invalid().to_string());
             return;
         };
         let Ok(start_t) = NaiveTime::parse_from_str(&start_str, "%H:%M") else {
-            self.editor_status = Some("Startzeit bitte im Format HH:MM eingeben.".into());
+            self.editor_status = Some(self.hub.calendar_start_invalid().to_string());
             return;
         };
         let Ok(end_t) = NaiveTime::parse_from_str(&end_str, "%H:%M") else {
-            self.editor_status = Some("Endzeit bitte im Format HH:MM eingeben.".into());
+            self.editor_status = Some(self.hub.calendar_end_invalid().to_string());
             return;
         };
 
@@ -608,7 +608,7 @@ impl XbabelHubView {
                 self.editing_event_id = None;
                 self.editor_status = None;
             }
-            Err(err) => self.editor_status = Some(format!("Speichern fehlgeschlagen: {err}")),
+            Err(err) => self.editor_status = Some(self.hub.calendar_save_failed(&err.to_string())),
         }
     }
     pub(crate) fn render_event_editor(&self, cx: &mut Context<Self>) -> impl IntoElement {
@@ -627,9 +627,15 @@ impl XbabelHubView {
 
         let mut repeat_buttons = Vec::with_capacity(repeats.len());
         for (idx, rep) in repeats.into_iter().enumerate() {
+            let label = match rep {
+                SimpleRepeat::None => self.hub.calendar_repeat_none(),
+                SimpleRepeat::Daily => self.hub.calendar_repeat_daily(),
+                SimpleRepeat::Weekly => self.hub.calendar_repeat_weekly(),
+                SimpleRepeat::Monthly => self.hub.calendar_repeat_monthly(),
+            };
             repeat_buttons.push(Self::pill_button(
                 ("ed-rep", idx),
-                rep.label(),
+                label,
                 self.ed_repeat == rep,
                 move |this, _, _| this.ed_repeat = rep,
                 cx,
@@ -667,14 +673,14 @@ impl XbabelHubView {
                     .justify_between()
                     .child(div().text_sm().font_bold().text_color(rgb(GOLD)).child(
                         if self.editing_event_id.is_some() {
-                            "Termin bearbeiten"
+                            self.hub.calendar_editor_edit()
                         } else {
-                            "Neuer Termin"
+                            self.hub.calendar_editor_new()
                         },
                     ))
                     .child(Self::pill_button(
                         "ed-cancel",
-                        "Abbrechen",
+                        self.hub.calendar_cancel(),
                         false,
                         |this, _, _| this.editor_open = false,
                         cx,
@@ -697,7 +703,7 @@ impl XbabelHubView {
                         div()
                             .text_xs()
                             .text_color(rgb(TEXT_MUTED))
-                            .child("Wiederholung:"),
+                            .child(self.hub.calendar_repeat_label()),
                     )
                     .children(repeat_buttons),
             )
@@ -709,39 +715,39 @@ impl XbabelHubView {
                         div()
                             .text_xs()
                             .text_color(rgb(TEXT_MUTED))
-                            .child("Online-Meeting:"),
+                            .child(self.hub.calendar_online_meeting()),
                     )
                     .child(Self::pill_button(
                         "ed-link-none",
-                        "Kein Link",
+                        self.hub.calendar_link_none(),
                         self.ed_link_mode == EditorLinkMode::None,
                         |this, _, _| this.ed_link_mode = EditorLinkMode::None,
                         cx,
                     ))
                     .child(Self::pill_button(
                         "ed-link-jitsi",
-                        "Jitsi-Raum",
+                        self.hub.calendar_link_jitsi(),
                         self.ed_link_mode == EditorLinkMode::Jitsi,
                         |this, _, _| this.ed_link_mode = EditorLinkMode::Jitsi,
                         cx,
                     ))
                     .child(Self::pill_button(
                         "ed-link-meet",
-                        "Google Meet",
+                        self.hub.calendar_link_google_meet(),
                         self.ed_link_mode == EditorLinkMode::GoogleMeet,
                         |this, _, _| this.ed_link_mode = EditorLinkMode::GoogleMeet,
                         cx,
                     ))
                     .child(Self::pill_button(
                         "ed-link-teams",
-                        "Teams-Meeting",
+                        self.hub.calendar_link_teams(),
                         self.ed_link_mode == EditorLinkMode::TeamsMeeting,
                         |this, _, _| this.ed_link_mode = EditorLinkMode::TeamsMeeting,
                         cx,
                     ))
                     .child(Self::pill_button(
                         "ed-link-custom",
-                        "Eigene URL",
+                        self.hub.calendar_link_custom(),
                         self.ed_link_mode == EditorLinkMode::Custom,
                         |this, _, _| this.ed_link_mode = EditorLinkMode::Custom,
                         cx,
@@ -759,7 +765,7 @@ impl XbabelHubView {
                             div()
                                 .text_xs()
                                 .text_color(rgb(TEXT_MUTED))
-                                .child("Zusätzliche Zielkalender:"),
+                                .child(self.hub.calendar_extra_calendars()),
                         )
                         .children(extra_buttons),
                 )
@@ -770,7 +776,7 @@ impl XbabelHubView {
                     .items_center()
                     .child(Self::pill_button(
                         "ed-save",
-                        "Termin speichern",
+                        self.hub.calendar_save(),
                         true,
                         |this, _, cx| this.save_event_editor(cx),
                         cx,
@@ -827,7 +833,7 @@ impl XbabelHubView {
                                     this.hub.select_event(&ev_id);
                                     cx.notify();
                                 }))
-                                .child(format!("Ganztägig: {}", ev.title))
+                                .child(self.hub.calendar_all_day_chip(&ev.title))
                         })),
                 )
             })
@@ -894,10 +900,15 @@ impl XbabelHubView {
                                     .child(ev.title.clone()),
                             )
                             .child(
-                                div()
-                                    .text_xs()
-                                    .text_color(rgb(TEXT_MUTED))
-                                    .child(format_event_time(ev)),
+                                div().text_xs().text_color(rgb(TEXT_MUTED)).child(
+                                    format_event_time(
+                                        ev,
+                                        ev.all_day_date
+                                            .as_deref()
+                                            .map(|day| self.hub.calendar_all_day_dated(day))
+                                            .unwrap_or_default(),
+                                    ),
+                                ),
                             )
                     })),
             )
@@ -938,7 +949,7 @@ impl XbabelHubView {
                             .text_xs()
                             .font_bold()
                             .text_color(rgb(header_color))
-                            .child(day.format("%a %d.%m.").to_string()),
+                            .child(self.hub.calendar_day_heading(day)),
                     )
                     .children(day_events.into_iter().enumerate().map(|(ev_idx, ev)| {
                         let ev_id = ev.id.clone();
@@ -964,7 +975,7 @@ impl XbabelHubView {
                                 div()
                                     .text_xs()
                                     .text_color(rgb(TEXT_MUTED))
-                                    .child(format_short_time(ev)),
+                                    .child(format_short_time(ev, self.hub.calendar_all_day_word())),
                             )
                     }))
             }))
@@ -1054,7 +1065,7 @@ impl XbabelHubView {
                 .border_color(rgb(BORDER_HEX))
                 .text_sm()
                 .text_color(rgb(TEXT_MAIN))
-                .child("Nichts zum Beitreten")
+                .child(self.hub.today_nothing_to_join())
                 .into_any_element(),
             controller::TodaySlot::Call {
                 account_id,
@@ -1250,7 +1261,7 @@ impl XbabelHubView {
                     .border_color(rgb(BORDER_HEX))
                     .text_sm()
                     .text_color(rgb(TEXT_MAIN))
-                    .child("Der Tag ist frei")
+                    .child(self.hub.today_day_is_free())
                     .into_any_element()
             } else {
                 v_flex()
@@ -1314,8 +1325,14 @@ impl XbabelHubView {
                 let platform_badge = first_link
                     .as_ref()
                     .map(|l| platform_label(l.platform))
-                    .unwrap_or("Kalender");
-                let time_summary = format_event_time(ev);
+                    .unwrap_or(self.hub.calendar_plain_badge());
+                let time_summary = format_event_time(
+                    ev,
+                    ev.all_day_date
+                        .as_deref()
+                        .map(|day| self.hub.calendar_all_day_dated(day))
+                        .unwrap_or_default(),
+                );
 
                 div()
                     .id(("ev-row", idx))
@@ -1365,18 +1382,19 @@ impl XbabelHubView {
                                                     cx.stop_propagation();
                                                     this.join_meeting(&join_ev_id, cx);
                                                 }))
-                                                .child(format!(
-                                                    "Beitreten ({})",
-                                                    platform_label(link.platform)
+                                                .child(self.hub.calendar_join_label(
+                                                    platform_label(link.platform),
                                                 )),
                                         )
                                     }),
                             ),
                     )
-                    .child(div().text_xs().text_color(rgb(TEXT_MUTED)).child(format!(
-                        "{time_summary} | Quellen: {}",
-                        ev.source_accounts.len()
-                    )))
+                    .child(
+                        div().text_xs().text_color(rgb(TEXT_MUTED)).child(
+                            self.hub
+                                .calendar_agenda_meta(&time_summary, ev.source_accounts.len()),
+                        ),
+                    )
             }))
     }
     pub(crate) fn render_today(&mut self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
@@ -1385,7 +1403,7 @@ impl XbabelHubView {
             div()
                 .text_sm()
                 .text_color(rgb(TEXT_MUTED))
-                .child("Nichts ungelesen")
+                .child(self.hub.today_nothing_unread())
                 .into_any_element()
         } else {
             v_flex()
@@ -1454,7 +1472,7 @@ impl XbabelHubView {
                     .when(column.show_all_chats, |column| {
                         column.child(Self::pill_button(
                             "today-all-chats",
-                            "Alle Chats",
+                            self.hub.today_all_chats(),
                             false,
                             |this, _, _| this.hub.open_today_all_chats(),
                             cx,
@@ -1468,7 +1486,7 @@ impl XbabelHubView {
         let events = self.hub.events_for_active_view();
         let selected_id = self.hub.selected_event().map(|ev| ev.id.clone());
         let sync_errors = self.hub.last_sync_errors().to_vec();
-        let period_label = self.hub.anchor_date().format("%B %Y (%d.%m.)").to_string();
+        let period_label = self.hub.calendar_period_label(self.hub.anchor_date());
 
         let header = h_flex()
             .items_center()
@@ -1486,8 +1504,8 @@ impl XbabelHubView {
                             .font_bold()
                             .text_color(rgb(TEXT_MAIN))
                             .child(match self.hub.section() {
-                                HubSection::Today => "Heute",
-                                HubSection::Calendar => "Unified Kalender",
+                                HubSection::Today => self.hub.today_heading(),
+                                HubSection::Calendar => self.hub.calendar_heading(),
                                 HubSection::Chats => "Chats",
                                 HubSection::Calls => "Calls & Meetings",
                                 HubSection::Drafts => "Entwürfe",
@@ -1504,7 +1522,7 @@ impl XbabelHubView {
                         ))
                         .child(Self::pill_button(
                             "btn-today",
-                            "Heute",
+                            self.hub.calendar_jump_today(),
                             false,
                             |this, _, _| this.hub.jump_today(Local::now()),
                             cx,
@@ -1529,7 +1547,7 @@ impl XbabelHubView {
                     .gap_2()
                     .child(Self::pill_button(
                         "btn-new-event",
-                        "+ Neuer Termin",
+                        self.hub.calendar_new_event(),
                         true,
                         |this, window, cx| {
                             this.hub.set_section(HubSection::Calendar);
@@ -1540,9 +1558,9 @@ impl XbabelHubView {
                     .child(Self::pill_button(
                         "btn-sync-now",
                         if self.sync_in_flight {
-                            "Sync…"
+                            self.hub.calendar_sync_busy()
                         } else {
-                            "Jetzt syncen"
+                            self.hub.calendar_sync_idle()
                         },
                         false,
                         |this, _, cx| this.trigger_sync(cx),
@@ -1551,28 +1569,28 @@ impl XbabelHubView {
                     .when(self.hub.shows_calendar_view_controls(), |row| {
                         row.child(Self::pill_button(
                             "view-day",
-                            "1 Tag",
+                            self.hub.calendar_view_day(),
                             view == CalendarView::Day,
                             |this, _, _| this.hub.set_calendar_view(CalendarView::Day),
                             cx,
                         ))
                         .child(Self::pill_button(
                             "view-week",
-                            "2 Woche",
+                            self.hub.calendar_view_week(),
                             view == CalendarView::Week,
                             |this, _, _| this.hub.set_calendar_view(CalendarView::Week),
                             cx,
                         ))
                         .child(Self::pill_button(
                             "view-month",
-                            "3 Monat",
+                            self.hub.calendar_view_month(),
                             view == CalendarView::Month,
                             |this, _, _| this.hub.set_calendar_view(CalendarView::Month),
                             cx,
                         ))
                         .child(Self::pill_button(
                             "view-agenda",
-                            "4 Agenda",
+                            self.hub.calendar_view_agenda(),
                             view == CalendarView::Agenda,
                             |this, _, _| this.hub.set_calendar_view(CalendarView::Agenda),
                             cx,
@@ -1601,17 +1619,17 @@ impl XbabelHubView {
                                 .text_base()
                                 .font_semibold()
                                 .text_color(rgb(GOLD))
-                                .child("Noch keine Termine im lokalen Cache"),
+                                .child(self.hub.calendar_empty_title()),
                         )
                         .child(
                             div()
                                 .text_xs()
                                 .text_color(rgb(TEXT_MUTED))
-                                .child("Verbinde unter Accounts & Settings deinen Apple iCloud-, Nextcloud-, CalDAV- oder ICS-Kalender."),
+                                .child(self.hub.calendar_empty_hint()),
                         )
                         .child(Self::pill_button(
                             "empty-go-settings",
-                            "Kalender verbinden",
+                            self.hub.calendar_connect(),
                             true,
                             |this, _, _| this.hub.set_section(HubSection::Settings),
                             cx,
@@ -1731,11 +1749,10 @@ impl XbabelHubView {
                 let rem_dismiss_id = rem.event_id.clone();
                 let rem_has_link = rem.primary_link.is_some();
                 let mins = (rem.seconds_until_start.max(0) + 59) / 60;
-                let plat_txt = rem
+                let platform = rem
                     .primary_link
                     .as_ref()
-                    .map(|l| format!(" ({})", platform_label(l.platform)))
-                    .unwrap_or_default();
+                    .map(|link| platform_label(link.platform));
                 el.child(
                     h_flex()
                         .p_3()
@@ -1751,10 +1768,7 @@ impl XbabelHubView {
                                 .text_xs()
                                 .font_semibold()
                                 .text_color(rgb(AMBER_WARN_TEXT))
-                                .child(format!(
-                                    "Erinnerung: \"{}\" startet in {mins} Min{plat_txt}",
-                                    rem.title
-                                )),
+                                .child(self.hub.calendar_reminder_line(&rem.title, mins, platform)),
                         )
                         .child(
                             h_flex()
@@ -1762,7 +1776,7 @@ impl XbabelHubView {
                                 .when(rem_has_link, |el| {
                                     el.child(Self::pill_button(
                                         "rem-join",
-                                        "Jetzt beitreten",
+                                        self.hub.calendar_join_now(),
                                         true,
                                         move |this, _, cx| this.join_meeting(&rem_join_id, cx),
                                         cx,
@@ -1770,7 +1784,7 @@ impl XbabelHubView {
                                 })
                                 .child(Self::pill_button(
                                     "rem-dismiss",
-                                    "Ausblenden",
+                                    self.hub.calendar_dismiss(),
                                     false,
                                     move |this, _, _| this.hub.dismiss_reminder(&rem_dismiss_id),
                                     cx,
@@ -1805,7 +1819,7 @@ impl XbabelHubView {
                         .rounded_md()
                         .bg(rgb(DANGER_BG))
                         .text_xs()
-                        .child(format!("Sync-Hinweis (Cache bleibt erhalten): {msg}")),
+                        .child(self.hub.calendar_sync_notice(&msg)),
                 )
             })
             .child(body)
@@ -1823,7 +1837,7 @@ impl XbabelHubView {
             .border_color(rgb(BORDER_HEX))
             .child(Self::pill_button(
                 "today-back-to-agenda",
-                "Zur Agenda",
+                self.hub.today_back_to_agenda(),
                 false,
                 |this, _, _| this.hub.clear_today_selection(),
                 cx,
@@ -1846,10 +1860,10 @@ impl XbabelHubView {
                             .iter()
                             .find(|cfg| &cfg.id == a)
                             .map(|cfg| match cfg.context {
-                                ContextKind::Work => "Arbeit",
-                                ContextKind::Personal => "Privat",
+                                ContextKind::Work => self.hub.calendar_context_work(),
+                                ContextKind::Personal => self.hub.calendar_context_personal(),
                             })
-                            .unwrap_or("Unbekannt");
+                            .unwrap_or(self.hub.calendar_context_unknown());
                         format!("{} ({ctx})", a.0)
                     })
                     .collect::<Vec<_>>()
@@ -1882,7 +1896,7 @@ impl XbabelHubView {
                                 .gap_2()
                                 .child(Self::pill_button(
                                     "event-babelfish-summary",
-                                    "Zusammenfassen",
+                                    self.hub.calendar_summarize(),
                                     false,
                                     |this, _, cx| {
                                         match crate::babelfish::babelfish_ui_outcome(
@@ -1903,7 +1917,7 @@ impl XbabelHubView {
                                 ))
                                 .child(Self::pill_button(
                                     "event-babelfish-translate",
-                                    "Übersetzen",
+                                    self.hub.calendar_translate(),
                                     false,
                                     |this, _, cx| {
                                         match crate::babelfish::babelfish_ui_outcome(
@@ -1928,7 +1942,13 @@ impl XbabelHubView {
                         div()
                             .text_xs()
                             .text_color(rgb(TEXT_MUTED))
-                            .child(format_event_time(ev)),
+                            .child(format_event_time(
+                                ev,
+                                ev.all_day_date
+                                    .as_deref()
+                                    .map(|day| self.hub.calendar_all_day_dated(day))
+                                    .unwrap_or_default(),
+                            )),
                     )
                     .when_some(first_link, |el, link| {
                         let join_id = ev_join_id.clone();
@@ -1938,7 +1958,7 @@ impl XbabelHubView {
                                 .when(offers_join, |col| {
                                     col.child(Self::pill_button(
                                         "insp-join",
-                                        format!("Beitreten ({})", platform_label(link.platform)),
+                                        self.hub.calendar_join_label(platform_label(link.platform)),
                                         true,
                                         move |this, _, cx| this.join_meeting(&join_id, cx),
                                         cx,
@@ -1955,26 +1975,26 @@ impl XbabelHubView {
                                 .bg(rgb(AMBER_WARN_BG))
                                 .text_xs()
                                 .text_color(rgb(AMBER_WARN_TEXT))
-                                .child(format!("Termin-Konflikt mit: {conflict_names}")),
+                                .child(self.hub.calendar_conflict_line(&conflict_names)),
                         )
                     })
-                    .child(div().text_xs().child(format!("Quellen: {sources}")))
+                    .child(div().text_xs().child(self.hub.calendar_sources_line(&sources)))
                     .child(div().text_xs().child(if ev.read_only {
-                        "Status: Nur Lesen (ICS)"
+                        self.hub.calendar_status_read_only()
                     } else {
-                        "Status: Schreibbar"
+                        self.hub.calendar_status_writable()
                     }))
                     .when(!ev.read_only, |el| {
                         el.child(
                             v_flex()
                                 .gap_1()
-                                .child(div().text_xs().text_color(rgb(TEXT_MUTED)).child("RSVP"))
+                                .child(div().text_xs().text_color(rgb(TEXT_MUTED)).child(self.hub.calendar_rsvp()))
                                 .child(
                                     h_flex()
                                         .gap_1()
                                         .child(Self::pill_button(
                                             "rsvp-yes",
-                                            "Zusagen",
+                                            self.hub.calendar_rsvp_yes(),
                                             current_rsvp == Some(RsvpStatus::Accepted),
                                             |this, _, _| {
                                                 let _ = this
@@ -1985,7 +2005,7 @@ impl XbabelHubView {
                                         ))
                                         .child(Self::pill_button(
                                             "rsvp-maybe",
-                                            "Vielleicht",
+                                            self.hub.calendar_rsvp_maybe(),
                                             current_rsvp == Some(RsvpStatus::Tentative),
                                             |this, _, _| {
                                                 let _ = this
@@ -1996,7 +2016,7 @@ impl XbabelHubView {
                                         ))
                                         .child(Self::pill_button(
                                             "rsvp-no",
-                                            "Absagen",
+                                            self.hub.calendar_rsvp_no(),
                                             current_rsvp == Some(RsvpStatus::Declined),
                                             |this, _, _| {
                                                 let _ = this
@@ -2008,7 +2028,7 @@ impl XbabelHubView {
                                 )
                                 .child(Self::pill_button(
                                     "insp-edit",
-                                    "Termin bearbeiten",
+                                    self.hub.calendar_editor_edit(),
                                     false,
                                     |this, window, cx| {
                                         this.open_edit_event_editor(window, cx);
@@ -2018,19 +2038,18 @@ impl XbabelHubView {
                                 )),
                         )
                     })
-                    .child(div().text_xs().child(format!(
-                        "iCal UID: {}",
-                        ev.ical_uid.as_deref().unwrap_or("—")
-                    )))
+                    .child(div().text_xs().child(
+                        self.hub.calendar_ical_line(ev.ical_uid.as_deref().unwrap_or("—")),
+                    ))
                     .when_some(ev.location.clone(), |el, loc| {
-                        el.child(div().text_xs().child(format!("Ort: {loc}")))
+                        el.child(div().text_xs().child(self.hub.calendar_location_line(&loc)))
                     })
                     .into_any_element()
             }
             None => div()
                 .text_xs()
                 .text_color(rgb(TEXT_MUTED))
-                .child("Termin auswählen, um Details, Konflikte, RSVP & Smart-Join zu sehen.")
+                .child(self.hub.calendar_select_prompt())
                 .into_any_element(),
         }
     }
@@ -2048,7 +2067,7 @@ impl XbabelHubView {
                     .text_xs()
                     .font_semibold()
                     .text_color(rgb(TEXT_MUTED))
-                    .child("INSPECTOR"),
+                    .child(self.hub.calendar_inspector()),
             )
             .child(self.inspector_details(cx))
     }

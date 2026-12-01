@@ -601,9 +601,9 @@ fn event_falls_on_day(ev: &UnifiedEvent, day: NaiveDate) -> bool {
     }
 }
 
-fn format_event_time(ev: &UnifiedEvent) -> String {
-    if let Some(day) = &ev.all_day_date {
-        return format!("Ganztägig ({day})");
+fn format_event_time(ev: &UnifiedEvent, all_day: String) -> String {
+    if ev.all_day_date.is_some() {
+        return all_day;
     }
     let start = DateTime::from_timestamp(ev.start_epoch_secs, 0)
         .map(|dt| {
@@ -618,9 +618,9 @@ fn format_event_time(ev: &UnifiedEvent) -> String {
     format!("{start}–{end}")
 }
 
-fn format_short_time(ev: &UnifiedEvent) -> String {
+fn format_short_time(ev: &UnifiedEvent, all_day: &str) -> String {
     if ev.all_day_date.is_some() {
-        return "Ganztägig".into();
+        return all_day.to_string();
     }
     DateTime::from_timestamp(ev.start_epoch_secs, 0)
         .map(|dt| dt.with_timezone(&Local).format("%H:%M").to_string())

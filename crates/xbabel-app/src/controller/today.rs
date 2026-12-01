@@ -79,7 +79,7 @@ impl HubController {
             .into_iter()
             .map(|ev| TodayAgendaRow {
                 event_id: ev.id.clone(),
-                time_label: agenda_time_label(ev),
+                time_label: self.agenda_time_label(ev),
                 title: ev.title.clone(),
                 source_color_hex: self.first_source_color(ev),
             })
@@ -124,14 +124,14 @@ impl HubController {
         TodaySlot::Event {
             event_id: ev.id.clone(),
             title: ev.title.clone(),
-            time_label: agenda_time_label(ev),
+            time_label: self.agenda_time_label(ev),
         }
     }
 
     /// Join the slot's UnifiedEvent and leave the section on Today.
     pub fn join_today_slot(&mut self, now: DateTime<Local>) -> Result<(), ProviderError> {
         let TodaySlot::Event { event_id, .. } = self.today_slot(now) else {
-            return Err(ProviderError::new("Nichts zum Beitreten"));
+            return Err(ProviderError::new(self.today_nothing_to_join()));
         };
         self.join_event_meeting(&event_id, now.timestamp())?;
         Ok(())
@@ -247,6 +247,19 @@ impl HubController {
             ev.end_epoch_secs > now.timestamp()
         })
     }
+
+    fn agenda_time_label(&self, ev: &UnifiedEvent) -> String {
+        if ev.all_day_date.is_some() {
+            return self.today_all_day().to_string();
+        }
+        let start = DateTime::from_timestamp(ev.start_epoch_secs, 0)
+            .map(|dt| dt.with_timezone(&Local).format("%H:%M").to_string())
+            .unwrap_or_default();
+        let end = DateTime::from_timestamp(ev.end_epoch_secs, 0)
+            .map(|dt| dt.with_timezone(&Local).format("%H:%M").to_string())
+            .unwrap_or_default();
+        format!("{start}–{end}")
+    }
 }
 
 fn today_stage_line(stage: &ActiveStageInfo) -> TodayStageLine {
@@ -260,19 +273,6 @@ fn today_stage_line(stage: &ActiveStageInfo) -> TodayStageLine {
 /// Whether an open window should repaint **Today** for a new local calendar day.
 pub fn local_day_changed(noted: NaiveDate, now: DateTime<Local>) -> bool {
     now.date_naive() != noted
-}
-
-fn agenda_time_label(ev: &UnifiedEvent) -> String {
-    if ev.all_day_date.is_some() {
-        return "ganztägig".to_string();
-    }
-    let start = DateTime::from_timestamp(ev.start_epoch_secs, 0)
-        .map(|dt| dt.with_timezone(&Local).format("%H:%M").to_string())
-        .unwrap_or_default();
-    let end = DateTime::from_timestamp(ev.end_epoch_secs, 0)
-        .map(|dt| dt.with_timezone(&Local).format("%H:%M").to_string())
-        .unwrap_or_default();
-    format!("{start}–{end}")
 }
 
 /// Same local calendar date the calendar grid uses (`chrono` Local).
