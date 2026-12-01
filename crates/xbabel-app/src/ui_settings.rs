@@ -1,4 +1,5 @@
 use super::*;
+use crate::settings_onboarding::TALK_ONBOARDING_HINT;
 
 impl XbabelHubView {
     pub(crate) fn select_onboarding_mode(
@@ -23,6 +24,7 @@ impl XbabelHubView {
             }
             OnboardingMode::MatrixChat => "https://matrix.example.com",
             OnboardingMode::SlackChat => "T01234567",
+            OnboardingMode::TalkChat => "https://cloud.example.lan",
             OnboardingMode::ChatPlugin => "/usr/local/bin/xbabel-chat-plugin",
             OnboardingMode::SipAccount => "sip:pbx.example.com",
         };
@@ -453,6 +455,49 @@ impl XbabelHubView {
             return;
         }
 
+        if self.onboarding_mode == OnboardingMode::TalkChat {
+            if raw_url.is_empty() {
+                self.onboarding_status = Some("Bitte die Talk Basis-URL eingeben.".into());
+                return;
+            }
+            if username.is_empty() || password.is_empty() {
+                self.onboarding_status = Some(
+                    "Für Talk bitte Benutzername und App-Passwort eingeben.".into(),
+                );
+                return;
+            }
+            let display = if name.is_empty() {
+                String::new()
+            } else {
+                name.clone()
+            };
+            match self.hub.add_talk_account(
+                &display,
+                &raw_url,
+                &username,
+                &password,
+                self.onboarding_context,
+            ) {
+                Ok(_) => {
+                    let label = if name.is_empty() {
+                        format!("Talk · {username}")
+                    } else {
+                        name.clone()
+                    };
+                    self.onboarding_status = Some(format!(
+                        "Talk-Account '{label}' verbunden (App-Passwort im Keyring)."
+                    ));
+                    self.name_input
+                        .update(cx, |input, cx| input.set_value("", window, cx));
+                    self.password_input
+                        .update(cx, |input, cx| input.set_value("", window, cx));
+                    self.trigger_sync(cx);
+                }
+                Err(err) => self.onboarding_status = Some(format!("Fehler: {err}")),
+            }
+            return;
+        }
+
         if self.onboarding_mode == OnboardingMode::ChatPlugin {
             if raw_url.is_empty() {
                 self.onboarding_status = Some("Bitte einen Plugin-Command-Pfad eingeben.".into());
@@ -543,6 +588,7 @@ impl XbabelHubView {
             | OnboardingMode::CardDavContacts
             | OnboardingMode::MatrixChat
             | OnboardingMode::SlackChat
+            | OnboardingMode::TalkChat
             | OnboardingMode::ChatPlugin
             | OnboardingMode::SipAccount => return,
         };
@@ -647,6 +693,7 @@ impl XbabelHubView {
         let is_carddav = mode == OnboardingMode::CardDavContacts;
         let is_matrix = mode == OnboardingMode::MatrixChat;
         let is_slack = mode == OnboardingMode::SlackChat;
+        let is_talk = mode == OnboardingMode::TalkChat;
         let is_plugin = mode == OnboardingMode::ChatPlugin;
         let is_sip = mode == OnboardingMode::SipAccount;
         let is_google = mode == OnboardingMode::GoogleCalendar;
@@ -682,6 +729,7 @@ impl XbabelHubView {
             OnboardingMode::SlackChat => {
                 "Slack (ADR-0011): Paste team_id + user_id + Token — oder URL «oauth» + Client-ID/Secret (Env XBABEL_SLACK_CLIENT_*) für Loopback-PKCE."
             }
+            OnboardingMode::TalkChat => TALK_ONBOARDING_HINT,
             OnboardingMode::ChatPlugin => {
                 "Externes Chat-Plugin (ADR-0010 JSON-RPC). Command-Pfad; optionale Args im Benutzername-Feld; kein Secret auf argv."
             }
@@ -701,6 +749,44 @@ impl XbabelHubView {
         let work_qh = self.hub.config().work_quiet_hours.clone();
         let pers_qh = self.hub.config().personal_quiet_hours.clone();
         let teams_specs = self.hub.teams_session_specs();
+        let hub_config = self.hub.config();
+        let mut chat_account_rows: Vec<(String, String, bool, String, AccountId)> = Vec::new();
+        for account in &hub_config.matrix_accounts {
+            chat_account_rows.push((
+                account.id.clone(),
+                format!("Matrix · {}", account.name),
+                account.enabled,
+                "matrix".into(),
+                account.account_id.clone(),
+            ));
+        }
+        for account in &hub_config.slack_accounts {
+            chat_account_rows.push((
+                account.id.clone(),
+                format!("Slack · {}", account.name),
+                account.enabled,
+                "slack".into(),
+                account.account_id.clone(),
+            ));
+        }
+        for account in &hub_config.talk_accounts {
+            chat_account_rows.push((
+                account.id.clone(),
+                format!("Talk · {}", account.name),
+                account.enabled,
+                "talk".into(),
+                account.account_id.clone(),
+            ));
+        }
+        for account in &hub_config.plugin_accounts {
+            chat_account_rows.push((
+                account.id.clone(),
+                format!("Plugin · {}", account.name),
+                account.enabled,
+                "plugin".into(),
+                account.account_id.clone(),
+            ));
+        }
 
         v_flex()
             .id("settings-scroll")
@@ -865,6 +951,19 @@ impl XbabelHubView {
                                 cx,
                             ))
                             .child(Self::pill_button(
+                                "preset-talk",
+                                "Talk",
+                                mode == OnboardingMode::TalkChat,
+                                |this, window, cx| {
+                                    this.select_onboarding_mode(
+                                        OnboardingMode::TalkChat,
+                                        window,
+                                        cx,
+                                    )
+                                },
+                                cx,
+                            ))
+                            .child(Self::pill_button(
                                 "preset-plugin",
                                 "Chat-Plugin",
                                 mode == OnboardingMode::ChatPlugin,
@@ -903,7 +1002,7 @@ impl XbabelHubView {
                                         "Device-ID (leer → XBABEL)"
                                     } else if is_slack {
                                         "Team-Name (optional)"
-                                    } else if is_plugin {
+                                    } else if is_talk || is_plugin {
                                         "Anzeigename (optional)"
                                     } else {
                                         "Name"
@@ -927,6 +1026,8 @@ impl XbabelHubView {
                                             "Matrix-Homeserver-URL"
                                         } else if is_slack {
                                             "Slack team_id (T…)"
+                                        } else if is_talk {
+                                            "Talk Basis-URL (https://…)"
                                         } else if is_plugin {
                                             "Plugin-Command (Pfad)"
                                         } else if is_sip {
@@ -953,6 +1054,8 @@ impl XbabelHubView {
                                         "MXID (@user:server)"
                                     } else if is_slack {
                                         "Slack user_id (U…)"
+                                    } else if is_talk {
+                                        "Nextcloud-Benutzername"
                                     } else if is_plugin {
                                         "Plugin-Args (optional, leerzeichengetrennt)"
                                     } else if is_sip {
@@ -978,6 +1081,8 @@ impl XbabelHubView {
                                             "Matrix Access-Token"
                                         } else if is_slack {
                                             "Slack User-Token (xoxp-…)"
+                                        } else if is_talk {
+                                            "Nextcloud App-Passwort"
                                         } else if is_sip {
                                             "SIP-Passwort"
                                         } else {
@@ -1060,6 +1165,105 @@ impl XbabelHubView {
                             }),
                     ),
             )
+            .when(!chat_account_rows.is_empty(), |el| {
+                el.child(
+                    v_flex()
+                        .p_4()
+                        .rounded_lg()
+                        .bg(rgb(PANEL_BG))
+                        .border_1()
+                        .border_color(rgb(BORDER_HEX))
+                        .gap_2()
+                        .child(
+                            div()
+                                .text_sm()
+                                .font_bold()
+                                .text_color(rgb(GOLD))
+                                .child("Verbundene Chat-Accounts"),
+                        )
+                        .children(chat_account_rows.into_iter().enumerate().map(
+                            |(idx, (config_id, label, enabled, kind, account_id))| {
+                                let id_toggle = config_id.clone();
+                                let kind_toggle = kind.clone();
+                                let next_enabled = !enabled;
+                                let delete_id = account_id.clone();
+                                h_flex()
+                                    .items_center()
+                                    .justify_between()
+                                    .p_2()
+                                    .rounded_md()
+                                    .bg(rgb(CARD_BG))
+                                    .child(div().text_xs().font_semibold().child(label))
+                                    .child(
+                                        h_flex()
+                                            .gap_2()
+                                            .child(Self::pill_button(
+                                                ("chat-toggle", idx),
+                                                if enabled { "An" } else { "Aus" },
+                                                enabled,
+                                                move |this, _, cx| {
+                                                    let result = match kind_toggle.as_str() {
+                                                        "matrix" => this
+                                                            .hub
+                                                            .set_matrix_account_enabled(
+                                                                &id_toggle,
+                                                                next_enabled,
+                                                            ),
+                                                        "slack" => this
+                                                            .hub
+                                                            .set_slack_account_enabled(
+                                                                &id_toggle,
+                                                                next_enabled,
+                                                            ),
+                                                        "talk" => this
+                                                            .hub
+                                                            .set_talk_account_enabled(
+                                                                &id_toggle,
+                                                                next_enabled,
+                                                            ),
+                                                        "plugin" => this
+                                                            .hub
+                                                            .set_plugin_account_enabled(
+                                                                &id_toggle,
+                                                                next_enabled,
+                                                            ),
+                                                        _ => Ok(()),
+                                                    };
+                                                    if let Err(err) = result {
+                                                        this.onboarding_status =
+                                                            Some(format!("Toggle fehlgeschlagen: {err}"));
+                                                    } else {
+                                                        this.trigger_sync(cx);
+                                                    }
+                                                    cx.notify();
+                                                },
+                                                cx,
+                                            ))
+                                            .child(Self::pill_button(
+                                                ("chat-delete", idx),
+                                                "Konto löschen",
+                                                false,
+                                                move |this, _, cx| {
+                                                    match this.hub.remove_account(&delete_id) {
+                                                        Ok(()) => {
+                                                            this.onboarding_status =
+                                                                Some("Chat-Konto gelöscht.".into());
+                                                        }
+                                                        Err(err) => {
+                                                            this.onboarding_status = Some(format!(
+                                                                "Löschen fehlgeschlagen: {err}"
+                                                            ));
+                                                        }
+                                                    }
+                                                    cx.notify();
+                                                },
+                                                cx,
+                                            )),
+                                    )
+                            },
+                        )),
+                )
+            })
             .child(
                 v_flex()
                     .p_4()

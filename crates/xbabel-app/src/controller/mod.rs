@@ -1924,6 +1924,114 @@ mod tests {
         assert_eq!(*closed.borrow(), 1);
     }
 
+    struct ErrStage;
+
+    impl xbabel_stage::MeetingStageController for ErrStage {
+        fn open_stage(
+            &mut self,
+            _account_id: &AccountId,
+            _link: &MeetingLink,
+        ) -> Result<(), xbabel_core::ProviderError> {
+            Err(xbabel_core::ProviderError::new("Stage spawn failed"))
+        }
+
+        fn toggle_mute(&mut self) -> Result<String, xbabel_core::ProviderError> {
+            Err(xbabel_core::ProviderError::new("no stage"))
+        }
+
+        fn close_stage(&mut self) -> Result<(), xbabel_core::ProviderError> {
+            Ok(())
+        }
+    }
+
+    #[test]
+    fn join_event_meeting_surfaces_stage_error_and_keeps_stage_inactive() {
+        let mut store = SqliteHubStore::open_in_memory().expect("open store");
+        store
+            .upsert_unified_event(&UnifiedEvent {
+                id: "ev-talk-fail".into(),
+                title: "Talk Call".into(),
+                start_epoch_secs: 10_000,
+                end_epoch_secs: 11_800,
+                meeting_links: vec![MeetingLink {
+                    platform: MeetingPlatform::NextcloudTalk,
+                    url: "https://cloud.work.lan/apps/spreed/?call=x".into(),
+                }],
+                ..UnifiedEvent::default()
+            })
+            .expect("seed");
+        let mut hub = HubController::boot_with_stage(
+            HubConfig::default(),
+            None,
+            Box::new(store),
+            Box::new(InMemorySecretStore::default()),
+            Box::new(ErrStage),
+        )
+        .expect("boot");
+        let err = hub
+            .join_event_meeting("ev-talk-fail", 10_005)
+            .expect_err("stage open must fail");
+        assert!(err.message.contains("Stage spawn failed"));
+        assert!(hub.active_stage().is_none());
+    }
+
+    #[test]
+    fn join_talk_event_uses_talk_account_and_mute_leave_work() {
+        let opened = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
+        let muted = std::rc::Rc::new(std::cell::RefCell::new(false));
+        let closed = std::rc::Rc::new(std::cell::RefCell::new(0));
+        let stage = FakeStage {
+            opened: std::rc::Rc::clone(&opened),
+            muted: std::rc::Rc::clone(&muted),
+            closed: std::rc::Rc::clone(&closed),
+        };
+
+        let store = SqliteHubStore::open_in_memory().expect("open store");
+        let mut hub = HubController::boot_with_stage(
+            HubConfig::default(),
+            None,
+            Box::new(store),
+            Box::new(InMemorySecretStore::default()),
+            Box::new(stage),
+        )
+        .expect("boot");
+        hub.add_talk_account(
+            "Work Talk",
+            "https://cloud.work.lan",
+            "joe",
+            "app-token",
+            ContextKind::Work,
+        )
+        .expect("talk account");
+        let talk_account_id = hub.config().talk_accounts[0].account_id.clone();
+        hub.store
+            .upsert_unified_event(&UnifiedEvent {
+                id: "ev-talk-join".into(),
+                title: "Standup".into(),
+                start_epoch_secs: 10_000,
+                end_epoch_secs: 11_800,
+                source_accounts: vec![talk_account_id.clone()],
+                meeting_links: vec![MeetingLink {
+                    platform: MeetingPlatform::NextcloudTalk,
+                    url: "https://cloud.work.lan/apps/spreed/?call=abc".into(),
+                }],
+                ..UnifiedEvent::default()
+            })
+            .expect("seed");
+        hub.refresh_from_store().expect("refresh");
+
+        let active = hub
+            .join_event_meeting("ev-talk-join", 10_001)
+            .expect("join");
+        assert_eq!(active.account_id, talk_account_id);
+        assert_eq!(active.link.platform, MeetingPlatform::NextcloudTalk);
+        hub.toggle_stage_mute().expect("mute");
+        assert!(hub.active_stage().unwrap().muted);
+        hub.leave_stage().expect("leave");
+        assert!(hub.active_stage().is_none());
+        assert_eq!(*closed.borrow(), 1);
+    }
+
     #[test]
     fn polls_pre_join_reminders_respecting_work_quiet_hours() {
         let mut config = HubConfig {
@@ -3596,6 +3704,44 @@ while True:
             hub.has_chat_provider(&account_id),
             "live SlackHttpChatProvider must attach on add"
         );
+    }
+
+    #[test]
+    fn set_talk_account_enabled_toggles_without_wiping_app_password() {
+        use xbabel_store::InMemorySecretStore;
+        use xbabel_talk::talk_secret_key;
+
+        let dir = tempfile::tempdir().expect("dir");
+        let cfg_path = dir.path().join("config.toml");
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot_with_secrets(
+            HubConfig::default(),
+            Some(cfg_path),
+            Box::new(store),
+            Box::new(InMemorySecretStore::default()),
+        )
+        .expect("boot");
+        let talk_id = hub
+            .add_talk_account(
+                "Talk",
+                "https://cloud.example.lan",
+                "joe",
+                "keep-app-password-secret",
+                ContextKind::Work,
+            )
+            .expect("add");
+        hub.set_talk_account_enabled(&talk_id, false)
+            .expect("disable");
+        assert!(!hub.config().talk_accounts[0].enabled);
+        let account_id = hub.config().talk_accounts[0].account_id.clone();
+        let key = talk_secret_key(&account_id, &talk_id);
+        assert_eq!(
+            hub.secrets().get_secret(&key).expect("get").as_deref(),
+            Some("keep-app-password-secret")
+        );
+        hub.set_talk_account_enabled(&talk_id, true)
+            .expect("enable");
+        assert!(hub.config().talk_accounts[0].enabled);
     }
 
     #[test]
