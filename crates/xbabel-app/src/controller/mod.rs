@@ -216,6 +216,8 @@ pub struct HubController {
     teams_probe_status: HashMap<AccountId, session_lifecycle::TeamsProbeStatus>,
     #[cfg_attr(not(test), allow(dead_code))]
     automatic_sign_in_window: HashSet<AccountId>,
+    #[cfg_attr(not(test), allow(dead_code))]
+    settings_window: HashSet<AccountId>,
 }
 
 mod calendar;
@@ -315,6 +317,7 @@ impl HubController {
             teams_session_probe: None,
             teams_probe_status: HashMap::new(),
             automatic_sign_in_window: HashSet::new(),
+            settings_window: HashSet::new(),
         };
         hub.restore_persisted_chat_providers()?;
         Ok(hub)

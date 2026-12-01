@@ -2,6 +2,7 @@
 //! Windows and macOS adapters can implement the same traits later.
 
 use std::process::{Child, Command, Stdio};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 
 use crate::ProviderError;
@@ -200,11 +201,13 @@ impl UrlOpener for XdgUrlOpener {
     }
 }
 
-struct NoopProcess;
+struct RecordingChild {
+    exited: Arc<AtomicBool>,
+}
 
-impl ManagedProcess for NoopProcess {
+impl ManagedProcess for RecordingChild {
     fn try_exited(&mut self) -> bool {
-        false
+        self.exited.load(Ordering::Relaxed)
     }
 
     fn stop(&mut self) {}
@@ -215,6 +218,7 @@ impl ManagedProcess for NoopProcess {
 pub struct RecordingProcessSpawner {
     commands: Arc<Mutex<Vec<ProcessCommand>>>,
     binary: Arc<Mutex<Option<String>>>,
+    exited: Arc<Mutex<Vec<Arc<AtomicBool>>>>,
 }
 
 impl RecordingProcessSpawner {
@@ -222,6 +226,15 @@ impl RecordingProcessSpawner {
         Self {
             commands: Arc::new(Mutex::new(Vec::new())),
             binary: Arc::new(Mutex::new(Some(binary.into()))),
+            exited: Arc::new(Mutex::new(Vec::new())),
+        }
+    }
+
+    /// Marks the most recently spawned process as exited.
+    pub fn mark_latest_exited(&self) {
+        let exited = self.exited.lock().expect("exit flags");
+        if let Some(flag) = exited.last() {
+            flag.store(true, Ordering::Relaxed);
         }
     }
 
@@ -244,7 +257,12 @@ impl ProcessSpawner for RecordingProcessSpawner {
             .lock()
             .expect("spawn log")
             .push(command.clone());
-        Ok(Box::new(NoopProcess))
+        let exited = Arc::new(AtomicBool::new(false));
+        self.exited
+            .lock()
+            .expect("exit flags")
+            .push(Arc::clone(&exited));
+        Ok(Box::new(RecordingChild { exited }))
     }
 }
 

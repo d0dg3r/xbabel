@@ -88,7 +88,9 @@ impl HubController {
 
     #[cfg_attr(not(test), allow(dead_code))]
     fn open_sign_in_window(&mut self, account_id: &AccountId) {
-        if self.automatic_sign_in_window.contains(account_id) {
+        if self.settings_window.contains(account_id)
+            || self.automatic_sign_in_window.contains(account_id)
+        {
             return;
         }
         let Some(spec) = self
@@ -125,18 +127,81 @@ impl HubController {
         }
     }
 
+    /// Stop leaves this Account down for the rest of the run.
     #[cfg_attr(not(test), allow(dead_code))]
+    pub(crate) fn stop_teams_account(&mut self, account_id: &AccountId) {
+        if let Some(teams) = self.teams_runtime.as_mut() {
+            teams.stop_session(account_id);
+        }
+        self.mark_account_down(account_id);
+    }
+
+    /// A closed window or a process that exits on its own leaves that Account down.
+    #[cfg_attr(not(test), allow(dead_code))]
+    pub(crate) fn reconcile_teams_processes(&mut self) {
+        let Some(teams) = self.teams_runtime.as_mut() else {
+            return;
+        };
+        let exited = teams.take_exited();
+        for account_id in exited {
+            self.mark_account_down(&account_id);
+        }
+    }
+
+    fn start_visible_teams_window(&mut self, account_id: &AccountId) {
+        let Some(spec) = self
+            .teams_session_specs()
+            .into_iter()
+            .find(|spec| &spec.account_id == account_id)
+        else {
+            return;
+        };
+        let Some(teams) = self.teams_runtime.as_mut() else {
+            return;
+        };
+        if let Ok(port) = teams.start_session(&spec, TeamsLaunchMode::Visible) {
+            self.note_live_session(account_id.clone(), port);
+        }
+    }
+
+    fn mark_account_down(&mut self, account_id: &AccountId) {
+        self.live_ports.remove(account_id);
+        self.settings_window.remove(account_id);
+        self.session_use
+            .insert(account_id.clone(), SessionUse::Down);
+    }
+
+    /// Settings opens the window on a connected Session and keeps it across a connected probe.
+    #[cfg_attr(not(test), allow(dead_code))]
+    pub(crate) fn open_teams_window_from_settings(&mut self, account_id: &AccountId) {
+        self.settings_window.insert(account_id.clone());
+        self.start_visible_teams_window(account_id);
+    }
+
+    /// Chats and Calls open the window only when that start control is shown.
+    #[cfg_attr(not(test), allow(dead_code))]
+    pub(crate) fn open_teams_window_from_chats_or_calls(&mut self, account_id: &AccountId) {
+        if !self.chats_and_calls_offer_start_control(account_id) {
+            return;
+        }
+        self.start_visible_teams_window(account_id);
+    }
+
     pub(crate) fn chats_and_calls_offer_start_control(&self, account_id: &AccountId) -> bool {
-        !matches!(
-            self.teams_probe_status.get(account_id),
-            Some(TeamsProbeStatus::Loading)
-        )
+        self.session_use(account_id) == SessionUse::Down
+            || matches!(
+                self.teams_probe_status.get(account_id),
+                Some(TeamsProbeStatus::NeedsSignIn)
+            )
     }
 
     /// Interactive open starts one windowless Teams Session per configured Account.
     pub(crate) fn open_hub(&mut self, mode: HubOpenMode) {
         match mode {
-            HubOpenMode::Interactive => self.start_windowless_teams_sessions(),
+            HubOpenMode::Interactive => {
+                self.settings_window.clear();
+                self.start_windowless_teams_sessions();
+            }
             HubOpenMode::Check | HubOpenMode::Mcp => {}
         }
     }
@@ -662,6 +727,456 @@ mod tests {
                     .args
                     .iter()
                     .all(|arg| !arg.starts_with("--app="))
+        );
+    }
+
+    #[test]
+    fn stop_leaves_the_account_down_for_the_rest_of_the_run() {
+        let spawn = RecordingProcessSpawner::with_binary("chromium-test");
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+        hub.add_teams_account("Arbeit", TeamsAccountKind::Org, ContextKind::Work)
+            .expect("org");
+        let _profiles = attach_recording_runtime(&mut hub, spawn.clone());
+        hub.open_hub(HubOpenMode::Interactive);
+        hub.set_teams_session_probe(Box::new(ScriptedSessionProbe {
+            status: TeamsProbeStatus::NeedsSignIn,
+        }));
+        let account_id = hub.teams_session_specs()[0].account_id.clone();
+
+        hub.stop_teams_account(&account_id);
+        hub.apply_teams_session_probe(&account_id);
+
+        assert_eq!(
+            hub.session_use(&account_id),
+            SessionUse::Down,
+            "Stop leaves the Account down"
+        );
+        assert!(
+            hub.teams_runtime().launch_mode(&account_id).is_none(),
+            "Stop closes the Chromium process"
+        );
+        assert_eq!(
+            spawn.commands().len(),
+            1,
+            "Stop does not start that Account again in this run"
+        );
+    }
+
+    #[test]
+    fn a_process_that_exits_on_its_own_leaves_the_account_down_for_the_rest_of_the_run() {
+        let spawn = RecordingProcessSpawner::with_binary("chromium-test");
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+        hub.add_teams_account("Arbeit", TeamsAccountKind::Org, ContextKind::Work)
+            .expect("org");
+        let _profiles = attach_recording_runtime(&mut hub, spawn.clone());
+        hub.open_hub(HubOpenMode::Interactive);
+        hub.set_teams_session_probe(Box::new(ScriptedSessionProbe {
+            status: TeamsProbeStatus::NeedsSignIn,
+        }));
+        let account_id = hub.teams_session_specs()[0].account_id.clone();
+
+        spawn.mark_latest_exited();
+        hub.reconcile_teams_processes();
+        hub.apply_teams_session_probe(&account_id);
+
+        assert_eq!(
+            hub.session_use(&account_id),
+            SessionUse::Down,
+            "an exited process leaves the Account down"
+        );
+        assert!(hub.teams_runtime().launch_mode(&account_id).is_none());
+        assert_eq!(
+            spawn.commands().len(),
+            1,
+            "an exit does not start that Account again in this run"
+        );
+    }
+
+    #[test]
+    fn a_closed_window_leaves_the_account_down_for_the_rest_of_the_run() {
+        let spawn = RecordingProcessSpawner::with_binary("chromium-test");
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+        hub.add_teams_account("Arbeit", TeamsAccountKind::Org, ContextKind::Work)
+            .expect("org");
+        let _profiles = attach_recording_runtime(&mut hub, spawn.clone());
+        hub.open_hub(HubOpenMode::Interactive);
+        let status = Arc::new(Mutex::new(TeamsProbeStatus::NeedsSignIn));
+        hub.set_teams_session_probe(Box::new(SettableSessionProbe {
+            status: Arc::clone(&status),
+        }));
+        let account_id = hub.teams_session_specs()[0].account_id.clone();
+        hub.apply_teams_session_probe(&account_id);
+        assert!(
+            spawn.commands()[1]
+                .args
+                .iter()
+                .any(|arg| arg.starts_with("--app=")),
+            "the sign-in window is open before it is closed"
+        );
+
+        spawn.mark_latest_exited();
+        hub.reconcile_teams_processes();
+        hub.apply_teams_session_probe(&account_id);
+
+        assert_eq!(
+            hub.session_use(&account_id),
+            SessionUse::Down,
+            "closing the window leaves the Account down"
+        );
+        assert!(hub.teams_runtime().launch_mode(&account_id).is_none());
+        assert_eq!(
+            spawn.commands().len(),
+            2,
+            "closing the window does not open another one in this run"
+        );
+    }
+
+    #[test]
+    fn the_next_interactive_open_starts_the_account_without_a_window() {
+        let spawn = RecordingProcessSpawner::with_binary("chromium-test");
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+        hub.add_teams_account("Arbeit", TeamsAccountKind::Org, ContextKind::Work)
+            .expect("org");
+        let _profiles = attach_recording_runtime(&mut hub, spawn.clone());
+        hub.open_hub(HubOpenMode::Interactive);
+        let account_id = hub.teams_session_specs()[0].account_id.clone();
+        hub.stop_teams_account(&account_id);
+
+        hub.open_hub(HubOpenMode::Interactive);
+
+        let commands = spawn.commands();
+        assert_eq!(commands.len(), 2, "the next Hub open starts the Account");
+        assert!(
+            commands[1].args.iter().any(|arg| arg == "--headless=new")
+                && commands[1]
+                    .args
+                    .iter()
+                    .all(|arg| !arg.starts_with("--app=")),
+            "that start is without a window"
+        );
+        assert_eq!(hub.session_use(&account_id), SessionUse::TeamsClient);
+    }
+
+    #[test]
+    fn the_hub_does_not_remember_a_switched_off_teams_account() {
+        let dir = tempfile::tempdir().expect("dir");
+        let cfg_path = dir.path().join("config.toml");
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot_with_secrets(
+            HubConfig::default(),
+            Some(cfg_path.clone()),
+            Box::new(store),
+            Box::new(InMemorySecretStore::default()),
+        )
+        .expect("boot");
+        hub.add_teams_account("Arbeit", TeamsAccountKind::Org, ContextKind::Work)
+            .expect("org");
+        let before_stop = std::fs::read_to_string(&cfg_path).expect("config");
+        let spawn = RecordingProcessSpawner::with_binary("chromium-test");
+        let _profiles = attach_recording_runtime(&mut hub, spawn);
+        hub.open_hub(HubOpenMode::Interactive);
+        let account_id = hub.teams_session_specs()[0].account_id.clone();
+        hub.stop_teams_account(&account_id);
+
+        let after_stop = std::fs::read_to_string(&cfg_path).expect("config");
+        assert_eq!(
+            after_stop, before_stop,
+            "Stop does not write a switched-off Teams Account into config"
+        );
+
+        let config = xbabel_store::load_config(&cfg_path).expect("reload");
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut again = HubController::boot_with_secrets(
+            config,
+            Some(cfg_path),
+            Box::new(store),
+            Box::new(InMemorySecretStore::default()),
+        )
+        .expect("boot again");
+        let spawn = RecordingProcessSpawner::with_binary("chromium-test");
+        let _profiles = attach_recording_runtime(&mut again, spawn.clone());
+        again.open_hub(HubOpenMode::Interactive);
+
+        let commands = spawn.commands();
+        assert_eq!(commands.len(), 1, "the Account is still configured");
+        assert!(
+            commands[0].args.iter().any(|arg| arg == "--headless=new")
+                && commands[0]
+                    .args
+                    .iter()
+                    .all(|arg| !arg.starts_with("--app=")),
+            "the next Hub start tries a windowless Session"
+        );
+        assert_eq!(again.session_use(&account_id), SessionUse::TeamsClient);
+    }
+
+    #[test]
+    fn chats_and_calls_hide_the_start_control_while_the_session_is_connected() {
+        let spawn = RecordingProcessSpawner::with_binary("chromium-test");
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+        hub.add_teams_account("Arbeit", TeamsAccountKind::Org, ContextKind::Work)
+            .expect("org");
+        let _profiles = attach_recording_runtime(&mut hub, spawn);
+        hub.open_hub(HubOpenMode::Interactive);
+        hub.set_teams_session_probe(Box::new(ScriptedSessionProbe {
+            status: TeamsProbeStatus::Connected,
+        }));
+        let account_id = hub.teams_session_specs()[0].account_id.clone();
+        hub.apply_teams_session_probe(&account_id);
+
+        assert!(
+            !hub.chats_and_calls_offer_start_control(&account_id),
+            "a connected Session has no Chats or Calls start control"
+        );
+    }
+
+    #[test]
+    fn chats_and_calls_show_the_start_control_when_the_session_is_down() {
+        let spawn = RecordingProcessSpawner::with_binary("chromium-test");
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+        hub.add_teams_account("Arbeit", TeamsAccountKind::Org, ContextKind::Work)
+            .expect("org");
+        let _profiles = attach_recording_runtime(&mut hub, spawn);
+        hub.open_hub(HubOpenMode::Interactive);
+        hub.set_teams_session_probe(Box::new(ScriptedSessionProbe {
+            status: TeamsProbeStatus::Connected,
+        }));
+        let account_id = hub.teams_session_specs()[0].account_id.clone();
+        hub.apply_teams_session_probe(&account_id);
+        hub.stop_teams_account(&account_id);
+
+        assert!(
+            hub.chats_and_calls_offer_start_control(&account_id),
+            "Chats and Calls offer a start control when the Session is down"
+        );
+    }
+
+    #[test]
+    fn chats_and_calls_show_the_start_control_when_the_session_needs_sign_in() {
+        let spawn = RecordingProcessSpawner::with_binary("chromium-test");
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+        hub.add_teams_account("Arbeit", TeamsAccountKind::Org, ContextKind::Work)
+            .expect("org");
+        let _profiles = attach_recording_runtime(&mut hub, spawn);
+        hub.open_hub(HubOpenMode::Interactive);
+        hub.set_teams_session_probe(Box::new(ScriptedSessionProbe {
+            status: TeamsProbeStatus::NeedsSignIn,
+        }));
+        let account_id = hub.teams_session_specs()[0].account_id.clone();
+        hub.apply_teams_session_probe(&account_id);
+
+        assert!(
+            hub.chats_and_calls_offer_start_control(&account_id),
+            "Chats and Calls offer a start control when the Session needs sign-in"
+        );
+    }
+
+    #[test]
+    fn the_chats_and_calls_start_control_opens_the_window() {
+        let spawn = RecordingProcessSpawner::with_binary("chromium-test");
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+        hub.add_teams_account("Arbeit", TeamsAccountKind::Org, ContextKind::Work)
+            .expect("org");
+        let _profiles = attach_recording_runtime(&mut hub, spawn.clone());
+        hub.open_hub(HubOpenMode::Interactive);
+        let account_id = hub.teams_session_specs()[0].account_id.clone();
+        hub.stop_teams_account(&account_id);
+        assert!(hub.chats_and_calls_offer_start_control(&account_id));
+
+        hub.open_teams_window_from_chats_or_calls(&account_id);
+
+        let commands = spawn.commands();
+        assert_eq!(commands.len(), 2, "the start control opens the window");
+        assert!(
+            commands[1]
+                .args
+                .iter()
+                .any(|arg| arg.starts_with("--app=https://teams.cloud.microsoft/"))
+        );
+        assert!(commands[1].args.iter().all(|arg| arg != "--headless=new"));
+        assert_eq!(hub.session_use(&account_id), SessionUse::TeamsClient);
+    }
+
+    #[test]
+    fn a_settings_window_stays_open_when_the_connected_probe_runs_again() {
+        let spawn = RecordingProcessSpawner::with_binary("chromium-test");
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+        hub.add_teams_account("Arbeit", TeamsAccountKind::Org, ContextKind::Work)
+            .expect("org");
+        let _profiles = attach_recording_runtime(&mut hub, spawn.clone());
+        hub.open_hub(HubOpenMode::Interactive);
+        hub.set_teams_session_probe(Box::new(ScriptedSessionProbe {
+            status: TeamsProbeStatus::Connected,
+        }));
+        let account_id = hub.teams_session_specs()[0].account_id.clone();
+        hub.apply_teams_session_probe(&account_id);
+
+        hub.open_teams_window_from_settings(&account_id);
+        hub.apply_teams_session_probe(&account_id);
+
+        let commands = spawn.commands();
+        assert_eq!(
+            commands.len(),
+            2,
+            "a connected probe does not retract the Settings window"
+        );
+        assert!(
+            commands[1]
+                .args
+                .iter()
+                .any(|arg| arg.starts_with("--app=https://teams.cloud.microsoft/"))
+        );
+        assert_eq!(
+            hub.teams_runtime().launch_mode(&account_id),
+            Some(TeamsLaunchMode::Visible)
+        );
+        assert_eq!(hub.session_use(&account_id), SessionUse::TeamsClient);
+    }
+
+    #[test]
+    fn a_connected_probe_does_not_retract_a_settings_window_after_sign_in() {
+        let spawn = RecordingProcessSpawner::with_binary("chromium-test");
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+        hub.add_teams_account("Arbeit", TeamsAccountKind::Org, ContextKind::Work)
+            .expect("org");
+        let _profiles = attach_recording_runtime(&mut hub, spawn.clone());
+        hub.open_hub(HubOpenMode::Interactive);
+        let status = Arc::new(Mutex::new(TeamsProbeStatus::Connected));
+        hub.set_teams_session_probe(Box::new(SettableSessionProbe {
+            status: Arc::clone(&status),
+        }));
+        let account_id = hub.teams_session_specs()[0].account_id.clone();
+        hub.apply_teams_session_probe(&account_id);
+        hub.open_teams_window_from_settings(&account_id);
+
+        *status.lock().expect("probe status") = TeamsProbeStatus::NeedsSignIn;
+        hub.apply_teams_session_probe(&account_id);
+        *status.lock().expect("probe status") = TeamsProbeStatus::Connected;
+        hub.apply_teams_session_probe(&account_id);
+
+        assert_eq!(
+            hub.teams_runtime().launch_mode(&account_id),
+            Some(TeamsLaunchMode::Visible),
+            "a connected probe leaves the Settings window open"
+        );
+        assert!(
+            spawn
+                .commands()
+                .iter()
+                .skip(1)
+                .all(|command| command.args.iter().all(|arg| arg != "--headless=new")),
+            "the Settings window is not replaced by a windowless Session"
+        );
+    }
+
+    #[test]
+    fn stop_closes_the_settings_window_for_the_rest_of_the_run() {
+        let spawn = RecordingProcessSpawner::with_binary("chromium-test");
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+        hub.add_teams_account("Arbeit", TeamsAccountKind::Org, ContextKind::Work)
+            .expect("org");
+        let _profiles = attach_recording_runtime(&mut hub, spawn.clone());
+        hub.open_hub(HubOpenMode::Interactive);
+        hub.set_teams_session_probe(Box::new(ScriptedSessionProbe {
+            status: TeamsProbeStatus::Connected,
+        }));
+        let account_id = hub.teams_session_specs()[0].account_id.clone();
+        hub.apply_teams_session_probe(&account_id);
+        hub.open_teams_window_from_settings(&account_id);
+        let launches_while_open = spawn.commands().len();
+
+        hub.stop_teams_account(&account_id);
+        hub.apply_teams_session_probe(&account_id);
+
+        assert_eq!(hub.session_use(&account_id), SessionUse::Down);
+        assert!(hub.teams_runtime().launch_mode(&account_id).is_none());
+        assert_eq!(
+            spawn.commands().len(),
+            launches_while_open,
+            "Stop does not open the Settings window again in this run"
+        );
+    }
+
+    #[test]
+    fn the_next_hub_start_drops_the_settings_window() {
+        let spawn = RecordingProcessSpawner::with_binary("chromium-test");
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+        hub.add_teams_account("Arbeit", TeamsAccountKind::Org, ContextKind::Work)
+            .expect("org");
+        let _profiles = attach_recording_runtime(&mut hub, spawn.clone());
+        hub.open_hub(HubOpenMode::Interactive);
+        let status = Arc::new(Mutex::new(TeamsProbeStatus::Connected));
+        hub.set_teams_session_probe(Box::new(SettableSessionProbe {
+            status: Arc::clone(&status),
+        }));
+        let account_id = hub.teams_session_specs()[0].account_id.clone();
+        hub.apply_teams_session_probe(&account_id);
+        hub.open_teams_window_from_settings(&account_id);
+
+        hub.open_hub(HubOpenMode::Interactive);
+
+        let commands = spawn.commands();
+        assert!(
+            commands.last().is_some_and(|command| {
+                command.args.iter().any(|arg| arg == "--headless=new")
+                    && command.args.iter().all(|arg| !arg.starts_with("--app="))
+            }),
+            "the next Hub start tries a windowless Session"
+        );
+        assert_eq!(
+            hub.teams_runtime().launch_mode(&account_id),
+            Some(TeamsLaunchMode::Headless)
+        );
+
+        *status.lock().expect("probe status") = TeamsProbeStatus::NeedsSignIn;
+        hub.apply_teams_session_probe(&account_id);
+        assert_eq!(
+            hub.teams_runtime().launch_mode(&account_id),
+            Some(TeamsLaunchMode::Visible),
+            "the next Hub start no longer keeps the Settings window"
+        );
+    }
+
+    #[test]
+    fn stop_ends_the_settings_choice_so_sign_in_can_return_windowless() {
+        let spawn = RecordingProcessSpawner::with_binary("chromium-test");
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+        hub.add_teams_account("Arbeit", TeamsAccountKind::Org, ContextKind::Work)
+            .expect("org");
+        let _profiles = attach_recording_runtime(&mut hub, spawn.clone());
+        hub.open_hub(HubOpenMode::Interactive);
+        let status = Arc::new(Mutex::new(TeamsProbeStatus::Connected));
+        hub.set_teams_session_probe(Box::new(SettableSessionProbe {
+            status: Arc::clone(&status),
+        }));
+        let account_id = hub.teams_session_specs()[0].account_id.clone();
+        hub.apply_teams_session_probe(&account_id);
+        hub.open_teams_window_from_settings(&account_id);
+        hub.stop_teams_account(&account_id);
+        hub.open_teams_window_from_chats_or_calls(&account_id);
+
+        *status.lock().expect("probe status") = TeamsProbeStatus::NeedsSignIn;
+        hub.apply_teams_session_probe(&account_id);
+        *status.lock().expect("probe status") = TeamsProbeStatus::Connected;
+        hub.apply_teams_session_probe(&account_id);
+
+        assert_eq!(
+            hub.teams_runtime().launch_mode(&account_id),
+            Some(TeamsLaunchMode::Headless),
+            "Stop ends the Settings window, so sign-in returns to windowless"
         );
     }
 }

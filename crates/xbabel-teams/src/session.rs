@@ -424,6 +424,25 @@ impl TeamsSessionManager {
             self.lock().release(&session.partition);
         }
     }
+
+    /// Accounts whose Chromium process has already exited.
+    pub fn take_exited(&mut self) -> Vec<AccountId> {
+        let exited: Vec<AccountId> = self
+            .sessions
+            .iter_mut()
+            .filter_map(|(account_id, session)| {
+                if session.child.try_exited() {
+                    Some(account_id.clone())
+                } else {
+                    None
+                }
+            })
+            .collect();
+        for account_id in &exited {
+            self.stop_session(account_id);
+        }
+        exited
+    }
 }
 
 impl Drop for TeamsSessionManager {

@@ -4,10 +4,10 @@
 
 **Blocked by:** 02: Sign-in window
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] Stop, a closed window, and a process that exits on its own leave the **Account** down for the rest of the run.
-- [ ] The next interactive open starts that **Account** without a window again.
-- [ ] No config flag remembers a switched-off Teams **Account**.
-- [ ] The Chats and Calls start control appears only when the **Session** is down or needs sign-in, and it opens the window.
-- [ ] A window opened from Settings on a connected **Session** stays until Stop or the next **Hub** start.
+- [x] Stop, a closed window, and a process that exits on its own leave the **Account** down for the rest of the run.
+- [x] The next interactive open starts that **Account** without a window again.
+- [x] No config flag remembers a switched-off Teams **Account**.
+- [x] The Chats and Calls start control appears only when the **Session** is down or needs sign-in, and it opens the window.
+- [x] A window opened from Settings on a connected **Session** stays until Stop or the next **Hub** start.
