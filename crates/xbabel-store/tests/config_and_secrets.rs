@@ -52,6 +52,7 @@ fn missing_config_returns_defaults_and_round_trips_without_secrets() {
         mail_sources: Vec::new(),
         sip_endpoints: Vec::new(),
         matrix_accounts: Vec::new(),
+        slack_accounts: Vec::new(),
         plugin_accounts: Vec::new(),
     };
 

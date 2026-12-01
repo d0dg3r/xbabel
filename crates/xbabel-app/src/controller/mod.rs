@@ -3504,6 +3504,62 @@ while True:
     }
 
     #[test]
+    fn add_slack_account_stores_token_in_secret_store_and_attaches_chat_provider() {
+        use xbabel_core::{ProviderKind, SessionHealth};
+        use xbabel_slack::slack_secret_key;
+        use xbabel_store::{InMemorySecretStore, load_config};
+
+        let dir = tempfile::tempdir().expect("dir");
+        let cfg_path = dir.path().join("config.toml");
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot_with_secrets(
+            HubConfig::default(),
+            Some(cfg_path.clone()),
+            Box::new(store),
+            Box::new(InMemorySecretStore::default()),
+        )
+        .expect("boot");
+
+        let account_key = hub
+            .add_slack_account(
+                "Homelab Slack",
+                "T01234567",
+                "example-org",
+                "U0ABCDEF",
+                "xoxp-slack-user-token-secret",
+                ContextKind::Work,
+            )
+            .expect("add slack");
+
+        let saved = std::fs::read_to_string(&cfg_path).expect("read config");
+        assert!(!saved.contains("xoxp-slack-user-token-secret"));
+        let reloaded = load_config(&cfg_path).expect("reload");
+        assert_eq!(reloaded.slack_accounts.len(), 1);
+        assert_eq!(reloaded.slack_accounts[0].id, account_key);
+        assert_eq!(reloaded.slack_accounts[0].team_id, "T01234567");
+        assert_eq!(reloaded.slack_accounts[0].team_name, "example-org");
+        assert_eq!(reloaded.slack_accounts[0].user_id, "U0ABCDEF");
+        assert!(reloaded.slack_accounts[0].enabled);
+        assert!(
+            reloaded
+                .accounts
+                .iter()
+                .any(|a| a.provider == ProviderKind::Slack)
+        );
+
+        let account_id = reloaded.slack_accounts[0].account_id.clone();
+        let key = slack_secret_key(&account_id, &account_key);
+        assert_eq!(
+            hub.secrets().get_secret(&key).expect("get").as_deref(),
+            Some("xoxp-slack-user-token-secret")
+        );
+        assert_eq!(
+            hub.chat_provider_health(&account_id),
+            Some(SessionHealth::Connected)
+        );
+    }
+
+    #[test]
     fn add_carddav_address_book_stores_password_in_secret_store_not_config() {
         use xbabel_core::AddressBookSourceKind;
         use xbabel_mail::carddav_secret_key;

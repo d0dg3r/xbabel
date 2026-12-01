@@ -6,7 +6,7 @@ use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 use xbabel_core::{
     AccountId, AddressBookSourceConfig, CalendarSourceConfig, ContextKind, MailSourceConfig,
-    MatrixAccountConfig, PluginAccountConfig, ProviderKind, SipEndpointConfig,
+    MatrixAccountConfig, PluginAccountConfig, ProviderKind, SipEndpointConfig, SlackAccountConfig,
 };
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -74,6 +74,8 @@ pub struct HubConfig {
     #[serde(default)]
     pub matrix_accounts: Vec<MatrixAccountConfig>,
     #[serde(default)]
+    pub slack_accounts: Vec<SlackAccountConfig>,
+    #[serde(default)]
     pub plugin_accounts: Vec<PluginAccountConfig>,
 }
 
@@ -99,6 +101,7 @@ impl Default for HubConfig {
             mail_sources: Vec::new(),
             sip_endpoints: Vec::new(),
             matrix_accounts: Vec::new(),
+            slack_accounts: Vec::new(),
             plugin_accounts: Vec::new(),
         }
     }

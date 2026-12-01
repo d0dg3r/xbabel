@@ -8887,6 +8887,7 @@ dependencies = [
  "xbabel-matrix",
  "xbabel-plugin",
  "xbabel-sip",
+ "xbabel-slack",
  "xbabel-stage",
  "xbabel-store",
  "xbabel-teams",
@@ -8949,6 +8950,13 @@ dependencies = [
 
 [[package]]
 name = "xbabel-sip"
+version = "0.1.0"
+dependencies = [
+ "xbabel-core",
+]
+
+[[package]]
+name = "xbabel-slack"
 version = "0.1.0"
 dependencies = [
  "xbabel-core",

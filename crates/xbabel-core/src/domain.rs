@@ -163,6 +163,22 @@ pub struct MatrixAccountConfig {
     pub device_id: String,
 }
 
+/// Configured Slack chat **Account**. User token stays in `SecretStore` (ADR-0011).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SlackAccountConfig {
+    pub id: String,
+    pub account_id: AccountId,
+    pub context: ContextKind,
+    pub name: String,
+    pub enabled: bool,
+    /// Workspace team id (`T…`), non-secret.
+    pub team_id: String,
+    /// Workspace display name, non-secret.
+    pub team_name: String,
+    /// Authed user id (`U…`), non-secret.
+    pub user_id: String,
+}
+
 /// Configured `CalendarSource`. Credentials stay in `SecretStore`, not in this struct.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct CalendarSourceConfig {

@@ -12,6 +12,7 @@ xbabel-calendar = { workspace = true }
 xbabel-mail = { workspace = true }
 xbabel-sip = { workspace = true }
 xbabel-matrix = { workspace = true }
+xbabel-slack = { workspace = true }
 xbabel-plugin = { workspace = true }
 xbabel-stage = { workspace = true }
 xbabel-teams = { workspace = true }

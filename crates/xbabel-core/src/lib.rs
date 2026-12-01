@@ -20,7 +20,7 @@ pub use domain::{
     CalendarSourceKind, CallState, ChatLine, ContextFilter, ContextKind, ConversationKind,
     ConversationSummary, DraftProposal, MailSourceConfig, MailSourceKind, MeetingLink,
     MatrixAccountConfig, MeetingPlatform, PluginAccountConfig, PresenceStatus, ProviderKind,
-    RsvpStatus, SessionHealth, SipEndpointConfig, SipTransport, UnifiedEvent,
+    RsvpStatus, SessionHealth, SipEndpointConfig, SipTransport, SlackAccountConfig, UnifiedEvent,
 };
 pub use meeting_link::{detect_meeting_platform, normalize_join_url};
 pub use person_mail::{

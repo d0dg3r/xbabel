@@ -4,8 +4,8 @@
 
 **Blocked by:** None
 
-**Status:** claimed
+**Status:** done
 
-- [ ] Crate `xbabel-slack` + `SlackAccountConfig` (`#[serde(default)]` on HubConfig).
-- [ ] Token only in keyring; `team_id` / `team_name` / `user_id` in config.
-- [ ] Hub can attach the fake provider for an **Account** with `ProviderKind` Slack.
+- [x] Crate `xbabel-slack` + `SlackAccountConfig` (`#[serde(default)]` on HubConfig).
+- [x] Token only in keyring; `team_id` / `team_name` / `user_id` in config.
+- [x] Hub can attach the fake provider for an **Account** with `ProviderKind` Slack.

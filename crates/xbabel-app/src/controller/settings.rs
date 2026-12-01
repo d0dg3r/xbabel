@@ -2,11 +2,13 @@ use super::*;
 use xbabel_core::{
     AddressBookSourceConfig, AddressBookSourceKind, MailSourceConfig, MailSourceKind,
     MatrixAccountConfig, PluginAccountConfig, SessionHealth, SipEndpointConfig, SipTransport,
+    SlackAccountConfig,
 };
 use xbabel_mail::{carddav_secret_key, imap_secret_key};
 use xbabel_matrix::{FakeMatrixChatProvider, matrix_secret_key, prepare_restore_session};
 use xbabel_plugin::{IpcChatProvider, spawn_stdio_transport};
 use xbabel_sip::{FakeSipCallProvider, sip_secret_key};
+use xbabel_slack::{FakeSlackChatProvider, slack_secret_key};
 impl HubController {
     pub fn add_sip_account(
         &mut self,
@@ -197,6 +199,63 @@ impl HubController {
         self.session_use
             .insert(account_id, SessionUse::TeamsClient);
         Ok(matrix_id)
+    }
+
+    #[cfg_attr(not(test), allow(dead_code))]
+    pub fn add_slack_account(
+        &mut self,
+        name: &str,
+        team_id: &str,
+        team_name: &str,
+        user_id: &str,
+        token: &str,
+        context: ContextKind,
+    ) -> Result<String, StoreError> {
+        let team_id = team_id.trim();
+        let team_name = team_name.trim();
+        let user_id = user_id.trim();
+        let token = token.trim();
+        if team_id.is_empty() || user_id.is_empty() || token.is_empty() {
+            return Err(StoreError::new(
+                "Slack team_id, user_id und Token sind Pflicht",
+            ));
+        }
+        let idx = self.config.slack_accounts.len() + 1;
+        let account_id = AccountId(format!("slack-{idx}"));
+        let slack_id = format!("src-slack-{idx}");
+        self.secrets
+            .set_secret(&slack_secret_key(&account_id, &slack_id), token)?;
+        let display = if name.trim().is_empty() {
+            let label = if team_name.is_empty() {
+                team_id
+            } else {
+                team_name
+            };
+            format!("Slack · {label}")
+        } else {
+            name.trim().to_string()
+        };
+        self.config.accounts.push(AccountConfig {
+            id: account_id.clone(),
+            display_name: display.clone(),
+            provider: ProviderKind::Slack,
+            context,
+        });
+        self.config.slack_accounts.push(SlackAccountConfig {
+            id: slack_id.clone(),
+            account_id: account_id.clone(),
+            context,
+            name: display,
+            enabled: true,
+            team_id: team_id.to_string(),
+            team_name: team_name.to_string(),
+            user_id: user_id.to_string(),
+        });
+        self.persist_config()?;
+        self.attach_chat_provider(Box::new(FakeSlackChatProvider::new(account_id.clone())));
+        self.session_use
+            .insert(account_id, SessionUse::TeamsClient);
+        Ok(slack_id)
     }
 
     #[cfg_attr(not(test), allow(dead_code))]
