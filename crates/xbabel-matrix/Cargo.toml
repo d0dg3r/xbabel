@@ -7,3 +7,6 @@ publish.workspace = true
 
 [dependencies]
 xbabel-core = { workspace = true }
+matrix-sdk = { workspace = true }
+tokio = { workspace = true }
+url = { workspace = true }

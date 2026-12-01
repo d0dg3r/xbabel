@@ -3485,7 +3485,7 @@ while True:
 
     #[test]
     fn add_matrix_account_stores_token_in_secret_store_and_attaches_chat_provider() {
-        use xbabel_core::{ProviderKind, SessionHealth};
+        use xbabel_core::ProviderKind;
         use xbabel_matrix::matrix_secret_key;
         use xbabel_store::{InMemorySecretStore, load_config};
 
@@ -3536,9 +3536,9 @@ while True:
             hub.secrets().get_secret(&key).expect("get").as_deref(),
             Some("syt_matrix_access_token_secret")
         );
-        assert_eq!(
-            hub.chat_provider_health(&account_id),
-            Some(SessionHealth::Connected)
+        assert!(
+            hub.has_chat_provider(&account_id),
+            "live MatrixLiveChatProvider must attach on add"
         );
     }
 

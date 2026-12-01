@@ -40,7 +40,7 @@ Person-centric mail history — a person's messages, not an inbox — is specifi
 | **1b** | Teams page bridge | Live chat list, thread send/read, and Org call controls via the Teams page. Spec: [teams-page-bridge](docs/specs/teams-page-bridge/spec.md). |
 | **2** | Person & mail | Address books sync into a **Person**; mail history opens from chat/call/meeting participants — not an inbox. Spec: [person-mail](docs/specs/person-mail/spec.md) (tickets `01`–`07` done). |
 | **3** | Telephony & focus | Native SIP/VoIP, tray, global hotkeys, Quiet Hours. Spec: [telephony-focus](docs/specs/telephony-focus/spec.md). |
-| **4** | More work chats | Matrix, IPC plugins, and Slack ([spec](docs/specs/work-chats-slack/spec.md), ADR-0011) — Slack tickets ready; Talk/BBB next. |
+| **4** | More work chats | Matrix, IPC plugins, and Slack **in the tree**; Talk/BBB next. |
 | **5** | Babelfish | Local MCP that may only draft. Translation and summaries stay opt-in. |
 
 ## Crates

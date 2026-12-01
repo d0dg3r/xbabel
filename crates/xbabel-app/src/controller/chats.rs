@@ -90,7 +90,7 @@ impl HubController {
         self.chat_providers.push(provider);
     }
 
-    #[cfg_attr(not(test), allow(dead_code))]
+    #[allow(dead_code)]
     pub fn chat_provider_health(&self, account_id: &AccountId) -> Option<SessionHealth> {
         self.chat_providers
             .iter()

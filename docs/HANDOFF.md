@@ -21,8 +21,8 @@
 | `crates/xbabel-calendar` | CalDAV, ICS + RRULE expansion, Google Calendar API v3 + PKCE, Outlook Graph `calendarView`, overlap layout & conflict helpers, sync & merge engine |
 | `crates/xbabel-mail` | Graph contacts/mail, Google People/Gmail, IMAP **MailSource** (fake + live TLS), CardDAV **AddressBookSource** (fake + live REPORT/`parse_vcard`), person/mail sync orchestration |
 | `crates/xbabel-sip` | SIP softphone seam (`FakeSipRegistrar`, secret keys); live `rvoip-sip` in later telephony tickets (ADR-0008) |
-| `crates/xbabel-matrix` | Matrix `ChatProvider` seam (`FakeMatrixChatProvider`, secret keys); live `matrix-sdk` in later work-chats tickets (ADR-0009) |
-| `crates/xbabel-slack` | Slack `ChatProvider` seam (`FakeSlackChatProvider`, secret keys); live Web API in later polish (ADR-0011) |
+| `crates/xbabel-matrix` | Matrix `ChatProvider` (`FakeMatrixChatProvider` + live `MatrixLiveChatProvider` / `matrix-sdk`) (ADR-0009) |
+| `crates/xbabel-slack` | Slack `ChatProvider` (`FakeSlackChatProvider` + live `SlackHttpChatProvider` + OAuth PKCE) (ADR-0011) |
 | `crates/xbabel-plugin` | Out-of-process chat plugin host (`FakePluginTransport`, `StdioPluginTransport` / `spawn_stdio_transport`, `IpcChatProvider`) (ADR-0010) |
 | `crates/xbabel-stage` | `MeetingStageController`, CDP HTTP/WebSocket client, isolated Chromium `--app` launcher & profile partitioner, pre-join `ReminderScheduler` |
 | `crates/xbabel-teams` | `TeamsSessionSpec`, `TeamsSessionManager`, MSAL storage/cookie CDP probes (zero tokens on plain disk) |
@@ -65,6 +65,6 @@ Status of findings from the two-axis review (`Standards` + `Spec`):
 1. **Feature #2 — Teams Chat & Calls (Milestone 1 completion):** Chat/call Hub tickets and page-bridge `01`–`03` are `done`. The page bridge installs `window.xbabel` for list, presence, thread send/read, and Org call controls (place/answer/reject/mute/hangup) against the signed-in Teams **Session**. Spec: `docs/specs/teams-page-bridge/spec.md`.
 2. **Feature #3 — Person, address books & mail-on-participant:** Spec + tickets `01`–`07` under [`docs/specs/person-mail/`](specs/person-mail/spec.md) are `done`. `PersonMailIndex` + Graph/Google/IMAP/CardDAV sync live in `xbabel-mail` (fake + live REPORT/`parse_vcard`); Hub Settings can add IMAP **MailSource** and CardDAV **AddressBookSource** (password in keyring); person sheet opens from Chats («Mails»). No Mail rail / full client (ADR-0007).
 3. **Milestone 2 — Telephony & Focus:** Spec + tickets `01`–`05` under [`telephony-focus`](specs/telephony-focus/spec.md) are `done` (Hub seams + fakes; live StatusNotifier/OS hotkeys/rvoip media still polish).
-4. **More work chats — Matrix:** Spike E + [ADR-0009](adr/0009-matrix-chat-provider.md) + spec [`work-chats-matrix`](specs/work-chats-matrix/spec.md) tickets `01`–`05` **done** (`xbabel-matrix`, unified inbox, thread/E2EE fallback, send, Settings). Live `matrix-sdk` sync beyond fake/`prepare_restore_session` is polish.
+4. **More work chats — Matrix:** Spike E + [ADR-0009](adr/0009-matrix-chat-provider.md) + spec [`work-chats-matrix`](specs/work-chats-matrix/spec.md) tickets `01`–`06` **done** (`xbabel-matrix` fake + live `MatrixLiveChatProvider` / `matrix-sdk`, unified inbox, Settings).
 5. **IPC Chat Plugin Host:** [ADR-0010](adr/0010-ipc-chat-plugin-host.md) + [`ipc-chat-plugins`](specs/ipc-chat-plugins/spec.md) tickets `01`–`05` **done** (`xbabel-plugin` fake + stdio NDJSON spawn, Hub/Settings).
 6. **Work chats — Slack:** Grill + Spike F + [ADR-0011](adr/0011-slack-chat-provider.md) + [`work-chats-slack`](specs/work-chats-slack/spec.md) tickets `01`–`07` **done** (Hub seams, live `SlackHttpChatProvider`, Settings paste + OAuth loopback PKCE).

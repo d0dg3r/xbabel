@@ -5,7 +5,9 @@ use xbabel_core::{
     SlackAccountConfig,
 };
 use xbabel_mail::{carddav_secret_key, imap_secret_key};
-use xbabel_matrix::{FakeMatrixChatProvider, matrix_secret_key, prepare_restore_session};
+use xbabel_matrix::{
+    MatrixLiveChatProvider, MatrixRestoreSession, matrix_secret_key, prepare_restore_session,
+};
 use xbabel_plugin::{IpcChatProvider, spawn_stdio_transport};
 use xbabel_sip::{FakeSipCallProvider, sip_secret_key};
 use xbabel_slack::{SlackHttpChatProvider, slack_secret_key};
@@ -190,12 +192,22 @@ impl HubController {
             context,
             name: display,
             enabled: true,
-            homeserver_url: session.homeserver_url,
-            user_id: session.user_id,
-            device_id: session.device_id,
+            homeserver_url: session.homeserver_url.clone(),
+            user_id: session.user_id.clone(),
+            device_id: session.device_id.clone(),
         });
         self.persist_config()?;
-        self.attach_chat_provider(Box::new(FakeMatrixChatProvider::new(account_id.clone())));
+        // Live matrix-sdk provider (ADR-0009); Hub tests may replace via `attach_chat_provider(Fake…)`.
+        self.attach_chat_provider(Box::new(MatrixLiveChatProvider::from_restore(
+            account_id.clone(),
+            context,
+            MatrixRestoreSession {
+                homeserver_url: session.homeserver_url,
+                user_id: session.user_id,
+                device_id: session.device_id,
+                access_token: session.access_token,
+            },
+        )));
         self.session_use
             .insert(account_id, SessionUse::TeamsClient);
         Ok(matrix_id)

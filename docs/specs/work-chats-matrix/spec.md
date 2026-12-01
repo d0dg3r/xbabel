@@ -1,6 +1,6 @@
 # Feature Spec: Work Chats — Matrix (`ChatProvider`)
 
-**Status:** done
+**Status:** done (incl. ticket `06` live `matrix-sdk`)
 
 ## Problem Statement
 
