@@ -54,7 +54,7 @@ impl BabelfishLlm for FakeBabelfishLlm {
     }
 }
 
-/// Live Ollama HTTP adapter (`/api/chat`). `base_url` is injectable for mock HTTP in CI.
+/// Live Ollama HTTP client (`/api/chat`). `base_url` is injectable for mock HTTP in CI.
 pub struct OllamaHttpLlm {
     base_url: String,
     model: String,

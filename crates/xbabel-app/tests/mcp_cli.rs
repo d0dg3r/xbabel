@@ -4,6 +4,7 @@ use serde_json::{Value, json};
 use std::io::{Read, Write};
 use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
+use tempfile::TempDir;
 
 fn frame(body: &Value) -> Vec<u8> {
     let text = serde_json::to_string(body).expect("serialize");
@@ -37,10 +38,37 @@ fn read_framed(stdout: &mut impl Read) -> Value {
     serde_json::from_slice(&body).expect("json body")
 }
 
+fn xdg_home_with_babelfish(enabled: bool) -> TempDir {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let config_dir = dir.path().join("xbabel");
+    std::fs::create_dir_all(&config_dir).expect("config dir");
+    let data_dir = dir.path().join("data");
+    std::fs::create_dir_all(data_dir.join("xbabel")).expect("data dir");
+    let enabled_lit = if enabled { "true" } else { "false" };
+    let config = format!(
+        r#"
+default_jitsi_base_url = "https://meet.jit.si"
+
+[work_quiet_hours]
+enabled = true
+active_start_hour = 8
+active_end_hour = 18
+
+[babelfish]
+enabled = {enabled_lit}
+"#
+    );
+    std::fs::write(config_dir.join("config.toml"), config).expect("write config");
+    dir
+}
+
 #[test]
 fn mcp_flag_lists_whitelist_tools_without_gpui() {
+    let xdg = xdg_home_with_babelfish(true);
     let mut child = Command::new(env!("CARGO_BIN_EXE_xbabel-app"))
         .arg("--mcp")
+        .env("XDG_CONFIG_HOME", xdg.path())
+        .env("XDG_DATA_HOME", xdg.path().join("data"))
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
@@ -99,6 +127,30 @@ fn mcp_flag_lists_whitelist_tools_without_gpui() {
             panic!("--mcp did not exit after stdin EOF");
         });
     assert!(status.success(), "--mcp should exit 0 after stdin EOF");
+}
+
+#[test]
+fn mcp_flag_refuses_when_babelfish_disabled() {
+    let xdg = xdg_home_with_babelfish(false);
+    let output = Command::new(env!("CARGO_BIN_EXE_xbabel-app"))
+        .arg("--mcp")
+        .env("XDG_CONFIG_HOME", xdg.path())
+        .env("XDG_DATA_HOME", xdg.path().join("data"))
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .output()
+        .expect("spawn xbabel-app --mcp");
+
+    assert!(
+        !output.status.success(),
+        "--mcp must fail when Babelfish disabled"
+    );
+    let err = String::from_utf8_lossy(&output.stderr);
+    assert!(
+        err.contains("deaktiviert") || err.contains("mcp failed"),
+        "unexpected stderr: {err}"
+    );
 }
 
 trait WaitTimeout {

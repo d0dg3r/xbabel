@@ -36,6 +36,26 @@ active_end_hour = 18
 }
 
 #[test]
+fn partial_babelfish_section_fills_missing_fields_from_defaults() {
+    let raw = r#"
+default_jitsi_base_url = "https://meet.jit.si"
+
+[work_quiet_hours]
+enabled = true
+active_start_hour = 8
+active_end_hour = 18
+
+[babelfish]
+enabled = true
+"#;
+    let cfg: HubConfig = toml::from_str(raw).expect("parse partial babelfish");
+    assert!(cfg.babelfish.enabled);
+    assert_eq!(cfg.babelfish.ollama_base_url, "http://127.0.0.1:11434");
+    assert_eq!(cfg.babelfish.model, "llama3.2");
+    assert_eq!(cfg.babelfish.translate_default, "de-CH");
+}
+
+#[test]
 fn missing_config_returns_defaults_and_round_trips_without_secrets() {
     let dir = tempfile::tempdir().expect("create tempdir");
     let config_path = dir.path().join("xbabel/config.toml");

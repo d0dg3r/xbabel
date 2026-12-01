@@ -38,6 +38,7 @@ sha2 = "0.10"
 base64 = "0.22"
 rand = "0.9"
 url = "2"
+uuid = { version = "1", features = ["v4"] }
 imap = { version = "2.4.1", default-features = true }
 native-tls = "0.2"
 matrix-sdk = { version = "0.20", default-features = false, features = ["e2e-encryption", "sqlite", "rustls-aws-lc-rs"] }
