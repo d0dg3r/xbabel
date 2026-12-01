@@ -70,6 +70,7 @@ enum OnboardingMode {
     ImapMail,
     CardDavContacts,
     MatrixChat,
+    SlackChat,
     ChatPlugin,
     SipAccount,
 }

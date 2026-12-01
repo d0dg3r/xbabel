@@ -201,7 +201,6 @@ impl HubController {
         Ok(matrix_id)
     }
 
-    #[cfg_attr(not(test), allow(dead_code))]
     pub fn add_slack_account(
         &mut self,
         name: &str,
@@ -270,6 +269,23 @@ impl HubController {
             .iter_mut()
             .find(|a| a.id == matrix_id)
             .ok_or_else(|| StoreError::new(format!("Matrix-Account '{matrix_id}' nicht gefunden")))?;
+        account.enabled = enabled;
+        self.persist_config()?;
+        Ok(())
+    }
+
+    #[cfg_attr(not(test), allow(dead_code))]
+    pub fn set_slack_account_enabled(
+        &mut self,
+        slack_id: &str,
+        enabled: bool,
+    ) -> Result<(), StoreError> {
+        let account = self
+            .config
+            .slack_accounts
+            .iter_mut()
+            .find(|a| a.id == slack_id)
+            .ok_or_else(|| StoreError::new(format!("Slack-Account '{slack_id}' nicht gefunden")))?;
         account.enabled = enabled;
         self.persist_config()?;
         Ok(())

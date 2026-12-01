@@ -3175,6 +3175,45 @@ while True:
     }
 
     #[test]
+    fn set_slack_account_enabled_toggles_without_wiping_token() {
+        use xbabel_slack::slack_secret_key;
+        use xbabel_store::InMemorySecretStore;
+
+        let dir = tempfile::tempdir().expect("dir");
+        let cfg_path = dir.path().join("config.toml");
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot_with_secrets(
+            HubConfig::default(),
+            Some(cfg_path),
+            Box::new(store),
+            Box::new(InMemorySecretStore::default()),
+        )
+        .expect("boot");
+        let slack_id = hub
+            .add_slack_account(
+                "Homelab Slack",
+                "T01234567",
+                "example-org",
+                "U0ABCDEF",
+                "xoxp-keep_me",
+                ContextKind::Work,
+            )
+            .expect("add");
+        hub.set_slack_account_enabled(&slack_id, false)
+            .expect("disable");
+        assert!(!hub.config().slack_accounts[0].enabled);
+        let account_id = hub.config().slack_accounts[0].account_id.clone();
+        let key = slack_secret_key(&account_id, &slack_id);
+        assert_eq!(
+            hub.secrets().get_secret(&key).expect("get").as_deref(),
+            Some("xoxp-keep_me")
+        );
+        hub.set_slack_account_enabled(&slack_id, true)
+            .expect("enable");
+        assert!(hub.config().slack_accounts[0].enabled);
+    }
+
+    #[test]
     fn matrix_send_text_reaches_provider_and_failed_send_keeps_list() {
         use xbabel_core::{ChatLine, ConversationKind, ConversationSummary, ProviderError};
         use xbabel_matrix::FakeMatrixChatProvider;
