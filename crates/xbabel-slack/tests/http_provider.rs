@@ -1,0 +1,60 @@
+use std::io::{Read, Write};
+use std::net::TcpListener;
+use std::thread;
+use std::time::Duration;
+use xbabel_core::{AccountId, ChatProvider, SessionHealth};
+use xbabel_slack::SlackHttpChatProvider;
+
+fn serve_once(body: &str) -> String {
+    let listener = TcpListener::bind("127.0.0.1:0").expect("bind");
+    let port = listener.local_addr().unwrap().port();
+    let payload = body.to_string();
+    thread::spawn(move || {
+        if let Ok((mut stream, _)) = listener.accept() {
+            let mut buf = [0u8; 8192];
+            let _ = stream.read(&mut buf);
+            let resp = format!(
+                "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{payload}",
+                payload.len()
+            );
+            let _ = stream.write_all(resp.as_bytes());
+        }
+    });
+    thread::sleep(Duration::from_millis(20));
+    format!("http://127.0.0.1:{port}")
+}
+
+#[test]
+fn http_provider_session_health_uses_auth_test() {
+    let base = serve_once(
+        r#"{"ok":true,"team":"Example","user":"joe","team_id":"T1","user_id":"U1"}"#,
+    );
+    let provider = SlackHttpChatProvider::new(
+        AccountId("slack-1".into()),
+        "xoxp-test".into(),
+        base,
+    );
+    assert_eq!(provider.session_health(), SessionHealth::Connected);
+}
+
+#[test]
+fn http_provider_list_keeps_im_and_private_drops_public() {
+    use xbabel_core::ConversationKind;
+    let base = serve_once(
+        r#"{"ok":true,"channels":[
+          {"id":"D1","name":"ada","is_im":true,"is_mpim":false,"is_private":true,"user":"UADA","unread_count_display":1},
+          {"id":"G1","name":"ops","is_im":false,"is_mpim":false,"is_private":true,"unread_count_display":0},
+          {"id":"C9","name":"general","is_im":false,"is_mpim":false,"is_private":false}
+        ]}"#,
+    );
+    let provider = SlackHttpChatProvider::new(
+        AccountId("slack-1".into()),
+        "xoxp-test".into(),
+        base,
+    );
+    let list = provider.list_conversations().expect("list");
+    assert_eq!(list.len(), 2);
+    assert_eq!(list[0].kind, ConversationKind::Direct);
+    assert_eq!(list[1].kind, ConversationKind::Group);
+    assert!(list.iter().all(|c| c.id != "C9"));
+}

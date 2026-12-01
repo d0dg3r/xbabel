@@ -8,7 +8,7 @@ use xbabel_mail::{carddav_secret_key, imap_secret_key};
 use xbabel_matrix::{FakeMatrixChatProvider, matrix_secret_key, prepare_restore_session};
 use xbabel_plugin::{IpcChatProvider, spawn_stdio_transport};
 use xbabel_sip::{FakeSipCallProvider, sip_secret_key};
-use xbabel_slack::slack_secret_key;
+use xbabel_slack::{SlackHttpChatProvider, slack_secret_key};
 impl HubController {
     pub fn add_sip_account(
         &mut self,
@@ -251,8 +251,14 @@ impl HubController {
             user_id: user_id.to_string(),
         });
         self.persist_config()?;
-        // No empty Fake Session in production — live ChatProvider attaches later (or tests call
-        // `attach_chat_provider`). SessionUse mirrors Matrix until a neutral chat use exists.
+        // Live Web API provider (ADR-0011); Hub tests may replace via `attach_chat_provider(Fake…)`.
+        // SessionUse mirrors Matrix until a neutral chat use exists.
+        self.attach_chat_provider(Box::new(SlackHttpChatProvider::with_context(
+            account_id.clone(),
+            token.to_string(),
+            "https://slack.com/api",
+            context,
+        )));
         self.session_use
             .insert(account_id, SessionUse::TeamsClient);
         Ok(slack_id)

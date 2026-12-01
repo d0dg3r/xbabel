@@ -1,6 +1,6 @@
 # Feature Spec: Work Chats — Slack (`ChatProvider`)
 
-**Status:** done (Hub seams); live Web API + OAuth PKCE are polish follow-ups
+**Status:** in-progress (Hub seams done; tickets `06`–`07` live Web API + OAuth)
 
 ## Problem Statement
 

@@ -3543,7 +3543,7 @@ while True:
     }
 
     #[test]
-    fn add_slack_account_stores_token_in_secret_store_without_attaching_fake_provider() {
+    fn add_slack_account_stores_token_in_secret_store_and_attaches_live_provider() {
         use xbabel_core::ProviderKind;
         use xbabel_slack::slack_secret_key;
         use xbabel_store::{InMemorySecretStore, load_config};
@@ -3592,8 +3592,10 @@ while True:
             hub.secrets().get_secret(&key).expect("get").as_deref(),
             Some("xoxp-slack-user-token-secret")
         );
-        // Production paste stores config + keyring only; live ChatProvider attaches later.
-        assert_eq!(hub.chat_provider_health(&account_id), None);
+        assert!(
+            hub.has_chat_provider(&account_id),
+            "live SlackHttpChatProvider must attach on add"
+        );
     }
 
     #[test]
