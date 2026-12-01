@@ -2,7 +2,7 @@ use super::*;
 use xbabel_core::{
     AddressBookSourceConfig, AddressBookSourceKind, MailSourceConfig, MailSourceKind,
     MatrixAccountConfig, PluginAccountConfig, SessionHealth, SipEndpointConfig, SipTransport,
-    SlackAccountConfig,
+    SlackAccountConfig, TalkAccountConfig,
 };
 use xbabel_mail::{carddav_secret_key, imap_secret_key};
 use xbabel_matrix::{
@@ -11,6 +11,7 @@ use xbabel_matrix::{
 use xbabel_plugin::{IpcChatProvider, spawn_stdio_transport};
 use xbabel_sip::{FakeSipCallProvider, sip_secret_key};
 use xbabel_slack::{SlackHttpChatProvider, slack_secret_key};
+use xbabel_talk::{FakeTalkChatProvider, talk_secret_key};
 impl HubController {
     pub fn add_sip_account(
         &mut self,
@@ -274,6 +275,58 @@ impl HubController {
         self.session_use
             .insert(account_id, SessionUse::TeamsClient);
         Ok(slack_id)
+    }
+
+    #[cfg_attr(not(test), allow(dead_code))]
+    pub fn add_talk_account(
+        &mut self,
+        name: &str,
+        base_url: &str,
+        username: &str,
+        app_password: &str,
+        context: ContextKind,
+    ) -> Result<String, StoreError> {
+        let base_url = base_url.trim().trim_end_matches('/');
+        let username = username.trim();
+        let app_password = app_password.trim();
+        if base_url.is_empty() || username.is_empty() || app_password.is_empty() {
+            return Err(StoreError::new(
+                "Talk base URL, username und App-Passwort sind Pflicht",
+            ));
+        }
+        let idx = self.config.talk_accounts.len() + 1;
+        let account_id = AccountId(format!("talk-{idx}"));
+        let talk_id = format!("src-talk-{idx}");
+        self.secrets
+            .set_secret(&talk_secret_key(&account_id, &talk_id), app_password)?;
+        let display = if name.trim().is_empty() {
+            format!("Talk · {username}")
+        } else {
+            name.trim().to_string()
+        };
+        self.config.accounts.push(AccountConfig {
+            id: account_id.clone(),
+            display_name: display.clone(),
+            provider: ProviderKind::NextcloudTalk,
+            context,
+        });
+        self.config.talk_accounts.push(TalkAccountConfig {
+            id: talk_id.clone(),
+            account_id: account_id.clone(),
+            context,
+            name: display,
+            enabled: true,
+            base_url: base_url.to_string(),
+            username: username.to_string(),
+        });
+        self.persist_config()?;
+        // Fake provider until live Spreed OCS (ticket 06); tests may replace via `attach_chat_provider`.
+        self.attach_chat_provider(Box::new(FakeTalkChatProvider::new(
+            account_id.clone(),
+        )));
+        self.session_use
+            .insert(account_id, SessionUse::TeamsClient);
+        Ok(talk_id)
     }
 
     #[cfg_attr(not(test), allow(dead_code))]

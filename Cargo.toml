@@ -17,6 +17,7 @@ xbabel-mail = { path = "crates/xbabel-mail" }
 xbabel-sip = { path = "crates/xbabel-sip" }
 xbabel-matrix = { path = "crates/xbabel-matrix" }
 xbabel-slack = { path = "crates/xbabel-slack" }
+xbabel-talk = { path = "crates/xbabel-talk" }
 xbabel-plugin = { path = "crates/xbabel-plugin" }
 gpui-kit = "=0.7.1"
 chrono = { version = "0.4", default-features = false, features = ["serde", "clock"] }
