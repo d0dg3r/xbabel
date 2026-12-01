@@ -1041,6 +1041,79 @@ impl XbabelHubView {
             }))
         }))
     }
+    /// Slot above, local-day agenda below. The slot itself stays empty until the next-event rules exist.
+    pub(crate) fn render_today(&self) -> impl IntoElement {
+        let agenda = self.hub.today_agenda(Local::now());
+        v_flex()
+            .flex_1()
+            .gap_3()
+            .child(
+                div()
+                    .id("today-slot")
+                    .w_full()
+                    .h(px(88.))
+                    .rounded_lg()
+                    .bg(rgb(PANEL_BG))
+                    .border_1()
+                    .border_color(rgb(BORDER_HEX)),
+            )
+            .child(if agenda.is_empty() {
+                div()
+                    .id("today-agenda-empty")
+                    .flex_1()
+                    .p_4()
+                    .rounded_lg()
+                    .bg(rgb(PANEL_BG))
+                    .border_1()
+                    .border_color(rgb(BORDER_HEX))
+                    .text_sm()
+                    .text_color(rgb(TEXT_MAIN))
+                    .child("Der Tag ist frei")
+                    .into_any_element()
+            } else {
+                v_flex()
+                    .id("today-agenda")
+                    .flex_1()
+                    .gap_2()
+                    .children(agenda.into_iter().enumerate().map(|(idx, row)| {
+                        let dot = (!row.source_color_hex.is_empty())
+                            .then(|| parse_hex_color(&row.source_color_hex));
+                        h_flex()
+                            .id(("today-agenda-row", idx))
+                            .items_center()
+                            .gap_3()
+                            .p_3()
+                            .rounded_md()
+                            .bg(rgb(CARD_BG))
+                            .border_1()
+                            .border_color(rgb(BORDER_HEX))
+                            .when_some(dot, |el, color| {
+                                el.child(
+                                    div()
+                                        .w(px(12.))
+                                        .h(px(12.))
+                                        .rounded_full()
+                                        .bg(rgb(color)),
+                                )
+                            })
+                            .child(
+                                div()
+                                    .min_w(px(96.))
+                                    .text_xs()
+                                    .text_color(rgb(TEXT_MUTED))
+                                    .child(row.time_label),
+                            )
+                            .child(
+                                div()
+                                    .text_xs()
+                                    .font_semibold()
+                                    .text_color(rgb(TEXT_MAIN))
+                                    .child(row.title),
+                            )
+                    }))
+                    .into_any_element()
+            })
+    }
     pub(crate) fn render_agenda_list(
         &self,
         events: &[&UnifiedEvent],
@@ -1240,7 +1313,7 @@ impl XbabelHubView {
             );
 
         let body = match self.hub.section() {
-            HubSection::Today => v_flex().flex_1().into_any_element(),
+            HubSection::Today => self.render_today().into_any_element(),
             HubSection::Calendar => {
                 if self.editor_open {
                     self.render_event_editor(cx).into_any_element()
@@ -1502,8 +1575,7 @@ impl XbabelHubView {
 
                 let ev_join_id = ev.id.clone();
                 let first_link = ev.meeting_links.first().cloned();
-                let show_babelfish =
-                    crate::babelfish::babelfish_actions_visible(self.hub.config());
+                let show_babelfish = crate::babelfish::babelfish_actions_visible(self.hub.config());
 
                 v_flex()
                     .gap_3()

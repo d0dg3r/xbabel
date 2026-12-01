@@ -216,6 +216,7 @@ mod palette;
 mod people;
 mod settings;
 mod stage;
+mod today;
 
 pub use drafts::drafts_rail_label;
 
