@@ -75,7 +75,7 @@ Prior art: calendar sync engine tests, Google PKCE provider tests, Outlook Graph
 - Thread grouping by subject / `In-Reply-To` / `References`.
 - Bcc-based linking; multi-field **Person** editing beyond one manual email.
 - Writing contact changes back to **AddressBookSource**s.
-- CardDAV and IMAP in the first vertical slices (later tickets on the same model).
+- CardDAV address books (later ticket on the same model; IMAP **MailSource** is in-scope via ticket `06`).
 - SIP/VoIP, tray, hotkeys (Milestone 2); Slack/Matrix/IPC plugins (Milestone 3).
 - Agent-authored mail **DraftProposal**s.
 
@@ -83,4 +83,4 @@ Prior art: calendar sync engine tests, Google PKCE provider tests, Outlook Graph
 
 - ADR-0007 records the carve-out from ADR-0001. ADR-0004 still forbids secrets on plain disk. ADR-0005 remains the contract boundary for new providers.
 - Glossary terms: **Person**, **Participant**, **AddressBookSource**, **MailSource**, **MailMessage**.
-- Suggested ticket order after `/to-tickets`: (1) domain + cache + email merge, (2) Graph address book + mail sync, (3) Google People + Gmail sync, (4) Hub person sheet from chat/call/meeting **Participant**, (5) manual email link + body open + attachment metadata polish.
+- Tickets: `issues/01` domain+cache+merge → frontier; `02` Graph and `03` Google and `06` IMAP in parallel after `01`; `04` person sheet (blocked by `01`); `05` manual link/body/attachments (blocked by `04`).
