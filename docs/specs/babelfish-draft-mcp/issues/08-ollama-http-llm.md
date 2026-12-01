@@ -4,8 +4,8 @@
 
 **Blocked by:** 02, 04
 
-**Status:** claimed
+**Status:** done
 
-- [ ] HTTP client respects Settings URL + model
-- [ ] Down/unreachable Ollama → error, no fake-success draft
-- [ ] No tokens in prompts; tests stay on Fake
+- [x] HTTP client respects Settings URL + model
+- [x] Down/unreachable Ollama → error, no fake-success draft
+- [x] No tokens in prompts; tests stay on Fake
