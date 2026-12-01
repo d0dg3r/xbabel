@@ -54,12 +54,7 @@ impl HubController {
                 .show_borrowed_session(&account_id, context, &link, port)
         } else {
             self.stage
-                .open_stage_in_context(
-                    &account_id,
-                    context,
-                    &link,
-                    talk_base_url.as_deref(),
-                )
+                .open_stage_in_context(&account_id, context, &link, talk_base_url.as_deref())
         };
         if let Err(err) = opened {
             if teams_meeting {
@@ -97,7 +92,7 @@ impl HubController {
             .as_ref()
             .filter(|id| self.live_ports.contains_key(id))
         {
-            if self.borrow_restores_windowless.contains(account_id) {
+            if self.teams_meeting_window(account_id) {
                 self.restore_windowless_after_borrow(account_id)?;
             } else {
                 let return_url = self.teams_client_url(account_id);
@@ -199,9 +194,12 @@ impl HubController {
         }
         if platform == MeetingPlatform::NextcloudTalk {
             for acc_id in &event.source_accounts {
-                if self.config.accounts.iter().any(|a| {
-                    &a.id == acc_id && a.provider == ProviderKind::NextcloudTalk
-                }) {
+                if self
+                    .config
+                    .accounts
+                    .iter()
+                    .any(|a| &a.id == acc_id && a.provider == ProviderKind::NextcloudTalk)
+                {
                     return acc_id.clone();
                 }
             }

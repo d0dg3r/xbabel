@@ -6,7 +6,15 @@ impl XbabelHubView {
         prefix: &'static str,
         cx: &mut Context<Self>,
     ) -> impl IntoElement {
-        let specs = self.hub.teams_session_specs();
+        let specs: Vec<_> = self
+            .hub
+            .teams_session_specs()
+            .into_iter()
+            .filter(|spec| {
+                self.hub
+                    .chats_and_calls_offer_start_control(&spec.account_id)
+            })
+            .collect();
         h_flex()
             .gap_2()
             .children(specs.into_iter().enumerate().map(|(idx, spec)| {
@@ -18,12 +26,13 @@ impl XbabelHubView {
                     "{kind} · {}",
                     self.hub.account_display_name(&spec.account_id)
                 );
+                let account_id = spec.account_id.clone();
                 Self::pill_button(
                     (prefix, idx),
                     label,
                     false,
                     move |this, _, cx| {
-                        this.launch_teams_session(&spec, TeamsLaunchMode::Visible);
+                        this.hub.open_teams_window_from_chats_or_calls(&account_id);
                         cx.notify();
                     },
                     cx,
