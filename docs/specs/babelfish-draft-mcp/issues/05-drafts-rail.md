@@ -4,8 +4,8 @@
 
 **Blocked by:** 01, 04
 
-**Status:** claimed
+**Status:** done
 
-- [ ] Rail visible when Babelfish enabled
-- [ ] List filtered by active **Context**; badge = count
-- [ ] Discard removes via `DraftStore`
+- [x] Rail visible when Babelfish enabled
+- [x] List filtered by active **Context**; badge = count
+- [x] Discard removes via `DraftStore`

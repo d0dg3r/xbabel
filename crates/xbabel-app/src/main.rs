@@ -4,6 +4,7 @@ mod babelfish;
 mod controller;
 mod settings_onboarding;
 mod ui_calendar;
+mod ui_drafts;
 mod ui_palette;
 mod ui_people;
 mod ui_settings;
@@ -15,7 +16,7 @@ use chrono::{
 };
 use controller::{
     CalendarView, EventDraft, HubController, HubSection, MeetingLinkChoice, PaletteItem,
-    PaletteOutcome,
+    PaletteOutcome, drafts_rail_label,
 };
 use gpui_kit::component::{
     StyledExt as _, h_flex,
@@ -437,7 +438,17 @@ impl XbabelHubView {
                                 section == HubSection::Calls,
                                 |this, _, _| this.hub.set_section(HubSection::Calls),
                                 cx,
-                            )),
+                            ))
+                            .when(self.hub.drafts_rail_visible(), |el| {
+                                let count = self.hub.drafts_badge_count().unwrap_or(0);
+                                el.child(Self::pill_button(
+                                    "nav-drafts",
+                                    drafts_rail_label(count),
+                                    section == HubSection::Drafts,
+                                    |this, _, _| this.hub.set_section(HubSection::Drafts),
+                                    cx,
+                                ))
+                            }),
                     ),
             )
             .child(

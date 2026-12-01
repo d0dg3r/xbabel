@@ -57,8 +57,20 @@ impl fmt::Display for StoreError {
 
 impl std::error::Error for StoreError {}
 
+/// Persistence for Babelfish **DraftProposal**s (create / list-by-**Context** / discard).
+pub trait DraftStore {
+    fn create_draft(&mut self, draft: &DraftProposal) -> Result<(), StoreError>;
+    fn list_drafts_by_context(
+        &self,
+        context_id: ContextKind,
+    ) -> Result<Vec<DraftProposal>, StoreError>;
+    fn discard_draft(&mut self, id: &str) -> Result<(), StoreError>;
+}
+
 /// Repository contract backing instant startup, offline reading, and `Ctrl+K` FTS.
-pub trait HubStore {
+///
+/// Includes [`DraftStore`] so the Hub can list/discard Babelfish drafts via the same SQLite handle.
+pub trait HubStore: DraftStore {
     fn upsert_conversation(&mut self, conversation: &ConversationSummary)
     -> Result<(), StoreError>;
     fn list_conversations(&self) -> Result<Vec<ConversationSummary>, StoreError>;
@@ -75,14 +87,4 @@ pub trait HubStore {
         account_id: &AccountId,
         removed_source_ids: &[String],
     ) -> Result<(), StoreError>;
-}
-
-/// Persistence for Babelfish **DraftProposal**s (create / list-by-**Context** / discard).
-pub trait DraftStore {
-    fn create_draft(&mut self, draft: &DraftProposal) -> Result<(), StoreError>;
-    fn list_drafts_by_context(
-        &self,
-        context_id: ContextKind,
-    ) -> Result<Vec<DraftProposal>, StoreError>;
-    fn discard_draft(&mut self, id: &str) -> Result<(), StoreError>;
 }
