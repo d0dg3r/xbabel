@@ -96,7 +96,11 @@ impl XbabelHubView {
             .value()
             .trim()
             .to_string();
-        let passphrase = self.hub_backup_passphrase_input.read(cx).value().to_string();
+        let passphrase = self
+            .hub_backup_passphrase_input
+            .read(cx)
+            .value()
+            .to_string();
         let again = self
             .hub_backup_passphrase_again_input
             .read(cx)
@@ -149,7 +153,10 @@ impl XbabelHubView {
             .read(cx)
             .value()
             .to_string();
-        match self.hub.begin_hub_backup_import_from_list(name, &passphrase) {
+        match self
+            .hub
+            .begin_hub_backup_import_from_list(name, &passphrase)
+        {
             Ok(_) => self.onboarding_status = None,
             Err(err) => {
                 self.onboarding_status = Some(self.hub.visible_failure(&err.to_string()));
@@ -217,7 +224,8 @@ impl XbabelHubView {
                     self.launch_teams_session(&spec, TeamsLaunchMode::Visible);
                 }
                 Err(err) => {
-                    self.onboarding_status = Some(self.hub.settings_save_teams_failed(&err.to_string()));
+                    self.onboarding_status =
+                        Some(self.hub.settings_save_teams_failed(&err.to_string()));
                 }
             }
             return;
@@ -227,8 +235,9 @@ impl XbabelHubView {
             let (client_id, client_secret) =
                 match resolve_google_client_credentials(Some(&username), Some(&password)) {
                     Ok(creds) => creds,
-                    Err(err) => {
-                        self.onboarding_status = Some(err);
+                    Err(_err) => {
+                        self.onboarding_status =
+                            Some(self.hub.settings_google_client_id_missing().into());
                         return;
                     }
                 };
@@ -257,7 +266,8 @@ impl XbabelHubView {
                 let result = cx
                     .background_executor()
                     .spawn(async move {
-                        let code = listener.wait_for_code(&pkce.state, StdDuration::from_secs(120))?;
+                        let code =
+                            listener.wait_for_code(&pkce.state, StdDuration::from_secs(120))?;
                         let tokens = exchange_pkce_code(
                             GOOGLE_TOKEN_URL,
                             &client_id,
@@ -266,11 +276,12 @@ impl XbabelHubView {
                             &redirect_uri,
                             &pkce.verifier,
                         )?;
-                        let refresh_token = tokens
-                            .refresh_token
-                            .ok_or_else(|| no_refresh.clone())?;
-                        let calendars =
-                            discover_google_calendars(GOOGLE_CALENDAR_API_BASE, &tokens.access_token)?;
+                        let refresh_token =
+                            tokens.refresh_token.ok_or_else(|| no_refresh.clone())?;
+                        let calendars = discover_google_calendars(
+                            GOOGLE_CALENDAR_API_BASE,
+                            &tokens.access_token,
+                        )?;
                         let oauth_secret = GoogleOAuthSecret {
                             client_id,
                             client_secret,
@@ -299,8 +310,9 @@ impl XbabelHubView {
                                     view.trigger_sync(cx);
                                 }
                                 Err(err) => {
-                                    view.onboarding_status =
-                                        Some(view.hub.settings_google_save_failed(&err.to_string()));
+                                    view.onboarding_status = Some(
+                                        view.hub.settings_google_save_failed(&err.to_string()),
+                                    );
                                 }
                             }
                         }
@@ -492,8 +504,8 @@ impl XbabelHubView {
                     let result = cx
                         .background_executor()
                         .spawn(async move {
-                            let code = listener
-                                .wait_for_code(&pkce.state, StdDuration::from_secs(120))?;
+                            let code =
+                                listener.wait_for_code(&pkce.state, StdDuration::from_secs(120))?;
                             let tokens = exchange_slack_oauth_code(
                                 "https://slack.com/api/oauth.v2.access",
                                 &client_id,
@@ -527,11 +539,15 @@ impl XbabelHubView {
                                     this.trigger_sync(cx);
                                 }
                                 Err(err) => {
-                                    this.onboarding_status = Some(this.hub.visible_failure(&err.to_string()))
+                                    this.onboarding_status =
+                                        Some(this.hub.visible_failure(&err.to_string()))
                                 }
                             }
                         }
-                        Err(err) => this.onboarding_status = Some(this.hub.visible_failure(&err.to_string())),
+                        Err(err) => {
+                            this.onboarding_status =
+                                Some(this.hub.visible_failure(&err.to_string()))
+                        }
                     })
                     .ok();
                 })
@@ -736,13 +752,10 @@ impl XbabelHubView {
                     }
                     Ok(calendars) => {
                         let count = calendars.len();
-                        match view.hub.add_caldav_sources(
-                            &display,
-                            &username,
-                            &password,
-                            context,
-                            calendars,
-                        ) {
+                        match view
+                            .hub
+                            .add_caldav_sources(&display, &username, &password, context, calendars)
+                        {
                             Ok(_) => {
                                 view.onboarding_status =
                                     Some(view.hub.settings_caldav_connected(count, &display));
@@ -790,10 +803,10 @@ impl XbabelHubView {
                 let mail_report = view.hub.sync_person_mail_now(now_secs);
                 if !mail_report.errors.is_empty() {
                     let first = &mail_report.errors[0];
-                    view.onboarding_status = Some(view.hub.settings_mail_sync_notice(
-                        &first.message,
-                        &first.source_name,
-                    ));
+                    view.onboarding_status = Some(
+                        view.hub
+                            .settings_mail_sync_notice(&first.message, &first.source_name),
+                    );
                 }
                 view.poll_and_notify_reminders(cx);
                 cx.notify();

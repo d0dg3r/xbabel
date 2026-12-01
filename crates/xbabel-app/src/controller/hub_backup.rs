@@ -11,10 +11,10 @@ impl HubController {
     fn backup_file(&self, name: &str) -> Result<PathBuf, StoreError> {
         let dir = self
             .hub_backup_dir()
-            .ok_or_else(|| StoreError::new("Kein Hub-Verzeichnis für HubBackup"))?;
+            .ok_or_else(|| StoreError::new(self.settings_hub_backup_directory_missing()))?;
         let path = dir.join(name);
         if path.parent() != Some(dir.as_path()) {
-            return Err(StoreError::new("HubBackup-Name ist leer"));
+            return Err(StoreError::new(self.settings_hub_backup_name_empty()));
         }
         Ok(path)
     }
@@ -27,18 +27,18 @@ impl HubController {
         passphrase_again: &str,
     ) -> Result<(), StoreError> {
         if name.is_empty() {
-            return Err(StoreError::new("HubBackup-Name ist leer"));
+            return Err(StoreError::new(self.settings_hub_backup_name_empty()));
         }
         if passphrase.is_empty() {
-            return Err(StoreError::new("HubBackup-Passphrase ist leer"));
+            return Err(StoreError::new(self.settings_hub_backup_passphrase_empty()));
         }
         if passphrase != passphrase_again {
             return Err(StoreError::new(
-                "HubBackup-Passphrasen stimmen nicht überein",
+                self.settings_hub_backup_passphrase_mismatch(),
             ));
         }
         if self.hub_backups().iter().any(|existing| existing == name) {
-            return Err(StoreError::new(format!("HubBackup '{name}' gibt es schon")));
+            return Err(StoreError::new(self.settings_hub_backup_exists(name)));
         }
         let paused = self.pause_running_teams_sessions();
         let written = self.write_sealed_hub_backup(name, passphrase);
@@ -88,16 +88,12 @@ impl HubController {
         let path = self.backup_file(name)?;
         if let Some(parent) = path.parent() {
             std::fs::create_dir_all(parent).map_err(|err| {
-                StoreError::new(format!(
-                    "HubBackup-Verzeichnis anlegen fehlgeschlagen: {err}"
-                ))
+                StoreError::new(self.settings_hub_backup_directory_create_failed(&err.to_string()))
             })?;
         }
+        let label = path.display().to_string();
         std::fs::write(&path, sealed).map_err(|err| {
-            StoreError::new(format!(
-                "HubBackup '{}' schreiben fehlgeschlagen: {err}",
-                path.display()
-            ))
+            StoreError::new(self.settings_hub_backup_write_failed(&label, &err.to_string()))
         })?;
         Ok(())
     }
@@ -188,7 +184,7 @@ impl HubController {
     /// Removes one named **HubBackup** and leaves the others.
     pub fn delete_hub_backup(&mut self, name: &str) -> Result<(), StoreError> {
         if !self.hub_backups().iter().any(|existing| existing == name) {
-            return Err(StoreError::new(format!("HubBackup '{name}' fehlt")));
+            return Err(StoreError::new(self.settings_hub_backup_missing(name)));
         }
         let path = self.backup_file(name)?;
         std::fs::remove_file(&path).map_err(|err| {
@@ -263,7 +259,7 @@ impl HubController {
         path: &std::path::Path,
     ) -> Result<(), StoreError> {
         if !self.hub_backups().iter().any(|existing| existing == name) {
-            return Err(StoreError::new(format!("HubBackup '{name}' fehlt")));
+            return Err(StoreError::new(self.settings_hub_backup_missing(name)));
         }
         let source = self.backup_file(name)?;
         if let Some(parent) = path.parent()
@@ -311,8 +307,17 @@ impl HubController {
         sealed: &[u8],
         passphrase: &str,
     ) -> Result<Vec<String>, StoreError> {
-        let payload = unseal_payload(passphrase, sealed)?;
-        let imported = parse_hub_backup_payload(&payload)?;
+        let payload = unseal_payload(
+            passphrase,
+            sealed,
+            self.settings_hub_backup_passphrase_wrong(),
+            self.settings_hub_backup_not_a_file(),
+        )?;
+        let imported = parse_hub_backup_payload(
+            &payload,
+            self.settings_hub_backup_not_a_file(),
+            self.settings_hub_backup_profile_damaged(),
+        )?;
         self.pending_hub_backup_import = Some(payload);
         Ok(self.accounts_that_will_disappear(&imported.config))
     }
@@ -337,7 +342,12 @@ impl HubController {
     /// **Account**s a waiting confirmation would drop. The shell renders this.
     pub fn hub_backup_accounts_that_will_disappear(&self) -> Option<Vec<String>> {
         let payload = self.pending_hub_backup_import.as_ref()?;
-        let imported = parse_hub_backup_payload(payload).ok()?;
+        let imported = parse_hub_backup_payload(
+            payload,
+            self.settings_hub_backup_not_a_file(),
+            self.settings_hub_backup_profile_damaged(),
+        )
+        .ok()?;
         Some(self.accounts_that_will_disappear(&imported.config))
     }
 
@@ -348,11 +358,16 @@ impl HubController {
 
     /// Replaces the Hub with the waiting **HubBackup**. A cancelled import writes nothing.
     pub fn confirm_hub_backup_import(&mut self) -> Result<(), StoreError> {
+        let waiting = self.settings_hub_backup_import_not_waiting();
         let payload = self
             .pending_hub_backup_import
             .take()
-            .ok_or_else(|| StoreError::new("Kein HubBackup-Import wartet auf Bestätigung"))?;
-        let parsed = parse_hub_backup_payload(&payload)?;
+            .ok_or_else(|| StoreError::new(waiting))?;
+        let parsed = parse_hub_backup_payload(
+            &payload,
+            self.settings_hub_backup_not_a_file(),
+            self.settings_hub_backup_profile_damaged(),
+        )?;
         let old_keys = self.account_secret_keys();
         let old_profiles = self.teams_profile_dirs();
         self.config = parsed.config;
@@ -440,7 +455,11 @@ impl HubController {
                 continue;
             };
             for (relative, bytes) in &profile.files {
-                let path = profile_file_path(&dir, relative)?;
+                let path = profile_file_path(
+                    &dir,
+                    relative,
+                    self.settings_hub_backup_profile_path_invalid(),
+                )?;
                 if let Some(parent) = path.parent() {
                     std::fs::create_dir_all(parent).map_err(|err| {
                         StoreError::new(format!(
@@ -526,7 +545,12 @@ fn seal_payload(passphrase: &str, payload: &[u8]) -> Result<Vec<u8>, StoreError>
 }
 
 #[cfg_attr(not(test), allow(dead_code))]
-fn unseal_payload(passphrase: &str, sealed: &[u8]) -> Result<Vec<u8>, StoreError> {
+fn unseal_payload(
+    passphrase: &str,
+    sealed: &[u8],
+    wrong_passphrase: &str,
+    not_a_backup: &str,
+) -> Result<Vec<u8>, StoreError> {
     use aes_gcm::aead::Aead;
     use aes_gcm::{Aes256Gcm, KeyInit};
 
@@ -535,7 +559,7 @@ fn unseal_payload(passphrase: &str, sealed: &[u8]) -> Result<Vec<u8>, StoreError
     const NONCE_LEN: usize = 12;
     let header = MAGIC.len() + SALT_LEN + NONCE_LEN;
     if sealed.len() < header || &sealed[..MAGIC.len()] != MAGIC {
-        return Err(StoreError::new("Datei ist kein HubBackup"));
+        return Err(StoreError::new(not_a_backup));
     }
     let salt = &sealed[MAGIC.len()..MAGIC.len() + SALT_LEN];
     let nonce_bytes = &sealed[MAGIC.len() + SALT_LEN..header];
@@ -550,7 +574,7 @@ fn unseal_payload(passphrase: &str, sealed: &[u8]) -> Result<Vec<u8>, StoreError
     let nonce = aes_gcm::Nonce::from_slice(nonce_bytes);
     cipher
         .decrypt(nonce, ciphertext)
-        .map_err(|_| StoreError::new("HubBackup-Passphrase stimmt nicht"))
+        .map_err(|_| StoreError::new(wrong_passphrase))
 }
 
 #[cfg_attr(not(test), allow(dead_code))]
@@ -565,14 +589,18 @@ struct ParsedTeamsProfile {
     files: Vec<(String, Vec<u8>)>,
 }
 
-fn parse_hub_backup_payload(payload: &[u8]) -> Result<ParsedHubBackup, StoreError> {
+fn parse_hub_backup_payload(
+    payload: &[u8],
+    not_a_backup: &str,
+    profile_damaged: &str,
+) -> Result<ParsedHubBackup, StoreError> {
     let value: serde_json::Value =
-        serde_json::from_slice(payload).map_err(|_| StoreError::new("Datei ist kein HubBackup"))?;
+        serde_json::from_slice(payload).map_err(|_| StoreError::new(not_a_backup))?;
     let config = value
         .get("config")
-        .ok_or_else(|| StoreError::new("Datei ist kein HubBackup"))?;
-    let config = serde_json::from_value(config.clone())
-        .map_err(|_| StoreError::new("Datei ist kein HubBackup"))?;
+        .ok_or_else(|| StoreError::new(not_a_backup))?;
+    let config =
+        serde_json::from_value(config.clone()).map_err(|_| StoreError::new(not_a_backup))?;
     let mut secrets = Vec::new();
     if let Some(items) = value.get("secrets").and_then(serde_json::Value::as_array) {
         for item in items {
@@ -604,9 +632,7 @@ fn parse_hub_backup_payload(payload: &[u8]) -> Result<ParsedHubBackup, StoreErro
                     };
                     let bytes =
                         base64::Engine::decode(&base64::engine::general_purpose::STANDARD, encoded)
-                            .map_err(|_| {
-                                StoreError::new("Teams-Profil im HubBackup ist beschädigt")
-                            })?;
+                            .map_err(|_| StoreError::new(profile_damaged))?;
                     files.push((path.to_string(), bytes));
                 }
             }
@@ -623,7 +649,11 @@ fn parse_hub_backup_payload(payload: &[u8]) -> Result<ParsedHubBackup, StoreErro
     })
 }
 
-fn profile_file_path(root: &std::path::Path, relative: &str) -> Result<PathBuf, StoreError> {
+fn profile_file_path(
+    root: &std::path::Path,
+    relative: &str,
+    invalid_path: &str,
+) -> Result<PathBuf, StoreError> {
     let relative = relative.replace('\\', "/");
     if relative.is_empty()
         || relative.starts_with('/')
@@ -631,7 +661,7 @@ fn profile_file_path(root: &std::path::Path, relative: &str) -> Result<PathBuf, 
             .split('/')
             .any(|part| part.is_empty() || part == "..")
     {
-        return Err(StoreError::new("Teams-Profilpfad ist ungültig"));
+        return Err(StoreError::new(invalid_path));
     }
     Ok(root.join(relative))
 }

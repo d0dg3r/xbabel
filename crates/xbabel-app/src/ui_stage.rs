@@ -38,9 +38,7 @@ impl XbabelHubView {
                     health == xbabel_core::SessionHealth::NeedsSignIn,
                 ));
             }
-            Err(err) => {
-                self.onboarding_status = Some(self.hub.visible_failure(&err.to_string()))
-            }
+            Err(err) => self.onboarding_status = Some(self.hub.visible_failure(&err.to_string())),
         }
     }
     pub(crate) fn refresh_teams_graph_tokens(&mut self) {
