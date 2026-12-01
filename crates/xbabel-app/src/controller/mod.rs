@@ -62,6 +62,7 @@ pub enum HubSection {
     Calendar,
     Chats,
     Calls,
+    Drafts,
     Settings,
 }
 
@@ -170,6 +171,7 @@ pub struct HubController {
     message_alerts: Vec<HubAlert>,
     call_video_account: Option<AccountId>,
     selected_event_id: Option<String>,
+    selected_draft_id: Option<String>,
     last_sync_epoch_secs: Option<i64>,
     last_sync_errors: Vec<SourceSyncError>,
     person_mail_index: PersonMailIndex,
@@ -181,10 +183,13 @@ pub struct HubController {
 
 mod calendar;
 mod chats;
+mod drafts;
 mod palette;
 mod people;
 mod settings;
 mod stage;
+
+pub use drafts::drafts_rail_label;
 
 use chats::{CallBanner, HubAlert, OpenThread, SessionUse};
 use people::PersonSheet;
@@ -252,6 +257,7 @@ impl HubController {
             message_alerts: Vec::new(),
             call_video_account: None,
             selected_event_id: None,
+            selected_draft_id: None,
             last_sync_epoch_secs: None,
             last_sync_errors: Vec::new(),
             person_mail_index: PersonMailIndex::default(),

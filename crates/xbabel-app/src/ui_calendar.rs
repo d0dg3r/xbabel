@@ -1066,6 +1066,7 @@ impl XbabelHubView {
                                 HubSection::Calendar => "Unified Kalender",
                                 HubSection::Chats => "Chats",
                                 HubSection::Calls => "Calls & Meetings",
+                                HubSection::Drafts => "Entwürfe",
                                 HubSection::Settings => "Accounts & Settings",
                             }),
                     )
@@ -1209,6 +1210,7 @@ impl XbabelHubView {
             HubSection::Settings => self.render_settings(cx).into_any_element(),
             HubSection::Chats => self.render_chats(cx).into_any_element(),
             HubSection::Calls => self.render_calls(cx).into_any_element(),
+            HubSection::Drafts => self.render_drafts(cx).into_any_element(),
         };
 
         let active_stage = self.hub.active_stage().cloned();
