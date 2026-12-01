@@ -168,6 +168,14 @@ pub struct ConversationSummary {
     pub title: String,
     pub unread_count: u32,
     pub latest_line: String,
+    pub presence: Option<PresenceStatus>,
+}
+
+/// One line on the latest page of a `Conversation`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ChatLine {
+    pub id: String,
+    pub body: String,
 }
 
 /// Attendance response status for an invited `UnifiedEvent`.

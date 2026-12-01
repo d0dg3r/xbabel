@@ -1,81 +1,332 @@
 use super::*;
 
 impl XbabelHubView {
-    pub(crate) fn render_chats(&self) -> impl IntoElement {
-        let conversations = self.hub.visible_conversations();
-        if conversations.is_empty() {
-            return v_flex()
-                .flex_1()
-                .items_center()
-                .justify_center()
-                .p_6()
-                .rounded_lg()
-                .bg(rgb(PANEL_BG))
-                .border_1()
-                .border_color(rgb(BORDER_HEX))
-                .child(
-                    div()
-                        .text_sm()
-                        .text_color(rgb(TEXT_MUTED))
-                        .child("Noch keine Chats im lokalen Cache"),
+    pub(crate) fn render_session_starts(
+        &self,
+        prefix: &'static str,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement {
+        let specs = self.hub.teams_session_specs();
+        h_flex()
+            .gap_2()
+            .children(specs.into_iter().enumerate().map(|(idx, spec)| {
+                let kind = match spec.kind {
+                    TeamsAccountKind::Org => "Org",
+                    TeamsAccountKind::Personal => "Personal",
+                };
+                let label = format!(
+                    "{kind} · {}",
+                    self.hub.account_display_name(&spec.account_id)
+                );
+                Self::pill_button(
+                    (prefix, idx),
+                    label,
+                    false,
+                    move |this, _, cx| {
+                        this.launch_teams_session(&spec, TeamsLaunchMode::Visible);
+                        cx.notify();
+                    },
+                    cx,
                 )
-                .into_any_element();
-        }
+            }))
+    }
 
+    pub(crate) fn render_chats(&self, cx: &mut Context<Self>) -> impl IntoElement {
+        let conversations = self.hub.visible_conversations();
+        let thread = self.hub.open_thread().cloned();
         v_flex()
             .flex_1()
             .gap_2()
+            .child(self.render_session_starts("chat-session", cx))
+            .child(Self::pill_button(
+                "chat-refresh",
+                "Chats aktualisieren",
+                false,
+                |this, _, cx| {
+                    this.hub.refresh_live_inbox_at(Local::now().hour() as u8);
+                    cx.notify();
+                },
+                cx,
+            ))
             .children(
-                conversations
+                self.hub
+                    .chat_error()
+                    .map(|err| div().text_xs().text_color(rgb(GOLD)).child(err.to_string())),
+            )
+            .child(if let Some(thread) = thread {
+                let title = conversations
                     .iter()
                     .copied()
-                    .enumerate()
-                    .map(|(idx, chat)| {
-                        let badge = self.hub.account_display_name(&chat.account_id);
-                        div()
-                            .id(("chat-row", idx))
-                            .p_3()
-                            .rounded_md()
-                            .bg(rgb(PANEL_BG))
-                            .border_1()
-                            .border_color(rgb(BORDER_HEX))
-                            .child(
-                                h_flex()
-                                    .items_center()
-                                    .justify_between()
-                                    .gap_2()
-                                    .child(
-                                        div().text_sm().font_semibold().child(chat.title.clone()),
-                                    )
+                    .find(|chat| chat.id == thread.conversation_id)
+                    .map(|chat| chat.title.clone())
+                    .unwrap_or_else(|| "Chat".into());
+                let conversation_id = thread.conversation_id.clone();
+                v_flex()
+                    .gap_2()
+                    .child(
+                        h_flex()
+                            .items_center()
+                            .justify_between()
+                            .child(div().text_sm().font_semibold().child(title))
+                            .child(Self::pill_button(
+                                "chat-back",
+                                "Zurück",
+                                false,
+                                |this, _, cx| {
+                                    this.hub.close_thread();
+                                    cx.notify();
+                                },
+                                cx,
+                            )),
+                    )
+                    .children(
+                        thread
+                            .lines
+                            .into_iter()
+                            .map(|line| div().text_sm().child(line.body)),
+                    )
+                    .child(Input::new(&self.chat_draft))
+                    .child(Self::pill_button(
+                        "chat-send",
+                        "Senden",
+                        false,
+                        move |this, window, cx| {
+                            let text = this.chat_draft.read(cx).value().trim().to_string();
+                            if text.is_empty() {
+                                return;
+                            }
+                            if this
+                                .hub
+                                .send_conversation_text(&conversation_id, &text)
+                                .is_ok()
+                            {
+                                this.chat_draft.update(cx, |input, cx| {
+                                    input.set_value("", window, cx);
+                                });
+                            }
+                            cx.notify();
+                        },
+                        cx,
+                    ))
+                    .into_any_element()
+            } else if conversations.is_empty() {
+                div()
+                    .text_sm()
+                    .text_color(rgb(TEXT_MUTED))
+                    .child("Noch keine Chats im lokalen Cache")
+                    .into_any_element()
+            } else {
+                v_flex()
+                    .gap_2()
+                    .children(
+                        conversations
+                            .iter()
+                            .copied()
+                            .enumerate()
+                            .map(|(idx, chat)| {
+                                let badge = self.hub.account_display_name(&chat.account_id);
+                                let presence = chat
+                                    .presence
+                                    .or_else(|| self.hub.account_presence(&chat.account_id))
+                                    .map(|status| format!("{status:?}"))
+                                    .unwrap_or_else(|| "—".into());
+                                let chat_id = chat.id.clone();
+                                let can_call = self.hub.can_place_call(&chat.id);
+                                div()
+                                    .id(("chat-row", idx))
+                                    .p_3()
+                                    .rounded_md()
+                                    .bg(rgb(PANEL_BG))
+                                    .border_1()
+                                    .border_color(rgb(BORDER_HEX))
+                                    .cursor_pointer()
+                                    .on_click(cx.listener(move |this, _, _, cx| {
+                                        let _ = this.hub.open_conversation(&chat_id);
+                                        cx.notify();
+                                    }))
                                     .child(
                                         h_flex()
-                                            .gap_2()
                                             .items_center()
+                                            .justify_between()
+                                            .gap_2()
                                             .child(
                                                 div()
-                                                    .text_xs()
-                                                    .px_2()
-                                                    .rounded_full()
-                                                    .bg(rgb(BORDER_HEX))
-                                                    .child(badge),
+                                                    .text_sm()
+                                                    .font_semibold()
+                                                    .child(chat.title.clone()),
                                             )
                                             .child(
-                                                div()
-                                                    .text_xs()
-                                                    .text_color(rgb(GOLD))
-                                                    .child(chat.unread_count.to_string()),
+                                                h_flex()
+                                                    .gap_2()
+                                                    .items_center()
+                                                    .child(
+                                                        div()
+                                                            .text_xs()
+                                                            .px_2()
+                                                            .rounded_full()
+                                                            .bg(rgb(BORDER_HEX))
+                                                            .child(badge),
+                                                    )
+                                                    .child(
+                                                        div()
+                                                            .text_xs()
+                                                            .text_color(rgb(TEXT_MUTED))
+                                                            .child(presence),
+                                                    )
+                                                    .child(
+                                                        div()
+                                                            .text_xs()
+                                                            .text_color(rgb(GOLD))
+                                                            .child(chat.unread_count.to_string()),
+                                                    ),
                                             ),
-                                    ),
-                            )
+                                    )
+                                    .child(
+                                        div()
+                                            .text_xs()
+                                            .text_color(rgb(TEXT_MUTED))
+                                            .child(chat.latest_line.clone()),
+                                    )
+                                    .when(can_call, |row| {
+                                        let call_id = chat.id.clone();
+                                        row.child(Self::pill_button(
+                                            ("chat-call", idx),
+                                            "Anrufen",
+                                            false,
+                                            move |this, _, cx| {
+                                                let _ = this.hub.place_call(&call_id);
+                                                cx.notify();
+                                            },
+                                            cx,
+                                        ))
+                                    })
+                            }),
+                    )
+                    .into_any_element()
+            })
+    }
+
+    pub(crate) fn render_call_banner(&self, cx: &mut Context<Self>) -> impl IntoElement {
+        let banner = self.hub.call_banner().cloned();
+        let actions = self.hub.call_actions();
+        if let Some(banner) = banner {
+            let account_id = banner.account_id.clone();
+            let answer_id = account_id.clone();
+            let reject_id = account_id.clone();
+            let mute_id = account_id.clone();
+            let hangup_id = account_id.clone();
+            let name = self.hub.account_display_name(&account_id);
+            h_flex()
+                .p_3()
+                .rounded_md()
+                .bg(rgb(AMBER_WARN_BG))
+                .border_1()
+                .border_color(rgb(GOLD))
+                .items_center()
+                .justify_between()
+                .gap_3()
+                .child(
+                    div()
+                        .text_sm()
+                        .font_semibold()
+                        .child(format!("Call {:?} · {name}", banner.state)),
+                )
+                .child(
+                    h_flex()
+                        .gap_2()
+                        .when(actions.answer, |row| {
+                            row.child(Self::pill_button(
+                                "call-answer",
+                                "Annehmen",
+                                true,
+                                move |this, _, cx| {
+                                    let _ = this.hub.answer_call(&answer_id);
+                                    cx.notify();
+                                },
+                                cx,
+                            ))
+                        })
+                        .when(actions.reject, |row| {
+                            row.child(Self::pill_button(
+                                "call-reject",
+                                "Ablehnen",
+                                false,
+                                move |this, _, cx| {
+                                    let _ = this.hub.reject_call(&reject_id);
+                                    cx.notify();
+                                },
+                                cx,
+                            ))
+                        })
+                        .when(actions.mute, |row| {
+                            row.child(Self::pill_button(
+                                "call-mute",
+                                "Stumm",
+                                false,
+                                move |this, _, cx| {
+                                    let _ = this.hub.mute_call(&mute_id, true);
+                                    cx.notify();
+                                },
+                                cx,
+                            ))
+                        })
+                        .when(actions.hangup, |row| {
+                            row.child(Self::pill_button(
+                                "call-hangup",
+                                "Auflegen",
+                                false,
+                                move |this, _, cx| {
+                                    let _ = this.hub.hangup_call(&hangup_id);
+                                    cx.notify();
+                                },
+                                cx,
+                            ))
+                        }),
+                )
+                .into_any_element()
+        } else {
+            div().into_any_element()
+        }
+    }
+
+    pub(crate) fn render_calls(&self, cx: &mut Context<Self>) -> impl IntoElement {
+        let video = self.hub.call_video_account().cloned();
+        v_flex()
+            .flex_1()
+            .gap_2()
+            .child(self.render_session_starts("call-session", cx))
+            .child(if let Some(account_id) = video {
+                let name = self.hub.account_display_name(&account_id);
+                div()
+                    .flex_1()
+                    .p_4()
+                    .rounded_lg()
+                    .bg(rgb(PANEL_BG))
+                    .border_1()
+                    .border_color(rgb(TEAL))
+                    .child(
+                        div()
+                            .text_sm()
+                            .font_semibold()
+                            .child(format!("Session-Fenster · {name}")),
+                    )
+                    .child(
+                        div()
+                            .mt_2()
+                            .text_xs()
+                            .text_color(rgb(TEXT_MUTED))
                             .child(
-                                div()
-                                    .text_xs()
-                                    .text_color(rgb(TEXT_MUTED))
-                                    .child(chat.latest_line.clone()),
-                            )
-                    }),
-            )
-            .into_any_element()
+                                "Bild und Ton laufen im Teams-Fenster dieses Kontos. Die Steuerung bleibt hier.",
+                            ),
+                    )
+                    .into_any_element()
+            } else {
+                div()
+                    .text_sm()
+                    .text_color(rgb(TEXT_MUTED))
+                    .child("Kein verbundener Call")
+                    .into_any_element()
+            })
     }
 
     pub(crate) fn open_new_event_editor(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -909,28 +1160,14 @@ impl XbabelHubView {
                 }
             }
             HubSection::Settings => self.render_settings(cx).into_any_element(),
-            HubSection::Chats => self.render_chats().into_any_element(),
-            HubSection::Calls => v_flex()
-                .flex_1()
-                .items_center()
-                .justify_center()
-                .p_6()
-                .rounded_lg()
-                .bg(rgb(PANEL_BG))
-                .border_1()
-                .border_color(rgb(BORDER_HEX))
-                .child(
-                    div()
-                        .text_sm()
-                        .text_color(rgb(TEXT_MUTED))
-                        .child("Calls werden mit dem Org-1:1-Call aktiviert."),
-                )
-                .into_any_element(),
+            HubSection::Chats => self.render_chats(cx).into_any_element(),
+            HubSection::Calls => self.render_calls(cx).into_any_element(),
         };
 
         let active_stage = self.hub.active_stage().cloned();
         let active_reminder = self.hub.active_reminder().cloned();
         let stage_status = self.stage_status.clone();
+        let show_call_banner = self.hub.call_banner().is_some();
 
         v_flex()
             .flex_1()
@@ -939,6 +1176,7 @@ impl XbabelHubView {
             .p_5()
             .gap_4()
             .child(header)
+            .when(show_call_banner, |el| el.child(self.render_call_banner(cx)))
             .when_some(active_stage, |el, stage| {
                 let elapsed = Utc::now()
                     .timestamp()
@@ -979,6 +1217,15 @@ impl XbabelHubView {
                                         )),
                                 )
                                 .child(div().text_xs().font_semibold().child(stage.title))
+                                .when(self.hub.incoming_call_on_meeting_stage(), |row| {
+                                    row.child(
+                                        div()
+                                            .text_xs()
+                                            .font_semibold()
+                                            .text_color(rgb(GOLD))
+                                            .child("Eingehender Call"),
+                                    )
+                                })
                                 .when_some(status_line, |el, msg| {
                                     el.child(div().text_xs().text_color(rgb(TEXT_MUTED)).child(msg))
                                 }),

@@ -4,12 +4,12 @@
 
 **Blocked by:** 03: Conversation Thread, Send, Mark Read, and Message Notification; 04: Teams Org 1:1 Call
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] A second Chromium for the same **Account** partition is refused.
-- [ ] With a connected **Call**, a Teams meeting join on that **Account** is refused until hangup. Non-Teams meetings still use their own **MeetingStage**.
-- [ ] With no **Call**, a Teams meeting join borrows the **Session**, shows it as a **MeetingStage**, and pauses history, send, and placing a **Call** for that **Account**. The cached list stays.
-- [ ] An incoming **Call** during the borrow surfaces in the **MeetingStage** and does not add a second Hub banner.
-- [ ] Leaving the borrowed **MeetingStage** returns the **Session** to the Teams client so history and send work again.
-- [ ] The Personal **Account** borrows the same way and still exposes no native **Call**. The other **Account** is unaffected.
-- [ ] Hub tests cover the borrow rules with fakes and the shared profile lock. No real browser starts, and no tokens are written to disk.
+- [x] A second Chromium for the same **Account** partition is refused.
+- [x] With a connected **Call**, a Teams meeting join on that **Account** is refused until hangup. Non-Teams meetings still use their own **MeetingStage**.
+- [x] With no **Call**, a Teams meeting join borrows the **Session**, shows it as a **MeetingStage**, and pauses history, send, and placing a **Call** for that **Account**. The cached list stays.
+- [x] An incoming **Call** during the borrow surfaces in the **MeetingStage** and does not add a second Hub banner.
+- [x] Leaving the borrowed **MeetingStage** returns the **Session** to the Teams client so history and send work again.
+- [x] The Personal **Account** borrows the same way and still exposes no native **Call**. The other **Account** is unaffected.
+- [x] Hub tests cover the borrow rules with fakes and the shared profile lock. No real browser starts, and no tokens are written to disk.

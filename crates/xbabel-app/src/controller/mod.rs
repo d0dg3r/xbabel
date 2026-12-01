@@ -21,9 +21,10 @@ pub(crate) use xbabel_calendar::sync::{
     write_outlook_event_to_source,
 };
 pub(crate) use xbabel_core::{
-    AccountId, CalendarSourceKind, ContextFilter, ContextKind, ConversationSummary, MeetingLink,
-    MeetingPlatform, ProviderError, ProviderKind, RsvpStatus, UnifiedEvent,
-    detect_meeting_platform,
+    AccountId, CalendarSourceKind, CallProvider, CallState, ChatLine, ChatProvider, ContextFilter,
+    ContextKind, ConversationKind, ConversationSummary, MeetingLink, MeetingPlatform,
+    PresenceProvider, PresenceStatus, ProviderError, ProviderKind, RsvpStatus, SessionHealth,
+    UnifiedEvent, detect_meeting_platform,
 };
 pub(crate) use xbabel_stage::MeetingStageController;
 pub(crate) use xbabel_stage::chromium::stage_partition_name;
@@ -154,6 +155,19 @@ pub struct HubController {
     anchor_date: NaiveDate,
     cached_events: Vec<UnifiedEvent>,
     cached_conversations: Vec<ConversationSummary>,
+    chat_providers: Vec<Box<dyn ChatProvider>>,
+    call_providers: Vec<Box<dyn CallProvider>>,
+    presence_providers: Vec<Box<dyn PresenceProvider>>,
+    chat_error: Option<String>,
+    open_thread: Option<OpenThread>,
+    call_banner: Option<CallBanner>,
+    incoming_on_stage: bool,
+    session_use: HashMap<AccountId, SessionUse>,
+    live_ports: HashMap<AccountId, u16>,
+    observed_health: HashMap<AccountId, SessionHealth>,
+    presence_by_account: HashMap<AccountId, PresenceStatus>,
+    message_alerts: Vec<HubAlert>,
+    call_video_account: Option<AccountId>,
     selected_event_id: Option<String>,
     last_sync_epoch_secs: Option<i64>,
     last_sync_errors: Vec<SourceSyncError>,
@@ -164,6 +178,8 @@ mod chats;
 mod palette;
 mod settings;
 mod stage;
+
+use chats::{CallBanner, HubAlert, OpenThread, SessionUse};
 
 impl HubController {
     #[allow(dead_code)]
@@ -214,6 +230,19 @@ impl HubController {
             anchor_date: Local::now().date_naive(),
             cached_events,
             cached_conversations,
+            chat_providers: Vec::new(),
+            call_providers: Vec::new(),
+            presence_providers: Vec::new(),
+            chat_error: None,
+            open_thread: None,
+            call_banner: None,
+            incoming_on_stage: false,
+            session_use: HashMap::new(),
+            live_ports: HashMap::new(),
+            observed_health: HashMap::new(),
+            presence_by_account: HashMap::new(),
+            message_alerts: Vec::new(),
+            call_video_account: None,
             selected_event_id: None,
             last_sync_epoch_secs: None,
             last_sync_errors: Vec::new(),
@@ -421,6 +450,7 @@ mod tests {
                     title: "Ada Lovelace".into(),
                     unread_count: 2,
                     latest_line: "Ship the hub".into(),
+                    presence: None,
                 })
                 .expect("upsert direct");
             store
@@ -432,6 +462,7 @@ mod tests {
                     title: "Family".into(),
                     unread_count: 0,
                     latest_line: "Dinner?".into(),
+                    presence: None,
                 })
                 .expect("upsert group");
             store
@@ -443,6 +474,7 @@ mod tests {
                     title: "Deploy bot".into(),
                     unread_count: 1,
                     latest_line: "Build finished".into(),
+                    presence: None,
                 })
                 .expect("upsert bot");
             let channel = store.upsert_conversation(&ConversationSummary {
@@ -453,6 +485,7 @@ mod tests {
                 title: "General".into(),
                 unread_count: 4,
                 latest_line: "stand-up".into(),
+                presence: None,
             });
             assert!(channel.is_err(), "channels are not stored");
             let meeting = store.upsert_conversation(&ConversationSummary {
@@ -463,6 +496,7 @@ mod tests {
                 title: "Sprint meeting".into(),
                 unread_count: 1,
                 latest_line: "notes".into(),
+                presence: None,
             });
             assert!(meeting.is_err(), "meeting chats are not stored");
         }
@@ -508,6 +542,910 @@ mod tests {
                     .all(|item| matches!(item, PaletteItem::Command { .. })),
                 "palette stays on events and commands for {query}"
             );
+        }
+    }
+
+    struct FakeChat {
+        account_id: AccountId,
+        health: SessionHealth,
+        conversations: Result<Vec<ConversationSummary>, String>,
+        messages: Result<Vec<ChatLine>, String>,
+        send_error: Option<String>,
+    }
+
+    impl ChatProvider for FakeChat {
+        fn account_id(&self) -> &AccountId {
+            &self.account_id
+        }
+        fn session_health(&self) -> SessionHealth {
+            self.health
+        }
+        fn list_conversations(&self) -> Result<Vec<ConversationSummary>, ProviderError> {
+            self.conversations.clone().map_err(ProviderError::new)
+        }
+        fn latest_messages(&self, _conversation_id: &str) -> Result<Vec<ChatLine>, ProviderError> {
+            self.messages.clone().map_err(ProviderError::new)
+        }
+        fn send_text(&mut self, _conversation_id: &str, _text: &str) -> Result<(), ProviderError> {
+            match &self.send_error {
+                Some(err) => Err(ProviderError::new(err.clone())),
+                None => Ok(()),
+            }
+        }
+        fn mark_read(&mut self, _conversation_id: &str) -> Result<(), ProviderError> {
+            Ok(())
+        }
+    }
+
+    struct FakePresence {
+        account_id: AccountId,
+        status: PresenceStatus,
+    }
+
+    impl PresenceProvider for FakePresence {
+        fn account_id(&self) -> &AccountId {
+            &self.account_id
+        }
+        fn current_presence(&self) -> Result<PresenceStatus, ProviderError> {
+            Ok(self.status)
+        }
+    }
+
+    struct FakeCall {
+        account_id: AccountId,
+        state: Option<CallState>,
+    }
+
+    impl CallProvider for FakeCall {
+        fn account_id(&self) -> &AccountId {
+            &self.account_id
+        }
+        fn call_state(&self) -> Option<CallState> {
+            self.state
+        }
+        fn place_call(&mut self, _conversation_id: &str) -> Result<(), ProviderError> {
+            self.state = Some(CallState::Connected);
+            Ok(())
+        }
+        fn answer(&mut self) -> Result<(), ProviderError> {
+            Ok(())
+        }
+        fn reject(&mut self) -> Result<(), ProviderError> {
+            Ok(())
+        }
+        fn hangup(&mut self) -> Result<(), ProviderError> {
+            Ok(())
+        }
+        fn set_muted(&mut self, _muted: bool) -> Result<(), ProviderError> {
+            Ok(())
+        }
+    }
+
+    fn chat_summary(
+        id: &str,
+        account: &str,
+        context: ContextKind,
+        kind: ConversationKind,
+        title: &str,
+        unread: u32,
+        line: &str,
+    ) -> ConversationSummary {
+        ConversationSummary {
+            id: id.into(),
+            account_id: AccountId(account.into()),
+            context,
+            kind,
+            title: title.into(),
+            unread_count: unread,
+            latest_line: line.into(),
+            presence: Some(PresenceStatus::Away),
+        }
+    }
+
+    #[test]
+    fn live_refresh_replaces_the_inbox_and_keeps_presence_when_the_session_is_down() {
+        use xbabel_core::{ChatLine, ConversationKind, PresenceStatus, SessionHealth};
+
+        let mut config = HubConfig {
+            accounts: vec![
+                AccountConfig {
+                    id: AccountId("teams:org:1".into()),
+                    display_name: "Work".into(),
+                    provider: ProviderKind::TeamsOrg,
+                    context: ContextKind::Work,
+                },
+                AccountConfig {
+                    id: AccountId("teams:personal:2".into()),
+                    display_name: "Personal".into(),
+                    provider: ProviderKind::TeamsPersonal,
+                    context: ContextKind::Personal,
+                },
+            ],
+            ..HubConfig::default()
+        };
+        let specs = {
+            let store = SqliteHubStore::open_in_memory().expect("store");
+            let hub = HubController::boot(config.clone(), Box::new(store)).expect("boot");
+            hub.teams_session_specs()
+        };
+        assert_eq!(specs.len(), 2);
+        assert_eq!(specs[0].entry_url(), "https://teams.cloud.microsoft/");
+        assert_eq!(specs[1].entry_url(), "https://teams.live.com/v2/");
+
+        config.work_quiet_hours.enabled = true;
+        config.work_quiet_hours.active_start_hour = 8;
+        config.work_quiet_hours.active_end_hour = 18;
+        let mut store = SqliteHubStore::open_in_memory().expect("store");
+        store
+            .upsert_conversation(&chat_summary(
+                "old",
+                "teams:org:1",
+                ContextKind::Work,
+                ConversationKind::Direct,
+                "Old",
+                1,
+                "cached",
+            ))
+            .unwrap();
+        let mut hub = HubController::boot(config, Box::new(store)).expect("boot");
+        hub.attach_chat_provider(Box::new(FakeChat {
+            account_id: AccountId("teams:org:1".into()),
+            health: SessionHealth::Offline,
+            conversations: Err("cdp down".into()),
+            messages: Ok(Vec::new()),
+            send_error: None,
+        }));
+        hub.refresh_live_inbox();
+        assert_eq!(hub.visible_conversations()[0].title, "Old");
+        assert_eq!(hub.chat_error(), Some("cdp down"));
+        assert_eq!(
+            hub.account_presence(&AccountId("teams:org:1".into())),
+            Some(PresenceStatus::Away)
+        );
+
+        hub.attach_chat_provider(Box::new(FakeChat {
+            account_id: AccountId("teams:org:1".into()),
+            health: SessionHealth::Connected,
+            conversations: Ok(vec![
+                chat_summary(
+                    "ada",
+                    "teams:org:1",
+                    ContextKind::Work,
+                    ConversationKind::Direct,
+                    "Ada",
+                    2,
+                    "hi",
+                ),
+                chat_summary(
+                    "chan",
+                    "teams:org:1",
+                    ContextKind::Work,
+                    ConversationKind::Channel,
+                    "General",
+                    9,
+                    "nope",
+                ),
+            ]),
+            messages: Ok(vec![ChatLine {
+                id: "m1".into(),
+                body: "latest page".into(),
+            }]),
+            send_error: None,
+        }));
+        hub.attach_presence_provider(Box::new(FakePresence {
+            account_id: AccountId("teams:org:1".into()),
+            status: PresenceStatus::Available,
+        }));
+        hub.refresh_live_inbox();
+        let titles: Vec<_> = hub
+            .visible_conversations()
+            .iter()
+            .map(|chat| chat.title.as_str())
+            .collect();
+        assert_eq!(titles, vec!["Ada"]);
+        assert_eq!(
+            hub.account_presence(&AccountId("teams:org:1".into())),
+            Some(PresenceStatus::Available)
+        );
+        assert!(hub.chat_error().is_none());
+
+        hub.open_conversation("ada").expect("open");
+        assert_eq!(hub.open_thread().unwrap().lines[0].body, "latest page");
+        assert_eq!(hub.visible_conversations()[0].unread_count, 0);
+
+        let alert = hub.note_new_message("ada", 22);
+        assert!(alert.badge);
+        assert!(!alert.sound);
+        assert!(!alert.desktop);
+        assert_eq!(hub.visible_conversations()[0].unread_count, 1);
+
+        hub.attach_chat_provider(Box::new(FakeChat {
+            account_id: AccountId("teams:org:1".into()),
+            health: SessionHealth::Connected,
+            conversations: Ok(Vec::new()),
+            messages: Ok(Vec::new()),
+            send_error: Some("send failed".into()),
+        }));
+        let err = hub.send_conversation_text("ada", "hello").unwrap_err();
+        assert_eq!(err.message, "send failed");
+        assert_eq!(hub.visible_conversations()[0].title, "Ada");
+        assert_eq!(hub.chat_error(), Some("send failed"));
+    }
+
+    #[test]
+    fn an_empty_page_keeps_the_open_inbox_and_a_sent_line() {
+        use xbabel_core::{ChatLine, ConversationKind, SessionHealth};
+
+        let config = two_teams_config();
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(config, Box::new(store)).expect("boot");
+        hub.attach_chat_provider(Box::new(FakeChat {
+            account_id: AccountId("teams:personal:2".into()),
+            health: SessionHealth::Connected,
+            conversations: Ok(Vec::new()),
+            messages: Ok(Vec::new()),
+            send_error: None,
+        }));
+        hub.attach_chat_provider(Box::new(FakeChat {
+            account_id: AccountId("teams:org:1".into()),
+            health: SessionHealth::Connected,
+            conversations: Ok(vec![chat_summary(
+                "ada",
+                "teams:org:1",
+                ContextKind::Work,
+                ConversationKind::Direct,
+                "Ada",
+                1,
+                "hi",
+            )]),
+            messages: Ok(vec![ChatLine {
+                id: "m1".into(),
+                body: "latest page".into(),
+            }]),
+            send_error: None,
+        }));
+        hub.refresh_live_inbox();
+        assert_eq!(
+            hub.visible_conversations()
+                .iter()
+                .map(|chat| chat.title.as_str())
+                .collect::<Vec<_>>(),
+            vec!["Ada"]
+        );
+        assert!(hub.chat_error().is_none());
+
+        hub.open_conversation("ada").expect("open");
+        hub.attach_chat_provider(Box::new(FakeChat {
+            account_id: AccountId("teams:org:1".into()),
+            health: SessionHealth::Connected,
+            conversations: Ok(Vec::new()),
+            messages: Ok(Vec::new()),
+            send_error: None,
+        }));
+        hub.refresh_live_inbox();
+        assert_eq!(hub.visible_conversations()[0].title, "Ada");
+        assert_eq!(hub.open_thread().unwrap().lines[0].body, "latest page");
+        hub.send_conversation_text("ada", "ping").expect("send");
+        assert_eq!(
+            hub.open_thread().unwrap().lines.last().unwrap().body,
+            "ping"
+        );
+        hub.close_thread();
+        assert!(hub.open_thread().is_none());
+        assert_eq!(hub.visible_conversations()[0].title, "Ada");
+    }
+
+    #[test]
+    fn org_direct_call_answers_into_calls_and_ignores_a_second_ring() {
+        use xbabel_core::{ConversationKind, SessionHealth};
+
+        let mut config = two_teams_config();
+        config.work_quiet_hours.enabled = true;
+        config.work_quiet_hours.active_start_hour = 8;
+        config.work_quiet_hours.active_end_hour = 18;
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(config, Box::new(store)).expect("boot");
+        hub.attach_chat_provider(Box::new(FakeChat {
+            account_id: AccountId("teams:org:1".into()),
+            health: SessionHealth::Connected,
+            conversations: Ok(vec![
+                chat_summary(
+                    "ada",
+                    "teams:org:1",
+                    ContextKind::Work,
+                    ConversationKind::Direct,
+                    "Ada",
+                    0,
+                    "hi",
+                ),
+                chat_summary(
+                    "group",
+                    "teams:org:1",
+                    ContextKind::Work,
+                    ConversationKind::Group,
+                    "Group",
+                    0,
+                    "hi",
+                ),
+            ]),
+            messages: Ok(Vec::new()),
+            send_error: None,
+        }));
+        hub.attach_chat_provider(Box::new(FakeChat {
+            account_id: AccountId("teams:personal:2".into()),
+            health: SessionHealth::Connected,
+            conversations: Ok(vec![chat_summary(
+                "home",
+                "teams:personal:2",
+                ContextKind::Personal,
+                ConversationKind::Direct,
+                "Home",
+                0,
+                "hi",
+            )]),
+            messages: Ok(Vec::new()),
+            send_error: None,
+        }));
+        hub.attach_call_provider(Box::new(FakeCall {
+            account_id: AccountId("teams:org:1".into()),
+            state: None,
+        }));
+        hub.refresh_live_inbox();
+        assert!(hub.can_place_call("ada"));
+        assert!(!hub.can_place_call("group"));
+        assert!(!hub.can_place_call("home"));
+        hub.place_call("ada").expect("place");
+        assert_eq!(hub.section(), HubSection::Calls);
+        assert_eq!(
+            hub.call_video_account().map(|id| id.0.as_str()),
+            Some("teams:org:1")
+        );
+        hub.hangup_call(&AccountId("teams:org:1".into()))
+            .expect("hangup");
+        let alert = hub.receive_incoming_call(&AccountId("teams:org:1".into()), 22);
+        assert!(alert.badge);
+        assert!(!alert.sound);
+        assert!(!alert.desktop);
+        assert_eq!(
+            hub.call_banner().map(|banner| banner.state),
+            Some(CallState::RingingIncoming)
+        );
+        hub.answer_call(&AccountId("teams:org:1".into()))
+            .expect("answer");
+        assert_eq!(hub.section(), HubSection::Calls);
+        hub.receive_incoming_call(&AccountId("teams:org:1".into()), 10);
+        assert_eq!(
+            hub.call_banner().map(|banner| banner.state),
+            Some(CallState::Connected)
+        );
+        hub.mute_call(&AccountId("teams:org:1".into()), true)
+            .expect("mute");
+        hub.reject_call(&AccountId("teams:org:1".into()))
+            .expect("reject");
+    }
+
+    struct LockStage {
+        lock: std::sync::Arc<std::sync::Mutex<xbabel_core::ChromiumProfileLock>>,
+        held: Vec<String>,
+        opens: Vec<String>,
+    }
+
+    impl MeetingStageController for LockStage {
+        fn open_stage(
+            &mut self,
+            account_id: &AccountId,
+            link: &MeetingLink,
+        ) -> Result<(), ProviderError> {
+            self.lock
+                .lock()
+                .unwrap_or_else(|err| err.into_inner())
+                .try_acquire(&account_id.0)?;
+            self.held.push(account_id.0.clone());
+            self.opens.push(link.url.clone());
+            Ok(())
+        }
+        fn toggle_mute(&mut self) -> Result<String, ProviderError> {
+            Ok("stumm".into())
+        }
+        fn close_stage(&mut self) -> Result<(), ProviderError> {
+            let mut guard = self.lock.lock().unwrap_or_else(|err| err.into_inner());
+            for id in self.held.drain(..) {
+                guard.release(&id);
+            }
+            Ok(())
+        }
+    }
+
+    fn two_teams_config() -> HubConfig {
+        HubConfig {
+            accounts: vec![
+                AccountConfig {
+                    id: AccountId("teams:org:1".into()),
+                    display_name: "Work".into(),
+                    provider: ProviderKind::TeamsOrg,
+                    context: ContextKind::Work,
+                },
+                AccountConfig {
+                    id: AccountId("teams:personal:2".into()),
+                    display_name: "Personal".into(),
+                    provider: ProviderKind::TeamsPersonal,
+                    context: ContextKind::Personal,
+                },
+            ],
+            ..HubConfig::default()
+        }
+    }
+
+    #[test]
+    fn teams_meeting_borrows_the_session_and_a_connected_call_blocks_join() {
+        use xbabel_core::{ConversationKind, MeetingPlatform, SessionHealth};
+        use xbabel_store::InMemorySecretStore;
+
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let stage = LockStage {
+            lock: std::sync::Arc::new(std::sync::Mutex::new(
+                xbabel_core::ChromiumProfileLock::default(),
+            )),
+            held: Vec::new(),
+            opens: Vec::new(),
+        };
+        let mut hub = HubController::boot_with_stage(
+            two_teams_config(),
+            None,
+            Box::new(store),
+            Box::new(InMemorySecretStore::default()),
+            Box::new(stage),
+        )
+        .expect("boot");
+        hub.attach_chat_provider(Box::new(FakeChat {
+            account_id: AccountId("teams:org:1".into()),
+            health: SessionHealth::Connected,
+            conversations: Ok(vec![chat_summary(
+                "ada",
+                "teams:org:1",
+                ContextKind::Work,
+                ConversationKind::Direct,
+                "Ada",
+                0,
+                "hi",
+            )]),
+            messages: Ok(vec![ChatLine {
+                id: "m".into(),
+                body: "page".into(),
+            }]),
+            send_error: None,
+        }));
+        hub.attach_chat_provider(Box::new(FakeChat {
+            account_id: AccountId("teams:personal:2".into()),
+            health: SessionHealth::Connected,
+            conversations: Ok(vec![chat_summary(
+                "home",
+                "teams:personal:2",
+                ContextKind::Personal,
+                ConversationKind::Direct,
+                "Home",
+                0,
+                "yo",
+            )]),
+            messages: Ok(vec![ChatLine {
+                id: "p".into(),
+                body: "personal page".into(),
+            }]),
+            send_error: None,
+        }));
+        hub.attach_call_provider(Box::new(FakeCall {
+            account_id: AccountId("teams:org:1".into()),
+            state: None,
+        }));
+        hub.refresh_live_inbox();
+        let teams_event = UnifiedEvent {
+            id: "meet".into(),
+            title: "Teams".into(),
+            start_epoch_secs: 10,
+            end_epoch_secs: 20,
+            source_accounts: vec![AccountId("teams:org:1".into())],
+            meeting_links: vec![MeetingLink {
+                platform: MeetingPlatform::Teams,
+                url: "https://teams.microsoft.com/l/meetup-join/abc".into(),
+            }],
+            ..UnifiedEvent::default()
+        };
+        hub.cached_events.push(teams_event);
+        hub.place_call("ada").expect("call");
+        let blocked = hub.join_event_meeting("meet", 10).unwrap_err();
+        assert!(blocked.message.contains("blockiert"));
+        hub.hangup_call(&AccountId("teams:org:1".into()))
+            .expect("hangup");
+        hub.join_event_meeting("meet", 11).expect("borrow");
+        assert!(hub.send_conversation_text("ada", "nope").is_err());
+        assert!(hub.open_conversation("ada").is_err());
+        assert_eq!(hub.visible_conversations()[0].title, "Ada");
+        hub.receive_incoming_call(&AccountId("teams:org:1".into()), 12);
+        assert!(hub.incoming_call_on_meeting_stage());
+        assert!(hub.call_banner().is_none());
+        hub.open_conversation("home").expect("other account");
+        assert!(!hub.can_place_call("home"));
+        assert!(hub.join_event_meeting("meet", 12).is_err());
+        hub.leave_stage().expect("leave");
+        hub.open_conversation("ada").expect("restored");
+    }
+
+    #[test]
+    fn teams_join_reuses_the_live_session_and_leave_returns_the_client() {
+        use std::cell::RefCell;
+        use std::rc::Rc;
+        use xbabel_core::{ConversationKind, MeetingPlatform, SessionHealth};
+
+        let reused = Rc::new(RefCell::new(Vec::new()));
+        let returned = Rc::new(RefCell::new(Vec::new()));
+        let spawned = Rc::new(RefCell::new(Vec::new()));
+        let lock = std::sync::Arc::new(std::sync::Mutex::new(
+            xbabel_core::ChromiumProfileLock::default(),
+        ));
+        let partition = stage_partition_name(&AccountId("teams:org:1".into()), ContextKind::Work);
+        lock.lock()
+            .unwrap_or_else(|err| err.into_inner())
+            .try_acquire(&partition)
+            .expect("session holds the partition");
+
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let stage = ReuseStage {
+            lock: std::sync::Arc::clone(&lock),
+            partition,
+            reused: Rc::clone(&reused),
+            returned: Rc::clone(&returned),
+            spawned: Rc::clone(&spawned),
+        };
+        let mut hub = HubController::boot_with_stage(
+            two_teams_config(),
+            None,
+            Box::new(store),
+            Box::new(InMemorySecretStore::default()),
+            Box::new(stage),
+        )
+        .expect("boot");
+        hub.note_live_session(AccountId("teams:org:1".into()), 9333);
+        hub.attach_chat_provider(Box::new(FakeChat {
+            account_id: AccountId("teams:org:1".into()),
+            health: SessionHealth::Connected,
+            conversations: Ok(vec![chat_summary(
+                "ada",
+                "teams:org:1",
+                ContextKind::Work,
+                ConversationKind::Direct,
+                "Ada",
+                0,
+                "hi",
+            )]),
+            messages: Ok(vec![ChatLine {
+                id: "m".into(),
+                body: "page".into(),
+            }]),
+            send_error: None,
+        }));
+        hub.refresh_live_inbox();
+        hub.cached_events.push(UnifiedEvent {
+            id: "meet".into(),
+            title: "Teams".into(),
+            start_epoch_secs: 10,
+            end_epoch_secs: 20,
+            source_accounts: vec![AccountId("teams:org:1".into())],
+            meeting_links: vec![MeetingLink {
+                platform: MeetingPlatform::Teams,
+                url: "https://teams.microsoft.com/l/meetup-join/abc".into(),
+            }],
+            ..UnifiedEvent::default()
+        });
+
+        hub.join_event_meeting("meet", 11).expect("reuse");
+        assert_eq!(
+            reused.borrow().as_slice(),
+            [(
+                9333_u16,
+                "https://teams.microsoft.com/l/meetup-join/abc".to_string()
+            )]
+        );
+        assert!(spawned.borrow().is_empty());
+        assert!(hub.send_conversation_text("ada", "wait").is_err());
+        hub.leave_stage().expect("return");
+        assert_eq!(
+            returned.borrow().as_slice(),
+            ["https://teams.cloud.microsoft/"]
+        );
+        assert!(
+            lock.lock()
+                .unwrap_or_else(|err| err.into_inner())
+                .try_acquire(&stage_partition_name(
+                    &AccountId("teams:org:1".into()),
+                    ContextKind::Work
+                ))
+                .is_err(),
+            "the live session still owns the partition"
+        );
+        hub.open_conversation("ada").expect("client again");
+    }
+
+    #[test]
+    fn outgoing_call_stays_dialing_until_connected_and_controls_follow_the_state() {
+        use std::cell::RefCell;
+        use std::rc::Rc;
+        use xbabel_core::{ConversationKind, SessionHealth};
+
+        let placed = Rc::new(RefCell::new(Vec::new()));
+        let state = Rc::new(RefCell::new(None));
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(two_teams_config(), Box::new(store)).expect("boot");
+        hub.attach_chat_provider(Box::new(FakeChat {
+            account_id: AccountId("teams:org:1".into()),
+            health: SessionHealth::Connected,
+            conversations: Ok(vec![chat_summary(
+                "ada",
+                "teams:org:1",
+                ContextKind::Work,
+                ConversationKind::Direct,
+                "Ada",
+                0,
+                "hi",
+            )]),
+            messages: Ok(Vec::new()),
+            send_error: None,
+        }));
+        hub.attach_call_provider(Box::new(RecordingCall {
+            account_id: AccountId("teams:org:1".into()),
+            placed: Rc::clone(&placed),
+            state: Rc::clone(&state),
+        }));
+        hub.refresh_live_inbox();
+        hub.place_call("ada").expect("place");
+        assert_eq!(placed.borrow().as_slice(), ["ada"]);
+        assert_eq!(
+            hub.call_banner().map(|banner| banner.state),
+            Some(CallState::Dialing)
+        );
+        assert!(hub.call_video_account().is_none());
+        let dialing = hub.call_actions();
+        assert!(dialing.hangup);
+        assert!(!dialing.answer && !dialing.reject && !dialing.mute);
+
+        *state.borrow_mut() = Some(CallState::Connected);
+        hub.follow_call_state();
+        assert_eq!(hub.section(), HubSection::Calls);
+        assert_eq!(
+            hub.call_video_account().map(|id| id.0.as_str()),
+            Some("teams:org:1")
+        );
+        let connected = hub.call_actions();
+        assert!(connected.mute && connected.hangup);
+        assert!(!connected.answer && !connected.reject);
+    }
+
+    #[test]
+    fn provider_errors_stay_visible_and_a_down_session_keeps_each_presence() {
+        use xbabel_core::{ConversationKind, SessionHealth};
+
+        let mut config = two_teams_config();
+        config.work_quiet_hours.enabled = true;
+        config.work_quiet_hours.active_start_hour = 8;
+        config.work_quiet_hours.active_end_hour = 18;
+        let mut store = SqliteHubStore::open_in_memory().expect("store");
+        store
+            .upsert_conversation(&ConversationSummary {
+                id: "ada".into(),
+                account_id: AccountId("teams:org:1".into()),
+                context: ContextKind::Work,
+                kind: ConversationKind::Direct,
+                title: "Ada".into(),
+                unread_count: 1,
+                latest_line: "cached".into(),
+                presence: Some(PresenceStatus::Busy),
+            })
+            .unwrap();
+        let mut hub = HubController::boot(config, Box::new(store)).expect("boot");
+        hub.note_live_session(AccountId("teams:org:1".into()), 9333);
+        hub.attach_chat_provider(Box::new(FakeChat {
+            account_id: AccountId("teams:org:1".into()),
+            health: SessionHealth::Connected,
+            conversations: Err("cdp down".into()),
+            messages: Err("thread down".into()),
+            send_error: None,
+        }));
+        hub.attach_chat_provider(Box::new(FakeChat {
+            account_id: AccountId("teams:personal:2".into()),
+            health: SessionHealth::Connected,
+            conversations: Ok(vec![chat_summary(
+                "home",
+                "teams:personal:2",
+                ContextKind::Personal,
+                ConversationKind::Direct,
+                "Home",
+                0,
+                "yo",
+            )]),
+            messages: Ok(Vec::new()),
+            send_error: None,
+        }));
+        hub.refresh_live_inbox();
+        assert_eq!(hub.chat_error(), Some("cdp down"));
+        assert_eq!(hub.visible_conversations()[0].title, "Ada");
+        let _ = hub.open_conversation("ada");
+        assert_eq!(hub.chat_error(), Some("thread down"));
+
+        hub.attach_chat_provider(Box::new(FakeChat {
+            account_id: AccountId("teams:org:1".into()),
+            health: SessionHealth::Connected,
+            conversations: Ok(vec![
+                ConversationSummary {
+                    id: "ada".into(),
+                    account_id: AccountId("teams:org:1".into()),
+                    context: ContextKind::Work,
+                    kind: ConversationKind::Direct,
+                    title: "Ada".into(),
+                    unread_count: 4,
+                    latest_line: "live".into(),
+                    presence: Some(PresenceStatus::Busy),
+                },
+                ConversationSummary {
+                    id: "bob".into(),
+                    account_id: AccountId("teams:org:1".into()),
+                    context: ContextKind::Work,
+                    kind: ConversationKind::Direct,
+                    title: "Bob".into(),
+                    unread_count: 0,
+                    latest_line: "there".into(),
+                    presence: Some(PresenceStatus::Available),
+                },
+            ]),
+            messages: Ok(Vec::new()),
+            send_error: None,
+        }));
+        hub.attach_presence_provider(Box::new(FakePresence {
+            account_id: AccountId("teams:org:1".into()),
+            status: PresenceStatus::Away,
+        }));
+        hub.refresh_live_inbox_at(22);
+        let ada = hub
+            .visible_conversations()
+            .iter()
+            .copied()
+            .find(|chat| chat.id == "ada")
+            .expect("ada");
+        let bob = hub
+            .visible_conversations()
+            .iter()
+            .copied()
+            .find(|chat| chat.id == "bob")
+            .expect("bob");
+        assert_eq!(ada.presence, Some(PresenceStatus::Busy));
+        assert_eq!(bob.presence, Some(PresenceStatus::Available));
+        assert_eq!(
+            hub.account_presence(&AccountId("teams:org:1".into())),
+            Some(PresenceStatus::Away)
+        );
+        let alerts = hub.take_message_alerts();
+        assert_eq!(alerts.len(), 1);
+        assert!(alerts[0].badge);
+        assert!(!alerts[0].sound && !alerts[0].desktop);
+
+        hub.observe_session_health(&AccountId("teams:org:1".into()), SessionHealth::Offline);
+        hub.attach_chat_provider(Box::new(FakeChat {
+            account_id: AccountId("teams:org:1".into()),
+            health: SessionHealth::Connected,
+            conversations: Ok(vec![chat_summary(
+                "gone",
+                "teams:org:1",
+                ContextKind::Work,
+                ConversationKind::Direct,
+                "Gone",
+                0,
+                "wiped",
+            )]),
+            messages: Ok(Vec::new()),
+            send_error: None,
+        }));
+        hub.refresh_live_inbox();
+        assert!(
+            hub.visible_conversations()
+                .iter()
+                .any(|chat| chat.id == "ada")
+        );
+        assert_eq!(
+            hub.visible_conversations()
+                .iter()
+                .find(|chat| chat.id == "ada")
+                .and_then(|chat| chat.presence),
+            Some(PresenceStatus::Busy)
+        );
+    }
+
+    struct RecordingCall {
+        account_id: AccountId,
+        placed: std::rc::Rc<std::cell::RefCell<Vec<String>>>,
+        state: std::rc::Rc<std::cell::RefCell<Option<CallState>>>,
+    }
+
+    impl CallProvider for RecordingCall {
+        fn account_id(&self) -> &AccountId {
+            &self.account_id
+        }
+        fn call_state(&self) -> Option<CallState> {
+            *self.state.borrow()
+        }
+        fn place_call(&mut self, conversation_id: &str) -> Result<(), ProviderError> {
+            self.placed.borrow_mut().push(conversation_id.to_string());
+            *self.state.borrow_mut() = Some(CallState::Dialing);
+            Ok(())
+        }
+        fn answer(&mut self) -> Result<(), ProviderError> {
+            *self.state.borrow_mut() = Some(CallState::Connected);
+            Ok(())
+        }
+        fn reject(&mut self) -> Result<(), ProviderError> {
+            *self.state.borrow_mut() = Some(CallState::Ended);
+            Ok(())
+        }
+        fn hangup(&mut self) -> Result<(), ProviderError> {
+            *self.state.borrow_mut() = Some(CallState::Ended);
+            Ok(())
+        }
+        fn set_muted(&mut self, _muted: bool) -> Result<(), ProviderError> {
+            Ok(())
+        }
+    }
+
+    struct ReuseStage {
+        lock: std::sync::Arc<std::sync::Mutex<xbabel_core::ChromiumProfileLock>>,
+        partition: String,
+        reused: std::rc::Rc<std::cell::RefCell<Vec<(u16, String)>>>,
+        returned: std::rc::Rc<std::cell::RefCell<Vec<String>>>,
+        spawned: std::rc::Rc<std::cell::RefCell<Vec<String>>>,
+    }
+
+    impl MeetingStageController for ReuseStage {
+        fn open_stage(
+            &mut self,
+            account_id: &AccountId,
+            link: &MeetingLink,
+        ) -> Result<(), ProviderError> {
+            self.lock
+                .lock()
+                .unwrap_or_else(|err| err.into_inner())
+                .try_acquire(&self.partition)
+                .map_err(|_| {
+                    ProviderError::new(format!(
+                        "Chromium-Profil '{}' ist bereits geöffnet",
+                        self.partition
+                    ))
+                })?;
+            self.spawned
+                .borrow_mut()
+                .push(format!("{} {}", account_id.0, link.url));
+            Ok(())
+        }
+
+        fn show_borrowed_session(
+            &mut self,
+            _account_id: &AccountId,
+            _context: ContextKind,
+            link: &MeetingLink,
+            debug_port: u16,
+        ) -> Result<(), ProviderError> {
+            self.reused
+                .borrow_mut()
+                .push((debug_port, link.url.clone()));
+            Ok(())
+        }
+
+        fn return_borrowed_session(&mut self, return_url: &str) -> Result<(), ProviderError> {
+            self.returned.borrow_mut().push(return_url.to_string());
+            Ok(())
+        }
+
+        fn toggle_mute(&mut self) -> Result<String, ProviderError> {
+            Ok("stumm".into())
+        }
+
+        fn close_stage(&mut self) -> Result<(), ProviderError> {
+            Ok(())
         }
     }
 
@@ -1678,5 +2616,122 @@ mod tests {
                 .any(|arg| arg == "--headless=new")
         );
         assert!(stage_spawn.commands().is_empty());
+    }
+
+    #[test]
+    fn removing_an_account_drops_its_sources_secret_and_cache() {
+        use xbabel_core::outlook_graph_secret_key;
+
+        let dir = tempfile::tempdir().expect("dir");
+        let cfg_path = dir.path().join("config.toml");
+        let db_path = dir.path().join("hub.sqlite");
+        let store = SqliteHubStore::open(&db_path).expect("db");
+        let mut hub = HubController::boot_with_secrets(
+            HubConfig::default(),
+            Some(cfg_path.clone()),
+            Box::new(store),
+            Box::new(InMemorySecretStore::default()),
+        )
+        .expect("boot");
+        let teams = hub
+            .add_teams_account(
+                "joe@example.org",
+                TeamsAccountKind::Org,
+                ContextKind::Work,
+            )
+            .expect("teams");
+        let _ics = hub
+            .add_ics_source(
+                "Feiertage",
+                "https://example.test/holidays.ics",
+                ContextKind::Personal,
+                "#2DD4BF",
+            )
+            .expect("ics");
+        hub.secrets_mut()
+            .set_secret(&outlook_graph_secret_key(&teams.account_id), "graph-token")
+            .expect("secret");
+        hub.store
+            .upsert_conversation(&chat_summary(
+                "ada",
+                &teams.account_id.0,
+                ContextKind::Work,
+                ConversationKind::Direct,
+                "Ada",
+                1,
+                "hi",
+            ))
+            .expect("chat");
+        hub.store
+            .upsert_unified_event(&UnifiedEvent {
+                id: "ev-teams".into(),
+                title: "Teams Standup".into(),
+                start_epoch_secs: 10,
+                end_epoch_secs: 20,
+                source_accounts: vec![teams.account_id.clone()],
+                source_ids: vec!["src-teams".into()],
+                ..UnifiedEvent::default()
+            })
+            .expect("teams event");
+        hub.store
+            .upsert_unified_event(&UnifiedEvent {
+                id: "ev-ics".into(),
+                title: "Feiertag".into(),
+                start_epoch_secs: 30,
+                end_epoch_secs: 40,
+                source_accounts: vec![AccountId("ics-2".into())],
+                ..UnifiedEvent::default()
+            })
+            .expect("ics event");
+        hub.set_context_default_calendar(ContextKind::Work, Some("src-teams-1".into()))
+            .expect("default");
+
+        hub.remove_account(&teams.account_id).expect("remove");
+
+        assert!(
+            hub.config()
+                .accounts
+                .iter()
+                .all(|account| account.id != teams.account_id)
+        );
+        assert!(
+            hub.config()
+                .calendar_sources
+                .iter()
+                .all(|source| source.account_id != teams.account_id)
+        );
+        assert!(
+            hub.config()
+                .accounts
+                .iter()
+                .any(|account| account.display_name == "Feiertage")
+        );
+        assert!(hub.config().work_default_calendar_id.is_none());
+        assert!(
+            hub.secrets()
+                .get_secret(&outlook_graph_secret_key(&teams.account_id))
+                .expect("read")
+                .is_none()
+        );
+        assert!(hub.visible_conversations().is_empty());
+        let titles: Vec<_> = hub
+            .visible_events()
+            .iter()
+            .map(|event| event.title.as_str())
+            .collect();
+        assert_eq!(titles, vec!["Feiertag"]);
+
+        let reloaded = xbabel_store::load_config(&cfg_path).expect("reload config");
+        assert!(
+            reloaded
+                .accounts
+                .iter()
+                .all(|account| account.id != teams.account_id)
+        );
+        let reopened = SqliteHubStore::open(&db_path).expect("reopen");
+        assert!(reopened.list_conversations().expect("chats").is_empty());
+        let events = reopened.list_events_in_range(0, 100).expect("events");
+        assert_eq!(events.len(), 1);
+        assert_eq!(events[0].title, "Feiertag");
     }
 }

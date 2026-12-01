@@ -4,10 +4,10 @@
 
 **Blocked by:** 02: Live Conversation List, Presence, and Session Start
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] The call action appears on Teams Org 1:1 **Conversation**s only. Group chats and the Personal **Account** have none.
-- [ ] An incoming **Call** always shows a Hub banner. Quiet hours suppress the sound and the desktop notification.
-- [ ] While ringing, the Hub can answer or reject. While connected, it can mute the microphone and hang up, and Calls shows the **Session** video.
-- [ ] A second ring on an **Account** that already has a connected **Call** does not get its own Hub banner.
-- [ ] Hub tests use a fake `CallProvider`. The Teams adapter proves answer, reject, mute, and hangup against loopback CDP, with no browser and no tokens on disk.
+- [x] The call action appears on Teams Org 1:1 **Conversation**s only. Group chats and the Personal **Account** have none.
+- [x] An incoming **Call** always shows a Hub banner. Quiet hours suppress the sound and the desktop notification.
+- [x] While ringing, the Hub can answer or reject. While connected, it can mute the microphone and hang up, and Calls shows the **Session** video.
+- [x] A second ring on an **Account** that already has a connected **Call** does not get its own Hub banner.
+- [x] Hub tests use a fake `CallProvider`. The Teams adapter proves answer, reject, mute, and hangup against loopback CDP, with no browser and no tokens on disk.

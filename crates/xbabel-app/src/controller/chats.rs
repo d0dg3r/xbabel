@@ -1,5 +1,40 @@
 use super::*;
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SessionUse {
+    Down,
+    TeamsClient,
+    InCall,
+    BorrowedByMeeting,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct OpenThread {
+    pub conversation_id: String,
+    pub lines: Vec<ChatLine>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CallBanner {
+    pub account_id: AccountId,
+    pub state: CallState,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct CallActions {
+    pub answer: bool,
+    pub reject: bool,
+    pub mute: bool,
+    pub hangup: bool,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct HubAlert {
+    pub badge: bool,
+    pub sound: bool,
+    pub desktop: bool,
+}
+
 impl HubController {
     pub fn visible_conversations(&self) -> Vec<&ConversationSummary> {
         let mut visible: Vec<&ConversationSummary> = self
@@ -18,5 +53,570 @@ impl HubController {
             .find(|account| &account.id == account_id)
             .map(|account| account.display_name.clone())
             .unwrap_or_else(|| account_id.0.clone())
+    }
+
+    pub fn note_live_session(&mut self, account_id: AccountId, port: u16) {
+        if self.session_use(&account_id) == SessionUse::Down {
+            self.session_use
+                .insert(account_id.clone(), SessionUse::TeamsClient);
+        }
+        self.live_ports.insert(account_id, port);
+    }
+
+    pub fn teams_session_specs(&self) -> Vec<TeamsSessionSpec> {
+        self.config
+            .accounts
+            .iter()
+            .filter_map(|account| {
+                let kind = match account.provider {
+                    ProviderKind::TeamsOrg => TeamsAccountKind::Org,
+                    ProviderKind::TeamsPersonal => TeamsAccountKind::Personal,
+                    _ => return None,
+                };
+                Some(TeamsSessionSpec {
+                    account_id: account.id.clone(),
+                    context: account.context,
+                    kind,
+                    partition_name: stage_partition_name(&account.id, account.context),
+                })
+            })
+            .collect()
+    }
+
+    pub fn attach_chat_provider(&mut self, provider: Box<dyn ChatProvider>) {
+        let account_id = provider.account_id().clone();
+        self.chat_providers
+            .retain(|existing| existing.account_id() != &account_id);
+        self.chat_providers.push(provider);
+    }
+
+    pub fn attach_call_provider(&mut self, provider: Box<dyn CallProvider>) {
+        let account_id = provider.account_id().clone();
+        self.call_providers
+            .retain(|existing| existing.account_id() != &account_id);
+        self.call_providers.push(provider);
+    }
+
+    pub fn attach_presence_provider(&mut self, provider: Box<dyn PresenceProvider>) {
+        let account_id = provider.account_id().clone();
+        self.presence_providers
+            .retain(|existing| existing.account_id() != &account_id);
+        self.presence_providers.push(provider);
+    }
+
+    pub fn chat_error(&self) -> Option<&str> {
+        self.chat_error.as_deref()
+    }
+
+    pub fn open_thread(&self) -> Option<&OpenThread> {
+        self.open_thread.as_ref()
+    }
+
+    pub fn close_thread(&mut self) {
+        self.open_thread = None;
+    }
+
+    pub fn call_banner(&self) -> Option<&CallBanner> {
+        self.call_banner.as_ref()
+    }
+
+    pub fn call_actions(&self) -> CallActions {
+        match self.call_banner.as_ref().map(|banner| banner.state) {
+            Some(CallState::RingingIncoming) => CallActions {
+                answer: true,
+                reject: true,
+                mute: false,
+                hangup: false,
+            },
+            Some(CallState::Dialing) => CallActions {
+                answer: false,
+                reject: false,
+                mute: false,
+                hangup: true,
+            },
+            Some(CallState::Connected) => CallActions {
+                answer: false,
+                reject: false,
+                mute: true,
+                hangup: true,
+            },
+            _ => CallActions {
+                answer: false,
+                reject: false,
+                mute: false,
+                hangup: false,
+            },
+        }
+    }
+
+    pub fn incoming_call_on_meeting_stage(&self) -> bool {
+        self.incoming_on_stage
+    }
+
+    pub fn call_video_account(&self) -> Option<&AccountId> {
+        self.call_video_account.as_ref()
+    }
+
+    pub fn account_presence(&self, account_id: &AccountId) -> Option<PresenceStatus> {
+        self.presence_by_account
+            .get(account_id)
+            .copied()
+            .or_else(|| {
+                self.cached_conversations
+                    .iter()
+                    .find(|chat| &chat.account_id == account_id)
+                    .and_then(|chat| chat.presence)
+            })
+    }
+
+    pub fn observe_session_health(&mut self, account_id: &AccountId, health: SessionHealth) {
+        self.observed_health.insert(account_id.clone(), health);
+    }
+
+    pub fn take_message_alerts(&mut self) -> Vec<HubAlert> {
+        std::mem::take(&mut self.message_alerts)
+    }
+
+    pub fn refresh_live_inbox(&mut self) {
+        self.refresh_live_inbox_at(12);
+    }
+
+    pub fn refresh_live_inbox_at(&mut self, local_hour: u8) {
+        let snapshots: Vec<(
+            AccountId,
+            SessionHealth,
+            Result<Vec<ConversationSummary>, String>,
+        )> = self
+            .chat_providers
+            .iter()
+            .map(|provider| {
+                let account_id = provider.account_id().clone();
+                let health = provider.session_health();
+                let listed = provider.list_conversations().map_err(|err| err.message);
+                (account_id, health, listed)
+            })
+            .collect();
+
+        let mut errors = Vec::new();
+        for (account_id, health, listed) in snapshots {
+            let health = self
+                .observed_health
+                .get(&account_id)
+                .copied()
+                .unwrap_or(health);
+            let list = match listed {
+                Ok(list) => list,
+                Err(err) => {
+                    errors.push(err);
+                    continue;
+                }
+            };
+            if health != SessionHealth::Connected {
+                continue;
+            }
+            if list.is_empty()
+                && self
+                    .cached_conversations
+                    .iter()
+                    .any(|chat| chat.account_id == account_id)
+            {
+                continue;
+            }
+            let presence = self
+                .presence_providers
+                .iter()
+                .find(|provider| provider.account_id() == &account_id)
+                .and_then(|provider| provider.current_presence().ok());
+            self.replace_account_conversations(&account_id, list, presence, local_hour);
+            if self.session_use(&account_id) == SessionUse::Down {
+                self.session_use.insert(account_id, SessionUse::TeamsClient);
+            }
+        }
+        self.chat_error = errors.into_iter().next();
+    }
+
+    pub fn open_conversation(&mut self, conversation_id: &str) -> Result<(), ProviderError> {
+        match self.open_conversation_unread(conversation_id) {
+            Ok(()) => {
+                self.chat_error = None;
+                Ok(())
+            }
+            Err(err) => {
+                self.chat_error = Some(err.message.clone());
+                Err(err)
+            }
+        }
+    }
+
+    fn open_conversation_unread(&mut self, conversation_id: &str) -> Result<(), ProviderError> {
+        let Some(chat) = self
+            .cached_conversations
+            .iter()
+            .find(|chat| chat.id == conversation_id)
+            .cloned()
+        else {
+            return Err(ProviderError::new("Conversation nicht gefunden"));
+        };
+        if self.session_use(&chat.account_id) != SessionUse::TeamsClient {
+            return Err(ProviderError::new("Session ist nicht im Teams-Client"));
+        }
+        let Some(provider) = self
+            .chat_providers
+            .iter_mut()
+            .find(|provider| provider.account_id() == &chat.account_id)
+        else {
+            return Err(ProviderError::new("Kein Chat-Provider für dieses Konto"));
+        };
+        let lines = provider.latest_messages(conversation_id)?;
+        provider.mark_read(conversation_id)?;
+        let mut stored = chat.clone();
+        stored.unread_count = 0;
+        let _ = self.store.upsert_conversation(&stored);
+        if let Some(item) = self
+            .cached_conversations
+            .iter_mut()
+            .find(|item| item.id == conversation_id)
+        {
+            item.unread_count = 0;
+        }
+        self.open_thread = Some(OpenThread {
+            conversation_id: conversation_id.to_string(),
+            lines,
+        });
+        Ok(())
+    }
+
+    pub fn send_conversation_text(
+        &mut self,
+        conversation_id: &str,
+        text: &str,
+    ) -> Result<(), ProviderError> {
+        let Some(chat) = self
+            .cached_conversations
+            .iter()
+            .find(|chat| chat.id == conversation_id)
+            .cloned()
+        else {
+            return Err(ProviderError::new("Conversation nicht gefunden"));
+        };
+        if self.session_use(&chat.account_id) != SessionUse::TeamsClient {
+            return Err(ProviderError::new("Session ist nicht im Teams-Client"));
+        }
+        let Some(provider) = self
+            .chat_providers
+            .iter_mut()
+            .find(|provider| provider.account_id() == &chat.account_id)
+        else {
+            return Err(ProviderError::new("Kein Chat-Provider für dieses Konto"));
+        };
+        if let Err(err) = provider.send_text(conversation_id, text) {
+            self.chat_error = Some(err.message.clone());
+            return Err(err);
+        }
+        if let Some(thread) = self.open_thread.as_mut()
+            && thread.conversation_id == conversation_id
+        {
+            thread.lines.push(ChatLine {
+                id: format!("local-{}", thread.lines.len()),
+                body: text.to_string(),
+            });
+        }
+        self.chat_error = None;
+        Ok(())
+    }
+
+    #[allow(dead_code)]
+    pub fn note_new_message(&mut self, conversation_id: &str, local_hour: u8) -> HubAlert {
+        let stored = self
+            .cached_conversations
+            .iter_mut()
+            .find(|chat| chat.id == conversation_id)
+            .map(|chat| {
+                chat.unread_count = chat.unread_count.saturating_add(1);
+                chat.clone()
+            });
+        if let Some(stored) = stored {
+            let _ = self.store.upsert_conversation(&stored);
+        }
+        let context = self
+            .cached_conversations
+            .iter()
+            .find(|chat| chat.id == conversation_id)
+            .map(|chat| chat.context)
+            .unwrap_or(ContextKind::Work);
+        let allowed = self.quiet_allows(context, local_hour);
+        HubAlert {
+            badge: true,
+            sound: allowed,
+            desktop: allowed,
+        }
+    }
+
+    pub fn can_place_call(&self, conversation_id: &str) -> bool {
+        let Some(chat) = self
+            .cached_conversations
+            .iter()
+            .find(|chat| chat.id == conversation_id)
+        else {
+            return false;
+        };
+        if chat.kind != ConversationKind::Direct {
+            return false;
+        }
+        let org = self.config.accounts.iter().any(|account| {
+            account.id == chat.account_id && account.provider == ProviderKind::TeamsOrg
+        });
+        org && self.session_use(&chat.account_id) == SessionUse::TeamsClient
+    }
+
+    pub fn place_call(&mut self, conversation_id: &str) -> Result<(), ProviderError> {
+        if !self.can_place_call(conversation_id) {
+            return Err(ProviderError::new(
+                "Anrufen geht nur im 1:1-Chat eines Teams-Org-Kontos",
+            ));
+        }
+        let account_id = self
+            .cached_conversations
+            .iter()
+            .find(|chat| chat.id == conversation_id)
+            .map(|chat| chat.account_id.clone())
+            .ok_or_else(|| ProviderError::new("Conversation nicht gefunden"))?;
+        self.call_provider_mut(&account_id)?
+            .place_call(conversation_id)?;
+        let state = self
+            .call_providers
+            .iter()
+            .find(|provider| provider.account_id() == &account_id)
+            .and_then(|provider| provider.call_state());
+        self.apply_reported_call(account_id, state);
+        Ok(())
+    }
+
+    pub fn follow_call_state(&mut self) {
+        let dialing: Vec<AccountId> = self
+            .call_providers
+            .iter()
+            .filter(|provider| provider.call_state() == Some(CallState::Connected))
+            .map(|provider| provider.account_id().clone())
+            .filter(|account_id| {
+                self.call_banner.as_ref().is_some_and(|banner| {
+                    banner.account_id == *account_id && banner.state == CallState::Dialing
+                })
+            })
+            .collect();
+        for account_id in dialing {
+            self.finish_connected_call(account_id);
+        }
+    }
+
+    pub fn poll_calls(&mut self, local_hour: u8) -> Option<HubAlert> {
+        let ringing: Vec<AccountId> = self
+            .call_providers
+            .iter()
+            .filter(|provider| provider.call_state() == Some(CallState::RingingIncoming))
+            .map(|provider| provider.account_id().clone())
+            .collect();
+        let mut alert = None;
+        for account_id in ringing {
+            let already = self.call_banner.as_ref().is_some_and(|banner| {
+                banner.account_id == account_id && banner.state == CallState::RingingIncoming
+            });
+            if already {
+                continue;
+            }
+            alert = Some(self.receive_incoming_call(&account_id, local_hour));
+        }
+        alert
+    }
+
+    pub fn receive_incoming_call(&mut self, account_id: &AccountId, local_hour: u8) -> HubAlert {
+        if self.session_use(account_id) == SessionUse::BorrowedByMeeting {
+            self.incoming_on_stage = true;
+            return HubAlert {
+                badge: false,
+                sound: false,
+                desktop: false,
+            };
+        }
+        if self.session_use(account_id) == SessionUse::InCall {
+            return HubAlert {
+                badge: false,
+                sound: false,
+                desktop: false,
+            };
+        }
+        self.call_banner = Some(CallBanner {
+            account_id: account_id.clone(),
+            state: CallState::RingingIncoming,
+        });
+        self.incoming_on_stage = false;
+        let context = self
+            .config
+            .accounts
+            .iter()
+            .find(|account| &account.id == account_id)
+            .map(|account| account.context)
+            .unwrap_or(ContextKind::Work);
+        let allowed = self.quiet_allows(context, local_hour);
+        HubAlert {
+            badge: true,
+            sound: allowed,
+            desktop: allowed,
+        }
+    }
+
+    pub fn answer_call(&mut self, account_id: &AccountId) -> Result<(), ProviderError> {
+        self.call_provider_mut(account_id)?.answer()?;
+        self.incoming_on_stage = false;
+        self.finish_connected_call(account_id.clone());
+        Ok(())
+    }
+
+    pub fn reject_call(&mut self, account_id: &AccountId) -> Result<(), ProviderError> {
+        self.call_provider_mut(account_id)?.reject()?;
+        self.call_banner = None;
+        self.incoming_on_stage = false;
+        Ok(())
+    }
+
+    pub fn hangup_call(&mut self, account_id: &AccountId) -> Result<(), ProviderError> {
+        self.call_provider_mut(account_id)?.hangup()?;
+        self.call_banner = None;
+        self.call_video_account = None;
+        self.incoming_on_stage = false;
+        self.session_use
+            .insert(account_id.clone(), SessionUse::TeamsClient);
+        Ok(())
+    }
+
+    pub fn mute_call(&mut self, account_id: &AccountId, muted: bool) -> Result<(), ProviderError> {
+        self.call_provider_mut(account_id)?.set_muted(muted)
+    }
+
+    pub(crate) fn session_use(&self, account_id: &AccountId) -> SessionUse {
+        self.session_use
+            .get(account_id)
+            .copied()
+            .unwrap_or(SessionUse::Down)
+    }
+
+    pub(crate) fn blocks_teams_join(&self, account_id: &AccountId) -> bool {
+        self.session_use(account_id) == SessionUse::InCall
+    }
+
+    pub(crate) fn mark_session_borrowed(&mut self, account_id: &AccountId) {
+        self.session_use
+            .insert(account_id.clone(), SessionUse::BorrowedByMeeting);
+    }
+
+    pub(crate) fn mark_session_teams_client(&mut self, account_id: &AccountId) {
+        self.session_use
+            .insert(account_id.clone(), SessionUse::TeamsClient);
+    }
+
+    pub(crate) fn restore_session_use(&mut self, account_id: &AccountId, previous: SessionUse) {
+        self.session_use.insert(account_id.clone(), previous);
+    }
+
+    fn apply_reported_call(&mut self, account_id: AccountId, state: Option<CallState>) {
+        match state {
+            Some(CallState::Connected) => self.finish_connected_call(account_id),
+            Some(CallState::Dialing) => {
+                self.call_video_account = None;
+                self.call_banner = Some(CallBanner {
+                    account_id,
+                    state: CallState::Dialing,
+                });
+            }
+            _ => {}
+        }
+    }
+
+    fn finish_connected_call(&mut self, account_id: AccountId) {
+        self.session_use
+            .insert(account_id.clone(), SessionUse::InCall);
+        self.call_banner = Some(CallBanner {
+            account_id: account_id.clone(),
+            state: CallState::Connected,
+        });
+        self.call_video_account = Some(account_id);
+        self.section = HubSection::Calls;
+    }
+
+    fn call_provider_mut(
+        &mut self,
+        account_id: &AccountId,
+    ) -> Result<&mut Box<dyn CallProvider>, ProviderError> {
+        self.call_providers
+            .iter_mut()
+            .find(|provider| provider.account_id() == account_id)
+            .ok_or_else(|| ProviderError::new("Kein Call-Provider für dieses Konto"))
+    }
+
+    fn replace_account_conversations(
+        &mut self,
+        account_id: &AccountId,
+        list: Vec<ConversationSummary>,
+        presence: Option<PresenceStatus>,
+        local_hour: u8,
+    ) {
+        if let Some(presence) = presence {
+            self.presence_by_account
+                .insert(account_id.clone(), presence);
+        }
+        let previous: Vec<ConversationSummary> = self
+            .cached_conversations
+            .iter()
+            .filter(|chat| &chat.account_id == account_id)
+            .cloned()
+            .collect();
+        self.cached_conversations
+            .retain(|chat| &chat.account_id != account_id);
+        for chat in list {
+            if !chat.kind.is_stored() {
+                continue;
+            }
+            let prior_unread = previous
+                .iter()
+                .find(|item| item.id == chat.id)
+                .map(|item| item.unread_count)
+                .unwrap_or(0);
+            if chat.unread_count > prior_unread {
+                let allowed = self.quiet_allows(chat.context, local_hour);
+                self.message_alerts.push(HubAlert {
+                    badge: true,
+                    sound: allowed,
+                    desktop: allowed,
+                });
+            }
+            let _ = self.store.upsert_conversation(&chat);
+            self.cached_conversations.push(chat);
+        }
+    }
+
+    pub(crate) fn teams_client_url(&self, account_id: &AccountId) -> String {
+        self.config
+            .accounts
+            .iter()
+            .find(|account| &account.id == account_id)
+            .map(|account| match account.provider {
+                ProviderKind::TeamsPersonal => "https://teams.live.com/v2/",
+                _ => "https://teams.cloud.microsoft/",
+            })
+            .unwrap_or("https://teams.cloud.microsoft/")
+            .to_string()
+    }
+
+    fn quiet_allows(&self, context: ContextKind, local_hour: u8) -> bool {
+        let config = match context {
+            ContextKind::Work => &self.config.work_quiet_hours,
+            ContextKind::Personal => &self.config.personal_quiet_hours,
+        };
+        QuietHoursWindow {
+            enabled: config.enabled,
+            active_start_hour: config.active_start_hour,
+            active_end_hour: config.active_end_hour,
+        }
+        .allows(local_hour)
     }
 }

@@ -114,23 +114,10 @@ pub fn read_graph_access_token(debug_port: u16) -> Result<Option<String>, Provid
         .find(|page| !page.url.starts_with("devtools://"))
         .ok_or_else(|| ProviderError::new("Kein aktives Teams-Browser-Target gefunden"))?;
 
-    let js = r#"(() => {
-        const keys = Object.keys(localStorage || {});
-        for (const key of keys) {
-            const lower = key.toLowerCase();
-            if (!lower.includes('accesstoken') && !lower.includes('access_token')) continue;
-            const raw = localStorage.getItem(key);
-            if (!raw) continue;
-            try {
-                const parsed = JSON.parse(raw);
-                const secret = parsed.secret || parsed.accessToken || parsed.access_token;
-                if (typeof secret === 'string' && secret.length > 0) return secret;
-            } catch (_) {
-                if (raw.length > 0 && !raw.startsWith('{')) return raw;
-            }
-        }
-        return '';
-    })()"#;
+    let js = format!(
+        "(() => {{ {}\n return xbabelReadGraphToken(); }})()",
+        include_str!("graph_token.js")
+    );
 
     let eval_resp = send_cdp_command(
         &target.web_socket_debugger_url,

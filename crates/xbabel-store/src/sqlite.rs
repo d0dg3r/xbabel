@@ -5,8 +5,8 @@ use rusqlite::{Connection, params};
 use std::collections::HashSet;
 use std::path::Path;
 use xbabel_core::{
-    AccountId, ContextKind, ConversationKind, ConversationSummary, MeetingLink, RsvpStatus,
-    UnifiedEvent,
+    AccountId, ContextKind, ConversationKind, ConversationSummary, MeetingLink, PresenceStatus,
+    RsvpStatus, UnifiedEvent,
 };
 
 pub struct SqliteHubStore {
@@ -70,13 +70,15 @@ impl SqliteHubStore {
                     kind TEXT NOT NULL,
                     title TEXT NOT NULL,
                     unread_count INTEGER NOT NULL,
-                    latest_line TEXT NOT NULL
+                    latest_line TEXT NOT NULL,
+                    presence TEXT
                 );
                 ",
             )
             .map_err(|err| StoreError::new(format!("init schema failed: {err}")))?;
 
         self.ensure_columns()?;
+        self.ensure_conversation_columns()?;
         Ok(())
     }
 
@@ -136,6 +138,24 @@ impl SqliteHubStore {
         }
         Ok(())
     }
+
+    fn ensure_conversation_columns(&self) -> Result<(), StoreError> {
+        let mut stmt = self
+            .conn
+            .prepare("PRAGMA table_info(conversations)")
+            .map_err(|err| StoreError::new(format!("pragma table_info failed: {err}")))?;
+        let cols: HashSet<String> = stmt
+            .query_map([], |row| row.get::<_, String>(1))
+            .map_err(|err| StoreError::new(format!("query table_info failed: {err}")))?
+            .collect::<Result<HashSet<_>, _>>()
+            .map_err(|err| StoreError::new(format!("collect table_info failed: {err}")))?;
+        if !cols.contains("presence") {
+            self.conn
+                .execute("ALTER TABLE conversations ADD COLUMN presence TEXT", [])
+                .map_err(|err| StoreError::new(format!("migrate conversations failed: {err}")))?;
+        }
+        Ok(())
+    }
 }
 
 impl HubStore for SqliteHubStore {
@@ -149,15 +169,16 @@ impl HubStore for SqliteHubStore {
         self.conn
             .execute(
                 "INSERT INTO conversations (
-                    id, account_id, context, kind, title, unread_count, latest_line
-                 ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)
+                    id, account_id, context, kind, title, unread_count, latest_line, presence
+                 ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)
                  ON CONFLICT(id) DO UPDATE SET
                     account_id = excluded.account_id,
                     context = excluded.context,
                     kind = excluded.kind,
                     title = excluded.title,
                     unread_count = excluded.unread_count,
-                    latest_line = excluded.latest_line",
+                    latest_line = excluded.latest_line,
+                    presence = excluded.presence",
                 params![
                     conversation.id,
                     conversation.account_id.0,
@@ -166,6 +187,7 @@ impl HubStore for SqliteHubStore {
                     conversation.title,
                     conversation.unread_count,
                     conversation.latest_line,
+                    conversation.presence.map(presence_to_str),
                 ],
             )
             .map_err(|err| StoreError::new(format!("upsert conversation failed: {err}")))?;
@@ -176,7 +198,7 @@ impl HubStore for SqliteHubStore {
         let mut stmt = self
             .conn
             .prepare(
-                "SELECT id, account_id, context, kind, title, unread_count, latest_line
+                "SELECT id, account_id, context, kind, title, unread_count, latest_line, presence
                  FROM conversations
                  ORDER BY title ASC",
             )
@@ -329,6 +351,67 @@ impl HubStore for SqliteHubStore {
         }
         Ok(events)
     }
+
+    fn forget_account(
+        &mut self,
+        account_id: &AccountId,
+        removed_source_ids: &[String],
+    ) -> Result<(), StoreError> {
+        self.conn
+            .execute(
+                "DELETE FROM conversations WHERE account_id = ?1",
+                params![account_id.0],
+            )
+            .map_err(|err| StoreError::new(format!("delete conversations failed: {err}")))?;
+        let events = self.list_events_in_range(i64::MIN / 2, i64::MAX / 2)?;
+        for mut event in events {
+            if !event.source_accounts.iter().any(|id| id == account_id) {
+                continue;
+            }
+            event.source_accounts.retain(|id| id != account_id);
+            event
+                .source_ids
+                .retain(|id| !removed_source_ids.iter().any(|removed| removed == id));
+            if event.source_accounts.is_empty() {
+                self.conn
+                    .execute(
+                        "DELETE FROM unified_events WHERE id = ?1",
+                        params![event.id],
+                    )
+                    .map_err(|err| StoreError::new(format!("delete event failed: {err}")))?;
+                self.conn
+                    .execute(
+                        "DELETE FROM events_fts WHERE event_id = ?1",
+                        params![event.id],
+                    )
+                    .map_err(|err| StoreError::new(format!("delete event search failed: {err}")))?;
+            } else {
+                self.upsert_unified_event(&event)?;
+            }
+        }
+        Ok(())
+    }
+}
+
+fn presence_to_str(presence: PresenceStatus) -> &'static str {
+    match presence {
+        PresenceStatus::Available => "available",
+        PresenceStatus::Busy => "busy",
+        PresenceStatus::InCall => "in_call",
+        PresenceStatus::Away => "away",
+        PresenceStatus::Offline => "offline",
+    }
+}
+
+fn presence_from_str(raw: &str) -> Option<PresenceStatus> {
+    match raw {
+        "available" => Some(PresenceStatus::Available),
+        "busy" => Some(PresenceStatus::Busy),
+        "in_call" => Some(PresenceStatus::InCall),
+        "away" => Some(PresenceStatus::Away),
+        "offline" => Some(PresenceStatus::Offline),
+        _ => None,
+    }
 }
 
 fn context_to_str(context: ContextKind) -> &'static str {
@@ -365,6 +448,10 @@ fn row_to_conversation(row: &rusqlite::Row<'_>) -> rusqlite::Result<Conversation
         title: row.get(4)?,
         unread_count: row.get(5)?,
         latest_line: row.get(6)?,
+        presence: row
+            .get::<_, Option<String>>(7)?
+            .as_deref()
+            .and_then(presence_from_str),
     })
 }
 

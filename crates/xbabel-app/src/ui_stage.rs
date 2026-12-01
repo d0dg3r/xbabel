@@ -4,6 +4,18 @@ impl XbabelHubView {
     pub(crate) fn launch_teams_session(&mut self, spec: &TeamsSessionSpec, mode: TeamsLaunchMode) {
         match self.teams_sessions.start_session(spec, mode) {
             Ok(port) => {
+                let endpoint = xbabel_teams::chats::TeamsCdpEndpoint {
+                    account_id: spec.account_id.clone(),
+                    context: spec.context,
+                    port,
+                    health: xbabel_core::SessionHealth::Connected,
+                };
+                self.hub.attach_chat_provider(Box::new(endpoint.clone()));
+                self.hub.attach_call_provider(Box::new(endpoint.clone()));
+                self.hub.attach_presence_provider(Box::new(endpoint));
+                self.hub.note_live_session(spec.account_id.clone(), port);
+                self.hub.refresh_live_inbox();
+                self.refresh_teams_graph_tokens();
                 let mode_label = match mode {
                     TeamsLaunchMode::Visible => "Visible-Login",
                     TeamsLaunchMode::Headless => "Headless",
@@ -33,6 +45,32 @@ impl XbabelHubView {
                 ));
             }
             Err(err) => self.onboarding_status = Some(format!("Teams Probe: {err}")),
+        }
+    }
+    pub(crate) fn refresh_teams_graph_tokens(&mut self) {
+        let account_ids: Vec<_> = self
+            .hub
+            .teams_session_specs()
+            .iter()
+            .map(|spec| spec.account_id.clone())
+            .collect();
+        for account_id in account_ids {
+            if self.teams_sessions.launch_mode(&account_id).is_none() {
+                continue;
+            }
+            match self.teams_sessions.read_graph_token(&account_id) {
+                Ok(Some(token)) => {
+                    let _ =
+                        install_runtime_graph_token(self.hub.secrets_mut(), &account_id, &token);
+                }
+                Ok(None) => {
+                    let _ = self
+                        .hub
+                        .secrets_mut()
+                        .delete_secret(&xbabel_core::outlook_graph_secret_key(&account_id));
+                }
+                Err(_) => {}
+            }
         }
     }
     pub(crate) fn join_meeting(&mut self, event_id: &str, cx: &mut Context<Self>) {
@@ -73,6 +111,38 @@ impl XbabelHubView {
                 .summary(&format!("xbabel: {}", rem.title))
                 .body(&body)
                 .show();
+        }
+        let local_hour = Local::now().hour() as u8;
+        for spec in self.hub.teams_session_specs() {
+            if self.teams_sessions.launch_mode(&spec.account_id).is_some() {
+                let health = self.teams_sessions.session_health(&spec.account_id);
+                self.hub.observe_session_health(&spec.account_id, health);
+            }
+        }
+        self.refresh_teams_graph_tokens();
+        self.hub.refresh_live_inbox_at(local_hour);
+        self.hub.follow_call_state();
+        for alert in self.hub.take_message_alerts() {
+            if alert.desktop {
+                let mut note = notify_rust::Notification::new();
+                note.summary("xbabel: Nachricht")
+                    .body("Neue Chat-Nachricht");
+                if alert.sound {
+                    note.sound_name("message-new-instant");
+                }
+                let _ = note.show();
+            }
+        }
+        if let Some(alert) = self.hub.poll_calls(local_hour) {
+            if alert.desktop {
+                let mut note = notify_rust::Notification::new();
+                note.summary("xbabel: Anruf").body("Eingehender Call");
+                if alert.sound {
+                    note.sound_name("phone-incoming-call");
+                }
+                let _ = note.show();
+            }
+            cx.notify();
         }
         if !due.is_empty() || self.hub.active_reminder().is_some() {
             cx.notify();

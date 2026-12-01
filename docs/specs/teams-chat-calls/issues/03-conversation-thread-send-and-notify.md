@@ -4,10 +4,10 @@
 
 **Blocked by:** 02: Live Conversation List, Presence, and Session Start
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] Opening a **Conversation** with the **Session** on the Teams client shows only the latest page the client already has, and marks the **Conversation** read.
-- [ ] With the **Session** down, or while it is not on the Teams client, the cached list stays and the thread waits.
-- [ ] Plain text sends through the **Session**. A failed send keeps the list and surfaces the error.
-- [ ] A new message increments unread during quiet hours. Sound and the desktop notification are suppressed during that **Context**'s quiet hours. The badge stays.
-- [ ] Hub tests use a fake `ChatProvider`. The Teams adapter proves the latest page, send, and mark-read against loopback CDP, with no browser and no tokens on disk.
+- [x] Opening a **Conversation** with the **Session** on the Teams client shows only the latest page the client already has, and marks the **Conversation** read.
+- [x] With the **Session** down, or while it is not on the Teams client, the cached list stays and the thread waits.
+- [x] Plain text sends through the **Session**. A failed send keeps the list and surfaces the error.
+- [x] A new message increments unread during quiet hours. Sound and the desktop notification are suppressed during that **Context**'s quiet hours. The badge stays.
+- [x] Hub tests use a fake `ChatProvider`. The Teams adapter proves the latest page, send, and mark-read against loopback CDP, with no browser and no tokens on disk.

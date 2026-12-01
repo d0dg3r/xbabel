@@ -21,9 +21,33 @@ impl HubController {
             })?;
         let context = self.resolve_event_context(&event);
         let account_id = self.resolve_stage_account(&event, link.platform, context);
+        let teams_meeting = link.platform == MeetingPlatform::Teams;
+        let previous_use = self.session_use(&account_id);
+        if teams_meeting && self.blocks_teams_join(&account_id) {
+            return Err(ProviderError::new(
+                "Verbundener Call blockiert den Teams-Meeting-Join",
+            ));
+        }
+        if teams_meeting {
+            self.mark_session_borrowed(&account_id);
+        }
 
-        self.stage
-            .open_stage_in_context(&account_id, context, &link)?;
+        let opened = if let Some(port) = teams_meeting
+            .then(|| self.live_ports.get(&account_id).copied())
+            .flatten()
+        {
+            self.stage
+                .show_borrowed_session(&account_id, context, &link, port)
+        } else {
+            self.stage
+                .open_stage_in_context(&account_id, context, &link)
+        };
+        if let Err(err) = opened {
+            if teams_meeting {
+                self.restore_session_use(&account_id, previous_use);
+            }
+            return Err(err);
+        }
         self.reminders.dismiss(&event.id);
         self.pending_reminders
             .retain(|rem| rem.event_id != event.id);
@@ -47,8 +71,23 @@ impl HubController {
         Ok(status)
     }
     pub fn leave_stage(&mut self) -> Result<(), ProviderError> {
-        self.stage.close_stage()?;
+        let teams_account = self.active_stage.as_ref().and_then(|stage| {
+            (stage.link.platform == MeetingPlatform::Teams).then(|| stage.account_id.clone())
+        });
+        if let Some(account_id) = teams_account
+            .as_ref()
+            .filter(|id| self.live_ports.contains_key(id))
+        {
+            let return_url = self.teams_client_url(account_id);
+            self.stage.return_borrowed_session(&return_url)?;
+        } else {
+            self.stage.close_stage()?;
+        }
+        if let Some(account_id) = teams_account {
+            self.mark_session_teams_client(&account_id);
+        }
         self.active_stage = None;
+        self.incoming_on_stage = false;
         Ok(())
     }
     pub fn poll_reminders(&mut self, now_epoch_secs: i64, local_hour: u8) -> Vec<DueReminder> {

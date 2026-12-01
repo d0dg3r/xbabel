@@ -43,6 +43,24 @@ pub trait MeetingStageController {
         self.open_stage(account_id, link)
     }
 
+    /// Shows `link` inside the Chromium that already serves this Account. Does not start a second process.
+    fn show_borrowed_session(
+        &mut self,
+        _account_id: &AccountId,
+        _context: ContextKind,
+        _link: &MeetingLink,
+        _debug_port: u16,
+    ) -> Result<(), ProviderError> {
+        Err(ProviderError::new(
+            "Laufende Session kann nicht als MeetingStage gezeigt werden",
+        ))
+    }
+
+    /// Navigates the borrowed Session back to the Teams client. The process stays up.
+    fn return_borrowed_session(&mut self, _return_url: &str) -> Result<(), ProviderError> {
+        self.close_stage()
+    }
+
     /// Best-effort microphone mute toggle for the currently active MeetingStage.
     fn toggle_mute(&mut self) -> Result<String, ProviderError>;
 

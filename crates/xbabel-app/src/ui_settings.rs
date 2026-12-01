@@ -270,6 +270,7 @@ impl XbabelHubView {
             return;
         }
         self.sync_in_flight = true;
+        self.refresh_teams_graph_tokens();
         let config_snapshot: HubConfig = self.hub.config().clone();
         let now_secs = Utc::now().timestamp();
 
@@ -330,25 +331,7 @@ impl XbabelHubView {
         let pers_default_id = self.hub.config().personal_default_calendar_id.clone();
         let work_qh = self.hub.config().work_quiet_hours.clone();
         let pers_qh = self.hub.config().personal_quiet_hours.clone();
-        let teams_specs: Vec<TeamsSessionSpec> = self
-            .hub
-            .config()
-            .accounts
-            .iter()
-            .filter_map(|acc| {
-                let kind = match acc.provider {
-                    ProviderKind::TeamsOrg => TeamsAccountKind::Org,
-                    ProviderKind::TeamsPersonal => TeamsAccountKind::Personal,
-                    _ => return None,
-                };
-                Some(TeamsSessionSpec {
-                    account_id: acc.id.clone(),
-                    context: acc.context,
-                    kind,
-                    partition_name: stage_partition_name(&acc.id, acc.context),
-                })
-            })
-            .collect();
+        let teams_specs = self.hub.teams_session_specs();
 
         v_flex()
             .id("settings-scroll")
@@ -613,6 +596,7 @@ impl XbabelHubView {
                         } else {
                             "Nur Lesen"
                         };
+                        let account_id = src.account_id.clone();
                         h_flex()
                             .items_center()
                             .justify_between()
@@ -646,16 +630,42 @@ impl XbabelHubView {
                                             .child(access_badge),
                                     ),
                             )
-                            .child(Self::pill_button(
-                                ("src-toggle", idx),
-                                if src.enabled { "An" } else { "Aus" },
-                                src.enabled,
-                                move |this, _, _| {
-                                    let _ =
-                                        this.hub.toggle_calendar_source(&id_toggle, next_enabled);
-                                },
-                                cx,
-                            ))
+                            .child(
+                                h_flex()
+                                    .gap_2()
+                                    .child(Self::pill_button(
+                                        ("src-toggle", idx),
+                                        if src.enabled { "An" } else { "Aus" },
+                                        src.enabled,
+                                        move |this, _, _| {
+                                            let _ = this
+                                                .hub
+                                                .toggle_calendar_source(&id_toggle, next_enabled);
+                                        },
+                                        cx,
+                                    ))
+                                    .child(Self::pill_button(
+                                        ("src-delete", idx),
+                                        "Konto löschen",
+                                        false,
+                                        move |this, _, cx| {
+                                            this.teams_sessions.stop_session(&account_id);
+                                            match this.hub.remove_account(&account_id) {
+                                                Ok(()) => {
+                                                    this.onboarding_status =
+                                                        Some("Konto gelöscht.".into());
+                                                }
+                                                Err(err) => {
+                                                    this.onboarding_status = Some(format!(
+                                                        "Löschen fehlgeschlagen: {err}"
+                                                    ));
+                                                }
+                                            }
+                                            cx.notify();
+                                        },
+                                        cx,
+                                    )),
+                            )
                     })),
             )
             .when(!teams_specs.is_empty(), |el| {
@@ -678,6 +688,7 @@ impl XbabelHubView {
                             let spec_vis = spec.clone();
                             let spec_head = spec.clone();
                             let probe_id = spec.account_id.clone();
+                            let delete_id = spec.account_id.clone();
                             let active_mode = self.teams_sessions.launch_mode(&spec.account_id);
                             let mode_txt = match active_mode {
                                 Some(TeamsLaunchMode::Visible) => "Aktiv (Visible)",
@@ -740,6 +751,27 @@ impl XbabelHubView {
                                             false,
                                             move |this, _, _| {
                                                 this.probe_teams_account_session(&probe_id);
+                                            },
+                                            cx,
+                                        ))
+                                        .child(Self::pill_button(
+                                            ("teams-delete", idx),
+                                            "Konto löschen",
+                                            false,
+                                            move |this, _, cx| {
+                                                this.teams_sessions.stop_session(&delete_id);
+                                                match this.hub.remove_account(&delete_id) {
+                                                    Ok(()) => {
+                                                        this.onboarding_status =
+                                                            Some("Konto gelöscht.".into());
+                                                    }
+                                                    Err(err) => {
+                                                        this.onboarding_status = Some(format!(
+                                                            "Löschen fehlgeschlagen: {err}"
+                                                        ));
+                                                    }
+                                                }
+                                                cx.notify();
                                             },
                                             cx,
                                         )),

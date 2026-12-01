@@ -163,6 +163,92 @@ impl HubController {
         self.persist_config()?;
         Ok(spec)
     }
+    pub fn remove_account(&mut self, account_id: &AccountId) -> Result<(), StoreError> {
+        if !self
+            .config
+            .accounts
+            .iter()
+            .any(|account| &account.id == account_id)
+        {
+            return Err(StoreError::new(format!(
+                "Konto '{}' nicht gefunden",
+                account_id.0
+            )));
+        }
+        let removed_sources: Vec<String> = self
+            .config
+            .calendar_sources
+            .iter()
+            .filter(|source| &source.account_id == account_id)
+            .map(|source| source.id.clone())
+            .collect();
+        self.config
+            .accounts
+            .retain(|account| &account.id != account_id);
+        self.config
+            .calendar_sources
+            .retain(|source| &source.account_id != account_id);
+        if self
+            .config
+            .work_default_calendar_id
+            .as_ref()
+            .is_some_and(|id| removed_sources.iter().any(|removed| removed == id))
+        {
+            self.config.work_default_calendar_id = None;
+        }
+        if self
+            .config
+            .personal_default_calendar_id
+            .as_ref()
+            .is_some_and(|id| removed_sources.iter().any(|removed| removed == id))
+        {
+            self.config.personal_default_calendar_id = None;
+        }
+        for key in [
+            caldav_secret_key(account_id),
+            google_secret_key(account_id),
+            xbabel_core::outlook_graph_secret_key(account_id),
+        ] {
+            self.secrets.delete_secret(&key)?;
+        }
+        self.store.forget_account(account_id, &removed_sources)?;
+        self.cached_conversations
+            .retain(|chat| &chat.account_id != account_id);
+        self.chat_providers
+            .retain(|provider| provider.account_id() != account_id);
+        self.call_providers
+            .retain(|provider| provider.account_id() != account_id);
+        self.presence_providers
+            .retain(|provider| provider.account_id() != account_id);
+        self.live_ports.remove(account_id);
+        self.session_use.remove(account_id);
+        self.observed_health.remove(account_id);
+        self.presence_by_account.remove(account_id);
+        if self
+            .call_banner
+            .as_ref()
+            .is_some_and(|banner| &banner.account_id == account_id)
+        {
+            self.call_banner = None;
+        }
+        if self
+            .call_video_account
+            .as_ref()
+            .is_some_and(|id| id == account_id)
+        {
+            self.call_video_account = None;
+        }
+        if self.open_thread.as_ref().is_some_and(|thread| {
+            self.cached_conversations
+                .iter()
+                .all(|chat| chat.id != thread.conversation_id)
+        }) {
+            self.open_thread = None;
+        }
+        self.refresh_from_store()?;
+        self.cached_conversations = self.store.list_conversations()?;
+        self.persist_config()
+    }
     pub fn toggle_calendar_source(
         &mut self,
         source_id: &str,

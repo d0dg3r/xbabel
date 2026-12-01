@@ -1,7 +1,8 @@
 //! Capability contracts implemented by built-in providers and IPC plugin bridges.
 
 use crate::domain::{
-    AccountId, CallState, ConversationSummary, PresenceStatus, SessionHealth, UnifiedEvent,
+    AccountId, CallState, ChatLine, ConversationSummary, PresenceStatus, SessionHealth,
+    UnifiedEvent,
 };
 use std::fmt;
 
@@ -32,12 +33,19 @@ pub trait ChatProvider {
     fn account_id(&self) -> &AccountId;
     fn session_health(&self) -> SessionHealth;
     fn list_conversations(&self) -> Result<Vec<ConversationSummary>, ProviderError>;
+    fn latest_messages(&self, conversation_id: &str) -> Result<Vec<ChatLine>, ProviderError>;
+    fn send_text(&mut self, conversation_id: &str, text: &str) -> Result<(), ProviderError>;
+    fn mark_read(&mut self, conversation_id: &str) -> Result<(), ProviderError>;
 }
 
 /// Contract for native audio/video/SIP `Call`s.
 pub trait CallProvider {
     fn account_id(&self) -> &AccountId;
     fn call_state(&self) -> Option<CallState>;
+    fn place_call(&mut self, conversation_id: &str) -> Result<(), ProviderError>;
+    fn answer(&mut self) -> Result<(), ProviderError>;
+    fn reject(&mut self) -> Result<(), ProviderError>;
+    fn hangup(&mut self) -> Result<(), ProviderError>;
     fn set_muted(&mut self, muted: bool) -> Result<(), ProviderError>;
 }
 

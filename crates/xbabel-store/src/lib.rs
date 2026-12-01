@@ -10,7 +10,7 @@ pub use sqlite::SqliteHubStore;
 pub use xbabel_core::{CalendarSourceConfig, InMemorySecretStore, SecretStore};
 
 use std::fmt;
-use xbabel_core::{ConversationSummary, EventCache, ProviderError, UnifiedEvent};
+use xbabel_core::{AccountId, ConversationSummary, EventCache, ProviderError, UnifiedEvent};
 
 impl From<ProviderError> for StoreError {
     fn from(err: ProviderError) -> Self {
@@ -65,4 +65,9 @@ pub trait HubStore {
         to_epoch_secs: i64,
     ) -> Result<Vec<UnifiedEvent>, StoreError>;
     fn search_events(&self, query: &str) -> Result<Vec<UnifiedEvent>, StoreError>;
+    fn forget_account(
+        &mut self,
+        account_id: &AccountId,
+        removed_source_ids: &[String],
+    ) -> Result<(), StoreError>;
 }

@@ -1,6 +1,6 @@
 # Product Scope and Anti-Scope
 
-xbabel is a focused work and daily-life communication hub uniting calendars, meetings/telephony, and primary work chats (Microsoft Teams Org & Personal, Jitsi, Google Meet, SIP/VoIP, Zoom, Slack, Matrix, Nextcloud Talk/BigBlueButton). We explicitly exclude email clients, consumer messengers (WhatsApp, Telegram, Signal, iMessage), and social/gaming networks (Discord) so the UI and architecture stay sharp and maintainable.
+xbabel is a focused work and daily-life communication hub uniting calendars, meetings/telephony, and primary work chats (Microsoft Teams Org & Personal, Jitsi, Google Meet, SIP/VoIP, Zoom, Slack, Matrix, Nextcloud Talk/BigBlueButton). We explicitly exclude full email clients, consumer messengers (WhatsApp, Telegram, Signal, iMessage), and social/gaming networks (Discord) so the UI and architecture stay sharp and maintainable. Person-centric mail history on a **Person** (not an inbox UI) is a deliberate carve-out documented in ADR-0007.
 
 ## Considered Options
 

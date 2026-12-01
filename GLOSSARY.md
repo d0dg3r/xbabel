@@ -7,7 +7,7 @@ xbabel is a focused desktop communication and calendar hub that unites work and 
 ### Core Identity & Multi-Account Model
 
 **Hub**:
-The unified desktop application surface combining **CalendarSource** schedules, **Conversation** threads, native **Call** sessions, and **MeetingStage** rooms.
+The unified desktop application surface combining **CalendarSource** schedules, **Conversation** threads, native **Call** sessions, **MeetingStage** rooms, and **Person**-linked mail history.
 _Avoid_: Super-app, universal messenger, workspace
 
 **Provider**:
@@ -19,7 +19,7 @@ A single configured user identity on a **Provider** (such as a Microsoft Teams o
 _Avoid_: Profile, tenant, login, credential
 
 **Context**:
-A user-facing grouping and filter mode (**Work**, **Personal**, or **All**) assigned to each **Account** and **CalendarSource**, governing notification quiet hours and visual badges.
+A user-facing grouping and filter mode (**Work**, **Personal**, or **All**) assigned to each **Account**, **CalendarSource**, **AddressBookSource**, and **MailSource**, governing notification quiet hours and visual badges.
 _Avoid_: Workspace, mode, profile
 
 **Session**:
@@ -39,6 +39,28 @@ _Avoid_: Web meeting, conference tab
 **MeetingStage**:
 An isolated, embedded web-based meeting surface hosted inside the **Hub** for browser-native video platforms (Google Meet, Zoom, Jitsi, Nextcloud Talk, BigBlueButton, and Teams Personal fallback).
 _Avoid_: Browser tab, popup, iframe, external browser
+
+**Participant**:
+A person appearing in a **Conversation**, **Call**, or **MeetingStage**, which the **Hub** may resolve to a **Person** when identity is known.
+_Avoid_: Attendee, peer, member (when meaning the resolvable identity hook)
+
+### People, Address Books & Mail
+
+**Person**:
+A merged real-world identity assembled from one or more **AddressBookSource** entries and known email addresses, used as the anchor for that individual's linked **MailMessage** history in the **Hub**.
+_Avoid_: Contact, correspondent, buddy, address-book entry (when meaning the merged identity)
+
+**AddressBookSource**:
+A toggleable external contacts directory exposed by an **Account** (Microsoft Graph contacts, Google People, or later CardDAV), synced into the **Hub** and contributing to **Person** merge.
+_Avoid_: Contact provider, directory feed, Rolodex
+
+**MailSource**:
+A mailbox exposed by an **Account** (Microsoft Graph mail, Gmail, or later IMAP) from which the **Hub** syncs **MailMessage**s for person-centric history — not a full email client surface.
+_Avoid_: Inbox, email account, mail provider (when meaning the syncable mailbox handle)
+
+**MailMessage**:
+A single email synced from a **MailSource**, linked to the **Person**(s) addressed on it, and shown from that **Person**'s sheet rather than from a global folder tree.
+_Avoid_: Email, mail item, thread (when meaning one message)
 
 ### Calendar & Scheduling
 

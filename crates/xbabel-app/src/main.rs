@@ -31,10 +31,10 @@ use xbabel_calendar::google::{
 use xbabel_calendar::layout::{SimpleRepeat, layout_day_events};
 use xbabel_calendar::sync::{SYNC_INTERVAL_SECS, fetch_all_enabled_sources};
 use xbabel_core::{
-    ChromiumProfileLock, ContextFilter, ContextKind, MeetingPlatform, ProviderKind, RsvpStatus,
-    UnifiedEvent, UrlOpener, XdgUrlOpener,
+    ChromiumProfileLock, ContextFilter, ContextKind, MeetingPlatform, RsvpStatus, UnifiedEvent,
+    UrlOpener, XdgUrlOpener,
 };
-use xbabel_stage::chromium::{ChromiumStageController, stage_partition_name};
+use xbabel_stage::chromium::ChromiumStageController;
 use xbabel_store::{
     CalendarSourceConfig, HubConfig, OsKeyringSecretStore, SecretStore, SqliteHubStore, XdgPaths,
     load_config,
@@ -108,6 +108,7 @@ struct XbabelHubView {
     ed_end_input: Entity<InputState>,
     ed_location_input: Entity<InputState>,
     ed_custom_link_input: Entity<InputState>,
+    chat_draft: Entity<InputState>,
     ed_repeat: SimpleRepeat,
     ed_link_mode: EditorLinkMode,
     ed_extra_sources: Vec<String>,
@@ -148,6 +149,7 @@ impl XbabelHubView {
             cx.new(|cx| InputState::new(window, cx).placeholder("Ort / Raum (optional)"));
         let ed_custom_link_input =
             cx.new(|cx| InputState::new(window, cx).placeholder("https://zoom.us/j/..."));
+        let chat_draft = cx.new(|cx| InputState::new(window, cx).placeholder("Nachricht"));
         let palette_input = cx.new(|cx| {
             InputState::new(window, cx).placeholder("Termine durchsuchen oder Befehl eingeben…")
         });
@@ -202,6 +204,7 @@ impl XbabelHubView {
             ed_end_input,
             ed_location_input,
             ed_custom_link_input,
+            chat_draft,
             ed_repeat: SimpleRepeat::None,
             ed_link_mode: EditorLinkMode::None,
             ed_extra_sources: Vec::new(),

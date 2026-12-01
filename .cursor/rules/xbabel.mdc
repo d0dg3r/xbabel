@@ -20,7 +20,7 @@ You are working on **xbabel** (`/home/joe/Development/example-org/xbabel`), a fo
 
 ## Non-Negotiable Guardrails
 
-- **Strict TDD:** Follow `.agents/skills/tdd/SKILL.md` — write a failing test (**RED**) first, then implement (**GREEN**), then refactor cleanly.
+- **Strict TDD:** Follow `.agents/skills/tdd/SKILL.md` and the workflow in `AGENTS.md`. A request to finish several tickets in one turn does not skip a step. Each slice still starts with a failing test (**RED**), then only enough code to pass (**GREEN**), then refactor. Specs, tickets, and the quality gate stay in that order.
 - **Zero-Token Teams Rule:** Never write Microsoft Teams cookies, MSAL tokens, or Graph tokens to plain files on disk (`config.toml`, logs, or SQLite).
 - **No Secret Leaks:** Never log or commit credentials, client secrets, refresh tokens, `.env`, or local SQLite databases. Backwards-compatible `config.toml` changes must use `#[serde(default)]`.
 - **UI Theme (`gpui-kit`):** `gpui_kit::init(cx)` defaults to Light Mode; always keep `Theme::change(ThemeMode::Dark, None, cx)` active in `crates/xbabel-app/src/main.rs`.

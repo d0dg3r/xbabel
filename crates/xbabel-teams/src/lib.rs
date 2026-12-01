@@ -1,5 +1,6 @@
 //! Microsoft Teams (Org & Personal) provider boundaries using isolated browser/WebView sessions.
 
+pub mod chats;
 pub mod session;
 
 use xbabel_core::{AccountId, ContextKind, ProviderKind};

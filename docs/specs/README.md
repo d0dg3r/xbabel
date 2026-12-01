@@ -9,5 +9,7 @@ Current specs:
 
 - [Hub Shell, Unified Calendar & Smart-Join MeetingStage](hub-calendar-stage/spec.md)
 - [Teams Chat & Calls](teams-chat-calls/spec.md)
+- [Teams Page Bridge](teams-page-bridge/spec.md)
+- [Person, Address Books & Mail-on-Participant](person-mail/spec.md)
 
 See [docs/agents/issue-tracker.md](../agents/issue-tracker.md) for status conventions.

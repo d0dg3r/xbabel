@@ -50,7 +50,8 @@ pub fn effective_stage_route(platform: MeetingPlatform) -> StageRoute {
 struct RunningStage {
     partition: String,
     debug_port: u16,
-    child: Box<dyn ManagedProcess>,
+    /// `None` when the window belongs to a live Teams Session. Leaving it must not kill that process.
+    child: Option<Box<dyn ManagedProcess>>,
 }
 
 /// Launches and controls an isolated Chromium `--app` window via CDP.
@@ -90,8 +91,10 @@ impl ChromiumStageController {
     }
 
     fn kill_running(&mut self) {
-        if let Some(mut stage) = self.running.take() {
-            stage.child.stop();
+        if let Some(mut stage) = self.running.take()
+            && let Some(child) = stage.child.as_mut()
+        {
+            child.stop();
             self.lock().release(&stage.partition);
         }
     }
@@ -100,10 +103,15 @@ impl ChromiumStageController {
         let exited = self
             .running
             .as_mut()
-            .is_some_and(|stage| stage.child.try_exited());
+            .is_some_and(|stage| stage.child.as_mut().is_some_and(|child| child.try_exited()));
         if exited && let Some(stage) = self.running.take() {
             self.lock().release(&stage.partition);
         }
+    }
+
+    fn navigate_port(&self, port: u16, url: &str) -> Result<(), ProviderError> {
+        let target = wait_for_page_target(port, Duration::from_secs(2))?;
+        cdp_navigate(&target.web_socket_debugger_url, url)
     }
 
     fn open_with_partition(
@@ -166,7 +174,7 @@ impl ChromiumStageController {
         self.running = Some(RunningStage {
             partition,
             debug_port: port,
-            child,
+            child: Some(child),
         });
         Ok(())
     }
@@ -195,6 +203,37 @@ impl MeetingStageController for ChromiumStageController {
         let partition = stage_partition_name(account_id, context);
         let profile_dir = stage_profile_dir(&self.profiles_root, account_id, context);
         self.open_with_partition(partition, profile_dir, link)
+    }
+
+    fn show_borrowed_session(
+        &mut self,
+        account_id: &AccountId,
+        context: ContextKind,
+        link: &MeetingLink,
+        debug_port: u16,
+    ) -> Result<(), ProviderError> {
+        if matches!(effective_stage_route(link.platform), StageRoute::NativeCall) {
+            return Err(ProviderError::new(
+                "SIP/NativeCall wird noch nicht über die Embedded MeetingStage geöffnet",
+            ));
+        }
+        self.navigate_port(debug_port, &link.url)?;
+        self.kill_running();
+        self.running = Some(RunningStage {
+            partition: stage_partition_name(account_id, context),
+            debug_port,
+            child: None,
+        });
+        Ok(())
+    }
+
+    fn return_borrowed_session(&mut self, return_url: &str) -> Result<(), ProviderError> {
+        let port = self.running.as_ref().map(|stage| stage.debug_port);
+        if let Some(port) = port {
+            self.navigate_port(port, return_url)?;
+        }
+        self.running = None;
+        Ok(())
     }
 
     fn toggle_mute(&mut self) -> Result<String, ProviderError> {
