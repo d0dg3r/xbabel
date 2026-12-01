@@ -264,8 +264,8 @@ impl HubController {
     }
 
     fn agenda_time_label(&self, ev: &UnifiedEvent) -> String {
-        if ev.all_day_date.is_some() {
-            return self.today_all_day().to_string();
+        if let Some(day) = &ev.all_day_date {
+            return format!("{} {}", self.today_all_day(), self.visible_iso_date(day));
         }
         let start = DateTime::from_timestamp(ev.start_epoch_secs, 0)
             .map(|dt| dt.with_timezone(&Local).format("%H:%M").to_string())
@@ -994,7 +994,7 @@ mod tests {
             .iter()
             .find(|row| row.title == "Feiertag")
             .expect("feiertag");
-        assert_eq!(feiertag.time_label, "ganztägig");
+        assert_eq!(feiertag.time_label, "ganztägig 15.06.2026");
         assert_eq!(feiertag.source_color_hex, "#F5C542");
     }
 

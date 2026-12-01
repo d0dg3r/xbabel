@@ -1,4 +1,5 @@
 use super::*;
+use chrono::Timelike;
 
 impl HubController {
     /// Calendar section title in the active **InterfaceLanguage**.
@@ -296,14 +297,46 @@ impl HubController {
         }
     }
 
+    /// Date the user sees. German is `09.10.2026`. English spells the month.
+    pub(crate) fn visible_date(&self, date: NaiveDate) -> String {
+        match self.interface_language {
+            InterfaceLanguage::German => {
+                format!("{:02}.{:02}.{}", date.day(), date.month(), date.year())
+            }
+            InterfaceLanguage::English => format!(
+                "{} {} {}",
+                date.day(),
+                self.english_month_short(date.month()),
+                date.year()
+            ),
+        }
+    }
+
+    pub(crate) fn visible_iso_date(&self, day: &str) -> String {
+        NaiveDate::parse_from_str(day, "%Y-%m-%d")
+            .map(|date| self.visible_date(date))
+            .unwrap_or_else(|_| day.to_string())
+    }
+
+    pub(crate) fn visible_local_stamp(&self, dt: chrono::DateTime<chrono::Local>) -> String {
+        format!(
+            "{} {:02}:{:02}",
+            self.visible_date(dt.date_naive()),
+            dt.hour(),
+            dt.minute()
+        )
+    }
+
+    fn english_month_short(&self, month: u32) -> &'static str {
+        const NAMES: [&str; 12] = [
+            "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
+        ];
+        NAMES[(month as usize).saturating_sub(1).min(NAMES.len() - 1)]
+    }
+
     pub fn calendar_period_label(&self, date: NaiveDate) -> String {
         let month = self.calendar_month_name(date.month());
-        format!(
-            "{month} {} ({:02}.{:02}.)",
-            date.year(),
-            date.day(),
-            date.month()
-        )
+        format!("{month} {} ({})", date.year(), self.visible_date(date))
     }
 
     fn calendar_month_name(&self, month: u32) -> &'static str {
@@ -342,7 +375,7 @@ impl HubController {
 
     pub fn calendar_day_heading(&self, date: NaiveDate) -> String {
         let weekday = self.calendar_weekday_short(date.weekday());
-        format!("{weekday} {:02}.{:02}.", date.day(), date.month())
+        format!("{weekday} {}", self.visible_date(date))
     }
 
     fn calendar_weekday_short(&self, weekday: Weekday) -> &'static str {
@@ -361,9 +394,10 @@ impl HubController {
     }
 
     pub fn calendar_all_day_dated(&self, day: &str) -> String {
+        let shown = self.visible_iso_date(day);
         match self.interface_language {
-            InterfaceLanguage::German => format!("Ganztägig ({day})"),
-            InterfaceLanguage::English => format!("All day ({day})"),
+            InterfaceLanguage::German => format!("Ganztägig ({shown})"),
+            InterfaceLanguage::English => format!("All day ({shown})"),
         }
     }
 
@@ -406,6 +440,7 @@ impl HubController {
         }
     }
 
+    #[cfg_attr(not(test), allow(dead_code))]
     pub fn calendar_all_day_word(&self) -> &'static str {
         self.phrase("Ganztägig", "All day")
     }
@@ -1206,35 +1241,35 @@ mod tests {
     fn german_calendar_period_label_uses_oktober_and_a_swiss_day() {
         let hub = hub_in("de");
         let day = NaiveDate::from_ymd_opt(2026, 10, 9).expect("day");
-        assert_eq!(hub.calendar_period_label(day), "Oktober 2026 (09.10.)");
+        assert_eq!(hub.calendar_period_label(day), "Oktober 2026 (09.10.2026)");
     }
 
     #[test]
     fn german_calendar_period_label_spells_maerz_with_an_umlaut() {
         let hub = hub_in("de");
         let day = NaiveDate::from_ymd_opt(2026, 3, 1).expect("day");
-        assert_eq!(hub.calendar_period_label(day), "März 2026 (01.03.)");
+        assert_eq!(hub.calendar_period_label(day), "März 2026 (01.03.2026)");
     }
 
     #[test]
     fn english_calendar_period_label_uses_october() {
         let hub = hub_in("en");
         let day = NaiveDate::from_ymd_opt(2026, 10, 9).expect("day");
-        assert_eq!(hub.calendar_period_label(day), "October 2026 (09.10.)");
+        assert_eq!(hub.calendar_period_label(day), "October 2026 (9 Oct 2026)");
     }
 
     #[test]
     fn german_calendar_monday_heading_is_mo() {
         let hub = hub_in("de");
         let day = NaiveDate::from_ymd_opt(2026, 10, 5).expect("monday");
-        assert_eq!(hub.calendar_day_heading(day), "Mo 05.10.");
+        assert_eq!(hub.calendar_day_heading(day), "Mo 05.10.2026");
     }
 
     #[test]
     fn english_calendar_monday_heading_is_mon() {
         let hub = hub_in("en");
         let day = NaiveDate::from_ymd_opt(2026, 10, 5).expect("monday");
-        assert_eq!(hub.calendar_day_heading(day), "Mon 05.10.");
+        assert_eq!(hub.calendar_day_heading(day), "Mon 5 Oct 2026");
     }
 
     #[test]
@@ -1254,7 +1289,7 @@ mod tests {
         let hub = hub_in("de");
         assert_eq!(
             hub.calendar_all_day_dated("2026-10-09"),
-            "Ganztägig (2026-10-09)"
+            "Ganztägig (09.10.2026)"
         );
     }
 
@@ -1263,7 +1298,7 @@ mod tests {
         let hub = hub_in("en");
         assert_eq!(
             hub.calendar_all_day_dated("2026-10-09"),
-            "All day (2026-10-09)"
+            "All day (9 Oct 2026)"
         );
     }
 
@@ -1371,7 +1406,7 @@ mod tests {
             ..UnifiedEvent::default()
         });
         let row = hub.today_agenda(now).into_iter().next().expect("row");
-        assert_eq!(row.time_label, "all day");
+        assert_eq!(row.time_label, "all day 15 Jun 2026");
     }
 
     #[test]

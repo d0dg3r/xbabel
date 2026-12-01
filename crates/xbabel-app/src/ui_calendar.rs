@@ -896,13 +896,7 @@ impl XbabelHubView {
                             )
                             .child(
                                 div().text_xs().text_color(rgb(TEXT_MUTED)).child(
-                                    format_event_time(
-                                        ev,
-                                        ev.all_day_date
-                                            .as_deref()
-                                            .map(|day| self.hub.calendar_all_day_dated(day))
-                                            .unwrap_or_default(),
-                                    ),
+                                    format_event_time(&self.hub, ev),
                                 ),
                             )
                     })),
@@ -948,6 +942,11 @@ impl XbabelHubView {
                     )
                     .children(day_events.into_iter().enumerate().map(|(ev_idx, ev)| {
                         let ev_id = ev.id.clone();
+                        let all_day = ev
+                            .all_day_date
+                            .as_deref()
+                            .map(|day| self.hub.calendar_all_day_dated(day))
+                            .unwrap_or_default();
                         let border = if selected_id == Some(ev.id.as_str()) {
                             GOLD
                         } else {
@@ -970,7 +969,7 @@ impl XbabelHubView {
                                 div()
                                     .text_xs()
                                     .text_color(rgb(TEXT_MUTED))
-                                    .child(format_short_time(ev, self.hub.calendar_all_day_word())),
+                                    .child(format_short_time(ev, &all_day)),
                             )
                     }))
             }))
@@ -1325,13 +1324,7 @@ impl XbabelHubView {
                     .as_ref()
                     .map(|l| platform_label(l.platform))
                     .unwrap_or(self.hub.calendar_plain_badge());
-                let time_summary = format_event_time(
-                    ev,
-                    ev.all_day_date
-                        .as_deref()
-                        .map(|day| self.hub.calendar_all_day_dated(day))
-                        .unwrap_or_default(),
-                );
+                let time_summary = format_event_time(&self.hub, ev);
 
                 div()
                     .id(("ev-row", idx))
@@ -1931,13 +1924,7 @@ impl XbabelHubView {
                         div()
                             .text_xs()
                             .text_color(rgb(TEXT_MUTED))
-                            .child(format_event_time(
-                                ev,
-                                ev.all_day_date
-                                    .as_deref()
-                                    .map(|day| self.hub.calendar_all_day_dated(day))
-                                    .unwrap_or_default(),
-                            )),
+                            .child(format_event_time(&self.hub, ev)),
                     )
                     .when_some(first_link, |el, link| {
                         let join_id = ev_join_id.clone();

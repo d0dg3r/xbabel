@@ -24,6 +24,16 @@ pub enum SettingsField {
     BabelfishOllamaUrl,
     BabelfishModel,
     BabelfishTranslateDefault,
+    HubBackupName,
+    HubBackupPassphrase,
+    HubBackupPassphraseAgain,
+    HubBackupCreate,
+    HubBackupDelete,
+    HubBackupSaveAside,
+    HubBackupPath,
+    HubBackupImport,
+    HubBackupConfirm,
+    HubBackupCancel,
 }
 
 /// One search match: an area name, or a field inside an area.
@@ -98,7 +108,18 @@ impl HubController {
                 SettingsField::BabelfishModel,
                 SettingsField::BabelfishTranslateDefault,
             ],
-            SettingsArea::HubBackup => Vec::new(),
+            SettingsArea::HubBackup => vec![
+                SettingsField::HubBackupName,
+                SettingsField::HubBackupPassphrase,
+                SettingsField::HubBackupPassphraseAgain,
+                SettingsField::HubBackupCreate,
+                SettingsField::HubBackupDelete,
+                SettingsField::HubBackupSaveAside,
+                SettingsField::HubBackupPath,
+                SettingsField::HubBackupImport,
+                SettingsField::HubBackupConfirm,
+                SettingsField::HubBackupCancel,
+            ],
         }
     }
 
@@ -195,6 +216,18 @@ impl HubController {
             SettingsField::BabelfishOllamaUrl => ("Ollama-URL", "Ollama URL"),
             SettingsField::BabelfishModel => ("Modell", "Model"),
             SettingsField::BabelfishTranslateDefault => ("Übersetzen nach", "Translate to"),
+            SettingsField::HubBackupName => ("Name", "Name"),
+            SettingsField::HubBackupPassphrase => ("Passphrase", "Passphrase"),
+            SettingsField::HubBackupPassphraseAgain => {
+                ("Passphrase wiederholen", "Repeat passphrase")
+            }
+            SettingsField::HubBackupCreate => ("Sicherung erstellen", "Create backup"),
+            SettingsField::HubBackupDelete => ("Löschen", "Delete"),
+            SettingsField::HubBackupSaveAside => ("Kopie speichern", "Save a copy"),
+            SettingsField::HubBackupPath => ("Pfad", "Path"),
+            SettingsField::HubBackupImport => ("Importieren", "Import"),
+            SettingsField::HubBackupConfirm => ("Ersetzen", "Replace"),
+            SettingsField::HubBackupCancel => ("Abbrechen", "Cancel"),
         };
         match self.interface_language {
             InterfaceLanguage::German => german,
@@ -339,11 +372,18 @@ mod tests {
         hub.set_settings_search_query("sIcHeRuNg");
         assert_eq!(
             hub.settings_search_hits(),
-            vec![SettingsSearchHit {
-                area: SettingsArea::HubBackup,
-                field: None,
-                label: "Sicherung".into(),
-            }]
+            vec![
+                SettingsSearchHit {
+                    area: SettingsArea::HubBackup,
+                    field: None,
+                    label: "Sicherung".into(),
+                },
+                SettingsSearchHit {
+                    area: SettingsArea::HubBackup,
+                    field: Some(SettingsField::HubBackupCreate),
+                    label: "Sicherung erstellen".into(),
+                },
+            ]
         );
     }
 
@@ -451,6 +491,54 @@ mod tests {
                     label: "Personal quiet hours".into(),
                 },
             ]
+        );
+    }
+
+    #[test]
+    fn english_search_for_create_backup_hits_the_hub_backup_create_label() {
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+        hub.resolve_interface_language("en");
+        hub.set_settings_search_query("create backup");
+        assert_eq!(
+            hub.settings_search_hits(),
+            vec![SettingsSearchHit {
+                area: SettingsArea::HubBackup,
+                field: Some(SettingsField::HubBackupCreate),
+                label: "Create backup".into(),
+            }]
+        );
+    }
+
+    #[test]
+    fn german_search_for_importieren_hits_the_hub_backup_import_label() {
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+        hub.resolve_interface_language("de");
+        hub.set_settings_search_query("importieren");
+        assert_eq!(
+            hub.settings_search_hits(),
+            vec![SettingsSearchHit {
+                area: SettingsArea::HubBackup,
+                field: Some(SettingsField::HubBackupImport),
+                label: "Importieren".into(),
+            }]
+        );
+    }
+
+    #[test]
+    fn english_search_for_repeat_passphrase_hits_the_second_hub_backup_passphrase() {
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+        hub.resolve_interface_language("en");
+        hub.set_settings_search_query("repeat passphrase");
+        assert_eq!(
+            hub.settings_search_hits(),
+            vec![SettingsSearchHit {
+                area: SettingsArea::HubBackup,
+                field: Some(SettingsField::HubBackupPassphraseAgain),
+                label: "Repeat passphrase".into(),
+            }]
         );
     }
 

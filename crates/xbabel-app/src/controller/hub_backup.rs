@@ -75,10 +75,9 @@ impl HubController {
             let Some(teams) = self.teams_runtime.as_mut() else {
                 return;
             };
-            if let Ok(port) =
-                teams.start_session(spec, xbabel_teams::session::TeamsLaunchMode::Headless)
-            {
-                self.note_live_session(account_id.clone(), port);
+            match teams.start_session(spec, xbabel_teams::session::TeamsLaunchMode::Headless) {
+                Ok(port) => self.note_live_session(account_id.clone(), port),
+                Err(_) => self.stop_teams_account(account_id),
             }
         }
     }
@@ -291,13 +290,7 @@ impl HubController {
         passphrase: &str,
     ) -> Result<Vec<String>, StoreError> {
         let path = self.backup_file(name)?;
-        let sealed = std::fs::read(&path).map_err(|err| {
-            StoreError::new(format!(
-                "HubBackup '{}' lesen fehlgeschlagen: {err}",
-                path.display()
-            ))
-        })?;
-        self.dropped_accounts_in_sealed_backup(&sealed, passphrase)
+        self.begin_hub_backup_import_from_file(&path, passphrase)
     }
 
     /// Unseals a caller-chosen **HubBackup** file with a single passphrase.
@@ -307,16 +300,13 @@ impl HubController {
         path: &std::path::Path,
         passphrase: &str,
     ) -> Result<Vec<String>, StoreError> {
-        let sealed = std::fs::read(path).map_err(|err| {
-            StoreError::new(format!(
-                "HubBackup '{}' lesen fehlgeschlagen: {err}",
-                path.display()
-            ))
-        })?;
-        self.dropped_accounts_in_sealed_backup(&sealed, passphrase)
+        let sealed = read_sealed_hub_backup(path)?;
+        self.keep_unsealed_payload_for_confirm(&sealed, passphrase)
     }
 
-    fn dropped_accounts_in_sealed_backup(
+    /// Unseals `sealed`, keeps that payload until confirm or cancel, and names
+    /// the **Account**s confirmation would drop.
+    fn keep_unsealed_payload_for_confirm(
         &mut self,
         sealed: &[u8],
         passphrase: &str,
@@ -325,6 +315,30 @@ impl HubController {
         let imported = parse_hub_backup_payload(&payload)?;
         self.pending_hub_backup_import = Some(payload);
         Ok(self.accounts_that_will_disappear(&imported.config))
+    }
+
+    /// Sentence naming the **Account**s a confirmation would drop.
+    pub fn hub_backup_replace_warning(&self, names: &[String]) -> String {
+        let listed = if names.is_empty() {
+            match self.interface_language {
+                InterfaceLanguage::German => "keine",
+                InterfaceLanguage::English => "none",
+            }
+            .to_string()
+        } else {
+            names.join(", ")
+        };
+        match self.interface_language {
+            InterfaceLanguage::German => format!("Diese Accounts verschwinden: {listed}"),
+            InterfaceLanguage::English => format!("These Accounts will disappear: {listed}"),
+        }
+    }
+
+    /// **Account**s a waiting confirmation would drop. The shell renders this.
+    pub fn hub_backup_accounts_that_will_disappear(&self) -> Option<Vec<String>> {
+        let payload = self.pending_hub_backup_import.as_ref()?;
+        let imported = parse_hub_backup_payload(payload).ok()?;
+        Some(self.accounts_that_will_disappear(&imported.config))
     }
 
     /// Drops a waiting import. The running Hub stays as it was.
@@ -467,15 +481,29 @@ impl HubController {
 }
 
 #[cfg_attr(not(test), allow(dead_code))]
-fn seal_payload(passphrase: &str, payload: &[u8]) -> Result<Vec<u8>, StoreError> {
-    use aes_gcm::aead::Aead;
-    use aes_gcm::{Aes256Gcm, KeyInit};
+fn read_sealed_hub_backup(path: &std::path::Path) -> Result<Vec<u8>, StoreError> {
+    std::fs::read(path).map_err(|err| {
+        StoreError::new(format!(
+            "HubBackup '{}' lesen fehlgeschlagen: {err}",
+            path.display()
+        ))
+    })
+}
+
+fn hub_backup_argon2() -> Result<argon2::Argon2<'static>, StoreError> {
     use argon2::{Algorithm, Argon2, Params, Version};
-    use rand::Rng;
 
     let params = Params::new(19 * 1024, 2, 1, Some(32))
         .map_err(|err| StoreError::new(format!("Argon2id-Parameter fehlgeschlagen: {err}")))?;
-    let argon = Argon2::new(Algorithm::Argon2id, Version::V0x13, params);
+    Ok(Argon2::new(Algorithm::Argon2id, Version::V0x13, params))
+}
+
+fn seal_payload(passphrase: &str, payload: &[u8]) -> Result<Vec<u8>, StoreError> {
+    use aes_gcm::aead::Aead;
+    use aes_gcm::{Aes256Gcm, KeyInit};
+    use rand::Rng;
+
+    let argon = hub_backup_argon2()?;
     let mut salt = [0u8; 16];
     let mut nonce_bytes = [0u8; 12];
     let mut rng = rand::rng();
@@ -503,7 +531,6 @@ fn seal_payload(passphrase: &str, payload: &[u8]) -> Result<Vec<u8>, StoreError>
 fn unseal_payload(passphrase: &str, sealed: &[u8]) -> Result<Vec<u8>, StoreError> {
     use aes_gcm::aead::Aead;
     use aes_gcm::{Aes256Gcm, KeyInit};
-    use argon2::{Algorithm, Argon2, Params, Version};
 
     const MAGIC: &[u8] = b"XBHB1";
     const SALT_LEN: usize = 16;
@@ -515,9 +542,7 @@ fn unseal_payload(passphrase: &str, sealed: &[u8]) -> Result<Vec<u8>, StoreError
     let salt = &sealed[MAGIC.len()..MAGIC.len() + SALT_LEN];
     let nonce_bytes = &sealed[MAGIC.len() + SALT_LEN..header];
     let ciphertext = &sealed[header..];
-    let params = Params::new(19 * 1024, 2, 1, Some(32))
-        .map_err(|err| StoreError::new(format!("Argon2id-Parameter fehlgeschlagen: {err}")))?;
-    let argon = Argon2::new(Algorithm::Argon2id, Version::V0x13, params);
+    let argon = hub_backup_argon2()?;
     let mut key = [0u8; 32];
     argon
         .hash_password_into(passphrase.as_bytes(), salt, &mut key)
@@ -934,6 +959,40 @@ mod tests {
         );
     }
 
+    struct RestartFails {
+        inner: xbabel_core::RecordingProcessSpawner,
+        starts: std::sync::atomic::AtomicUsize,
+    }
+
+    impl RestartFails {
+        fn new() -> Self {
+            Self {
+                inner: xbabel_core::RecordingProcessSpawner::with_binary("chromium-test"),
+                starts: std::sync::atomic::AtomicUsize::new(0),
+            }
+        }
+    }
+
+    impl xbabel_core::ProcessSpawner for RestartFails {
+        fn chromium_binary(&self) -> Option<String> {
+            self.inner.chromium_binary()
+        }
+
+        fn spawn(
+            &self,
+            command: &xbabel_core::ProcessCommand,
+        ) -> Result<Box<dyn xbabel_core::ManagedProcess>, xbabel_core::ProviderError> {
+            let seen = self
+                .starts
+                .fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+            if seen == 0 {
+                self.inner.spawn(command)
+            } else {
+                Err(xbabel_core::ProviderError::new("restart failed"))
+            }
+        }
+    }
+
     fn running_teams_hub(
         dir: &std::path::Path,
         profiles: &std::path::Path,
@@ -961,10 +1020,10 @@ mod tests {
     }
 
     #[test]
-    fn create_restarts_a_running_teams_session_without_a_window_and_does_not_stop_it() {
+    fn create_restarts_a_running_teams_session_without_a_window() {
         let dir = tempfile::tempdir().expect("tempdir");
         let profiles = tempfile::tempdir().expect("profiles");
-        let (mut hub, spawn, account_id) = running_teams_hub(dir.path(), profiles.path());
+        let (mut hub, spawn, _account_id) = running_teams_hub(dir.path(), profiles.path());
         assert_eq!(spawn.commands().len(), 1);
         hub.create_hub_backup("Reise", "correct horse", "correct horse")
             .expect("create");
@@ -979,11 +1038,46 @@ mod tests {
             latest.args.iter().all(|arg| !arg.starts_with("--app=")),
             "the restarted Session has no window"
         );
+    }
+
+    #[test]
+    fn create_restarts_a_running_teams_session_without_a_window_and_does_not_stop_it() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let profiles = tempfile::tempdir().expect("profiles");
+        let (mut hub, _spawn, account_id) = running_teams_hub(dir.path(), profiles.path());
+        hub.create_hub_backup("Reise", "correct horse", "correct horse")
+            .expect("create");
         assert_eq!(
             hub.session_use(&account_id),
             SessionUse::TeamsClient,
             "pause is not Stop"
         );
+    }
+
+    #[test]
+    fn a_failed_restart_does_not_leave_the_session_down_while_it_is_the_teams_client() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let profiles = tempfile::tempdir().expect("profiles");
+        let mut hub = boot_hub(dir.path());
+        let spec = hub
+            .add_teams_account("Arbeit", TeamsAccountKind::Org, ContextKind::Work)
+            .expect("teams account");
+        let spawn = RestartFails::new();
+        let manager = xbabel_teams::session::TeamsSessionManager::with_runtime(
+            profiles.path().to_path_buf(),
+            std::sync::Arc::new(std::sync::Mutex::new(
+                xbabel_core::ChromiumProfileLock::default(),
+            )),
+            Box::new(spawn),
+            std::time::Duration::ZERO,
+        );
+        hub.attach_teams_runtime(manager);
+        hub.open_hub(HubOpenMode::Interactive);
+        hub.create_hub_backup("Reise", "correct horse", "correct horse")
+            .expect("create");
+        assert_eq!(hub.hub_backups(), vec!["Reise".to_string()]);
+        assert!(hub.teams_runtime().launch_mode(&spec.account_id).is_none());
+        assert_ne!(hub.session_use(&spec.account_id), SessionUse::TeamsClient);
     }
 
     #[test]
@@ -1377,6 +1471,35 @@ mod tests {
     }
 
     #[test]
+    fn a_list_import_keeps_the_accounts_that_will_disappear_for_the_shell() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let mut hub = boot_hub(dir.path());
+        hub.add_teams_account("Reise", TeamsAccountKind::Org, ContextKind::Work)
+            .expect("teams");
+        hub.create_hub_backup("Koffer", "correct horse", "correct horse")
+            .expect("create");
+        hub.add_teams_account("Lokal", TeamsAccountKind::Org, ContextKind::Work)
+            .expect("local");
+        hub.begin_hub_backup_import_from_list("Koffer", "correct horse")
+            .expect("import");
+        assert_eq!(
+            hub.hub_backup_accounts_that_will_disappear(),
+            Some(vec!["Lokal".to_string()])
+        );
+    }
+
+    #[test]
+    fn english_replace_warning_names_the_accounts_that_will_disappear() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let mut hub = boot_hub(dir.path());
+        hub.resolve_interface_language("en");
+        assert_eq!(
+            hub.hub_backup_replace_warning(&["Lokal".to_string()]),
+            "These Accounts will disappear: Lokal"
+        );
+    }
+
+    #[test]
     fn import_from_a_chosen_file_asks_for_the_passphrase_once() {
         let dir = tempfile::tempdir().expect("tempdir");
         let mut hub = boot_hub(dir.path());
@@ -1517,8 +1640,17 @@ mod tests {
         assert_eq!(hub.config().accounts[0].display_name, "Arbeit");
     }
 
-    #[test]
-    fn a_confirmed_import_leaves_only_the_backups_accounts_secrets_and_profiles() {
+    struct ConfirmedBackupImport {
+        hub: HubController,
+        reise_key: String,
+        lokal_key: String,
+        reise_profile: std::path::PathBuf,
+        lokal_profile: std::path::PathBuf,
+        _dir: tempfile::TempDir,
+        _profiles: tempfile::TempDir,
+    }
+
+    fn confirm_a_backup_that_drops_lokal() -> ConfirmedBackupImport {
         let dir = tempfile::tempdir().expect("tempdir");
         let profiles = tempfile::tempdir().expect("profiles");
         let mut hub = boot_hub(dir.path());
@@ -1567,46 +1699,72 @@ mod tests {
         std::fs::write(lokal_profile.join("Cookies"), b"local-cookie").expect("lokal cookie");
         hub.begin_hub_backup_import_from_list("Koffer", "correct horse")
             .expect("unseal");
-
         hub.confirm_hub_backup_import().expect("confirm");
+        ConfirmedBackupImport {
+            hub,
+            reise_key,
+            lokal_key,
+            reise_profile,
+            lokal_profile,
+            _dir: dir,
+            _profiles: profiles,
+        }
+    }
 
-        let names: Vec<_> = hub
+    #[test]
+    fn a_confirmed_import_leaves_only_the_backups_accounts() {
+        let imported = confirm_a_backup_that_drops_lokal();
+        let names: Vec<_> = imported
+            .hub
             .config()
             .accounts
             .iter()
             .map(|account| account.display_name.clone())
             .collect();
         assert_eq!(names, vec!["Reise".to_string()]);
+    }
+
+    #[test]
+    fn a_confirmed_import_restores_the_sealed_hub_configuration() {
+        let imported = confirm_a_backup_that_drops_lokal();
         assert_eq!(
-            hub.config().default_jitsi_base_url,
+            imported.hub.config().default_jitsi_base_url,
             "https://meet.example.test/sealed"
         );
+    }
+
+    #[test]
+    fn a_confirmed_import_leaves_only_the_backups_secrets() {
+        let imported = confirm_a_backup_that_drops_lokal();
         assert_eq!(
-            hub.secrets()
-                .get_secret(&reise_key)
+            imported
+                .hub
+                .secrets()
+                .get_secret(&imported.reise_key)
                 .expect("read")
                 .as_deref(),
             Some("sealed-secret")
         );
         assert_eq!(
-            hub.secrets()
-                .get_secret(&lokal_key)
+            imported
+                .hub
+                .secrets()
+                .get_secret(&imported.lokal_key)
                 .expect("read")
                 .as_deref(),
             None
         );
+    }
+
+    #[test]
+    fn a_confirmed_import_leaves_only_the_backups_profiles() {
+        let imported = confirm_a_backup_that_drops_lokal();
         assert_eq!(
-            std::fs::read(reise_profile.join("Cookies")).expect("cookie"),
+            std::fs::read(imported.reise_profile.join("Cookies")).expect("cookie"),
             b"sealed-cookie"
         );
-        assert!(
-            !reise_profile.join("Local State").exists(),
-            "the live profile file is gone"
-        );
-        assert!(
-            !lokal_profile.exists(),
-            "the dropped Account profile is gone"
-        );
+        assert!(!imported.reise_profile.join("Local State").exists());
+        assert!(!imported.lokal_profile.exists());
     }
 
     #[test]

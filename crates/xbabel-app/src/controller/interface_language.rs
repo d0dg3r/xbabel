@@ -101,11 +101,11 @@ impl HubController {
         }
     }
 
-    /// Teams visible-login button in the active **InterfaceLanguage**.
-    pub fn settings_open_teams_login(&self) -> &'static str {
+    /// Teams sign-in button in the active **InterfaceLanguage**.
+    pub fn settings_open_teams_sign_in(&self) -> &'static str {
         match self.interface_language {
-            InterfaceLanguage::German => "Teams-Login öffnen (Visible)",
-            InterfaceLanguage::English => "Open Teams login (Visible)",
+            InterfaceLanguage::German => "Teams-Anmeldung öffnen",
+            InterfaceLanguage::English => "Open Teams sign-in",
         }
     }
 
@@ -264,10 +264,37 @@ impl HubController {
 
     /// Settings failure the user can see, in the active **InterfaceLanguage**.
     pub fn visible_failure(&self, message: &str) -> String {
+        let message = self.known_hub_backup_failure(message);
         match self.interface_language {
             InterfaceLanguage::German => format!("Fehler: {message}"),
             InterfaceLanguage::English => format!("Error: {message}"),
         }
+    }
+
+    /// Known **HubBackup** failures, mapped when English is active.
+    fn known_hub_backup_failure(&self, message: &str) -> String {
+        if self.interface_language != InterfaceLanguage::English {
+            return message.to_string();
+        }
+        if let Some(name) = hub_backup_quoted_name(message, "' gibt es schon") {
+            return format!("HubBackup '{name}' already exists");
+        }
+        if let Some(name) = hub_backup_quoted_name(message, "' fehlt") {
+            return format!("HubBackup '{name}' is missing");
+        }
+        match message {
+            "HubBackup-Name ist leer" => "HubBackup name is empty",
+            "HubBackup-Passphrase ist leer" => "HubBackup passphrase is empty",
+            "HubBackup-Passphrasen stimmen nicht überein" => "HubBackup passphrases do not match",
+            "HubBackup-Passphrase stimmt nicht" => "HubBackup passphrase is wrong",
+            "Datei ist kein HubBackup" => "File is not a HubBackup",
+            "Kein HubBackup-Import wartet auf Bestätigung" => {
+                "No HubBackup import is waiting for confirmation"
+            }
+            "Kein Hub-Verzeichnis für HubBackup" => "No Hub directory for a HubBackup",
+            other => other,
+        }
+        .to_string()
     }
 
     /// Stage status the user can see, in the active **InterfaceLanguage**.
@@ -291,20 +318,23 @@ impl HubController {
     }
 }
 
+fn hub_backup_quoted_name<'a>(message: &'a str, suffix: &str) -> Option<&'a str> {
+    message
+        .strip_prefix("HubBackup '")
+        .and_then(|rest| rest.strip_suffix(suffix))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use xbabel_store::SqliteHubStore;
 
     #[test]
-    fn english_teams_submit_says_open_teams_login() {
+    fn english_teams_submit_says_open_teams_sign_in() {
         let store = SqliteHubStore::open_in_memory().expect("store");
         let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
         hub.resolve_interface_language("en");
-        assert_eq!(
-            hub.settings_open_teams_login(),
-            "Open Teams login (Visible)"
-        );
+        assert_eq!(hub.settings_open_teams_sign_in(), "Open Teams sign-in");
     }
 
     #[test]
@@ -517,6 +547,52 @@ mod tests {
         let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
         hub.resolve_interface_language("en");
         assert_eq!(hub.settings_save_label(), "Save");
+    }
+
+    #[test]
+    fn english_hub_backup_empty_name_failure_is_not_left_in_german() {
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+        hub.resolve_interface_language("en");
+        assert_eq!(
+            hub.visible_failure("HubBackup-Name ist leer"),
+            "Error: HubBackup name is empty"
+        );
+    }
+
+    #[test]
+    fn english_hub_backup_failures_the_user_can_see_follow_the_active_language() {
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+        hub.resolve_interface_language("en");
+        assert_eq!(
+            hub.visible_failure("HubBackup-Passphrase ist leer"),
+            "Error: HubBackup passphrase is empty"
+        );
+        assert_eq!(
+            hub.visible_failure("HubBackup-Passphrasen stimmen nicht überein"),
+            "Error: HubBackup passphrases do not match"
+        );
+        assert_eq!(
+            hub.visible_failure("HubBackup 'Reise' gibt es schon"),
+            "Error: HubBackup 'Reise' already exists"
+        );
+        assert_eq!(
+            hub.visible_failure("HubBackup 'Reise' fehlt"),
+            "Error: HubBackup 'Reise' is missing"
+        );
+        assert_eq!(
+            hub.visible_failure("HubBackup-Passphrase stimmt nicht"),
+            "Error: HubBackup passphrase is wrong"
+        );
+        assert_eq!(
+            hub.visible_failure("Datei ist kein HubBackup"),
+            "Error: File is not a HubBackup"
+        );
+        assert_eq!(
+            hub.visible_failure("Kein HubBackup-Import wartet auf Bestätigung"),
+            "Error: No HubBackup import is waiting for confirmation"
+        );
     }
 
     #[test]
