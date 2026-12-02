@@ -10,7 +10,7 @@ use session::{Method, Request};
 use xbabel_core::{
     AccountId, CallProvider, CallState, ChannelSummary, ChatLine, ChatProvider, ContextKind,
     ConversationKind, ConversationSummary, DirectoryPerson, Participant, PresenceProvider,
-    PresenceStatus, ProviderError, SessionHealth,
+    PresenceStatus, ProviderError, ReadReceipt, SessionHealth, TypingHint,
 };
 
 /// Opening a Personal **DirectoryPerson** starts a 1:1 **Conversation** with a **Participant**.
@@ -458,6 +458,47 @@ impl ChatProvider for TeamsPersonalLibraryChat {
             self.conversations.push(conversation.clone());
         }
         Ok((conversation, participant))
+    }
+
+    fn edit_message(
+        &mut self,
+        _conversation_id: &str,
+        _message_id: &str,
+        _text: &str,
+    ) -> Result<(), ProviderError> {
+        Err(personal_not_researched(PersonalOperation::EditMessage))
+    }
+
+    fn soft_delete_message(
+        &mut self,
+        _conversation_id: &str,
+        _message_id: &str,
+    ) -> Result<(), ProviderError> {
+        Err(personal_not_researched(PersonalOperation::DeleteMessage))
+    }
+
+    fn undo_delete_message(
+        &mut self,
+        _conversation_id: &str,
+        _message_id: &str,
+    ) -> Result<(), ProviderError> {
+        Err(personal_not_researched(PersonalOperation::DeleteMessage))
+    }
+
+    fn set_typing(
+        &mut self,
+        _conversation_id: &str,
+        _active: bool,
+    ) -> Result<(), ProviderError> {
+        Err(personal_not_researched(PersonalOperation::Typing))
+    }
+
+    fn typing_hints(&self, _conversation_id: &str) -> Result<Vec<TypingHint>, ProviderError> {
+        Err(personal_not_researched(PersonalOperation::Typing))
+    }
+
+    fn read_receipts(&self, _conversation_id: &str) -> Result<Vec<ReadReceipt>, ProviderError> {
+        Err(personal_not_researched(PersonalOperation::ReadReceipts))
     }
 }
 

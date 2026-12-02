@@ -375,6 +375,10 @@ pub struct ChatLine {
     pub id: String,
     pub body: String,
     pub parts: Vec<MessagePart>,
+    /// True when Teams recorded an edit (`edittime`).
+    pub edited: bool,
+    /// True when the message is soft-deleted (`deletetime`).
+    pub deleted: bool,
 }
 
 impl ChatLine {
@@ -384,8 +388,26 @@ impl ChatLine {
             id: id.into(),
             body: body.into(),
             parts: Vec::new(),
+            edited: false,
+            deleted: false,
         }
     }
+}
+
+/// Someone is writing on an open **Conversation** or **Channel**.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TypingHint {
+    pub thread_id: String,
+    pub participant_id: String,
+    pub display_name: String,
+}
+
+/// A participant has read a message on a **Conversation** or **Channel**.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ReadReceipt {
+    pub thread_id: String,
+    pub message_id: String,
+    pub reader_id: String,
 }
 
 /// A timed send belonging to a **Conversation** or **Channel**; Teams holds the clock.

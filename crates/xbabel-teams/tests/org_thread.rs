@@ -185,6 +185,8 @@ async fn org_library_chat_provider_opens_thread_send_and_mark_read() {
             id: "1000".into(),
             body: "Ship the hub".into(),
             parts: Vec::new(),
+            edited: false,
+                deleted: false,
         }],
         1000,
     );
@@ -248,6 +250,8 @@ async fn org_library_chat_send_and_mark_read_with_transport_use_chatsvc() {
             id: "2000".into(),
             body: "hi".into(),
             parts: Vec::new(),
+            edited: false,
+                deleted: false,
         }],
         2000,
     );

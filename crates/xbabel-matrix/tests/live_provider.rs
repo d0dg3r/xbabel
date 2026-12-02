@@ -79,6 +79,8 @@ fn live_provider_latest_messages_returns_element_fallback_when_undecryptable() {
             id: "1".into(),
             body: "cipher".into(),
             parts: Vec::new(),
+            edited: false,
+                deleted: false,
         }],
     );
     let provider = MatrixLiveChatProvider::with_backend(
