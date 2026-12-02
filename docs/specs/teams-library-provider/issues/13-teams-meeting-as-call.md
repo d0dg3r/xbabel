@@ -4,10 +4,10 @@
 
 **Blocked by:** 12
 
-**Status:** claimed
+**Status:** done
 
-- [ ] Join eines geplanten Teams-Meetings auf dem Org-**Account** öffnet einen **Call**, keine **MeetingStage**.
-- [ ] Ein Work-**UnifiedEvent** nimmt den Org-**Account**, ein Personal-**UnifiedEvent** den Personal-**Account**.
-- [ ] Ein Personal-Teams-Meeting bleibt eine **MeetingStage**.
-- [ ] Meet, Zoom, Jitsi, Nextcloud Talk und BigBlueButton bleiben eine **MeetingStage**.
-- [ ] Headless-Tests decken Routing und die Personal-**MeetingStage**-Grenze ab.
+- [x] Join eines geplanten Teams-Meetings auf dem Org-**Account** öffnet einen **Call**, keine **MeetingStage**.
+- [x] Ein Work-**UnifiedEvent** nimmt den Org-**Account**, ein Personal-**UnifiedEvent** den Personal-**Account**.
+- [x] Ein Personal-Teams-Meeting bleibt eine **MeetingStage**.
+- [x] Meet, Zoom, Jitsi, Nextcloud Talk und BigBlueButton bleiben eine **MeetingStage**.
+- [x] Headless-Tests decken Routing und die Personal-**MeetingStage**-Grenze ab.
