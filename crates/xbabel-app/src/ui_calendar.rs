@@ -64,7 +64,7 @@ impl XbabelHubView {
                     .chat_error()
                     .map(|err| {
                         div().text_xs().text_color(rgb(GOLD)).child(
-                            self.hub.settings_shown_message(&err),
+                            self.hub.settings_shown_message(err),
                         )
                     }),
             )
