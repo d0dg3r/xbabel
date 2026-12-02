@@ -1,6 +1,6 @@
 # Feature Spec: Hub Shell, Unified Calendar & Smart-Join MeetingStage
 
-**Status:** ready-for-agent
+**Status:** done
 
 ## Problem Statement
 

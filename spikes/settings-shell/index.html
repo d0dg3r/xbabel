@@ -1,0 +1,1348 @@
+<!DOCTYPE html>
+<!--
+  PROTOTYPE. Not production. Throw away after a variant wins.
+  Question: three radically different, Teams-grade UI layouts for Settings
+  showing the FULL 14-provider architecture, real account identities, status,
+  capabilities (Calendar / Chat / Mail / Contacts / Calls), Context badges,
+  and all 4 areas (Accounts, Hub, Babelfish, Backup).
+  Switchable via ?variant= A|B|C, keyboard ← →, or bottom switcher bar.
+  Open: xdg-open spikes/settings-shell/index.html
+-->
+<html lang="de-CH">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>xbabel · Einstellungen · UI-Prototyp</title>
+<style>
+  :root {
+    --bg-deep: #060B19;
+    --bg-rail: #080F22;
+    --bg-base: #0B132B;
+    --bg-surface: #111C3A;
+    --bg-card: #152246;
+    --bg-elevated: #1B2B56;
+    --border-subtle: rgba(148, 163, 184, 0.12);
+    --border-mid: rgba(148, 163, 184, 0.22);
+    --border-gold: rgba(245, 197, 66, 0.42);
+    --gold: #F5C542;
+    --gold-hover: #FAD365;
+    --gold-tint: rgba(245, 197, 66, 0.13);
+    --gold-tint-strong: rgba(245, 197, 66, 0.22);
+    --text: #F8FAFC;
+    --text-sec: #CBD5E1;
+    --text-muted: #8A9BB5;
+    --ok: #34D399;
+    --ok-tint: rgba(52, 211, 153, 0.14);
+    --warn: #FBBF24;
+    --warn-tint: rgba(251, 191, 36, 0.14);
+    --err: #F87171;
+    --err-tint: rgba(248, 113, 113, 0.14);
+    --shadow-card: 0 8px 24px rgba(2, 6, 23, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.04);
+    --shadow-float: 0 24px 64px rgba(2, 6, 23, 0.65), inset 0 1px 0 rgba(255, 255, 255, 0.06);
+  }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0; height: 100%; overflow: hidden;
+    background: var(--bg-base); color: var(--text);
+    font: 13.5px/1.45 "Inter", "Segoe UI", system-ui, -apple-system, sans-serif;
+    -webkit-font-smoothing: antialiased;
+  }
+  button, input, select { font: inherit; color: inherit; }
+  button { cursor: pointer; }
+  ::-webkit-scrollbar { width: 7px; height: 7px; }
+  ::-webkit-scrollbar-track { background: transparent; }
+  ::-webkit-scrollbar-thumb { background: rgba(148, 163, 184, 0.22); border-radius: 99px; }
+  ::-webkit-scrollbar-thumb:hover { background: rgba(148, 163, 184, 0.38); }
+
+  #app { height: 100vh; width: 100vw; min-width: 1120px; display: flex; flex-direction: column; }
+
+  /* Top Teams-like App Titlebar */
+  .titlebar {
+    height: 46px; flex: none;
+    background: var(--bg-deep);
+    border-bottom: 1px solid var(--border-subtle);
+    display: grid; grid-template-columns: 240px 1fr 280px; align-items: center;
+    padding: 0 16px; gap: 16px;
+  }
+  .brand { display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 15px; letter-spacing: -0.01em; }
+  .brand svg { width: 26px; height: 26px; flex: none; }
+  .brand-sub { font-size: 11px; font-weight: 500; color: var(--text-muted); padding: 2px 6px; border-radius: 6px; background: rgba(255,255,255,0.05); }
+  .cmd-bar {
+    max-width: 520px; width: 100%; justify-self: center;
+    display: flex; align-items: center; gap: 8px;
+    background: var(--bg-surface); border: 1px solid var(--border-subtle);
+    border-radius: 8px; padding: 6px 12px; color: var(--text-muted); font-size: 12.5px;
+  }
+  .cmd-bar kbd { margin-left: auto; font-size: 11px; padding: 1px 6px; border-radius: 5px; background: rgba(255,255,255,0.06); color: var(--text-sec); border: 1px solid var(--border-subtle); }
+  .top-right { justify-self: end; display: flex; align-items: center; gap: 10px; }
+  .ctx-seg { display: inline-flex; background: var(--bg-surface); padding: 3px; border-radius: 8px; border: 1px solid var(--border-subtle); }
+  .ctx-seg button {
+    border: 0; background: transparent; color: var(--text-muted);
+    padding: 4px 10px; border-radius: 6px; font-size: 12px; font-weight: 500;
+  }
+  .ctx-seg button.on { background: var(--gold-tint-strong); color: var(--gold); font-weight: 600; }
+
+  .workspace { flex: 1; min-height: 0; display: flex; position: relative; }
+
+  /* Hub Left Rail */
+  .rail {
+    width: 212px; flex: none;
+    background: var(--bg-rail);
+    border-right: 1px solid var(--border-subtle);
+    padding: 12px 10px; display: flex; flex-direction: column; gap: 2px;
+  }
+  .rail-kicker { font-size: 10.5px; text-transform: uppercase; letter-spacing: 0.08em; color: var(--text-muted); font-weight: 600; padding: 10px 10px 4px; }
+  .rail-btn {
+    display: flex; align-items: center; gap: 10px; width: 100%;
+    border: 0; background: transparent; color: var(--text-sec);
+    padding: 8px 10px; border-radius: 8px; text-align: left; font-weight: 500;
+    position: relative;
+  }
+  .rail-btn:hover { background: rgba(255,255,255,0.04); color: var(--text); }
+  .rail-btn.on { background: var(--gold-tint); color: var(--gold); font-weight: 600; }
+  .rail-btn.on::before {
+    content: ""; position: absolute; left: 0; top: 7px; bottom: 7px; width: 3px;
+    border-radius: 0 3px 3px 0; background: var(--gold);
+  }
+  .rail-ic { width: 18px; height: 18px; display: grid; place-items: center; opacity: 0.88; font-size: 14px; }
+  .rail-badge { margin-left: auto; font-size: 11px; font-weight: 600; padding: 1px 7px; border-radius: 99px; background: rgba(255,255,255,0.08); color: var(--text-sec); }
+  .rail-btn.on .rail-badge { background: var(--gold-tint-strong); color: var(--gold); }
+  .rail-spacer { flex: 1; }
+  .rail-health {
+    margin: 6px 4px 2px; padding: 10px; border-radius: 10px;
+    background: rgba(255,255,255,0.03); border: 1px solid var(--border-subtle);
+    font-size: 11.5px; color: var(--text-muted); display: flex; flex-direction: column; gap: 4px;
+  }
+  .rail-health strong { color: var(--text-sec); font-weight: 600; }
+
+  /* Shared UI Atoms */
+  .pill {
+    display: inline-flex; align-items: center; gap: 5px;
+    font-size: 11px; font-weight: 600; padding: 2px 8px; border-radius: 99px;
+    border: 1px solid transparent; white-space: nowrap;
+  }
+  .pill.work { background: rgba(96, 165, 250, 0.13); color: #93C5FD; border-color: rgba(96, 165, 250, 0.25); }
+  .pill.personal { background: rgba(192, 132, 252, 0.13); color: #D8B4FE; border-color: rgba(192, 132, 252, 0.25); }
+  .pill.ok { background: var(--ok-tint); color: var(--ok); }
+  .pill.warn { background: var(--warn-tint); color: var(--warn); }
+  .pill.err { background: var(--err-tint); color: var(--err); }
+  .pill.cap { background: rgba(255,255,255,0.055); color: var(--text-sec); font-weight: 500; border-color: var(--border-subtle); }
+
+  .dot-live { width: 7px; height: 7px; border-radius: 99px; display: inline-block; }
+  .dot-live.ok { background: var(--ok); box-shadow: 0 0 8px var(--ok); }
+  .dot-live.warn { background: var(--warn); }
+  .dot-live.err { background: var(--err); }
+
+  .prov-badge {
+    width: 36px; height: 36px; border-radius: 10px; flex: none;
+    display: grid; place-items: center; font-weight: 700; font-size: 12.5px; letter-spacing: -0.02em;
+    border: 1px solid rgba(255,255,255,0.12);
+    box-shadow: inset 0 1px 0 rgba(255,255,255,0.12);
+  }
+  .prov-badge.sm { width: 28px; height: 28px; border-radius: 8px; font-size: 11px; }
+
+  .btn-gold {
+    border: 0; background: linear-gradient(180deg, var(--gold-hover), var(--gold));
+    color: #080F22; font-weight: 700; padding: 8px 14px; border-radius: 8px;
+    box-shadow: 0 4px 14px rgba(245, 197, 66, 0.25);
+    display: inline-flex; align-items: center; gap: 6px; white-space: nowrap;
+  }
+  .btn-gold:hover { filter: brightness(1.04); }
+  .btn-ghost {
+    border: 1px solid var(--border-mid); background: rgba(255,255,255,0.03);
+    color: var(--text-sec); font-weight: 500; padding: 7px 12px; border-radius: 8px;
+    display: inline-flex; align-items: center; gap: 6px; white-space: nowrap;
+  }
+  .btn-ghost:hover { background: rgba(255,255,255,0.07); color: var(--text); }
+  .btn-text {
+    border: 0; background: transparent; color: var(--text-muted);
+    padding: 6px 8px; border-radius: 6px; font-weight: 500;
+  }
+  .btn-text:hover { color: var(--text); background: rgba(255,255,255,0.05); }
+  .btn-text.danger:hover { color: var(--err); background: var(--err-tint); }
+
+  /* Fluent-like Toggle */
+  .switch {
+    width: 36px; height: 20px; border-radius: 99px; border: 1px solid var(--border-mid);
+    background: rgba(255,255,255,0.08); position: relative; padding: 0; flex: none;
+  }
+  .switch::after {
+    content: ""; position: absolute; top: 2px; left: 2px; width: 14px; height: 14px;
+    border-radius: 99px; background: var(--text-sec); transition: transform .14s ease;
+  }
+  .switch.on { background: var(--gold-tint-strong); border-color: var(--border-gold); }
+  .switch.on::after { transform: translateX(16px); background: var(--gold); }
+
+  .field-lbl { display: block; font-size: 11.5px; font-weight: 600; color: var(--text-sec); margin: 10px 0 5px; }
+  .inp {
+    width: 100%; background: var(--bg-deep); border: 1px solid var(--border-mid);
+    border-radius: 8px; padding: 8px 11px; color: var(--text); font-size: 13px;
+  }
+  .inp:focus { outline: none; border-color: var(--gold); box-shadow: 0 0 0 2px var(--gold-tint); }
+
+  .alert-banner {
+    display: flex; align-items: center; gap: 10px;
+    padding: 10px 14px; border-radius: 10px;
+    background: var(--err-tint); border: 1px solid rgba(248, 113, 113, 0.32);
+    color: #FCA5A5; font-size: 12.5px;
+  }
+  .alert-banner strong { color: #FECACA; }
+
+  .cal-row {
+    display: flex; align-items: center; gap: 10px;
+    padding: 8px 10px; border-radius: 8px;
+    background: rgba(255,255,255,0.025); border: 1px solid var(--border-subtle);
+  }
+  .cal-swatch { width: 11px; height: 11px; border-radius: 99px; flex: none; }
+  .cal-name { font-weight: 500; flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+  /* =====================================================================
+     VARIANT A — TEAMS STUDIO (3-column master/detail inside full stage)
+     ===================================================================== */
+  .va { flex: 1; min-width: 0; display: grid; grid-template-columns: 236px 1fr; height: 100%; background: var(--bg-base); }
+  .va-subnav {
+    background: rgba(8, 15, 34, 0.65); border-right: 1px solid var(--border-subtle);
+    padding: 18px 14px; display: flex; flex-direction: column; gap: 6px;
+  }
+  .va-subnav h1 { margin: 0 4px 10px; font-size: 18px; font-weight: 700; letter-spacing: -0.015em; }
+  .va-area-btn {
+    display: flex; align-items: center; justify-content: space-between;
+    border: 0; background: transparent; color: var(--text-sec);
+    padding: 9px 11px; border-radius: 9px; text-align: left; font-weight: 500;
+  }
+  .va-area-btn:hover { background: rgba(255,255,255,0.04); }
+  .va-area-btn.on { background: var(--gold-tint); color: var(--gold); font-weight: 600; }
+  .va-area-sub { display: block; font-size: 11px; color: var(--text-muted); font-weight: 400; margin-top: 1px; }
+  .va-stage { min-width: 0; display: flex; flex-direction: column; height: 100%; overflow: hidden; }
+  .va-head {
+    padding: 18px 26px 14px; border-bottom: 1px solid var(--border-subtle);
+    display: flex; align-items: center; justify-content: space-between; gap: 16px;
+  }
+  .va-head h2 { margin: 0; font-size: 20px; font-weight: 700; letter-spacing: -0.015em; }
+  .va-head p { margin: 3px 0 0; font-size: 12.5px; color: var(--text-muted); }
+  .va-split { flex: 1; min-height: 0; display: grid; grid-template-columns: 390px 1fr; }
+  .va-list {
+    border-right: 1px solid var(--border-subtle); overflow-y: auto;
+    padding: 14px 16px 96px; display: flex; flex-direction: column; gap: 8px;
+  }
+  .va-group-lbl { font-size: 11px; text-transform: uppercase; letter-spacing: 0.07em; color: var(--text-muted); font-weight: 600; margin: 8px 4px 2px; }
+  .va-acc-item {
+    display: flex; align-items: flex-start; gap: 11px; width: 100%; text-align: left;
+    padding: 11px 12px; border-radius: 11px;
+    background: var(--bg-surface); border: 1px solid var(--border-subtle);
+    transition: border-color .12s, background .12s;
+  }
+  .va-acc-item:hover { background: var(--bg-card); border-color: var(--border-mid); }
+  .va-acc-item.on { background: var(--bg-card); border-color: var(--border-gold); box-shadow: 0 0 0 1px rgba(245,197,66,0.18); }
+  .va-acc-body { flex: 1; min-width: 0; }
+  .va-acc-top { display: flex; align-items: center; gap: 6px; }
+  .va-acc-title { font-weight: 600; font-size: 13.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .va-acc-id { font-size: 12px; color: var(--text-muted); margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .va-acc-caps { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 7px; }
+  .va-detail { overflow-y: auto; padding: 20px 26px 96px; display: flex; flex-direction: column; gap: 16px; }
+  .va-panel {
+    background: var(--bg-card); border: 1px solid var(--border-subtle);
+    border-radius: 14px; padding: 18px 20px; box-shadow: var(--shadow-card);
+  }
+  .va-panel h3 { margin: 0 0 4px; font-size: 15px; font-weight: 650; }
+
+  /* Provider Catalog Grid (shared inside Add mode & Variant B/C) */
+  .prov-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(195px, 1fr)); gap: 9px; margin-top: 10px; }
+  .prov-tile {
+    display: flex; align-items: center; gap: 10px; text-align: left;
+    padding: 10px 11px; border-radius: 10px;
+    background: var(--bg-surface); border: 1px solid var(--border-subtle);
+  }
+  .prov-tile:hover { background: var(--bg-elevated); border-color: var(--border-mid); }
+  .prov-tile.on { background: var(--gold-tint); border-color: var(--border-gold); }
+  .prov-tile-name { font-weight: 600; font-size: 12.5px; display: block; }
+  .prov-tile-cat { font-size: 11px; color: var(--text-muted); display: block; }
+
+  /* =====================================================================
+     VARIANT B — TEAMS DIALOG OVERLAY + SERVICE MATRIX
+     ===================================================================== */
+  .vb-backdrop-hub {
+    flex: 1; padding: 22px; display: grid; grid-template-columns: 1fr 300px; gap: 16px;
+    filter: blur(2px) saturate(0.85); opacity: 0.36; pointer-events: none; user-select: none;
+  }
+  .vb-fake-card { background: var(--bg-card); border: 1px solid var(--border-subtle); border-radius: 14px; padding: 16px; }
+  .vb-overlay {
+    position: absolute; inset: 0; background: rgba(3, 7, 18, 0.62);
+    display: grid; place-items: center; padding: 22px 28px 78px;
+  }
+  .vb-modal {
+    width: min(1080px, 100%); height: min(760px, 100%);
+    background: var(--bg-base); border: 1px solid var(--border-mid);
+    border-radius: 18px; box-shadow: var(--shadow-float);
+    display: grid; grid-template-columns: 228px 1fr; overflow: hidden;
+  }
+  .vb-nav {
+    background: var(--bg-rail); border-right: 1px solid var(--border-subtle);
+    padding: 18px 12px; display: flex; flex-direction: column; gap: 4px;
+  }
+  .vb-nav-head { padding: 2px 8px 12px; font-size: 16px; font-weight: 700; display: flex; align-items: center; justify-content: space-between; }
+  .vb-body { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+  .vb-top {
+    padding: 16px 22px; border-bottom: 1px solid var(--border-subtle);
+    display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  }
+  .vb-scroll { flex: 1; overflow-y: auto; padding: 18px 22px 28px; display: flex; flex-direction: column; gap: 18px; }
+  .vb-cards { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+  .vb-acc-card {
+    background: var(--bg-card); border: 1px solid var(--border-subtle);
+    border-radius: 13px; padding: 14px 15px; display: flex; flex-direction: column; gap: 10px;
+    box-shadow: var(--shadow-card);
+  }
+  .vb-acc-card.selected { border-color: var(--border-gold); }
+  .vb-drawer {
+    background: var(--bg-surface); border: 1px solid var(--border-gold);
+    border-radius: 13px; padding: 16px 18px;
+  }
+
+  /* =====================================================================
+     VARIANT C — SERVICE HUB DECK (Segmented Top Bar + Provider Ribbon + Bento)
+     ===================================================================== */
+  .vc { flex: 1; min-width: 0; display: flex; flex-direction: column; height: 100%; background: var(--bg-base); }
+  .vc-header {
+    padding: 16px 28px 0; background: var(--bg-rail); border-bottom: 1px solid var(--border-subtle);
+  }
+  .vc-header-top { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding-bottom: 12px; }
+  .vc-header-top h1 { margin: 0; font-size: 20px; font-weight: 700; }
+  .vc-tabs { display: flex; gap: 22px; }
+  .vc-tab {
+    border: 0; background: transparent; color: var(--text-muted);
+    padding: 10px 2px; font-weight: 600; font-size: 13.5px;
+    border-bottom: 2px solid transparent;
+  }
+  .vc-tab:hover { color: var(--text); }
+  .vc-tab.on { color: var(--gold); border-bottom-color: var(--gold); }
+  .vc-scroll { flex: 1; overflow-y: auto; padding: 20px 28px 96px; display: flex; flex-direction: column; gap: 20px; }
+  .vc-ribbon {
+    display: flex; gap: 8px; overflow-x: auto; padding-bottom: 4px;
+  }
+  .vc-chip {
+    display: inline-flex; align-items: center; gap: 8px; flex: none;
+    padding: 7px 11px; border-radius: 10px;
+    background: var(--bg-surface); border: 1px solid var(--border-subtle);
+    font-size: 12px; font-weight: 600;
+  }
+  .vc-chip:hover, .vc-chip.on { border-color: var(--border-gold); background: var(--gold-tint); color: var(--gold); }
+  .vc-bento { display: grid; grid-template-columns: 1.35fr 1fr; gap: 16px; align-items: start; }
+  .vc-table { width: 100%; border-collapse: collapse; }
+  .vc-table th {
+    text-align: left; font-size: 11px; text-transform: uppercase; letter-spacing: 0.06em;
+    color: var(--text-muted); padding: 8px 10px; border-bottom: 1px solid var(--border-mid);
+  }
+  .vc-table td { padding: 10px; border-bottom: 1px solid var(--border-subtle); vertical-align: middle; }
+  .vc-table tr.on td { background: var(--gold-tint); }
+  .vc-table tr:hover td { background: rgba(255,255,255,0.03); cursor: pointer; }
+
+  /* Two-column form layout */
+  .form-grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px 14px; }
+  .kv-row {
+    display: flex; align-items: center; justify-content: space-between; gap: 16px;
+    padding: 12px 0; border-bottom: 1px solid var(--border-subtle);
+  }
+  .kv-row:last-child { border-bottom: 0; }
+
+  /* Floating Prototype Switcher (compact, crisp, non-intrusive) */
+  #proto-bar {
+    position: fixed; left: 50%; bottom: 14px; transform: translateX(-50%); z-index: 50;
+    display: flex; align-items: center; gap: 10px;
+    background: #020617; color: #F8FAFC;
+    border: 1.5px solid var(--gold); border-radius: 99px;
+    padding: 6px 10px 6px 14px;
+    box-shadow: 0 16px 42px rgba(0, 0, 0, 0.72);
+    max-width: calc(100vw - 32px);
+  }
+  .proto-pill { font-size: 10px; font-weight: 800; letter-spacing: 0.1em; color: var(--gold); text-transform: uppercase; }
+  #proto-bar .nav-arr {
+    width: 28px; height: 28px; border-radius: 99px; border: 0;
+    background: var(--gold); color: #050B18; font-weight: 800;
+  }
+  #proto-label { font-weight: 650; font-size: 12.5px; white-space: nowrap; }
+  #proto-desc { font-size: 11.5px; color: var(--text-muted); max-width: 440px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #proto-state-btn {
+    border: 1px solid var(--border-mid); background: rgba(255,255,255,0.05);
+    color: var(--text-sec); border-radius: 99px; padding: 4px 10px; font-size: 11px;
+  }
+  #proto-inspector {
+    position: fixed; right: 18px; bottom: 62px; z-index: 50;
+    width: 340px; background: #020617; border: 1px solid var(--border-gold);
+    border-radius: 12px; padding: 10px 12px; font: 11px/1.4 ui-monospace, monospace;
+    color: #CBD5E1; box-shadow: var(--shadow-float); display: none; white-space: pre-wrap;
+  }
+  #proto-inspector.open { display: block; }
+</style>
+</head>
+<body>
+<div id="app"></div>
+
+<div id="proto-bar">
+  <span class="proto-pill">Prototyp</span>
+  <button type="button" class="nav-arr" id="prev" title="Vorherige Variante (←)">←</button>
+  <span id="proto-label"></span>
+  <button type="button" class="nav-arr" id="next" title="Nächste Variante (→)">→</button>
+  <span id="proto-desc"></span>
+  <button type="button" id="proto-state-btn">State</button>
+</div>
+<pre id="proto-inspector"></pre>
+
+<script>
+// Full 14 Onboarding Providers from crates/xbabel-app/src/ui_settings.rs
+const PROVIDERS = [
+  { id: "teams-org", name: "Teams Org", cat: "Chat · Calls · Kalender · Mail", short: "TO", bg: "#3B49DF", hint: "Isolierte Browser-Session ohne Token auf der Festplatte (ADR-0004 / ADR-0018).", auth: "session" },
+  { id: "teams-pers", name: "Teams Personal", cat: "Chat · Kalender", short: "TP", bg: "#4F46E5", hint: "Private Microsoft-Session parallel zum Unternehmenskonto.", auth: "session" },
+  { id: "google", name: "Google Workspace", cat: "Kalender · Meet · Kontakte · Gmail", short: "G", bg: "#1D4ED8", hint: "OAuth Desktop PKCE; Refresh-Token im OS-Keyring.", auth: "oauth" },
+  { id: "icloud", name: "Apple iCloud", cat: "CalDAV Kalender", short: "iC", bg: "#0284C7", hint: "App-spezifisches Passwort von appleid.apple.com im OS-Keyring.", auth: "caldav", url: "https://caldav.icloud.com" },
+  { id: "nextcloud", name: "Nextcloud", cat: "CalDAV Kalender", short: "NC", bg: "#0369A1", hint: "Nextcloud CalDAV Auto-Discovery (.well-known/caldav).", auth: "caldav", url: "https://cloud.firma.ch" },
+  { id: "caldav", name: "Custom CalDAV", cat: "CalDAV Kalender", short: "CD", bg: "#0F766E", hint: "Beliebiger RFC-4791 CalDAV-Server mit Schreib-/Lesezugriff.", auth: "caldav", url: "https://dav.example.ch" },
+  { id: "ics", name: "ICS-Abo (Feed)", cat: "Nur-Lesen Kalender", short: "ICS", bg: "#475569", hint: "Öffentliche oder private .ics-URL (Feiertage, Ferien, Schichtplan).", auth: "ics", url: "https://feiertage.ch/zh.ics" },
+  { id: "slack", name: "Slack", cat: "Work Chat", short: "SL", bg: "#6D28D9", hint: "OAuth Loopback PKCE oder User-Token (xoxp-…) im Keyring.", auth: "slack" },
+  { id: "matrix", name: "Matrix", cat: "Föderierter Chat (E2EE)", short: "MX", bg: "#047857", hint: "Homeserver + Access-Token via matrix-sdk im Keyring.", auth: "matrix", url: "https://matrix.org" },
+  { id: "talk", name: "Nextcloud Talk / BBB", cat: "Chat & MeetingStage", short: "TK", bg: "#0E7490", hint: "Spreed OCS Chat + isolierte MeetingStage für Audio/Video.", auth: "creds", url: "https://cloud.firma.ch" },
+  { id: "sip", name: "SIP / VoIP Softphone", cat: "Telefonie (rvoip)", short: "SIP", bg: "#B45309", hint: "SIP-Registrar, Durchwahl und Passwort für direkte Telefonate.", auth: "sip", url: "sip.peoplefone.ch" },
+  { id: "imap", name: "IMAP Postfach", cat: "Mail-Kontext zu Personen", short: "IM", bg: "#334155", hint: "Read-only Mail-Index für die Personen-Ansicht in Chats & Calls.", auth: "creds", url: "imap.protonmail.ch:993" },
+  { id: "carddav", name: "CardDAV Adressbuch", cat: "Kontakte & Merge", short: "AB", bg: "#4338CA", hint: "Adressbuch-Sync für einheitliche Personen-Identitäten.", auth: "creds", url: "https://contacts.example.ch" },
+  { id: "plugin", name: "IPC Chat-Plugin", cat: "Stdio NDJSON Host", short: "PL", bg: "#52525B", hint: "Externer Out-of-Process Chat-Adapter über Stdio.", auth: "plugin", url: "/usr/local/bin/xbabel-signal" },
+];
+
+// Configured Accounts showing exact Account kind, Context, Status, Capabilities & sub-resources
+const ACCOUNTS = [
+  {
+    id: "acc-teams-org",
+    providerId: "teams-org",
+    kindLabel: "Microsoft Teams · Org",
+    title: "Example AG",
+    identity: "joe@example.com",
+    context: "Work",
+    status: "ok",
+    statusText: "Library-Session aktiv (ohne Fenster)",
+    caps: ["Chat", "Channel", "Org-Calls", "Präsenz", "Graph-Kalender", "Personen-Mail"],
+    sessionMeta: "Partition: teams-org · rusty-teams (chatsvc + calling) · 0 Tokens auf Disk",
+    calendars: [
+      { color: "#60A5FA", name: "Kalender (Outlook Graph)", access: "Schreibbar", enabled: true, defWork: true },
+      { color: "#38BDF8", name: "Pikett & Releases", access: "Nur Lesen", enabled: true },
+    ],
+  },
+  {
+    id: "acc-teams-pers",
+    providerId: "teams-pers",
+    kindLabel: "Microsoft Teams · Personal",
+    title: "Microsoft Privat",
+    identity: "joe.personal@outlook.example.com",
+    context: "Personal",
+    status: "ok",
+    statusText: "Headless verbunden",
+    caps: ["1:1 & Gruppen-Chat", "MeetingStage"],
+    sessionMeta: "Partition: teams-personal · teams.live.com/v2",
+    calendars: [],
+  },
+  {
+    id: "acc-google",
+    providerId: "google",
+    kindLabel: "Google Workspace · OAuth PKCE",
+    title: "Google Privat",
+    identity: "jo.android@example.com",
+    context: "Personal",
+    status: "ok",
+    statusText: "Sync vor 2 Min.",
+    caps: ["Kalender", "Google Meet", "Kontakte", "Gmail-Kontext"],
+    sessionMeta: "OAuth Loopback PKCE · Refresh-Token im OS-Keyring",
+    calendars: [
+      { color: "#60A5FA", name: "jo.android@example.com", access: "Schreibbar", enabled: true, defPers: true },
+      { color: "#34D399", name: "Feiertage in der Schweiz", access: "Nur Lesen", enabled: true },
+      { color: "#34D399", name: "Feiertage in Deutschland", access: "Nur Lesen", enabled: false },
+    ],
+  },
+  {
+    id: "acc-icloud",
+    providerId: "icloud",
+    kindLabel: "Apple iCloud · CalDAV",
+    title: "iCloud Familie",
+    identity: "joe@icloud.example.com · caldav.icloud.com",
+    context: "Personal",
+    status: "err",
+    statusText: "App-Passwort abgelaufen (Cache aktiv)",
+    errorBanner: "iCloud hat die Anmeldung abgelehnt (401). Deine 6 Kalender bleiben aus dem lokalen SQLite-Cache sichtbar, bis du ein neues App-Passwort hinterlegst.",
+    caps: ["6 Kalender"],
+    sessionMeta: "CalDAV Principal Discovery · Letzter Voll-Sync heute 07:40 Uhr",
+    calendars: [
+      { color: "#EAB308", name: "Familie", access: "Schreibbar", enabled: true },
+      { color: "#38BDF8", name: "Privat", access: "Schreibbar", enabled: true },
+      { color: "#FB923C", name: "Erinnerungen", access: "Schreibbar", enabled: true },
+      { color: "#E879F9", name: "Arbeit (Spiegel)", access: "Schreibbar", enabled: true },
+      { color: "#22C55E", name: "eBay Auction Dates", access: "Schreibbar", enabled: false },
+      { color: "#A3E635", name: "Kalenderwochen", access: "Nur Lesen", enabled: true },
+    ],
+  },
+  {
+    id: "acc-slack",
+    providerId: "slack",
+    kindLabel: "Slack · Web API",
+    title: "KMU-Hub Workspace",
+    identity: "kmu-hub.slack.com · @joe",
+    context: "Work",
+    status: "ok",
+    statusText: "Verbunden (14 Kanäle / DMs)",
+    caps: ["Chat", "Ungelesen-Sync"],
+    sessionMeta: "OAuth v2 User-Token im OS-Keyring",
+    calendars: [],
+  },
+  {
+    id: "acc-matrix",
+    providerId: "matrix",
+    kindLabel: "Matrix · E2EE",
+    title: "Chaos & Ops",
+    identity: "@joe:matrix.org · Device XBL09",
+    context: "Work",
+    status: "ok",
+    statusText: "Sync aktiv (E2EE)",
+    caps: ["Chat", "Read Receipts"],
+    sessionMeta: "matrix-sdk 0.20 · Session im Keyring",
+    calendars: [],
+  },
+  {
+    id: "acc-talk",
+    providerId: "talk",
+    kindLabel: "Nextcloud Talk · OCS",
+    title: "UCC Pro Cloud",
+    identity: "cloud.ucc-pro.ch · joe",
+    context: "Work",
+    status: "ok",
+    statusText: "Bereit",
+    caps: ["Talk Chat", "MeetingStage"],
+    sessionMeta: "App-Passwort im Keyring · Isolierte Talk-Stage-Partition",
+    calendars: [],
+  },
+  {
+    id: "acc-sip",
+    providerId: "sip",
+    kindLabel: "SIP / VoIP · Softphone",
+    title: "Büro Durchwahl +41 44 580 12 90",
+    identity: "sip.peoplefone.ch · 41445801290",
+    context: "Work",
+    status: "warn",
+    statusText: "Registrierung läuft…",
+    caps: ["Ein-/Ausgehende Telefonate", "Kurzwahl"],
+    sessionMeta: "rvoip UDP/TLS · Globale Hotkeys aktiv",
+    calendars: [],
+  },
+];
+
+const BACKUPS = [
+  { name: "workstation-vor-cutover", stamp: "02.12.2026, 08:10 Uhr", size: "48.2 MB", detail: "8 Konten · 2 Teams-Profile · Keyring versiegelt (Argon2id)" },
+  { name: "notebook-reise-ch", stamp: "24.11.2026, 19:05 Uhr", size: "46.9 MB", detail: "7 Konten · 2 Teams-Profile · Keyring versiegelt (Argon2id)" },
+];
+
+const VARIANTS = [
+  ["A", "Teams Studio (Master-Detail)", "Volle Bühne ohne Kalender-Inspector: Bereichsleiste links, gruppierte Kontoliste in der Mitte, rechtes Detail- & Provider-Studio."],
+  ["B", "Teams Dialog + Katalog", "Zentriertes Einstellungs-Fenster über dem abgedunkelten Hub wie in Microsoft Teams – mit 2-Spalten-Kontokarten und aufklappbarem 14-Provider-Katalog."],
+  ["C", "Service-Deck (Breitbild)", "Horizontale Top-Reiter, Schnellleiste aller 14 Provider oben und volle Breite für eine übersichtliche Konto-Matrix samt Live-Editor rechts."],
+];
+
+const AREAS = [
+  { id: "accounts", label: "Konten & Dienste", sub: "8 aktiv · 14 Provider", count: "8" },
+  { id: "hub", label: "Hub & Ruhezeiten", sub: "Sprache, Standardkalender, Jitsi", count: null },
+  { id: "babelfish", label: "Babelfish & MCP", sub: "Entwürfe, lokales Ollama", count: "Ein" },
+  { id: "backup", label: "Sicherung (HubBackup)", sub: "Argon2id + AES-256-GCM", count: "2" },
+];
+
+const state = {
+  variant: "A",
+  area: "accounts",
+  contextFilter: "All",
+  selectedAccountId: "acc-icloud",
+  addingProvider: false,
+  selectedProviderId: "icloud",
+  search: "",
+  lang: "Deutsch (Schweiz)",
+  babelfishOn: true,
+  workQh: true,
+  persQh: false,
+  showInspector: false,
+};
+
+function esc(s) {
+  return String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+}
+
+function getProvider(id) {
+  return PROVIDERS.find((p) => p.id === id) || PROVIDERS[0];
+}
+
+function visibleAccounts() {
+  return ACCOUNTS.filter((a) => {
+    const ctxOk = state.contextFilter === "All" || a.context === state.contextFilter;
+    if (!ctxOk) return false;
+    if (!state.search.trim()) return true;
+    const q = state.search.toLowerCase();
+    return (
+      a.title.toLowerCase().includes(q) ||
+      a.kindLabel.toLowerCase().includes(q) ||
+      a.identity.toLowerCase().includes(q) ||
+      a.caps.some((c) => c.toLowerCase().includes(q))
+    );
+  });
+}
+
+function selectedAccount() {
+  const list = visibleAccounts();
+  return list.find((a) => a.id === state.selectedAccountId) || ACCOUNTS.find((a) => a.id === state.selectedAccountId) || ACCOUNTS[0];
+}
+
+function logoSvg() {
+  return `<svg viewBox="0 0 1024 1024" aria-hidden="true">
+    <g transform="translate(8,0)" fill="#F5C542" fill-rule="evenodd">
+      <path d="M 332 282 C 226 346, 172 426, 172 512 C 172 598, 226 678, 332 742 L 470 512 Z M 340 456 A 38 38 0 1 0 264 456 A 38 38 0 1 0 340 456 Z"/>
+      <polygon points="363,257 455,257 562,435.33 669,257 761,257 608,512 761,767 669,767 562,588.67 455,767 363,767 516,512"/>
+      <polygon points="747.6,356 835.6,356 742,512 835.6,668 747.6,668 654,512"/>
+    </g>
+  </svg>`;
+}
+
+function renderTitlebar() {
+  return `<header class="titlebar">
+    <div class="brand">
+      ${logoSvg()}
+      <span>xbabel</span>
+      <span class="brand-sub">Hub</span>
+    </div>
+    <div class="cmd-bar">
+      <span>⌕</span>
+      <span>Suche nach Personen, Terminen, Chats oder Befehlen…</span>
+      <kbd>Ctrl+K</kbd>
+    </div>
+    <div class="top-right">
+      <div class="ctx-seg" role="group" aria-label="Context Filter">
+        ${[["All", "Alle"], ["Work", "Arbeit"], ["Personal", "Privat"]].map(([k, lbl]) =>
+          `<button type="button" data-ctx="${k}" class="${state.contextFilter === k ? "on" : ""}">${lbl}</button>`
+        ).join("")}
+      </div>
+    </div>
+  </header>`;
+}
+
+function renderRail() {
+  const nav = [
+    ["☀", "Heute", "3"],
+    ["📅", "Kalender", null],
+    ["💬", "Chats", "7"],
+    ["📞", "Anrufe", null],
+    ["✦", "Entwürfe", "2"],
+  ];
+  return `<aside class="rail">
+    <div class="rail-kicker">Navigation</div>
+    ${nav.map(([ic, lbl, b]) => `
+      <button type="button" class="rail-btn">
+        <span class="rail-ic">${ic}</span>
+        <span>${lbl}</span>
+        ${b ? `<span class="rail-badge">${b}</span>` : ""}
+      </button>
+    `).join("")}
+    <div class="rail-spacer"></div>
+    <button type="button" class="rail-btn on">
+      <span class="rail-ic">⚙</span>
+      <span>Einstellungen</span>
+    </button>
+    <div class="rail-health">
+      <div><strong>8 Konten eingerichtet</strong></div>
+      <div>14 Quellen · 1 Warnung (iCloud)</div>
+    </div>
+  </aside>`;
+}
+
+function provBadge(prov, sm = false) {
+  return `<div class="prov-badge ${sm ? "sm" : ""}" style="background:${prov.bg}">${esc(prov.short)}</div>`;
+}
+
+function statusPill(acc) {
+  const cls = acc.status === "ok" ? "ok" : acc.status === "warn" ? "warn" : "err";
+  return `<span class="pill ${cls}"><span class="dot-live ${cls}"></span>${esc(acc.statusText)}</span>`;
+}
+
+function ctxPill(ctx) {
+  return `<span class="pill ${ctx === "Work" ? "work" : "personal"}">${ctx === "Work" ? "Arbeit" : "Privat"}</span>`;
+}
+
+// Form when connecting ANY of the 14 providers
+function renderProviderOnboarding(compact = false) {
+  const p = getProvider(state.selectedProviderId);
+  let fieldsHtml = "";
+  if (p.auth === "session") {
+    fieldsHtml = `
+      <div class="form-grid-2">
+        <div><label class="field-lbl">Anzeigename im Hub</label><input class="inp" value="${esc(p.name)} (${state.contextFilter === "Personal" ? "Privat" : "Arbeit"})" readonly /></div>
+        <div><label class="field-lbl">Kontext-Zuordnung</label><input class="inp" value="${p.id === "teams-pers" ? "Privat (Personal)" : "Arbeit (Work)"}" readonly /></div>
+      </div>
+      <p style="font-size:12px;color:var(--text-muted);margin:10px 0 0">
+        Startet eine isolierte Session. Nach einmaligem Login läuft Teams fensterlos im Hintergrund; es landen <strong>keine Tokens im Klartext auf der Disk</strong>.
+      </p>`;
+  } else if (p.auth === "oauth") {
+    fieldsHtml = `
+      <div class="form-grid-2">
+        <div><label class="field-lbl">Kontoname</label><input class="inp" value="Google Workspace" readonly /></div>
+        <div><label class="field-lbl">OAuth Client-ID (Desktop)</label><input class="inp" value="81920419-xbabel.apps.googleusercontent.com" readonly /></div>
+      </div>
+      <p style="font-size:12px;color:var(--text-muted);margin:10px 0 0">Öffnet den System-Browser für OAuth PKCE (Kalender, Google Meet, Kontakte & read-only Gmail-Index).</p>`;
+  } else if (p.auth === "slack") {
+    fieldsHtml = `
+      <div class="form-grid-2">
+        <div><label class="field-lbl">Workspace-Name</label><input class="inp" value="KMU-Hub" readonly /></div>
+        <div><label class="field-lbl">Slack Client-ID oder xoxp-Token</label><input class="inp" value="OAuth Loopback PKCE (empfohlen)" readonly /></div>
+      </div>`;
+  } else if (p.auth === "ics") {
+    fieldsHtml = `
+      <div class="form-grid-2">
+        <div><label class="field-lbl">Kalendername</label><input class="inp" value="Schulferien Zürich" readonly /></div>
+        <div><label class="field-lbl">ICS-Feed-Adresse (HTTPS)</label><input class="inp" value="${esc(p.url)}" readonly /></div>
+      </div>`;
+  } else if (p.auth === "plugin") {
+    fieldsHtml = `
+      <div class="form-grid-2">
+        <div><label class="field-lbl">Plugin-Anzeigename</label><input class="inp" value="Signal Bridge" readonly /></div>
+        <div><label class="field-lbl">Ausführbarer Befehl (Stdio NDJSON)</label><input class="inp" value="${esc(p.url)}" readonly /></div>
+      </div>`;
+  } else {
+    fieldsHtml = `
+      <div class="form-grid-2">
+        <div><label class="field-lbl">Anzeigename</label><input class="inp" value="${esc(p.name)}" readonly /></div>
+        <div><label class="field-lbl">Server / Host</label><input class="inp" value="${esc(p.url || "https://…")}" readonly /></div>
+        <div><label class="field-lbl">Benutzername / Kennung</label><input class="inp" value="joe@example.com" readonly /></div>
+        <div><label class="field-lbl">Passwort / App-Passwort (OS-Keyring)</label><input class="inp" type="password" value="••••••••••••••••" readonly /></div>
+      </div>`;
+  }
+
+  const actionLabel =
+    p.auth === "session" ? "Teams-Anmeldefenster öffnen" :
+    p.auth === "oauth" ? "Im Browser mit Google anmelden" :
+    p.auth === "slack" ? "Mit Slack verbinden" :
+    p.auth === "caldav" ? "Verbinden & Kalender entdecken" :
+    "Konto prüfen & speichern";
+
+  return `
+    <div class="va-panel">
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:6px">
+        <div>
+          <h3>Neues Konto oder Dienst verbinden (alle 14 Provider)</h3>
+          <div style="font-size:12px;color:var(--text-muted)">Wähle einen Dienst – Formular und Sicherheitsmodell passen sich sofort der Konto-Art an.</div>
+        </div>
+        ${state.addingProvider ? `<button type="button" class="btn-ghost" data-close-add="1">Zurück zum Konto</button>` : ""}
+      </div>
+      ${!compact ? `<div class="prov-grid">
+        ${PROVIDERS.map((pr) => `
+          <button type="button" class="prov-tile ${pr.id === p.id ? "on" : ""}" data-pick-prov="${pr.id}">
+            ${provBadge(pr, true)}
+            <span style="min-width:0">
+              <span class="prov-tile-name">${esc(pr.name)}</span>
+              <span class="prov-tile-cat">${esc(pr.cat)}</span>
+            </span>
+          </button>
+        `).join("")}
+      </div>` : ""}
+      <div style="margin-top:16px;padding-top:14px;border-top:1px solid var(--border-subtle)">
+        <div style="display:flex;align-items:center;gap:10px;margin-bottom:6px">
+          ${provBadge(p, true)}
+          <div>
+            <div style="font-weight:650">${esc(p.name)} konfigurieren</div>
+            <div style="font-size:12px;color:var(--text-muted)">${esc(p.hint)}</div>
+          </div>
+        </div>
+        ${fieldsHtml}
+        <div style="display:flex;align-items:center;justify-content:space-between;margin-top:16px;gap:12px">
+          <div style="font-size:12px;color:var(--text-muted)">Geheimnisse landen ausschliesslich im OS-Keyring bzw. in der isolierten Session.</div>
+          <button type="button" class="btn-gold">${esc(actionLabel)}</button>
+        </div>
+      </div>
+    </div>`;
+}
+
+// Rich Account Detail Inspector (shows exact account kind, session controls, calendars, auth renewal)
+function renderAccountDetail(acc, allowGold = true) {
+  const p = getProvider(acc.providerId);
+  const isTeams = acc.providerId.startsWith("teams-");
+  return `
+    <div class="va-panel">
+      <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:14px;flex-wrap:wrap">
+        <div style="display:flex;align-items:center;gap:13px">
+          ${provBadge(p)}
+          <div>
+            <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+              <h3 style="margin:0;font-size:17px">${esc(acc.title)}</h3>
+              ${ctxPill(acc.context)}
+              ${statusPill(acc)}
+            </div>
+            <div style="font-size:12.5px;color:var(--text-sec);margin-top:3px">
+              <strong>${esc(acc.kindLabel)}</strong> · ${esc(acc.identity)}
+            </div>
+          </div>
+        </div>
+        <div style="display:flex;gap:8px;align-items:center">
+          ${acc.status === "err" && allowGold
+            ? `<button type="button" class="btn-gold">App-Passwort erneuern</button>`
+            : isTeams
+              ? `<button type="button" class="btn-ghost">Anmeldefenster öffnen</button><button type="button" class="btn-ghost">Session prüfen</button>`
+              : `<button type="button" class="btn-ghost">Jetzt synchronisieren</button>`}
+          <button type="button" class="btn-text danger">Konto trennen</button>
+        </div>
+      </div>
+
+      ${acc.errorBanner ? `<div class="alert-banner" style="margin-top:14px"><span>⚠</span><div><strong>Verbindung gestört:</strong> ${esc(acc.errorBanner)}</div></div>` : ""}
+
+      <div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:14px">
+        ${acc.caps.map((c) => `<span class="pill cap">${esc(c)}</span>`).join("")}
+      </div>
+      <div style="font-size:12px;color:var(--text-muted);margin-top:10px">${esc(acc.sessionMeta)}</div>
+
+      ${acc.providerId === "icloud" ? `
+        <div class="form-grid-2" style="margin-top:14px;padding-top:14px;border-top:1px solid var(--border-subtle)">
+          <div><label class="field-lbl">CalDAV-Server</label><input class="inp" value="https://caldav.icloud.com" readonly /></div>
+          <div><label class="field-lbl">Apple-ID</label><input class="inp" value="joe@icloud.example.com" readonly /></div>
+        </div>
+      ` : ""}
+    </div>
+
+    ${acc.calendars.length ? `
+      <div class="va-panel">
+        <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:10px">
+          <div>
+            <h3>Kalender-Quellen dieses Kontos (${acc.calendars.length})</h3>
+            <div style="font-size:12px;color:var(--text-muted)">Farbpunkt anklicken zum Wechseln · Schalter blendet Kalender im Hub ein/aus.</div>
+          </div>
+        </div>
+        <div style="display:flex;flex-direction:column;gap:6px">
+          ${acc.calendars.map((c) => `
+            <div class="cal-row">
+              <span class="cal-swatch" style="background:${c.color}"></span>
+              <span class="cal-name">${esc(c.name)}</span>
+              ${c.defWork ? `<span class="pill work">Standard Arbeit</span>` : ""}
+              ${c.defPers ? `<span class="pill personal">Standard Privat</span>` : ""}
+              <span style="font-size:12px;color:var(--text-muted)">${esc(c.access)}</span>
+              <button type="button" class="switch ${c.enabled ? "on" : ""}" aria-label="Aktiv"></button>
+            </div>
+          `).join("")}
+        </div>
+      </div>
+    ` : ""}
+  `;
+}
+
+// Non-account areas (Hub, Babelfish, Backup) rendered cleanly in full fidelity
+function renderOtherArea(areaId) {
+  if (areaId === "hub") {
+    return `
+      <div class="va-panel">
+        <h3>Sprache & Darstellung</h3>
+        <div class="kv-row">
+          <div>
+            <div style="font-weight:600">Oberflächensprache (InterfaceLanguage)</div>
+            <div style="font-size:12px;color:var(--text-muted)">Gilt für alle Bereiche, Fehlermeldungen und Leerzustände. Deutsch nutzt Schweizer Schreibweise.</div>
+          </div>
+          <div class="ctx-seg">
+            ${["Deutsch (Schweiz)", "English"].map((l) =>
+              `<button type="button" data-lang="${l}" class="${state.lang === l ? "on" : ""}">${l}</button>`
+            ).join("")}
+          </div>
+        </div>
+        <div class="kv-row">
+          <div>
+            <div style="font-weight:600">Standard-Domain für Sofort-Meetings (Jitsi)</div>
+            <div style="font-size:12px;color:var(--text-muted)">Wird beim Erstellen neuer Termine mit Ein-Klick-Jitsi-Link verwendet.</div>
+          </div>
+          <div style="width:260px"><input class="inp" value="https://meet.jit.si" readonly /></div>
+        </div>
+      </div>
+
+      <div class="va-panel">
+        <h3>Ruhezeiten & Standardkalender pro Kontext</h3>
+        <div class="kv-row">
+          <div>
+            <div style="font-weight:600">Ruhezeiten Arbeit (Work)</div>
+            <div style="font-size:12px;color:var(--text-muted)">Unterdrückt Feierabend-Töne & Desktop-Popups von 18:00 bis 08:00 Uhr (Badges bleiben sichtbar).</div>
+          </div>
+          <button type="button" class="switch ${state.workQh ? "on" : ""}" data-toggle="workQh"></button>
+        </div>
+        <div class="kv-row">
+          <div>
+            <div style="font-weight:600">Ruhezeiten Privat (Personal)</div>
+            <div style="font-size:12px;color:var(--text-muted)">22:00 bis 07:30 Uhr</div>
+          </div>
+          <button type="button" class="switch ${state.persQh ? "on" : ""}" data-toggle="persQh"></button>
+        </div>
+        <div class="form-grid-2" style="margin-top:12px">
+          <div><label class="field-lbl">Standardkalender Arbeit</label><input class="inp" value="Kalender (Outlook Graph · Example AG)" readonly /></div>
+          <div><label class="field-lbl">Standardkalender Privat</label><input class="inp" value="jo.android@example.com" readonly /></div>
+        </div>
+        <div style="display:flex;justify-content:flex-end;margin-top:16px">
+          <button type="button" class="btn-gold">Hub-Einstellungen speichern</button>
+        </div>
+      </div>`;
+  }
+
+  if (areaId === "babelfish") {
+    return `
+      <div class="va-panel">
+        <div style="display:flex;align-items:center;justify-content:space-between">
+          <div>
+            <h3>Babelfish · Lokaler KI-Assistent & Draft-Only MCP</h3>
+            <div style="font-size:12px;color:var(--text-muted)">Erstellt ausschliesslich Entwürfe (DraftProposals) – sendet niemals selbstständig Nachrichten oder startet Anrufe.</div>
+          </div>
+          <button type="button" class="switch ${state.babelfishOn ? "on" : ""}" data-toggle="babelfishOn"></button>
+        </div>
+        <div class="form-grid-2" style="margin-top:14px">
+          <div><label class="field-lbl">Lokaler Ollama-Endpunkt</label><input class="inp" value="http://127.0.0.1:11434" readonly /></div>
+          <div><label class="field-lbl">Sprachmodell</label><input class="inp" value="qwen2.5:14b-instruct" readonly /></div>
+          <div><label class="field-lbl">Standard-Zielsprache für Übersetzungen</label><input class="inp" value="Deutsch (Schweiz)" readonly /></div>
+          <div><label class="field-lbl">Headless MCP-Modus</label><input class="inp" value="xbabel-app --mcp (aktivierbar)" readonly /></div>
+        </div>
+        <div style="display:flex;justify-content:flex-end;margin-top:16px">
+          <button type="button" class="btn-gold">Babelfish speichern</button>
+        </div>
+      </div>`;
+  }
+
+  return `
+    <div class="va-panel">
+      <h3>Neue versiegelte Sicherung erstellen (HubBackup)</h3>
+      <div style="font-size:12px;color:var(--text-muted);margin-bottom:10px">
+        Pausiert laufende Teams-Sessions kurz, kopiert Konfiguration, OS-Keyring-Geheimnisse sowie Teams-Profile und versiegelt alles mit Argon2id + AES-256-GCM. Danach laufen alle Sessions fensterlos weiter.
+      </div>
+      <div class="form-grid-2">
+        <div><label class="field-lbl">Name der Sicherung</label><input class="inp" value="cachyos-workstation-dez-2026" readonly /></div>
+        <div><label class="field-lbl">Ablageort</label><input class="inp" value="~/.local/share/xbabel/backups/" readonly /></div>
+        <div><label class="field-lbl">Passphrase</label><input class="inp" type="password" value="••••••••••••••••••••" readonly /></div>
+        <div><label class="field-lbl">Passphrase wiederholen</label><input class="inp" type="password" value="••••••••••••••••••••" readonly /></div>
+      </div>
+      <div style="display:flex;justify-content:flex-end;margin-top:16px">
+        <button type="button" class="btn-gold">HubBackup jetzt versiegeln</button>
+      </div>
+    </div>
+
+    <div class="va-panel">
+      <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:10px">
+        <h3>Vorhandene Sicherungen (${BACKUPS.length})</h3>
+        <button type="button" class="btn-ghost">Externe .xbabel-Datei importieren…</button>
+      </div>
+      <div style="display:flex;flex-direction:column;gap:8px">
+        ${BACKUPS.map((b) => `
+          <div class="cal-row" style="padding:11px 12px">
+            <div style="flex:1">
+              <div style="font-weight:650">${esc(b.name)} <span style="font-weight:400;color:var(--text-muted);margin-left:8px">${esc(b.stamp)} · ${esc(b.size)}</span></div>
+              <div style="font-size:12px;color:var(--text-muted);margin-top:2px">${esc(b.detail)}</div>
+            </div>
+            <button type="button" class="btn-ghost">Wiederherstellen</button>
+            <button type="button" class="btn-ghost">Exportieren</button>
+            <button type="button" class="btn-text danger">Löschen</button>
+          </div>
+        `).join("")}
+      </div>
+    </div>`;
+}
+
+/* =========================================================================
+   VARIANT A: TEAMS STUDIO
+   ========================================================================= */
+function renderVariantA() {
+  const list = visibleAccounts();
+  const sel = selectedAccount();
+  const areaMeta = AREAS.find((a) => a.id === state.area);
+
+  let stageBody = "";
+  if (state.area !== "accounts") {
+    stageBody = `<div class="va-detail" style="max-width:920px">${renderOtherArea(state.area)}</div>`;
+  } else {
+    const workAccs = list.filter((a) => a.context === "Work");
+    const persAccs = list.filter((a) => a.context === "Personal");
+    const renderAccBtn = (a) => {
+      const p = getProvider(a.providerId);
+      const isOn = !state.addingProvider && sel.id === a.id;
+      const cls = a.status === "ok" ? "ok" : a.status === "warn" ? "warn" : "err";
+      return `
+        <button type="button" class="va-acc-item ${isOn ? "on" : ""}" data-acc="${a.id}">
+          ${provBadge(p)}
+          <div class="va-acc-body">
+            <div class="va-acc-top">
+              <span class="va-acc-title">${esc(a.title)}</span>
+              <span class="dot-live ${cls}" title="${esc(a.statusText)}"></span>
+            </div>
+            <div class="va-acc-id">${esc(a.kindLabel)} · ${esc(a.identity)}</div>
+            <div class="va-acc-caps">
+              ${a.caps.slice(0, 3).map((c) => `<span class="pill cap">${esc(c)}</span>`).join("")}
+              ${a.caps.length > 3 ? `<span class="pill cap">+${a.caps.length - 3}</span>` : ""}
+            </div>
+          </div>
+        </button>`;
+    };
+
+    stageBody = `
+      <div class="va-split">
+        <div class="va-list">
+          ${workAccs.length ? `<div class="va-group-lbl">Arbeit · Work (${workAccs.length})</div>${workAccs.map(renderAccBtn).join("")}` : ""}
+          ${persAccs.length ? `<div class="va-group-lbl" style="margin-top:12px">Privat · Personal (${persAccs.length})</div>${persAccs.map(renderAccBtn).join("")}` : ""}
+        </div>
+        <div class="va-detail">
+          ${state.addingProvider ? renderProviderOnboarding(false) : renderAccountDetail(sel, false)}
+        </div>
+      </div>`;
+  }
+
+  return `
+    <div class="va">
+      <nav class="va-subnav">
+        <h1>Einstellungen</h1>
+        <input class="inp" placeholder="Einstellungen & Konten filtern…" value="${esc(state.search)}" data-search="1" style="margin-bottom:8px" />
+        ${AREAS.map((a) => `
+          <button type="button" class="va-area-btn ${state.area === a.id ? "on" : ""}" data-area="${a.id}">
+            <span>
+              ${esc(a.label)}
+              <span class="va-area-sub">${esc(a.sub)}</span>
+            </span>
+            ${a.count ? `<span class="rail-badge">${esc(a.count)}</span>` : ""}
+          </button>
+        `).join("")}
+        <div style="flex:1"></div>
+        <div style="font-size:11px;color:var(--text-muted);padding:8px 6px;border-top:1px solid var(--border-subtle)">
+          Config: ~/.config/xbabel/config.toml<br/>Secrets: OS-Keyring · SQLite FTS5
+        </div>
+      </nav>
+      <section class="va-stage">
+        <div class="va-head">
+          <div>
+            <h2>${esc(areaMeta.label)}</h2>
+            <p>${state.area === "accounts"
+              ? "Jedes Konto zeigt klar seine Provider-Art, seinen Kontext, den Live-Status und alle verknüpften Kalender-, Chat- oder Telefonie-Dienste."
+              : esc(areaMeta.sub)}</p>
+          </div>
+          ${state.area === "accounts" && !state.addingProvider
+            ? `<button type="button" class="btn-gold" data-open-add="1">+ Konto oder Dienst verbinden</button>`
+            : ""}
+        </div>
+        ${stageBody}
+      </section>
+    </div>`;
+}
+
+/* =========================================================================
+   VARIANT B: TEAMS DIALOG OVERLAY + KATALOG
+   ========================================================================= */
+function renderVariantB() {
+  const list = visibleAccounts();
+  const sel = selectedAccount();
+  const areaMeta = AREAS.find((a) => a.id === state.area);
+
+  let modalContent = "";
+  if (state.area !== "accounts") {
+    modalContent = renderOtherArea(state.area);
+  } else {
+    modalContent = `
+      ${state.addingProvider ? renderProviderOnboarding(false) : `
+        <div class="vb-cards">
+          ${list.map((a) => {
+            const p = getProvider(a.providerId);
+            const isSel = a.id === sel.id;
+            return `
+              <div class="vb-acc-card ${isSel ? "selected" : ""}">
+                <div style="display:flex;align-items:flex-start;gap:11px">
+                  ${provBadge(p)}
+                  <div style="flex:1;min-width:0">
+                    <div style="display:flex;align-items:center;justify-content:space-between;gap:6px">
+                      <strong style="font-size:14px">${esc(a.title)}</strong>
+                      ${ctxPill(a.context)}
+                    </div>
+                    <div style="font-size:12px;color:var(--text-sec);margin-top:2px">${esc(a.kindLabel)}</div>
+                    <div style="font-size:11.5px;color:var(--text-muted)">${esc(a.identity)}</div>
+                  </div>
+                </div>
+                <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap">
+                  ${statusPill(a)}
+                  <button type="button" class="btn-ghost" style="padding:5px 10px;font-size:12px" data-acc="${a.id}">
+                    ${isSel ? "Details offen ↓" : "Verwalten"}
+                  </button>
+                </div>
+                <div style="display:flex;flex-wrap:wrap;gap:4px">
+                  ${a.caps.map((c) => `<span class="pill cap">${esc(c)}</span>`).join("")}
+                </div>
+              </div>`;
+          }).join("")}
+        </div>
+        <div class="vb-drawer">
+          ${renderAccountDetail(sel, false)}
+        </div>
+      `}
+    `;
+  }
+
+  return `
+    <div style="flex:1;position:relative;display:flex;overflow:hidden">
+      <div class="vb-backdrop-hub" aria-hidden="true">
+        <div class="vb-fake-card">
+          <div style="font-weight:700;font-size:18px;margin-bottom:12px">Kalender · Woche 49</div>
+          <div style="height:420px;border-top:1px solid var(--border-subtle)"></div>
+        </div>
+        <div class="vb-fake-card">
+          <div style="font-weight:700;margin-bottom:8px">Heute anstehend</div>
+          <div style="color:var(--text-muted)">Design Review · 16:00–17:00 Uhr</div>
+        </div>
+      </div>
+
+      <div class="vb-overlay">
+        <div class="vb-modal" role="dialog" aria-label="Einstellungen">
+          <nav class="vb-nav">
+            <div class="vb-nav-head">
+              <span>Einstellungen</span>
+            </div>
+            <input class="inp" placeholder="Suchen…" value="${esc(state.search)}" data-search="1" style="margin-bottom:8px" />
+            ${AREAS.map((a) => `
+              <button type="button" class="rail-btn ${state.area === a.id ? "on" : ""}" data-area="${a.id}">
+                <span>${esc(a.label)}</span>
+                ${a.count ? `<span class="rail-badge">${esc(a.count)}</span>` : ""}
+              </button>
+            `).join("")}
+            <div style="flex:1"></div>
+            <div style="font-size:11px;color:var(--text-muted);padding:8px">Wie das Einstellungs-Modal in Microsoft Teams – fokussiert über der Arbeitsfläche.</div>
+          </nav>
+          <div class="vb-body">
+            <div class="vb-top">
+              <div>
+                <div style="font-size:18px;font-weight:700">${esc(areaMeta.label)}</div>
+                <div style="font-size:12px;color:var(--text-muted)">${state.area === "accounts" ? "8 eingerichtete Konten · 14 unterstützte Provider-Arten" : esc(areaMeta.sub)}</div>
+              </div>
+              <div style="display:flex;gap:8px;align-items:center">
+                ${state.area === "accounts" && !state.addingProvider
+                  ? `<button type="button" class="btn-gold" data-open-add="1">+ Dienst hinzufügen (14)</button>`
+                  : ""}
+                <button type="button" class="btn-ghost" title="Schliesst zurück zu Heute/Kalender">✕ Schliessen</button>
+              </div>
+            </div>
+            <div class="vb-scroll">
+              ${modalContent}
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>`;
+}
+
+/* =========================================================================
+   VARIANT C: SERVICE-DECK (TOP-TABS + 14-PROVIDER-RIBBON + BENTO MATRIX)
+   ========================================================================= */
+function renderVariantC() {
+  const list = visibleAccounts();
+  const sel = selectedAccount();
+
+  let deckBody = "";
+  if (state.area !== "accounts") {
+    deckBody = `<div style="max-width:960px;display:flex;flex-direction:column;gap:16px">${renderOtherArea(state.area)}</div>`;
+  } else {
+    deckBody = `
+      <div>
+        <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:8px">
+          <span style="font-size:11.5px;font-weight:700;text-transform:uppercase;letter-spacing:0.07em;color:var(--text-muted)">
+            Neuen Provider direkt anklicken zum Einrichten (alle 14 Dienste sichtbar)
+          </span>
+          ${state.addingProvider ? `<button type="button" class="btn-text" data-close-add="1">Formular schliessen</button>` : ""}
+        </div>
+        <div class="vc-ribbon">
+          ${PROVIDERS.map((pr) => `
+            <button type="button" class="vc-chip ${state.addingProvider && state.selectedProviderId === pr.id ? "on" : ""}" data-ribbon-prov="${pr.id}">
+              ${provBadge(pr, true)}
+              <span>${esc(pr.name)}</span>
+            </button>
+          `).join("")}
+        </div>
+      </div>
+
+      ${state.addingProvider ? renderProviderOnboarding(true) : ""}
+
+      <div class="vc-bento">
+        <div class="va-panel" style="padding:14px 16px">
+          <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:10px">
+            <h3 style="margin:0">Eingerichtete Konten (${list.length})</h3>
+            <span style="font-size:12px;color:var(--text-muted)">Zeile wählen für Kalender & Session-Details →</span>
+          </div>
+          <table class="vc-table">
+            <thead>
+              <tr>
+                <th>Konto & Identität</th>
+                <th>Provider-Art</th>
+                <th>Kontext</th>
+                <th>Dienste</th>
+                <th>Status</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${list.map((a) => {
+                const p = getProvider(a.providerId);
+                const isSel = !state.addingProvider && a.id === sel.id;
+                return `
+                  <tr class="${isSel ? "on" : ""}" data-acc="${a.id}">
+                    <td>
+                      <div style="display:flex;align-items:center;gap:9px">
+                        ${provBadge(p, true)}
+                        <div>
+                          <div style="font-weight:650">${esc(a.title)}</div>
+                          <div style="font-size:11.5px;color:var(--text-muted)">${esc(a.identity)}</div>
+                        </div>
+                      </div>
+                    </td>
+                    <td style="font-size:12.5px;color:var(--text-sec)">${esc(a.kindLabel)}</td>
+                    <td>${ctxPill(a.context)}</td>
+                    <td><span class="pill cap">${a.caps.length} aktiv</span></td>
+                    <td>${statusPill(a)}</td>
+                  </tr>`;
+              }).join("")}
+            </tbody>
+          </table>
+        </div>
+
+        <div style="display:flex;flex-direction:column;gap:14px">
+          ${renderAccountDetail(sel, !state.addingProvider)}
+        </div>
+      </div>`;
+  }
+
+  return `
+    <div class="vc">
+      <div class="vc-header">
+        <div class="vc-header-top">
+          <div>
+            <h1>Konten & Hub-Einstellungen</h1>
+            <div style="font-size:12.5px;color:var(--text-muted)">Kein unnötiger Kalender-Inspector rechts – volle Fensterbreite für Konten, Provider und Diagnose.</div>
+          </div>
+          <div style="width:280px">
+            <input class="inp" placeholder="Konto, Provider oder E-Mail suchen…" value="${esc(state.search)}" data-search="1" />
+          </div>
+        </div>
+        <div class="vc-tabs">
+          ${AREAS.map((a) => `
+            <button type="button" class="vc-tab ${state.area === a.id ? "on" : ""}" data-area="${a.id}">
+              ${esc(a.label)} ${a.count ? `<span class="rail-badge" style="margin-left:6px">${esc(a.count)}</span>` : ""}
+            </button>
+          `).join("")}
+        </div>
+      </div>
+      <div class="vc-scroll">
+        ${deckBody}
+      </div>
+    </div>`;
+}
+
+function render() {
+  const stage =
+    state.variant === "A" ? renderVariantA() :
+    state.variant === "B" ? renderVariantB() :
+    renderVariantC();
+
+  document.getElementById("app").innerHTML = `
+    ${renderTitlebar()}
+    <div class="workspace">
+      ${renderRail()}
+      ${stage}
+    </div>`;
+
+  const found = VARIANTS.find((v) => v[0] === state.variant);
+  document.getElementById("proto-label").textContent = `${found[0]} · ${found[1]}`;
+  document.getElementById("proto-desc").textContent = found[2];
+
+  const insp = document.getElementById("proto-inspector");
+  insp.classList.toggle("open", state.showInspector);
+  insp.textContent = JSON.stringify({
+    variant: state.variant,
+    area: state.area,
+    contextFilter: state.contextFilter,
+    selectedAccount: state.selectedAccountId,
+    addingProvider: state.addingProvider,
+    selectedProvider: state.selectedProviderId,
+    configuredAccounts: ACCOUNTS.length,
+    supportedProviders: PROVIDERS.length,
+    calendarInspectorRight: "removed in Settings",
+  }, null, 2);
+
+  const params = new URLSearchParams(location.search);
+  params.set("variant", state.variant);
+  history.replaceState(null, "", `${location.pathname}?${params}`);
+}
+
+function cycle(step) {
+  const i = VARIANTS.findIndex((v) => v[0] === state.variant);
+  state.variant = VARIANTS[(i + step + VARIANTS.length) % VARIANTS.length][0];
+  render();
+}
+
+document.getElementById("prev").addEventListener("click", () => cycle(-1));
+document.getElementById("next").addEventListener("click", () => cycle(1));
+document.getElementById("proto-state-btn").addEventListener("click", () => {
+  state.showInspector = !state.showInspector;
+  render();
+});
+
+document.getElementById("app").addEventListener("click", (e) => {
+  const area = e.target.closest("[data-area]");
+  const ctx = e.target.closest("[data-ctx]");
+  const acc = e.target.closest("[data-acc]");
+  const openAdd = e.target.closest("[data-open-add]");
+  const closeAdd = e.target.closest("[data-close-add]");
+  const pickProv = e.target.closest("[data-pick-prov]");
+  const ribbonProv = e.target.closest("[data-ribbon-prov]");
+  const toggle = e.target.closest("[data-toggle]");
+  const lang = e.target.closest("[data-lang]");
+
+  if (area) {
+    state.area = area.dataset.area;
+    render();
+  } else if (ctx) {
+    state.contextFilter = ctx.dataset.ctx;
+    render();
+  } else if (acc) {
+    state.selectedAccountId = acc.dataset.acc;
+    state.addingProvider = false;
+    render();
+  } else if (openAdd) {
+    state.addingProvider = true;
+    render();
+  } else if (closeAdd) {
+    state.addingProvider = false;
+    render();
+  } else if (pickProv) {
+    state.selectedProviderId = pickProv.dataset.pickProv;
+    render();
+  } else if (ribbonProv) {
+    state.selectedProviderId = ribbonProv.dataset.ribbonProv;
+    state.addingProvider = true;
+    render();
+  } else if (toggle) {
+    const k = toggle.dataset.toggle;
+    state[k] = !state[k];
+    render();
+  } else if (lang) {
+    state.lang = lang.dataset.lang;
+    render();
+  }
+});
+
+document.getElementById("app").addEventListener("input", (e) => {
+  if (e.target.matches("[data-search]")) {
+    state.search = e.target.value;
+    const pos = e.target.selectionStart;
+    render();
+    const nextInp = document.querySelector("[data-search]");
+    if (nextInp) {
+      nextInp.focus();
+      nextInp.setSelectionRange(pos, pos);
+    }
+  }
+});
+
+document.addEventListener("keydown", (e) => {
+  const tag = document.activeElement && document.activeElement.tagName;
+  if (tag === "INPUT" || tag === "TEXTAREA") return;
+  if (e.key === "ArrowLeft") cycle(-1);
+  if (e.key === "ArrowRight") cycle(1);
+});
+
+const initial = new URLSearchParams(location.search).get("variant");
+if (VARIANTS.some((v) => v[0] === initial)) state.variant = initial;
+render();
+</script>
+</body>
+</html>

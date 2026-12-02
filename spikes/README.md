@@ -22,3 +22,5 @@ Throwaway technical spikes created with `/prototype` before locking down Milesto
    Content-Length JSON-RPC, whitelist reads + `create_draft`, no send/call tools; optional Ollama smoke. See [babelfish-mcp README](babelfish-mcp/README.md) and [ADR-0013](../docs/adr/0013-babelfish-draft-only-mcp.md).
 9. **Spike — `spikes/today-variants` (throwaway HTML, not validated)**
    Three layouts of the **Today** landing section (ADR-0014), same rules, switchable with `?variant=`. See [today-variants README](today-variants/README.md).
+10. **Spike — `spikes/settings-shell` (throwaway HTML, Variant A chosen)**
+   Three Teams-grade layouts of **Settings** across all 14 providers. **Variant A (Teams Studio Master-Detail)** chosen. See [settings-shell README](settings-shell/README.md).

@@ -1,6 +1,6 @@
 # Feature Spec: Person, Address Books & Mail-on-Participant
 
-**Status:** ready-for-agent
+**Status:** done
 
 ## Problem Statement
 

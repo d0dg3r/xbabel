@@ -1,6 +1,6 @@
 # Feature Spec: Teams Chat & Calls
 
-**Status:** ready-for-agent
+**Status:** done
 
 ## Problem Statement
 
