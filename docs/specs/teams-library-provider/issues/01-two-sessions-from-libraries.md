@@ -4,7 +4,7 @@
 
 **Blocked by:** None (can start immediately)
 
-**Status:** ready-for-agent
+**Status:** claimed
 
 - [ ] `session`, `chatsvc` und `calling` sind an einem Pin (`58f5aec`) in den Teams-**Provider** eingebunden.
 - [ ] Ein Org-**Account** und ein Personal-**Account** können gleichzeitig eine **Session** halten.
