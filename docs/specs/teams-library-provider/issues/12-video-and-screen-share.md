@@ -4,7 +4,7 @@
 
 **Blocked by:** 11
 
-**Status:** ready-for-agent
+**Status:** claimed
 
 - [ ] Ein aktiver **Call** zeigt Kacheln und geteilten Bildschirm im **Hub**.
 - [ ] Es gibt kein zweites Fenster.
