@@ -2,6 +2,7 @@
 
 mod babelfish;
 mod controller;
+mod surface;
 mod ui_calendar;
 mod ui_drafts;
 mod ui_palette;
@@ -25,6 +26,7 @@ use gpui_kit::component::{
 };
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
+use std::cell::Cell;
 use std::path::PathBuf;
 use std::time::Duration as StdDuration;
 use xbabel_calendar::caldav::{CalDavPreset, discover_caldav_sources};
@@ -61,6 +63,24 @@ const TEXT_MAIN: u32 = 0xF8FAFC;
 const TEXT_MUTED: u32 = 0x94A3B8;
 
 const COLOR_SWATCHES: [&str; 4] = ["#F5C542", "#2DD4BF", "#FB923C", "#60A5FA"];
+
+fn surface_rgba(color: surface::SurfaceColor) -> Rgba {
+    match color {
+        surface::SurfaceColor::Opaque(hex) => rgb(hex),
+        surface::SurfaceColor::Wash(hex) => rgba(hex),
+    }
+}
+
+fn rail_label(label: impl Into<SharedString>) -> impl IntoElement {
+    let copy = surface::rail_and_filter_copy();
+    div()
+        .font_family(copy.family)
+        .font_weight(FontWeight(f32::from(copy.weight)))
+        .text_size(px(f32::from(copy.size_px)))
+        .line_height(px(f32::from(copy.line_px)))
+        .text_color(rgb(TEXT_MUTED))
+        .child(label.into())
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum OnboardingMode {
@@ -336,6 +356,102 @@ impl XbabelHubView {
 
         view
     }
+
+    fn shell_face(page: surface::ShellPage, step: surface::ShellStep) -> surface::TypeFace {
+        let shell = surface::page_shell(page);
+        let listed = shell.steps.into_iter().any(|candidate| candidate == step);
+        if shell.header_count == 1 && step == surface::ShellStep::Title && listed {
+            shell.header
+        } else {
+            surface::shell_type(step)
+        }
+    }
+
+    fn shell_text(face: surface::TypeFace, label: impl Into<SharedString>) -> AnyElement {
+        div()
+            .font_family(face.family)
+            .font_weight(FontWeight(f32::from(face.weight)))
+            .text_size(px(f32::from(face.size_px)))
+            .text_color(surface_rgba(face.color))
+            .when(face.muted, |text| text)
+            .child(label.into())
+            .into_any_element()
+    }
+
+    fn chats_and_calls_paints(&self) -> Vec<surface::ShellActionPaint> {
+        let mut actions = Vec::new();
+        let calls = self.hub.call_actions();
+        if calls.answer {
+            actions.push(surface::ShellAction::Answer);
+        }
+        if self.hub.section() == HubSection::Chats && self.hub.open_thread().is_some() {
+            actions.push(surface::ShellAction::Send);
+        }
+        if self.hub.person_sheet().is_some() {
+            actions.push(surface::ShellAction::ClosePerson);
+        }
+        if calls.reject {
+            actions.push(surface::ShellAction::Reject);
+        }
+        if calls.mute {
+            actions.push(surface::ShellAction::Mute);
+        }
+        if calls.hangup {
+            actions.push(surface::ShellAction::Hangup);
+        }
+        if self.hub.section() == HubSection::Chats {
+            actions.extend([
+                surface::ShellAction::Refresh,
+                surface::ShellAction::PlaceCall,
+                surface::ShellAction::Summarize,
+                surface::ShellAction::Translate,
+                surface::ShellAction::OpenPerson,
+                surface::ShellAction::Back,
+            ]);
+        }
+        surface::paint_actions(&actions)
+    }
+
+    fn shell_action<
+        T: Into<ElementId>,
+        U: Into<SharedString>,
+        V: Fn(&mut Self, &mut Window, &mut Context<Self>) + 'static,
+    >(
+        id: T,
+        label: U,
+        action: surface::ShellAction,
+        paints: &[surface::ShellActionPaint],
+        on_click: V,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement + use<T, U, V> {
+        let paint = paints
+            .iter()
+            .copied()
+            .find(|item| item.action == action)
+            .unwrap_or(surface::ShellActionPaint {
+                action,
+                background: None,
+                text: surface::SurfaceColor::Opaque(0xF8_FA_FC),
+            });
+        div()
+            .id(id)
+            .px_3()
+            .py_2()
+            .rounded_md()
+            .text_color(surface_rgba(paint.text))
+            .when_some(paint.background, |button, background| {
+                button.bg(surface_rgba(background))
+            })
+            .text_xs()
+            .font_semibold()
+            .cursor_pointer()
+            .on_click(cx.listener(move |this, _, window, cx| {
+                on_click(this, window, cx);
+                cx.notify();
+            }))
+            .child(label.into())
+    }
+
     fn pill_button<
         T: Into<ElementId>,
         U: Into<SharedString>,
@@ -368,6 +484,253 @@ impl XbabelHubView {
             }))
             .child(label.into())
     }
+
+    fn settings_rgba(color: surface::SurfaceColor) -> Rgba {
+        assert!(
+            surface::settings_chrome().contains(&color),
+            "settings paint is outside the surface system"
+        );
+        surface_rgba(color)
+    }
+
+    fn settings_type_div(role: surface::TypeRole) -> Div {
+        div()
+            .font_family(role.family)
+            .font_weight(FontWeight(f32::from(role.weight)))
+            .text_size(px(f32::from(role.size_px)))
+            .text_color(Self::settings_rgba(role.color))
+    }
+
+    fn settings_meta_text() -> Div {
+        Self::settings_type_div(surface::settings_meta())
+    }
+
+    fn tint_identified(el: Div) -> Div {
+        let tint = surface::settings_choice(surface::NavigationState::Active)
+            .background
+            .expect("active settings choice");
+        el.bg(Self::settings_rgba(tint)).rounded_sm().px_1()
+    }
+
+    fn settings_page_header(label: impl Into<SharedString>) -> Div {
+        let header = surface::settings_page_headers()[0];
+        Self::settings_type_div(header).child(label.into())
+    }
+
+    fn settings_status_line(
+        message: impl Into<SharedString>,
+        status: surface::SettingsStatus,
+    ) -> Div {
+        let meta = surface::settings_meta();
+        div()
+            .font_family(meta.family)
+            .font_weight(FontWeight(f32::from(meta.weight)))
+            .text_size(px(f32::from(meta.size_px)))
+            .text_color(Self::settings_rgba(surface::settings_status(status)))
+            .child(message.into())
+    }
+
+    fn settings_notice(message: impl Into<SharedString>) -> Div {
+        let message = message.into();
+        let lower = message.to_ascii_lowercase();
+        if lower.starts_with("fehler:")
+            || lower.starts_with("error:")
+            || lower.contains("fehlgeschlagen")
+            || lower.contains("failed")
+            || lower.contains("konnte nicht")
+        {
+            Self::settings_status_line(message, surface::SettingsStatus::Error)
+        } else {
+            Self::settings_meta_text().child(message)
+        }
+    }
+
+    fn settings_choice_button<
+        T: Into<ElementId>,
+        U: Into<SharedString>,
+        V: Fn(&mut Self, &mut Window, &mut Context<Self>) + 'static,
+    >(
+        id: T,
+        label: U,
+        active: bool,
+        on_click: V,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement + use<T, U, V> {
+        let paint = surface::settings_choice(if active {
+            surface::NavigationState::Active
+        } else {
+            surface::NavigationState::Inactive
+        });
+        let copy = surface::settings_body();
+        div()
+            .id(id)
+            .px_2()
+            .py_1()
+            .font_family(copy.family)
+            .font_weight(FontWeight(f32::from(copy.weight)))
+            .text_size(px(f32::from(copy.size_px)))
+            .text_color(Self::settings_rgba(paint.text))
+            .cursor_pointer()
+            .when_some(paint.background, |row, background| {
+                row.rounded_md().bg(Self::settings_rgba(background))
+            })
+            .on_click(cx.listener(move |this, _, window, cx| {
+                on_click(this, window, cx);
+                cx.notify();
+            }))
+            .child(label.into())
+    }
+
+    fn settings_action_button<
+        T: Into<ElementId>,
+        U: Into<SharedString>,
+        V: Fn(&mut Self, &mut Window, &mut Context<Self>) + 'static,
+    >(
+        id: T,
+        label: U,
+        commit: bool,
+        filled: &Cell<bool>,
+        on_click: V,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement + use<T, U, V> {
+        let intent = if commit {
+            surface::SettingsAction::CommitOrEnter
+        } else {
+            surface::SettingsAction::Other
+        };
+        let prior = if filled.get() {
+            vec![surface::SettingsAction::CommitOrEnter, intent]
+        } else {
+            vec![intent]
+        };
+        let paints = surface::settings_front_actions(&prior);
+        let paint = paints[paints.len() - 1];
+        if paint.background.is_some() {
+            filled.set(true);
+        }
+        let copy = surface::settings_body();
+        div()
+            .id(id)
+            .px_3()
+            .py_2()
+            .font_family(copy.family)
+            .font_weight(FontWeight(f32::from(copy.weight)))
+            .text_size(px(f32::from(copy.size_px)))
+            .text_color(Self::settings_rgba(paint.text))
+            .cursor_pointer()
+            .when_some(paint.background, |row, background| {
+                row.rounded_md().bg(Self::settings_rgba(background))
+            })
+            .on_click(cx.listener(move |this, _, window, cx| {
+                on_click(this, window, cx);
+                cx.notify();
+            }))
+            .child(label.into())
+    }
+
+    fn navigation_control<
+        T: Into<ElementId>,
+        U: Into<SharedString>,
+        V: Fn(&mut Self, &mut Window, &mut Context<Self>) + 'static,
+    >(
+        id: T,
+        label: U,
+        active: bool,
+        on_click: V,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement + use<T, U, V> {
+        let paint = surface::navigation(if active {
+            surface::NavigationState::Active
+        } else {
+            surface::NavigationState::Inactive
+        });
+        let copy = surface::rail_and_filter_copy();
+        div()
+            .id(id)
+            .px(px(f32::from(copy.pad_x_px)))
+            .py(px(f32::from(copy.pad_y_px)))
+            .text_size(px(f32::from(copy.size_px)))
+            .line_height(px(f32::from(copy.line_px)))
+            .font_family(copy.family)
+            .font_weight(FontWeight(f32::from(copy.weight)))
+            .text_color(surface_rgba(paint.text))
+            .cursor_pointer()
+            .when_some(paint.background, |row, background| {
+                row.bg(surface_rgba(background))
+            })
+            .on_click(cx.listener(move |this, _, window, cx| {
+                on_click(this, window, cx);
+                cx.notify();
+            }))
+            .child(label.into())
+    }
+
+    fn calendar_view_control<
+        T: Into<ElementId>,
+        U: Into<SharedString>,
+        V: Fn(&mut Self, &mut Window, &mut Context<Self>) + 'static,
+    >(
+        id: T,
+        label: U,
+        active: bool,
+        on_click: V,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement + use<T, U, V> {
+        let paint = surface::calendar_view(if active {
+            surface::NavigationState::Active
+        } else {
+            surface::NavigationState::Inactive
+        });
+        let copy = surface::calendar_body();
+        div()
+            .id(id)
+            .px_2()
+            .py_1()
+            .font_family(copy.family)
+            .font_weight(FontWeight(f32::from(copy.weight)))
+            .text_size(px(f32::from(copy.size_px)))
+            .text_color(surface_rgba(paint.text))
+            .cursor_pointer()
+            .when_some(paint.background, |row, background| {
+                row.bg(surface_rgba(background))
+            })
+            .on_click(cx.listener(move |this, _, window, cx| {
+                on_click(this, window, cx);
+                cx.notify();
+            }))
+            .child(label.into())
+    }
+
+    fn calendar_action_control<
+        T: Into<ElementId>,
+        U: Into<SharedString>,
+        V: Fn(&mut Self, &mut Window, &mut Context<Self>) + 'static,
+    >(
+        id: T,
+        label: U,
+        paint: surface::ActionPaint,
+        on_click: V,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement + use<T, U, V> {
+        let copy = surface::calendar_body();
+        div()
+            .id(id)
+            .px_3()
+            .py_2()
+            .rounded_md()
+            .font_family(copy.family)
+            .font_weight(FontWeight(f32::from(copy.weight)))
+            .text_size(px(f32::from(copy.size_px)))
+            .text_color(surface_rgba(paint.text))
+            .cursor_pointer()
+            .when_some(paint.fill, |row, fill| row.bg(surface_rgba(fill)))
+            .on_click(cx.listener(move |this, _, window, cx| {
+                on_click(this, window, cx);
+                cx.notify();
+            }))
+            .child(label.into())
+    }
+
     fn render_rail(&self, cx: &mut Context<Self>) -> impl IntoElement {
         let filter = self.hub.context_filter();
         let section = self.hub.section();
@@ -375,7 +738,7 @@ impl XbabelHubView {
         v_flex()
             .w(px(220.))
             .h_full()
-            .bg(rgb(RAIL_BG))
+            .bg(surface_rgba(surface::ChromeRole::Navy.color()))
             .border_r_1()
             .border_color(rgb(BORDER_HEX))
             .p_4()
@@ -412,17 +775,11 @@ impl XbabelHubView {
                     .child(
                         v_flex()
                             .gap_1()
-                            .child(
-                                div()
-                                    .text_xs()
-                                    .font_semibold()
-                                    .text_color(rgb(TEXT_MUTED))
-                                    .child(self.hub.context_heading()),
-                            )
+                            .child(rail_label(self.hub.context_heading()))
                             .child(
                                 h_flex()
                                     .gap_1()
-                                    .child(Self::pill_button(
+                                    .child(Self::navigation_control(
                                         "ctx-all",
                                         self.hub.context_filter_label(ContextFilter::All),
                                         filter == ContextFilter::All,
@@ -431,7 +788,7 @@ impl XbabelHubView {
                                         },
                                         cx,
                                     ))
-                                    .child(Self::pill_button(
+                                    .child(Self::navigation_control(
                                         "ctx-work",
                                         self.hub.context_filter_label(ContextFilter::Work),
                                         filter == ContextFilter::Work,
@@ -440,7 +797,7 @@ impl XbabelHubView {
                                         },
                                         cx,
                                     ))
-                                    .child(Self::pill_button(
+                                    .child(Self::navigation_control(
                                         "ctx-pers",
                                         self.hub.context_filter_label(ContextFilter::Personal),
                                         filter == ContextFilter::Personal,
@@ -452,16 +809,11 @@ impl XbabelHubView {
                             ),
                     )
                     .child({
-                        let mut areas = v_flex().gap_1().child(
-                            div()
-                                .text_xs()
-                                .font_semibold()
-                                .text_color(rgb(TEXT_MUTED))
-                                .child(self.hub.areas_heading()),
-                        );
+                        let mut areas =
+                            v_flex().gap_1().child(rail_label(self.hub.areas_heading()));
                         for entry in self.hub.area_rail() {
                             let target = entry.section;
-                            areas = areas.child(Self::pill_button(
+                            areas = areas.child(Self::navigation_control(
                                 entry.id,
                                 entry.label,
                                 section == target,
@@ -475,20 +827,20 @@ impl XbabelHubView {
             .child(
                 v_flex()
                     .gap_2()
-                    .child(Self::pill_button(
+                    .child(Self::navigation_control(
                         "nav-settings",
                         self.hub.settings_rail_label(),
                         section == HubSection::Settings,
                         |this, _, _| this.hub.set_section(HubSection::Settings),
                         cx,
                     ))
-                    .child(div().text_xs().text_color(rgb(TEXT_MUTED)).child({
+                    .child({
                         let sources = &self.hub.config().calendar_sources;
-                        self.hub.rail_source_count(
+                        rail_label(self.hub.rail_source_count(
                             sources.len(),
                             sources.iter().filter(|source| source.enabled).count(),
-                        )
-                    })),
+                        ))
+                    }),
             )
     }
 }
@@ -746,6 +1098,12 @@ fn main() {
         .with_assets(gpui_kit::assets::Assets)
         .run(move |cx| {
             gpui_kit::init(cx);
+            cx.text_system()
+                .add_fonts(vec![
+                    std::borrow::Cow::Borrowed(surface::inter_regular()),
+                    std::borrow::Cow::Borrowed(surface::inter_semibold()),
+                ])
+                .expect("load bundled Inter");
             gpui_kit::component::Theme::change(gpui_kit::component::ThemeMode::Dark, None, cx);
             let mut hub_opt = Some(hub);
             let paths_clone = paths.clone();

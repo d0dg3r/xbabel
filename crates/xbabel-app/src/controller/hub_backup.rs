@@ -405,7 +405,9 @@ impl HubController {
         self.session_use.clear();
         self.live_ports.clear();
         self.teams_window.clear();
-        self.teams_page_calls.clear();
+        self.library_chat_accounts.clear();
+        self.library_presence_accounts.clear();
+        self.library_call_accounts.clear();
         self.teams_probe_status.clear();
         self.teams_start_errors.clear();
         self.open_hub(HubOpenMode::Interactive);

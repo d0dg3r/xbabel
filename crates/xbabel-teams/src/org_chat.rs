@@ -1,0 +1,1259 @@
+//! Org Conversation / Channel list and thread via chatsvc (library path, no page bridge).
+
+use std::collections::HashMap;
+use std::time::{SystemTime, UNIX_EPOCH};
+
+use chatsvc::cards::{CardActions, CardTransport, InvokeRequest, InvokeResponse};
+use chatsvc::messages::{ConversationRef, MessageTransport, Messages};
+use chatsvc::pins::CsaTransport;
+use chatsvc::{
+    ChatListing, Conversations, Receipts, ScheduledDrafts, SearchIdentity, SearchSession,
+    SubstrateSearch, ThreadMembers,
+};
+use chrono::{DateTime, Utc};
+use serde_json::{Value, json};
+use xbabel_core::{
+    AccountId, ChannelSummary, ChatLine, ChatProvider, ContextKind, ConversationKind,
+    ConversationSummary, DirectoryPerson, MessagePart, Participant, ProviderError, ReadReceipt,
+    ScheduledMessage, SessionHealth, TypingHint,
+};
+
+/// Org ChatProvider backed by a chatsvc listing / thread snapshot (no Chromium).
+#[derive(Debug, Clone)]
+pub struct TeamsOrgLibraryChat {
+    account_id: AccountId,
+    health: SessionHealth,
+    conversations: Vec<ConversationSummary>,
+    channels: Vec<ChannelSummary>,
+    display_name: String,
+    histories: HashMap<String, Vec<ChatLine>>,
+    last_arrival_ms: HashMap<String, i64>,
+    marked_read: Vec<String>,
+    sent_texts: Vec<(String, String)>,
+    scheduled_messages: Vec<ScheduledMessage>,
+    history_error: Option<String>,
+    send_error: Option<String>,
+    mark_read_error: Option<String>,
+    directory_hits: Vec<DirectoryPerson>,
+    directory_search_error: Option<String>,
+    my_user_id: String,
+    typing_hints: Vec<TypingHint>,
+    read_receipts: Vec<ReadReceipt>,
+}
+
+impl TeamsOrgLibraryChat {
+    /// Live attach placeholder: Offline until library listings are applied (no empty Connected stub).
+    pub fn awaiting_listings(account_id: AccountId) -> Self {
+        Self {
+            health: SessionHealth::Offline,
+            ..Self::connected(account_id, Vec::new())
+        }
+    }
+
+    /// Connected Org ChatProvider holding already-mapped summaries (Hub refresh / tests).
+    pub fn connected(account_id: AccountId, conversations: Vec<ConversationSummary>) -> Self {
+        Self {
+            account_id,
+            health: SessionHealth::Connected,
+            conversations,
+            channels: Vec::new(),
+            display_name: String::new(),
+            histories: HashMap::new(),
+            last_arrival_ms: HashMap::new(),
+            marked_read: Vec::new(),
+            sent_texts: Vec::new(),
+            scheduled_messages: Vec::new(),
+            history_error: None,
+            send_error: None,
+            mark_read_error: None,
+            directory_hits: Vec::new(),
+            directory_search_error: None,
+            my_user_id: "me".into(),
+            typing_hints: Vec::new(),
+            read_receipts: Vec::new(),
+        }
+    }
+
+    /// Connected Org ChatProvider with Conversation and Channel summaries.
+    pub fn connected_with_channels(
+        account_id: AccountId,
+        conversations: Vec<ConversationSummary>,
+        channels: Vec<ChannelSummary>,
+    ) -> Self {
+        Self {
+            channels,
+            ..Self::connected(account_id, conversations)
+        }
+    }
+
+    /// Seed **DirectoryPerson** hits for Hub search tests (no transport).
+    pub fn with_directory_hits(mut self, hits: Vec<DirectoryPerson>) -> Self {
+        self.directory_hits = hits;
+        self
+    }
+
+    /// Force directory search to fail while leaving Conversation lists alone.
+    pub fn with_directory_search_error(mut self, message: impl Into<String>) -> Self {
+        self.directory_search_error = Some(message.into());
+        self
+    }
+
+    /// Local user id used when opening a **DirectoryPerson** into a 1:1 **Conversation**.
+    pub fn with_my_user_id(mut self, my_user_id: impl Into<String>) -> Self {
+        self.my_user_id = my_user_id.into();
+        self
+    }
+
+    /// Display name used when posting plain text through chatsvc.
+    pub fn with_display_name(mut self, display_name: impl Into<String>) -> Self {
+        self.display_name = display_name.into();
+        self
+    }
+
+    /// Seed the latest page for one Org Conversation or Channel (Hub / provider tests).
+    pub fn with_conversation_messages(
+        mut self,
+        conversation_id: impl Into<String>,
+        lines: Vec<ChatLine>,
+        last_arrival_ms: i64,
+    ) -> Self {
+        let conversation_id = conversation_id.into();
+        self.last_arrival_ms
+            .insert(conversation_id.clone(), last_arrival_ms);
+        self.histories.insert(conversation_id, lines);
+        self
+    }
+
+    /// Force `latest_messages` to fail while leaving the Conversation cache alone.
+    pub fn with_history_error(mut self, message: impl Into<String>) -> Self {
+        self.history_error = Some(message.into());
+        self
+    }
+
+    /// Force `send_text` to fail while leaving the Conversation cache alone.
+    pub fn with_send_error(mut self, message: impl Into<String>) -> Self {
+        self.send_error = Some(message.into());
+        self
+    }
+
+    /// Force `mark_read` to fail while leaving the Conversation cache alone.
+    pub fn with_mark_read_error(mut self, message: impl Into<String>) -> Self {
+        self.mark_read_error = Some(message.into());
+        self
+    }
+
+    /// Record a typing hint on an open Org Conversation or Channel.
+    pub fn apply_typing_hint(&mut self, hint: TypingHint) {
+        self.typing_hints
+            .retain(|row| !(row.conversation_or_channel_id == hint.conversation_or_channel_id && row.participant_id == hint.participant_id));
+        self.typing_hints.push(hint);
+    }
+
+    /// Clear a typing hint for one participant on a Conversation or Channel.
+    pub fn clear_typing_hint(&mut self, conversation_or_channel_id: &str, participant_id: &str) {
+        self.typing_hints
+            .retain(|row| !(row.conversation_or_channel_id == conversation_or_channel_id && row.participant_id == participant_id));
+    }
+
+    /// Replace read receipts observed for Org threads (Hub / tests).
+    pub fn with_read_receipts(mut self, receipts: Vec<ReadReceipt>) -> Self {
+        self.read_receipts = receipts;
+        self
+    }
+
+    /// Display name used for Org sends.
+    pub fn display_name(&self) -> &str {
+        &self.display_name
+    }
+
+    /// Last message arrival used for chatsvc mark-read on this Conversation.
+    pub fn last_arrival_ms(&self, conversation_id: &str) -> Option<i64> {
+        self.last_arrival_ms.get(conversation_id).copied()
+    }
+
+    /// Conversation ids that were marked read through this provider.
+    pub fn marked_read(&self) -> &[String] {
+        &self.marked_read
+    }
+
+    /// Plain-text sends recorded by this provider (conversation id, body).
+    pub fn sent_texts(&self) -> &[(String, String)] {
+        &self.sent_texts
+    }
+
+    /// **ScheduledMessage**s held for this Org Account (Teams owns the send clock).
+    pub fn scheduled_messages(&self) -> &[ScheduledMessage] {
+        &self.scheduled_messages
+    }
+
+    /// Remember a **ScheduledMessage** returned by chatsvc (Hub does not invent the clock).
+    pub fn remember_scheduled_message(&mut self, message: ScheduledMessage) {
+        self.scheduled_messages
+            .retain(|row| row.id != message.id);
+        self.scheduled_messages.push(message);
+    }
+
+    /// Load the first Org page through a `MessageTransport` (fake in tests).
+    pub async fn fetch_with_transport<T: MessageTransport>(
+        transport: T,
+        account_id: AccountId,
+        region: &str,
+    ) -> Result<Self, ProviderError> {
+        let listing = ChatListing::with_transport(transport, region);
+        let page = listing
+            .page(&listing.first_page_url(50))
+            .await
+            .map_err(|err| ProviderError::new(err.to_string()))?;
+        let conversations =
+            summaries_from_conversations(&page.conversations, &account_id, ContextKind::Work);
+        let channels = channel_summaries_from_conversations(&page.conversations, &account_id);
+        Ok(Self::connected_with_channels(
+            account_id,
+            conversations,
+            channels,
+        ))
+    }
+
+    /// Replace the open Conversation history from a chatsvc message page (fake transport in tests).
+    pub async fn load_conversation_with_transport<T: MessageTransport>(
+        &mut self,
+        transport: T,
+        conversation_id: &str,
+        region: &str,
+    ) -> Result<Vec<ChatLine>, ProviderError> {
+        let lines = latest_org_messages(transport, conversation_id, region).await?;
+        let last_arrival_ms = lines
+            .last()
+            .and_then(|line| line.id.parse().ok())
+            .unwrap_or(0);
+        self.last_arrival_ms
+            .insert(conversation_id.to_string(), last_arrival_ms);
+        self.histories
+            .insert(conversation_id.to_string(), lines.clone());
+        Ok(lines)
+    }
+
+    /// Plain-text send through chatsvc, then record it on this provider.
+    pub async fn send_text_with_transport<T: MessageTransport>(
+        &mut self,
+        transport: T,
+        conversation_id: &str,
+        text: &str,
+        region: &str,
+    ) -> Result<(), ProviderError> {
+        send_org_text(
+            transport,
+            conversation_id,
+            text,
+            &self.display_name,
+            region,
+        )
+        .await?;
+        self.sent_texts
+            .push((conversation_id.to_string(), text.to_string()));
+        Ok(())
+    }
+
+    /// Mark-read through chatsvc using the last loaded arrival, then record it.
+    pub async fn mark_read_with_transport<T: MessageTransport>(
+        &mut self,
+        transport: T,
+        conversation_id: &str,
+        region: &str,
+    ) -> Result<(), ProviderError> {
+        let last_arrival_ms = self
+            .last_arrival_ms
+            .get(conversation_id)
+            .copied()
+            .unwrap_or(0);
+        mark_org_read(transport, conversation_id, last_arrival_ms, region).await?;
+        if !self.marked_read.iter().any(|id| id == conversation_id) {
+            self.marked_read.push(conversation_id.to_string());
+        }
+        Ok(())
+    }
+}
+
+impl ChatProvider for TeamsOrgLibraryChat {
+    fn account_id(&self) -> &AccountId {
+        &self.account_id
+    }
+
+    fn session_health(&self) -> SessionHealth {
+        self.health
+    }
+
+    fn list_conversations(&self) -> Result<Vec<ConversationSummary>, ProviderError> {
+        Ok(self.conversations.clone())
+    }
+
+    fn latest_messages(&self, conversation_id: &str) -> Result<Vec<ChatLine>, ProviderError> {
+        if let Some(message) = &self.history_error {
+            return Err(ProviderError::new(message.clone()));
+        }
+        self.histories
+            .get(conversation_id)
+            .cloned()
+            .ok_or_else(|| ProviderError::new("Org-Conversation-Verlauf fehlt"))
+    }
+
+    fn send_text(&mut self, conversation_id: &str, text: &str) -> Result<(), ProviderError> {
+        if let Some(message) = &self.send_error {
+            return Err(ProviderError::new(message.clone()));
+        }
+        self.sent_texts
+            .push((conversation_id.to_string(), text.to_string()));
+        Ok(())
+    }
+
+    fn mark_read(&mut self, conversation_id: &str) -> Result<(), ProviderError> {
+        if let Some(message) = &self.mark_read_error {
+            return Err(ProviderError::new(message.clone()));
+        }
+        if !self.marked_read.iter().any(|id| id == conversation_id) {
+            self.marked_read.push(conversation_id.to_string());
+        }
+        Ok(())
+    }
+
+    fn list_channels(&self) -> Result<Vec<ChannelSummary>, ProviderError> {
+        Ok(self.channels.clone())
+    }
+
+    fn add_reaction(
+        &mut self,
+        conversation_id: &str,
+        message_id: &str,
+        reaction: &str,
+    ) -> Result<(), ProviderError> {
+        let Some(lines) = self.histories.get_mut(conversation_id) else {
+            return Err(ProviderError::new(
+                "Org-Reaktion braucht geladene Nachrichten; Hub nutzt add_org_reaction",
+            ));
+        };
+        let Some(line) = lines.iter_mut().find(|line| line.id == message_id) else {
+            return Err(ProviderError::new("Org-Nachricht für Reaktion fehlt"));
+        };
+        line.parts.push(MessagePart::Reaction {
+            key: reaction.to_string(),
+            user_id: Some(self.my_user_id.clone()),
+        });
+        Ok(())
+    }
+
+    fn remove_reaction(
+        &mut self,
+        conversation_id: &str,
+        message_id: &str,
+        reaction: &str,
+    ) -> Result<(), ProviderError> {
+        let Some(lines) = self.histories.get_mut(conversation_id) else {
+            return Err(ProviderError::new(
+                "Org-Reaktion braucht geladene Nachrichten; Hub nutzt remove_org_reaction",
+            ));
+        };
+        let Some(line) = lines.iter_mut().find(|line| line.id == message_id) else {
+            return Err(ProviderError::new("Org-Nachricht für Reaktion fehlt"));
+        };
+        line.parts.retain(|part| {
+            !matches!(
+                part,
+                MessagePart::Reaction { key, user_id }
+                    if key == reaction && user_id.as_deref() == Some(self.my_user_id.as_str())
+            )
+        });
+        Ok(())
+    }
+
+    fn invoke_card_action(
+        &mut self,
+        conversation_id: &str,
+        message_id: &str,
+        action_name: &str,
+        _action_value_json: &str,
+    ) -> Result<(), ProviderError> {
+        let Some(lines) = self.histories.get(conversation_id) else {
+            return Err(ProviderError::new(
+                "Org-Kartenaktion braucht geladene Nachrichten; Hub nutzt invoke_org_card_action",
+            ));
+        };
+        if !lines.iter().any(|line| line.id == message_id) {
+            return Err(ProviderError::new("Org-Nachricht für Kartenaktion fehlt"));
+        }
+        if action_name.is_empty() {
+            return Err(ProviderError::new("Org-Kartenaktion ohne Namen"));
+        }
+        // Sync path only validates the open history; live invoke goes through chatsvc.
+        Ok(())
+    }
+
+    fn send_gif(
+        &mut self,
+        conversation_id: &str,
+        gif_url: &str,
+        title: &str,
+    ) -> Result<(), ProviderError> {
+        if !self.histories.contains_key(conversation_id)
+            && !self.conversations.iter().any(|row| row.id == conversation_id)
+            && !self.channels.iter().any(|row| row.id == conversation_id)
+        {
+            return Err(ProviderError::new(
+                "Org-GIF braucht offene Conversation/Channel; Hub nutzt send_org_gif",
+            ));
+        }
+        let lines = self.histories.entry(conversation_id.to_string()).or_default();
+        lines.push(ChatLine {
+            id: format!("gif-{}", lines.len() + 1),
+            body: title.to_string(),
+            parts: vec![MessagePart::Gif {
+                url: gif_url.to_string(),
+                title: title.to_string(),
+            }],
+            edited: false,
+            deleted: false,
+        });
+        Ok(())
+    }
+
+    fn search_directory_people(
+        &self,
+        _query: &str,
+    ) -> Result<Vec<DirectoryPerson>, ProviderError> {
+        if let Some(message) = &self.directory_search_error {
+            return Err(ProviderError::new(message.clone()));
+        }
+        Ok(self.directory_hits.clone())
+    }
+
+    fn open_directory_person(
+        &mut self,
+        person: &DirectoryPerson,
+    ) -> Result<(ConversationSummary, Participant), ProviderError> {
+        let mut pair = [self.my_user_id.as_str(), person.id.as_str()];
+        pair.sort();
+        let conversation_id = format!("19:{}_{}@unq.gbl.spaces", pair[0], pair[1]);
+        let participant = Participant {
+            id: person.id.clone(),
+            display_name: person.display_name.clone(),
+            email: person.email.clone(),
+        };
+        let conversation = ConversationSummary {
+            id: conversation_id,
+            account_id: person.account_id.clone(),
+            context: ContextKind::Work,
+            kind: ConversationKind::Direct,
+            title: person.display_name.clone(),
+            unread_count: 0,
+            latest_line: String::new(),
+            presence: None,
+        };
+        if !self
+            .conversations
+            .iter()
+            .any(|row| row.id == conversation.id)
+        {
+            self.conversations.push(conversation.clone());
+        }
+        Ok((conversation, participant))
+    }
+
+    fn create_scheduled_message(
+        &mut self,
+        _conversation_or_channel_id: &str,
+        _text: &str,
+        _send_at_epoch_secs: i64,
+    ) -> Result<ScheduledMessage, ProviderError> {
+        Err(ProviderError::new(
+            "ScheduledMessage create geht über chatsvc scheduled-draft; Hub erfindet keine Send-Uhr",
+        ))
+    }
+
+    fn cancel_scheduled_message(
+        &mut self,
+        scheduled_message_id: &str,
+    ) -> Result<(), ProviderError> {
+        let before = self.scheduled_messages.len();
+        self.scheduled_messages
+            .retain(|row| row.id != scheduled_message_id);
+        if self.scheduled_messages.len() == before {
+            return Err(ProviderError::new("ScheduledMessage nicht gefunden"));
+        }
+        Ok(())
+    }
+
+    fn edit_message(
+        &mut self,
+        conversation_id: &str,
+        message_id: &str,
+        text: &str,
+    ) -> Result<(), ProviderError> {
+        if let Some(lines) = self.histories.get_mut(conversation_id)
+            && let Some(line) = lines.iter_mut().find(|line| line.id == message_id)
+        {
+            line.body = text.to_string();
+            line.edited = true;
+            line.deleted = false;
+        }
+        Ok(())
+    }
+
+    fn soft_delete_message(
+        &mut self,
+        conversation_id: &str,
+        message_id: &str,
+    ) -> Result<(), ProviderError> {
+        if let Some(lines) = self.histories.get_mut(conversation_id)
+            && let Some(line) = lines.iter_mut().find(|line| line.id == message_id)
+        {
+            line.deleted = true;
+        }
+        Ok(())
+    }
+
+    fn undo_delete_message(
+        &mut self,
+        conversation_id: &str,
+        message_id: &str,
+    ) -> Result<(), ProviderError> {
+        if let Some(lines) = self.histories.get_mut(conversation_id)
+            && let Some(line) = lines.iter_mut().find(|line| line.id == message_id)
+        {
+            line.deleted = false;
+        }
+        Ok(())
+    }
+
+    fn set_typing(
+        &mut self,
+        conversation_id: &str,
+        active: bool,
+    ) -> Result<(), ProviderError> {
+        let my_user_id = self.my_user_id.clone();
+        if active {
+            self.apply_typing_hint(TypingHint {
+                conversation_or_channel_id: conversation_id.to_string(),
+                participant_id: my_user_id,
+                display_name: self.display_name.clone(),
+            });
+        } else {
+            self.clear_typing_hint(conversation_id, &my_user_id);
+        }
+        Ok(())
+    }
+
+    fn typing_hints(&self, conversation_id: &str) -> Result<Vec<TypingHint>, ProviderError> {
+        Ok(self
+            .typing_hints
+            .iter()
+            .filter(|hint| hint.conversation_or_channel_id == conversation_id)
+            .cloned()
+            .collect())
+    }
+
+    fn read_receipts(&self, conversation_id: &str) -> Result<Vec<ReadReceipt>, ProviderError> {
+        Ok(self
+            .read_receipts
+            .iter()
+            .filter(|receipt| receipt.conversation_or_channel_id == conversation_id)
+            .cloned()
+            .collect())
+    }
+}
+
+/// Opening an Org **DirectoryPerson** creates a 1:1 **Conversation** with a **Participant**.
+pub async fn open_org_directory_person<T: MessageTransport>(
+    transport: T,
+    person: &DirectoryPerson,
+    my_user_id: &str,
+    region: &str,
+) -> Result<(ConversationSummary, Participant), ProviderError> {
+    let members = ThreadMembers::with_transport(transport, region);
+    let conversation_id = members
+        .create_one_to_one(&[my_user_id.to_owned(), person.id.clone()])
+        .await
+        .map_err(|err| ProviderError::new(err.to_string()))?;
+    let participant = Participant {
+        id: person.id.clone(),
+        display_name: person.display_name.clone(),
+        email: person.email.clone(),
+    };
+    let conversation = ConversationSummary {
+        id: conversation_id,
+        account_id: person.account_id.clone(),
+        context: ContextKind::Work,
+        kind: ConversationKind::Direct,
+        title: person.display_name.clone(),
+        unread_count: 0,
+        latest_line: String::new(),
+        presence: None,
+    };
+    Ok((conversation, participant))
+}
+
+/// Search Org people via Substrate suggestions and map hits to **DirectoryPerson**.
+pub async fn search_org_directory_people<T: CsaTransport>(
+    transport: T,
+    account_id: &AccountId,
+    identity: SearchIdentity,
+    query: &str,
+) -> Result<Vec<DirectoryPerson>, ProviderError> {
+    let query = query.trim();
+    if query.is_empty() {
+        return Ok(Vec::new());
+    }
+    let search =
+        SubstrateSearch::with_transport(transport, identity, "https://substrate.office.com");
+    let suggestions = search
+        .suggestions(&SearchSession::new(), query)
+        .await
+        .map_err(|err| ProviderError::new(err.to_string()))?;
+    Ok(suggestions
+        .people
+        .into_iter()
+        .filter_map(|person| {
+            let id = person.user_id.or(person.mri)?;
+            let id = id
+                .strip_prefix("8:orgid:")
+                .unwrap_or(&id)
+                .rsplit(':')
+                .next()
+                .unwrap_or(&id)
+                .to_owned();
+            if id.is_empty() {
+                return None;
+            }
+            Some(DirectoryPerson {
+                id,
+                account_id: account_id.clone(),
+                display_name: person.display_name,
+                email: person
+                    .email_addresses
+                    .into_iter()
+                    .next()
+                    .or(person.user_principal_name),
+            })
+        })
+        .collect())
+}
+
+/// Fetch the first Org conversation page and map stored kinds to Hub summaries.
+pub async fn list_org_conversations<T: MessageTransport>(
+    transport: T,
+    account_id: &AccountId,
+    region: &str,
+) -> Result<Vec<ConversationSummary>, ProviderError> {
+    let listing = ChatListing::with_transport(transport, region);
+    let page = listing
+        .page(&listing.first_page_url(50))
+        .await
+        .map_err(|err| ProviderError::new(err.to_string()))?;
+    Ok(summaries_from_conversations(
+        &page.conversations,
+        account_id,
+        ContextKind::Work,
+    ))
+}
+
+/// Fetch the first Org page and map Channel threads to Hub `ChannelSummary` rows.
+pub async fn list_org_channels<T: MessageTransport>(
+    transport: T,
+    account_id: &AccountId,
+    region: &str,
+) -> Result<Vec<ChannelSummary>, ProviderError> {
+    let listing = ChatListing::with_transport(transport, region);
+    let page = listing
+        .page(&listing.first_page_url(50))
+        .await
+        .map_err(|err| ProviderError::new(err.to_string()))?;
+    Ok(channel_summaries_from_conversations(
+        &page.conversations,
+        account_id,
+    ))
+}
+
+const LATEST_PAGE_SIZE: usize = 50;
+
+/// Load the newest Org message page and return Hub lines oldest-first.
+pub async fn latest_org_messages<T: MessageTransport>(
+    transport: T,
+    conversation_id: &str,
+    region: &str,
+) -> Result<Vec<ChatLine>, ProviderError> {
+    let listing = ChatListing::with_transport(transport, region);
+    let page = listing
+        .messages(conversation_id, None, LATEST_PAGE_SIZE)
+        .await
+        .map_err(|err| ProviderError::new(err.to_string()))?;
+    Ok(chat_lines_from_messages(&page.messages))
+}
+
+fn chat_lines_from_messages(messages: &[Value]) -> Vec<ChatLine> {
+    messages
+        .iter()
+        .rev()
+        .filter_map(chat_line_from_message)
+        .collect()
+}
+
+fn chat_line_from_message(message: &Value) -> Option<ChatLine> {
+    let id = message.get("id").and_then(|value| {
+        value.as_str().map(str::to_owned).or_else(|| {
+            value
+                .as_i64()
+                .map(|n| n.to_string())
+                .or_else(|| value.as_u64().map(|n| n.to_string()))
+        })
+    })?;
+    let body = message
+        .get("content")
+        .and_then(Value::as_str)
+        .unwrap_or("")
+        .to_string();
+    let mut parts = file_parts(message);
+    parts.extend(card_parts(message));
+    parts.extend(reaction_parts(message));
+    parts.extend(gif_parts(&body));
+    let edited = property_timestamp_set(message, "edittime");
+    let deleted = property_timestamp_set(message, "deletetime");
+    Some(ChatLine {
+        id,
+        body,
+        parts,
+        edited,
+        deleted,
+    })
+}
+
+fn property_timestamp_set(message: &Value, name: &str) -> bool {
+    message
+        .pointer(&format!("/properties/{name}"))
+        .map(|value| match value {
+            Value::String(text) => !text.is_empty() && text != "0" && text != "null",
+            Value::Number(n) => n.as_i64().unwrap_or(0) > 0,
+            _ => false,
+        })
+        .unwrap_or(false)
+}
+
+fn file_parts(message: &Value) -> Vec<MessagePart> {
+    let files = match message.pointer("/properties/files") {
+        Some(Value::Array(items)) => items.as_slice(),
+        _ => return Vec::new(),
+    };
+    files
+        .iter()
+        .filter_map(|file| {
+            let name = file
+                .get("fileName")
+                .or_else(|| file.get("title"))
+                .and_then(Value::as_str)
+                .filter(|name| !name.is_empty())?
+                .to_string();
+            let url = file
+                .pointer("/fileInfo/fileUrl")
+                .and_then(Value::as_str)
+                .or_else(|| file.get("objectUrl").and_then(Value::as_str))
+                .filter(|url| !url.is_empty())?
+                .to_string();
+            Some(MessagePart::File { name, url })
+        })
+        .collect()
+}
+
+fn card_parts(message: &Value) -> Vec<MessagePart> {
+    let cards = match message.pointer("/properties/cards") {
+        Some(Value::Array(items)) => items.as_slice(),
+        _ => return Vec::new(),
+    };
+    cards
+        .iter()
+        .filter_map(|card| {
+            let card_id = card
+                .get("cardClientId")
+                .and_then(Value::as_str)
+                .unwrap_or("")
+                .to_string();
+            let content_json = match &card["content"] {
+                Value::String(text) => text.clone(),
+                Value::Null => return None,
+                other => other.to_string(),
+            };
+            Some(MessagePart::AdaptiveCard {
+                card_id,
+                content_json,
+            })
+        })
+        .collect()
+}
+
+fn reaction_parts(message: &Value) -> Vec<MessagePart> {
+    chatsvc::parse_message_emotions(&json!({ "messages": [message] }))
+        .into_iter()
+        .flat_map(|entry| entry.reactions)
+        .map(|reaction| MessagePart::Reaction {
+            key: reaction.key,
+            user_id: reaction.user_id,
+        })
+        .collect()
+}
+
+fn gif_parts(body: &str) -> Vec<MessagePart> {
+    const MARKER: &str = "itemtype=\"http://schema.skype.com/Giphy\"";
+    let mut parts = Vec::new();
+    let mut rest = body;
+    while let Some(at) = rest.find("<img") {
+        let after = &rest[at..];
+        let Some(end) = after.find('>') else {
+            break;
+        };
+        let tag = &after[..=end];
+        rest = &after[end + 1..];
+        if !tag.contains(MARKER) {
+            continue;
+        }
+        let url = html_attr(tag, "src").unwrap_or_default();
+        if url.is_empty() {
+            continue;
+        }
+        let title = html_attr(tag, "alt").unwrap_or_default();
+        parts.push(MessagePart::Gif { url, title });
+    }
+    parts
+}
+
+fn html_attr(tag: &str, name: &str) -> Option<String> {
+    let key = format!("{name}=\"");
+    let start = tag.find(&key)? + key.len();
+    let end = tag[start..].find('"')? + start;
+    Some(tag[start..end].to_string())
+}
+
+/// Post plain text on an Org Conversation through chatsvc (escaped as RichText/Html).
+pub async fn send_org_text<T: MessageTransport>(
+    transport: T,
+    conversation_id: &str,
+    text: &str,
+    display_name: &str,
+    region: &str,
+) -> Result<(), ProviderError> {
+    let messages = Messages::with_transport(transport, region);
+    let html = escape_plain_text(text);
+    messages
+        .post_message(
+            &ConversationRef::chat(conversation_id),
+            &html,
+            display_name,
+            &json!({}),
+        )
+        .await
+        .map_err(|err| ProviderError::new(err.to_string()))?;
+    Ok(())
+}
+
+/// Edit own message text on an Org Conversation or Channel.
+pub async fn edit_org_message<T: MessageTransport>(
+    transport: T,
+    conversation_id: &str,
+    message_id: &str,
+    text: &str,
+    region: &str,
+) -> Result<(), ProviderError> {
+    let messages = Messages::with_transport(transport, region);
+    let html = escape_plain_text(text);
+    messages
+        .edit_message(
+            &ConversationRef::chat(conversation_id),
+            message_id,
+            &html,
+        )
+        .await
+        .map_err(|err| ProviderError::new(err.to_string()))
+}
+
+/// Soft-delete a message on an Org Conversation or Channel.
+pub async fn soft_delete_org_message<T: MessageTransport>(
+    transport: T,
+    conversation_id: &str,
+    message_id: &str,
+    region: &str,
+) -> Result<(), ProviderError> {
+    let messages = Messages::with_transport(transport, region);
+    messages
+        .soft_delete_message(&ConversationRef::chat(conversation_id), message_id)
+        .await
+        .map_err(|err| ProviderError::new(err.to_string()))
+}
+
+/// Undo a soft-delete on an Org Conversation or Channel message.
+pub async fn undo_delete_org_message<T: MessageTransport>(
+    transport: T,
+    conversation_id: &str,
+    message_id: &str,
+    region: &str,
+) -> Result<(), ProviderError> {
+    let messages = Messages::with_transport(transport, region);
+    messages
+        .undelete_message(&ConversationRef::chat(conversation_id), message_id)
+        .await
+        .map_err(|err| ProviderError::new(err.to_string()))
+}
+
+/// Publish or clear a typing signal on an Org Conversation or Channel.
+pub async fn set_org_typing<T: MessageTransport>(
+    transport: T,
+    conversation_id: &str,
+    active: bool,
+    region: &str,
+) -> Result<(), ProviderError> {
+    let messages = Messages::with_transport(transport, region);
+    messages
+        .send_typing(&ConversationRef::chat(conversation_id), active)
+        .await
+        .map_err(|err| ProviderError::new(err.to_string()))
+}
+
+/// Read receipts for an Org Conversation or Channel via consumption horizons.
+pub async fn org_read_receipts<T: MessageTransport>(
+    transport: T,
+    conversation_id: &str,
+    region: &str,
+) -> Result<Vec<ReadReceipt>, ProviderError> {
+    let receipts = Receipts::with_transport(transport, region);
+    let horizons = receipts
+        .consumption_horizons(conversation_id)
+        .await
+        .map_err(|err| ProviderError::new(err.to_string()))?;
+    Ok(horizons
+        .into_iter()
+        .filter_map(|horizon| {
+            let message_id = horizon.message_id?;
+            Some(ReadReceipt {
+                conversation_or_channel_id: conversation_id.to_string(),
+                message_id,
+                reader_id: strip_orgid_mri(&horizon.member_id),
+            })
+        })
+        .collect())
+}
+
+fn strip_orgid_mri(member_id: &str) -> String {
+    member_id
+        .strip_prefix("8:orgid:")
+        .unwrap_or(member_id)
+        .to_string()
+}
+
+/// Add a reaction on an Org Conversation or Channel message.
+pub async fn add_org_reaction<T: MessageTransport>(
+    transport: T,
+    conversation_id: &str,
+    message_id: &str,
+    reaction: &str,
+    region: &str,
+) -> Result<(), ProviderError> {
+    let key = chatsvc::reaction_key(reaction)
+        .ok_or_else(|| ProviderError::new(format!("unbekannte Reaktion: {reaction}")))?;
+    let messages = Messages::with_transport(transport, region);
+    messages
+        .set_emotion(
+            &ConversationRef::chat(conversation_id),
+            message_id,
+            &key,
+        )
+        .await
+        .map_err(|err| ProviderError::new(err.to_string()))
+}
+
+/// Remove a reaction from an Org Conversation or Channel message.
+pub async fn remove_org_reaction<T: MessageTransport>(
+    transport: T,
+    conversation_id: &str,
+    message_id: &str,
+    reaction: &str,
+    region: &str,
+) -> Result<(), ProviderError> {
+    let keys = chatsvc::reaction_keys(reaction);
+    if keys.is_empty() {
+        return Err(ProviderError::new(format!(
+            "unbekannte Reaktion: {reaction}"
+        )));
+    }
+    let key_refs: Vec<&str> = keys.iter().map(String::as_str).collect();
+    let messages = Messages::with_transport(transport, region);
+    messages
+        .unset_emotions(
+            &ConversationRef::chat(conversation_id),
+            message_id,
+            &key_refs,
+        )
+        .await
+        .map_err(|err| ProviderError::new(err.to_string()))
+}
+
+/// Insert a GIF into an Org Conversation or Channel message.
+pub async fn send_org_gif<T: MessageTransport>(
+    transport: T,
+    conversation_id: &str,
+    gif_url: &str,
+    title: &str,
+    display_name: &str,
+    region: &str,
+) -> Result<(), ProviderError> {
+    let html = gif_html(gif_url, title);
+    let messages = Messages::with_transport(transport, region);
+    messages
+        .post_message(
+            &ConversationRef::chat(conversation_id),
+            &html,
+            display_name,
+            &json!({}),
+        )
+        .await
+        .map_err(|err| ProviderError::new(err.to_string()))?;
+    Ok(())
+}
+
+fn gif_html(url: &str, title: &str) -> String {
+    format!(
+        "<img src=\"{}\" alt=\"{}\" itemtype=\"http://schema.skype.com/Giphy\">",
+        escape_plain_text(url),
+        escape_attr(title)
+    )
+}
+
+fn escape_attr(text: &str) -> String {
+    escape_plain_text(text).replace('"', "&quot;")
+}
+
+/// Run an Adaptive Card action on an Org Conversation or Channel message.
+/// A bot failure becomes a visible `ProviderError`.
+#[allow(clippy::too_many_arguments)]
+pub async fn invoke_org_card_action<T: CardTransport>(
+    transport: T,
+    conversation_id: &str,
+    message_id: &str,
+    bot_id: &str,
+    app_id: &str,
+    action_name: &str,
+    action_value_json: &str,
+    display_name: &str,
+    region: &str,
+) -> Result<(), ProviderError> {
+    let value: Value = serde_json::from_str(action_value_json)
+        .map_err(|err| ProviderError::new(format!("Kartenaktion ungültig: {err}")))?;
+    let actions = CardActions::with_transport(transport, region, region);
+    let response = actions
+        .invoke(InvokeRequest {
+            bot_id: bot_id.to_string(),
+            app_id: app_id.to_string(),
+            name: action_name.to_string(),
+            value,
+            display_name: display_name.to_string(),
+            server_message_id: message_id.to_string(),
+            client_message_id: None,
+            conversation_id: conversation_id.to_string(),
+        })
+        .await
+        .map_err(|err| ProviderError::new(err.to_string()))?;
+    match response {
+        InvokeResponse::Failed {
+            status_code,
+            message,
+        } => Err(ProviderError::new(format!(
+            "Kartenaktion fehlgeschlagen ({status_code}): {message}"
+        ))),
+        _ => Ok(()),
+    }
+}
+
+/// Post plain text into an Org Channel (root post).
+pub async fn send_org_channel_text<T: MessageTransport>(
+    transport: T,
+    region: &str,
+    channel_id: &str,
+    text: &str,
+    display_name: &str,
+) -> Result<String, ProviderError> {
+    let messages = Messages::with_transport(transport, region);
+    let html = escape_plain_text(text);
+    messages
+        .post_message(
+            &ConversationRef::channel_root(channel_id),
+            &html,
+            display_name,
+            &json!({}),
+        )
+        .await
+        .map_err(|err| ProviderError::new(err.to_string()))
+}
+
+fn escape_plain_text(text: &str) -> String {
+    text.replace('&', "&amp;")
+        .replace('<', "&lt;")
+        .replace('>', "&gt;")
+}
+
+/// Create a **ScheduledMessage** on an Org **Conversation** or **Channel**.
+/// Teams stores `send_at`; the Hub does not run a send clock.
+pub async fn create_org_scheduled_message<T: MessageTransport>(
+    transport: T,
+    account_id: &AccountId,
+    conversation_or_channel_id: &str,
+    text: &str,
+    send_at_epoch_secs: i64,
+    display_name: &str,
+    region: &str,
+) -> Result<ScheduledMessage, ProviderError> {
+    let send_at = DateTime::<Utc>::from_timestamp(send_at_epoch_secs, 0)
+        .ok_or_else(|| ProviderError::new("ungültige ScheduledMessage-Uhrzeit"))?;
+    let html = escape_plain_text(text);
+    let draft = ScheduledDrafts::with_transport(transport, region)
+        .create(conversation_or_channel_id, &html, send_at, display_name)
+        .await
+        .map_err(|err| ProviderError::new(err.to_string()))?;
+    Ok(ScheduledMessage {
+        id: draft.id,
+        account_id: account_id.clone(),
+        conversation_or_channel_id: conversation_or_channel_id.to_string(),
+        body: text.to_string(),
+        send_at_epoch_secs,
+    })
+}
+
+/// Cancel a **ScheduledMessage** before Teams sends it.
+pub async fn cancel_org_scheduled_message<T: MessageTransport>(
+    transport: T,
+    scheduled_message_id: &str,
+    region: &str,
+) -> Result<(), ProviderError> {
+    ScheduledDrafts::with_transport(transport, region)
+        .cancel(scheduled_message_id)
+        .await
+        .map_err(|err| ProviderError::new(err.to_string()))
+}
+
+/// Mark an Org Conversation read by writing the chatsvc consumption horizon.
+pub async fn mark_org_read<T: MessageTransport>(
+    transport: T,
+    conversation_id: &str,
+    last_arrival_ms: i64,
+    region: &str,
+) -> Result<(), ProviderError> {
+    let now_ms = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|elapsed| elapsed.as_millis() as i64)
+        .unwrap_or(last_arrival_ms);
+    // Same shape as chatsvc::read_horizon::read_up_to: arrival;now;0
+    let horizon = format!("{last_arrival_ms};{now_ms};0");
+    Conversations::with_transport(transport, region)
+        .set_read_horizon(conversation_id, &horizon)
+        .await
+        .map_err(|err| ProviderError::new(err.to_string()))
+}
+
+fn summaries_from_conversations(
+    rows: &[Value],
+    account_id: &AccountId,
+    context: ContextKind,
+) -> Vec<ConversationSummary> {
+    rows.iter()
+        .filter_map(|row| summary_from_conversation(row, account_id, context))
+        .collect()
+}
+
+fn summary_from_conversation(
+    row: &Value,
+    account_id: &AccountId,
+    context: ContextKind,
+) -> Option<ConversationSummary> {
+    let id = row["id"].as_str()?.to_string();
+    let kind = conversation_kind(row)?;
+    if !kind.is_stored() {
+        return None;
+    }
+    let title = topic_title(row);
+    let latest_line = latest_line(row);
+    let unread_count = unread_count(row);
+    Some(ConversationSummary {
+        id,
+        account_id: account_id.clone(),
+        context,
+        kind,
+        title,
+        unread_count,
+        latest_line,
+        presence: None,
+    })
+}
+
+fn channel_summaries_from_conversations(
+    rows: &[Value],
+    account_id: &AccountId,
+) -> Vec<ChannelSummary> {
+    rows.iter()
+        .filter_map(|row| channel_summary_from_conversation(row, account_id))
+        .collect()
+}
+
+fn channel_summary_from_conversation(
+    row: &Value,
+    account_id: &AccountId,
+) -> Option<ChannelSummary> {
+    let id = row["id"].as_str()?.to_string();
+    let kind = conversation_kind(row)?;
+    if kind != ConversationKind::Channel {
+        return None;
+    }
+    Some(ChannelSummary {
+        id,
+        account_id: account_id.clone(),
+        title: topic_title(row),
+        unread_count: unread_count(row),
+        latest_line: latest_line(row),
+    })
+}
+
+fn topic_title(row: &Value) -> String {
+    row["threadProperties"]["topic"]
+        .as_str()
+        .filter(|topic| !topic.trim().is_empty())
+        .or_else(|| row["lastMessage"]["imdisplayname"].as_str())
+        .unwrap_or("")
+        .to_string()
+}
+
+fn latest_line(row: &Value) -> String {
+    row["lastMessage"]["content"]
+        .as_str()
+        .unwrap_or("")
+        .to_string()
+}
+
+fn unread_count(row: &Value) -> u32 {
+    row["properties"]["alerts"]
+        .as_str()
+        .and_then(|raw| raw.parse().ok())
+        .or_else(|| row["properties"]["alerts"].as_u64().map(|n| n as u32))
+        .unwrap_or(0)
+}
+
+fn conversation_kind(row: &Value) -> Option<ConversationKind> {
+    let id = row["id"].as_str().unwrap_or("");
+    if id.ends_with("@unq.gbl.spaces") {
+        return Some(ConversationKind::Direct);
+    }
+    let thread = &row["threadProperties"];
+    match thread["productThreadType"].as_str() {
+        Some("OneToOneChat") => Some(ConversationKind::Direct),
+        Some("Meeting") => Some(ConversationKind::MeetingChat),
+        Some("Chat") => Some(ConversationKind::Group),
+        Some("Bot") => Some(ConversationKind::Bot),
+        Some(_) => None,
+        None => match thread["threadType"].as_str() {
+            Some("chat") if id.starts_with("19:") => Some(ConversationKind::Group),
+            Some("meeting") => Some(ConversationKind::MeetingChat),
+            Some("topic" | "space") => Some(ConversationKind::Channel),
+            _ => None,
+        },
+    }
+}

@@ -1,0 +1,105 @@
+//! Org Account and Participant Presence via chatsvc (library path, no page bridge).
+
+use std::collections::HashMap;
+
+use chatsvc::cards::CardTransport;
+use chatsvc::PresenceService;
+use xbabel_core::{
+    AccountId, PresenceProvider, PresenceStatus, ProviderError, SessionHealth,
+};
+
+/// Org PresenceProvider backed by a chatsvc presence snapshot (no Chromium).
+#[derive(Debug, Clone)]
+pub struct TeamsOrgLibraryPresence {
+    account_id: AccountId,
+    health: SessionHealth,
+    account_presence: Option<PresenceStatus>,
+    participant_presence: HashMap<String, PresenceStatus>,
+}
+
+impl TeamsOrgLibraryPresence {
+    /// Connected Org PresenceProvider holding an already-mapped Account Presence.
+    pub fn connected(account_id: AccountId, account_presence: PresenceStatus) -> Self {
+        Self {
+            account_id,
+            health: SessionHealth::Connected,
+            account_presence: Some(account_presence),
+            participant_presence: HashMap::new(),
+        }
+    }
+
+    /// Load Org Account Presence through a `CardTransport` (fake in tests).
+    pub async fn fetch_account_with_transport<T: CardTransport>(
+        transport: T,
+        account_id: AccountId,
+        user_id: &str,
+    ) -> Result<Self, ProviderError> {
+        let status = PresenceService::with_transport(transport)
+            .status(user_id)
+            .await
+            .map_err(|err| ProviderError::new(err.to_string()))?;
+        let presence = map_service_presence(&status.availability, status.activity.as_deref())
+            .ok_or_else(|| ProviderError::new("unbekannte Presence-Antwort"))?;
+        Ok(Self::connected(account_id, presence))
+    }
+
+    /// Load one Participant Presence through a `CardTransport` and cache it.
+    pub async fn fetch_participant_with_transport<T: CardTransport>(
+        &mut self,
+        transport: T,
+        participant_id: &str,
+    ) -> Result<PresenceStatus, ProviderError> {
+        let status = PresenceService::with_transport(transport)
+            .status(participant_id)
+            .await
+            .map_err(|err| ProviderError::new(err.to_string()))?;
+        let presence = map_service_presence(&status.availability, status.activity.as_deref())
+            .ok_or_else(|| ProviderError::new("unbekannte Presence-Antwort"))?;
+        self.participant_presence
+            .insert(participant_id.to_string(), presence);
+        Ok(presence)
+    }
+
+    pub fn session_health(&self) -> SessionHealth {
+        self.health
+    }
+
+    /// Mark the Session down; cached Presence values stay readable.
+    pub fn mark_session_down(&mut self) {
+        self.health = SessionHealth::Offline;
+    }
+}
+
+impl PresenceProvider for TeamsOrgLibraryPresence {
+    fn account_id(&self) -> &AccountId {
+        &self.account_id
+    }
+
+    fn current_presence(&self) -> Result<PresenceStatus, ProviderError> {
+        self.account_presence
+            .ok_or_else(|| ProviderError::new("keine Account-Presence gecacht"))
+    }
+
+    fn presence_for_participant(
+        &self,
+        participant_id: &str,
+    ) -> Result<PresenceStatus, ProviderError> {
+        self.participant_presence
+            .get(participant_id)
+            .copied()
+            .ok_or_else(|| ProviderError::new("keine Participant-Presence gecacht"))
+    }
+}
+
+fn map_service_presence(availability: &str, activity: Option<&str>) -> Option<PresenceStatus> {
+    if activity.is_some_and(|a| matches!(a, "InACall" | "InAConferenceCall")) {
+        return Some(PresenceStatus::InCall);
+    }
+    match availability {
+        "Available" => Some(PresenceStatus::Available),
+        "Busy" | "BusyIdle" | "DoNotDisturb" => Some(PresenceStatus::Busy),
+        "Away" | "BeRightBack" | "AvailableIdle" => Some(PresenceStatus::Away),
+        "Offline" => Some(PresenceStatus::Offline),
+        _ => None,
+    }
+}

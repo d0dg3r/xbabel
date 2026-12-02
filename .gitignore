@@ -1,5 +1,6 @@
 # Build artifacts
 target/
+target-shared/
 **/*.rs.bk
 
 # Environment and local secrets

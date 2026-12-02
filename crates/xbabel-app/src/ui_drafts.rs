@@ -17,6 +17,12 @@ impl XbabelHubView {
             .iter()
             .find(|d| Some(d.id.as_str()) == selected_id.as_deref())
             .map(|d| self.hub.draft_kind_label(d.kind));
+        let front = if selected_id.is_some() {
+            surface::DraftsFront::Enter
+        } else {
+            surface::DraftsFront::Idle
+        };
+        let shell = surface::drafts_shell(front);
 
         h_flex()
             .flex_1()
@@ -25,27 +31,10 @@ impl XbabelHubView {
                 v_flex()
                     .w(px(280.))
                     .gap_2()
-                    .child(
-                        div()
-                            .text_sm()
-                            .font_semibold()
-                            .text_color(rgb(TEXT_MAIN))
-                            .child(self.hub.drafts_heading()),
-                    )
-                    .child(
-                        div()
-                            .text_xs()
-                            .text_color(rgb(TEXT_MUTED))
-                            .child(self.hub.drafts_context_filter()),
-                    )
+                    .child(drafts_type(shell.page_header, self.hub.drafts_heading()))
+                    .child(drafts_type(shell.meta, self.hub.drafts_context_filter()))
                     .children(if drafts.is_empty() {
-                        vec![
-                            div()
-                                .text_xs()
-                                .text_color(rgb(TEXT_MUTED))
-                                .child(self.hub.drafts_empty())
-                                .into_any_element(),
-                        ]
+                        vec![drafts_type(shell.meta, self.hub.drafts_empty()).into_any_element()]
                     } else {
                         drafts
                             .into_iter()
@@ -58,7 +47,7 @@ impl XbabelHubView {
                                     &draft.body,
                                     self.hub.draft_kind_label(draft.kind),
                                 );
-                                Self::pill_button(
+                                Self::navigation_control(
                                     row_id,
                                     title,
                                     active,
@@ -79,33 +68,28 @@ impl XbabelHubView {
                     .gap_3()
                     .p_4()
                     .rounded_lg()
-                    .bg(rgb(PANEL_BG))
+                    .bg(surface_rgba(shell.card))
                     .border_1()
                     .border_color(rgb(BORDER_HEX))
-                    .child(
-                        div()
-                            .text_sm()
-                            .font_semibold()
-                            .text_color(rgb(GOLD))
-                            .child(selected_kind.unwrap_or(self.hub.drafts_preview_title())),
-                    )
-                    .child(div().text_sm().text_color(rgb(TEXT_MAIN)).child(
-                        if preview_body.is_empty() {
-                            self.hub.drafts_preview_prompt().into()
-                        } else {
-                            preview_body
-                        },
+                    .child(drafts_type(
+                        shell.body,
+                        selected_kind.unwrap_or(self.hub.drafts_preview_title()),
                     ))
-                    .when(selected_id.is_some(), |el| {
+                    .child(if preview_body.is_empty() {
+                        drafts_type(shell.meta, self.hub.drafts_preview_prompt()).into_any_element()
+                    } else {
+                        drafts_type(shell.body, preview_body).into_any_element()
+                    })
+                    .when_some(shell.filled_gold, |el, enter| {
                         let accept_id = selected_id.clone().unwrap_or_default();
                         let discard_id = selected_id.clone().unwrap_or_default();
                         el.child(
                             h_flex()
                                 .gap_2()
-                                .child(Self::pill_button(
+                                .child(drafts_action(
                                     "draft-accept",
                                     self.hub.drafts_accept(),
-                                    false,
+                                    enter,
                                     move |this, window, cx| {
                                         if this.hub.accept_draft(&accept_id).is_ok() {
                                             this.apply_accepted_draft_prefill(window, cx);
@@ -114,10 +98,10 @@ impl XbabelHubView {
                                     },
                                     cx,
                                 ))
-                                .child(Self::pill_button(
+                                .child(drafts_action(
                                     "draft-discard",
                                     self.hub.drafts_discard(),
-                                    false,
+                                    shell.secondary,
                                     move |this, _, cx| {
                                         let _ = this.hub.discard_draft(&discard_id);
                                         cx.notify();
@@ -145,6 +129,46 @@ impl XbabelHubView {
             self.open_prefilled_event_editor(prefill, window, cx);
         }
     }
+}
+
+fn drafts_action<T, U, V>(
+    id: T,
+    label: U,
+    action: surface::ActionRole,
+    on_click: V,
+    cx: &mut Context<XbabelHubView>,
+) -> impl IntoElement + use<T, U, V>
+where
+    T: Into<ElementId>,
+    U: Into<SharedString>,
+    V: Fn(&mut XbabelHubView, &mut Window, &mut Context<XbabelHubView>) + 'static,
+{
+    let copy = surface::drafts_shell(surface::DraftsFront::Idle).body;
+    div()
+        .id(id)
+        .px_3()
+        .py_2()
+        .rounded_md()
+        .font_family(copy.family)
+        .font_weight(FontWeight(f32::from(copy.weight)))
+        .text_size(px(f32::from(copy.size_px)))
+        .text_color(surface_rgba(action.text))
+        .when_some(action.fill, |row, fill| row.bg(surface_rgba(fill)))
+        .cursor_pointer()
+        .on_click(cx.listener(move |this, _, window, cx| {
+            on_click(this, window, cx);
+            cx.notify();
+        }))
+        .child(label.into())
+}
+
+fn drafts_type(role: surface::TypeRole, label: impl Into<SharedString>) -> impl IntoElement {
+    div()
+        .font_family(role.family)
+        .font_weight(FontWeight(f32::from(role.weight)))
+        .text_size(px(f32::from(role.size_px)))
+        .text_color(surface_rgba(role.color))
+        .child(label.into())
 }
 
 fn draft_list_title(body: &str, kind: &str) -> String {

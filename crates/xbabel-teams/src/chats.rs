@@ -224,6 +224,9 @@ pub fn parse_messages(value: &serde_json::Value) -> Vec<ChatLine> {
         .map(|row| ChatLine {
             id: row["id"].as_str().unwrap_or_default().to_string(),
             body: row["body"].as_str().unwrap_or_default().to_string(),
+            parts: Vec::new(),
+            edited: false,
+                deleted: false,
         })
         .collect()
 }
@@ -262,7 +265,9 @@ fn command_ok(value: &serde_json::Value) -> Result<(), ProviderError> {
     }
 }
 
-const PAGE_BRIDGE: &str = include_str!("page_bridge.js");
+/// Quarantined under `tests/fixtures/` — Hub library-owned surfaces never call this (ADR-0018).
+/// Kept only so historical CDP loopback tests can exercise the old bridge script.
+const PAGE_BRIDGE: &str = include_str!("../tests/fixtures/page_bridge.js");
 
 fn eval_bridged(port: u16, id: u64, call: &str) -> Result<serde_json::Value, ProviderError> {
     let expression = format!("(async () => {{ {PAGE_BRIDGE}\n return await ({call}); }})()");

@@ -349,7 +349,10 @@ impl ChatProvider for TalkHttpChatProvider {
             .map(|m| ChatLine {
                 id: m.id.to_string(),
                 body: m.message,
-            })
+            parts: Vec::new(),
+            edited: false,
+                deleted: false,
+        })
             .collect();
         lines.reverse();
         Ok(lines)

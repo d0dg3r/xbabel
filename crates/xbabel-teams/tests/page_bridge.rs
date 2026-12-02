@@ -6,7 +6,7 @@ use xbabel_teams::chats::{
 };
 
 fn run_bridge(scenario: &str) -> serde_json::Value {
-    let script = concat!(env!("CARGO_MANIFEST_DIR"), "/src/page_bridge.js");
+    let script = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/page_bridge.js");
     let harness = r#"
 const fs = require("fs");
 const scenario = process.argv[1];
@@ -121,7 +121,7 @@ fn page_bridge_lists_chats_and_presence_and_fails_closed() {
 }
 
 fn run_thread(scenario: &str) -> serde_json::Value {
-    let script = concat!(env!("CARGO_MANIFEST_DIR"), "/src/page_bridge.js");
+    let script = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/page_bridge.js");
     let harness = r#"
 const fs = require("fs");
 const scenario = process.argv[1];
@@ -231,7 +231,7 @@ function matches(el, sel) {
 }
 
 fn run_calls(scenario: &str) -> serde_json::Value {
-    let script = concat!(env!("CARGO_MANIFEST_DIR"), "/src/page_bridge.js");
+    let script = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/page_bridge.js");
     let harness = r#"
 const fs = require("fs");
 const scenario = process.argv[1];

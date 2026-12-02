@@ -265,10 +265,7 @@ impl MatrixSessionBackend for MatrixSdkBackend {
                     }
                     other => other.body().to_string(),
                 };
-                lines.push(ChatLine {
-                    id: msg.event_id.to_string(),
-                    body,
-                });
+                lines.push(ChatLine::plain(msg.event_id.to_string(), body));
             }
             if lines.is_empty() && room.encryption_state().is_encrypted() {
                 return Err(ProviderError::new(MATRIX_ELEMENT_FALLBACK));

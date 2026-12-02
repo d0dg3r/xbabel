@@ -35,6 +35,7 @@ When the shape of that interface is itself in question (how deep the module is, 
 
 - **Red before green.** Write the failing test first, then only enough code to pass it. Don't anticipate future tests or add speculative features.
 - **One slice at a time.** One seam, one test, one minimal implementation per cycle.
+- **One test command per cycle.** Red and green run `./scripts/cargo-test-one.sh <crate> <test>`. That script fails when the filter matches nothing, even if cargo exits 0. `./scripts/quality-gate.sh` runs once, after the slice is committed.
 - **Refactoring is not part of the loop.** It belongs to the review stage (see the `code-review` skill), not the red → green implementation cycle.
 
 ## Hard stop (xbabel — never waive)
@@ -46,3 +47,5 @@ These are process bugs, not style nits. If any fire, undo and restart the cycle:
 3. **Throughput pressure** — user said finish many tickets / «mach weiter» / «zu Ende». Still one RED→GREEN at a time.
 4. **Tautology** — assertion that cannot fail (`a || !a`, expect equal to a recomputation of the same formula).
 5. **Catch-up coding** — you notice you shipped implementation first: delete or revert the speculative production change, leave the failing test, then GREEN properly.
+6. **Empty filter** — the test command exited 0 and no `test result` line shows a pass count above zero (`0 passed` with `filtered out`). That cycle is still red. Re-run through `./scripts/cargo-test-one.sh`.
+7. **Generated bulk** — a script that inserts many tests and methods in one run. That is horizontal slicing. One cycle adds one test and the code that makes that test pass.

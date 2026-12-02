@@ -1,0 +1,86 @@
+#!/usr/bin/env bash
+# Zweck: Mechanische Agent-/Review-Guardrails (Glossary-_Avoid_-IDs, fette Multi-Verhalten-Tests).
+# Aufruf: ./scripts/check-agent-guardrails.sh
+# Kontext: Ergänzt CODING_STANDARDS.md / GLOSSARY.md; läuft in CI neben dem Qualitätsgate.
+# Scope: absichtlich eng — fängt die teams-library-provider-Review-Regressionen, nicht die
+# gesamte historische Hub-«open_thread»-Oberfläche (expand–contract separat).
+set -euo pipefail
+
+export PATH="/usr/bin:/bin:/usr/local/bin:/usr/sbin:/sbin:${PATH:-}"
+
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+cd "$ROOT"
+
+fail=0
+
+echo "[guardrails] glossary-banned identifiers (core domain + teams library src)"
+# Conversation/Channel stand-ins in domain/contracts and library Provider impls.
+if rg -n --glob '*.rs' -e '\bthread_id\b' \
+  crates/xbabel-core/src \
+  >/tmp/xbabel-guard-core.txt 2>/dev/null; then
+  echo "Banned thread_id in xbabel-core/src (use conversation_or_channel_id / ConversationId):" >&2
+  cat /tmp/xbabel-guard-core.txt >&2
+  fail=1
+fi
+
+if rg -n --glob '*.rs' -e '\b(with_thread|load_thread)\b|threads:\s*HashMap|\bfn threads\b' \
+  crates/xbabel-teams/src \
+  >/tmp/xbabel-guard-teams.txt 2>/dev/null; then
+  echo "Banned thread* API shape in xbabel-teams/src:" >&2
+  cat /tmp/xbabel-guard-teams.txt >&2
+  fail=1
+fi
+
+echo "[guardrails] InterfaceLanguage catalog copy"
+CATALOG="crates/xbabel-app/src/controller/interface_language.rs"
+if [[ -f "$CATALOG" ]]; then
+  # Glossary: Conversation, not Thread, in catalog sentences.
+  if rg -n '"[^"]*Thread[^"]*"' "$CATALOG" >/tmp/xbabel-guard-thread.txt 2>/dev/null; then
+    echo "Catalog string says Thread (use Conversation):" >&2
+    cat /tmp/xbabel-guard-thread.txt >&2
+    fail=1
+  fi
+  # Glossary: DraftProposal. New settings_*draft* methods name the proposal.
+  if rg -n 'fn settings_[a-z0-9_]*draft[a-z0-9_]*' "$CATALOG" \
+    | rg -v 'draft_proposal' >/tmp/xbabel-guard-draft.txt 2>/dev/null; then
+    echo "Catalog method uses draft without proposal (use DraftProposal):" >&2
+    cat /tmp/xbabel-guard-draft.txt >&2
+    fail=1
+  fi
+  # The shell path is the seam. A leaf formatter test does not cover it.
+  if rg -q 'fn settings_shown_message' "$CATALOG"; then
+    if ! rg -U --multiline-dotall -q '#\[test\][\s\S]{0,1200}settings_shown_message\(' \
+      crates/xbabel-app --glob '*.rs'; then
+      echo "settings_shown_message has no #[test] that calls it:" >&2
+      fail=1
+    fi
+  fi
+fi
+
+echo "[guardrails] fat multi-behavior test names (TDD hard-stop patterns)"
+# Patterns called out in .agents/skills/tdd/SKILL.md and the library-provider review.
+FAT_PATTERNS=(
+  'fn\s+answers_mutes_and_hangs'
+  'fn\s+places_.*_and_mutes_and_hangs'
+  'fn\s+edit_delete_typing_and_receipts'
+  'fn\s+soft_delete_and_undo_on_'
+  'fn\s+adds_reaction_and_gif_on_'
+  'fn\s+personal_channel_and_call_fail'
+  'fn\s+personal_edit_delete_typing_receipts'
+  'fn\s+org_library_chat_refresh_caches_boot_filters_by_context_and_keeps'
+)
+
+for pat in "${FAT_PATTERNS[@]}"; do
+  if rg -n --glob '*.rs' -e "$pat" crates >/tmp/xbabel-guard-fat.txt 2>/dev/null; then
+    echo "Fat multi-behavior test matched /$pat/:" >&2
+    cat /tmp/xbabel-guard-fat.txt >&2
+    fail=1
+  fi
+done
+
+if [[ "$fail" -ne 0 ]]; then
+  echo "[guardrails] FAIL" >&2
+  exit 1
+fi
+
+echo "[guardrails] OK"

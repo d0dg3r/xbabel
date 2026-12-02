@@ -4,15 +4,7 @@ impl XbabelHubView {
     pub(crate) fn launch_teams_session(&mut self, spec: &TeamsSessionSpec, mode: TeamsLaunchMode) {
         match self.hub.teams_runtime_mut().start_session(spec, mode) {
             Ok(port) => {
-                let endpoint = xbabel_teams::chats::TeamsCdpEndpoint {
-                    account_id: spec.account_id.clone(),
-                    context: spec.context,
-                    port,
-                    health: xbabel_core::SessionHealth::Connected,
-                };
-                self.hub.attach_chat_provider(Box::new(endpoint.clone()));
-                self.hub.attach_call_provider(Box::new(endpoint.clone()));
-                self.hub.attach_presence_provider(Box::new(endpoint));
+                // Library Provider owns Chat / Presence / Call; page bridge is not attached.
                 self.hub.note_live_session(spec.account_id.clone(), port);
                 self.hub.refresh_live_inbox();
                 self.refresh_teams_graph_tokens();

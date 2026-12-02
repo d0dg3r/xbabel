@@ -1,5 +1,39 @@
 use super::*;
 
+pub(crate) struct TodayPaints {
+    next: std::vec::IntoIter<surface::ActionPaint>,
+}
+
+impl TodayPaints {
+    fn from_actions(actions: &[surface::TodayAction]) -> Self {
+        Self {
+            next: surface::today_action_paints(actions).into_iter(),
+        }
+    }
+
+    fn take(&mut self) -> surface::ActionPaint {
+        self.next.next().expect("Today action paint")
+    }
+
+    fn finish(mut self) {
+        assert!(self.next.next().is_none(), "unused Today action paint");
+    }
+}
+
+fn inter_line(step: surface::TypeStep, label: impl Into<SharedString>) -> impl IntoElement {
+    let paint = surface::type_step(step);
+    div()
+        .font_family(paint.family)
+        .font_weight(FontWeight(f32::from(paint.weight)))
+        .text_size(px(f32::from(paint.size_px)))
+        .text_color(surface_rgba(paint.color))
+        .child(label.into())
+}
+
+fn today_card_bg() -> Rgba {
+    surface_rgba(surface::today_card())
+}
+
 impl XbabelHubView {
     pub(crate) fn render_session_starts(
         &self,
@@ -37,37 +71,96 @@ impl XbabelHubView {
             }))
     }
 
+    fn render_directory_search(
+        &self,
+        meta: surface::TypeFace,
+        paints: &[surface::ShellActionPaint],
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement {
+        let hits = self.hub.directory_hits().to_vec();
+        let account_id = self
+            .hub
+            .teams_session_specs()
+            .into_iter()
+            .map(|spec| spec.account_id)
+            .find(|account_id| self.hub.has_chat_provider(account_id));
+        v_flex()
+            .gap_2()
+            .child(Self::shell_text(meta, "Neuer Chat / Verzeichnis"))
+            .child(Input::new(&self.chat_draft))
+            .child(Self::shell_action(
+                "chat-directory-search",
+                "Suchen",
+                surface::ShellAction::Refresh,
+                paints,
+                move |this, _, cx| {
+                    let query = this.chat_draft.read(cx).value().trim().to_string();
+                    if query.is_empty() {
+                        return;
+                    }
+                    if let Some(account_id) = account_id.clone() {
+                        let _ = this.hub.search_directory_people(&account_id, &query);
+                    }
+                    cx.notify();
+                },
+                cx,
+            ))
+            .children(hits.into_iter().enumerate().map(|(idx, hit)| {
+                let person = hit.directory_person.clone();
+                let label = match hit.linked_person_id {
+                    Some(ref linked) => format!("{} · Person {}", person.display_name, linked.0),
+                    None => person.display_name.clone(),
+                };
+                div()
+                    .id(("directory-hit", idx))
+                    .cursor_pointer()
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        let _ = this.hub.open_directory_person(&person);
+                        cx.notify();
+                    }))
+                    .child(Self::shell_text(meta, label))
+            }))
+    }
+
     pub(crate) fn render_chats(&mut self, cx: &mut Context<Self>) -> impl IntoElement {
+        let paints = self.chats_and_calls_paints();
+        let card = surface_rgba(surface::page_shell(surface::ShellPage::Chats).card);
+        let body = Self::shell_face(surface::ShellPage::Chats, surface::ShellStep::Body);
+        let meta = Self::shell_face(surface::ShellPage::Chats, surface::ShellStep::Meta);
+        let error = surface::status(surface::StatusRole::Error);
+        let transcript = surface::conversation_transcript();
         let sheet = self
             .hub
             .person_sheet()
             .is_some()
             .then(|| self.render_person_sheet(cx).into_any_element());
         let conversations = self.hub.visible_conversations();
+        let channels = self.hub.visible_channels();
         let thread = self.hub.open_thread().cloned();
         v_flex()
             .flex_1()
             .gap_2()
             .child(self.render_session_starts("chat-session", cx))
-            .child(Self::pill_button(
+            .child(Self::shell_action(
                 "chat-refresh",
                 self.hub.chats_refresh_label(),
-                false,
+                surface::ShellAction::Refresh,
+                &paints,
                 |this, _, cx| {
                     this.hub.refresh_live_inbox_at(Local::now().hour() as u8);
                     cx.notify();
                 },
                 cx,
             ))
-            .children(
-                self.hub
-                    .chat_error()
-                    .map(|err| {
-                        div().text_xs().text_color(rgb(GOLD)).child(
-                            self.hub.settings_shown_message(err),
-                        )
-                    }),
-            )
+            .children(self.hub.chat_error().map(|err| {
+                div()
+                    .text_xs()
+                    .bg(surface_rgba(error.color))
+                    .when_some(error.button_background, |row, background| {
+                        row.bg(surface_rgba(background))
+                    })
+                    .child(self.hub.settings_shown_message(err))
+            }))
             .children(sheet)
             .child(if let Some(thread) = thread {
                 let title = conversations
@@ -90,7 +183,7 @@ impl XbabelHubView {
                         h_flex()
                             .items_center()
                             .justify_between()
-                            .child(div().text_sm().font_semibold().child(title))
+                            .child(Self::shell_text(body, title))
                             .child(
                                 h_flex()
                                     .gap_2()
@@ -99,10 +192,11 @@ impl XbabelHubView {
                                             h_flex()
                                                 .id("babelfish-actions")
                                                 .gap_2()
-                                                .child(Self::pill_button(
+                                                .child(Self::shell_action(
                                                     "chat-babelfish-summary",
                                                     self.hub.chats_summarize_label(),
-                                                    false,
+                                                    surface::ShellAction::Summarize,
+                                                    &paints,
                                                     |this, _, cx| {
                                                         match crate::babelfish::babelfish_ui_outcome(
                                                             this.hub.summarize_open_thread(),
@@ -120,10 +214,11 @@ impl XbabelHubView {
                                                     },
                                                     cx,
                                                 ))
-                                                .child(Self::pill_button(
+                                                .child(Self::shell_action(
                                                     "chat-babelfish-translate",
                                                     self.hub.chats_translate_label(),
-                                                    false,
+                                                    surface::ShellAction::Translate,
+                                                    &paints,
                                                     |this, _, cx| {
                                                         match crate::babelfish::babelfish_ui_outcome(
                                                             this.hub.translate_open_thread(None),
@@ -143,10 +238,11 @@ impl XbabelHubView {
                                                 )),
                                         )
                                     })
-                                    .child(Self::pill_button(
+                                    .child(Self::shell_action(
                                         "chat-mails",
                                         self.hub.chats_mails_label(),
-                                        false,
+                                        surface::ShellAction::OpenPerson,
+                                        &paints,
                                         move |this, _, cx| {
                                             if is_group {
                                                 // Group chats require picking a participant first.
@@ -169,10 +265,11 @@ impl XbabelHubView {
                                         },
                                         cx,
                                     ))
-                                    .child(Self::pill_button(
+                                    .child(Self::shell_action(
                                         "chat-back",
                                         self.hub.chats_back_label(),
-                                        false,
+                                        surface::ShellAction::Back,
+                                        &paints,
                                         |this, _, cx| {
                                             this.hub.close_thread();
                                             cx.notify();
@@ -181,45 +278,279 @@ impl XbabelHubView {
                                     )),
                             ),
                     )
-                    .children(
-                        thread
-                            .lines
-                            .into_iter()
-                            .map(|line| div().text_sm().child(line.body)),
-                    )
+                    .children({
+                        let typing = self
+                            .hub
+                            .open_typing_hints(&conversation_id)
+                            .unwrap_or_default();
+                        let receipts = self
+                            .hub
+                            .open_read_receipts(&conversation_id)
+                            .unwrap_or_default();
+                        let scheduled_n = self.hub.scheduled_messages().len();
+                        let meta_bits = [
+                            (!typing.is_empty())
+                                .then(|| format!("{} tippt…", typing[0].display_name)),
+                            (!receipts.is_empty())
+                                .then(|| format!("{} gelesen", receipts.len())),
+                            (scheduled_n > 0).then(|| format!("{scheduled_n} geplant")),
+                        ]
+                        .into_iter()
+                        .flatten()
+                        .collect::<Vec<_>>()
+                        .join(" · ");
+                        let mut rows = Vec::new();
+                        if !meta_bits.is_empty() {
+                            rows.push(Self::shell_text(meta, meta_bits));
+                        }
+                        for line in thread.lines {
+                            let body = if line.deleted {
+                                format!("(gelöscht) {}", line.body)
+                            } else if line.edited {
+                                format!("{} (bearbeitet)", line.body)
+                            } else {
+                                line.body.clone()
+                            };
+                            let parts = line
+                                .parts
+                                .iter()
+                                .map(|part| match part {
+                                    xbabel_core::MessagePart::File { name, .. } => {
+                                        format!("Datei: {name}")
+                                    }
+                                    xbabel_core::MessagePart::AdaptiveCard { card_id, .. } => {
+                                        format!("Karte: {card_id}")
+                                    }
+                                    xbabel_core::MessagePart::Reaction { key, .. } => key.clone(),
+                                    xbabel_core::MessagePart::Gif { title, .. } => {
+                                        format!("GIF: {title}")
+                                    }
+                                })
+                                .collect::<Vec<_>>()
+                                .join(" · ");
+                            let mut line_el = if transcript.stacked_lines {
+                                div().text_sm()
+                            } else {
+                                div()
+                            };
+                            line_el = line_el
+                                .when_some(transcript.line_background, |row, background| {
+                                    row.bg(surface_rgba(background))
+                                })
+                                .child(body);
+                            if !parts.is_empty() {
+                                line_el = line_el.child(Self::shell_text(meta, parts));
+                            }
+                            rows.push(line_el.into_any_element());
+                        }
+                        rows
+                    })
                     .child(Input::new(&self.chat_draft))
-                    .child(Self::pill_button(
-                        "chat-send",
-                        self.hub.chats_send_label(),
-                        false,
-                        move |this, window, cx| {
-                            let text = this.chat_draft.read(cx).value().trim().to_string();
-                            if text.is_empty() {
-                                return;
-                            }
-                            if this
-                                .hub
-                                .send_conversation_text(&conversation_id, &text)
-                                .is_ok()
-                            {
-                                this.chat_draft.update(cx, |input, cx| {
-                                    input.set_value("", window, cx);
-                                });
-                            }
-                            cx.notify();
-                        },
-                        cx,
-                    ))
+                    .child(
+                        h_flex()
+                            .gap_2()
+                            .child(Self::shell_action(
+                                "chat-send",
+                                self.hub.chats_send_label(),
+                                surface::ShellAction::Send,
+                                &paints,
+                                {
+                                    let conversation_id = conversation_id.clone();
+                                    move |this, window, cx| {
+                                        let text =
+                                            this.chat_draft.read(cx).value().trim().to_string();
+                                        if text.is_empty() {
+                                            return;
+                                        }
+                                        let sent = this
+                                            .hub
+                                            .send_conversation_text(&conversation_id, &text)
+                                            .or_else(|_| {
+                                                this.hub
+                                                    .send_channel_text(&conversation_id, &text)
+                                            });
+                                        if sent.is_ok() {
+                                            this.chat_draft.update(cx, |input, cx| {
+                                                input.set_value("", window, cx);
+                                            });
+                                        }
+                                        let _ = this.hub.set_open_typing(&conversation_id, false);
+                                        cx.notify();
+                                    }
+                                },
+                                cx,
+                            ))
+                            .child(Self::shell_action(
+                                "chat-gif",
+                                "GIF",
+                                surface::ShellAction::Translate,
+                                &paints,
+                                {
+                                    let conversation_id = conversation_id.clone();
+                                    move |this, _, cx| {
+                                        let _ = this.hub.send_open_gif(
+                                            &conversation_id,
+                                            "https://media0.giphy.com/media/a/giphy.gif",
+                                            "Wave",
+                                        );
+                                        cx.notify();
+                                    }
+                                },
+                                cx,
+                            ))
+                            .child(Self::shell_action(
+                                "chat-edit-last",
+                                "Bearbeiten",
+                                surface::ShellAction::Summarize,
+                                &paints,
+                                {
+                                    let conversation_id = conversation_id.clone();
+                                    move |this, _, cx| {
+                                        if let Some(thread) = this.hub.open_thread()
+                                            && let Some(last) = thread.lines.last()
+                                        {
+                                            let id = last.id.clone();
+                                            let _ = this.hub.edit_open_message(
+                                                &conversation_id,
+                                                &id,
+                                                &format!("{}*", last.body),
+                                            );
+                                        }
+                                        cx.notify();
+                                    }
+                                },
+                                cx,
+                            ))
+                            .child(Self::shell_action(
+                                "chat-react-last",
+                                "👍",
+                                surface::ShellAction::OpenPerson,
+                                &paints,
+                                {
+                                    let conversation_id = conversation_id.clone();
+                                    move |this, _, cx| {
+                                        if let Some(thread) = this.hub.open_thread()
+                                            && let Some(last) = thread.lines.last()
+                                        {
+                                            let id = last.id.clone();
+                                            let _ = this.hub.add_open_reaction(
+                                                &conversation_id,
+                                                &id,
+                                                "👍",
+                                            );
+                                        }
+                                        cx.notify();
+                                    }
+                                },
+                                cx,
+                            ))
+                            .child(Self::shell_action(
+                                "chat-card-last",
+                                "Karte",
+                                surface::ShellAction::ClosePerson,
+                                &paints,
+                                {
+                                    let conversation_id = conversation_id.clone();
+                                    move |this, _, cx| {
+                                        if let Some(thread) = this.hub.open_thread()
+                                            && let Some(last) = thread.lines.last()
+                                        {
+                                            let id = last.id.clone();
+                                            let _ = this.hub.invoke_open_card_action(
+                                                &conversation_id,
+                                                &id,
+                                                "messageback",
+                                                r#"{"ok":true}"#,
+                                            );
+                                        }
+                                        cx.notify();
+                                    }
+                                },
+                                cx,
+                            ))
+                            .child(Self::shell_action(
+                                "chat-delete-last",
+                                "Löschen",
+                                surface::ShellAction::Back,
+                                &paints,
+                                {
+                                    let conversation_id = conversation_id.clone();
+                                    move |this, _, cx| {
+                                        if let Some(thread) = this.hub.open_thread()
+                                            && let Some(last) = thread.lines.last()
+                                        {
+                                            let id = last.id.clone();
+                                            let _ = this
+                                                .hub
+                                                .soft_delete_open_message(&conversation_id, &id);
+                                        }
+                                        cx.notify();
+                                    }
+                                },
+                                cx,
+                            ))
+                            .child(Self::shell_action(
+                                "chat-undo-last",
+                                "Rückgängig",
+                                surface::ShellAction::Refresh,
+                                &paints,
+                                {
+                                    let conversation_id = conversation_id.clone();
+                                    move |this, _, cx| {
+                                        if let Some(thread) = this.hub.open_thread()
+                                            && let Some(last) = thread.lines.last()
+                                        {
+                                            let id = last.id.clone();
+                                            let _ = this
+                                                .hub
+                                                .undo_delete_open_message(&conversation_id, &id);
+                                        }
+                                        cx.notify();
+                                    }
+                                },
+                                cx,
+                            ))
+                            .child(Self::shell_action(
+                                "chat-typing",
+                                "Tippen",
+                                surface::ShellAction::PlaceCall,
+                                &paints,
+                                {
+                                    let conversation_id = conversation_id.clone();
+                                    move |this, _, cx| {
+                                        let _ = this.hub.set_open_typing(&conversation_id, true);
+                                        cx.notify();
+                                    }
+                                },
+                                cx,
+                            ))
+                            .child(Self::shell_action(
+                                "chat-cancel-scheduled",
+                                "Plan löschen",
+                                surface::ShellAction::Reject,
+                                &paints,
+                                |this, _, cx| {
+                                    if let Some(message) = this.hub.scheduled_messages().first() {
+                                        let account_id = message.account_id.clone();
+                                        let id = message.id.clone();
+                                        let _ = this.hub.cancel_scheduled_message(&account_id, &id);
+                                    }
+                                    cx.notify();
+                                },
+                                cx,
+                            )),
+                    )
                     .into_any_element()
-            } else if conversations.is_empty() {
-                div()
-                    .text_sm()
-                    .text_color(rgb(TEXT_MUTED))
-                    .child(self.hub.chats_empty_label())
+            } else if conversations.is_empty() && channels.is_empty() {
+                v_flex()
+                    .gap_2()
+                    .child(Self::shell_text(meta, self.hub.chats_empty_label()))
+                    .child(self.render_directory_search(meta, &paints, cx))
                     .into_any_element()
             } else {
                 v_flex()
                     .gap_2()
+                    .child(self.render_directory_search(meta, &paints, cx))
                     .children(
                         conversations
                             .iter()
@@ -238,7 +569,7 @@ impl XbabelHubView {
                                     .id(("chat-row", idx))
                                     .p_3()
                                     .rounded_md()
-                                    .bg(rgb(PANEL_BG))
+                                    .bg(card)
                                     .border_1()
                                     .border_color(rgb(BORDER_HEX))
                                     .cursor_pointer()
@@ -251,50 +582,27 @@ impl XbabelHubView {
                                             .items_center()
                                             .justify_between()
                                             .gap_2()
-                                            .child(
-                                                div()
-                                                    .text_sm()
-                                                    .font_semibold()
-                                                    .child(chat.title.clone()),
-                                            )
+                                            .child(Self::shell_text(body, chat.title.clone()))
                                             .child(
                                                 h_flex()
                                                     .gap_2()
                                                     .items_center()
-                                                    .child(
-                                                        div()
-                                                            .text_xs()
-                                                            .px_2()
-                                                            .rounded_full()
-                                                            .bg(rgb(BORDER_HEX))
-                                                            .child(badge),
-                                                    )
-                                                    .child(
-                                                        div()
-                                                            .text_xs()
-                                                            .text_color(rgb(TEXT_MUTED))
-                                                            .child(presence),
-                                                    )
-                                                    .child(
-                                                        div()
-                                                            .text_xs()
-                                                            .text_color(rgb(GOLD))
-                                                            .child(chat.unread_count.to_string()),
-                                                    ),
+                                                    .child(Self::shell_text(meta, badge))
+                                                    .child(Self::shell_text(meta, presence))
+                                                    .child(Self::shell_text(
+                                                        meta,
+                                                        chat.unread_count.to_string(),
+                                                    )),
                                             ),
                                     )
-                                    .child(
-                                        div()
-                                            .text_xs()
-                                            .text_color(rgb(TEXT_MUTED))
-                                            .child(chat.latest_line.clone()),
-                                    )
+                                    .child(Self::shell_text(meta, chat.latest_line.clone()))
                                     .when(can_call, |row| {
                                         let call_id = chat.id.clone();
-                                        row.child(Self::pill_button(
+                                        row.child(Self::shell_action(
                                             ("chat-call", idx),
                                             self.hub.chats_place_call_label(),
-                                            false,
+                                            surface::ShellAction::PlaceCall,
+                                            &paints,
                                             move |this, _, cx| {
                                                 let _ = this.hub.place_call(&call_id);
                                                 cx.notify();
@@ -304,6 +612,43 @@ impl XbabelHubView {
                                     })
                             }),
                     )
+                    .when(!channels.is_empty(), |list| {
+                        list.child(Self::shell_text(meta, self.hub.chats_channels_heading()))
+                            .children(channels.iter().copied().enumerate().map(|(idx, channel)| {
+                                let badge = self.hub.account_display_name(&channel.account_id);
+                                let channel_id = channel.id.clone();
+                                div()
+                                    .id(("channel-row", idx))
+                                    .p_3()
+                                    .rounded_md()
+                                    .bg(card)
+                                    .border_1()
+                                    .border_color(rgb(BORDER_HEX))
+                                    .cursor_pointer()
+                                    .on_click(cx.listener(move |this, _, _, cx| {
+                                        let _ = this.hub.open_channel(&channel_id);
+                                        cx.notify();
+                                    }))
+                                    .child(
+                                        h_flex()
+                                            .items_center()
+                                            .justify_between()
+                                            .gap_2()
+                                            .child(Self::shell_text(body, channel.title.clone()))
+                                            .child(
+                                                h_flex()
+                                                    .gap_2()
+                                                    .items_center()
+                                                    .child(Self::shell_text(meta, badge))
+                                                    .child(Self::shell_text(
+                                                        meta,
+                                                        channel.unread_count.to_string(),
+                                                    )),
+                                            ),
+                                    )
+                                    .child(Self::shell_text(meta, channel.latest_line.clone()))
+                            }))
+                    })
                     .into_any_element()
             })
     }
@@ -323,24 +668,31 @@ impl XbabelHubView {
             let reject_label = self.hub.calls_reject_label();
             let mute_label = self.hub.calls_mute_label();
             let hangup_label = self.hub.calls_hangup_label();
+            let warning = surface::status(surface::StatusRole::Warning);
+            let paints = self.chats_and_calls_paints();
+            let body = Self::shell_face(surface::ShellPage::Calls, surface::ShellStep::Body);
             h_flex()
                 .p_3()
                 .rounded_md()
                 .bg(rgb(AMBER_WARN_BG))
                 .border_1()
-                .border_color(rgb(GOLD))
+                .border_color(surface_rgba(warning.color))
+                .when_some(warning.button_background, |row, background| {
+                    row.bg(surface_rgba(background))
+                })
                 .items_center()
                 .justify_between()
                 .gap_3()
-                .child(div().text_sm().font_semibold().child(title))
+                .child(Self::shell_text(body, title))
                 .child(
                     h_flex()
                         .gap_2()
                         .when(actions.answer, |row| {
-                            row.child(Self::pill_button(
+                            row.child(Self::shell_action(
                                 "call-answer",
                                 answer_label,
-                                true,
+                                surface::ShellAction::Answer,
+                                &paints,
                                 move |this, _, cx| {
                                     let _ = this.hub.answer_call(&answer_id);
                                     cx.notify();
@@ -349,10 +701,11 @@ impl XbabelHubView {
                             ))
                         })
                         .when(actions.reject, |row| {
-                            row.child(Self::pill_button(
+                            row.child(Self::shell_action(
                                 "call-reject",
                                 reject_label,
-                                false,
+                                surface::ShellAction::Reject,
+                                &paints,
                                 move |this, _, cx| {
                                     let _ = this.hub.reject_call(&reject_id);
                                     cx.notify();
@@ -361,10 +714,11 @@ impl XbabelHubView {
                             ))
                         })
                         .when(actions.mute, |row| {
-                            row.child(Self::pill_button(
+                            row.child(Self::shell_action(
                                 "call-mute",
                                 mute_label,
-                                false,
+                                surface::ShellAction::Mute,
+                                &paints,
                                 move |this, _, cx| {
                                     let _ = this.hub.mute_call(&mute_id, true);
                                     cx.notify();
@@ -373,10 +727,11 @@ impl XbabelHubView {
                             ))
                         })
                         .when(actions.hangup, |row| {
-                            row.child(Self::pill_button(
+                            row.child(Self::shell_action(
                                 "call-hangup",
                                 hangup_label,
-                                false,
+                                surface::ShellAction::Hangup,
+                                &paints,
                                 move |this, _, cx| {
                                     let _ = this.hub.hangup_call(&hangup_id);
                                     cx.notify();
@@ -393,39 +748,64 @@ impl XbabelHubView {
 
     pub(crate) fn render_calls(&self, cx: &mut Context<Self>) -> impl IntoElement {
         let video = self.hub.call_video_account().cloned();
+        let media = self.hub.call_media_surface();
         v_flex()
             .flex_1()
             .gap_2()
             .child(self.render_session_starts("call-session", cx))
             .child(if let Some(account_id) = video {
                 let name = self.hub.account_display_name(&account_id);
-                div()
+                let card = surface_rgba(surface::page_shell(surface::ShellPage::Calls).card);
+                let body = Self::shell_face(surface::ShellPage::Calls, surface::ShellStep::Body);
+                let meta = Self::shell_face(surface::ShellPage::Calls, surface::ShellStep::Meta);
+                let mut surface = div()
                     .flex_1()
                     .p_4()
                     .rounded_lg()
-                    .bg(rgb(PANEL_BG))
+                    .bg(card)
                     .border_1()
-                    .border_color(rgb(TEAL))
-                    .child(
-                        div()
-                            .text_sm()
-                            .font_semibold()
-                            .child(self.hub.calls_session_window_label(&name)),
-                    )
-                    .child(
-                        div()
-                            .mt_2()
-                            .text_xs()
-                            .text_color(rgb(TEXT_MUTED))
-                            .child(self.hub.calls_media_hint()),
-                    )
-                    .into_any_element()
+                    .border_color(rgb(BORDER_HEX));
+                if let Some(media) = media {
+                    surface = surface
+                        .child(Self::shell_text(body, self.hub.calls_tiles_heading()))
+                        .children(media.tiles.into_iter().map(|tile| {
+                            Self::shell_text(
+                                Self::shell_face(
+                                    surface::ShellPage::Calls,
+                                    surface::ShellStep::Body,
+                                ),
+                                tile.participant.display_name,
+                            )
+                        }))
+                        .child(Self::shell_text(
+                            Self::shell_face(surface::ShellPage::Calls, surface::ShellStep::Body),
+                            self.hub.calls_shared_screen_heading(),
+                        ))
+                        .child(Self::shell_text(
+                            meta,
+                            media
+                                .shared_screen
+                                .map(|share| share.participant.display_name)
+                                .unwrap_or_else(|| self.hub.calls_hub_media_hint().to_string()),
+                        ))
+                        .child(Self::shell_text(
+                            Self::shell_face(surface::ShellPage::Calls, surface::ShellStep::Meta),
+                            self.hub.calls_hub_media_hint(),
+                        ));
+                } else {
+                    surface = surface
+                        .child(Self::shell_text(
+                            body,
+                            self.hub.calls_session_window_label(&name),
+                        ))
+                        .child(Self::shell_text(meta, self.hub.calls_media_hint()));
+                }
+                surface.into_any_element()
             } else {
-                div()
-                    .text_sm()
-                    .text_color(rgb(TEXT_MUTED))
-                    .child(self.hub.calls_empty_label())
-                    .into_any_element()
+                Self::shell_text(
+                    Self::shell_face(surface::ShellPage::Calls, surface::ShellStep::Meta),
+                    self.hub.calls_empty_label(),
+                )
             })
     }
 
@@ -836,7 +1216,7 @@ impl XbabelHubView {
                                 .px_3()
                                 .py_1()
                                 .rounded_md()
-                                .bg(rgb(CARD_BG))
+                                .bg(surface_rgba(surface::calendar_card()))
                                 .border_1()
                                 .border_color(rgb(border))
                                 .text_xs()
@@ -897,7 +1277,7 @@ impl XbabelHubView {
                             .h(px(height_px))
                             .p_2()
                             .rounded_md()
-                            .bg(rgb(CARD_BG))
+                            .bg(surface_rgba(surface::calendar_card()))
                             .border_1()
                             .border_color(rgb(border))
                             .cursor_pointer()
@@ -975,7 +1355,7 @@ impl XbabelHubView {
                             .id(("wk-ev", day_idx * 100 + ev_idx))
                             .p_2()
                             .rounded_sm()
-                            .bg(rgb(CARD_BG))
+                            .bg(surface_rgba(surface::calendar_card()))
                             .border_1()
                             .border_color(rgb(border))
                             .cursor_pointer()
@@ -1050,7 +1430,7 @@ impl XbabelHubView {
                                     .px_1()
                                     .py_0p5()
                                     .rounded_sm()
-                                    .bg(rgb(CARD_BG))
+                                    .bg(surface_rgba(surface::calendar_card()))
                                     .border_1()
                                     .border_color(rgb(border))
                                     .text_xs()
@@ -1065,7 +1445,11 @@ impl XbabelHubView {
             }))
         }))
     }
-    fn render_today_slot(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
+    fn render_today_slot(
+        &self,
+        paints: &mut TodayPaints,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement + use<> {
         match self.hub.today_slot(Local::now()) {
             controller::TodaySlot::Empty => div()
                 .id("today-slot")
@@ -1073,12 +1457,13 @@ impl XbabelHubView {
                 .h(px(88.))
                 .p_4()
                 .rounded_lg()
-                .bg(rgb(PANEL_BG))
+                .bg(today_card_bg())
                 .border_1()
                 .border_color(rgb(BORDER_HEX))
-                .text_sm()
-                .text_color(rgb(TEXT_MAIN))
-                .child(self.hub.today_nothing_to_join())
+                .child(inter_line(
+                    surface::TypeStep::Body,
+                    self.hub.today_nothing_to_join(),
+                ))
                 .into_any_element(),
             controller::TodaySlot::Call {
                 account_id,
@@ -1096,13 +1481,71 @@ impl XbabelHubView {
                 let mute_label = self.hub.calls_mute_label().to_string();
                 let hangup_label = self.hub.calls_hangup_label().to_string();
                 let slot_h = if stage_line.is_some() { 128. } else { 88. };
+                let mut action_row = h_flex().gap_2();
+                if actions.answer {
+                    let paint = paints.take();
+                    let answer_id = answer_id.clone();
+                    action_row = action_row.child(Self::today_role_button(
+                        "today-call-answer",
+                        answer_label,
+                        paint,
+                        move |this, _, cx| {
+                            let _ = this.hub.answer_call(&answer_id);
+                            cx.notify();
+                        },
+                        cx,
+                    ));
+                }
+                if actions.reject {
+                    let paint = paints.take();
+                    let reject_id = reject_id.clone();
+                    action_row = action_row.child(Self::today_role_button(
+                        "today-call-reject",
+                        reject_label,
+                        paint,
+                        move |this, _, cx| {
+                            let _ = this.hub.reject_call(&reject_id);
+                            cx.notify();
+                        },
+                        cx,
+                    ));
+                }
+                if actions.mute {
+                    let paint = paints.take();
+                    let mute_id = mute_id.clone();
+                    action_row = action_row.child(Self::today_role_button(
+                        "today-call-mute",
+                        mute_label,
+                        paint,
+                        move |this, _, cx| {
+                            let _ = this.hub.mute_call(&mute_id, true);
+                            cx.notify();
+                        },
+                        cx,
+                    ));
+                }
+                if actions.hangup {
+                    let paint = paints.take();
+                    let hangup_id = hangup_id.clone();
+                    action_row = action_row.child(Self::today_role_button(
+                        "today-call-hangup",
+                        hangup_label,
+                        paint,
+                        move |this, _, cx| {
+                            let _ = this.hub.hangup_call(&hangup_id);
+                            cx.notify();
+                        },
+                        cx,
+                    ));
+                }
+                let leave_paint = stage_line.is_some().then(|| paints.take());
                 v_flex()
                     .id("today-slot")
                     .w_full()
                     .h(px(slot_h))
                     .p_4()
                     .rounded_lg()
-                    .bg(rgb(PANEL_BG))
+                    .bg(today_card_bg())
                     .border_1()
                     .border_color(rgb(BORDER_HEX))
                     .justify_between()
@@ -1112,65 +1555,8 @@ impl XbabelHubView {
                             .items_center()
                             .justify_between()
                             .gap_3()
-                            .child(
-                                div()
-                                    .text_sm()
-                                    .font_semibold()
-                                    .text_color(rgb(TEXT_MAIN))
-                                    .child(label),
-                            )
-                            .child(
-                                h_flex()
-                                    .gap_2()
-                                    .when(actions.answer, |row| {
-                                        row.child(Self::pill_button(
-                                            "today-call-answer",
-                                            answer_label,
-                                            true,
-                                            move |this, _, cx| {
-                                                let _ = this.hub.answer_call(&answer_id);
-                                                cx.notify();
-                                            },
-                                            cx,
-                                        ))
-                                    })
-                                    .when(actions.reject, |row| {
-                                        row.child(Self::pill_button(
-                                            "today-call-reject",
-                                            reject_label,
-                                            false,
-                                            move |this, _, cx| {
-                                                let _ = this.hub.reject_call(&reject_id);
-                                                cx.notify();
-                                            },
-                                            cx,
-                                        ))
-                                    })
-                                    .when(actions.mute, |row| {
-                                        row.child(Self::pill_button(
-                                            "today-call-mute",
-                                            mute_label,
-                                            false,
-                                            move |this, _, cx| {
-                                                let _ = this.hub.mute_call(&mute_id, true);
-                                                cx.notify();
-                                            },
-                                            cx,
-                                        ))
-                                    })
-                                    .when(actions.hangup, |row| {
-                                        row.child(Self::pill_button(
-                                            "today-call-hangup",
-                                            hangup_label,
-                                            false,
-                                            move |this, _, cx| {
-                                                let _ = this.hub.hangup_call(&hangup_id);
-                                                cx.notify();
-                                            },
-                                            cx,
-                                        ))
-                                    }),
-                            ),
+                            .child(inter_line(surface::TypeStep::Body, label))
+                            .child(action_row),
                     )
                     .when_some(stage_line, |slot, line: controller::TodayStageLine| {
                         slot.child(
@@ -1178,16 +1564,14 @@ impl XbabelHubView {
                                 .items_center()
                                 .justify_between()
                                 .gap_3()
-                                .child(
-                                    div()
-                                        .text_xs()
-                                        .text_color(rgb(TEXT_MUTED))
-                                        .child(format!("{} · {}", line.title, line.running)),
-                                )
-                                .child(Self::pill_button(
+                                .child(inter_line(
+                                    surface::TypeStep::Meta,
+                                    format!("{} · {}", line.title, line.running),
+                                ))
+                                .child(Self::today_role_button(
                                     "today-slot-stage-leave",
                                     line.leave_label,
-                                    false,
+                                    leave_paint.expect("leave paint"),
                                     |this, _, cx| this.leave_stage(cx),
                                     cx,
                                 )),
@@ -1195,137 +1579,150 @@ impl XbabelHubView {
                     })
                     .into_any_element()
             }
-            controller::TodaySlot::Stage(line) => div()
-                .id("today-slot")
-                .w_full()
-                .h(px(88.))
-                .p_4()
-                .rounded_lg()
-                .bg(rgb(PANEL_BG))
-                .border_1()
-                .border_color(rgb(BORDER_HEX))
-                .flex()
-                .items_center()
-                .justify_between()
-                .gap_3()
-                .child(
-                    div()
-                        .text_sm()
-                        .font_semibold()
-                        .text_color(rgb(TEXT_MAIN))
-                        .child(format!("{} · {}", line.title, line.running)),
-                )
-                .child(Self::pill_button(
-                    "today-stage-leave",
-                    line.leave_label,
-                    false,
-                    |this, _, cx| this.leave_stage(cx),
-                    cx,
-                ))
-                .into_any_element(),
-            controller::TodaySlot::Event {
-                title, time_label, ..
-            } => div()
-                .id("today-slot")
-                .w_full()
-                .h(px(88.))
-                .p_4()
-                .rounded_lg()
-                .bg(rgb(PANEL_BG))
-                .border_1()
-                .border_color(rgb(BORDER_HEX))
-                .cursor_pointer()
-                .on_click(cx.listener(|this, _, _, cx| {
-                    match this.hub.join_today_slot(Local::now()) {
-                        Ok(()) => this.stage_status = None,
-                        Err(err) => {
-                            this.stage_status =
-                                Some(this.hub.settings_shown_message(&err.to_string()))
-                        }
-                    }
-                    cx.notify();
-                }))
-                .child(
-                    div()
-                        .text_xs()
-                        .text_color(rgb(TEXT_MUTED))
-                        .child(time_label),
-                )
-                .child(
-                    div()
-                        .text_sm()
-                        .font_semibold()
-                        .text_color(rgb(TEXT_MAIN))
-                        .child(title),
-                )
-                .into_any_element(),
-        }
-    }
-    /// Slot above, local-day agenda below.
-    fn render_today_agenda(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
-        let agenda = self.hub.today_agenda(Local::now());
-        v_flex()
-            .flex_1()
-            .gap_3()
-            .child(self.render_today_slot(cx))
-            .child(if self.hub.selected_event().is_some() {
-                self.render_today_inspector(cx).into_any_element()
-            } else if agenda.is_empty() {
+            controller::TodaySlot::Stage(line) => {
+                let leave_paint = paints.take();
                 div()
-                    .id("today-agenda-empty")
-                    .flex_1()
+                    .id("today-slot")
+                    .w_full()
+                    .h(px(88.))
                     .p_4()
                     .rounded_lg()
-                    .bg(rgb(PANEL_BG))
+                    .bg(today_card_bg())
                     .border_1()
                     .border_color(rgb(BORDER_HEX))
-                    .text_sm()
-                    .text_color(rgb(TEXT_MAIN))
-                    .child(self.hub.today_day_is_free())
+                    .flex()
+                    .items_center()
+                    .justify_between()
+                    .gap_3()
+                    .child(inter_line(
+                        surface::TypeStep::Body,
+                        format!("{} · {}", line.title, line.running),
+                    ))
+                    .child(Self::today_role_button(
+                        "today-stage-leave",
+                        line.leave_label,
+                        leave_paint,
+                        |this, _, cx| this.leave_stage(cx),
+                        cx,
+                    ))
                     .into_any_element()
-            } else {
-                v_flex()
-                    .id("today-agenda")
-                    .flex_1()
-                    .gap_2()
-                    .children(agenda.into_iter().enumerate().map(|(idx, row)| {
-                        let event_id = row.event_id.clone();
-                        let dot = (!row.source_color_hex.is_empty())
-                            .then(|| parse_hex_color(&row.source_color_hex));
-                        h_flex()
-                            .id(("today-agenda-row", idx))
-                            .items_center()
-                            .gap_3()
-                            .p_3()
-                            .rounded_md()
-                            .bg(rgb(CARD_BG))
-                            .border_1()
-                            .border_color(rgb(BORDER_HEX))
-                            .cursor_pointer()
-                            .on_click(cx.listener(move |this, _, _, cx| {
-                                this.hub.select_event(&event_id);
-                                cx.notify();
-                            }))
-                            .when_some(dot, |el, color| {
-                                el.child(div().w(px(12.)).h(px(12.)).rounded_full().bg(rgb(color)))
-                            })
-                            .child(
-                                div()
-                                    .min_w(px(96.))
-                                    .text_xs()
-                                    .text_color(rgb(TEXT_MUTED))
-                                    .child(row.time_label),
-                            )
-                            .child(
-                                div()
-                                    .text_xs()
-                                    .font_semibold()
-                                    .text_color(rgb(TEXT_MAIN))
-                                    .child(row.title),
-                            )
+            }
+            controller::TodaySlot::Event {
+                title, time_label, ..
+            } => {
+                let join_paint = paints.take();
+                div()
+                    .id("today-slot")
+                    .w_full()
+                    .h(px(88.))
+                    .p_4()
+                    .rounded_lg()
+                    .bg(today_card_bg())
+                    .border_1()
+                    .border_color(rgb(BORDER_HEX))
+                    .flex()
+                    .items_center()
+                    .justify_between()
+                    .gap_3()
+                    .cursor_pointer()
+                    .on_click(cx.listener(|this, _, _, cx| {
+                        match this.hub.join_today_slot(Local::now()) {
+                            Ok(()) => this.stage_status = None,
+                            Err(err) => {
+                                this.stage_status =
+                                    Some(this.hub.settings_shown_message(&err.to_string()))
+                            }
+                        }
+                        cx.notify();
                     }))
+                    .child(
+                        v_flex()
+                            .gap_1()
+                            .child(inter_line(surface::TypeStep::Meta, time_label))
+                            .child(inter_line(surface::TypeStep::Body, title)),
+                    )
+                    .child(Self::today_role_button(
+                        "today-slot-join",
+                        self.hub.calendar_join_now(),
+                        join_paint,
+                        |this, _, _| match this.hub.join_today_slot(Local::now()) {
+                            Ok(()) => this.stage_status = None,
+                            Err(err) => {
+                                this.stage_status =
+                                    Some(this.hub.settings_shown_message(&err.to_string()))
+                            }
+                        },
+                        cx,
+                    ))
                     .into_any_element()
-            })
+            }
+        }
+    }
+    /// Local-day agenda under the slot.
+    fn render_today_agenda(
+        &self,
+        paints: &mut TodayPaints,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement + use<> {
+        let agenda = self.hub.today_agenda(Local::now());
+        if self.hub.selected_event().is_some() {
+            self.render_today_inspector(paints, cx).into_any_element()
+        } else if agenda.is_empty() {
+            div()
+                .id("today-agenda-empty")
+                .flex_1()
+                .p_4()
+                .rounded_lg()
+                .bg(today_card_bg())
+                .border_1()
+                .border_color(rgb(BORDER_HEX))
+                .child(inter_line(
+                    surface::TypeStep::Body,
+                    self.hub.today_day_is_free(),
+                ))
+                .into_any_element()
+        } else {
+            v_flex()
+                .id("today-agenda")
+                .flex_1()
+                .gap_2()
+                .children(agenda.into_iter().enumerate().map(|(idx, row)| {
+                    let event_id = row.event_id.clone();
+                    let dot = (!row.source_color_hex.is_empty()).then(|| {
+                        surface::calendar_source_color(parse_hex_color(&row.source_color_hex))
+                    });
+                    h_flex()
+                        .id(("today-agenda-row", idx))
+                        .items_center()
+                        .gap_3()
+                        .p_3()
+                        .rounded_md()
+                        .bg(today_card_bg())
+                        .border_1()
+                        .border_color(rgb(BORDER_HEX))
+                        .cursor_pointer()
+                        .on_click(cx.listener(move |this, _, _, cx| {
+                            this.hub.select_event(&event_id);
+                            cx.notify();
+                        }))
+                        .when_some(dot, |el, color| {
+                            el.child(
+                                div()
+                                    .w(px(12.))
+                                    .h(px(12.))
+                                    .rounded_full()
+                                    .bg(surface_rgba(color)),
+                            )
+                        })
+                        .child(
+                            div()
+                                .min_w(px(96.))
+                                .child(inter_line(surface::TypeStep::Meta, row.time_label)),
+                        )
+                        .child(inter_line(surface::TypeStep::Body, row.title))
+                }))
+                .into_any_element()
+        }
     }
     pub(crate) fn render_agenda_list(
         &self,
@@ -1375,22 +1772,28 @@ impl XbabelHubView {
                                             .px_2()
                                             .py_1()
                                             .rounded_sm()
-                                            .bg(rgb(CARD_BG))
+                                            .bg(surface_rgba(surface::calendar_card()))
                                             .text_xs()
-                                            .text_color(rgb(TEAL))
+                                            .text_color(surface_rgba(
+                                                surface::calendar_meta().color,
+                                            ))
                                             .child(platform_badge),
                                     )
                                     .when_some(first_link, |el, link| {
+                                        let paint = surface::calendar_action(
+                                            surface::CalendarAction::Secondary,
+                                        );
+                                        let copy = surface::calendar_body();
                                         el.child(
                                             div()
                                                 .id(("agenda-join", idx))
                                                 .px_2()
                                                 .py_1()
                                                 .rounded_sm()
-                                                .bg(rgb(GOLD))
-                                                .text_color(rgb(BG_NAVY))
-                                                .text_xs()
-                                                .font_semibold()
+                                                .font_family(copy.family)
+                                                .font_weight(FontWeight(f32::from(copy.weight)))
+                                                .text_size(px(f32::from(copy.size_px)))
+                                                .text_color(surface_rgba(paint.text))
                                                 .cursor_pointer()
                                                 .on_click(cx.listener(move |this, _, _, cx| {
                                                     cx.stop_propagation();
@@ -1411,14 +1814,14 @@ impl XbabelHubView {
                     )
             }))
     }
-    pub(crate) fn render_today(&mut self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
+    fn render_today_unread(
+        &self,
+        paints: &mut TodayPaints,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement + use<> {
         let column = self.hub.today_unread_column();
         let rows = if column.rows.is_empty() {
-            div()
-                .text_sm()
-                .text_color(rgb(TEXT_MUTED))
-                .child(self.hub.today_nothing_unread())
-                .into_any_element()
+            inter_line(surface::TypeStep::Meta, self.hub.today_nothing_unread()).into_any_element()
         } else {
             v_flex()
                 .gap_2()
@@ -1428,7 +1831,7 @@ impl XbabelHubView {
                         .id(("today-unread", idx))
                         .p_3()
                         .rounded_md()
-                        .bg(rgb(PANEL_BG))
+                        .bg(today_card_bg())
                         .border_1()
                         .border_color(rgb(BORDER_HEX))
                         .cursor_pointer()
@@ -1441,58 +1844,180 @@ impl XbabelHubView {
                                 .items_center()
                                 .justify_between()
                                 .gap_2()
-                                .child(div().text_sm().font_semibold().child(row.title.clone()))
+                                .child(inter_line(surface::TypeStep::Body, row.title.clone()))
                                 .child(
                                     h_flex()
                                         .gap_2()
                                         .items_center()
                                         .child(
-                                            div()
-                                                .text_xs()
-                                                .px_2()
-                                                .rounded_full()
-                                                .bg(rgb(BORDER_HEX))
-                                                .child(row.account_badge.clone()),
+                                            div().px_2().rounded_full().bg(rgb(BORDER_HEX)).child(
+                                                inter_line(
+                                                    surface::TypeStep::Meta,
+                                                    row.account_badge.clone(),
+                                                ),
+                                            ),
                                         )
-                                        .child(
-                                            div()
-                                                .text_xs()
-                                                .text_color(rgb(GOLD))
-                                                .child(row.unread_count.to_string()),
-                                        ),
+                                        .child(inter_line(
+                                            surface::TypeStep::Meta,
+                                            row.unread_count.to_string(),
+                                        )),
                                 ),
                         )
-                        .child(
-                            div()
-                                .text_xs()
-                                .text_color(rgb(TEXT_MUTED))
-                                .child(row.latest_line.clone()),
-                        )
+                        .child(inter_line(surface::TypeStep::Meta, row.latest_line.clone()))
                 }))
                 .into_any_element()
         };
+        let all_chats = column.show_all_chats.then(|| paints.take());
+        v_flex()
+            .w(px(320.))
+            .gap_2()
+            .child(rows)
+            .when_some(all_chats, |column, paint| {
+                column.child(Self::today_role_button(
+                    "today-all-chats",
+                    self.hub.today_all_chats(),
+                    paint,
+                    |this, _, _| this.hub.open_today_all_chats(),
+                    cx,
+                ))
+            })
+    }
 
+    pub(crate) fn render_today(
+        &mut self,
+        paints: &mut TodayPaints,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement + use<> {
+        let arrangement = surface::today_arrangement();
+        let mut main = v_flex().flex_1().min_h_0().gap_3();
+        for region in arrangement.main {
+            main = main.child(match region {
+                surface::TodayRegion::Slot => self.render_today_slot(paints, cx).into_any_element(),
+                surface::TodayRegion::Agenda => {
+                    self.render_today_agenda(paints, cx).into_any_element()
+                }
+                surface::TodayRegion::Unread => {
+                    self.render_today_unread(paints, cx).into_any_element()
+                }
+            });
+        }
+        let beside = match arrangement.beside {
+            surface::TodayRegion::Unread => self.render_today_unread(paints, cx).into_any_element(),
+            surface::TodayRegion::Slot => self.render_today_slot(paints, cx).into_any_element(),
+            surface::TodayRegion::Agenda => self.render_today_agenda(paints, cx).into_any_element(),
+        };
         h_flex()
             .flex_1()
             .min_h_0()
             .items_start()
             .gap_3()
-            .child(self.render_today_agenda(cx))
-            .child(
-                v_flex()
-                    .w(px(320.))
-                    .gap_2()
-                    .child(rows)
-                    .when(column.show_all_chats, |column| {
-                        column.child(Self::pill_button(
-                            "today-all-chats",
-                            self.hub.today_all_chats(),
-                            false,
-                            |this, _, _| this.hub.open_today_all_chats(),
-                            cx,
-                        ))
-                    }),
-            )
+            .child(main)
+            .child(beside)
+    }
+
+    fn section_page_header(&self) -> impl IntoElement {
+        let heading = self.hub.section_heading();
+        if self.hub.section() == HubSection::Today {
+            let header = surface::today_page_header();
+            div()
+                .font_family(header.family)
+                .font_weight(FontWeight(f32::from(header.weight)))
+                .text_size(px(f32::from(header.size_px)))
+                .text_color(surface_rgba(header.color))
+                .child(heading)
+                .into_any_element()
+        } else if self.hub.section() == HubSection::Chats || self.hub.section() == HubSection::Calls
+        {
+            let page = if self.hub.section() == HubSection::Chats {
+                surface::ShellPage::Chats
+            } else {
+                surface::ShellPage::Calls
+            };
+            Self::shell_text(Self::shell_face(page, surface::ShellStep::Title), heading)
+        } else {
+            div()
+                .text_lg()
+                .font_bold()
+                .text_color(rgb(TEXT_MAIN))
+                .child(heading)
+                .into_any_element()
+        }
+    }
+
+    fn today_actions(&self) -> Vec<surface::TodayAction> {
+        use surface::TodayAction::{CommitOrEnter, Other};
+        let mut actions = vec![Other, Other];
+        match self.hub.today_slot(Local::now()) {
+            controller::TodaySlot::Call {
+                actions: call,
+                stage_line,
+                ..
+            } => {
+                if call.answer {
+                    actions.push(CommitOrEnter);
+                }
+                if call.reject {
+                    actions.push(Other);
+                }
+                if call.mute {
+                    actions.push(Other);
+                }
+                if call.hangup {
+                    actions.push(Other);
+                }
+                if stage_line.is_some() {
+                    actions.push(Other);
+                }
+            }
+            controller::TodaySlot::Stage(_) => actions.push(Other),
+            controller::TodaySlot::Event { .. } => actions.push(CommitOrEnter),
+            controller::TodaySlot::Empty => {}
+        }
+        if let Some(ev) = self.hub.selected_event() {
+            actions.push(Other);
+            if !ev.meeting_links.is_empty() && self.hub.selected_event_offers_join(Local::now()) {
+                actions.push(CommitOrEnter);
+            }
+            if !ev.read_only {
+                actions.extend([Other, Other, Other, Other]);
+            }
+        }
+        if self.hub.today_unread_column().show_all_chats {
+            actions.push(Other);
+        }
+        actions
+    }
+
+    fn today_role_button<
+        T: Into<ElementId>,
+        U: Into<SharedString>,
+        V: Fn(&mut Self, &mut Window, &mut Context<Self>) + 'static,
+    >(
+        id: T,
+        label: U,
+        paint: surface::ActionPaint,
+        on_click: V,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement + use<T, U, V> {
+        let body = surface::type_step(surface::TypeStep::Body);
+        div()
+            .id(id)
+            .when(paint.fill.is_some(), |button| {
+                button.px_3().py_2().rounded_md()
+            })
+            .when(paint.fill.is_none(), |button| button.px_1().py_1())
+            .when_some(paint.fill, |button, fill| button.bg(surface_rgba(fill)))
+            .font_family(body.family)
+            .font_weight(FontWeight(f32::from(body.weight)))
+            .text_size(px(f32::from(body.size_px)))
+            .text_color(surface_rgba(paint.text))
+            .cursor_pointer()
+            .on_click(cx.listener(move |this, _, window, cx| {
+                cx.stop_propagation();
+                on_click(this, window, cx);
+                cx.notify();
+            }))
+            .child(label.into())
     }
 
     pub(crate) fn render_center(&mut self, cx: &mut Context<Self>) -> impl IntoElement {
@@ -1501,6 +2026,35 @@ impl XbabelHubView {
         let selected_id = self.hub.selected_event().map(|ev| ev.id.clone());
         let sync_errors = self.hub.last_sync_errors().to_vec();
         let period_label = self.hub.calendar_period_label(self.hub.anchor_date());
+        let on_today = self.hub.section() == HubSection::Today;
+        let mut today_paints = on_today.then(|| TodayPaints::from_actions(&self.today_actions()));
+        let new_event_paint = today_paints.as_mut().map(|paints| paints.take());
+        let sync_paint = today_paints.as_mut().map(|paints| paints.take());
+        let on_calendar = self.hub.section() == HubSection::Calendar;
+        let empty_connect = on_calendar
+            && !self.editor_open
+            && events.is_empty()
+            && self.hub.config().calendar_sources.is_empty();
+        let new_event_role = if on_calendar && !self.editor_open && !empty_connect {
+            surface::CalendarAction::CommitOrEnter
+        } else {
+            surface::CalendarAction::Secondary
+        };
+        let connect_role = if empty_connect {
+            surface::CalendarAction::CommitOrEnter
+        } else {
+            surface::CalendarAction::Secondary
+        };
+        let paints = surface::calendar_front_actions(&[
+            surface::CalendarAction::Secondary,
+            surface::CalendarAction::Secondary,
+            surface::CalendarAction::Secondary,
+            new_event_role,
+            surface::CalendarAction::Secondary,
+            connect_role,
+        ]);
+        let page_header = surface::calendar_page_header();
+        let meta = surface::calendar_meta();
 
         let header = h_flex()
             .items_center()
@@ -1512,39 +2066,45 @@ impl XbabelHubView {
                 h_flex()
                     .items_center()
                     .gap_2()
-                    .child(
+                    .child(if on_calendar {
                         div()
-                            .text_lg()
-                            .font_bold()
-                            .text_color(rgb(TEXT_MAIN))
-                            .child(self.hub.section_heading()),
-                    )
-                    .when(self.hub.section() == HubSection::Calendar, |el| {
-                        el.child(Self::pill_button(
+                            .font_family(page_header.family)
+                            .font_weight(FontWeight(f32::from(page_header.weight)))
+                            .text_size(px(f32::from(page_header.size_px)))
+                            .text_color(surface_rgba(page_header.color))
+                            .child(self.hub.section_heading())
+                            .into_any_element()
+                    } else {
+                        self.section_page_header().into_any_element()
+                    })
+                    .when(on_calendar, |el| {
+                        el.child(Self::calendar_action_control(
                             "btn-prev-period",
                             "◀",
-                            false,
+                            paints[0],
                             |this, _, _| this.hub.step_period(-1),
                             cx,
                         ))
-                        .child(Self::pill_button(
+                        .child(Self::calendar_action_control(
                             "btn-today",
                             self.hub.calendar_jump_today(),
-                            false,
+                            paints[1],
                             |this, _, _| this.hub.jump_today(Local::now()),
                             cx,
                         ))
-                        .child(Self::pill_button(
+                        .child(Self::calendar_action_control(
                             "btn-next-period",
                             "▶",
-                            false,
+                            paints[2],
                             |this, _, _| this.hub.step_period(1),
                             cx,
                         ))
                         .child(
                             div()
-                                .text_xs()
-                                .text_color(rgb(TEXT_MUTED))
+                                .font_family(meta.family)
+                                .font_weight(FontWeight(f32::from(meta.weight)))
+                                .text_size(px(f32::from(meta.size_px)))
+                                .text_color(surface_rgba(meta.color))
                                 .child(period_label),
                         )
                     }),
@@ -1552,50 +2112,108 @@ impl XbabelHubView {
             .child(
                 h_flex()
                     .gap_2()
-                    .child(Self::pill_button(
-                        "btn-new-event",
-                        self.hub.calendar_new_event(),
-                        true,
-                        |this, window, cx| {
-                            this.hub.set_section(HubSection::Calendar);
-                            this.open_new_event_editor(window, cx);
-                        },
-                        cx,
-                    ))
-                    .child(Self::pill_button(
-                        "btn-sync-now",
-                        if self.sync_in_flight {
-                            self.hub.calendar_sync_busy()
-                        } else {
-                            self.hub.calendar_sync_idle()
-                        },
-                        false,
-                        |this, _, cx| this.trigger_sync(cx),
-                        cx,
-                    ))
+                    .child(if on_calendar {
+                        Self::calendar_action_control(
+                            "btn-new-event",
+                            self.hub.calendar_new_event(),
+                            paints[3],
+                            |this, window, cx| {
+                                this.hub.set_section(HubSection::Calendar);
+                                this.open_new_event_editor(window, cx);
+                            },
+                            cx,
+                        )
+                        .into_any_element()
+                    } else {
+                        match new_event_paint {
+                            Some(paint) => Self::today_role_button(
+                                "btn-new-event",
+                                self.hub.calendar_new_event(),
+                                paint,
+                                |this, window, cx| {
+                                    this.hub.set_section(HubSection::Calendar);
+                                    this.open_new_event_editor(window, cx);
+                                },
+                                cx,
+                            )
+                            .into_any_element(),
+                            None => Self::pill_button(
+                                "btn-new-event",
+                                self.hub.calendar_new_event(),
+                                true,
+                                |this, window, cx| {
+                                    this.hub.set_section(HubSection::Calendar);
+                                    this.open_new_event_editor(window, cx);
+                                },
+                                cx,
+                            )
+                            .into_any_element(),
+                        }
+                    })
+                    .child(if on_calendar {
+                        Self::calendar_action_control(
+                            "btn-sync-now",
+                            if self.sync_in_flight {
+                                self.hub.calendar_sync_busy()
+                            } else {
+                                self.hub.calendar_sync_idle()
+                            },
+                            paints[4],
+                            |this, _, cx| this.trigger_sync(cx),
+                            cx,
+                        )
+                        .into_any_element()
+                    } else {
+                        match sync_paint {
+                            Some(paint) => Self::today_role_button(
+                                "btn-sync-now",
+                                if self.sync_in_flight {
+                                    self.hub.calendar_sync_busy()
+                                } else {
+                                    self.hub.calendar_sync_idle()
+                                },
+                                paint,
+                                |this, _, cx| this.trigger_sync(cx),
+                                cx,
+                            )
+                            .into_any_element(),
+                            None => Self::pill_button(
+                                "btn-sync-now",
+                                if self.sync_in_flight {
+                                    self.hub.calendar_sync_busy()
+                                } else {
+                                    self.hub.calendar_sync_idle()
+                                },
+                                false,
+                                |this, _, cx| this.trigger_sync(cx),
+                                cx,
+                            )
+                            .into_any_element(),
+                        }
+                    })
                     .when(self.hub.shows_calendar_view_controls(), |row| {
-                        row.child(Self::pill_button(
+                        row.child(Self::calendar_view_control(
                             "view-day",
                             self.hub.calendar_view_day(),
                             view == CalendarView::Day,
                             |this, _, _| this.hub.set_calendar_view(CalendarView::Day),
                             cx,
                         ))
-                        .child(Self::pill_button(
+                        .child(Self::calendar_view_control(
                             "view-week",
                             self.hub.calendar_view_week(),
                             view == CalendarView::Week,
                             |this, _, _| this.hub.set_calendar_view(CalendarView::Week),
                             cx,
                         ))
-                        .child(Self::pill_button(
+                        .child(Self::calendar_view_control(
                             "view-month",
                             self.hub.calendar_view_month(),
                             view == CalendarView::Month,
                             |this, _, _| this.hub.set_calendar_view(CalendarView::Month),
                             cx,
                         ))
-                        .child(Self::pill_button(
+                        .child(Self::calendar_view_control(
                             "view-agenda",
                             self.hub.calendar_view_agenda(),
                             view == CalendarView::Agenda,
@@ -1606,11 +2224,15 @@ impl XbabelHubView {
             );
 
         let body = match self.hub.section() {
-            HubSection::Today => self.render_today(cx).into_any_element(),
+            HubSection::Today => self
+                .render_today(today_paints.as_mut().expect("Today paints"), cx)
+                .into_any_element(),
             HubSection::Calendar => {
                 if self.editor_open {
                     self.render_event_editor(cx).into_any_element()
-                } else if events.is_empty() && self.hub.config().calendar_sources.is_empty() {
+                } else if empty_connect {
+                    let body = surface::calendar_body();
+                    let hint = surface::calendar_meta();
                     v_flex()
                         .flex_1()
                         .items_center()
@@ -1618,26 +2240,29 @@ impl XbabelHubView {
                         .gap_3()
                         .p_6()
                         .rounded_lg()
-                        .bg(rgb(PANEL_BG))
+                        .bg(surface_rgba(surface::calendar_card()))
                         .border_1()
                         .border_color(rgb(BORDER_HEX))
                         .child(
                             div()
-                                .text_base()
-                                .font_semibold()
-                                .text_color(rgb(GOLD))
+                                .font_family(body.family)
+                                .font_weight(FontWeight(f32::from(body.weight)))
+                                .text_size(px(f32::from(body.size_px)))
+                                .text_color(surface_rgba(body.color))
                                 .child(self.hub.calendar_empty_title()),
                         )
                         .child(
                             div()
-                                .text_xs()
-                                .text_color(rgb(TEXT_MUTED))
+                                .font_family(hint.family)
+                                .font_weight(FontWeight(f32::from(hint.weight)))
+                                .text_size(px(f32::from(hint.size_px)))
+                                .text_color(surface_rgba(hint.color))
                                 .child(self.hub.calendar_empty_hint()),
                         )
-                        .child(Self::pill_button(
+                        .child(Self::calendar_action_control(
                             "empty-go-settings",
                             self.hub.calendar_connect(),
-                            true,
+                            paints[5],
                             |this, _, _| this.hub.set_section(HubSection::Settings),
                             cx,
                         ))
@@ -1664,6 +2289,10 @@ impl XbabelHubView {
             HubSection::Calls => self.render_calls(cx).into_any_element(),
             HubSection::Drafts => self.render_drafts(cx).into_any_element(),
         };
+
+        if let Some(paints) = today_paints {
+            paints.finish();
+        }
 
         let active_stage = self.hub.stage_bar().cloned();
         let active_reminder = self.hub.reminder_banner().cloned();
@@ -1834,7 +2463,12 @@ impl XbabelHubView {
             })
             .child(body)
     }
-    fn render_today_inspector(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
+    fn render_today_inspector(
+        &self,
+        paints: &mut TodayPaints,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement + use<> {
+        let back = paints.take();
         v_flex()
             .id("today-inspector")
             .flex_1()
@@ -1842,19 +2476,23 @@ impl XbabelHubView {
             .gap_3()
             .p_4()
             .rounded_lg()
-            .bg(rgb(PANEL_BG))
+            .bg(today_card_bg())
             .border_1()
             .border_color(rgb(BORDER_HEX))
-            .child(Self::pill_button(
+            .child(Self::today_role_button(
                 "today-back-to-agenda",
                 self.hub.today_back_to_agenda(),
-                false,
+                back,
                 |this, _, _| this.hub.clear_today_selection(),
                 cx,
             ))
-            .child(self.inspector_details(cx))
+            .child(self.inspector_details(Some(paints), cx))
     }
-    fn inspector_details(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
+    fn inspector_details(
+        &self,
+        mut paints: Option<&mut TodayPaints>,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement + use<> {
         let conflicts = self.hub.selected_event_conflicts();
         let offers_join = self.hub.selected_event_offers_join(Local::now());
         match self.hub.selected_event() {
@@ -1889,16 +2527,27 @@ impl XbabelHubView {
                 let ev_join_id = ev.id.clone();
                 let first_link = ev.meeting_links.first().cloned();
                 let show_babelfish = self.hub.event_babelfish_actions_visible();
+                let on_today = paints.is_some();
+                let join_paint = paints.as_mut().and_then(|paints| {
+                    (first_link.is_some() && offers_join).then(|| paints.take())
+                });
+                let edit_paints = paints.as_mut().and_then(|paints| {
+                    (!ev.read_only)
+                        .then(|| (paints.take(), paints.take(), paints.take(), paints.take()))
+                });
 
                 v_flex()
                     .gap_3()
-                    .child(
+                    .child(if on_today {
+                        inter_line(surface::TypeStep::Body, ev.title.clone()).into_any_element()
+                    } else {
                         div()
                             .text_base()
                             .font_bold()
                             .text_color(rgb(GOLD))
-                            .child(ev.title.clone()),
-                    )
+                            .child(ev.title.clone())
+                            .into_any_element()
+                    })
                     .when(show_babelfish, |el| {
                         el.child(
                             h_flex()
@@ -1948,27 +2597,93 @@ impl XbabelHubView {
                                 )),
                         )
                     })
-                    .child(
+                    .child(if on_today {
+                        inter_line(
+                            surface::TypeStep::Meta,
+                            format_event_time(&self.hub, ev),
+                        )
+                        .into_any_element()
+                    } else {
                         div()
                             .text_xs()
                             .text_color(rgb(TEXT_MUTED))
-                            .child(format_event_time(&self.hub, ev)),
-                    )
+                            .child(format_event_time(&self.hub, ev))
+                            .into_any_element()
+                    })
                     .when_some(first_link, |el, link| {
                         let join_id = ev_join_id.clone();
                         el.child(
                             v_flex()
                                 .gap_1()
                                 .when(offers_join, |col| {
-                                    col.child(Self::pill_button(
-                                        "insp-join",
-                                        self.hub.calendar_join_label(platform_label(link.platform)),
-                                        true,
-                                        move |this, _, cx| this.join_meeting(&join_id, cx),
-                                        cx,
-                                    ))
+                                    let on_calendar =
+                                        self.hub.section() == HubSection::Calendar;
+                                    col.child(if on_calendar {
+                                        Self::calendar_action_control(
+                                            "insp-join",
+                                            self.hub.calendar_join_label(platform_label(
+                                                link.platform,
+                                            )),
+                                            surface::calendar_action(
+                                                surface::CalendarAction::Secondary,
+                                            ),
+                                            move |this, _, cx| this.join_meeting(&join_id, cx),
+                                            cx,
+                                        )
+                                        .into_any_element()
+                                    } else {
+                                        match join_paint {
+                                            Some(paint) => {
+                                                let join_id = join_id.clone();
+                                                Self::today_role_button(
+                                                    "insp-join",
+                                                    self.hub.calendar_join_label(platform_label(
+                                                        link.platform,
+                                                    )),
+                                                    paint,
+                                                    move |this, _, cx| {
+                                                        this.join_meeting(&join_id, cx)
+                                                    },
+                                                    cx,
+                                                )
+                                                .into_any_element()
+                                            }
+                                            None => {
+                                                let join_id = join_id.clone();
+                                                Self::pill_button(
+                                                    "insp-join",
+                                                    self.hub.calendar_join_label(platform_label(
+                                                        link.platform,
+                                                    )),
+                                                    true,
+                                                    move |this, _, cx| {
+                                                        this.join_meeting(&join_id, cx)
+                                                    },
+                                                    cx,
+                                                )
+                                                .into_any_element()
+                                            }
+                                        }
+                                    })
                                 })
-                                .child(div().text_xs().text_color(rgb(TEAL)).child(link.url)),
+                                .child(if on_today {
+                                    inter_line(surface::TypeStep::Meta, link.url.clone())
+                                        .into_any_element()
+                                } else if self.hub.section() == HubSection::Calendar {
+                                    let meta = surface::calendar_meta();
+                                    div()
+                                        .font_family(meta.family)
+                                        .text_size(px(f32::from(meta.size_px)))
+                                        .text_color(surface_rgba(meta.color))
+                                        .child(link.url.clone())
+                                        .into_any_element()
+                                } else {
+                                    div()
+                                        .text_xs()
+                                        .text_color(rgb(TEAL))
+                                        .child(link.url.clone())
+                                        .into_any_element()
+                                }),
                         )
                     })
                     .when(!conflicts.is_empty(), |el| {
@@ -1989,10 +2704,69 @@ impl XbabelHubView {
                         self.hub.calendar_status_writable()
                     }))
                     .when(!ev.read_only, |el| {
-                        el.child(
-                            v_flex()
+                        el.child(match edit_paints {
+                            Some((yes, maybe, no, edit)) => v_flex()
                                 .gap_1()
-                                .child(div().text_xs().text_color(rgb(TEXT_MUTED)).child(self.hub.calendar_rsvp()))
+                                .child(inter_line(
+                                    surface::TypeStep::Meta,
+                                    self.hub.calendar_rsvp(),
+                                ))
+                                .child(
+                                    h_flex()
+                                        .gap_1()
+                                        .child(Self::today_role_button(
+                                            "rsvp-yes",
+                                            self.hub.calendar_rsvp_yes(),
+                                            yes,
+                                            |this, _, _| {
+                                                let _ = this
+                                                    .hub
+                                                    .rsvp_selected_event(RsvpStatus::Accepted);
+                                            },
+                                            cx,
+                                        ))
+                                        .child(Self::today_role_button(
+                                            "rsvp-maybe",
+                                            self.hub.calendar_rsvp_maybe(),
+                                            maybe,
+                                            |this, _, _| {
+                                                let _ = this
+                                                    .hub
+                                                    .rsvp_selected_event(RsvpStatus::Tentative);
+                                            },
+                                            cx,
+                                        ))
+                                        .child(Self::today_role_button(
+                                            "rsvp-no",
+                                            self.hub.calendar_rsvp_no(),
+                                            no,
+                                            |this, _, _| {
+                                                let _ = this
+                                                    .hub
+                                                    .rsvp_selected_event(RsvpStatus::Declined);
+                                            },
+                                            cx,
+                                        )),
+                                )
+                                .child(Self::today_role_button(
+                                    "insp-edit",
+                                    self.hub.calendar_editor_edit(),
+                                    edit,
+                                    |this, window, cx| {
+                                        this.open_edit_event_editor(window, cx);
+                                        this.hub.set_section(HubSection::Calendar);
+                                    },
+                                    cx,
+                                ))
+                                .into_any_element(),
+                            None => v_flex()
+                                .gap_1()
+                                .child(
+                                    div()
+                                        .text_xs()
+                                        .text_color(rgb(TEXT_MUTED))
+                                        .child(self.hub.calendar_rsvp()),
+                                )
                                 .child(
                                     h_flex()
                                         .gap_1()
@@ -2039,8 +2813,9 @@ impl XbabelHubView {
                                         this.hub.set_section(HubSection::Calendar);
                                     },
                                     cx,
-                                )),
-                        )
+                                ))
+                                .into_any_element(),
+                        })
                     })
                     .child(div().text_xs().child(
                         self.hub.calendar_ical_line(ev.ical_uid.as_deref().unwrap_or("—")),
@@ -2073,6 +2848,6 @@ impl XbabelHubView {
                     .text_color(rgb(TEXT_MUTED))
                     .child(self.hub.calendar_inspector()),
             )
-            .child(self.inspector_details(cx))
+            .child(self.inspector_details(None, cx))
     }
 }

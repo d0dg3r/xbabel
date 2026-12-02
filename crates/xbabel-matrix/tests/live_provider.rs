@@ -78,6 +78,9 @@ fn live_provider_latest_messages_returns_element_fallback_when_undecryptable() {
         vec![xbabel_core::ChatLine {
             id: "1".into(),
             body: "cipher".into(),
+            parts: Vec::new(),
+            edited: false,
+                deleted: false,
         }],
     );
     let provider = MatrixLiveChatProvider::with_backend(

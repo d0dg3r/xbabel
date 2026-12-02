@@ -62,6 +62,13 @@ impl HubController {
         "Chats"
     }
 
+    pub fn chats_channels_heading(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => "Kanäle",
+            InterfaceLanguage::English => "Channels",
+        }
+    }
+
     pub fn calls_heading(&self) -> &'static str {
         let _ = self;
         "Calls & Meetings"
@@ -134,6 +141,31 @@ impl HubController {
             }
             InterfaceLanguage::English => {
                 "Picture and sound run in this account's Teams window. Controls stay here."
+            }
+        }
+    }
+
+    pub fn calls_tiles_heading(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => "Kacheln",
+            InterfaceLanguage::English => "Tiles",
+        }
+    }
+
+    pub fn calls_shared_screen_heading(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => "Geteilter Bildschirm",
+            InterfaceLanguage::English => "Shared screen",
+        }
+    }
+
+    pub fn calls_hub_media_hint(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => {
+                "Kacheln und geteilter Bildschirm laufen in der Hub-Call-Fläche. Conversation und Channel bleiben daneben lesbar."
+            }
+            InterfaceLanguage::English => {
+                "Tiles and shared screen run on the Hub Call surface. Conversation and Channel stay readable beside it."
             }
         }
     }
@@ -409,6 +441,17 @@ mod tests {
         assert_eq!(
             hub.calls_session_window_label("Ada"),
             "Session window · Ada"
+        );
+    }
+
+    #[test]
+    fn german_hub_call_surface_names_tiles_and_shared_screen() {
+        let hub = hub_with_language("de");
+        assert_eq!(hub.calls_tiles_heading(), "Kacheln");
+        assert_eq!(hub.calls_shared_screen_heading(), "Geteilter Bildschirm");
+        assert_eq!(
+            hub.calls_hub_media_hint(),
+            "Kacheln und geteilter Bildschirm laufen in der Hub-Call-Fläche. Conversation und Channel bleiben daneben lesbar."
         );
     }
 

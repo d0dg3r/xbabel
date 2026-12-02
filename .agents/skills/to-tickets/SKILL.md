@@ -76,8 +76,13 @@ Do NOT close or modify any parent issue.
 
 **Status:** ready-for-agent
 
-- [ ] Acceptance criterion 1
-- [ ] Acceptance criterion 2
+- [ ] Hub-named criterion: observable on HubController / Hub UI (name the Hub behaviour)
+- [ ] Provider-only criterion (if any): name the Provider explicitly, not the Hub
+- [ ] Headless test at the seam each checkbox names
+
+Use `GLOSSARY.md` terms (`Conversation`, `Channel`, …). Do not write casual «thread» when you mean Conversation or Channel.
+
+In this repo tickets live under `docs/specs/<feature-slug>/issues/`, not `.scratch/`.
 
 </local-ticket-template>
 
@@ -93,8 +98,11 @@ The end-to-end behaviour this ticket makes work, from the user's perspective, no
 
 ## Acceptance criteria
 
-- [ ] Criterion 1
-- [ ] Criterion 2
+- [ ] Hub-named criterion tested on HubController / Hub UI (when the story names the Hub)
+- [ ] Provider-only criterion names the Provider explicitly (when applicable)
+- [ ] Headless test at the seam each checkbox names
+
+Use glossary terms; do not write casual «thread» for Conversation/Channel.
 
 ## Blocked by
 

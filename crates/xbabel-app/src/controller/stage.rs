@@ -8,7 +8,7 @@ impl HubController {
         &mut self,
         event_id: &str,
         now_epoch_secs: i64,
-    ) -> Result<&ActiveStageInfo, ProviderError> {
+    ) -> Result<(), ProviderError> {
         let event = self
             .cached_events
             .iter()
@@ -38,6 +38,27 @@ impl HubController {
             })
             .flatten();
         let teams_meeting = link.platform == MeetingPlatform::Teams;
+        let org_teams = teams_meeting
+            && self.config.accounts.iter().any(|account| {
+                account.id == account_id && account.provider == ProviderKind::TeamsOrg
+            });
+        let org_call_ready = org_teams
+            && self
+                .call_providers
+                .iter()
+                .any(|provider| provider.account_id() == &account_id);
+        if org_call_ready {
+            match self.join_org_teams_meeting_as_call(&account_id, &link.url) {
+                Ok(()) => {
+                    self.reminders.dismiss(&event.id);
+                    self.pending_reminders
+                        .retain(|rem| rem.event_id != event.id);
+                    return Ok(());
+                }
+                Err(err) if err.message.starts_with("nicht unterstützt:") => {}
+                Err(err) => return Err(err),
+            }
+        }
         let previous_use = self.session_use(&account_id);
         if self.active_call_media() || (teams_meeting && self.blocks_teams_join(&account_id)) {
             return Err(ProviderError::new(match self.interface_language {
@@ -83,7 +104,33 @@ impl HubController {
             started_epoch_secs: now_epoch_secs,
             muted: false,
         });
-        Ok(self.active_stage.as_ref().expect("just set"))
+        Ok(())
+    }
+
+    /// Org Teams scheduled meeting → native **Call** via `CallProvider::join_meeting`.
+    fn join_org_teams_meeting_as_call(
+        &mut self,
+        account_id: &AccountId,
+        meeting_url: &str,
+    ) -> Result<(), ProviderError> {
+        if self.active_call_media() || self.blocks_teams_join(account_id) {
+            return Err(ProviderError::new(match self.interface_language {
+                InterfaceLanguage::German => "Aktiver Call blockiert den MeetingStage-Join",
+                InterfaceLanguage::English => "An active Call blocks joining the MeetingStage",
+            }));
+        }
+        if let Err(err) = self.call_provider_mut(account_id)?.join_meeting(meeting_url) {
+            self.chat_error = Some(err.message.clone());
+            return Err(err);
+        }
+        let state = self
+            .call_providers
+            .iter()
+            .find(|provider| provider.account_id() == account_id)
+            .and_then(|provider| provider.call_state());
+        self.apply_reported_call(account_id.clone(), state);
+        self.chat_error = None;
+        Ok(())
     }
     pub fn meeting_stage_leave_label(&self) -> &'static str {
         match self.interface_language {

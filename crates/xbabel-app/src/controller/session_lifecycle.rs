@@ -284,7 +284,9 @@ impl HubController {
         self.live_ports.remove(account_id);
         self.teams_window.remove(account_id);
         self.teams_probe_status.remove(account_id);
-        self.teams_page_calls.remove(account_id);
+        self.library_chat_accounts.remove(account_id);
+        self.library_presence_accounts.remove(account_id);
+        self.library_call_accounts.remove(account_id);
         self.chat_providers
             .retain(|provider| provider.account_id() != account_id);
         self.call_providers
@@ -455,7 +457,9 @@ mod tests {
     }
 
     #[test]
-    fn a_windowless_start_attaches_chat_call_and_presence() {
+    fn a_windowless_start_attaches_library_chat_call_and_presence_not_page_bridge() {
+        use xbabel_teams::TeamsAccountKind;
+
         let spawn = RecordingProcessSpawner::with_binary("chromium-test");
         let mut hub = hub_with_org_and_personal();
         let _profiles = attach_recording_runtime(&mut hub, spawn);
@@ -465,17 +469,226 @@ mod tests {
         for spec in hub.teams_session_specs() {
             assert!(
                 hub.has_chat_provider(&spec.account_id),
-                "a windowless Session attaches the Teams chat provider"
+                "a windowless Session attaches the library Chat Provider"
             );
-            assert!(
-                hub.has_call_provider(&spec.account_id),
-                "a windowless Session attaches the Teams call provider"
-            );
+            if spec.kind == TeamsAccountKind::Personal {
+                assert!(
+                    hub.has_call_provider(&spec.account_id),
+                    "Personal Call gate attaches so uncaptured calling fails in the open"
+                );
+            } else {
+                assert!(
+                    !hub.has_call_provider(&spec.account_id),
+                    "Org Call waits for a real calling transport; no Unconnected stub"
+                );
+            }
             assert!(
                 hub.has_presence_provider(&spec.account_id),
-                "a windowless Session attaches the Teams presence provider"
+                "a windowless Session attaches the library Presence Provider"
             );
         }
+
+        let personal = hub
+            .teams_session_specs()
+            .into_iter()
+            .find(|spec| spec.kind == TeamsAccountKind::Personal)
+            .expect("personal");
+        let personal_presence = hub
+            .presence_from_provider(&personal.account_id)
+            .expect_err("Personal Presence stays the library gate, not the page bridge");
+        assert!(
+            personal_presence.contains("not researched"),
+            "windowless start must not install the page bridge: {personal_presence}"
+        );
+
+        let org = hub
+            .teams_session_specs()
+            .into_iter()
+            .find(|spec| spec.kind == TeamsAccountKind::Org)
+            .expect("org");
+        assert_eq!(
+            hub.list_from_chat_provider(&org.account_id).expect("org list"),
+            Vec::new(),
+            "Org library Chat answers without scraping the Teams page"
+        );
+    }
+
+    #[test]
+    fn library_chat_presence_and_call_survive_live_port_without_page_bridge() {
+        use std::cell::RefCell;
+        use std::rc::Rc;
+        use xbabel_core::{ConversationKind, ConversationSummary, PresenceStatus};
+        use xbabel_teams::org_call::{FakeOrgCallTransport, TeamsOrgLibraryCall};
+        use xbabel_teams::org_chat::TeamsOrgLibraryChat;
+        use xbabel_teams::org_presence::TeamsOrgLibraryPresence;
+        use xbabel_teams::personal_chat::{
+            TeamsPersonalLibraryCall, TeamsPersonalLibraryChat, TeamsPersonalLibraryPresence,
+        };
+        use xbabel_teams::{TeamsAccountKind, TeamsSessionSpec};
+
+        let spawn = RecordingProcessSpawner::with_binary("chromium-test");
+        let mut hub = hub_with_org_and_personal();
+        let _profiles = attach_recording_runtime(&mut hub, spawn);
+
+        let specs: Vec<TeamsSessionSpec> = hub.teams_session_specs();
+        let org = specs
+            .iter()
+            .find(|spec| spec.kind == TeamsAccountKind::Org)
+            .expect("org account");
+        let personal = specs
+            .iter()
+            .find(|spec| spec.kind == TeamsAccountKind::Personal)
+            .expect("personal account");
+
+        hub.attach_org_library_chat(TeamsOrgLibraryChat::connected(
+            org.account_id.clone(),
+            vec![ConversationSummary {
+                id: "19:ada_me@unq.gbl.spaces".into(),
+                account_id: org.account_id.clone(),
+                context: ContextKind::Work,
+                kind: ConversationKind::Direct,
+                title: "Ada Lovelace".into(),
+                unread_count: 2,
+                latest_line: "Ship the hub".into(),
+                presence: None,
+            }],
+        ));
+        hub.attach_org_library_presence(TeamsOrgLibraryPresence::connected(
+            org.account_id.clone(),
+            PresenceStatus::Available,
+        ));
+        let call_log = Rc::new(RefCell::new(Vec::new()));
+        hub.attach_org_library_call(TeamsOrgLibraryCall::connected(
+            org.account_id.clone(),
+            FakeOrgCallTransport::recording(Rc::clone(&call_log)),
+        ));
+        hub.attach_personal_library_chat(TeamsPersonalLibraryChat::connected(
+            personal.account_id.clone(),
+            vec![ConversationSummary {
+                id: "19:personal_chat@unq.gbl.spaces".into(),
+                account_id: personal.account_id.clone(),
+                context: ContextKind::Personal,
+                kind: ConversationKind::Direct,
+                title: "Personal Ada".into(),
+                unread_count: 0,
+                latest_line: "hi".into(),
+                presence: None,
+            }],
+        ));
+        hub.attach_personal_library_presence(TeamsPersonalLibraryPresence::new(
+            personal.account_id.clone(),
+        ));
+        hub.attach_personal_library_call(TeamsPersonalLibraryCall::new(
+            personal.account_id.clone(),
+        ));
+
+        hub.note_live_session(org.account_id.clone(), 9333);
+        hub.note_live_session(personal.account_id.clone(), 9334);
+        hub.refresh_live_inbox();
+
+        let org_list = hub
+            .list_from_chat_provider(&org.account_id)
+            .expect("Org library Chat must survive a live port");
+        assert_eq!(org_list[0].title, "Ada Lovelace");
+        assert_eq!(
+            hub.presence_from_provider(&org.account_id),
+            Ok(PresenceStatus::Available),
+            "Org library Presence must survive a live port; page bridge is not a source"
+        );
+        hub.place_call("19:ada_me@unq.gbl.spaces")
+            .expect("Org library Call must still place");
+        assert_eq!(
+            call_log.borrow().as_slice(),
+            &["place:19:ada_me@unq.gbl.spaces".to_string()]
+        );
+
+        let personal_list = hub
+            .list_from_chat_provider(&personal.account_id)
+            .expect("Personal library Chat must survive a live port");
+        assert_eq!(personal_list[0].title, "Personal Ada");
+        let personal_presence = hub
+            .presence_from_provider(&personal.account_id)
+            .expect_err("Personal Presence fails open; page bridge is not a substitute");
+        assert!(
+            personal_presence.contains("not researched"),
+            "unexpected Personal Presence path: {personal_presence}"
+        );
+    }
+
+    #[test]
+    fn library_chatsvc_and_calling_errors_surface_in_hub_without_page_bridge_fallback() {
+        use xbabel_core::{ConversationKind, ConversationSummary, PresenceStatus};
+        use xbabel_teams::org_call::{FakeOrgCallTransport, TeamsOrgLibraryCall};
+        use xbabel_teams::org_chat::TeamsOrgLibraryChat;
+        use xbabel_teams::org_presence::TeamsOrgLibraryPresence;
+        use xbabel_teams::TeamsAccountKind;
+
+        let spawn = RecordingProcessSpawner::with_binary("chromium-test");
+        let mut hub = hub_with_org_and_personal();
+        let _profiles = attach_recording_runtime(&mut hub, spawn);
+
+        let org = hub
+            .teams_session_specs()
+            .into_iter()
+            .find(|spec| spec.kind == TeamsAccountKind::Org)
+            .expect("org account");
+
+        hub.attach_org_library_chat(
+            TeamsOrgLibraryChat::connected(
+                org.account_id.clone(),
+                vec![ConversationSummary {
+                    id: "19:ada_me@unq.gbl.spaces".into(),
+                    account_id: org.account_id.clone(),
+                    context: ContextKind::Work,
+                    kind: ConversationKind::Direct,
+                    title: "Ada Lovelace".into(),
+                    unread_count: 0,
+                    latest_line: "Ship the hub".into(),
+                    presence: None,
+                }],
+            )
+            .with_conversation_messages(
+                "19:ada_me@unq.gbl.spaces",
+                vec![xbabel_core::ChatLine::plain("1", "Ship the hub")],
+                1,
+            )
+            .with_send_error("chatsvc send down"),
+        );
+        hub.attach_org_library_presence(TeamsOrgLibraryPresence::connected(
+            org.account_id.clone(),
+            PresenceStatus::Available,
+        ));
+        hub.attach_org_library_call(
+            TeamsOrgLibraryCall::connected(
+                org.account_id.clone(),
+                FakeOrgCallTransport::failing("calling signalling down"),
+            ),
+        );
+
+        hub.note_live_session(org.account_id.clone(), 9444);
+        hub.refresh_live_inbox();
+        hub.open_conversation("19:ada_me@unq.gbl.spaces")
+            .expect("open");
+
+        let send_err = hub
+            .send_conversation_text("19:ada_me@unq.gbl.spaces", "ping")
+            .unwrap_err();
+        assert_eq!(send_err.message, "chatsvc send down");
+        assert_eq!(hub.chat_error(), Some("chatsvc send down"));
+
+        let call_err = hub
+            .place_call("19:ada_me@unq.gbl.spaces")
+            .expect_err("calling failure must surface; page bridge is not a fallback");
+        assert_eq!(call_err.message, "calling signalling down");
+        assert_eq!(
+            hub.chat_error(),
+            Some("calling signalling down"),
+            "calling errors appear in the Hub like chatsvc errors"
+        );
+        assert!(
+            hub.call_banner().is_none(),
+            "a failed library Call must not invent a CallBanner via the page bridge"
+        );
     }
 
     #[test]
@@ -1451,6 +1664,14 @@ mod tests {
             .account_id
     }
 
+    fn personal_account_id(hub: &HubController) -> AccountId {
+        hub.teams_session_specs()
+            .into_iter()
+            .find(|spec| spec.kind == TeamsAccountKind::Personal)
+            .expect("personal account")
+            .account_id
+    }
+
     fn direct_chat(account_id: AccountId) -> ConversationSummary {
         ConversationSummary {
             id: "ada".into(),
@@ -1489,6 +1710,58 @@ mod tests {
             "a Call on the Teams client shows that Account's window"
         );
         assert!(latest.args.iter().all(|arg| arg != "--headless=new"));
+    }
+
+    #[test]
+    fn hub_owned_call_media_keeps_the_session_windowless() {
+        use std::cell::RefCell;
+        use std::rc::Rc;
+        use xbabel_core::{CallScreenShare, CallTile, Participant};
+        use xbabel_teams::org_call::{FakeOrgCallTransport, TeamsOrgLibraryCall};
+
+        let spawn = RecordingProcessSpawner::with_binary("chromium-test");
+        let mut hub = hub_with_org_and_personal();
+        let _profiles = attach_recording_runtime(&mut hub, spawn.clone());
+        hub.open_hub(HubOpenMode::Interactive);
+        let org = org_account_id(&hub);
+        hub.cached_conversations.push(direct_chat(org.clone()));
+        let before = spawn.commands().len();
+        let ada = Participant {
+            id: "ada".into(),
+            display_name: "Ada".into(),
+            email: None,
+        };
+        hub.attach_org_library_call(
+            TeamsOrgLibraryCall::connected(
+                org.clone(),
+                FakeOrgCallTransport::recording(Rc::new(RefCell::new(Vec::new()))),
+            )
+            .with_media_fixture(
+                vec![CallTile {
+                    participant: ada.clone(),
+                }],
+                Some(CallScreenShare {
+                    participant: ada,
+                }),
+            ),
+        );
+
+        hub.place_call("ada").expect("call");
+
+        assert_eq!(hub.session_use(&org), SessionUse::InCall);
+        assert!(
+            hub.call_media_surface().is_some(),
+            "Hub Call surface owns tiles and shared screen"
+        );
+        assert_eq!(
+            spawn.commands().len(),
+            before,
+            "Hub-owned Call media must not open a second Teams window"
+        );
+        assert!(!matches!(
+            hub.teams_window_mode(&org),
+            TeamsWindow::Call(_)
+        ));
     }
 
     #[test]
@@ -1608,27 +1881,28 @@ mod tests {
 
     #[test]
     fn a_teams_meeting_shows_the_same_session_on_the_meeting_url() {
+        // Personal Teams stays MeetingStage; Org library Call owns Org meetings (ticket 13/14).
         let spawn = RecordingProcessSpawner::with_binary("chromium-test");
         let mut hub = hub_with_org_and_personal();
         let _profiles = attach_recording_runtime(&mut hub, spawn.clone());
         hub.open_hub(HubOpenMode::Interactive);
-        let org = org_account_id(&hub);
-        let org_dir = spawn
+        let personal = personal_account_id(&hub);
+        let personal_dir = spawn
             .commands()
             .into_iter()
             .find(|command| {
                 command
                     .args
                     .iter()
-                    .any(|arg| arg == "https://teams.cloud.microsoft/")
+                    .any(|arg| arg == "https://teams.live.com/v2/")
             })
             .and_then(|command| user_data_dir(&command).map(str::to_string))
-            .expect("the org Session already has a profile");
-        hub.cached_events.push(teams_meeting(org.clone()));
+            .expect("the personal Session already has a profile");
+        hub.cached_events.push(teams_meeting(personal.clone()));
 
         hub.join_event_meeting("meet", 11).expect("borrow");
 
-        assert_eq!(hub.session_use(&org), SessionUse::BorrowedByMeeting);
+        assert_eq!(hub.session_use(&personal), SessionUse::BorrowedByMeeting);
         let commands = spawn.commands();
         assert_eq!(
             commands.len(),
@@ -1636,7 +1910,7 @@ mod tests {
             "the meeting restarts that Account's one Chromium"
         );
         let latest = commands.last().expect("meeting launch");
-        assert_eq!(user_data_dir(latest), Some(org_dir.as_str()));
+        assert_eq!(user_data_dir(latest), Some(personal_dir.as_str()));
         assert!(
             latest
                 .args
@@ -1653,14 +1927,14 @@ mod tests {
         let mut hub = hub_with_org_and_personal();
         let _profiles = attach_recording_runtime(&mut hub, spawn.clone());
         hub.open_hub(HubOpenMode::Interactive);
-        let org = org_account_id(&hub);
-        hub.cached_events.push(teams_meeting(org.clone()));
+        let personal = personal_account_id(&hub);
+        hub.cached_events.push(teams_meeting(personal.clone()));
         hub.join_event_meeting("meet", 11).expect("borrow");
 
         hub.leave_stage().expect("leave");
 
         assert!(hub.active_stage().is_none());
-        assert_eq!(hub.session_use(&org), SessionUse::TeamsClient);
+        assert_eq!(hub.session_use(&personal), SessionUse::TeamsClient);
         let latest = spawn.commands().pop().expect("leaving relaunches");
         assert!(
             latest.args.iter().any(|arg| arg == "--headless=new"),
@@ -1670,7 +1944,7 @@ mod tests {
             latest
                 .args
                 .iter()
-                .any(|arg| arg == "https://teams.cloud.microsoft/")
+                .any(|arg| arg == "https://teams.live.com/v2/")
         );
         assert!(latest.args.iter().all(|arg| !arg.starts_with("--app=")));
     }
@@ -1681,23 +1955,23 @@ mod tests {
         let mut hub = hub_with_org_and_personal();
         let _profiles = attach_recording_runtime(&mut hub, spawn.clone());
         hub.open_hub(HubOpenMode::Interactive);
-        let org = org_account_id(&hub);
+        let personal = personal_account_id(&hub);
         hub.set_teams_session_probe(Box::new(ScriptedSessionProbe {
             status: TeamsProbeStatus::NeedsSignIn,
         }));
-        hub.apply_teams_session_probe(&org);
-        hub.cached_events.push(teams_meeting(org.clone()));
+        hub.apply_teams_session_probe(&personal);
+        hub.cached_events.push(teams_meeting(personal.clone()));
         hub.join_event_meeting("meet", 11).expect("borrow");
 
         hub.leave_stage().expect("leave");
 
-        assert_eq!(hub.session_use(&org), SessionUse::TeamsClient);
+        assert_eq!(hub.session_use(&personal), SessionUse::TeamsClient);
         let latest = spawn.commands().pop().expect("leaving relaunches");
         assert!(
             latest
                 .args
                 .iter()
-                .any(|arg| arg == "--app=https://teams.cloud.microsoft/"),
+                .any(|arg| arg == "--app=https://teams.live.com/v2/"),
             "leaving keeps the sign-in window"
         );
         assert!(latest.args.iter().all(|arg| arg != "--headless=new"));
@@ -1710,20 +1984,20 @@ mod tests {
         let mut hub = hub_with_org_and_personal();
         let _profiles = attach_recording_runtime(&mut hub, spawn.clone());
         hub.open_hub(HubOpenMode::Interactive);
-        let org = org_account_id(&hub);
-        hub.open_teams_window_from_settings(&org);
-        hub.cached_events.push(teams_meeting(org.clone()));
+        let personal = personal_account_id(&hub);
+        hub.open_teams_window_from_settings(&personal);
+        hub.cached_events.push(teams_meeting(personal.clone()));
         hub.join_event_meeting("meet", 11).expect("borrow");
 
         hub.leave_stage().expect("leave");
 
-        assert_eq!(hub.session_use(&org), SessionUse::TeamsClient);
+        assert_eq!(hub.session_use(&personal), SessionUse::TeamsClient);
         let latest = spawn.commands().pop().expect("leaving relaunches");
         assert!(
             latest
                 .args
                 .iter()
-                .any(|arg| arg == "--app=https://teams.cloud.microsoft/"),
+                .any(|arg| arg == "--app=https://teams.live.com/v2/"),
             "leaving restores the Settings window"
         );
         assert!(latest.args.iter().all(|arg| arg != "--headless=new"));
@@ -1736,18 +2010,18 @@ mod tests {
         let mut hub = hub_with_org_and_personal();
         let _profiles = attach_recording_runtime(&mut hub, spawn.clone());
         hub.open_hub(HubOpenMode::Interactive);
-        let org = org_account_id(&hub);
-        hub.cached_events.push(teams_meeting(org.clone()));
+        let personal = personal_account_id(&hub);
+        hub.cached_events.push(teams_meeting(personal.clone()));
         hub.join_event_meeting("meet", 11).expect("borrow");
         let launches_while_borrowed = spawn.commands().len();
         hub.attach_call_provider(Box::new(ConnectingCall {
-            account_id: org.clone(),
+            account_id: personal.clone(),
             state: None,
         }));
 
-        hub.answer_call(&org).expect("answer");
+        hub.answer_call(&personal).expect("answer");
 
-        assert_eq!(hub.session_use(&org), SessionUse::BorrowedByMeeting);
+        assert_eq!(hub.session_use(&personal), SessionUse::BorrowedByMeeting);
         assert_eq!(
             hub.active_stage().map(|stage| stage.event_id.as_str()),
             Some("meet")
@@ -1773,19 +2047,19 @@ mod tests {
         let mut hub = hub_with_org_and_personal();
         let _profiles = attach_recording_runtime(&mut hub, spawn.clone());
         hub.open_hub(HubOpenMode::Interactive);
-        let org = org_account_id(&hub);
-        hub.cached_events.push(teams_meeting(org.clone()));
+        let personal = personal_account_id(&hub);
+        hub.cached_events.push(teams_meeting(personal.clone()));
         hub.join_event_meeting("meet", 11).expect("borrow");
         let launches_while_borrowed = spawn.commands().len();
         hub.attach_call_provider(Box::new(ConnectingCall {
-            account_id: org.clone(),
+            account_id: personal.clone(),
             state: None,
         }));
-        hub.answer_call(&org).expect("answer");
+        hub.answer_call(&personal).expect("answer");
 
-        hub.hangup_call(&org).expect("hangup");
+        hub.hangup_call(&personal).expect("hangup");
 
-        assert_eq!(hub.session_use(&org), SessionUse::BorrowedByMeeting);
+        assert_eq!(hub.session_use(&personal), SessionUse::BorrowedByMeeting);
         assert_eq!(
             hub.active_stage().map(|stage| stage.event_id.as_str()),
             Some("meet")
@@ -1803,14 +2077,14 @@ mod tests {
         let mut hub = hub_with_org_and_personal();
         let _profiles = attach_recording_runtime(&mut hub, spawn.clone());
         hub.open_hub(HubOpenMode::Interactive);
-        let org = org_account_id(&hub);
-        hub.cached_events.push(teams_meeting(org.clone()));
+        let personal = personal_account_id(&hub);
+        hub.cached_events.push(teams_meeting(personal.clone()));
         hub.join_event_meeting("meet", 11).expect("borrow");
         let launches_while_borrowed = spawn.commands().len();
 
-        hub.receive_incoming_call(&org, 12);
+        hub.receive_incoming_call(&personal, 12);
 
-        assert_eq!(hub.session_use(&org), SessionUse::BorrowedByMeeting);
+        assert_eq!(hub.session_use(&personal), SessionUse::BorrowedByMeeting);
         assert!(hub.incoming_call_on_meeting_stage());
         assert!(hub.call_banner().is_none());
         assert_eq!(

@@ -1,7 +1,19 @@
 //! Microsoft Teams (Org & Personal) provider boundaries using isolated browser/WebView sessions.
 
 pub mod chats;
+pub mod library_sessions;
+pub mod org_call;
+pub mod org_chat;
+pub mod org_presence;
+pub mod personal_chat;
 pub mod session;
+
+/// rusty-teams libraries compiled into this Teams Provider (pin `58f5aec`).
+pub mod rusty_teams_libs {
+    pub use calling;
+    pub use chatsvc;
+    pub use session;
+}
 
 use xbabel_core::{AccountId, ContextKind, ProviderKind};
 

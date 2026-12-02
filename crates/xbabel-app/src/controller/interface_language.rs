@@ -3830,11 +3830,15 @@ impl HubController {
         }
     }
 
-    /// Call placed outside a Teams Org 1:1 chat.
+    /// Call placed outside a Teams Org 1:1 or group chat.
     pub fn settings_call_only_teams_org_direct(&self) -> &'static str {
         match self.interface_language {
-            InterfaceLanguage::German => "Anrufen geht nur im 1:1-Chat eines Teams-Org-Kontos",
-            InterfaceLanguage::English => "Calling works only in a 1:1 chat of a Teams Org account",
+            InterfaceLanguage::German => {
+                "Anrufen geht nur im 1:1- oder Gruppen-Chat eines Teams-Org-Kontos"
+            }
+            InterfaceLanguage::English => {
+                "Calling works only in a 1:1 or group chat of a Teams Org account"
+            }
         }
     }
 
@@ -7166,7 +7170,7 @@ mod tests {
         let hub = english_hub();
         assert_eq!(
             hub.settings_call_only_teams_org_direct(),
-            "Calling works only in a 1:1 chat of a Teams Org account"
+            "Calling works only in a 1:1 or group chat of a Teams Org account"
         );
     }
 

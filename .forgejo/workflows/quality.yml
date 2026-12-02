@@ -1,0 +1,28 @@
+# Zweck: CI-Qualitätsgate für xbabel (Guardrails + cargo test/clippy/--check).
+# Auslöser: Push und Pull Request.
+name: quality
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  guardrails:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Agent guardrails
+        run: ./scripts/check-agent-guardrails.sh
+
+  rust-gate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+      - name: Cache cargo
+        uses: Swatinem/rust-cache@v2
+      - name: Quality gate
+        run: ./scripts/quality-gate.sh

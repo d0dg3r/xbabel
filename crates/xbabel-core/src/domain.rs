@@ -263,6 +263,25 @@ pub enum CallState {
     Ended,
 }
 
+/// One participant tile on the Hub **Call** surface (no raw video frames).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CallTile {
+    pub participant: Participant,
+}
+
+/// Shared screen shown on the Hub **Call** surface (no raw frames).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CallScreenShare {
+    pub participant: Participant,
+}
+
+/// Observable **Call** media the Hub paints without real media hardware.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CallMediaSurface {
+    pub tiles: Vec<CallTile>,
+    pub shared_screen: Option<CallScreenShare>,
+}
+
 /// Kind of chat the Hub is willing to store. Channels and meeting chats are rejected.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum ConversationKind {
@@ -313,11 +332,95 @@ pub struct ConversationSummary {
     pub presence: Option<PresenceStatus>,
 }
 
-/// One line on the latest page of a `Conversation`.
+/// Lightweight summary of a Teams Org **Channel** for the separate channel list.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ChannelSummary {
+    pub id: String,
+    pub account_id: AccountId,
+    pub title: String,
+    pub unread_count: u32,
+    pub latest_line: String,
+}
+
+/// A person appearing in a **Conversation**, **Channel**, **Call**, or **MeetingStage**.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Participant {
+    pub id: String,
+    pub display_name: String,
+    pub email: Option<String>,
+}
+
+/// Live directory hit from one **Account**'s people search. Not an **AddressBookSource** entry.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DirectoryPerson {
+    pub id: String,
+    pub account_id: AccountId,
+    pub display_name: String,
+    pub email: Option<String>,
+}
+
+/// A file, Adaptive Card, reaction, or GIF hanging on a message in a
+/// **Conversation** or **Channel**.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum MessagePart {
+    File { name: String, url: String },
+    AdaptiveCard { card_id: String, content_json: String },
+    Reaction { key: String, user_id: Option<String> },
+    Gif { url: String, title: String },
+}
+
+/// One line on the latest page of a `Conversation` or **Channel**.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ChatLine {
     pub id: String,
     pub body: String,
+    pub parts: Vec<MessagePart>,
+    /// True when Teams recorded an edit (`edittime`).
+    pub edited: bool,
+    /// True when the message is soft-deleted (`deletetime`).
+    pub deleted: bool,
+}
+
+impl ChatLine {
+    /// Plain-text line with no message parts.
+    pub fn plain(id: impl Into<String>, body: impl Into<String>) -> Self {
+        Self {
+            id: id.into(),
+            body: body.into(),
+            parts: Vec::new(),
+            edited: false,
+            deleted: false,
+        }
+    }
+}
+
+/// Someone is writing on an open **Conversation** or **Channel**.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TypingHint {
+    /// **Conversation** or **Channel** id the typing signal belongs to.
+    pub conversation_or_channel_id: String,
+    pub participant_id: String,
+    pub display_name: String,
+}
+
+/// A participant has read a message on a **Conversation** or **Channel**.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ReadReceipt {
+    /// **Conversation** or **Channel** id the receipt belongs to.
+    pub conversation_or_channel_id: String,
+    pub message_id: String,
+    pub reader_id: String,
+}
+
+/// A timed send belonging to a **Conversation** or **Channel**; Teams holds the clock.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ScheduledMessage {
+    pub id: String,
+    pub account_id: AccountId,
+    /// **Conversation** or **Channel** id the message will send into.
+    pub conversation_or_channel_id: String,
+    pub body: String,
+    pub send_at_epoch_secs: i64,
 }
 
 /// Attendance response status for an invited `UnifiedEvent`.

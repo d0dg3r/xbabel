@@ -1,8 +1,9 @@
 //! Capability contracts implemented by built-in providers and IPC plugin bridges.
 
 use crate::domain::{
-    AccountId, CallState, ChatLine, ConversationSummary, PresenceStatus, SessionHealth,
-    UnifiedEvent,
+    AccountId, CallMediaSurface, CallState, ChannelSummary, ChatLine, ConversationSummary,
+    DirectoryPerson, Participant, PresenceStatus, ReadReceipt, ScheduledMessage, SessionHealth,
+    TypingHint, UnifiedEvent,
 };
 use crate::person_mail::{AddressBookEntry, MailMessage, Person};
 use std::fmt;
@@ -18,6 +19,11 @@ impl ProviderError {
         Self {
             message: message.into(),
         }
+    }
+
+    /// Clear Unsupported reply for a capability the `Provider` does not implement.
+    pub fn unsupported(operation: &str) -> Self {
+        Self::new(format!("nicht unterstützt: {operation}"))
     }
 }
 
@@ -37,6 +43,139 @@ pub trait ChatProvider {
     fn latest_messages(&self, conversation_id: &str) -> Result<Vec<ChatLine>, ProviderError>;
     fn send_text(&mut self, conversation_id: &str, text: &str) -> Result<(), ProviderError>;
     fn mark_read(&mut self, conversation_id: &str) -> Result<(), ProviderError>;
+
+    /// Org **Channel** list beside **Conversation**s. Defaults to Unsupported.
+    fn list_channels(&self) -> Result<Vec<ChannelSummary>, ProviderError> {
+        Err(ProviderError::unsupported("list_channels"))
+    }
+
+    /// Add a reaction on a message. Defaults to Unsupported.
+    fn add_reaction(
+        &mut self,
+        _conversation_id: &str,
+        _message_id: &str,
+        _reaction: &str,
+    ) -> Result<(), ProviderError> {
+        Err(ProviderError::unsupported("add_reaction"))
+    }
+
+    /// Remove a reaction from a message. Defaults to Unsupported.
+    fn remove_reaction(
+        &mut self,
+        _conversation_id: &str,
+        _message_id: &str,
+        _reaction: &str,
+    ) -> Result<(), ProviderError> {
+        Err(ProviderError::unsupported("remove_reaction"))
+    }
+
+    /// Run an Adaptive Card action. Defaults to Unsupported.
+    /// Failures must surface as `ProviderError` (visible in the Hub).
+    fn invoke_card_action(
+        &mut self,
+        _conversation_id: &str,
+        _message_id: &str,
+        _action_name: &str,
+        _action_value_json: &str,
+    ) -> Result<(), ProviderError> {
+        Err(ProviderError::unsupported("invoke_card_action"))
+    }
+
+    /// Insert a GIF into a message. Defaults to Unsupported.
+    fn send_gif(
+        &mut self,
+        _conversation_id: &str,
+        _gif_url: &str,
+        _title: &str,
+    ) -> Result<(), ProviderError> {
+        Err(ProviderError::unsupported("send_gif"))
+    }
+
+    /// People search → **DirectoryPerson** hits. Defaults to Unsupported.
+    fn search_directory_people(
+        &self,
+        _query: &str,
+    ) -> Result<Vec<DirectoryPerson>, ProviderError> {
+        Err(ProviderError::unsupported("search_directory_people"))
+    }
+
+    /// Opening a **DirectoryPerson** starts a **Conversation** with a **Participant**.
+    /// Defaults to Unsupported.
+    fn open_directory_person(
+        &mut self,
+        _person: &DirectoryPerson,
+    ) -> Result<(ConversationSummary, Participant), ProviderError> {
+        Err(ProviderError::unsupported("open_directory_person"))
+    }
+
+    /// Edit own message text. Defaults to Unsupported.
+    fn edit_message(
+        &mut self,
+        _conversation_id: &str,
+        _message_id: &str,
+        _text: &str,
+    ) -> Result<(), ProviderError> {
+        Err(ProviderError::unsupported("edit_message"))
+    }
+
+    /// Soft-delete a message. Defaults to Unsupported.
+    fn soft_delete_message(
+        &mut self,
+        _conversation_id: &str,
+        _message_id: &str,
+    ) -> Result<(), ProviderError> {
+        Err(ProviderError::unsupported("soft_delete_message"))
+    }
+
+    /// Undo a soft-delete. Defaults to Unsupported.
+    fn undo_delete_message(
+        &mut self,
+        _conversation_id: &str,
+        _message_id: &str,
+    ) -> Result<(), ProviderError> {
+        Err(ProviderError::unsupported("undo_delete_message"))
+    }
+
+    /// Publish or clear a typing signal on a **Conversation** or **Channel**.
+    /// Defaults to Unsupported.
+    fn set_typing(
+        &mut self,
+        _conversation_id: &str,
+        _active: bool,
+    ) -> Result<(), ProviderError> {
+        Err(ProviderError::unsupported("set_typing"))
+    }
+
+    /// Who is typing on the open **Conversation** or **Channel**.
+    /// Defaults to Unsupported.
+    fn typing_hints(&self, _conversation_id: &str) -> Result<Vec<TypingHint>, ProviderError> {
+        Err(ProviderError::unsupported("typing_hints"))
+    }
+
+    /// Read receipts for messages on a **Conversation** or **Channel**.
+    /// Defaults to Unsupported.
+    fn read_receipts(&self, _conversation_id: &str) -> Result<Vec<ReadReceipt>, ProviderError> {
+        Err(ProviderError::unsupported("read_receipts"))
+    }
+
+    /// Time a send as a **ScheduledMessage** on a **Conversation** or **Channel**.
+    /// Teams holds the clock. Defaults to Unsupported.
+    fn create_scheduled_message(
+        &mut self,
+        _conversation_or_channel_id: &str,
+        _text: &str,
+        _send_at_epoch_secs: i64,
+    ) -> Result<ScheduledMessage, ProviderError> {
+        Err(ProviderError::unsupported("create_scheduled_message"))
+    }
+
+    /// Cancel a **ScheduledMessage** before Teams sends it. Defaults to Unsupported.
+    fn cancel_scheduled_message(
+        &mut self,
+        _scheduled_message_id: &str,
+    ) -> Result<(), ProviderError> {
+        Err(ProviderError::unsupported("cancel_scheduled_message"))
+    }
 }
 
 /// Contract for native audio/video/SIP `Call`s.
@@ -48,6 +187,16 @@ pub trait CallProvider {
     fn reject(&mut self) -> Result<(), ProviderError>;
     fn hangup(&mut self) -> Result<(), ProviderError>;
     fn set_muted(&mut self, muted: bool) -> Result<(), ProviderError>;
+
+    /// Join a scheduled Teams meeting as a native `Call`. Defaults to Unsupported.
+    fn join_meeting(&mut self, _meeting_url: &str) -> Result<(), ProviderError> {
+        Err(ProviderError::unsupported("join_meeting"))
+    }
+
+    /// Tiles and shared screen for the Hub **Call** surface. Defaults to none.
+    fn call_media(&self) -> Option<CallMediaSurface> {
+        None
+    }
 }
 
 /// Offline cache seam used by calendar sync. Persistence stays in `xbabel-store`.
@@ -69,6 +218,14 @@ pub trait CalendarProvider {
 pub trait PresenceProvider {
     fn account_id(&self) -> &AccountId;
     fn current_presence(&self) -> Result<PresenceStatus, ProviderError>;
+
+    /// Presence for a **Participant** while the Session is up. Defaults to Unsupported.
+    fn presence_for_participant(
+        &self,
+        _participant_id: &str,
+    ) -> Result<PresenceStatus, ProviderError> {
+        Err(ProviderError::unsupported("presence_for_participant"))
+    }
 }
 
 /// Read-only contacts directory for an **AddressBookSource**.

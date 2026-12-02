@@ -36,23 +36,39 @@ _Avoid_: Token, cookie jar, login state, browser window
 A 1:1 or group chat belonging to a specific **Account**, displayed with its account badge inside either a filtered **Context** view or a unified inbox.
 _Avoid_: Room, DM, channel, thread (when referring to the top-level entity)
 
+**Channel**:
+A posts-and-replies space inside a team on a Teams Org **Account**. It is listed beside **Conversation**s, not as a **Conversation** row. A file, an adaptive card, a reaction, or a GIF belongs to a message in a **Channel** or a **Conversation**.
+_Avoid_: Conversation, room, thread (when meaning the channel itself)
+
+**ScheduledMessage**:
+A message the user wrote and timed to send later, belonging to a **Conversation** or a **Channel**. Teams holds it and sends it at that time.
+_Avoid_: DraftProposal, draft, outbox
+
 **Call**:
-A 1:1 real-time audio/video session on a Teams Org **Account**, or a telephony session (SIP/VoIP), owned by the **Hub** and distinct from a **MeetingStage**.
-_Avoid_: Web meeting, conference tab
+A **Hub**-owned real-time audio, video, and screen-share session: a 1:1, a call started from a group **Conversation**, a scheduled Teams meeting, or a telephony session (SIP/VoIP). A Teams Org meeting is a **Call**.
+_Avoid_: Web meeting, conference tab, MeetingStage
 
 **MeetingStage**:
-An isolated, embedded web-based meeting surface hosted inside the **Hub** for browser-native video platforms (Google Meet, Zoom, Jitsi, Nextcloud Talk, BigBlueButton, and Teams Personal fallback).
+An isolated, embedded web-based meeting surface hosted inside the **Hub** for browser-native video platforms (Google Meet, Zoom, Jitsi, Nextcloud Talk, BigBlueButton). A Teams Personal meeting stays a **MeetingStage** until that **Account** can place a **Call**.
 _Avoid_: Browser tab, popup, iframe, external browser
 
 **Participant**:
-A person appearing in a **Conversation**, **Call**, or **MeetingStage**, which the **Hub** may resolve to a **Person** when identity is known.
+A person appearing in a **Conversation**, **Channel**, **Call**, or **MeetingStage**, which the **Hub** may resolve to a **Person** when identity is known.
 _Avoid_: Attendee, peer, member (when meaning the resolvable identity hook)
+
+**Presence**:
+The availability of an **Account** or a **Participant**, as shown in the **Hub**.
+_Avoid_: Status, online light, activity indicator
 
 ### People, Address Books & Mail
 
 **Person**:
 A merged real-world identity assembled from one or more **AddressBookSource** entries and known email addresses, used as the anchor for that individual's linked **MailMessage** history in the **Hub**.
 _Avoid_: Contact, correspondent, buddy, address-book entry (when meaning the merged identity)
+
+**DirectoryPerson**:
+A live directory hit belonging to one **Account**, from that **Account**'s people search. It stays a **DirectoryPerson** when its email matches a **Person**. Opening one starts a **Conversation** with a **Participant**.
+_Avoid_: Person, contact, search result (when meaning the merged identity)
 
 **AddressBookSource**:
 A toggleable external contacts directory exposed by an **Account** (Microsoft Graph contacts, Google People, or later CardDAV), synced into the **Hub** and contributing to **Person** merge.

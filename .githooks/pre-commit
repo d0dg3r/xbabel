@@ -1,0 +1,7 @@
+#!/usr/bin/env bash
+# Zweck: Lokales Pre-Commit — schnelle Guardrails (nicht das volle cargo-Gate).
+# Aktivierung (einmalig, Mensch): git config core.hooksPath .githooks
+set -euo pipefail
+export PATH="/usr/bin:/bin:/usr/local/bin:/usr/sbin:/sbin:${PATH:-}"
+ROOT="$(git rev-parse --show-toplevel)"
+"$ROOT/scripts/check-agent-guardrails.sh"

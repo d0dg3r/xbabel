@@ -3,6 +3,11 @@ members = ["crates/*"]
 exclude = ["spikes/*"]
 resolver = "2"
 
+# rusty-teams `calling` needs the same vendored WebRTC crates as pin 58f5aec.
+[patch.crates-io]
+webrtc-sys = { path = "../rusty-teams/vendor/webrtc-sys" }
+libwebrtc = { path = "../rusty-teams/vendor/libwebrtc" }
+
 [workspace.package]
 edition = "2024"
 version = "0.1.0"
@@ -33,6 +38,10 @@ keyring = { version = "3", features = ["apple-native", "windows-native", "sync-s
 tungstenite = "0.26"
 xbabel-stage = { path = "crates/xbabel-stage" }
 xbabel-teams = { path = "crates/xbabel-teams" }
+# rusty-teams libraries at pin 58f5aec (until PR 171 lands on main).
+session = { path = "../rusty-teams/crates/session" }
+chatsvc = { path = "../rusty-teams/crates/chatsvc" }
+calling = { path = "../rusty-teams/crates/calling" }
 notify-rust = "4"
 sha2 = "0.10"
 base64 = "0.22"
