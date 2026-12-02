@@ -35,6 +35,13 @@ pub struct HubAlert {
     pub desktop: bool,
 }
 
+/// One **DirectoryPerson** hit plus an optional linked **Person** (never an AddressBook write).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DirectorySearchHit {
+    pub directory_person: xbabel_core::DirectoryPerson,
+    pub linked_person_id: Option<xbabel_core::PersonId>,
+}
+
 impl HubController {
     pub fn visible_conversations(&self) -> Vec<&ConversationSummary> {
         let mut visible: Vec<&ConversationSummary> = self
@@ -42,6 +49,16 @@ impl HubController {
             .iter()
             .filter(|chat| self.context_filter.matches(chat.context))
             .collect();
+        visible.sort_by(|left, right| left.title.cmp(&right.title));
+        visible
+    }
+
+    /// Org **Channel** list beside Conversations. Empty in Personal Context.
+    pub fn visible_channels(&self) -> Vec<&ChannelSummary> {
+        if self.context_filter == ContextFilter::Personal {
+            return Vec::new();
+        }
+        let mut visible: Vec<&ChannelSummary> = self.cached_channels.iter().collect();
         visible.sort_by(|left, right| left.title.cmp(&right.title));
         visible
     }
@@ -73,6 +90,15 @@ impl HubController {
         let account_id = provider.account_id().clone();
         self.org_library_chat_accounts.insert(account_id);
         self.attach_chat_provider(Box::new(provider));
+    }
+
+    /// Org Call surface from the library Provider (fake transport in Hub tests).
+    #[cfg_attr(not(test), allow(dead_code))]
+    pub fn attach_org_library_call<T: xbabel_teams::org_call::OrgCallTransport + 'static>(
+        &mut self,
+        provider: xbabel_teams::org_call::TeamsOrgLibraryCall<T>,
+    ) {
+        self.attach_call_provider(Box::new(provider));
     }
 
     /// A running Teams Session is what the inbox, Calls, and presence read.
@@ -294,6 +320,92 @@ impl HubController {
         self.chat_error.as_deref()
     }
 
+    #[cfg_attr(not(test), allow(dead_code))]
+    pub fn directory_hits(&self) -> &[DirectorySearchHit] {
+        &self.directory_hits
+    }
+
+    /// People search on one **Account**. Matching emails link a **Person**; lists stay put on error.
+    #[cfg_attr(not(test), allow(dead_code))]
+    pub fn search_directory_people(
+        &mut self,
+        account_id: &AccountId,
+        query: &str,
+    ) -> Result<Vec<DirectorySearchHit>, ProviderError> {
+        let people = {
+            let Some(provider) = self
+                .chat_providers
+                .iter()
+                .find(|provider| provider.account_id() == account_id)
+            else {
+                return Err(ProviderError::new("Kein Chat-Provider für dieses Konto"));
+            };
+            match provider.search_directory_people(query) {
+                Ok(people) => people,
+                Err(err) => {
+                    self.chat_error = Some(err.message.clone());
+                    return Err(err);
+                }
+            }
+        };
+        let hits: Vec<DirectorySearchHit> = people
+            .into_iter()
+            .map(|directory_person| {
+                let linked_person_id = directory_person
+                    .email
+                    .as_deref()
+                    .and_then(|email| self.person_mail_index.resolve_by_email(email))
+                    .map(|person| person.id.clone());
+                DirectorySearchHit {
+                    directory_person,
+                    linked_person_id,
+                }
+            })
+            .collect();
+        self.directory_hits = hits.clone();
+        self.chat_error = None;
+        Ok(hits)
+    }
+
+    /// Open a **DirectoryPerson** into a **Conversation** with a **Participant**.
+    #[cfg_attr(not(test), allow(dead_code))]
+    pub fn open_directory_person(
+        &mut self,
+        person: &xbabel_core::DirectoryPerson,
+    ) -> Result<(ConversationSummary, xbabel_core::Participant), ProviderError> {
+        let Some(provider) = self
+            .chat_providers
+            .iter_mut()
+            .find(|provider| provider.account_id() == &person.account_id)
+        else {
+            return Err(ProviderError::new("Kein Chat-Provider für dieses Konto"));
+        };
+        match provider.open_directory_person(person) {
+            Ok((conversation, participant)) => {
+                let _ = self.store.upsert_conversation(&conversation);
+                if let Some(existing) = self
+                    .cached_conversations
+                    .iter_mut()
+                    .find(|row| row.id == conversation.id)
+                {
+                    *existing = conversation.clone();
+                } else {
+                    self.cached_conversations.push(conversation.clone());
+                }
+                self.open_thread = Some(OpenThread {
+                    conversation_id: conversation.id.clone(),
+                    lines: Vec::new(),
+                });
+                self.chat_error = None;
+                Ok((conversation, participant))
+            }
+            Err(err) => {
+                self.chat_error = Some(err.message.clone());
+                Err(err)
+            }
+        }
+    }
+
     pub fn open_thread(&self) -> Option<&OpenThread> {
         self.open_thread.as_ref()
     }
@@ -368,23 +480,32 @@ impl HubController {
     }
 
     pub fn refresh_live_inbox_at(&mut self, local_hour: u8) {
-        let snapshots: Vec<(
-            AccountId,
-            SessionHealth,
-            Result<Vec<ConversationSummary>, String>,
-        )> = self
+        struct InboxSnapshot {
+            account_id: AccountId,
+            health: SessionHealth,
+            listed: Result<Vec<ConversationSummary>, String>,
+            channels: Result<Vec<ChannelSummary>, String>,
+        }
+
+        let snapshots: Vec<InboxSnapshot> = self
             .chat_providers
             .iter()
-            .map(|provider| {
-                let account_id = provider.account_id().clone();
-                let health = provider.session_health();
-                let listed = provider.list_conversations().map_err(|err| err.message);
-                (account_id, health, listed)
+            .map(|provider| InboxSnapshot {
+                account_id: provider.account_id().clone(),
+                health: provider.session_health(),
+                listed: provider.list_conversations().map_err(|err| err.message),
+                channels: provider.list_channels().map_err(|err| err.message),
             })
             .collect();
 
         let mut errors = Vec::new();
-        for (account_id, health, listed) in snapshots {
+        for InboxSnapshot {
+            account_id,
+            health,
+            listed,
+            channels,
+        } in snapshots
+        {
             if self.chat_account_disabled(&account_id) {
                 continue;
             }
@@ -409,14 +530,35 @@ impl HubController {
                     .iter()
                     .any(|chat| chat.account_id == account_id)
             {
-                continue;
+                // Keep conversation cache; still refresh channels when the provider answers.
+            } else {
+                let presence = self
+                    .presence_providers
+                    .iter()
+                    .find(|provider| provider.account_id() == &account_id)
+                    .and_then(|provider| provider.current_presence().ok());
+                self.replace_account_conversations(&account_id, list, presence, local_hour);
             }
-            let presence = self
-                .presence_providers
-                .iter()
-                .find(|provider| provider.account_id() == &account_id)
-                .and_then(|provider| provider.current_presence().ok());
-            self.replace_account_conversations(&account_id, list, presence, local_hour);
+            match channels {
+                Ok(channels) => {
+                    if !(channels.is_empty()
+                        && self
+                            .cached_channels
+                            .iter()
+                            .any(|channel| channel.account_id == account_id))
+                    {
+                        self.replace_account_channels(&account_id, channels);
+                    }
+                }
+                Err(err) => {
+                    // Personal Channel gate (and other Unsupported) leave the list empty for that Account.
+                    if err.contains("nicht unterstützt") || err.contains("not researched") {
+                        self.replace_account_channels(&account_id, Vec::new());
+                    } else {
+                        errors.push(err);
+                    }
+                }
+            }
             if self.session_use(&account_id) == SessionUse::Down {
                 self.session_use.insert(account_id, SessionUse::TeamsClient);
             }
@@ -546,9 +688,6 @@ impl HubController {
     }
 
     pub fn can_place_call(&self, conversation_id: &str) -> bool {
-        if self.media_busy() {
-            return false;
-        }
         let Some(chat) = self
             .cached_conversations
             .iter()
@@ -556,7 +695,13 @@ impl HubController {
         else {
             return false;
         };
-        if chat.kind != ConversationKind::Direct {
+        if !matches!(
+            chat.kind,
+            ConversationKind::Direct | ConversationKind::Group
+        ) {
+            return false;
+        }
+        if self.account_call_busy(&chat.account_id) {
             return false;
         }
         let org = self.config.accounts.iter().any(|account| {
@@ -568,7 +713,7 @@ impl HubController {
     pub fn place_call(&mut self, conversation_id: &str) -> Result<(), ProviderError> {
         if !self.can_place_call(conversation_id) {
             return Err(ProviderError::new(
-                "Anrufen geht nur im 1:1-Chat eines Teams-Org-Kontos",
+                "Anrufen geht nur im 1:1- oder Gruppen-Chat eines Teams-Org-Kontos",
             ));
         }
         let account_id = self
@@ -631,6 +776,20 @@ impl HubController {
             .and_then(|provider| provider.call_state());
         self.apply_reported_call(account_id, state);
         Ok(())
+    }
+
+    /// True when this **Account** already has an active or ringing **Call**.
+    pub fn account_call_busy(&self, account_id: &AccountId) -> bool {
+        matches!(
+            self.session_use(account_id),
+            SessionUse::InCall | SessionUse::BorrowedByMeeting
+        ) || self.call_banner.as_ref().is_some_and(|banner| {
+            &banner.account_id == account_id
+                && matches!(
+                    banner.state,
+                    CallState::Dialing | CallState::Connected | CallState::RingingIncoming
+                )
+        })
     }
 
     /// True when a Hub **Call** owns audio (blocks new calls and MeetingStage joins).
@@ -697,13 +856,7 @@ impl HubController {
                 desktop: false,
             };
         }
-        if self.session_use(account_id) == SessionUse::InCall {
-            return HubAlert {
-                badge: false,
-                sound: false,
-                desktop: false,
-            };
-        }
+        // Busy Account still shows the offer; accept ends the active Call, reject leaves it.
         self.call_banner = Some(CallBanner {
             account_id: account_id.clone(),
             state: CallState::RingingIncoming,
@@ -725,6 +878,9 @@ impl HubController {
     }
 
     pub fn answer_call(&mut self, account_id: &AccountId) -> Result<(), ProviderError> {
+        if self.session_use(account_id) == SessionUse::InCall {
+            self.call_provider_mut(account_id)?.hangup()?;
+        }
         self.call_provider_mut(account_id)?.answer()?;
         self.incoming_on_stage = false;
         self.finish_connected_call(account_id.clone());
@@ -733,8 +889,15 @@ impl HubController {
 
     pub fn reject_call(&mut self, account_id: &AccountId) -> Result<(), ProviderError> {
         self.call_provider_mut(account_id)?.reject()?;
-        self.call_banner = None;
         self.incoming_on_stage = false;
+        if self.session_use(account_id) == SessionUse::InCall {
+            self.call_banner = Some(CallBanner {
+                account_id: account_id.clone(),
+                state: CallState::Connected,
+            });
+            return Ok(());
+        }
+        self.call_banner = None;
         Ok(())
     }
 
@@ -858,6 +1021,15 @@ impl HubController {
             }
             let _ = self.store.upsert_conversation(&chat);
             self.cached_conversations.push(chat);
+        }
+    }
+
+    fn replace_account_channels(&mut self, account_id: &AccountId, list: Vec<ChannelSummary>) {
+        self.cached_channels
+            .retain(|channel| &channel.account_id != account_id);
+        for channel in list {
+            let _ = self.store.upsert_channel(&channel);
+            self.cached_channels.push(channel);
         }
     }
 

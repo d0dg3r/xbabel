@@ -323,11 +323,39 @@ pub struct ChannelSummary {
     pub latest_line: String,
 }
 
+/// A person appearing in a **Conversation**, **Channel**, **Call**, or **MeetingStage**.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Participant {
+    pub id: String,
+    pub display_name: String,
+    pub email: Option<String>,
+}
+
+/// Live directory hit from one **Account**'s people search. Not an **AddressBookSource** entry.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DirectoryPerson {
+    pub id: String,
+    pub account_id: AccountId,
+    pub display_name: String,
+    pub email: Option<String>,
+}
+
 /// One line on the latest page of a `Conversation`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ChatLine {
     pub id: String,
     pub body: String,
+}
+
+/// A timed send belonging to a **Conversation** or **Channel**; Teams holds the clock.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ScheduledMessage {
+    pub id: String,
+    pub account_id: AccountId,
+    /// Conversation or Channel id the message will send into.
+    pub thread_id: String,
+    pub body: String,
+    pub send_at_epoch_secs: i64,
 }
 
 /// Attendance response status for an invited `UnifiedEvent`.

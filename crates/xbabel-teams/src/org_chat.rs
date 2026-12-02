@@ -1,14 +1,20 @@
-//! Org Conversation list and thread via chatsvc (library path, no page bridge).
+//! Org Conversation / Channel list and thread via chatsvc (library path, no page bridge).
 
 use std::collections::HashMap;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use chatsvc::messages::{ConversationRef, MessageTransport, Messages};
-use chatsvc::{ChatListing, Conversations};
+use chatsvc::pins::CsaTransport;
+use chatsvc::{
+    ChatListing, Conversations, ScheduledDrafts, SearchIdentity, SearchSession, SubstrateSearch,
+    ThreadMembers,
+};
+use chrono::{DateTime, Utc};
 use serde_json::{Value, json};
 use xbabel_core::{
-    AccountId, ChatLine, ChatProvider, ContextKind, ConversationKind, ConversationSummary,
-    ProviderError, SessionHealth,
+    AccountId, ChannelSummary, ChatLine, ChatProvider, ContextKind, ConversationKind,
+    ConversationSummary, DirectoryPerson, Participant, ProviderError, ScheduledMessage,
+    SessionHealth,
 };
 
 /// Org ChatProvider backed by a chatsvc listing / thread snapshot (no Chromium).
@@ -17,14 +23,19 @@ pub struct TeamsOrgLibraryChat {
     account_id: AccountId,
     health: SessionHealth,
     conversations: Vec<ConversationSummary>,
+    channels: Vec<ChannelSummary>,
     display_name: String,
     threads: HashMap<String, Vec<ChatLine>>,
     last_arrival_ms: HashMap<String, i64>,
     marked_read: Vec<String>,
     sent_texts: Vec<(String, String)>,
+    scheduled_messages: Vec<ScheduledMessage>,
     history_error: Option<String>,
     send_error: Option<String>,
     mark_read_error: Option<String>,
+    directory_hits: Vec<DirectoryPerson>,
+    directory_search_error: Option<String>,
+    my_user_id: String,
 }
 
 impl TeamsOrgLibraryChat {
@@ -34,15 +45,50 @@ impl TeamsOrgLibraryChat {
             account_id,
             health: SessionHealth::Connected,
             conversations,
+            channels: Vec::new(),
             display_name: String::new(),
             threads: HashMap::new(),
             last_arrival_ms: HashMap::new(),
             marked_read: Vec::new(),
             sent_texts: Vec::new(),
+            scheduled_messages: Vec::new(),
             history_error: None,
             send_error: None,
             mark_read_error: None,
+            directory_hits: Vec::new(),
+            directory_search_error: None,
+            my_user_id: "me".into(),
         }
+    }
+
+    /// Connected Org ChatProvider with Conversation and Channel summaries.
+    pub fn connected_with_channels(
+        account_id: AccountId,
+        conversations: Vec<ConversationSummary>,
+        channels: Vec<ChannelSummary>,
+    ) -> Self {
+        Self {
+            channels,
+            ..Self::connected(account_id, conversations)
+        }
+    }
+
+    /// Seed **DirectoryPerson** hits for Hub search tests (no transport).
+    pub fn with_directory_hits(mut self, hits: Vec<DirectoryPerson>) -> Self {
+        self.directory_hits = hits;
+        self
+    }
+
+    /// Force directory search to fail while leaving Conversation lists alone.
+    pub fn with_directory_search_error(mut self, message: impl Into<String>) -> Self {
+        self.directory_search_error = Some(message.into());
+        self
+    }
+
+    /// Local user id used when opening a **DirectoryPerson** into a 1:1 **Conversation**.
+    pub fn with_my_user_id(mut self, my_user_id: impl Into<String>) -> Self {
+        self.my_user_id = my_user_id.into();
+        self
     }
 
     /// Display name used when posting plain text through chatsvc.
@@ -103,14 +149,30 @@ impl TeamsOrgLibraryChat {
         &self.sent_texts
     }
 
-    /// Load the first Org conversation page through a `MessageTransport` (fake in tests).
+    /// **ScheduledMessage**s held for this Org Account (Teams owns the send clock).
+    pub fn scheduled_messages(&self) -> &[ScheduledMessage] {
+        &self.scheduled_messages
+    }
+
+    /// Load the first Org page through a `MessageTransport` (fake in tests).
     pub async fn fetch_with_transport<T: MessageTransport>(
         transport: T,
         account_id: AccountId,
         region: &str,
     ) -> Result<Self, ProviderError> {
-        let conversations = list_org_conversations(transport, &account_id, region).await?;
-        Ok(Self::connected(account_id, conversations))
+        let listing = ChatListing::with_transport(transport, region);
+        let page = listing
+            .page(&listing.first_page_url(50))
+            .await
+            .map_err(|err| ProviderError::new(err.to_string()))?;
+        let conversations =
+            summaries_from_conversations(&page.conversations, &account_id, ContextKind::Work);
+        let channels = channel_summaries_from_conversations(&page.conversations, &account_id);
+        Ok(Self::connected_with_channels(
+            account_id,
+            conversations,
+            channels,
+        ))
     }
 
     /// Replace the open thread from a chatsvc message page (fake transport in tests).
@@ -214,6 +276,158 @@ impl ChatProvider for TeamsOrgLibraryChat {
         }
         Ok(())
     }
+
+    fn list_channels(&self) -> Result<Vec<ChannelSummary>, ProviderError> {
+        Ok(self.channels.clone())
+    }
+
+    fn search_directory_people(
+        &self,
+        _query: &str,
+    ) -> Result<Vec<DirectoryPerson>, ProviderError> {
+        if let Some(message) = &self.directory_search_error {
+            return Err(ProviderError::new(message.clone()));
+        }
+        Ok(self.directory_hits.clone())
+    }
+
+    fn open_directory_person(
+        &mut self,
+        person: &DirectoryPerson,
+    ) -> Result<(ConversationSummary, Participant), ProviderError> {
+        let mut pair = [self.my_user_id.as_str(), person.id.as_str()];
+        pair.sort();
+        let conversation_id = format!("19:{}_{}@unq.gbl.spaces", pair[0], pair[1]);
+        let participant = Participant {
+            id: person.id.clone(),
+            display_name: person.display_name.clone(),
+            email: person.email.clone(),
+        };
+        let conversation = ConversationSummary {
+            id: conversation_id,
+            account_id: person.account_id.clone(),
+            context: ContextKind::Work,
+            kind: ConversationKind::Direct,
+            title: person.display_name.clone(),
+            unread_count: 0,
+            latest_line: String::new(),
+            presence: None,
+        };
+        if !self
+            .conversations
+            .iter()
+            .any(|row| row.id == conversation.id)
+        {
+            self.conversations.push(conversation.clone());
+        }
+        Ok((conversation, participant))
+    }
+
+    fn create_scheduled_message(
+        &mut self,
+        thread_id: &str,
+        text: &str,
+        send_at_epoch_secs: i64,
+    ) -> Result<ScheduledMessage, ProviderError> {
+        let message = ScheduledMessage {
+            id: format!("sched-{}", self.scheduled_messages.len() + 1),
+            account_id: self.account_id.clone(),
+            thread_id: thread_id.to_string(),
+            body: text.to_string(),
+            send_at_epoch_secs,
+        };
+        self.scheduled_messages.push(message.clone());
+        Ok(message)
+    }
+
+    fn cancel_scheduled_message(
+        &mut self,
+        scheduled_message_id: &str,
+    ) -> Result<(), ProviderError> {
+        let before = self.scheduled_messages.len();
+        self.scheduled_messages
+            .retain(|row| row.id != scheduled_message_id);
+        if self.scheduled_messages.len() == before {
+            return Err(ProviderError::new("ScheduledMessage nicht gefunden"));
+        }
+        Ok(())
+    }
+}
+
+/// Opening an Org **DirectoryPerson** creates a 1:1 **Conversation** with a **Participant**.
+pub async fn open_org_directory_person<T: MessageTransport>(
+    transport: T,
+    person: &DirectoryPerson,
+    my_user_id: &str,
+    region: &str,
+) -> Result<(ConversationSummary, Participant), ProviderError> {
+    let members = ThreadMembers::with_transport(transport, region);
+    let conversation_id = members
+        .create_one_to_one(&[my_user_id.to_owned(), person.id.clone()])
+        .await
+        .map_err(|err| ProviderError::new(err.to_string()))?;
+    let participant = Participant {
+        id: person.id.clone(),
+        display_name: person.display_name.clone(),
+        email: person.email.clone(),
+    };
+    let conversation = ConversationSummary {
+        id: conversation_id,
+        account_id: person.account_id.clone(),
+        context: ContextKind::Work,
+        kind: ConversationKind::Direct,
+        title: person.display_name.clone(),
+        unread_count: 0,
+        latest_line: String::new(),
+        presence: None,
+    };
+    Ok((conversation, participant))
+}
+
+/// Search Org people via Substrate suggestions and map hits to **DirectoryPerson**.
+pub async fn search_org_directory_people<T: CsaTransport>(
+    transport: T,
+    account_id: &AccountId,
+    identity: SearchIdentity,
+    query: &str,
+) -> Result<Vec<DirectoryPerson>, ProviderError> {
+    let query = query.trim();
+    if query.is_empty() {
+        return Ok(Vec::new());
+    }
+    let search =
+        SubstrateSearch::with_transport(transport, identity, "https://substrate.office.com");
+    let suggestions = search
+        .suggestions(&SearchSession::new(), query)
+        .await
+        .map_err(|err| ProviderError::new(err.to_string()))?;
+    Ok(suggestions
+        .people
+        .into_iter()
+        .filter_map(|person| {
+            let id = person.user_id.or(person.mri)?;
+            let id = id
+                .strip_prefix("8:orgid:")
+                .unwrap_or(&id)
+                .rsplit(':')
+                .next()
+                .unwrap_or(&id)
+                .to_owned();
+            if id.is_empty() {
+                return None;
+            }
+            Some(DirectoryPerson {
+                id,
+                account_id: account_id.clone(),
+                display_name: person.display_name,
+                email: person
+                    .email_addresses
+                    .into_iter()
+                    .next()
+                    .or(person.user_principal_name),
+            })
+        })
+        .collect())
 }
 
 /// Fetch the first Org conversation page and map stored kinds to Hub summaries.
@@ -234,6 +448,23 @@ pub async fn list_org_conversations<T: MessageTransport>(
     ))
 }
 
+/// Fetch the first Org page and map Channel threads to Hub `ChannelSummary` rows.
+pub async fn list_org_channels<T: MessageTransport>(
+    transport: T,
+    account_id: &AccountId,
+    region: &str,
+) -> Result<Vec<ChannelSummary>, ProviderError> {
+    let listing = ChatListing::with_transport(transport, region);
+    let page = listing
+        .page(&listing.first_page_url(50))
+        .await
+        .map_err(|err| ProviderError::new(err.to_string()))?;
+    Ok(channel_summaries_from_conversations(
+        &page.conversations,
+        account_id,
+    ))
+}
+
 const LATEST_PAGE_SIZE: usize = 50;
 
 /// Load the newest Org message page and return Hub lines oldest-first.
@@ -250,6 +481,15 @@ pub async fn latest_org_messages<T: MessageTransport>(
     Ok(chat_lines_from_messages(&page.messages))
 }
 
+/// Load the newest Org Channel posts and replies as Hub `ChatLine`s.
+pub async fn latest_org_channel_messages<T: MessageTransport>(
+    transport: T,
+    region: &str,
+    channel_id: &str,
+) -> Result<Vec<ChatLine>, ProviderError> {
+    latest_org_messages(transport, channel_id, region).await
+}
+
 fn chat_lines_from_messages(messages: &[Value]) -> Vec<ChatLine> {
     messages
         .iter()
@@ -259,11 +499,14 @@ fn chat_lines_from_messages(messages: &[Value]) -> Vec<ChatLine> {
 }
 
 fn chat_line_from_message(message: &Value) -> Option<ChatLine> {
-    let id = message
-        .get("id")
-        .and_then(|value| value.as_str().map(str::to_owned).or_else(|| {
-            value.as_i64().map(|n| n.to_string()).or_else(|| value.as_u64().map(|n| n.to_string()))
-        }))?;
+    let id = message.get("id").and_then(|value| {
+        value.as_str().map(str::to_owned).or_else(|| {
+            value
+                .as_i64()
+                .map(|n| n.to_string())
+                .or_else(|| value.as_u64().map(|n| n.to_string()))
+        })
+    })?;
     let body = message
         .get("content")
         .and_then(Value::as_str)
@@ -294,10 +537,70 @@ pub async fn send_org_text<T: MessageTransport>(
     Ok(())
 }
 
+/// Post plain text into an Org Channel (root post).
+pub async fn send_org_channel_text<T: MessageTransport>(
+    transport: T,
+    region: &str,
+    channel_id: &str,
+    text: &str,
+    display_name: &str,
+) -> Result<String, ProviderError> {
+    let messages = Messages::with_transport(transport, region);
+    let html = escape_plain_text(text);
+    messages
+        .post_message(
+            &ConversationRef::channel_root(channel_id),
+            &html,
+            display_name,
+            &json!({}),
+        )
+        .await
+        .map_err(|err| ProviderError::new(err.to_string()))
+}
+
 fn escape_plain_text(text: &str) -> String {
     text.replace('&', "&amp;")
         .replace('<', "&lt;")
         .replace('>', "&gt;")
+}
+
+/// Create a **ScheduledMessage** on an Org **Conversation** or **Channel**.
+/// Teams stores `send_at`; the Hub does not run a send clock.
+pub async fn create_org_scheduled_message<T: MessageTransport>(
+    transport: T,
+    account_id: &AccountId,
+    thread_id: &str,
+    text: &str,
+    send_at_epoch_secs: i64,
+    display_name: &str,
+    region: &str,
+) -> Result<ScheduledMessage, ProviderError> {
+    let send_at = DateTime::<Utc>::from_timestamp(send_at_epoch_secs, 0)
+        .ok_or_else(|| ProviderError::new("ungültige ScheduledMessage-Uhrzeit"))?;
+    let html = escape_plain_text(text);
+    let draft = ScheduledDrafts::with_transport(transport, region)
+        .create(thread_id, &html, send_at, display_name)
+        .await
+        .map_err(|err| ProviderError::new(err.to_string()))?;
+    Ok(ScheduledMessage {
+        id: draft.id,
+        account_id: account_id.clone(),
+        thread_id: thread_id.to_string(),
+        body: text.to_string(),
+        send_at_epoch_secs,
+    })
+}
+
+/// Cancel a **ScheduledMessage** before Teams sends it.
+pub async fn cancel_org_scheduled_message<T: MessageTransport>(
+    transport: T,
+    scheduled_message_id: &str,
+    region: &str,
+) -> Result<(), ProviderError> {
+    ScheduledDrafts::with_transport(transport, region)
+        .cancel(scheduled_message_id)
+        .await
+        .map_err(|err| ProviderError::new(err.to_string()))
 }
 
 /// Mark an Org Conversation read by writing the chatsvc consumption horizon.
@@ -339,21 +642,9 @@ fn summary_from_conversation(
     if !kind.is_stored() {
         return None;
     }
-    let title = row["threadProperties"]["topic"]
-        .as_str()
-        .filter(|topic| !topic.trim().is_empty())
-        .or_else(|| row["lastMessage"]["imdisplayname"].as_str())
-        .unwrap_or("")
-        .to_string();
-    let latest_line = row["lastMessage"]["content"]
-        .as_str()
-        .unwrap_or("")
-        .to_string();
-    let unread_count = row["properties"]["alerts"]
-        .as_str()
-        .and_then(|raw| raw.parse().ok())
-        .or_else(|| row["properties"]["alerts"].as_u64().map(|n| n as u32))
-        .unwrap_or(0);
+    let title = topic_title(row);
+    let latest_line = latest_line(row);
+    let unread_count = unread_count(row);
     Some(ConversationSummary {
         id,
         account_id: account_id.clone(),
@@ -364,6 +655,57 @@ fn summary_from_conversation(
         latest_line,
         presence: None,
     })
+}
+
+fn channel_summaries_from_conversations(
+    rows: &[Value],
+    account_id: &AccountId,
+) -> Vec<ChannelSummary> {
+    rows.iter()
+        .filter_map(|row| channel_summary_from_conversation(row, account_id))
+        .collect()
+}
+
+fn channel_summary_from_conversation(
+    row: &Value,
+    account_id: &AccountId,
+) -> Option<ChannelSummary> {
+    let id = row["id"].as_str()?.to_string();
+    let kind = conversation_kind(row)?;
+    if kind != ConversationKind::Channel {
+        return None;
+    }
+    Some(ChannelSummary {
+        id,
+        account_id: account_id.clone(),
+        title: topic_title(row),
+        unread_count: unread_count(row),
+        latest_line: latest_line(row),
+    })
+}
+
+fn topic_title(row: &Value) -> String {
+    row["threadProperties"]["topic"]
+        .as_str()
+        .filter(|topic| !topic.trim().is_empty())
+        .or_else(|| row["lastMessage"]["imdisplayname"].as_str())
+        .unwrap_or("")
+        .to_string()
+}
+
+fn latest_line(row: &Value) -> String {
+    row["lastMessage"]["content"]
+        .as_str()
+        .unwrap_or("")
+        .to_string()
+}
+
+fn unread_count(row: &Value) -> u32 {
+    row["properties"]["alerts"]
+        .as_str()
+        .and_then(|raw| raw.parse().ok())
+        .or_else(|| row["properties"]["alerts"].as_u64().map(|n| n as u32))
+        .unwrap_or(0)
 }
 
 fn conversation_kind(row: &Value) -> Option<ConversationKind> {

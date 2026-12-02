@@ -50,6 +50,74 @@ fn chat_list_channels_defaults_to_unsupported() {
     );
 }
 
+#[test]
+fn chat_search_directory_people_defaults_to_unsupported() {
+    let chat = StubChat {
+        account_id: AccountId("stub".into()),
+    };
+    let err = chat
+        .search_directory_people("Ada")
+        .expect_err("default must reject search_directory_people");
+    assert!(
+        err.message.contains("nicht unterstützt") && err.message.contains("search_directory_people"),
+        "unexpected message: {}",
+        err.message
+    );
+}
+
+#[test]
+fn chat_open_directory_person_defaults_to_unsupported() {
+    use xbabel_core::DirectoryPerson;
+
+    let mut chat = StubChat {
+        account_id: AccountId("stub".into()),
+    };
+    let person = DirectoryPerson {
+        id: "ada".into(),
+        account_id: AccountId("stub".into()),
+        display_name: "Ada".into(),
+        email: Some("ada@example.com".into()),
+    };
+    let err = chat
+        .open_directory_person(&person)
+        .expect_err("default must reject open_directory_person");
+    assert!(
+        err.message.contains("nicht unterstützt") && err.message.contains("open_directory_person"),
+        "unexpected message: {}",
+        err.message
+    );
+}
+
+#[test]
+fn chat_create_scheduled_message_defaults_to_unsupported() {
+    let mut chat = StubChat {
+        account_id: AccountId("stub".into()),
+    };
+    let err = chat
+        .create_scheduled_message("19:chat@unq.gbl.spaces", "later", 1_791_784_800)
+        .expect_err("default must reject create_scheduled_message");
+    assert!(
+        err.message.contains("nicht unterstützt"),
+        "unexpected message: {}",
+        err.message
+    );
+}
+
+#[test]
+fn chat_cancel_scheduled_message_defaults_to_unsupported() {
+    let mut chat = StubChat {
+        account_id: AccountId("stub".into()),
+    };
+    let err = chat
+        .cancel_scheduled_message("draft-1")
+        .expect_err("default must reject cancel_scheduled_message");
+    assert!(
+        err.message.contains("nicht unterstützt"),
+        "unexpected message: {}",
+        err.message
+    );
+}
+
 struct StubCall {
     account_id: AccountId,
 }

@@ -4,10 +4,10 @@
 
 **Blocked by:** 03, 04
 
-**Status:** claimed
+**Status:** done
 
-- [ ] Org- und Personal-Suche liefern **DirectoryPerson**-Treffer.
-- [ ] Öffnen eines Treffers startet eine **Conversation** mit einem **Participant**.
-- [ ] Eine passende E-Mail zeigt die verknüpfte **Person**, legt aber keinen **AddressBookSource**-Eintrag an.
-- [ ] Ein Suchfehler lässt die bestehenden Listen stehen und erscheint im **Hub**.
-- [ ] Headless-Tests decken Treffer, Verknüpfung und Fehler ab.
+- [x] Org- und Personal-Suche liefern **DirectoryPerson**-Treffer.
+- [x] Öffnen eines Treffers startet eine **Conversation** mit einem **Participant**.
+- [x] Eine passende E-Mail zeigt die verknüpfte **Person**, legt aber keinen **AddressBookSource**-Eintrag an.
+- [x] Ein Suchfehler lässt die bestehenden Listen stehen und erscheint im **Hub**.
+- [x] Headless-Tests decken Treffer, Verknüpfung und Fehler ab.

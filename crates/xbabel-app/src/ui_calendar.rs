@@ -84,6 +84,7 @@ impl XbabelHubView {
             .is_some()
             .then(|| self.render_person_sheet(cx).into_any_element());
         let conversations = self.hub.visible_conversations();
+        let channels = self.hub.visible_channels();
         let thread = self.hub.open_thread().cloned();
         v_flex()
             .flex_1()
@@ -263,7 +264,7 @@ impl XbabelHubView {
                         cx,
                     ))
                     .into_any_element()
-            } else if conversations.is_empty() {
+            } else if conversations.is_empty() && channels.is_empty() {
                 Self::shell_text(meta, self.hub.chats_empty_label())
             } else {
                 v_flex()
@@ -329,6 +330,37 @@ impl XbabelHubView {
                                     })
                             }),
                     )
+                    .when(!channels.is_empty(), |list| {
+                        list.child(Self::shell_text(meta, self.hub.chats_channels_heading()))
+                            .children(channels.iter().copied().enumerate().map(|(idx, channel)| {
+                                let badge = self.hub.account_display_name(&channel.account_id);
+                                div()
+                                    .id(("channel-row", idx))
+                                    .p_3()
+                                    .rounded_md()
+                                    .bg(card)
+                                    .border_1()
+                                    .border_color(rgb(BORDER_HEX))
+                                    .child(
+                                        h_flex()
+                                            .items_center()
+                                            .justify_between()
+                                            .gap_2()
+                                            .child(Self::shell_text(body, channel.title.clone()))
+                                            .child(
+                                                h_flex()
+                                                    .gap_2()
+                                                    .items_center()
+                                                    .child(Self::shell_text(meta, badge))
+                                                    .child(Self::shell_text(
+                                                        meta,
+                                                        channel.unread_count.to_string(),
+                                                    )),
+                                            ),
+                                    )
+                                    .child(Self::shell_text(meta, channel.latest_line.clone()))
+                            }))
+                    })
                     .into_any_element()
             })
     }
