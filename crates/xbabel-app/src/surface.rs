@@ -626,7 +626,6 @@ mod tests {
     }
 
     #[test]
-    #[test]
     fn inter_ships_with_the_app_under_the_open_font_license() {
         let bytes = inter_regular();
         assert!(bytes.len() > 20_000);
