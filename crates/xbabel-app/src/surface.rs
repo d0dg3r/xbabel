@@ -371,6 +371,114 @@ pub fn drafts_shell(front: DraftsFront) -> DraftsShell {
     }
 }
 
+/// Settings shows one page header, in the title step.
+pub fn settings_page_headers() -> &'static [TypeRole] {
+    &[TypeRole {
+        family: "Inter",
+        weight: 600,
+        size_px: 18,
+        color: SurfaceColor::Opaque(0xF8_FA_FC),
+    }]
+}
+
+pub fn settings_body() -> TypeRole {
+    TypeRole {
+        family: "Inter",
+        weight: 400,
+        size_px: 14,
+        color: SurfaceColor::Opaque(0xF8_FA_FC),
+    }
+}
+
+pub fn settings_meta() -> TypeRole {
+    TypeRole {
+        family: "Inter",
+        weight: 400,
+        size_px: 12,
+        color: SurfaceColor::Opaque(0x94_A3_B8),
+    }
+}
+
+/// One card step on the navy family. Not a second brand color.
+pub fn settings_card() -> SurfaceColor {
+    SurfaceColor::Opaque(0x16_24_4C)
+}
+
+/// How one Settings action is painted. Filled gold is only the commit or enter action.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SettingsAction {
+    CommitOrEnter,
+    Other,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ButtonPaint {
+    pub background: Option<SurfaceColor>,
+    pub text: SurfaceColor,
+}
+
+pub fn settings_action(action: SettingsAction) -> ButtonPaint {
+    match action {
+        SettingsAction::CommitOrEnter => ButtonPaint {
+            background: Some(SurfaceColor::Opaque(0xF5_C5_42)),
+            text: SurfaceColor::Opaque(0x09_10_24),
+        },
+        SettingsAction::Other => ButtonPaint {
+            background: None,
+            text: SurfaceColor::Opaque(0xF8_FA_FC),
+        },
+    }
+}
+
+/// The front surface keeps the first commit-or-enter action filled. Later ones are text.
+pub fn settings_front_actions(actions: &[SettingsAction]) -> Vec<ButtonPaint> {
+    let mut filled = false;
+    actions
+        .iter()
+        .map(|action| {
+            if *action == SettingsAction::CommitOrEnter && filled {
+                return settings_action(SettingsAction::Other);
+            }
+            if *action == SettingsAction::CommitOrEnter {
+                filled = true;
+            }
+            settings_action(*action)
+        })
+        .collect()
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SettingsStatus {
+    Warning,
+    Error,
+}
+
+pub fn settings_status(status: SettingsStatus) -> SurfaceColor {
+    match status {
+        SettingsStatus::Warning => SurfaceColor::Opaque(0xFB_BF_24),
+        SettingsStatus::Error => SurfaceColor::Opaque(0xF8_71_71),
+    }
+}
+
+/// Area, preset, and field choices. Active is a quiet gold tint, not a filled button.
+pub fn settings_choice(state: NavigationState) -> NavigationPaint {
+    navigation(state)
+}
+
+/// Colors Settings chrome may paint. Teal is not one of them.
+pub fn settings_chrome() -> &'static [SurfaceColor] {
+    &[
+        SurfaceColor::Opaque(0x09_10_24),
+        SurfaceColor::Opaque(0x16_24_4C),
+        SurfaceColor::Opaque(0xF8_FA_FC),
+        SurfaceColor::Opaque(0x94_A3_B8),
+        SurfaceColor::Wash(0xF5C5_4233),
+        SurfaceColor::Opaque(0xF5_C5_42),
+        SurfaceColor::Opaque(0xFB_BF_24),
+        SurfaceColor::Opaque(0xF8_71_71),
+    ]
+}
+
 pub fn navigation(state: NavigationState) -> NavigationPaint {
     let text = chrome_color(ChromeRole::Text);
     match state {
@@ -689,6 +797,114 @@ mod tests {
             "bundled face names SemiBold"
         );
         assert!(inter_license().contains("SIL Open Font License"));
+    }
+
+    #[test]
+    fn settings_shows_one_page_header_in_the_title_step() {
+        let headers = settings_page_headers();
+        assert_eq!(headers.len(), 1);
+        assert_eq!(headers[0].family, "Inter");
+        assert_eq!(headers[0].weight, 600);
+    }
+
+    #[test]
+    fn settings_body_is_inter_regular() {
+        let body = settings_body();
+        assert_eq!(body.family, "Inter");
+        assert_eq!(body.weight, 400);
+    }
+
+    #[test]
+    fn settings_meta_is_inter_regular_smaller_and_muted() {
+        let meta = settings_meta();
+        assert_eq!(meta.family, "Inter");
+        assert_eq!(meta.weight, 400);
+        assert_eq!(meta.size_px, 12);
+        assert_eq!(settings_body().size_px, 14);
+        assert_eq!(meta.color, SurfaceColor::Opaque(0x94_A3_B8));
+        assert_eq!(settings_body().color, SurfaceColor::Opaque(0xF8_FA_FC));
+    }
+
+    #[test]
+    fn settings_cards_are_one_navy_family_surface() {
+        let card = settings_card();
+        assert_eq!(card, SurfaceColor::Opaque(0x16_24_4C));
+        assert_ne!(card, SurfaceColor::Opaque(0xF5_C5_42));
+        assert_ne!(card, SurfaceColor::Opaque(0x2D_D4_BF));
+    }
+
+    #[test]
+    fn settings_commit_or_enter_is_the_filled_gold_button() {
+        let paint = settings_action(SettingsAction::CommitOrEnter);
+        assert_eq!(paint.background, Some(SurfaceColor::Opaque(0xF5_C5_42)));
+        assert_eq!(paint.text, SurfaceColor::Opaque(0x09_10_24));
+    }
+
+    #[test]
+    fn other_settings_actions_are_text() {
+        let paint = settings_action(SettingsAction::Other);
+        assert_eq!(paint.background, None);
+        assert_eq!(paint.text, SurfaceColor::Opaque(0xF8_FA_FC));
+    }
+
+    #[test]
+    fn settings_front_surface_shows_at_most_one_filled_gold_button() {
+        let paints = settings_front_actions(&[
+            SettingsAction::CommitOrEnter,
+            SettingsAction::Other,
+            SettingsAction::CommitOrEnter,
+        ]);
+        assert_eq!(paints[0].background, Some(SurfaceColor::Opaque(0xF5_C5_42)));
+        assert_eq!(paints[1].background, None);
+        assert_eq!(paints[2].background, None);
+    }
+
+    #[test]
+    fn settings_warning_stays_a_status_color() {
+        assert_eq!(
+            settings_status(SettingsStatus::Warning),
+            SurfaceColor::Opaque(0xFB_BF_24)
+        );
+        assert_ne!(
+            settings_status(SettingsStatus::Warning),
+            SurfaceColor::Opaque(0xF5_C5_42)
+        );
+    }
+
+    #[test]
+    fn settings_error_stays_a_status_color() {
+        assert_eq!(
+            settings_status(SettingsStatus::Error),
+            SurfaceColor::Opaque(0xF8_71_71)
+        );
+        assert_ne!(
+            settings_status(SettingsStatus::Error),
+            SurfaceColor::Opaque(0xF5_C5_42)
+        );
+    }
+
+    #[test]
+    fn selected_settings_choice_is_a_quiet_gold_tint() {
+        let paint = settings_choice(NavigationState::Active);
+        assert_eq!(paint.background, Some(SurfaceColor::Wash(0xF5C5_4233)));
+        assert_ne!(paint.background, Some(SurfaceColor::Opaque(0xF5_C5_42)));
+    }
+
+    #[test]
+    fn teal_is_not_a_settings_chrome_role() {
+        assert_eq!(
+            settings_chrome(),
+            &[
+                SurfaceColor::Opaque(0x09_10_24),
+                SurfaceColor::Opaque(0x16_24_4C),
+                SurfaceColor::Opaque(0xF8_FA_FC),
+                SurfaceColor::Opaque(0x94_A3_B8),
+                SurfaceColor::Wash(0xF5C5_4233),
+                SurfaceColor::Opaque(0xF5_C5_42),
+                SurfaceColor::Opaque(0xFB_BF_24),
+                SurfaceColor::Opaque(0xF8_71_71),
+            ]
+        );
     }
 
     #[test]
