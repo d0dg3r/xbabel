@@ -35,6 +35,13 @@ pub struct HubAlert {
     pub desktop: bool,
 }
 
+/// One **DirectoryPerson** hit plus an optional linked **Person** (never an AddressBook write).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DirectorySearchHit {
+    pub directory_person: xbabel_core::DirectoryPerson,
+    pub linked_person_id: Option<xbabel_core::PersonId>,
+}
+
 impl HubController {
     pub fn visible_conversations(&self) -> Vec<&ConversationSummary> {
         let mut visible: Vec<&ConversationSummary> = self
@@ -311,6 +318,92 @@ impl HubController {
 
     pub fn chat_error(&self) -> Option<&str> {
         self.chat_error.as_deref()
+    }
+
+    #[cfg_attr(not(test), allow(dead_code))]
+    pub fn directory_hits(&self) -> &[DirectorySearchHit] {
+        &self.directory_hits
+    }
+
+    /// People search on one **Account**. Matching emails link a **Person**; lists stay put on error.
+    #[cfg_attr(not(test), allow(dead_code))]
+    pub fn search_directory_people(
+        &mut self,
+        account_id: &AccountId,
+        query: &str,
+    ) -> Result<Vec<DirectorySearchHit>, ProviderError> {
+        let people = {
+            let Some(provider) = self
+                .chat_providers
+                .iter()
+                .find(|provider| provider.account_id() == account_id)
+            else {
+                return Err(ProviderError::new("Kein Chat-Provider für dieses Konto"));
+            };
+            match provider.search_directory_people(query) {
+                Ok(people) => people,
+                Err(err) => {
+                    self.chat_error = Some(err.message.clone());
+                    return Err(err);
+                }
+            }
+        };
+        let hits: Vec<DirectorySearchHit> = people
+            .into_iter()
+            .map(|directory_person| {
+                let linked_person_id = directory_person
+                    .email
+                    .as_deref()
+                    .and_then(|email| self.person_mail_index.resolve_by_email(email))
+                    .map(|person| person.id.clone());
+                DirectorySearchHit {
+                    directory_person,
+                    linked_person_id,
+                }
+            })
+            .collect();
+        self.directory_hits = hits.clone();
+        self.chat_error = None;
+        Ok(hits)
+    }
+
+    /// Open a **DirectoryPerson** into a **Conversation** with a **Participant**.
+    #[cfg_attr(not(test), allow(dead_code))]
+    pub fn open_directory_person(
+        &mut self,
+        person: &xbabel_core::DirectoryPerson,
+    ) -> Result<(ConversationSummary, xbabel_core::Participant), ProviderError> {
+        let Some(provider) = self
+            .chat_providers
+            .iter_mut()
+            .find(|provider| provider.account_id() == &person.account_id)
+        else {
+            return Err(ProviderError::new("Kein Chat-Provider für dieses Konto"));
+        };
+        match provider.open_directory_person(person) {
+            Ok((conversation, participant)) => {
+                let _ = self.store.upsert_conversation(&conversation);
+                if let Some(existing) = self
+                    .cached_conversations
+                    .iter_mut()
+                    .find(|row| row.id == conversation.id)
+                {
+                    *existing = conversation.clone();
+                } else {
+                    self.cached_conversations.push(conversation.clone());
+                }
+                self.open_thread = Some(OpenThread {
+                    conversation_id: conversation.id.clone(),
+                    lines: Vec::new(),
+                });
+                self.chat_error = None;
+                Ok((conversation, participant))
+            }
+            Err(err) => {
+                self.chat_error = Some(err.message.clone());
+                Err(err)
+            }
+        }
     }
 
     pub fn open_thread(&self) -> Option<&OpenThread> {
