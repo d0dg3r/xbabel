@@ -4,7 +4,7 @@
 
 **Blocked by:** 01: App frame, clean rail & full stage
 
-**Status:** ready-for-agent
+**Status:** claimed
 
 - [ ] **Hub** exposes a unified **Settings** **Account** summary list grouped by **Context**, synthesised from configured **Account**s and standalone **CalendarSource**, **MailSource**, **AddressBookSource**, chat, and SIP entries so no configured source is orphaned.
 - [ ] Each **Settings** **Account** summary carries **Provider** badge, display title, localised **Provider**/auth kind, identity, live status with localised text, and capability tags.

@@ -10,6 +10,191 @@ fn settings_area_button_id(area: SettingsArea) -> &'static str {
 }
 
 impl XbabelHubView {
+    fn render_settings_area_entry<V>(
+        &self,
+        entry: SettingsAreaEntry,
+        active: bool,
+        on_click: V,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement + use<V>
+    where
+        V: Fn(&mut Self, &mut Window, &mut Context<Self>) + 'static,
+    {
+        let paint = surface::settings_choice(if active {
+            surface::NavigationState::Active
+        } else {
+            surface::NavigationState::Inactive
+        });
+        let body = surface::settings_body();
+        let meta = surface::settings_meta();
+        let id = settings_area_button_id(entry.area);
+        let subtitle = entry.subtitle.clone();
+        let badge = entry.count_badge.clone();
+        div()
+            .id(id)
+            .px_2()
+            .py_1()
+            .gap_0p5()
+            .cursor_pointer()
+            .when_some(paint.background, |row, background| {
+                row.rounded_md().bg(Self::settings_rgba(background))
+            })
+            .on_click(cx.listener(move |this, _, window, cx| {
+                on_click(this, window, cx);
+                cx.notify();
+            }))
+            .child(
+                h_flex()
+                    .w_full()
+                    .items_center()
+                    .justify_between()
+                    .gap_2()
+                    .child(
+                        div()
+                            .font_family(body.family)
+                            .font_weight(FontWeight(f32::from(body.weight)))
+                            .text_size(px(f32::from(body.size_px)))
+                            .text_color(Self::settings_rgba(paint.text))
+                            .child(entry.name),
+                    )
+                    .when_some(badge, |row, badge| {
+                        row.child(
+                            div()
+                                .font_family(meta.family)
+                                .font_weight(FontWeight(f32::from(meta.weight)))
+                                .text_size(px(f32::from(meta.size_px)))
+                                .text_color(Self::settings_rgba(meta.color))
+                                .child(badge),
+                        )
+                    }),
+            )
+            .child(
+                div()
+                    .font_family(meta.family)
+                    .font_weight(FontWeight(f32::from(meta.weight)))
+                    .text_size(px(f32::from(meta.size_px)))
+                    .text_color(Self::settings_rgba(meta.color))
+                    .child(subtitle),
+            )
+    }
+
+    fn render_settings_account_master(&self, cx: &mut Context<Self>) -> impl IntoElement {
+        let _ = cx;
+        let groups = self.hub.settings_account_groups();
+        let meta = surface::settings_meta();
+        let body = surface::settings_body();
+        let mut list = v_flex()
+            .id("settings-account-master")
+            .w(px(280.))
+            .h_full()
+            .gap_3()
+            .p_4()
+            .overflow_y_scroll()
+            .bg(Self::settings_rgba(surface::ChromeRole::Navy.color()))
+            .border_r_1()
+            .border_color(rgb(BORDER_HEX));
+        for group in groups {
+            let heading = self.hub.settings_account_group_heading(group.context);
+            list = list.child(
+                div()
+                    .font_family(meta.family)
+                    .font_weight(FontWeight(f32::from(meta.weight)))
+                    .text_size(px(f32::from(meta.size_px)))
+                    .text_color(Self::settings_rgba(meta.color))
+                    .child(format!("{heading} ({})", group.accounts.len())),
+            );
+            for account in group.accounts {
+                let badge_color = parse_hex_color(&account.provider_badge_accent_hex);
+                let status_color = match account.status {
+                    SettingsAccountStatus::Ok => meta.color,
+                    SettingsAccountStatus::Warning => {
+                        surface::settings_status(surface::SettingsStatus::Warning)
+                    }
+                    SettingsAccountStatus::Error => {
+                        surface::settings_status(surface::SettingsStatus::Error)
+                    }
+                };
+                let caps = account.capability_tags.join(" · ");
+                list = list.child(
+                    v_flex()
+                        .id(SharedString::from(format!(
+                            "settings-account-row-{}",
+                            account.account_id.0
+                        )))
+                        .gap_1()
+                        .px_2()
+                        .py_2()
+                        .rounded_md()
+                        .child(
+                            h_flex()
+                                .items_center()
+                                .gap_2()
+                                .child(
+                                    div()
+                                        .w(px(28.))
+                                        .h(px(28.))
+                                        .rounded_md()
+                                        .bg(rgb(badge_color))
+                                        .flex()
+                                        .items_center()
+                                        .justify_center()
+                                        .font_family(body.family)
+                                        .font_weight(FontWeight(600.))
+                                        .text_size(px(11.))
+                                        .text_color(rgb(0xFFFFFF))
+                                        .child(account.provider_badge_code.clone()),
+                                )
+                                .child(
+                                    v_flex()
+                                        .gap_0p5()
+                                        .child(
+                                            div()
+                                                .font_family(body.family)
+                                                .font_weight(FontWeight(f32::from(body.weight)))
+                                                .text_size(px(f32::from(body.size_px)))
+                                                .text_color(Self::settings_rgba(body.color))
+                                                .child(account.title.clone()),
+                                        )
+                                        .child(
+                                            div()
+                                                .font_family(meta.family)
+                                                .font_weight(FontWeight(f32::from(meta.weight)))
+                                                .text_size(px(f32::from(meta.size_px)))
+                                                .text_color(Self::settings_rgba(meta.color))
+                                                .child(account.provider_kind_label.clone()),
+                                        ),
+                                ),
+                        )
+                        .child(
+                            div()
+                                .font_family(meta.family)
+                                .font_weight(FontWeight(f32::from(meta.weight)))
+                                .text_size(px(f32::from(meta.size_px)))
+                                .text_color(Self::settings_rgba(meta.color))
+                                .child(account.identity.clone()),
+                        )
+                        .child(
+                            div()
+                                .font_family(meta.family)
+                                .font_weight(FontWeight(f32::from(meta.weight)))
+                                .text_size(px(f32::from(meta.size_px)))
+                                .text_color(Self::settings_rgba(status_color))
+                                .child(account.status_text.clone()),
+                        )
+                        .child(
+                            div()
+                                .font_family(meta.family)
+                                .font_weight(FontWeight(f32::from(meta.weight)))
+                                .text_size(px(f32::from(meta.size_px)))
+                                .text_color(Self::settings_rgba(meta.color))
+                                .child(caps),
+                        ),
+                );
+            }
+        }
+        list
+    }
+
     fn apply_interface_language(
         &mut self,
         language: InterfaceLanguage,
@@ -1111,16 +1296,22 @@ impl XbabelHubView {
         }
         for entry in self.hub.settings_areas() {
             let area = entry.area;
-            areas = areas.child(Self::settings_choice_button(
-                settings_area_button_id(area),
-                entry.name,
+            areas = areas.child(self.render_settings_area_entry(
+                entry,
                 area == selected,
                 move |this, _, _| this.hub.select_settings_area(area),
                 cx,
             ));
         }
 
-        h_flex().flex_1().h_full().child(areas).child(
+        h_flex()
+            .flex_1()
+            .h_full()
+            .child(areas)
+            .when(selected == SettingsArea::Accounts, |row| {
+                row.child(self.render_settings_account_master(cx))
+            })
+            .child(
             v_flex()
             .id("settings-scroll")
             .flex_1()

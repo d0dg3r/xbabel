@@ -49,6 +49,8 @@ pub struct SettingsSearchHit {
 pub struct SettingsAreaEntry {
     pub area: SettingsArea,
     pub name: String,
+    pub subtitle: String,
+    pub count_badge: Option<String>,
 }
 
 impl HubController {
@@ -58,22 +60,55 @@ impl HubController {
             InterfaceLanguage::German => "Sicherung",
             InterfaceLanguage::English => "Backup",
         };
+        let account_count = self.settings_account_count();
+        let accounts_subtitle = match self.interface_language {
+            InterfaceLanguage::German => format!("{account_count} aktiv · 14 Provider"),
+            InterfaceLanguage::English => format!("{account_count} active · 14 providers"),
+        };
+        let hub_subtitle = match self.interface_language {
+            InterfaceLanguage::German => "Sprache, Standardkalender, Jitsi",
+            InterfaceLanguage::English => "Language, default calendars, Jitsi",
+        };
+        let babelfish_subtitle = match self.interface_language {
+            InterfaceLanguage::German => "Entwürfe, lokales Ollama",
+            InterfaceLanguage::English => "Drafts, local Ollama",
+        };
+        let babelfish_badge = if self.babelfish_enabled() {
+            Some(
+                match self.interface_language {
+                    InterfaceLanguage::German => "Ein",
+                    InterfaceLanguage::English => "On",
+                }
+                .into(),
+            )
+        } else {
+            None
+        };
+        let backup_count = self.hub_backups().len();
         vec![
             SettingsAreaEntry {
                 area: SettingsArea::Accounts,
                 name: "Accounts".into(),
+                subtitle: accounts_subtitle,
+                count_badge: Some(account_count.to_string()),
             },
             SettingsAreaEntry {
                 area: SettingsArea::Hub,
                 name: "Hub".into(),
+                subtitle: hub_subtitle.into(),
+                count_badge: None,
             },
             SettingsAreaEntry {
                 area: SettingsArea::Babelfish,
                 name: "Babelfish".into(),
+                subtitle: babelfish_subtitle.into(),
+                count_badge: babelfish_badge,
             },
             SettingsAreaEntry {
                 area: SettingsArea::HubBackup,
                 name: backup.into(),
+                subtitle: "Argon2id + AES-256-GCM".into(),
+                count_badge: Some(backup_count.to_string()),
             },
         ]
     }
@@ -241,6 +276,62 @@ impl HubController {
 mod tests {
     use super::*;
     use xbabel_store::SqliteHubStore;
+
+    #[test]
+    fn english_settings_areas_carry_subtitles_and_count_badges() {
+        use xbabel_core::{AccountId, ContextKind, ProviderKind};
+        use xbabel_store::AccountConfig;
+
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let config = HubConfig {
+            accounts: vec![
+                AccountConfig {
+                    id: AccountId("work".into()),
+                    display_name: "Work".into(),
+                    provider: ProviderKind::TeamsOrg,
+                    context: ContextKind::Work,
+                },
+                AccountConfig {
+                    id: AccountId("personal".into()),
+                    display_name: "Personal".into(),
+                    provider: ProviderKind::TeamsPersonal,
+                    context: ContextKind::Personal,
+                },
+            ],
+            babelfish: xbabel_store::BabelfishConfig {
+                enabled: true,
+                ..xbabel_store::BabelfishConfig::default()
+            },
+            ..HubConfig::default()
+        };
+        let mut hub = HubController::boot(config, Box::new(store)).expect("boot");
+        hub.resolve_interface_language("en");
+        let areas = hub.settings_areas();
+        let accounts = areas
+            .iter()
+            .find(|area| area.area == SettingsArea::Accounts)
+            .expect("accounts");
+        assert_eq!(accounts.subtitle, "2 active · 14 providers");
+        assert_eq!(accounts.count_badge.as_deref(), Some("2"));
+        let hub_area = areas
+            .iter()
+            .find(|area| area.area == SettingsArea::Hub)
+            .expect("hub");
+        assert_eq!(hub_area.subtitle, "Language, default calendars, Jitsi");
+        assert_eq!(hub_area.count_badge, None);
+        let babelfish = areas
+            .iter()
+            .find(|area| area.area == SettingsArea::Babelfish)
+            .expect("babelfish");
+        assert_eq!(babelfish.subtitle, "Drafts, local Ollama");
+        assert_eq!(babelfish.count_badge.as_deref(), Some("On"));
+        let backup = areas
+            .iter()
+            .find(|area| area.area == SettingsArea::HubBackup)
+            .expect("backup");
+        assert_eq!(backup.subtitle, "Argon2id + AES-256-GCM");
+        assert_eq!(backup.count_badge.as_deref(), Some("0"));
+    }
 
     #[test]
     fn german_settings_lists_accounts_hub_babelfish_and_sicherung() {
