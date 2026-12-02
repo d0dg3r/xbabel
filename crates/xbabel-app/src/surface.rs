@@ -69,6 +69,10 @@ pub fn inter_regular() -> &'static [u8] {
     include_bytes!("../../../assets/fonts/Inter-Regular.ttf")
 }
 
+pub fn inter_semibold() -> &'static [u8] {
+    include_bytes!("../../../assets/fonts/Inter-SemiBold.ttf")
+}
+
 /// Ships beside the face. The shell loads the bytes; this text is the license.
 #[allow(dead_code)]
 pub fn inter_license() -> &'static str {
@@ -83,6 +87,77 @@ pub fn rail_and_filter_copy() -> RailCopy {
         pad_y_px: 4,
         size_px: 13,
         line_px: 18,
+    }
+}
+
+/// One Inter step on the Drafts shell.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct TypeRole {
+    pub family: &'static str,
+    pub weight: u16,
+    pub size_px: u16,
+    pub color: SurfaceColor,
+}
+
+/// Whether Drafts has an action that commits or enters.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum DraftsFront {
+    Enter,
+    Idle,
+}
+
+/// A button on the Drafts shell. No fill means a text action.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ActionRole {
+    pub fill: Option<SurfaceColor>,
+    pub text: SurfaceColor,
+}
+
+/// Chrome the Drafts page asks the surface system to paint.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct DraftsShell {
+    pub page_header: TypeRole,
+    pub body: TypeRole,
+    pub meta: TypeRole,
+    pub card: SurfaceColor,
+    pub filled_gold: Option<ActionRole>,
+    pub secondary: ActionRole,
+}
+
+pub fn drafts_shell(front: DraftsFront) -> DraftsShell {
+    let text = SurfaceColor::Opaque(0xF8_FA_FC);
+    let filled_gold = match front {
+        DraftsFront::Enter => Some(ActionRole {
+            fill: Some(SurfaceColor::Opaque(0xF5_C5_42)),
+            text: ChromeRole::Navy.color(),
+        }),
+        DraftsFront::Idle => None,
+    };
+    DraftsShell {
+        page_header: TypeRole {
+            family: "Inter",
+            weight: 600,
+            size_px: 20,
+            color: text,
+        },
+        body: TypeRole {
+            family: "Inter",
+            weight: 400,
+            size_px: 14,
+            color: text,
+        },
+        meta: TypeRole {
+            family: "Inter",
+            weight: 400,
+            size_px: 12,
+            color: SurfaceColor::Opaque(0x94_A3_B8),
+        },
+        card: SurfaceColor::Opaque(0x16_24_4C),
+        filled_gold,
+        secondary: ActionRole {
+            fill: None,
+            text: ChromeRole::Text.color(),
+        },
     }
 }
 
@@ -149,6 +224,86 @@ mod tests {
         assert_eq!(copy.pad_y_px, 4);
         assert_eq!(copy.size_px, 13);
         assert_eq!(copy.line_px, 18);
+    }
+
+    #[test]
+    fn drafts_page_header_is_inter_semibold() {
+        let header = drafts_shell(DraftsFront::Enter).page_header;
+        assert_eq!(header.family, "Inter");
+        assert_eq!(header.weight, 600);
+    }
+
+    #[test]
+    fn drafts_body_is_inter_regular() {
+        let body = drafts_shell(DraftsFront::Enter).body;
+        assert_eq!(body.family, "Inter");
+        assert_eq!(body.weight, 400);
+    }
+
+    #[test]
+    fn drafts_without_a_commit_action_has_no_filled_gold() {
+        assert_eq!(drafts_shell(DraftsFront::Idle).filled_gold, None);
+    }
+
+    #[test]
+    fn drafts_other_actions_are_text() {
+        let secondary = drafts_shell(DraftsFront::Enter).secondary;
+        assert_eq!(secondary.fill, None);
+        assert_eq!(secondary.text, SurfaceColor::Opaque(0xF8_FA_FC));
+    }
+
+    #[test]
+    fn drafts_commit_or_enter_is_the_filled_gold_button() {
+        let action = drafts_shell(DraftsFront::Enter)
+            .filled_gold
+            .expect("enter action");
+        assert_eq!(action.fill, Some(SurfaceColor::Opaque(0xF5_C5_42)));
+        assert_eq!(action.text, SurfaceColor::Opaque(0x09_10_24));
+    }
+
+    #[test]
+    fn drafts_card_is_a_step_on_the_navy_surface() {
+        assert_eq!(
+            drafts_shell(DraftsFront::Enter).card,
+            SurfaceColor::Opaque(0x16_24_4C)
+        );
+        assert_ne!(
+            drafts_shell(DraftsFront::Enter).card,
+            ChromeRole::Navy.color()
+        );
+    }
+
+    #[test]
+    fn drafts_meta_is_regular_smaller_and_muted() {
+        let shell = drafts_shell(DraftsFront::Enter);
+        assert_eq!(shell.meta.family, "Inter");
+        assert_eq!(shell.meta.weight, 400);
+        assert_eq!(shell.meta.size_px, 12);
+        assert!(shell.meta.size_px < shell.body.size_px);
+        assert_eq!(shell.meta.color, SurfaceColor::Opaque(0x94_A3_B8));
+        assert_eq!(shell.body.color, SurfaceColor::Opaque(0xF8_FA_FC));
+    }
+
+    #[test]
+    fn drafts_title_ships_inter_semibold() {
+        let bytes = inter_semibold();
+        assert!(bytes.len() > 20_000);
+        let magic = &bytes[..4];
+        assert!(
+            magic == [0x00, 0x01, 0x00, 0x00] || magic == *b"OTTO",
+            "bundled face is an OpenType font"
+        );
+        let semibold = [
+            0x00, b'S', 0x00, b'e', 0x00, b'm', 0x00, b'i', 0x00, b'B', 0x00, b'o', 0x00, b'l',
+            0x00, b'd',
+        ];
+        assert!(
+            bytes
+                .windows(semibold.len())
+                .any(|window| window == semibold),
+            "bundled face names SemiBold"
+        );
+        assert!(inter_license().contains("SIL Open Font License"));
     }
 
     #[test]
