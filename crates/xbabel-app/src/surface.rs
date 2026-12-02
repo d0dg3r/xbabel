@@ -25,6 +25,9 @@ pub enum ChromeRole {
     Navy,
     QuietGoldTint,
     Text,
+    Muted,
+    Card,
+    FilledGold,
 }
 
 impl ChromeRole {
@@ -33,6 +36,9 @@ impl ChromeRole {
             Self::Navy => SurfaceColor::Opaque(0x09_10_24),
             Self::QuietGoldTint => SurfaceColor::Wash(0xF5C5_4233),
             Self::Text => SurfaceColor::Opaque(0xF8_FA_FC),
+            Self::Muted => SurfaceColor::Opaque(0x94_A3_B8),
+            Self::Card => SurfaceColor::Opaque(0x16_24_4C),
+            Self::FilledGold => SurfaceColor::Opaque(0xF5_C5_42),
         }
     }
 }
@@ -97,6 +103,107 @@ pub struct TypePaint {
     pub weight: u16,
     pub size_px: u16,
     pub color: SurfaceColor,
+}
+
+pub fn calendar_page_header() -> TypePaint {
+    TypePaint {
+        family: "Inter",
+        weight: 600,
+        size_px: 18,
+        color: chrome_color(ChromeRole::Text),
+    }
+}
+
+pub fn calendar_body() -> TypePaint {
+    TypePaint {
+        family: "Inter",
+        weight: 400,
+        size_px: 14,
+        color: chrome_color(ChromeRole::Text),
+    }
+}
+
+pub fn calendar_meta() -> TypePaint {
+    TypePaint {
+        family: "Inter",
+        weight: 400,
+        size_px: 12,
+        color: calendar_role(ChromeRole::Muted),
+    }
+}
+
+/// Day, week, and month use the same quiet tint as the rail.
+pub fn calendar_view(state: NavigationState) -> NavigationPaint {
+    navigation(state)
+}
+
+pub fn calendar_card() -> SurfaceColor {
+    calendar_role(ChromeRole::Card)
+}
+
+fn calendar_role(role: ChromeRole) -> SurfaceColor {
+    calendar_chrome()
+        .iter()
+        .copied()
+        .find(|candidate| *candidate == role)
+        .expect("calendar chrome")
+        .color()
+}
+
+/// The one filled control. Every other calendar action stays text.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum CalendarAction {
+    CommitOrEnter,
+    Secondary,
+}
+
+pub fn calendar_action(action: CalendarAction) -> ActionPaint {
+    match action {
+        CalendarAction::CommitOrEnter => ActionPaint {
+            fill: Some(calendar_role(ChromeRole::FilledGold)),
+            text: calendar_role(ChromeRole::Navy),
+        },
+        CalendarAction::Secondary => ActionPaint {
+            fill: None,
+            text: calendar_role(ChromeRole::Text),
+        },
+    }
+}
+
+/// The front surface keeps the first commit-or-enter action filled.
+/// A later one is text, so gold stays a single button.
+pub fn calendar_front_actions(actions: &[CalendarAction]) -> Vec<ActionPaint> {
+    let mut filled = false;
+    actions
+        .iter()
+        .copied()
+        .map(|action| {
+            if action == CalendarAction::CommitOrEnter && !filled {
+                filled = true;
+                calendar_action(CalendarAction::CommitOrEnter)
+            } else if action == CalendarAction::CommitOrEnter {
+                calendar_action(CalendarAction::Secondary)
+            } else {
+                calendar_action(action)
+            }
+        })
+        .collect()
+}
+
+/// A CalendarSource color stays that source's color. It is not a chrome role.
+pub fn calendar_source_color(hex: u32) -> SurfaceColor {
+    SurfaceColor::Opaque(hex)
+}
+
+pub fn calendar_chrome() -> &'static [ChromeRole] {
+    &[
+        ChromeRole::Navy,
+        ChromeRole::Card,
+        ChromeRole::QuietGoldTint,
+        ChromeRole::Text,
+        ChromeRole::Muted,
+        ChromeRole::FilledGold,
+    ]
 }
 
 /// One Inter step on the Drafts shell.
@@ -337,6 +444,127 @@ mod tests {
     }
 
     #[test]
+    fn calendar_has_one_inter_semibold_page_header() {
+        let header = calendar_page_header();
+        assert_eq!(header.family, "Inter");
+        assert_eq!(header.weight, 600);
+        assert_eq!(header.color, SurfaceColor::Opaque(0xF8_FA_FC));
+    }
+
+    #[test]
+    fn calendar_title_step_is_larger_than_the_body() {
+        assert_eq!(calendar_page_header().size_px, 18);
+        assert_eq!(calendar_body().size_px, 14);
+    }
+
+    #[test]
+    fn calendar_body_is_inter_regular() {
+        let body = calendar_body();
+        assert_eq!(body.family, "Inter");
+        assert_eq!(body.weight, 400);
+        assert_eq!(body.size_px, 14);
+        assert_eq!(body.color, SurfaceColor::Opaque(0xF8_FA_FC));
+    }
+
+    #[test]
+    fn calendar_meta_is_regular_smaller_and_muted() {
+        let meta = calendar_meta();
+        assert_eq!(meta.family, "Inter");
+        assert_eq!(meta.weight, 400);
+        assert_eq!(meta.size_px, 12);
+        assert_eq!(calendar_body().size_px, 14);
+        assert_eq!(meta.color, SurfaceColor::Opaque(0x94_A3_B8));
+    }
+
+    #[test]
+    fn active_calendar_view_is_a_quiet_gold_tint() {
+        let paint = calendar_view(NavigationState::Active);
+        assert_eq!(paint.background, Some(SurfaceColor::Wash(0xF5C5_4233)));
+        assert_eq!(paint.text, SurfaceColor::Opaque(0xF8_FA_FC));
+    }
+
+    #[test]
+    fn inactive_calendar_view_is_text_only() {
+        let paint = calendar_view(NavigationState::Inactive);
+        assert_eq!(paint.background, None);
+        assert_eq!(paint.text, SurfaceColor::Opaque(0xF8_FA_FC));
+    }
+
+    #[test]
+    fn calendar_cards_use_the_shared_navy_card_surface() {
+        assert_eq!(calendar_card(), SurfaceColor::Opaque(0x16_24_4C));
+    }
+
+    #[test]
+    fn calendar_commit_or_enter_action_is_filled_gold() {
+        let paint = calendar_action(CalendarAction::CommitOrEnter);
+        assert_eq!(paint.fill, Some(SurfaceColor::Opaque(0xF5_C5_42)));
+        assert_eq!(paint.text, SurfaceColor::Opaque(0x09_10_24));
+    }
+
+    #[test]
+    fn calendar_secondary_action_is_text_only() {
+        let paint = calendar_action(CalendarAction::Secondary);
+        assert_eq!(paint.fill, None);
+        assert_eq!(paint.text, SurfaceColor::Opaque(0xF8_FA_FC));
+    }
+
+    #[test]
+    fn calendar_front_surface_fills_at_most_one_gold_button() {
+        let paints = calendar_front_actions(&[
+            CalendarAction::Secondary,
+            CalendarAction::CommitOrEnter,
+            CalendarAction::CommitOrEnter,
+        ]);
+        assert_eq!(paints[1].fill, Some(SurfaceColor::Opaque(0xF5_C5_42)));
+        assert_eq!(paints[0].fill, None);
+        assert_eq!(paints[2].fill, None);
+    }
+
+    #[test]
+    fn calendar_without_a_commit_action_shows_no_filled_gold() {
+        let paints =
+            calendar_front_actions(&[CalendarAction::Secondary, CalendarAction::Secondary]);
+        assert_eq!(paints.len(), 2);
+        assert!(paints.iter().all(|paint| paint.fill.is_none()));
+    }
+
+    #[test]
+    fn calendar_source_color_stays_that_source_color() {
+        assert_eq!(
+            calendar_source_color(0x2D_D4_BF),
+            SurfaceColor::Opaque(0x2D_D4_BF)
+        );
+        assert_eq!(
+            calendar_source_color(0x60_A5_FA),
+            SurfaceColor::Opaque(0x60_A5_FA)
+        );
+    }
+
+    #[test]
+    fn teal_is_not_a_calendar_chrome_role() {
+        let colors: Vec<SurfaceColor> = calendar_chrome().iter().map(|role| role.color()).collect();
+        assert_eq!(
+            colors,
+            vec![
+                SurfaceColor::Opaque(0x09_10_24),
+                SurfaceColor::Opaque(0x16_24_4C),
+                SurfaceColor::Wash(0xF5C5_4233),
+                SurfaceColor::Opaque(0xF8_FA_FC),
+                SurfaceColor::Opaque(0x94_A3_B8),
+                SurfaceColor::Opaque(0xF5_C5_42),
+            ]
+        );
+    }
+
+    #[test]
+    fn calendar_source_color_is_not_a_chrome_role() {
+        let source = calendar_source_color(0x2D_D4_BF);
+        let chrome: Vec<SurfaceColor> = calendar_chrome().iter().map(|role| role.color()).collect();
+        assert!(!chrome.contains(&source));
+    }
+
+    #[test]
     fn drafts_page_header_is_inter_semibold() {
         let header = drafts_shell(DraftsFront::Enter).page_header;
         assert_eq!(header.family, "Inter");
@@ -547,6 +775,29 @@ mod tests {
     }
 
     #[test]
+    fn inter_semibold_ships_with_the_app() {
+        let bytes = inter_semibold();
+        assert!(bytes.len() > 20_000);
+        let magic = &bytes[..4];
+        assert!(
+            magic == [0x00, 0x01, 0x00, 0x00] || magic == *b"OTTO",
+            "bundled face is an OpenType font"
+        );
+        let semibold_utf16_be = [
+            0x00, b'S', 0x00, b'e', 0x00, b'm', 0x00, b'i', 0x00, b'B', 0x00, b'o', 0x00, b'l',
+            0x00, b'd',
+        ];
+        assert!(
+            bytes
+                .windows(semibold_utf16_be.len())
+                .any(|window| window == semibold_utf16_be),
+            "bundled face names SemiBold"
+        );
+        assert_eq!(open_type_weight_class(bytes), 600);
+        assert!(inter_license().contains("SIL Open Font License"));
+    }
+
+    #[test]
     fn inter_ships_with_the_app_under_the_open_font_license() {
         let bytes = inter_regular();
         assert!(bytes.len() > 20_000);
@@ -563,5 +814,18 @@ mod tests {
             "bundled face names Inter"
         );
         assert!(inter_license().contains("SIL Open Font License"));
+    }
+
+    fn open_type_weight_class(bytes: &[u8]) -> u16 {
+        let table_count = u16::from_be_bytes([bytes[4], bytes[5]]) as usize;
+        for index in 0..table_count {
+            let offset = 12 + index * 16;
+            if &bytes[offset..offset + 4] == b"OS/2" {
+                let table_offset =
+                    u32::from_be_bytes(bytes[offset + 8..offset + 12].try_into().unwrap()) as usize;
+                return u16::from_be_bytes([bytes[table_offset + 4], bytes[table_offset + 5]]);
+            }
+        }
+        panic!("OS/2 table missing");
     }
 }
