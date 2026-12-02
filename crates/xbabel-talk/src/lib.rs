@@ -349,7 +349,8 @@ impl ChatProvider for TalkHttpChatProvider {
             .map(|m| ChatLine {
                 id: m.id.to_string(),
                 body: m.message,
-            })
+            parts: Vec::new(),
+        })
             .collect();
         lines.reverse();
         Ok(lines)

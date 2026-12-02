@@ -224,6 +224,7 @@ pub fn parse_messages(value: &serde_json::Value) -> Vec<ChatLine> {
         .map(|row| ChatLine {
             id: row["id"].as_str().unwrap_or_default().to_string(),
             body: row["body"].as_str().unwrap_or_default().to_string(),
+            parts: Vec::new(),
         })
         .collect()
 }

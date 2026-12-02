@@ -113,7 +113,7 @@ pub async fn latest_personal_messages<T: MessageTransport>(
         .filter_map(|message| {
             let id = message["id"].as_str()?.to_string();
             let body = message["content"].as_str().unwrap_or("").to_string();
-            Some(ChatLine { id, body })
+            Some(ChatLine::plain(id, body))
         })
         .collect())
 }
@@ -231,6 +231,43 @@ impl ChatProvider for TeamsPersonalLibraryChat {
 
     fn list_channels(&self) -> Result<Vec<ChannelSummary>, ProviderError> {
         Err(personal_surface_not_researched("channel"))
+    }
+
+    fn add_reaction(
+        &mut self,
+        _conversation_id: &str,
+        _message_id: &str,
+        _reaction: &str,
+    ) -> Result<(), ProviderError> {
+        Err(personal_not_researched(PersonalOperation::React))
+    }
+
+    fn remove_reaction(
+        &mut self,
+        _conversation_id: &str,
+        _message_id: &str,
+        _reaction: &str,
+    ) -> Result<(), ProviderError> {
+        Err(personal_not_researched(PersonalOperation::React))
+    }
+
+    fn invoke_card_action(
+        &mut self,
+        _conversation_id: &str,
+        _message_id: &str,
+        _action_name: &str,
+        _action_value_json: &str,
+    ) -> Result<(), ProviderError> {
+        Err(personal_surface_not_researched("card"))
+    }
+
+    fn send_gif(
+        &mut self,
+        _conversation_id: &str,
+        _gif_url: &str,
+        _title: &str,
+    ) -> Result<(), ProviderError> {
+        Err(personal_surface_not_researched("gif"))
     }
 }
 

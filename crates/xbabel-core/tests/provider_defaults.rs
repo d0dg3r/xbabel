@@ -50,6 +50,75 @@ fn chat_list_channels_defaults_to_unsupported() {
     );
 }
 
+#[test]
+fn chat_add_reaction_defaults_to_unsupported() {
+    let mut chat = StubChat {
+        account_id: AccountId("stub".into()),
+    };
+    let err = chat
+        .add_reaction("19:chat@unq.gbl.spaces", "1000", "👍")
+        .expect_err("default must reject add_reaction");
+    assert!(
+        err.message.contains("nicht unterstützt"),
+        "unexpected message: {}",
+        err.message
+    );
+}
+
+#[test]
+fn chat_remove_reaction_defaults_to_unsupported() {
+    let mut chat = StubChat {
+        account_id: AccountId("stub".into()),
+    };
+    let err = chat
+        .remove_reaction("19:chat@unq.gbl.spaces", "1000", "👍")
+        .expect_err("default must reject remove_reaction");
+    assert!(
+        err.message.contains("nicht unterstützt"),
+        "unexpected message: {}",
+        err.message
+    );
+}
+
+#[test]
+fn chat_invoke_card_action_defaults_to_unsupported() {
+    let mut chat = StubChat {
+        account_id: AccountId("stub".into()),
+    };
+    let err = chat
+        .invoke_card_action(
+            "19:chat@unq.gbl.spaces",
+            "1000",
+            "messageback",
+            r#"{"type":"submit"}"#,
+        )
+        .expect_err("default must reject invoke_card_action");
+    assert!(
+        err.message.contains("nicht unterstützt"),
+        "unexpected message: {}",
+        err.message
+    );
+}
+
+#[test]
+fn chat_send_gif_defaults_to_unsupported() {
+    let mut chat = StubChat {
+        account_id: AccountId("stub".into()),
+    };
+    let err = chat
+        .send_gif(
+            "19:chat@unq.gbl.spaces",
+            "https://media0.giphy.com/media/a/giphy.gif",
+            "Wave",
+        )
+        .expect_err("default must reject send_gif");
+    assert!(
+        err.message.contains("nicht unterstützt"),
+        "unexpected message: {}",
+        err.message
+    );
+}
+
 struct StubCall {
     account_id: AccountId,
 }

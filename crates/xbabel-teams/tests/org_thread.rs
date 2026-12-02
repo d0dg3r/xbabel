@@ -184,6 +184,7 @@ async fn org_library_chat_provider_opens_thread_send_and_mark_read() {
         vec![ChatLine {
             id: "1000".into(),
             body: "Ship the hub".into(),
+            parts: Vec::new(),
         }],
         1000,
     );
@@ -246,6 +247,7 @@ async fn org_library_chat_send_and_mark_read_with_transport_use_chatsvc() {
         vec![ChatLine {
             id: "2000".into(),
             body: "hi".into(),
+            parts: Vec::new(),
         }],
         2000,
     );

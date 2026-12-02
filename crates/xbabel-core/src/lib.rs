@@ -22,10 +22,9 @@ pub use domain::{
     AccountId, AddressBookSourceConfig, AddressBookSourceKind, CalendarSourceConfig,
     CalendarSourceKind, CallState, ChannelSummary, ChatLine, ContextFilter, ContextKind,
     ConversationKind, ConversationSummary, DraftProposal, DraftProposalKind, InterfaceLanguage,
-    MailSourceConfig,
-    MailSourceKind, MatrixAccountConfig, MeetingLink, MeetingPlatform, PluginAccountConfig,
-    PresenceStatus, ProviderKind, RsvpStatus, SessionHealth, SipEndpointConfig, SipTransport,
-    SlackAccountConfig, TalkAccountConfig, UnifiedEvent,
+    MailSourceConfig, MailSourceKind, MatrixAccountConfig, MeetingLink, MeetingPlatform,
+    MessagePart, PluginAccountConfig, PresenceStatus, ProviderKind, RsvpStatus, SessionHealth,
+    SipEndpointConfig, SipTransport, SlackAccountConfig, TalkAccountConfig, UnifiedEvent,
 };
 pub use meeting_link::{detect_meeting_platform, host_from_http_url, normalize_join_url};
 pub use person_mail::{

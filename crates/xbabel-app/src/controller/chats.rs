@@ -552,6 +552,7 @@ impl HubController {
             thread.lines.push(ChatLine {
                 id: format!("local-{}", thread.lines.len()),
                 body: text.to_string(),
+                parts: Vec::new(),
             });
         }
         self.chat_error = None;

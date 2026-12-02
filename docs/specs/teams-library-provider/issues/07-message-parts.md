@@ -4,11 +4,11 @@
 
 **Blocked by:** 03, 06
 
-**Status:** claimed
+**Status:** done
 
-- [ ] Eine Datei an einer Nachricht erscheint als Teil der Nachricht.
-- [ ] Eine Adaptive Card wird an der Nachricht dargestellt; ihre Aktion läuft oder scheitert sichtbar.
-- [ ] Reaktion setzen und entfernen funktioniert.
-- [ ] Ein GIF lässt sich in eine Nachricht einfügen.
-- [ ] Dasselbe gilt in **Conversation** und **Channel**.
-- [ ] Headless-Tests decken die vier Nachrichtenteile und den Kartenfehler ab.
+- [x] Eine Datei an einer Nachricht erscheint als Teil der Nachricht.
+- [x] Eine Adaptive Card wird an der Nachricht dargestellt; ihre Aktion läuft oder scheitert sichtbar.
+- [x] Reaktion setzen und entfernen funktioniert.
+- [x] Ein GIF lässt sich in eine Nachricht einfügen.
+- [x] Dasselbe gilt in **Conversation** und **Channel**.
+- [x] Headless-Tests decken die vier Nachrichtenteile und den Kartenfehler ab.
