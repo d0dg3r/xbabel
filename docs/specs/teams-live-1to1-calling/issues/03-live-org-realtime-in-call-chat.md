@@ -4,7 +4,7 @@
 
 **Blocked by:** 01: Live Teams Sessions, Tokio Runtime Bridge & Persistent Sign-In
 
-**Status:** ready-for-agent
+**Status:** claimed
 
 - [ ] Provider (`xbabel-teams`): Org chat realtime runs on a dedicated `chatsvc::Realtime` instance (distinct `InstanceNames` separate from `CallEngine`) and forwards live `MessageEvent`, `TypingEvent`, and `PresenceUpdate` events.
 - [ ] Hub (`HubController`): Sending a message in any **Conversation** (including the active **Call**'s 1:1 **Conversation**) succeeds while `SessionUse::InCall` (no longer blocked).
