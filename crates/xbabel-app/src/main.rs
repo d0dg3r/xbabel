@@ -2,6 +2,7 @@
 
 mod babelfish;
 mod controller;
+mod surface;
 mod ui_calendar;
 mod ui_drafts;
 mod ui_palette;
@@ -61,6 +62,24 @@ const TEXT_MAIN: u32 = 0xF8FAFC;
 const TEXT_MUTED: u32 = 0x94A3B8;
 
 const COLOR_SWATCHES: [&str; 4] = ["#F5C542", "#2DD4BF", "#FB923C", "#60A5FA"];
+
+fn surface_rgba(color: surface::SurfaceColor) -> Rgba {
+    match color {
+        surface::SurfaceColor::Opaque(hex) => rgb(hex),
+        surface::SurfaceColor::Wash(hex) => rgba(hex),
+    }
+}
+
+fn rail_label(label: impl Into<SharedString>) -> impl IntoElement {
+    let copy = surface::rail_and_filter_copy();
+    div()
+        .font_family(copy.family)
+        .font_weight(FontWeight(f32::from(copy.weight)))
+        .text_size(px(f32::from(copy.size_px)))
+        .line_height(px(f32::from(copy.line_px)))
+        .text_color(rgb(TEXT_MUTED))
+        .child(label.into())
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum OnboardingMode {
@@ -368,6 +387,44 @@ impl XbabelHubView {
             }))
             .child(label.into())
     }
+
+    fn navigation_control<
+        T: Into<ElementId>,
+        U: Into<SharedString>,
+        V: Fn(&mut Self, &mut Window, &mut Context<Self>) + 'static,
+    >(
+        id: T,
+        label: U,
+        active: bool,
+        on_click: V,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement + use<T, U, V> {
+        let paint = surface::navigation(if active {
+            surface::NavigationState::Active
+        } else {
+            surface::NavigationState::Inactive
+        });
+        let copy = surface::rail_and_filter_copy();
+        div()
+            .id(id)
+            .px(px(f32::from(copy.pad_x_px)))
+            .py(px(f32::from(copy.pad_y_px)))
+            .text_size(px(f32::from(copy.size_px)))
+            .line_height(px(f32::from(copy.line_px)))
+            .font_family(copy.family)
+            .font_weight(FontWeight(f32::from(copy.weight)))
+            .text_color(surface_rgba(paint.text))
+            .cursor_pointer()
+            .when_some(paint.background, |row, background| {
+                row.bg(surface_rgba(background))
+            })
+            .on_click(cx.listener(move |this, _, window, cx| {
+                on_click(this, window, cx);
+                cx.notify();
+            }))
+            .child(label.into())
+    }
+
     fn render_rail(&self, cx: &mut Context<Self>) -> impl IntoElement {
         let filter = self.hub.context_filter();
         let section = self.hub.section();
@@ -375,7 +432,7 @@ impl XbabelHubView {
         v_flex()
             .w(px(220.))
             .h_full()
-            .bg(rgb(RAIL_BG))
+            .bg(surface_rgba(surface::ChromeRole::Navy.color()))
             .border_r_1()
             .border_color(rgb(BORDER_HEX))
             .p_4()
@@ -412,17 +469,11 @@ impl XbabelHubView {
                     .child(
                         v_flex()
                             .gap_1()
-                            .child(
-                                div()
-                                    .text_xs()
-                                    .font_semibold()
-                                    .text_color(rgb(TEXT_MUTED))
-                                    .child(self.hub.context_heading()),
-                            )
+                            .child(rail_label(self.hub.context_heading()))
                             .child(
                                 h_flex()
                                     .gap_1()
-                                    .child(Self::pill_button(
+                                    .child(Self::navigation_control(
                                         "ctx-all",
                                         self.hub.context_filter_label(ContextFilter::All),
                                         filter == ContextFilter::All,
@@ -431,7 +482,7 @@ impl XbabelHubView {
                                         },
                                         cx,
                                     ))
-                                    .child(Self::pill_button(
+                                    .child(Self::navigation_control(
                                         "ctx-work",
                                         self.hub.context_filter_label(ContextFilter::Work),
                                         filter == ContextFilter::Work,
@@ -440,7 +491,7 @@ impl XbabelHubView {
                                         },
                                         cx,
                                     ))
-                                    .child(Self::pill_button(
+                                    .child(Self::navigation_control(
                                         "ctx-pers",
                                         self.hub.context_filter_label(ContextFilter::Personal),
                                         filter == ContextFilter::Personal,
@@ -452,16 +503,11 @@ impl XbabelHubView {
                             ),
                     )
                     .child({
-                        let mut areas = v_flex().gap_1().child(
-                            div()
-                                .text_xs()
-                                .font_semibold()
-                                .text_color(rgb(TEXT_MUTED))
-                                .child(self.hub.areas_heading()),
-                        );
+                        let mut areas =
+                            v_flex().gap_1().child(rail_label(self.hub.areas_heading()));
                         for entry in self.hub.area_rail() {
                             let target = entry.section;
-                            areas = areas.child(Self::pill_button(
+                            areas = areas.child(Self::navigation_control(
                                 entry.id,
                                 entry.label,
                                 section == target,
@@ -475,20 +521,20 @@ impl XbabelHubView {
             .child(
                 v_flex()
                     .gap_2()
-                    .child(Self::pill_button(
+                    .child(Self::navigation_control(
                         "nav-settings",
                         self.hub.settings_rail_label(),
                         section == HubSection::Settings,
                         |this, _, _| this.hub.set_section(HubSection::Settings),
                         cx,
                     ))
-                    .child(div().text_xs().text_color(rgb(TEXT_MUTED)).child({
+                    .child({
                         let sources = &self.hub.config().calendar_sources;
-                        self.hub.rail_source_count(
+                        rail_label(self.hub.rail_source_count(
                             sources.len(),
                             sources.iter().filter(|source| source.enabled).count(),
-                        )
-                    })),
+                        ))
+                    }),
             )
     }
 }
@@ -746,6 +792,9 @@ fn main() {
         .with_assets(gpui_kit::assets::Assets)
         .run(move |cx| {
             gpui_kit::init(cx);
+            cx.text_system()
+                .add_fonts(vec![std::borrow::Cow::Borrowed(surface::inter_regular())])
+                .expect("load bundled Inter");
             gpui_kit::component::Theme::change(gpui_kit::component::ThemeMode::Dark, None, cx);
             let mut hub_opt = Some(hub);
             let paths_clone = paths.clone();
