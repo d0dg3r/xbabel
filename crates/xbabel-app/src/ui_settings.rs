@@ -115,7 +115,10 @@ impl XbabelHubView {
                     .update(cx, |input, cx| input.set_value(String::new(), window, cx));
             }
             Err(err) => {
-                self.onboarding_status = Some(self.hub.visible_failure(&err.to_string()));
+                self.onboarding_status = Some(onboarding_notice(
+                    self.hub.visible_failure(&err.to_string()),
+                    true,
+                ));
             }
         }
     }
@@ -124,7 +127,10 @@ impl XbabelHubView {
         match self.hub.delete_hub_backup(name) {
             Ok(()) => self.onboarding_status = None,
             Err(err) => {
-                self.onboarding_status = Some(self.hub.visible_failure(&err.to_string()));
+                self.onboarding_status = Some(onboarding_notice(
+                    self.hub.visible_failure(&err.to_string()),
+                    true,
+                ));
             }
         }
     }
@@ -142,7 +148,10 @@ impl XbabelHubView {
         {
             Ok(()) => self.onboarding_status = None,
             Err(err) => {
-                self.onboarding_status = Some(self.hub.visible_failure(&err.to_string()));
+                self.onboarding_status = Some(onboarding_notice(
+                    self.hub.visible_failure(&err.to_string()),
+                    true,
+                ));
             }
         }
     }
@@ -159,7 +168,10 @@ impl XbabelHubView {
         {
             Ok(_) => self.onboarding_status = None,
             Err(err) => {
-                self.onboarding_status = Some(self.hub.visible_failure(&err.to_string()));
+                self.onboarding_status = Some(onboarding_notice(
+                    self.hub.visible_failure(&err.to_string()),
+                    true,
+                ));
             }
         }
     }
@@ -182,7 +194,10 @@ impl XbabelHubView {
         {
             Ok(_) => self.onboarding_status = None,
             Err(err) => {
-                self.onboarding_status = Some(self.hub.visible_failure(&err.to_string()));
+                self.onboarding_status = Some(onboarding_notice(
+                    self.hub.visible_failure(&err.to_string()),
+                    true,
+                ));
             }
         }
     }
@@ -191,7 +206,10 @@ impl XbabelHubView {
         match self.hub.confirm_hub_backup_import() {
             Ok(()) => self.onboarding_status = None,
             Err(err) => {
-                self.onboarding_status = Some(self.hub.visible_failure(&err.to_string()));
+                self.onboarding_status = Some(onboarding_notice(
+                    self.hub.visible_failure(&err.to_string()),
+                    true,
+                ));
             }
         }
     }
@@ -224,8 +242,10 @@ impl XbabelHubView {
                     self.launch_teams_session(&spec, TeamsLaunchMode::Visible);
                 }
                 Err(err) => {
-                    self.onboarding_status =
-                        Some(self.hub.settings_save_teams_failed(&err.to_string()));
+                    self.onboarding_status = Some(onboarding_notice(
+                        self.hub.settings_save_teams_failed(&err.to_string()),
+                        false,
+                    ));
                 }
             }
             return;
@@ -236,15 +256,18 @@ impl XbabelHubView {
                 match resolve_google_client_credentials(Some(&username), Some(&password)) {
                     Ok(creds) => creds,
                     Err(_err) => {
-                        self.onboarding_status =
-                            Some(self.hub.settings_google_client_id_missing().into());
+                        self.onboarding_status = Some(onboarding_notice(
+                            self.hub.settings_google_client_id_missing(),
+                            false,
+                        ));
                         return;
                     }
                 };
             let mut listener = match OAuthLoopbackListener::bind() {
                 Ok(l) => l,
                 Err(err) => {
-                    self.onboarding_status = Some(self.hub.settings_shown_message(&err));
+                    self.onboarding_status =
+                        Some(onboarding_notice(self.hub.settings_shown_message(&err), false));
                     return;
                 }
             };
@@ -262,7 +285,8 @@ impl XbabelHubView {
             };
             let context = self.onboarding_context;
             let no_refresh = self.hub.settings_google_no_refresh().to_string();
-            self.onboarding_status = Some(self.hub.settings_browser_google().into());
+            self.onboarding_status =
+                Some(onboarding_notice(self.hub.settings_browser_google(), false));
 
             cx.spawn(async move |this, cx| {
                 let result = cx
@@ -307,20 +331,26 @@ impl XbabelHubView {
                                 calendars,
                             ) {
                                 Ok(_) => {
-                                    view.onboarding_status =
-                                        Some(view.hub.settings_google_connected(count, &display));
+                                    view.onboarding_status = Some(onboarding_notice(
+                                        view.hub.settings_google_connected(count, &display),
+                                        false,
+                                    ));
                                     view.trigger_sync(cx);
                                 }
                                 Err(err) => {
-                                    view.onboarding_status = Some(
+                                    view.onboarding_status = Some(onboarding_notice(
                                         view.hub.settings_google_save_failed(&err.to_string()),
-                                    );
+                                        false,
+                                    ));
                                 }
                             }
                         }
                         Err(err) => {
-                            view.onboarding_status = Some(view.hub.settings_google_oauth_failed(
-                                &view.hub.settings_shown_message(&err),
+                            view.onboarding_status = Some(onboarding_notice(
+                                view.hub.settings_google_oauth_failed(
+                                    &view.hub.settings_shown_message(&err),
+                                ),
+                                false,
                             ));
                         }
                     }
@@ -332,7 +362,7 @@ impl XbabelHubView {
         }
 
         if raw_url.is_empty() {
-            self.onboarding_status = Some(self.hub.settings_need_url().into());
+            self.onboarding_status = Some(onboarding_notice(self.hub.settings_need_url(), false));
             return;
         }
 
@@ -349,13 +379,19 @@ impl XbabelHubView {
                 self.onboarding_color,
             ) {
                 Ok(_) => {
-                    self.onboarding_status = Some(self.hub.settings_ics_added(&display));
+                    self.onboarding_status = Some(onboarding_notice(
+                        self.hub.settings_ics_added(&display),
+                        false,
+                    ));
                     self.name_input
                         .update(cx, |input, cx| input.set_value("", window, cx));
                     self.trigger_sync(cx);
                 }
                 Err(err) => {
-                    self.onboarding_status = Some(self.hub.visible_failure(&err.to_string()))
+                    self.onboarding_status = Some(onboarding_notice(
+                        self.hub.visible_failure(&err.to_string()),
+                        true,
+                    ))
                 }
             }
             return;
@@ -363,11 +399,15 @@ impl XbabelHubView {
 
         if self.onboarding_mode == OnboardingMode::ImapMail {
             if raw_url.is_empty() {
-                self.onboarding_status = Some(self.hub.settings_need_imap_host().into());
+                self.onboarding_status =
+                    Some(onboarding_notice(self.hub.settings_need_imap_host(), false));
                 return;
             }
             if username.is_empty() || password.is_empty() {
-                self.onboarding_status = Some(self.hub.settings_need_imap_secret().into());
+                self.onboarding_status = Some(onboarding_notice(
+                    self.hub.settings_need_imap_secret(),
+                    false,
+                ));
                 return;
             }
             let (host, port) = parse_imap_host_port(&raw_url);
@@ -385,7 +425,10 @@ impl XbabelHubView {
                     } else {
                         name
                     };
-                    self.onboarding_status = Some(self.hub.settings_imap_connected(&label));
+                    self.onboarding_status = Some(onboarding_notice(
+                        self.hub.settings_imap_connected(&label),
+                        false,
+                    ));
                     self.name_input
                         .update(cx, |input, cx| input.set_value("", window, cx));
                     self.password_input
@@ -393,7 +436,10 @@ impl XbabelHubView {
                     self.trigger_sync(cx);
                 }
                 Err(err) => {
-                    self.onboarding_status = Some(self.hub.visible_failure(&err.to_string()))
+                    self.onboarding_status = Some(onboarding_notice(
+                        self.hub.visible_failure(&err.to_string()),
+                        true,
+                    ))
                 }
             }
             return;
@@ -401,11 +447,17 @@ impl XbabelHubView {
 
         if self.onboarding_mode == OnboardingMode::CardDavContacts {
             if raw_url.is_empty() {
-                self.onboarding_status = Some(self.hub.settings_need_carddav_url().into());
+                self.onboarding_status = Some(onboarding_notice(
+                    self.hub.settings_need_carddav_url(),
+                    false,
+                ));
                 return;
             }
             if username.is_empty() || password.is_empty() {
-                self.onboarding_status = Some(self.hub.settings_need_carddav_secret().into());
+                self.onboarding_status = Some(onboarding_notice(
+                    self.hub.settings_need_carddav_secret(),
+                    false,
+                ));
                 return;
             }
             match self.hub.add_carddav_address_book(
@@ -421,7 +473,10 @@ impl XbabelHubView {
                     } else {
                         name
                     };
-                    self.onboarding_status = Some(self.hub.settings_carddav_connected(&label));
+                    self.onboarding_status = Some(onboarding_notice(
+                        self.hub.settings_carddav_connected(&label),
+                        false,
+                    ));
                     self.name_input
                         .update(cx, |input, cx| input.set_value("", window, cx));
                     self.password_input
@@ -429,7 +484,10 @@ impl XbabelHubView {
                     self.trigger_sync(cx);
                 }
                 Err(err) => {
-                    self.onboarding_status = Some(self.hub.visible_failure(&err.to_string()))
+                    self.onboarding_status = Some(onboarding_notice(
+                        self.hub.visible_failure(&err.to_string()),
+                        true,
+                    ))
                 }
             }
             return;
@@ -437,11 +495,17 @@ impl XbabelHubView {
 
         if self.onboarding_mode == OnboardingMode::MatrixChat {
             if raw_url.is_empty() {
-                self.onboarding_status = Some(self.hub.settings_need_matrix_url().into());
+                self.onboarding_status = Some(onboarding_notice(
+                    self.hub.settings_need_matrix_url(),
+                    false,
+                ));
                 return;
             }
             if username.is_empty() || password.is_empty() {
-                self.onboarding_status = Some(self.hub.settings_need_matrix_secret().into());
+                self.onboarding_status = Some(onboarding_notice(
+                    self.hub.settings_need_matrix_secret(),
+                    false,
+                ));
                 return;
             }
             let device_id = if name.is_empty() {
@@ -458,8 +522,10 @@ impl XbabelHubView {
                 self.onboarding_context,
             ) {
                 Ok(_) => {
-                    self.onboarding_status =
-                        Some(self.hub.settings_matrix_connected(&username, device_id));
+                    self.onboarding_status = Some(onboarding_notice(
+                        self.hub.settings_matrix_connected(&username, device_id),
+                        false,
+                    ));
                     self.name_input
                         .update(cx, |input, cx| input.set_value("", window, cx));
                     self.password_input
@@ -467,7 +533,10 @@ impl XbabelHubView {
                     self.trigger_sync(cx);
                 }
                 Err(err) => {
-                    self.onboarding_status = Some(self.hub.visible_failure(&err.to_string()))
+                    self.onboarding_status = Some(onboarding_notice(
+                        self.hub.visible_failure(&err.to_string()),
+                        true,
+                    ))
                 }
             }
             return;
@@ -486,13 +555,17 @@ impl XbabelHubView {
                     password.clone()
                 };
                 if client_id.is_empty() || client_secret.is_empty() {
-                    self.onboarding_status = Some(self.hub.settings_slack_need_client().into());
+                    self.onboarding_status = Some(onboarding_notice(
+                        self.hub.settings_slack_need_client(),
+                        false,
+                    ));
                     return;
                 }
                 let mut listener = match OAuthLoopbackListener::bind() {
                     Ok(l) => l,
                     Err(err) => {
-                        self.onboarding_status = Some(self.hub.settings_shown_message(&err));
+                        self.onboarding_status =
+                            Some(onboarding_notice(self.hub.settings_shown_message(&err), false));
                         return;
                     }
                 };
@@ -504,7 +577,8 @@ impl XbabelHubView {
                 let _ = XdgUrlOpener.open_url(&auth_url);
                 let display = name.clone();
                 let context = self.onboarding_context;
-                self.onboarding_status = Some(self.hub.settings_browser_slack().into());
+                self.onboarding_status =
+                    Some(onboarding_notice(self.hub.settings_browser_slack(), false));
                 cx.spawn(async move |this, cx| {
                     let result = cx
                         .background_executor()
@@ -539,19 +613,25 @@ impl XbabelHubView {
                                 context,
                             ) {
                                 Ok(_) => {
-                                    this.onboarding_status =
-                                        Some(this.hub.settings_slack_connected(&label));
+                                    this.onboarding_status = Some(onboarding_notice(
+                                        this.hub.settings_slack_connected(&label),
+                                        false,
+                                    ));
                                     this.trigger_sync(cx);
                                 }
                                 Err(err) => {
-                                    this.onboarding_status =
-                                        Some(this.hub.visible_failure(&err.to_string()))
+                                    this.onboarding_status = Some(onboarding_notice(
+                                        this.hub.visible_failure(&err.to_string()),
+                                        true,
+                                    ))
                                 }
                             }
                         }
                         Err(err) => {
-                            this.onboarding_status =
-                                Some(this.hub.visible_failure(&err.to_string()))
+                            this.onboarding_status = Some(onboarding_notice(
+                                this.hub.visible_failure(&err.to_string()),
+                                true,
+                            ))
                         }
                     })
                     .ok();
@@ -560,11 +640,17 @@ impl XbabelHubView {
                 return;
             }
             if raw_url.is_empty() {
-                self.onboarding_status = Some(self.hub.settings_slack_need_team().into());
+                self.onboarding_status = Some(onboarding_notice(
+                    self.hub.settings_slack_need_team(),
+                    false,
+                ));
                 return;
             }
             if username.is_empty() || password.is_empty() {
-                self.onboarding_status = Some(self.hub.settings_slack_need_secret().into());
+                self.onboarding_status = Some(onboarding_notice(
+                    self.hub.settings_slack_need_secret(),
+                    false,
+                ));
                 return;
             }
             let team_name = name.as_str();
@@ -587,7 +673,10 @@ impl XbabelHubView {
                     } else {
                         name.clone()
                     };
-                    self.onboarding_status = Some(self.hub.settings_slack_connected(&label));
+                    self.onboarding_status = Some(onboarding_notice(
+                        self.hub.settings_slack_connected(&label),
+                        false,
+                    ));
                     self.name_input
                         .update(cx, |input, cx| input.set_value("", window, cx));
                     self.password_input
@@ -595,7 +684,10 @@ impl XbabelHubView {
                     self.trigger_sync(cx);
                 }
                 Err(err) => {
-                    self.onboarding_status = Some(self.hub.visible_failure(&err.to_string()))
+                    self.onboarding_status = Some(onboarding_notice(
+                        self.hub.visible_failure(&err.to_string()),
+                        true,
+                    ))
                 }
             }
             return;
@@ -603,11 +695,15 @@ impl XbabelHubView {
 
         if self.onboarding_mode == OnboardingMode::TalkChat {
             if raw_url.is_empty() {
-                self.onboarding_status = Some(self.hub.settings_need_talk_url().into());
+                self.onboarding_status =
+                    Some(onboarding_notice(self.hub.settings_need_talk_url(), false));
                 return;
             }
             if username.is_empty() || password.is_empty() {
-                self.onboarding_status = Some(self.hub.settings_need_talk_secret().into());
+                self.onboarding_status = Some(onboarding_notice(
+                    self.hub.settings_need_talk_secret(),
+                    false,
+                ));
                 return;
             }
             let display = if name.is_empty() {
@@ -628,7 +724,10 @@ impl XbabelHubView {
                     } else {
                         name.clone()
                     };
-                    self.onboarding_status = Some(self.hub.settings_talk_connected(&label));
+                    self.onboarding_status = Some(onboarding_notice(
+                        self.hub.settings_talk_connected(&label),
+                        false,
+                    ));
                     self.name_input
                         .update(cx, |input, cx| input.set_value("", window, cx));
                     self.password_input
@@ -636,7 +735,10 @@ impl XbabelHubView {
                     self.trigger_sync(cx);
                 }
                 Err(err) => {
-                    self.onboarding_status = Some(self.hub.visible_failure(&err.to_string()))
+                    self.onboarding_status = Some(onboarding_notice(
+                        self.hub.visible_failure(&err.to_string()),
+                        true,
+                    ))
                 }
             }
             return;
@@ -644,7 +746,10 @@ impl XbabelHubView {
 
         if self.onboarding_mode == OnboardingMode::ChatPlugin {
             if raw_url.is_empty() {
-                self.onboarding_status = Some(self.hub.settings_need_plugin_path().into());
+                self.onboarding_status = Some(onboarding_notice(
+                    self.hub.settings_need_plugin_path(),
+                    false,
+                ));
                 return;
             }
             let args: Vec<String> = if username.is_empty() {
@@ -662,13 +767,19 @@ impl XbabelHubView {
                     } else {
                         name
                     };
-                    self.onboarding_status = Some(self.hub.settings_plugin_started(&label));
+                    self.onboarding_status = Some(onboarding_notice(
+                        self.hub.settings_plugin_started(&label),
+                        false,
+                    ));
                     self.name_input
                         .update(cx, |input, cx| input.set_value("", window, cx));
                     self.trigger_sync(cx);
                 }
                 Err(err) => {
-                    self.onboarding_status = Some(self.hub.visible_failure(&err.to_string()))
+                    self.onboarding_status = Some(onboarding_notice(
+                        self.hub.visible_failure(&err.to_string()),
+                        true,
+                    ))
                 }
             }
             return;
@@ -676,11 +787,17 @@ impl XbabelHubView {
 
         if self.onboarding_mode == OnboardingMode::SipAccount {
             if raw_url.is_empty() {
-                self.onboarding_status = Some(self.hub.settings_need_sip_registrar().into());
+                self.onboarding_status = Some(onboarding_notice(
+                    self.hub.settings_need_sip_registrar(),
+                    false,
+                ));
                 return;
             }
             if username.is_empty() || password.is_empty() {
-                self.onboarding_status = Some(self.hub.settings_need_sip_secret().into());
+                self.onboarding_status = Some(onboarding_notice(
+                    self.hub.settings_need_sip_secret(),
+                    false,
+                ));
                 return;
             }
             match self.hub.add_sip_account(
@@ -697,21 +814,30 @@ impl XbabelHubView {
                     } else {
                         name
                     };
-                    self.onboarding_status = Some(self.hub.settings_sip_connected(&label));
+                    self.onboarding_status = Some(onboarding_notice(
+                        self.hub.settings_sip_connected(&label),
+                        false,
+                    ));
                     self.name_input
                         .update(cx, |input, cx| input.set_value("", window, cx));
                     self.password_input
                         .update(cx, |input, cx| input.set_value("", window, cx));
                 }
                 Err(err) => {
-                    self.onboarding_status = Some(self.hub.visible_failure(&err.to_string()))
+                    self.onboarding_status = Some(onboarding_notice(
+                        self.hub.visible_failure(&err.to_string()),
+                        true,
+                    ))
                 }
             }
             return;
         }
 
         if username.is_empty() || password.is_empty() {
-            self.onboarding_status = Some(self.hub.settings_need_caldav_secret().into());
+            self.onboarding_status = Some(onboarding_notice(
+                self.hub.settings_need_caldav_secret(),
+                false,
+            ));
             return;
         }
 
@@ -738,7 +864,10 @@ impl XbabelHubView {
             name
         };
         let context = self.onboarding_context;
-        self.onboarding_status = Some(self.hub.settings_caldav_searching().into());
+        self.onboarding_status = Some(onboarding_notice(
+            self.hub.settings_caldav_searching(),
+            false,
+        ));
 
         cx.spawn(async move |this, cx| {
             let user_for_task = username.clone();
@@ -753,7 +882,8 @@ impl XbabelHubView {
             let _ = this.update(cx, |view, cx| {
                 match result {
                     Ok(calendars) if calendars.is_empty() => {
-                        view.onboarding_status = Some(view.hub.settings_caldav_empty().into());
+                        view.onboarding_status =
+                            Some(onboarding_notice(view.hub.settings_caldav_empty(), false));
                     }
                     Ok(calendars) => {
                         let count = calendars.len();
@@ -762,22 +892,29 @@ impl XbabelHubView {
                             .add_caldav_sources(&display, &username, &password, context, calendars)
                         {
                             Ok(_) => {
-                                view.onboarding_status =
-                                    Some(view.hub.settings_caldav_connected(count, &display));
+                                view.onboarding_status = Some(onboarding_notice(
+                                    view.hub.settings_caldav_connected(count, &display),
+                                    false,
+                                ));
                                 view.trigger_sync(cx);
                             }
                             Err(err) => {
-                                view.onboarding_status = Some(view.hub.calendar_save_failed(
-                                    &view.hub.settings_shown_message(&err.to_string()),
+                                view.onboarding_status = Some(onboarding_notice(
+                                    view.hub.calendar_save_failed(
+                                        &view.hub.settings_shown_message(&err.to_string()),
+                                    ),
+                                    false,
                                 ));
                             }
                         }
                     }
                     Err(err) => {
-                        view.onboarding_status = Some(
-                            view.hub
-                                .settings_caldav_failed(&view.hub.settings_shown_message(&err)),
-                        );
+                        view.onboarding_status = Some(onboarding_notice(
+                            view.hub.settings_caldav_failed(
+                                &view.hub.settings_shown_message(&err),
+                            ),
+                            false,
+                        ));
                     }
                 }
                 cx.notify();
@@ -812,10 +949,11 @@ impl XbabelHubView {
                 let mail_report = view.hub.sync_person_mail_now(now_secs);
                 if !mail_report.errors.is_empty() {
                     let first = &mail_report.errors[0];
-                    view.onboarding_status = Some(
+                    view.onboarding_status = Some(onboarding_notice(
                         view.hub
                             .settings_mail_sync_notice(&first.message, &first.source_name),
-                    );
+                        false,
+                    ));
                 }
                 view.poll_and_notify_reminders(cx);
                 cx.notify();
@@ -1515,9 +1653,10 @@ impl XbabelHubView {
                                                         _ => Ok(()),
                                                     };
                                                     if let Err(err) = result {
-                                                        this.onboarding_status = Some(
+                                                        this.onboarding_status = Some(onboarding_notice(
                                                             this.hub.settings_toggle_failed(&err.to_string()),
-                                                        );
+                                                            false,
+                                                        ));
                                                     } else {
                                                         this.trigger_sync(cx);
                                                     }
@@ -1533,10 +1672,10 @@ impl XbabelHubView {
                                                     match this.hub.remove_account(&delete_id) {
                                                         Ok(()) => {
                                                             this.onboarding_status =
-                                                                Some(this.hub.settings_chat_account_deleted().into());
+                                                                Some(onboarding_notice(this.hub.settings_chat_account_deleted(), false));
                                                         }
                                                         Err(err) => {
-                                                            this.onboarding_status = Some(this.hub.settings_delete_failed(&err.to_string()));
+                                                            this.onboarding_status = Some(onboarding_notice(this.hub.settings_delete_failed(&err.to_string()), false));
                                                         }
                                                     }
                                                     cx.notify();
@@ -1633,10 +1772,10 @@ impl XbabelHubView {
                                             match this.hub.remove_account(&account_id) {
                                                 Ok(()) => {
                                                     this.onboarding_status =
-                                                        Some(this.hub.settings_account_deleted().into());
+                                                        Some(onboarding_notice(this.hub.settings_account_deleted(), false));
                                                 }
                                                 Err(err) => {
-                                                    this.onboarding_status = Some(this.hub.settings_delete_failed(&err.to_string()));
+                                                    this.onboarding_status = Some(onboarding_notice(this.hub.settings_delete_failed(&err.to_string()), false));
                                                 }
                                             }
                                             cx.notify();
@@ -1713,17 +1852,16 @@ impl XbabelHubView {
                                                 let account_id = spec_vis.account_id.clone();
                                                 this.hub.open_teams_window_from_settings(&account_id);
                                                 this.refresh_teams_graph_tokens();
-                                                this.onboarding_status = Some(match this
+                                                this.onboarding_status = Some(onboarding_notice(match this
                                                     .hub
                                                     .teams_runtime()
                                                     .launch_mode(&account_id)
                                                 {
                                                     Some(TeamsLaunchMode::Visible) => {
-                                                        "Teams-Session sichtbar.".into()
+                                                        "Teams-Session sichtbar."
                                                     }
-                                                    _ => "Teams-Fenster konnte nicht geöffnet werden."
-                                                        .into(),
-                                                });
+                                                    _ => "Teams-Fenster konnte nicht geöffnet werden.",
+                                                }, false));
                                                 cx.notify();
                                             },
                                             cx,
@@ -1735,7 +1873,7 @@ impl XbabelHubView {
                                             move |this, _, cx| {
                                                 this.hub.stop_teams_account(&stop_id);
                                                 this.onboarding_status =
-                                                    Some("Teams-Session gestoppt.".into());
+                                                    Some(onboarding_notice("Teams-Session gestoppt.", false));
                                                 cx.notify();
                                             },
                                             cx,
@@ -1770,10 +1908,10 @@ impl XbabelHubView {
                                                 match this.hub.remove_account(&delete_id) {
                                                     Ok(()) => {
                                                         this.onboarding_status =
-                                                            Some(this.hub.settings_account_deleted().into());
+                                                            Some(onboarding_notice(this.hub.settings_account_deleted(), false));
                                                     }
                                                     Err(err) => {
-                                                        this.onboarding_status = Some(this.hub.settings_delete_failed(&err.to_string()));
+                                                        this.onboarding_status = Some(onboarding_notice(this.hub.settings_delete_failed(&err.to_string()), false));
                                                     }
                                                 }
                                                 cx.notify();
@@ -1864,10 +2002,10 @@ impl XbabelHubView {
                                     match this.hub.set_default_jitsi_base_url(&val) {
                                         Ok(()) => {
                                             this.onboarding_status =
-                                                Some("Jitsi Basis-URL gespeichert.".into());
+                                                Some(onboarding_notice("Jitsi Basis-URL gespeichert.", false));
                                         }
                                         Err(err) => {
-                                            this.onboarding_status = Some(this.hub.visible_failure(&err.to_string()));
+                                            this.onboarding_status = Some(onboarding_notice(this.hub.visible_failure(&err.to_string()), true));
                                         }
                                     }
                                 },
@@ -2032,14 +2170,14 @@ impl XbabelHubView {
                                     let next = !this.hub.babelfish_enabled();
                                     match this.hub.set_babelfish_enabled(next) {
                                         Ok(()) => {
-                                            this.onboarding_status = Some(if next {
-                                                "Babelfish eingeschaltet.".into()
+                                            this.onboarding_status = Some(onboarding_notice(if next {
+                                                "Babelfish eingeschaltet."
                                             } else {
-                                                "Babelfish ausgeschaltet.".into()
-                                            });
+                                                "Babelfish ausgeschaltet."
+                                            }, false));
                                         }
                                         Err(err) => {
-                                            this.onboarding_status = Some(this.hub.visible_failure(&err.to_string()));
+                                            this.onboarding_status = Some(onboarding_notice(this.hub.visible_failure(&err.to_string()), true));
                                         }
                                     }
                                     cx.notify();
@@ -2068,10 +2206,10 @@ impl XbabelHubView {
                                     match this.hub.set_babelfish_ollama_base_url(&val) {
                                         Ok(()) => {
                                             this.onboarding_status =
-                                                Some("Ollama Basis-URL gespeichert.".into());
+                                                Some(onboarding_notice("Ollama Basis-URL gespeichert.", false));
                                         }
                                         Err(err) => {
-                                            this.onboarding_status = Some(this.hub.visible_failure(&err.to_string()));
+                                            this.onboarding_status = Some(onboarding_notice(this.hub.visible_failure(&err.to_string()), true));
                                         }
                                     }
                                     cx.notify();
@@ -2100,10 +2238,10 @@ impl XbabelHubView {
                                     match this.hub.set_babelfish_model(&val) {
                                         Ok(()) => {
                                             this.onboarding_status =
-                                                Some("Babelfish-Modell gespeichert.".into());
+                                                Some(onboarding_notice("Babelfish-Modell gespeichert.", false));
                                         }
                                         Err(err) => {
-                                            this.onboarding_status = Some(this.hub.visible_failure(&err.to_string()));
+                                            this.onboarding_status = Some(onboarding_notice(this.hub.visible_failure(&err.to_string()), true));
                                         }
                                     }
                                     cx.notify();
@@ -2139,10 +2277,10 @@ impl XbabelHubView {
                                     match this.hub.set_babelfish_translate_default(&val) {
                                         Ok(()) => {
                                             this.onboarding_status =
-                                                Some("Übersetzungsziel gespeichert.".into());
+                                                Some(onboarding_notice("Übersetzungsziel gespeichert.", false));
                                         }
                                         Err(err) => {
-                                            this.onboarding_status = Some(this.hub.visible_failure(&err.to_string()));
+                                            this.onboarding_status = Some(onboarding_notice(this.hub.visible_failure(&err.to_string()), true));
                                         }
                                     }
                                     cx.notify();

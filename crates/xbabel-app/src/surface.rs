@@ -126,7 +126,7 @@ pub fn calendar_page_header() -> TypePaint {
     TypePaint {
         family: "Inter",
         weight: 600,
-        size_px: 18,
+        size_px: 20,
         color: chrome_color(ChromeRole::Text),
     }
 }
@@ -295,7 +295,7 @@ pub struct ShellActionPaint {
 
 pub fn paint_actions(actions: &[ShellAction]) -> Vec<ShellActionPaint> {
     let gold = SurfaceColor::Opaque(0xF5_C5_42);
-    let on_gold = SurfaceColor::Opaque(0x0B_13_2B);
+    let on_gold = ChromeRole::Navy.color();
     let text = SurfaceColor::Opaque(0xF8_FA_FC);
     let mut filled = false;
     actions
@@ -355,7 +355,7 @@ pub fn status(role: StatusRole) -> StatusPaint {
             button_background: None,
         },
         StatusRole::Error => StatusPaint {
-            color: SurfaceColor::Opaque(0x7F_1D_1D),
+            color: SurfaceColor::Opaque(0xF8_71_71),
             button_background: None,
         },
     }
@@ -406,7 +406,7 @@ pub fn today_page_header() -> TypePaint {
 
 /// One card surface, a step above the rail navy. Not a second brand color.
 pub fn today_card() -> SurfaceColor {
-    SurfaceColor::Opaque(0x11_1C_3D)
+    ChromeRole::Card.color()
 }
 
 /// An action on Today. Only a commit or enter may take the filled gold role.
@@ -540,7 +540,7 @@ pub fn settings_page_headers() -> &'static [TypeRole] {
     &[TypeRole {
         family: "Inter",
         weight: 600,
-        size_px: 18,
+        size_px: 20,
         color: SurfaceColor::Opaque(0xF8_FA_FC),
     }]
 }
@@ -686,10 +686,9 @@ pub enum Commit {
 
 /// The front surface's filled gold button, when it commits or enters.
 pub fn front_commit(front: FrontSurface, commit: Commit) -> Option<ActionRole> {
-    let _ = front;
-    match commit {
-        Commit::Absent => None,
-        Commit::Present => Some(ActionRole {
+    match (front, commit) {
+        (FrontSurface::Section, _) | (_, Commit::Absent) => None,
+        (FrontSurface::Cover(_), Commit::Present) => Some(ActionRole {
             fill: Some(ChromeRole::FilledGold.color()),
             text: ChromeRole::Navy.color(),
         }),
@@ -702,8 +701,9 @@ pub fn chrome_commit(
     piece: ShellChrome,
     front: FrontSurface,
     commit: Commit,
+    section_has_commit: bool,
 ) -> Option<ActionRole> {
-    let on_front_section = matches!(
+    let reminder_on_front_section = matches!(
         (piece, front, commit),
         (
             ShellChrome::ReminderBanner,
@@ -711,7 +711,10 @@ pub fn chrome_commit(
             Commit::Present
         )
     );
-    on_front_section.then_some(ActionRole {
+    if reminder_on_front_section && section_has_commit {
+        return None;
+    }
+    reminder_on_front_section.then_some(ActionRole {
         fill: Some(ChromeRole::FilledGold.color()),
         text: ChromeRole::Navy.color(),
     })
@@ -727,7 +730,7 @@ pub fn chrome_status(piece: ShellChrome, role: StatusRole) -> StatusPaint {
             button_background: None,
         },
         StatusRole::Error => StatusPaint {
-            color: SurfaceColor::Opaque(0x7F_1D_1D),
+            color: SurfaceColor::Opaque(0xF8_71_71),
             button_background: None,
         },
     }
@@ -875,14 +878,22 @@ mod tests {
     }
 
     #[test]
-    fn inter_semibold_ships_with_the_app_under_the_open_font_license() {
-        let bytes = inter_semibold();
-        assert!(bytes.len() > 20_000);
-        let magic = &bytes[..4];
+    fn inter_semibold_ships_as_a_real_face() {
+        assert!(inter_semibold().len() > 20_000);
+    }
+
+    #[test]
+    fn inter_semibold_is_an_opentype_font() {
+        let magic = &inter_semibold()[..4];
         assert!(
             magic == [0x00, 0x01, 0x00, 0x00] || magic == *b"OTTO",
             "bundled face is an OpenType font"
         );
+    }
+
+    #[test]
+    fn inter_semibold_names_inter() {
+        let bytes = inter_semibold();
         let inter_utf16_be = [0x00, b'I', 0x00, b'n', 0x00, b't', 0x00, b'e', 0x00, b'r'];
         assert!(
             bytes
@@ -890,6 +901,11 @@ mod tests {
                 .any(|window| window == inter_utf16_be),
             "bundled face names Inter"
         );
+    }
+
+    #[test]
+    fn inter_semibold_names_semibold() {
+        let bytes = inter_semibold();
         let semibold_utf16_be = [
             0x00, b'S', 0x00, b'e', 0x00, b'm', 0x00, b'i', 0x00, b'B', 0x00, b'o', 0x00, b'l',
             0x00, b'd',
@@ -900,7 +916,15 @@ mod tests {
                 .any(|window| window == semibold_utf16_be),
             "bundled face names SemiBold"
         );
-        assert_ne!(bytes, inter_regular());
+    }
+
+    #[test]
+    fn inter_semibold_weight_is_six_hundred() {
+        assert_eq!(open_type_weight_class(inter_semibold()), 600);
+    }
+
+    #[test]
+    fn inter_ships_under_the_open_font_license() {
         assert!(inter_license().contains("SIL Open Font License"));
     }
 
@@ -948,7 +972,7 @@ mod tests {
         assert_eq!(paint.len(), 1);
         assert_eq!(paint[0].action, ShellAction::Send);
         assert_eq!(paint[0].background, Some(SurfaceColor::Opaque(0xF5_C5_42)));
-        assert_eq!(paint[0].text, SurfaceColor::Opaque(0x0B_13_2B));
+        assert_eq!(paint[0].text, ChromeRole::Navy.color());
     }
 
     #[test]
@@ -957,7 +981,7 @@ mod tests {
         assert_eq!(paint.len(), 1);
         assert_eq!(paint[0].action, ShellAction::Answer);
         assert_eq!(paint[0].background, Some(SurfaceColor::Opaque(0xF5_C5_42)));
-        assert_eq!(paint[0].text, SurfaceColor::Opaque(0x0B_13_2B));
+        assert_eq!(paint[0].text, ChromeRole::Navy.color());
     }
 
     #[test]
@@ -1016,7 +1040,7 @@ mod tests {
     #[test]
     fn error_on_these_surfaces_stays_a_status_color() {
         let error = status(StatusRole::Error);
-        assert_eq!(error.color, SurfaceColor::Opaque(0x7F_1D_1D));
+        assert_eq!(error.color, SurfaceColor::Opaque(0xF8_71_71));
         assert_eq!(error.button_background, None);
     }
 
@@ -1030,7 +1054,7 @@ mod tests {
 
     #[test]
     fn calendar_title_step_is_larger_than_the_body() {
-        assert_eq!(calendar_page_header().size_px, 18);
+        assert_eq!(calendar_page_header().size_px, 20);
         assert_eq!(calendar_body().size_px, 14);
     }
 
@@ -1200,33 +1224,13 @@ mod tests {
     }
 
     #[test]
-    fn drafts_title_ships_inter_semibold() {
-        let bytes = inter_semibold();
-        assert!(bytes.len() > 20_000);
-        let magic = &bytes[..4];
-        assert!(
-            magic == [0x00, 0x01, 0x00, 0x00] || magic == *b"OTTO",
-            "bundled face is an OpenType font"
-        );
-        let semibold = [
-            0x00, b'S', 0x00, b'e', 0x00, b'm', 0x00, b'i', 0x00, b'B', 0x00, b'o', 0x00, b'l',
-            0x00, b'd',
-        ];
-        assert!(
-            bytes
-                .windows(semibold.len())
-                .any(|window| window == semibold),
-            "bundled face names SemiBold"
-        );
-        assert!(inter_license().contains("SIL Open Font License"));
-    }
-
-    #[test]
     fn settings_shows_one_page_header_in_the_title_step() {
         let headers = settings_page_headers();
         assert_eq!(headers.len(), 1);
         assert_eq!(headers[0].family, "Inter");
         assert_eq!(headers[0].weight, 600);
+        assert_eq!(headers[0].size_px, 20);
+        assert_eq!(headers[0].color, SurfaceColor::Opaque(0xF8_FA_FC));
     }
 
     #[test]
@@ -1355,7 +1359,7 @@ mod tests {
 
     #[test]
     fn today_cards_are_one_navy_surface_step() {
-        assert_eq!(today_card(), SurfaceColor::Opaque(0x11_1C_3D));
+        assert_eq!(today_card(), ChromeRole::Card.color());
         assert_ne!(today_card(), SurfaceColor::Opaque(0xF5_C5_42));
         assert_ne!(today_card(), SurfaceColor::Opaque(0x2D_D4_BF));
         assert_ne!(today_card(), ChromeRole::Navy.color());
@@ -1456,11 +1460,10 @@ mod tests {
             "bundled face names SemiBold"
         );
         assert_eq!(open_type_weight_class(bytes), 600);
-        assert!(inter_license().contains("SIL Open Font License"));
     }
 
     #[test]
-    fn inter_ships_with_the_app_under_the_open_font_license() {
+    fn inter_regular_ships_with_the_app() {
         let bytes = inter_regular();
         assert!(bytes.len() > 20_000);
         let magic = &bytes[..4];
@@ -1475,7 +1478,6 @@ mod tests {
                 .any(|window| window == inter_utf16_be),
             "bundled face names Inter"
         );
-        assert!(inter_license().contains("SIL Open Font License"));
     }
 
     #[test]
@@ -1619,6 +1621,11 @@ mod tests {
     }
 
     #[test]
+    fn section_in_front_does_not_take_a_second_filled_gold_role() {
+        assert_eq!(front_commit(FrontSurface::Section, Commit::Present), None);
+    }
+
+    #[test]
     fn open_editor_with_a_commit_shows_the_filled_gold_button() {
         assert_eq!(
             front_commit(FrontSurface::Cover(FrontCover::Editor), Commit::Present),
@@ -1643,7 +1650,8 @@ mod tests {
             chrome_commit(
                 ShellChrome::ReminderBanner,
                 FrontSurface::Section,
-                Commit::Present
+                Commit::Present,
+                false
             ),
             Some(ActionRole {
                 fill: Some(SurfaceColor::Opaque(0xF5_C5_42)),
@@ -1653,12 +1661,26 @@ mod tests {
     }
 
     #[test]
+    fn reminder_yields_when_the_front_section_already_commits() {
+        assert_eq!(
+            chrome_commit(
+                ShellChrome::ReminderBanner,
+                FrontSurface::Section,
+                Commit::Present,
+                true
+            ),
+            None
+        );
+    }
+
+    #[test]
     fn reminder_behind_the_command_palette_shows_no_filled_gold() {
         assert_eq!(
             chrome_commit(
                 ShellChrome::ReminderBanner,
                 FrontSurface::Cover(FrontCover::CommandPalette),
-                Commit::Present
+                Commit::Present,
+                false
             ),
             None
         );
@@ -1667,7 +1689,12 @@ mod tests {
     #[test]
     fn stage_bar_shows_no_filled_gold_button() {
         assert_eq!(
-            chrome_commit(ShellChrome::StageBar, FrontSurface::Section, Commit::Absent),
+            chrome_commit(
+                ShellChrome::StageBar,
+                FrontSurface::Section,
+                Commit::Absent,
+                false
+            ),
             None
         );
     }
@@ -1678,7 +1705,8 @@ mod tests {
             chrome_commit(
                 ShellChrome::CommandPalette,
                 FrontSurface::Cover(FrontCover::CommandPalette),
-                Commit::Absent
+                Commit::Absent,
+                false
             ),
             None
         );
@@ -1690,7 +1718,8 @@ mod tests {
             chrome_commit(
                 ShellChrome::ReminderBanner,
                 FrontSurface::Section,
-                Commit::Absent
+                Commit::Absent,
+                false
             ),
             None
         );
@@ -1707,7 +1736,7 @@ mod tests {
     #[test]
     fn stage_bar_error_is_a_status_color_not_a_filled_gold_button() {
         let paint = chrome_status(ShellChrome::StageBar, StatusRole::Error);
-        assert_eq!(paint.color, SurfaceColor::Opaque(0x7F_1D_1D));
+        assert_eq!(paint.color, SurfaceColor::Opaque(0xF8_71_71));
         assert_eq!(paint.button_background, None);
         assert_ne!(paint.color, SurfaceColor::Opaque(0xF5_C5_42));
     }
@@ -1717,6 +1746,19 @@ mod tests {
         let stage = meeting_stage_surface();
         assert!(stage.provider_page);
         assert_eq!(stage.hub_card, None);
+    }
+
+    #[test]
+    fn surface_palette_has_no_light_variant() {
+        assert_eq!(palette_hex(SurfaceColor::Opaque(0x09_10_24)), 0x09_10_24);
+        assert_eq!(palette_hex(SurfaceColor::Wash(0xF5C5_4233)), 0xF5C5_4233);
+    }
+
+    fn palette_hex(color: SurfaceColor) -> u32 {
+        match color {
+            SurfaceColor::Opaque(hex) => hex,
+            SurfaceColor::Wash(hex) => hex,
+        }
     }
 
     fn open_type_weight_class(bytes: &[u8]) -> u16 {

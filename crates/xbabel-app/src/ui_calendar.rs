@@ -162,10 +162,7 @@ impl XbabelHubView {
             .children(self.hub.chat_error().map(|err| {
                 div()
                     .text_xs()
-                    .bg(surface_rgba(error.color))
-                    .when_some(error.button_background, |row, background| {
-                        row.bg(surface_rgba(background))
-                    })
+                    .text_color(surface_rgba(error.color))
                     .child(self.hub.settings_shown_message(err))
             }))
             .children(sheet)
@@ -1065,19 +1062,25 @@ impl XbabelHubView {
             .rounded_lg()
             .bg(rgb(PANEL_BG))
             .border_1()
-            .border_color(rgb(GOLD))
+            .border_color(rgb(BORDER_HEX))
             .gap_3()
             .child(
                 h_flex()
                     .items_center()
                     .justify_between()
-                    .child(div().text_sm().font_bold().text_color(rgb(GOLD)).child(
-                        if self.editing_event_id.is_some() {
-                            self.hub.calendar_editor_edit()
-                        } else {
-                            self.hub.calendar_editor_new()
-                        },
-                    ))
+                    .child(
+                        div()
+                            .text_sm()
+                            .font_bold()
+                            .text_color(surface_rgba(
+                                surface::shell_type(surface::ShellStep::Title).color,
+                            ))
+                            .child(if self.editing_event_id.is_some() {
+                                self.hub.calendar_editor_edit()
+                            } else {
+                                self.hub.calendar_editor_new()
+                            }),
+                    )
                     .child(Self::pill_button(
                         "ed-cancel",
                         self.hub.calendar_cancel(),
@@ -2357,6 +2360,7 @@ impl XbabelHubView {
                     surface::ShellChrome::StageBar,
                     front,
                     surface::Commit::Absent,
+                    false,
                 )
                 .unwrap_or(face.button);
                 let warning = surface::chrome_status(
@@ -2503,10 +2507,19 @@ impl XbabelHubView {
                 } else {
                     surface::Commit::Absent
                 };
+                let section_has_commit = match self.hub.section() {
+                    HubSection::Today
+                    | HubSection::Calendar
+                    | HubSection::Chats
+                    | HubSection::Calls
+                    | HubSection::Drafts
+                    | HubSection::Settings => true,
+                };
                 let join = surface::chrome_commit(
                     surface::ShellChrome::ReminderBanner,
                     self.front_surface(),
                     commit,
+                    section_has_commit,
                 )
                 .unwrap_or(face.button);
                 el.child(
@@ -2714,7 +2727,9 @@ impl XbabelHubView {
                         div()
                             .text_base()
                             .font_bold()
-                            .text_color(rgb(GOLD))
+                            .text_color(surface_rgba(
+                                surface::shell_type(surface::ShellStep::Title).color,
+                            ))
                             .child(ev.title.clone())
                             .into_any_element()
                     })
@@ -2850,7 +2865,7 @@ impl XbabelHubView {
                                 } else {
                                     div()
                                         .text_xs()
-                                        .text_color(rgb(TEAL))
+                                        .text_color(surface_rgba(surface::ChromeRole::Muted.color()))
                                         .child(link.url.clone())
                                         .into_any_element()
                                 }),

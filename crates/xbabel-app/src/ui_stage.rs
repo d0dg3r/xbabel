@@ -8,16 +8,22 @@ impl XbabelHubView {
                 self.hub.note_live_session(spec.account_id.clone(), port);
                 self.hub.refresh_live_inbox();
                 self.refresh_teams_graph_tokens();
-                self.onboarding_status = Some(self.hub.settings_teams_started(
-                    &spec.partition_name,
-                    mode == TeamsLaunchMode::Visible,
+                self.onboarding_status = Some(onboarding_notice(
+                    self.hub.settings_teams_started(
+                        &spec.partition_name,
+                        mode == TeamsLaunchMode::Visible,
+                    ),
+                    false,
                 ));
             }
             Err(err) => {
-                self.onboarding_status = Some(format!(
-                    "{}: {}",
-                    self.hub.teams_start_failed(),
-                    self.hub.settings_shown_message(&err.to_string())
+                self.onboarding_status = Some(onboarding_notice(
+                    format!(
+                        "{}: {}",
+                        self.hub.teams_start_failed(),
+                        self.hub.settings_shown_message(&err.to_string())
+                    ),
+                    false,
                 ));
             }
         }
@@ -29,12 +35,20 @@ impl XbabelHubView {
                     let _ = install_runtime_graph_token(self.hub.secrets_mut(), account_id, &token);
                 }
                 let health = probe.session_health();
-                self.onboarding_status = Some(self.hub.settings_teams_check_result(
-                    health == xbabel_core::SessionHealth::Connected,
-                    health == xbabel_core::SessionHealth::NeedsSignIn,
+                self.onboarding_status = Some(onboarding_notice(
+                    self.hub.settings_teams_check_result(
+                        health == xbabel_core::SessionHealth::Connected,
+                        health == xbabel_core::SessionHealth::NeedsSignIn,
+                    ),
+                    false,
                 ));
             }
-            Err(err) => self.onboarding_status = Some(self.hub.visible_failure(&err.to_string())),
+            Err(err) => {
+                self.onboarding_status = Some(onboarding_notice(
+                    self.hub.visible_failure(&err.to_string()),
+                    true,
+                ))
+            }
         }
     }
     pub(crate) fn refresh_teams_graph_tokens(&mut self) {

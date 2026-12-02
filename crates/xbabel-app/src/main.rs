@@ -52,10 +52,8 @@ use xbabel_teams::{TeamsAccountKind, TeamsSessionSpec};
 const BG_NAVY: u32 = 0x0B132B;
 const RAIL_BG: u32 = 0x091024;
 const PANEL_BG: u32 = 0x111C3D;
-const CARD_BG: u32 = 0x16244C;
 const BORDER_HEX: u32 = 0x24366B;
 const GOLD: u32 = 0xF5C542;
-const TEAL: u32 = 0x2DD4BF;
 const AMBER_WARN_BG: u32 = 0x451A03;
 const AMBER_WARN_TEXT: u32 = 0xFBBF24;
 const TEXT_MAIN: u32 = 0xF8FAFC;
@@ -116,7 +114,7 @@ struct XbabelHubView {
     onboarding_mode: OnboardingMode,
     onboarding_context: ContextKind,
     onboarding_color: &'static str,
-    onboarding_status: Option<String>,
+    onboarding_status: Option<OnboardingNotice>,
     name_input: Entity<InputState>,
     url_input: Entity<InputState>,
     username_input: Entity<InputState>,
@@ -483,22 +481,20 @@ impl XbabelHubView {
         on_click: V,
         cx: &mut Context<Self>,
     ) -> impl IntoElement + use<T, U, V> {
-        let (bg, fg) = if active {
-            let paint = surface::navigation(surface::NavigationState::Active);
-            (paint.background.expect("quiet gold tint"), paint.text)
+        let paint = surface::navigation(if active {
+            surface::NavigationState::Active
         } else {
-            (
-                surface::SurfaceColor::Opaque(CARD_BG),
-                surface::SurfaceColor::Opaque(TEXT_MAIN),
-            )
-        };
+            surface::NavigationState::Inactive
+        });
         div()
             .id(id)
             .px_3()
             .py_2()
             .rounded_md()
-            .bg(surface_rgba(bg))
-            .text_color(surface_rgba(fg))
+            .text_color(surface_rgba(paint.text))
+            .when_some(paint.background, |button, background| {
+                button.bg(surface_rgba(background))
+            })
             .text_xs()
             .font_semibold()
             .cursor_pointer()
@@ -540,7 +536,22 @@ impl XbabelHubView {
         let header = surface::settings_page_headers()[0];
         Self::settings_type_div(header).child(label.into())
     }
+}
 
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct OnboardingNotice {
+    message: String,
+    status: Option<surface::SettingsStatus>,
+}
+
+fn onboarding_notice(message: impl Into<String>, failure: bool) -> OnboardingNotice {
+    OnboardingNotice {
+        message: message.into(),
+        status: failure.then_some(surface::SettingsStatus::Error),
+    }
+}
+
+impl XbabelHubView {
     fn settings_status_line(
         message: impl Into<SharedString>,
         status: surface::SettingsStatus,
@@ -554,18 +565,10 @@ impl XbabelHubView {
             .child(message.into())
     }
 
-    fn settings_notice(message: impl Into<SharedString>) -> Div {
-        let message = message.into();
-        let lower = message.to_ascii_lowercase();
-        if lower.starts_with("fehler:")
-            || lower.starts_with("error:")
-            || lower.contains("fehlgeschlagen")
-            || lower.contains("failed")
-            || lower.contains("konnte nicht")
-        {
-            Self::settings_status_line(message, surface::SettingsStatus::Error)
-        } else {
-            Self::settings_meta_text().child(message)
+    fn settings_notice(notice: OnboardingNotice) -> Div {
+        match notice.status {
+            Some(status) => Self::settings_status_line(notice.message, status),
+            None => Self::settings_meta_text().child(notice.message),
         }
     }
 
@@ -782,7 +785,9 @@ impl XbabelHubView {
                                 div()
                                     .text_base()
                                     .font_bold()
-                                    .text_color(rgb(GOLD))
+                                    .text_color(surface_rgba(
+                                        surface::ChromeRole::FilledGold.color(),
+                                    ))
                                     .child("xbabel"),
                             ),
                     )
@@ -1144,4 +1149,23 @@ fn main() {
             .expect("failed to open xbabel window");
             cx.activate(true);
         });
+}
+
+#[cfg(test)]
+mod notice_tests {
+    use super::onboarding_notice;
+
+    #[test]
+    fn a_notice_that_is_not_a_visible_failure_stays_meta_text() {
+        let notice = onboarding_notice("Delete failed: busy", false);
+        assert_eq!(notice.message, "Delete failed: busy");
+        assert_eq!(notice.status, None);
+    }
+
+    #[test]
+    fn a_visible_failure_is_an_error_without_reading_the_words() {
+        let notice = onboarding_notice("saved", true);
+        assert_eq!(notice.message, "saved");
+        assert_eq!(notice.status, Some(crate::surface::SettingsStatus::Error));
+    }
 }

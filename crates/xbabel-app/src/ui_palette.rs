@@ -78,6 +78,7 @@ impl XbabelHubView {
             surface::ShellChrome::CommandPalette,
             front,
             surface::Commit::Absent,
+            false,
         )
         .unwrap_or(face.button);
 
