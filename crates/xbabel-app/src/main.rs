@@ -793,7 +793,10 @@ fn main() {
         .run(move |cx| {
             gpui_kit::init(cx);
             cx.text_system()
-                .add_fonts(vec![std::borrow::Cow::Borrowed(surface::inter_regular())])
+                .add_fonts(vec![
+                    std::borrow::Cow::Borrowed(surface::inter_regular()),
+                    std::borrow::Cow::Borrowed(surface::inter_semibold()),
+                ])
                 .expect("load bundled Inter");
             gpui_kit::component::Theme::change(gpui_kit::component::ThemeMode::Dark, None, cx);
             let mut hub_opt = Some(hub);
