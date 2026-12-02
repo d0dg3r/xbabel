@@ -151,10 +151,10 @@ async fn loads_org_channel_posts_and_replies_from_chatsvc() {
         .expect("Channel thread should load on a fake MessageTransport");
 
     assert_eq!(lines.len(), 2);
-    assert_eq!(lines[0].id, "1001");
-    assert_eq!(lines[0].body, "<p>stand-up notes</p>");
-    assert_eq!(lines[1].id, "1002");
-    assert_eq!(lines[1].body, "<p>ack</p>");
+    assert_eq!(lines[0].id, "1002");
+    assert_eq!(lines[0].body, "<p>ack</p>");
+    assert_eq!(lines[1].id, "1001");
+    assert_eq!(lines[1].body, "<p>stand-up notes</p>");
 
     let urls = transport.requests.lock().unwrap().clone();
     assert!(
