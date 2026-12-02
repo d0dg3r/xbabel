@@ -158,6 +158,98 @@ fn chat_open_directory_person_defaults_to_unsupported() {
 }
 
 #[test]
+fn chat_edit_message_defaults_to_unsupported() {
+    let mut chat = StubChat {
+        account_id: AccountId("stub".into()),
+    };
+    let err = chat
+        .edit_message("19:chat@unq.gbl.spaces", "1000", "fixed")
+        .expect_err("default must reject edit_message");
+    assert!(
+        err.message.contains("nicht unterstützt") && err.message.contains("edit_message"),
+        "unexpected message: {}",
+        err.message
+    );
+}
+
+#[test]
+fn chat_soft_delete_message_defaults_to_unsupported() {
+    let mut chat = StubChat {
+        account_id: AccountId("stub".into()),
+    };
+    let err = chat
+        .soft_delete_message("19:chat@unq.gbl.spaces", "1000")
+        .expect_err("default must reject soft_delete_message");
+    assert!(
+        err.message.contains("nicht unterstützt")
+            && err.message.contains("soft_delete_message"),
+        "unexpected message: {}",
+        err.message
+    );
+}
+
+#[test]
+fn chat_undo_delete_message_defaults_to_unsupported() {
+    let mut chat = StubChat {
+        account_id: AccountId("stub".into()),
+    };
+    let err = chat
+        .undo_delete_message("19:chat@unq.gbl.spaces", "1000")
+        .expect_err("default must reject undo_delete_message");
+    assert!(
+        err.message.contains("nicht unterstützt")
+            && err.message.contains("undo_delete_message"),
+        "unexpected message: {}",
+        err.message
+    );
+}
+
+#[test]
+fn chat_set_typing_defaults_to_unsupported() {
+    let mut chat = StubChat {
+        account_id: AccountId("stub".into()),
+    };
+    let err = chat
+        .set_typing("19:chat@unq.gbl.spaces", true)
+        .expect_err("default must reject set_typing");
+    assert!(
+        err.message.contains("nicht unterstützt") && err.message.contains("set_typing"),
+        "unexpected message: {}",
+        err.message
+    );
+}
+
+#[test]
+fn chat_typing_hints_defaults_to_unsupported() {
+    let chat = StubChat {
+        account_id: AccountId("stub".into()),
+    };
+    let err = chat
+        .typing_hints("19:chat@unq.gbl.spaces")
+        .expect_err("default must reject typing_hints");
+    assert!(
+        err.message.contains("nicht unterstützt") && err.message.contains("typing_hints"),
+        "unexpected message: {}",
+        err.message
+    );
+}
+
+#[test]
+fn chat_read_receipts_defaults_to_unsupported() {
+    let chat = StubChat {
+        account_id: AccountId("stub".into()),
+    };
+    let err = chat
+        .read_receipts("19:chat@unq.gbl.spaces")
+        .expect_err("default must reject read_receipts");
+    assert!(
+        err.message.contains("nicht unterstützt") && err.message.contains("read_receipts"),
+        "unexpected message: {}",
+        err.message
+    );
+}
+
+#[test]
 fn chat_create_scheduled_message_defaults_to_unsupported() {
     let mut chat = StubChat {
         account_id: AccountId("stub".into()),

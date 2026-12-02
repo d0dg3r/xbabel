@@ -60,6 +60,8 @@ fn fake_slack_returns_seeded_latest_messages() {
             id: "1".into(),
             body: "hello".into(),
             parts: Vec::new(),
+            edited: false,
+                deleted: false,
         }],
     );
     let lines = provider.latest_messages("C123").expect("messages");

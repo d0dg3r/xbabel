@@ -7,15 +7,15 @@ use chatsvc::cards::{CardActions, CardTransport, InvokeRequest, InvokeResponse};
 use chatsvc::messages::{ConversationRef, MessageTransport, Messages};
 use chatsvc::pins::CsaTransport;
 use chatsvc::{
-    ChatListing, Conversations, ScheduledDrafts, SearchIdentity, SearchSession, SubstrateSearch,
-    ThreadMembers,
+    ChatListing, Conversations, Receipts, ScheduledDrafts, SearchIdentity, SearchSession,
+    SubstrateSearch, ThreadMembers,
 };
 use chrono::{DateTime, Utc};
 use serde_json::{Value, json};
 use xbabel_core::{
     AccountId, ChannelSummary, ChatLine, ChatProvider, ContextKind, ConversationKind,
-    ConversationSummary, DirectoryPerson, MessagePart, Participant, ProviderError,
-    ScheduledMessage, SessionHealth,
+    ConversationSummary, DirectoryPerson, MessagePart, Participant, ProviderError, ReadReceipt,
+    ScheduledMessage, SessionHealth, TypingHint,
 };
 
 /// Org ChatProvider backed by a chatsvc listing / thread snapshot (no Chromium).
@@ -37,6 +37,8 @@ pub struct TeamsOrgLibraryChat {
     directory_hits: Vec<DirectoryPerson>,
     directory_search_error: Option<String>,
     my_user_id: String,
+    typing_hints: Vec<TypingHint>,
+    read_receipts: Vec<ReadReceipt>,
 }
 
 impl TeamsOrgLibraryChat {
@@ -59,6 +61,8 @@ impl TeamsOrgLibraryChat {
             directory_hits: Vec::new(),
             directory_search_error: None,
             my_user_id: "me".into(),
+            typing_hints: Vec::new(),
+            read_receipts: Vec::new(),
         }
     }
 
@@ -127,6 +131,25 @@ impl TeamsOrgLibraryChat {
     /// Force `mark_read` to fail while leaving the Conversation cache alone.
     pub fn with_mark_read_error(mut self, message: impl Into<String>) -> Self {
         self.mark_read_error = Some(message.into());
+        self
+    }
+
+    /// Record a typing hint on an open Org Conversation or Channel.
+    pub fn apply_typing_hint(&mut self, hint: TypingHint) {
+        self.typing_hints
+            .retain(|row| !(row.thread_id == hint.thread_id && row.participant_id == hint.participant_id));
+        self.typing_hints.push(hint);
+    }
+
+    /// Clear a typing hint for one participant on a thread.
+    pub fn clear_typing_hint(&mut self, thread_id: &str, participant_id: &str) {
+        self.typing_hints
+            .retain(|row| !(row.thread_id == thread_id && row.participant_id == participant_id));
+    }
+
+    /// Replace read receipts observed for Org threads (Hub / tests).
+    pub fn with_read_receipts(mut self, receipts: Vec<ReadReceipt>) -> Self {
+        self.read_receipts = receipts;
         self
     }
 
@@ -390,6 +413,74 @@ impl ChatProvider for TeamsOrgLibraryChat {
         }
         Ok(())
     }
+
+    fn edit_message(
+        &mut self,
+        conversation_id: &str,
+        message_id: &str,
+        text: &str,
+    ) -> Result<(), ProviderError> {
+        if let Some(lines) = self.threads.get_mut(conversation_id)
+            && let Some(line) = lines.iter_mut().find(|line| line.id == message_id)
+        {
+            line.body = text.to_string();
+            line.edited = true;
+            line.deleted = false;
+        }
+        Ok(())
+    }
+
+    fn soft_delete_message(
+        &mut self,
+        conversation_id: &str,
+        message_id: &str,
+    ) -> Result<(), ProviderError> {
+        if let Some(lines) = self.threads.get_mut(conversation_id)
+            && let Some(line) = lines.iter_mut().find(|line| line.id == message_id)
+        {
+            line.deleted = true;
+        }
+        Ok(())
+    }
+
+    fn undo_delete_message(
+        &mut self,
+        conversation_id: &str,
+        message_id: &str,
+    ) -> Result<(), ProviderError> {
+        if let Some(lines) = self.threads.get_mut(conversation_id)
+            && let Some(line) = lines.iter_mut().find(|line| line.id == message_id)
+        {
+            line.deleted = false;
+        }
+        Ok(())
+    }
+
+    fn set_typing(
+        &mut self,
+        _conversation_id: &str,
+        _active: bool,
+    ) -> Result<(), ProviderError> {
+        Ok(())
+    }
+
+    fn typing_hints(&self, conversation_id: &str) -> Result<Vec<TypingHint>, ProviderError> {
+        Ok(self
+            .typing_hints
+            .iter()
+            .filter(|hint| hint.thread_id == conversation_id)
+            .cloned()
+            .collect())
+    }
+
+    fn read_receipts(&self, conversation_id: &str) -> Result<Vec<ReadReceipt>, ProviderError> {
+        Ok(self
+            .read_receipts
+            .iter()
+            .filter(|receipt| receipt.thread_id == conversation_id)
+            .cloned()
+            .collect())
+    }
 }
 
 /// Opening an Org **DirectoryPerson** creates a 1:1 **Conversation** with a **Participant**.
@@ -554,7 +645,26 @@ fn chat_line_from_message(message: &Value) -> Option<ChatLine> {
     parts.extend(card_parts(message));
     parts.extend(reaction_parts(message));
     parts.extend(gif_parts(&body));
-    Some(ChatLine { id, body, parts })
+    let edited = property_timestamp_set(message, "edittime");
+    let deleted = property_timestamp_set(message, "deletetime");
+    Some(ChatLine {
+        id,
+        body,
+        parts,
+        edited,
+        deleted,
+    })
+}
+
+fn property_timestamp_set(message: &Value, name: &str) -> bool {
+    message
+        .pointer(&format!("/properties/{name}"))
+        .map(|value| match value {
+            Value::String(text) => !text.is_empty() && text != "0" && text != "null",
+            Value::Number(n) => n.as_i64().unwrap_or(0) > 0,
+            _ => false,
+        })
+        .unwrap_or(false)
 }
 
 fn file_parts(message: &Value) -> Vec<MessagePart> {
@@ -670,6 +780,99 @@ pub async fn send_org_text<T: MessageTransport>(
         .await
         .map_err(|err| ProviderError::new(err.to_string()))?;
     Ok(())
+}
+
+/// Edit own message text on an Org Conversation or Channel.
+pub async fn edit_org_message<T: MessageTransport>(
+    transport: T,
+    conversation_id: &str,
+    message_id: &str,
+    text: &str,
+    region: &str,
+) -> Result<(), ProviderError> {
+    let messages = Messages::with_transport(transport, region);
+    let html = escape_plain_text(text);
+    messages
+        .edit_message(
+            &ConversationRef::chat(conversation_id),
+            message_id,
+            &html,
+        )
+        .await
+        .map_err(|err| ProviderError::new(err.to_string()))
+}
+
+/// Soft-delete a message on an Org Conversation or Channel.
+pub async fn soft_delete_org_message<T: MessageTransport>(
+    transport: T,
+    conversation_id: &str,
+    message_id: &str,
+    region: &str,
+) -> Result<(), ProviderError> {
+    let messages = Messages::with_transport(transport, region);
+    messages
+        .soft_delete_message(&ConversationRef::chat(conversation_id), message_id)
+        .await
+        .map_err(|err| ProviderError::new(err.to_string()))
+}
+
+/// Undo a soft-delete on an Org Conversation or Channel message.
+pub async fn undo_delete_org_message<T: MessageTransport>(
+    transport: T,
+    conversation_id: &str,
+    message_id: &str,
+    region: &str,
+) -> Result<(), ProviderError> {
+    let messages = Messages::with_transport(transport, region);
+    messages
+        .undelete_message(&ConversationRef::chat(conversation_id), message_id)
+        .await
+        .map_err(|err| ProviderError::new(err.to_string()))
+}
+
+/// Publish or clear a typing signal on an Org Conversation or Channel.
+pub async fn set_org_typing<T: MessageTransport>(
+    transport: T,
+    conversation_id: &str,
+    active: bool,
+    region: &str,
+) -> Result<(), ProviderError> {
+    let messages = Messages::with_transport(transport, region);
+    messages
+        .send_typing(&ConversationRef::chat(conversation_id), active)
+        .await
+        .map_err(|err| ProviderError::new(err.to_string()))
+}
+
+/// Read receipts for an Org Conversation or Channel via consumption horizons.
+pub async fn org_read_receipts<T: MessageTransport>(
+    transport: T,
+    conversation_id: &str,
+    region: &str,
+) -> Result<Vec<ReadReceipt>, ProviderError> {
+    let receipts = Receipts::with_transport(transport, region);
+    let horizons = receipts
+        .consumption_horizons(conversation_id)
+        .await
+        .map_err(|err| ProviderError::new(err.to_string()))?;
+    Ok(horizons
+        .into_iter()
+        .filter_map(|horizon| {
+            let message_id = horizon.message_id?;
+            Some(ReadReceipt {
+                thread_id: conversation_id.to_string(),
+                message_id,
+                reader_id: strip_orgid_mri(&horizon.member_id),
+            })
+        })
+        .collect())
+}
+
+fn strip_orgid_mri(member_id: &str) -> String {
+    member_id
+        .strip_prefix("8:orgid:")
+        .unwrap_or(member_id)
+        .to_string()
 }
 
 /// Add a reaction on an Org Conversation or Channel message.

@@ -644,6 +644,8 @@ mod tests {
                 id: "m1".into(),
                 body: body.into(),
             parts: Vec::new(),
+            edited: false,
+                deleted: false,
         }],
         }));
         hub.refresh_live_inbox();
@@ -707,6 +709,8 @@ mod tests {
                 id: "m1".into(),
                 body: "hi".into(),
             parts: Vec::new(),
+            edited: false,
+                deleted: false,
         }],
         }));
         hub.refresh_live_inbox();

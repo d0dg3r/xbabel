@@ -25,8 +25,8 @@ pub use domain::{
     DraftProposal, DraftProposalKind,
     InterfaceLanguage, MailSourceConfig, MailSourceKind, MatrixAccountConfig, MeetingLink,
     MeetingPlatform, MessagePart, Participant, PluginAccountConfig, PresenceStatus, ProviderKind,
-    RsvpStatus, ScheduledMessage, SessionHealth, SipEndpointConfig, SipTransport,
-    SlackAccountConfig, TalkAccountConfig, UnifiedEvent,
+    ReadReceipt, RsvpStatus, ScheduledMessage, SessionHealth, SipEndpointConfig, SipTransport,
+    SlackAccountConfig, TalkAccountConfig, TypingHint, UnifiedEvent,
 };
 pub use meeting_link::{detect_meeting_platform, host_from_http_url, normalize_join_url};
 pub use person_mail::{

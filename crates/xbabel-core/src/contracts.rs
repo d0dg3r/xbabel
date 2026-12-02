@@ -2,7 +2,8 @@
 
 use crate::domain::{
     AccountId, CallMediaSurface, CallState, ChannelSummary, ChatLine, ConversationSummary,
-    DirectoryPerson, Participant, PresenceStatus, ScheduledMessage, SessionHealth, UnifiedEvent,
+    DirectoryPerson, Participant, PresenceStatus, ReadReceipt, ScheduledMessage, SessionHealth,
+    TypingHint, UnifiedEvent,
 };
 use crate::person_mail::{AddressBookEntry, MailMessage, Person};
 use std::fmt;
@@ -105,6 +106,56 @@ pub trait ChatProvider {
         _person: &DirectoryPerson,
     ) -> Result<(ConversationSummary, Participant), ProviderError> {
         Err(ProviderError::unsupported("open_directory_person"))
+    }
+
+    /// Edit own message text. Defaults to Unsupported.
+    fn edit_message(
+        &mut self,
+        _conversation_id: &str,
+        _message_id: &str,
+        _text: &str,
+    ) -> Result<(), ProviderError> {
+        Err(ProviderError::unsupported("edit_message"))
+    }
+
+    /// Soft-delete a message. Defaults to Unsupported.
+    fn soft_delete_message(
+        &mut self,
+        _conversation_id: &str,
+        _message_id: &str,
+    ) -> Result<(), ProviderError> {
+        Err(ProviderError::unsupported("soft_delete_message"))
+    }
+
+    /// Undo a soft-delete. Defaults to Unsupported.
+    fn undo_delete_message(
+        &mut self,
+        _conversation_id: &str,
+        _message_id: &str,
+    ) -> Result<(), ProviderError> {
+        Err(ProviderError::unsupported("undo_delete_message"))
+    }
+
+    /// Publish or clear a typing signal on a **Conversation** or **Channel**.
+    /// Defaults to Unsupported.
+    fn set_typing(
+        &mut self,
+        _conversation_id: &str,
+        _active: bool,
+    ) -> Result<(), ProviderError> {
+        Err(ProviderError::unsupported("set_typing"))
+    }
+
+    /// Who is typing on the open **Conversation** or **Channel**.
+    /// Defaults to Unsupported.
+    fn typing_hints(&self, _conversation_id: &str) -> Result<Vec<TypingHint>, ProviderError> {
+        Err(ProviderError::unsupported("typing_hints"))
+    }
+
+    /// Read receipts for messages on a **Conversation** or **Channel**.
+    /// Defaults to Unsupported.
+    fn read_receipts(&self, _conversation_id: &str) -> Result<Vec<ReadReceipt>, ProviderError> {
+        Err(ProviderError::unsupported("read_receipts"))
     }
 
     /// Time a send as a **ScheduledMessage** on a **Conversation** or **Channel**.
