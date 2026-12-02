@@ -1809,7 +1809,13 @@ impl XbabelHubView {
             .when(!sync_errors.is_empty(), |el| {
                 let msg = sync_errors
                     .iter()
-                    .map(|e| format!("{}: {}", e.source_name, e.message))
+                    .map(|e| {
+                        format!(
+                            "{}: {}",
+                            e.source_name,
+                            self.hub.settings_shown_message(&e.message)
+                        )
+                    })
                     .collect::<Vec<_>>()
                     .join(" | ");
                 el.child(

@@ -11,6 +11,10 @@ const TEAMS_CALL_STATUS_MISSING_DE: &str = "Teams-Call-Status fehlt";
 const TEAMS_COMMAND_FAILED_DE: &str = "Teams-Befehl fehlgeschlagen";
 const OAUTH_CALLBACK_REQUEST_INVALID_DE: &str = "Ungültiger OAuth-Callback-HTTP-Request";
 const OAUTH_STATE_MISMATCH_DE: &str = "OAuth State-Parameter stimmt nicht überein (CSRF-Schutz)";
+const OAUTH_CALLBACK_MISSING_CODE_DE: &str = "OAuth-Callback enthält keinen Authorization Code";
+const GOOGLE_OAUTH_TIMEOUT_DE: &str = "Zeitüberschreitung beim Warten auf Google OAuth-Callback";
+const INVALID_START_TIMESTAMP_DE: &str = "Ungültiger Start-Timestamp";
+const INVALID_END_TIMESTAMP_DE: &str = "Ungültiger End-Timestamp";
 
 /// Visible copy for the **InterfaceLanguage** control.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -317,6 +321,338 @@ impl HubController {
         }
     }
 
+    /// Event end the calendar could not turn into a timestamp.
+    pub fn settings_invalid_end_timestamp(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => INVALID_END_TIMESTAMP_DE,
+            InterfaceLanguage::English => "End timestamp is invalid",
+        }
+    }
+
+    /// Event start the calendar could not turn into a timestamp.
+    pub fn settings_invalid_start_timestamp(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => INVALID_START_TIMESTAMP_DE,
+            InterfaceLanguage::English => "Start timestamp is invalid",
+        }
+    }
+
+    /// Google OAuth callback that did not arrive in time.
+    pub fn settings_google_oauth_timeout(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => GOOGLE_OAUTH_TIMEOUT_DE,
+            InterfaceLanguage::English => "Timed out waiting for the Google OAuth callback",
+        }
+    }
+
+    /// OAuth callback that arrived without an authorization code.
+    pub fn settings_oauth_callback_missing_code(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => OAUTH_CALLBACK_MISSING_CODE_DE,
+            InterfaceLanguage::English => "OAuth callback contains no authorization code",
+        }
+    }
+
+    /// Browser page after Google OAuth failed.
+    pub fn settings_google_oauth_failed_page(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => "Google OAuth fehlgeschlagen.",
+            InterfaceLanguage::English => "Google OAuth failed.",
+        }
+    }
+
+    /// Browser page after Google OAuth connected.
+    pub fn settings_google_oauth_connected_page(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => {
+                "Google Calendar verbunden. Dieses Fenster kann geschlossen werden."
+            }
+            InterfaceLanguage::English => {
+                "Google Calendar is connected. This window can be closed."
+            }
+        }
+    }
+
+    /// Stored Google OAuth secret the hub could not parse.
+    pub fn settings_google_oauth_secret_invalid(&self, error: &str) -> String {
+        match self.interface_language {
+            InterfaceLanguage::German => format!("Google OAuth-Secret ungültig: {error}"),
+            InterfaceLanguage::English => format!("Google OAuth secret is invalid: {error}"),
+        }
+    }
+
+    /// Google OAuth credential the keyring does not hold.
+    pub fn settings_google_oauth_credential_missing(&self, account: &str) -> String {
+        match self.interface_language {
+            InterfaceLanguage::German => {
+                format!("Google OAuth-Credential fehlt im Keyring für {account}")
+            }
+            InterfaceLanguage::English => {
+                format!("missing Google OAuth credential in keyring for {account}")
+            }
+        }
+    }
+
+    /// Google Calendar source URL the hub could not split.
+    pub fn settings_google_calendar_source_url_invalid(&self, url: &str) -> String {
+        match self.interface_language {
+            InterfaceLanguage::German => format!("Ungültige Google Calendar Source-URL '{url}'"),
+            InterfaceLanguage::English => {
+                format!("Google Calendar source URL '{url}' is invalid")
+            }
+        }
+    }
+
+    /// Calendar source that is not a writable Google Calendar API.
+    pub fn settings_calendar_source_not_google_api(&self, name: &str) -> String {
+        match self.interface_language {
+            InterfaceLanguage::German => format!(
+                "CalendarSource '{name}' unterstützt keine beschreibbare Google Calendar API"
+            ),
+            InterfaceLanguage::English => {
+                format!("CalendarSource '{name}' does not support a writable Google Calendar API")
+            }
+        }
+    }
+
+    /// Calendar source that cannot answer an RSVP.
+    pub fn settings_calendar_source_rsvp_readonly(&self, name: &str) -> String {
+        match self.interface_language {
+            InterfaceLanguage::German => {
+                format!("CalendarSource '{name}' ist schreibgeschützt und unterstützt kein RSVP")
+            }
+            InterfaceLanguage::English => {
+                format!("CalendarSource '{name}' is read-only and does not support RSVP")
+            }
+        }
+    }
+
+    /// Calendar source the user cannot change.
+    pub fn settings_calendar_source_readonly(&self, name: &str) -> String {
+        match self.interface_language {
+            InterfaceLanguage::German => {
+                format!(
+                    "CalendarSource '{name}' ist schreibgeschützt und kann nicht geändert werden"
+                )
+            }
+            InterfaceLanguage::English => {
+                format!("CalendarSource '{name}' is read-only and cannot be modified")
+            }
+        }
+    }
+
+    /// Google RSVP answered with an HTTP status.
+    pub fn settings_google_rsvp_http_status(&self, status: &str, body: &str) -> String {
+        match self.interface_language {
+            InterfaceLanguage::German => format!("Google RSVP HTTP {status}: {body}"),
+            InterfaceLanguage::English => format!("Google RSVP HTTP {status}: {body}"),
+        }
+    }
+
+    /// Google RSVP request the client could not reach.
+    pub fn settings_google_rsvp_http_failed(&self, error: &str) -> String {
+        match self.interface_language {
+            InterfaceLanguage::German => format!("Google RSVP HTTP fehlgeschlagen: {error}"),
+            InterfaceLanguage::English => format!("Google RSVP HTTP failed: {error}"),
+        }
+    }
+
+    /// Google event-write JSON the client could not parse.
+    pub fn settings_google_event_write_json_invalid(&self, error: &str) -> String {
+        match self.interface_language {
+            InterfaceLanguage::German => format!("Google Event-Write JSON ungültig: {error}"),
+            InterfaceLanguage::English => format!("Google event write JSON is invalid: {error}"),
+        }
+    }
+
+    /// Google event write answered with an HTTP status.
+    pub fn settings_google_event_write_http_status(&self, status: &str, body: &str) -> String {
+        match self.interface_language {
+            InterfaceLanguage::German => format!("Google Event-Write HTTP {status}: {body}"),
+            InterfaceLanguage::English => format!("Google event write HTTP {status}: {body}"),
+        }
+    }
+
+    /// Google event-write body the client could not read.
+    pub fn settings_google_event_write_read_failed(&self, error: &str) -> String {
+        match self.interface_language {
+            InterfaceLanguage::German => {
+                format!("Google Event-Write lesen fehlgeschlagen: {error}")
+            }
+            InterfaceLanguage::English => format!("Could not read the Google event write: {error}"),
+        }
+    }
+
+    /// Google event write the request could not reach.
+    pub fn settings_google_event_write_http_failed(&self, error: &str) -> String {
+        match self.interface_language {
+            InterfaceLanguage::German => {
+                format!("Google Event-Write HTTP fehlgeschlagen: {error}")
+            }
+            InterfaceLanguage::English => format!("Google event write HTTP failed: {error}"),
+        }
+    }
+
+    /// Google events JSON the client could not parse.
+    pub fn settings_google_events_json_invalid(&self, error: &str) -> String {
+        match self.interface_language {
+            InterfaceLanguage::German => format!("Google Events JSON ungültig: {error}"),
+            InterfaceLanguage::English => format!("Google events JSON is invalid: {error}"),
+        }
+    }
+
+    /// Google events answered with an HTTP status.
+    pub fn settings_google_events_http_status(&self, status: &str, body: &str) -> String {
+        match self.interface_language {
+            InterfaceLanguage::German => format!("Google Events HTTP {status}: {body}"),
+            InterfaceLanguage::English => format!("Google events HTTP {status}: {body}"),
+        }
+    }
+
+    /// Google events body the client could not read.
+    pub fn settings_google_events_read_failed(&self, error: &str) -> String {
+        match self.interface_language {
+            InterfaceLanguage::German => format!("Google Events lesen fehlgeschlagen: {error}"),
+            InterfaceLanguage::English => format!("Could not read the Google events: {error}"),
+        }
+    }
+
+    /// Google events endpoint the request could not reach.
+    pub fn settings_google_events_http_failed(&self, error: &str) -> String {
+        match self.interface_language {
+            InterfaceLanguage::German => format!("Google Events HTTP fehlgeschlagen: {error}"),
+            InterfaceLanguage::English => format!("Google events HTTP failed: {error}"),
+        }
+    }
+
+    /// Google events URL the client could not build.
+    pub fn settings_google_events_url_invalid(&self, error: &str) -> String {
+        match self.interface_language {
+            InterfaceLanguage::German => format!("Google Events-URL ungültig: {error}"),
+            InterfaceLanguage::English => format!("Google events URL is invalid: {error}"),
+        }
+    }
+
+    /// Google CalendarList JSON the client could not parse.
+    pub fn settings_google_calendar_list_json_invalid(&self, error: &str) -> String {
+        match self.interface_language {
+            InterfaceLanguage::German => format!("Google CalendarList JSON ungültig: {error}"),
+            InterfaceLanguage::English => format!("Google CalendarList JSON is invalid: {error}"),
+        }
+    }
+
+    /// Google CalendarList answered with an HTTP status.
+    pub fn settings_google_calendar_list_http_status(&self, status: &str, body: &str) -> String {
+        match self.interface_language {
+            InterfaceLanguage::German => format!("Google CalendarList HTTP {status}: {body}"),
+            InterfaceLanguage::English => format!("Google CalendarList HTTP {status}: {body}"),
+        }
+    }
+
+    /// Google CalendarList body the client could not read.
+    pub fn settings_google_calendar_list_read_failed(&self, error: &str) -> String {
+        match self.interface_language {
+            InterfaceLanguage::German => {
+                format!("Google CalendarList lesen fehlgeschlagen: {error}")
+            }
+            InterfaceLanguage::English => {
+                format!("Could not read the Google CalendarList: {error}")
+            }
+        }
+    }
+
+    /// Google CalendarList endpoint the request could not reach.
+    pub fn settings_google_calendar_list_http_failed(&self, error: &str) -> String {
+        match self.interface_language {
+            InterfaceLanguage::German => {
+                format!("Google CalendarList HTTP fehlgeschlagen: {error}")
+            }
+            InterfaceLanguage::English => format!("Google CalendarList HTTP failed: {error}"),
+        }
+    }
+
+    /// Google refresh JSON the client could not parse.
+    pub fn settings_google_refresh_json_invalid(&self, error: &str) -> String {
+        match self.interface_language {
+            InterfaceLanguage::German => format!("Google Refresh-JSON ungültig: {error}"),
+            InterfaceLanguage::English => format!("Google refresh JSON is invalid: {error}"),
+        }
+    }
+
+    /// Google token refresh answered with an HTTP status.
+    pub fn settings_google_token_refresh_http_status(&self, status: &str, text: &str) -> String {
+        match self.interface_language {
+            InterfaceLanguage::German => format!("Google Token-Refresh HTTP {status}: {text}"),
+            InterfaceLanguage::English => format!("Google token refresh HTTP {status}: {text}"),
+        }
+    }
+
+    /// Google refresh response body the client could not read.
+    pub fn settings_google_refresh_response_read_failed(&self, error: &str) -> String {
+        match self.interface_language {
+            InterfaceLanguage::German => {
+                format!("Google Refresh-Antwort lesen fehlgeschlagen: {error}")
+            }
+            InterfaceLanguage::English => {
+                format!("Could not read the Google refresh response: {error}")
+            }
+        }
+    }
+
+    /// Google token endpoint the refresh request could not reach.
+    pub fn settings_google_access_token_refresh_http_failed(&self, error: &str) -> String {
+        match self.interface_language {
+            InterfaceLanguage::German => {
+                format!("Google Access-Token Refresh HTTP fehlgeschlagen: {error}")
+            }
+            InterfaceLanguage::English => {
+                format!("Google access token refresh HTTP failed: {error}")
+            }
+        }
+    }
+
+    /// Google token JSON the client could not parse.
+    pub fn settings_google_token_json_invalid(&self, error: &str) -> String {
+        match self.interface_language {
+            InterfaceLanguage::German => format!("Google Token-JSON ungültig: {error}"),
+            InterfaceLanguage::English => format!("Google token JSON is invalid: {error}"),
+        }
+    }
+
+    /// Google token endpoint answered with an HTTP status.
+    pub fn settings_google_token_exchange_http_status(&self, status: &str, text: &str) -> String {
+        match self.interface_language {
+            InterfaceLanguage::German => {
+                format!("Google Token-Exchange HTTP {status}: {text}")
+            }
+            InterfaceLanguage::English => {
+                format!("Google token exchange HTTP {status}: {text}")
+            }
+        }
+    }
+
+    /// Google token response body the client could not read.
+    pub fn settings_google_token_response_read_failed(&self, error: &str) -> String {
+        match self.interface_language {
+            InterfaceLanguage::German => {
+                format!("Google Token-Antwort lesen fehlgeschlagen: {error}")
+            }
+            InterfaceLanguage::English => {
+                format!("Could not read the Google token response: {error}")
+            }
+        }
+    }
+
+    /// Google token endpoint the exchange request could not reach.
+    pub fn settings_google_token_exchange_http_failed(&self, error: &str) -> String {
+        match self.interface_language {
+            InterfaceLanguage::German => {
+                format!("Google Token-Exchange HTTP fehlgeschlagen: {error}")
+            }
+            InterfaceLanguage::English => format!("Google token exchange HTTP failed: {error}"),
+        }
+    }
+
     /// HTTP client the Google calls could not start.
     pub fn settings_http_client_failed(&self, error: &str) -> String {
         match self.interface_language {
@@ -542,8 +878,132 @@ impl HubController {
         if message == OAUTH_STATE_MISMATCH_DE {
             return self.settings_oauth_state_mismatch().to_string();
         }
+        if message == OAUTH_CALLBACK_MISSING_CODE_DE {
+            return self.settings_oauth_callback_missing_code().to_string();
+        }
+        if message == GOOGLE_OAUTH_TIMEOUT_DE {
+            return self.settings_google_oauth_timeout().to_string();
+        }
+        if message == INVALID_START_TIMESTAMP_DE {
+            return self.settings_invalid_start_timestamp().to_string();
+        }
+        if message == INVALID_END_TIMESTAMP_DE {
+            return self.settings_invalid_end_timestamp().to_string();
+        }
         if let Some(error) = message.strip_prefix("HTTP-Client initialisieren fehlgeschlagen: ") {
             return self.settings_http_client_failed(error);
+        }
+        if let Some(error) = message.strip_prefix("Google Token-Exchange HTTP fehlgeschlagen: ") {
+            return self.settings_google_token_exchange_http_failed(error);
+        }
+        if let Some(error) = message.strip_prefix("Google Token-Antwort lesen fehlgeschlagen: ") {
+            return self.settings_google_token_response_read_failed(error);
+        }
+        if let Some(rest) = message.strip_prefix("Google Token-Exchange HTTP ")
+            && let Some((status, text)) = rest.split_once(": ")
+        {
+            return self.settings_google_token_exchange_http_status(status, text);
+        }
+        if let Some(error) = message.strip_prefix("Google Token-JSON ungültig: ") {
+            return self.settings_google_token_json_invalid(error);
+        }
+        if let Some(error) =
+            message.strip_prefix("Google Access-Token Refresh HTTP fehlgeschlagen: ")
+        {
+            return self.settings_google_access_token_refresh_http_failed(error);
+        }
+        if let Some(error) = message.strip_prefix("Google Refresh-Antwort lesen fehlgeschlagen: ") {
+            return self.settings_google_refresh_response_read_failed(error);
+        }
+        if let Some(rest) = message.strip_prefix("Google Token-Refresh HTTP ")
+            && let Some((status, text)) = rest.split_once(": ")
+        {
+            return self.settings_google_token_refresh_http_status(status, text);
+        }
+        if let Some(error) = message.strip_prefix("Google Refresh-JSON ungültig: ") {
+            return self.settings_google_refresh_json_invalid(error);
+        }
+        if let Some(error) = message.strip_prefix("Google CalendarList HTTP fehlgeschlagen: ") {
+            return self.settings_google_calendar_list_http_failed(error);
+        }
+        if let Some(error) = message.strip_prefix("Google CalendarList lesen fehlgeschlagen: ") {
+            return self.settings_google_calendar_list_read_failed(error);
+        }
+        if let Some(rest) = message.strip_prefix("Google CalendarList HTTP ")
+            && let Some((status, body)) = rest.split_once(": ")
+        {
+            return self.settings_google_calendar_list_http_status(status, body);
+        }
+        if let Some(error) = message.strip_prefix("Google CalendarList JSON ungültig: ") {
+            return self.settings_google_calendar_list_json_invalid(error);
+        }
+        if let Some(error) = message.strip_prefix("Google Events-URL ungültig: ") {
+            return self.settings_google_events_url_invalid(error);
+        }
+        if let Some(error) = message.strip_prefix("Google Events HTTP fehlgeschlagen: ") {
+            return self.settings_google_events_http_failed(error);
+        }
+        if let Some(error) = message.strip_prefix("Google Events lesen fehlgeschlagen: ") {
+            return self.settings_google_events_read_failed(error);
+        }
+        if let Some(rest) = message.strip_prefix("Google Events HTTP ")
+            && let Some((status, body)) = rest.split_once(": ")
+        {
+            return self.settings_google_events_http_status(status, body);
+        }
+        if let Some(error) = message.strip_prefix("Google Events JSON ungültig: ") {
+            return self.settings_google_events_json_invalid(error);
+        }
+        if let Some(error) = message.strip_prefix("Google Event-Write HTTP fehlgeschlagen: ") {
+            return self.settings_google_event_write_http_failed(error);
+        }
+        if let Some(error) = message.strip_prefix("Google Event-Write lesen fehlgeschlagen: ") {
+            return self.settings_google_event_write_read_failed(error);
+        }
+        if let Some(rest) = message.strip_prefix("Google Event-Write HTTP ")
+            && let Some((status, body)) = rest.split_once(": ")
+        {
+            return self.settings_google_event_write_http_status(status, body);
+        }
+        if let Some(error) = message.strip_prefix("Google Event-Write JSON ungültig: ") {
+            return self.settings_google_event_write_json_invalid(error);
+        }
+        if let Some(error) = message.strip_prefix("Google RSVP HTTP fehlgeschlagen: ") {
+            return self.settings_google_rsvp_http_failed(error);
+        }
+        if let Some(rest) = message.strip_prefix("Google RSVP HTTP ")
+            && let Some((status, body)) = rest.split_once(": ")
+        {
+            return self.settings_google_rsvp_http_status(status, body);
+        }
+        if let Some(rest) = message.strip_prefix("CalendarSource '")
+            && let Some(name) = rest.strip_suffix("' is read-only and cannot be modified")
+        {
+            return self.settings_calendar_source_readonly(name);
+        }
+        if let Some(rest) = message.strip_prefix("CalendarSource '")
+            && let Some(name) = rest.strip_suffix("' is read-only and does not support RSVP")
+        {
+            return self.settings_calendar_source_rsvp_readonly(name);
+        }
+        if let Some(rest) = message.strip_prefix("CalendarSource '")
+            && let Some(name) =
+                rest.strip_suffix("' unterstützt keine beschreibbare Google Calendar API")
+        {
+            return self.settings_calendar_source_not_google_api(name);
+        }
+        if let Some(rest) = message.strip_prefix("Ungültige Google Calendar Source-URL '")
+            && let Some(url) = rest.strip_suffix("'")
+        {
+            return self.settings_google_calendar_source_url_invalid(url);
+        }
+        if let Some(account) =
+            message.strip_prefix("missing Google OAuth credential in keyring for ")
+        {
+            return self.settings_google_oauth_credential_missing(account);
+        }
+        if let Some(error) = message.strip_prefix("Google OAuth-Secret ungültig: ") {
+            return self.settings_google_oauth_secret_invalid(error);
         }
         if let Some(rest) = message.strip_prefix("Chromium-Profil '")
             && let Some(partition) = rest.strip_suffix("' ist bereits geöffnet")
@@ -1241,6 +1701,321 @@ mod tests {
         let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
         hub.resolve_interface_language("en");
         hub
+    }
+
+    #[test]
+    fn english_google_token_exchange_http_error_names_the_failure() {
+        let hub = english_hub();
+        assert_eq!(
+            hub.settings_google_token_exchange_http_failed("denied"),
+            "Google token exchange HTTP failed: denied"
+        );
+    }
+
+    #[test]
+    fn english_google_token_response_read_error_names_the_failure() {
+        let hub = english_hub();
+        assert_eq!(
+            hub.settings_google_token_response_read_failed("eof"),
+            "Could not read the Google token response: eof"
+        );
+    }
+
+    #[test]
+    fn english_google_token_exchange_status_keeps_the_response() {
+        let hub = english_hub();
+        assert_eq!(
+            hub.settings_google_token_exchange_http_status("400", "invalid_grant"),
+            "Google token exchange HTTP 400: invalid_grant"
+        );
+    }
+
+    #[test]
+    fn english_google_token_json_error_names_the_failure() {
+        let hub = english_hub();
+        assert_eq!(
+            hub.settings_google_token_json_invalid("eof"),
+            "Google token JSON is invalid: eof"
+        );
+    }
+
+    #[test]
+    fn english_google_access_token_refresh_http_error_names_the_failure() {
+        let hub = english_hub();
+        assert_eq!(
+            hub.settings_google_access_token_refresh_http_failed("denied"),
+            "Google access token refresh HTTP failed: denied"
+        );
+    }
+
+    #[test]
+    fn english_google_refresh_response_read_error_names_the_failure() {
+        let hub = english_hub();
+        assert_eq!(
+            hub.settings_google_refresh_response_read_failed("eof"),
+            "Could not read the Google refresh response: eof"
+        );
+    }
+
+    #[test]
+    fn english_google_token_refresh_status_keeps_the_response() {
+        let hub = english_hub();
+        assert_eq!(
+            hub.settings_google_token_refresh_http_status("401", "invalid_token"),
+            "Google token refresh HTTP 401: invalid_token"
+        );
+    }
+
+    #[test]
+    fn english_google_refresh_json_error_names_the_failure() {
+        let hub = english_hub();
+        assert_eq!(
+            hub.settings_google_refresh_json_invalid("eof"),
+            "Google refresh JSON is invalid: eof"
+        );
+    }
+
+    #[test]
+    fn english_google_calendar_list_http_error_names_the_failure() {
+        let hub = english_hub();
+        assert_eq!(
+            hub.settings_google_calendar_list_http_failed("denied"),
+            "Google CalendarList HTTP failed: denied"
+        );
+    }
+
+    #[test]
+    fn english_google_calendar_list_read_error_names_the_failure() {
+        let hub = english_hub();
+        assert_eq!(
+            hub.settings_google_calendar_list_read_failed("eof"),
+            "Could not read the Google CalendarList: eof"
+        );
+    }
+
+    #[test]
+    fn english_google_calendar_list_status_keeps_the_body() {
+        let hub = english_hub();
+        assert_eq!(
+            hub.settings_google_calendar_list_http_status("403", "forbidden: scope"),
+            "Google CalendarList HTTP 403: forbidden: scope"
+        );
+    }
+
+    #[test]
+    fn english_google_calendar_list_json_error_names_the_failure() {
+        let hub = english_hub();
+        assert_eq!(
+            hub.settings_google_calendar_list_json_invalid("eof"),
+            "Google CalendarList JSON is invalid: eof"
+        );
+    }
+
+    #[test]
+    fn english_google_events_url_error_names_the_failure() {
+        let hub = english_hub();
+        assert_eq!(
+            hub.settings_google_events_url_invalid("empty host"),
+            "Google events URL is invalid: empty host"
+        );
+    }
+
+    #[test]
+    fn english_google_events_http_error_names_the_failure() {
+        let hub = english_hub();
+        assert_eq!(
+            hub.settings_google_events_http_failed("denied"),
+            "Google events HTTP failed: denied"
+        );
+    }
+
+    #[test]
+    fn english_google_events_read_error_names_the_failure() {
+        let hub = english_hub();
+        assert_eq!(
+            hub.settings_google_events_read_failed("eof"),
+            "Could not read the Google events: eof"
+        );
+    }
+
+    #[test]
+    fn english_google_events_status_keeps_the_body() {
+        let hub = english_hub();
+        assert_eq!(
+            hub.settings_google_events_http_status("404", "missing: id"),
+            "Google events HTTP 404: missing: id"
+        );
+    }
+
+    #[test]
+    fn english_google_events_json_error_names_the_failure() {
+        let hub = english_hub();
+        assert_eq!(
+            hub.settings_google_events_json_invalid("eof"),
+            "Google events JSON is invalid: eof"
+        );
+    }
+
+    #[test]
+    fn english_google_event_write_http_error_names_the_failure() {
+        let hub = english_hub();
+        assert_eq!(
+            hub.settings_google_event_write_http_failed("denied"),
+            "Google event write HTTP failed: denied"
+        );
+    }
+
+    #[test]
+    fn english_google_event_write_read_error_names_the_failure() {
+        let hub = english_hub();
+        assert_eq!(
+            hub.settings_google_event_write_read_failed("eof"),
+            "Could not read the Google event write: eof"
+        );
+    }
+
+    #[test]
+    fn english_google_event_write_status_keeps_the_body() {
+        let hub = english_hub();
+        assert_eq!(
+            hub.settings_google_event_write_http_status("409", "conflict: etag"),
+            "Google event write HTTP 409: conflict: etag"
+        );
+    }
+
+    #[test]
+    fn english_google_event_write_json_error_names_the_failure() {
+        let hub = english_hub();
+        assert_eq!(
+            hub.settings_google_event_write_json_invalid("eof"),
+            "Google event write JSON is invalid: eof"
+        );
+    }
+
+    #[test]
+    fn english_google_rsvp_http_error_names_the_failure() {
+        let hub = english_hub();
+        assert_eq!(
+            hub.settings_google_rsvp_http_failed("denied"),
+            "Google RSVP HTTP failed: denied"
+        );
+    }
+
+    #[test]
+    fn english_google_rsvp_status_keeps_the_body() {
+        let hub = english_hub();
+        assert_eq!(
+            hub.settings_google_rsvp_http_status("412", "precondition: etag"),
+            "Google RSVP HTTP 412: precondition: etag"
+        );
+    }
+
+    #[test]
+    fn english_calendar_source_readonly_names_the_source() {
+        let hub = english_hub();
+        assert_eq!(
+            hub.settings_calendar_source_readonly("Feiertage"),
+            "CalendarSource 'Feiertage' is read-only and cannot be modified"
+        );
+    }
+
+    #[test]
+    fn english_calendar_source_rsvp_readonly_names_the_source() {
+        let hub = english_hub();
+        assert_eq!(
+            hub.settings_calendar_source_rsvp_readonly("Feiertage"),
+            "CalendarSource 'Feiertage' is read-only and does not support RSVP"
+        );
+    }
+
+    #[test]
+    fn english_google_oauth_connected_page_names_the_window() {
+        let hub = english_hub();
+        assert_eq!(
+            hub.settings_google_oauth_connected_page(),
+            "Google Calendar is connected. This window can be closed."
+        );
+    }
+
+    #[test]
+    fn english_google_oauth_failed_page_names_the_failure() {
+        let hub = english_hub();
+        assert_eq!(
+            hub.settings_google_oauth_failed_page(),
+            "Google OAuth failed."
+        );
+    }
+
+    #[test]
+    fn english_oauth_callback_missing_code_names_the_failure() {
+        let hub = english_hub();
+        assert_eq!(
+            hub.settings_oauth_callback_missing_code(),
+            "OAuth callback contains no authorization code"
+        );
+    }
+
+    #[test]
+    fn english_google_oauth_timeout_names_the_wait() {
+        let hub = english_hub();
+        assert_eq!(
+            hub.settings_google_oauth_timeout(),
+            "Timed out waiting for the Google OAuth callback"
+        );
+    }
+
+    #[test]
+    fn english_invalid_start_timestamp_names_the_failure() {
+        let hub = english_hub();
+        assert_eq!(
+            hub.settings_invalid_start_timestamp(),
+            "Start timestamp is invalid"
+        );
+    }
+
+    #[test]
+    fn english_invalid_end_timestamp_names_the_failure() {
+        let hub = english_hub();
+        assert_eq!(
+            hub.settings_invalid_end_timestamp(),
+            "End timestamp is invalid"
+        );
+    }
+
+    #[test]
+    fn english_calendar_source_not_google_api_names_the_source() {
+        let hub = english_hub();
+        assert_eq!(
+            hub.settings_calendar_source_not_google_api("Feiertage"),
+            "CalendarSource 'Feiertage' does not support a writable Google Calendar API"
+        );
+    }
+
+    #[test]
+    fn english_google_calendar_source_url_names_the_failure() {
+        let hub = english_hub();
+        assert_eq!(
+            hub.settings_google_calendar_source_url_invalid("not a url"),
+            "Google Calendar source URL 'not a url' is invalid"
+        );
+    }
+
+    #[test]
+    fn english_google_oauth_credential_missing_names_the_account() {
+        let hub = english_hub();
+        assert_eq!(
+            hub.settings_google_oauth_credential_missing("acc-1"),
+            "missing Google OAuth credential in keyring for acc-1"
+        );
+    }
+
+    #[test]
+    fn english_google_oauth_secret_invalid_names_the_failure() {
+        let hub = english_hub();
+        assert_eq!(
+            hub.settings_google_oauth_secret_invalid("eof"),
+            "Google OAuth secret is invalid: eof"
+        );
     }
 
     #[test]

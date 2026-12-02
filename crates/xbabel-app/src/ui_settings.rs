@@ -241,13 +241,15 @@ impl XbabelHubView {
                         return;
                     }
                 };
-            let listener = match OAuthLoopbackListener::bind() {
+            let mut listener = match OAuthLoopbackListener::bind() {
                 Ok(l) => l,
                 Err(err) => {
                     self.onboarding_status = Some(self.hub.settings_shown_message(&err));
                     return;
                 }
             };
+            listener.set_connected_page(self.hub.settings_google_oauth_connected_page());
+            listener.set_failed_page(self.hub.settings_google_oauth_failed_page());
             let redirect_uri = listener.redirect_uri();
             let pkce = PkceSession::generate();
             let auth_url = pkce.authorize_url(&client_id, &redirect_uri);
@@ -487,13 +489,15 @@ impl XbabelHubView {
                     self.onboarding_status = Some(self.hub.settings_slack_need_client().into());
                     return;
                 }
-                let listener = match OAuthLoopbackListener::bind() {
+                let mut listener = match OAuthLoopbackListener::bind() {
                     Ok(l) => l,
                     Err(err) => {
                         self.onboarding_status = Some(self.hub.settings_shown_message(&err));
                         return;
                     }
                 };
+                listener.set_connected_page(self.hub.settings_google_oauth_connected_page());
+                listener.set_failed_page(self.hub.settings_google_oauth_failed_page());
                 let redirect_uri = listener.redirect_uri();
                 let pkce = SlackOauthPkce::generate(&client_id, &redirect_uri);
                 let auth_url = pkce.authorize_url();

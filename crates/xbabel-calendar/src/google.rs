@@ -154,6 +154,8 @@ pub fn parse_oauth_callback_request(request: &str, expected_state: &str) -> Resu
 pub struct OAuthLoopbackListener {
     listener: TcpListener,
     port: u16,
+    connected_page: String,
+    failed_page: String,
 }
 
 impl OAuthLoopbackListener {
@@ -167,7 +169,23 @@ impl OAuthLoopbackListener {
             .local_addr()
             .map_err(|err| format!("Loopback-Port lesen fehlgeschlagen: {err}"))?
             .port();
-        Ok(Self { listener, port })
+        Ok(Self {
+            listener,
+            port,
+            connected_page: "Google Calendar verbunden. Dieses Fenster kann geschlossen werden."
+                .to_string(),
+            failed_page: "Google OAuth fehlgeschlagen.".to_string(),
+        })
+    }
+
+    /// Paragraph the browser shows after a successful callback.
+    pub fn set_connected_page(&mut self, page: &str) {
+        self.connected_page = page.to_string();
+    }
+
+    /// Paragraph the browser shows when the callback fails.
+    pub fn set_failed_page(&mut self, page: &str) {
+        self.failed_page = page.to_string();
     }
 
     pub fn redirect_uri(&self) -> String {
@@ -186,12 +204,14 @@ impl OAuthLoopbackListener {
                     let request = String::from_utf8_lossy(&buf[..n]);
                     let parsed = parse_oauth_callback_request(&request, expected_state);
                     let html = match &parsed {
-                        Ok(_) => {
-                            "<html><body><h3>xbabel</h3><p>Google Calendar verbunden. Dieses Fenster kann geschlossen werden.</p></body></html>"
-                        }
-                        Err(_) => {
-                            "<html><body><h3>xbabel</h3><p>Google OAuth fehlgeschlagen.</p></body></html>"
-                        }
+                        Ok(_) => format!(
+                            "<html><body><h3>xbabel</h3><p>{}</p></body></html>",
+                            self.connected_page
+                        ),
+                        Err(_) => format!(
+                            "<html><body><h3>xbabel</h3><p>{}</p></body></html>",
+                            self.failed_page
+                        ),
                     };
                     let response = format!(
                         "HTTP/1.1 200 OK\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
