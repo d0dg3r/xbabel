@@ -1,0 +1,138 @@
+//! Org Call from Conversation via the library CallProvider (fake calling transport in tests).
+
+use std::cell::RefCell;
+use std::rc::Rc;
+
+use xbabel_core::{AccountId, CallProvider, CallState, ProviderError};
+
+/// Thin calling seam so Hub tests never open a browser or real media.
+pub trait OrgCallTransport {
+    fn place(&mut self, conversation_id: &str) -> Result<(), ProviderError>;
+    fn answer(&mut self) -> Result<(), ProviderError>;
+    fn reject(&mut self) -> Result<(), ProviderError>;
+    fn hangup(&mut self) -> Result<(), ProviderError>;
+    fn set_muted(&mut self, muted: bool) -> Result<(), ProviderError>;
+}
+
+/// Records Org Call signalling for provider tests.
+#[derive(Debug, Clone)]
+pub struct FakeOrgCallTransport {
+    log: Rc<RefCell<Vec<String>>>,
+}
+
+impl FakeOrgCallTransport {
+    pub fn recording(log: Rc<RefCell<Vec<String>>>) -> Self {
+        Self { log }
+    }
+}
+
+impl OrgCallTransport for FakeOrgCallTransport {
+    fn place(&mut self, conversation_id: &str) -> Result<(), ProviderError> {
+        self.log
+            .borrow_mut()
+            .push(format!("place:{conversation_id}"));
+        Ok(())
+    }
+
+    fn answer(&mut self) -> Result<(), ProviderError> {
+        self.log.borrow_mut().push("answer".into());
+        Ok(())
+    }
+
+    fn reject(&mut self) -> Result<(), ProviderError> {
+        self.log.borrow_mut().push("reject".into());
+        Ok(())
+    }
+
+    fn hangup(&mut self) -> Result<(), ProviderError> {
+        self.log.borrow_mut().push("hangup".into());
+        Ok(())
+    }
+
+    fn set_muted(&mut self, muted: bool) -> Result<(), ProviderError> {
+        self.log.borrow_mut().push(format!("mute:{muted}"));
+        Ok(())
+    }
+}
+
+/// Org CallProvider backed by a calling transport (fake in tests).
+#[derive(Debug)]
+pub struct TeamsOrgLibraryCall<T> {
+    account_id: AccountId,
+    transport: T,
+    state: Option<CallState>,
+    muted: bool,
+}
+
+impl<T> TeamsOrgLibraryCall<T> {
+    /// Connected Org CallProvider with no active Call.
+    pub fn connected(account_id: AccountId, transport: T) -> Self {
+        Self {
+            account_id,
+            transport,
+            state: None,
+            muted: false,
+        }
+    }
+
+    /// Local microphone mute flag observed by the Hub Call surface.
+    pub fn muted(&self) -> bool {
+        self.muted
+    }
+
+    /// Signal an inbound Call so the Hub Call surface can answer or reject.
+    pub fn ring_incoming(&mut self) {
+        self.state = Some(CallState::RingingIncoming);
+    }
+}
+
+impl<T: OrgCallTransport> CallProvider for TeamsOrgLibraryCall<T> {
+    fn account_id(&self) -> &AccountId {
+        &self.account_id
+    }
+
+    fn call_state(&self) -> Option<CallState> {
+        self.state
+    }
+
+    fn place_call(&mut self, conversation_id: &str) -> Result<(), ProviderError> {
+        if matches!(
+            self.state,
+            Some(CallState::Connected | CallState::Dialing | CallState::RingingIncoming)
+        ) {
+            return Err(ProviderError::new(
+                "bereits ein aktiver Call auf diesem Konto",
+            ));
+        }
+        self.transport.place(conversation_id)?;
+        self.state = Some(CallState::Connected);
+        self.muted = false;
+        Ok(())
+    }
+
+    fn answer(&mut self) -> Result<(), ProviderError> {
+        self.transport.answer()?;
+        self.state = Some(CallState::Connected);
+        self.muted = false;
+        Ok(())
+    }
+
+    fn reject(&mut self) -> Result<(), ProviderError> {
+        self.transport.reject()?;
+        self.state = Some(CallState::Ended);
+        Ok(())
+    }
+
+    fn hangup(&mut self) -> Result<(), ProviderError> {
+        self.transport.hangup()?;
+        self.state = Some(CallState::Ended);
+        self.muted = false;
+        Ok(())
+    }
+
+    fn set_muted(&mut self, muted: bool) -> Result<(), ProviderError> {
+        self.transport.set_muted(muted)?;
+        self.muted = muted;
+        Ok(())
+    }
+}

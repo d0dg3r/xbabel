@@ -4,12 +4,12 @@
 
 **Blocked by:** 03
 
-**Status:** claimed
+**Status:** done
 
-- [ ] Ein 1:1- und ein Gruppen-**Call** lassen sich aus einer Org-**Conversation** starten.
-- [ ] Annehmen, Ablehnen, Auflegen und Stumm funktionieren auf einer **Hub**-Fläche.
-- [ ] Pro **Account** gibt es höchstens einen aktiven **Call**.
-- [ ] Annehmen auf einem besetzten **Account** beendet den laufenden **Call**; Ablehnen lässt ihn.
-- [ ] Der andere **Account** bleibt unberührt.
-- [ ] Ruhezeiten unterdrücken nur Klingeln und Desktop-Hinweis; das Banner bleibt.
-- [ ] Headless-Tests decken Übergänge und die Ein-Call-Regel ab.
+- [x] Ein 1:1- und ein Gruppen-**Call** lassen sich aus einer Org-**Conversation** starten.
+- [x] Annehmen, Ablehnen, Auflegen und Stumm funktionieren auf einer **Hub**-Fläche.
+- [x] Pro **Account** gibt es höchstens einen aktiven **Call**.
+- [x] Annehmen auf einem besetzten **Account** beendet den laufenden **Call**; Ablehnen lässt ihn.
+- [x] Der andere **Account** bleibt unberührt.
+- [x] Ruhezeiten unterdrücken nur Klingeln und Desktop-Hinweis; das Banner bleibt.
+- [x] Headless-Tests decken Übergänge und die Ein-Call-Regel ab.
