@@ -167,8 +167,8 @@ impl HubController {
 
     /// A running Teams Session attaches the library Provider for owned surfaces.
     /// The page bridge is not a source and not a fallback (ADR-0018).
-    fn attach_live_teams_providers(&mut self, account_id: &AccountId, _port: u16) {
-        if self.teams_runtime.is_none() {
+    fn attach_live_teams_providers(&mut self, account_id: &AccountId, port: u16) {
+        if self.teams_runtime.is_none() && self.live_teams_bridge.is_none() {
             return;
         }
         let Some(spec) = self
@@ -223,6 +223,11 @@ impl HubController {
                 }
             }
         }
+        if let Some(bridge) = self.live_teams_bridge.as_mut()
+            && port > 0
+        {
+            bridge.attach_session(&spec, port);
+        }
     }
 
     pub fn teams_session_specs(&self) -> Vec<TeamsSessionSpec> {
@@ -257,7 +262,12 @@ impl HubController {
         self.chat_providers
             .iter()
             .find(|p| p.account_id() == account_id)
-            .map(|p| p.session_health())
+            .map(|p| {
+                self.observed_health
+                    .get(account_id)
+                    .copied()
+                    .unwrap_or_else(|| p.session_health())
+            })
     }
 
     pub fn has_chat_provider(&self, account_id: &AccountId) -> bool {
@@ -668,7 +678,10 @@ impl HubController {
                 self.session_use.insert(account_id, SessionUse::TeamsClient);
             }
         }
-        self.chat_error = errors.into_iter().next();
+        self.chat_error = errors
+            .into_iter()
+            .next()
+            .or_else(|| self.teams_start_errors.values().next().cloned());
     }
 
     pub fn open_conversation(&mut self, conversation_id: &str) -> Result<(), ProviderError> {

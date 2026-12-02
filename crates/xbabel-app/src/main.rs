@@ -109,6 +109,7 @@ enum EditorLinkMode {
 
 struct XbabelHubView {
     hub: HubController,
+    _tokio_runtime: std::sync::Arc<tokio::runtime::Runtime>,
     paths: XdgPaths,
     logo_path: PathBuf,
     focus_handle: FocusHandle,
@@ -158,6 +159,7 @@ struct XbabelHubView {
 impl XbabelHubView {
     fn new(
         mut hub: HubController,
+        tokio_runtime: std::sync::Arc<tokio::runtime::Runtime>,
         paths: XdgPaths,
         profile_lock: std::sync::Arc<std::sync::Mutex<ChromiumProfileLock>>,
         window: &mut Window,
@@ -211,6 +213,11 @@ impl XbabelHubView {
             std::time::Duration::from_secs(5),
         );
         hub.attach_teams_runtime(teams_sessions);
+        let (live_tx, mut live_rx) =
+            tokio::sync::mpsc::unbounded_channel::<controller::LiveTeamsEvent>();
+        let live_bridge =
+            controller::TokioLiveTeamsBridge::new(tokio_runtime.handle().clone(), live_tx);
+        hub.set_live_teams_bridge(Box::new(live_bridge));
         hub.set_teams_graph_probe(Box::new(CdpGraphProbe));
         hub.open_hub(HubOpenMode::Interactive);
         let jitsi_default = hub.config().default_jitsi_base_url.clone();
@@ -257,6 +264,7 @@ impl XbabelHubView {
         );
         let mut view = Self {
             hub,
+            _tokio_runtime: tokio_runtime,
             paths,
             logo_path,
             focus_handle,
@@ -304,6 +312,23 @@ impl XbabelHubView {
         if !view.hub.config().calendar_sources.is_empty() {
             view.trigger_sync(cx);
         }
+        cx.spawn(async move |this, cx| {
+            while let Some(first) = live_rx.recv().await {
+                let keep_going = this
+                    .update(cx, |view, cx| {
+                        view.hub.apply_live_teams_event(first);
+                        while let Ok(next) = live_rx.try_recv() {
+                            view.hub.apply_live_teams_event(next);
+                        }
+                        cx.notify();
+                    })
+                    .is_ok();
+                if !keep_going {
+                    break;
+                }
+            }
+        })
+        .detach();
         view.poll_and_notify_reminders(cx);
         cx.spawn(async move |this, cx| {
             loop {
@@ -1149,6 +1174,14 @@ fn main() {
     .expect("boot hub controller");
     hub.resolve_interface_language(&system_language_code());
 
+    let tokio_runtime = std::sync::Arc::new(
+        tokio::runtime::Builder::new_multi_thread()
+            .enable_all()
+            .thread_name("xbabel-tokio")
+            .build()
+            .expect("build tokio runtime"),
+    );
+
     gpui_kit::application()
         .with_assets(gpui_kit::assets::Assets)
         .run(move |cx| {
@@ -1161,13 +1194,17 @@ fn main() {
                 .expect("load bundled Inter");
             gpui_kit::component::Theme::change(gpui_kit::component::ThemeMode::Dark, None, cx);
             let mut hub_opt = Some(hub);
+            let tokio_runtime = tokio_runtime.clone();
             let paths_clone = paths.clone();
             let profile_lock = profile_lock.clone();
             gpui_kit::open_window(WindowOptions::default(), cx, move |window, cx| {
                 let hub = hub_opt.take().expect("hub initialized once");
+                let tokio_runtime = tokio_runtime.clone();
                 let paths = paths_clone.clone();
                 let profile_lock = profile_lock.clone();
-                cx.new(|cx| XbabelHubView::new(hub, paths, profile_lock, window, cx))
+                cx.new(|cx| {
+                    XbabelHubView::new(hub, tokio_runtime, paths, profile_lock, window, cx)
+                })
             })
             .expect("failed to open xbabel window");
             cx.activate(true);

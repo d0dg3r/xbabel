@@ -73,7 +73,248 @@ impl TeamsGraphProbe for CdpGraphProbe {
     }
 }
 
+/// Async events pumped from the background Tokio runtime into `HubController`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum LiveTeamsEvent {
+    SessionConnected {
+        account_id: AccountId,
+        kind: TeamsAccountKind,
+        port: u16,
+        msal_persisted: bool,
+    },
+    MsalKeyPersisted {
+        account_id: AccountId,
+        persisted: bool,
+    },
+    SessionFailed {
+        account_id: AccountId,
+        message: String,
+    },
+}
+
+pub(crate) trait LiveTeamsBridge: Send {
+    fn attach_session(&mut self, spec: &TeamsSessionSpec, port: u16);
+    fn persist_msal_key(&mut self, account_id: &AccountId);
+    fn detach_session(&mut self, account_id: &AccountId);
+}
+
+pub(crate) type SessionConnector = std::sync::Arc<
+    dyn Fn(
+            TeamsSessionSpec,
+            u16,
+        ) -> std::pin::Pin<
+            Box<
+                dyn std::future::Future<
+                        Output = xbabel_teams::rusty_teams_libs::session::Result<
+                            xbabel_teams::library_sessions::TeamsLibrarySession,
+                        >,
+                    > + Send,
+            >,
+        > + Send
+        + Sync,
+>;
+
+/// Background Tokio bridge attaching Org (`session` + `poll_session`) and Personal library Sessions.
+pub(crate) struct TokioLiveTeamsBridge {
+    handle: tokio::runtime::Handle,
+    sender: tokio::sync::mpsc::UnboundedSender<LiveTeamsEvent>,
+    connector: SessionConnector,
+    tasks: HashMap<AccountId, tokio::task::JoinHandle<()>>,
+    sessions: std::sync::Arc<
+        tokio::sync::Mutex<HashMap<AccountId, xbabel_teams::library_sessions::TeamsLibrarySession>>,
+    >,
+}
+
+impl TokioLiveTeamsBridge {
+    #[allow(dead_code)]
+    pub(crate) fn new(
+        handle: tokio::runtime::Handle,
+        sender: tokio::sync::mpsc::UnboundedSender<LiveTeamsEvent>,
+    ) -> Self {
+        Self::with_connector(
+            handle,
+            sender,
+            std::sync::Arc::new(|spec, port| {
+                Box::pin(xbabel_teams::library_sessions::TeamsLibrarySession::connect_cdp(
+                    spec.account_id,
+                    spec.kind,
+                    port,
+                ))
+            }),
+        )
+    }
+
+    pub(crate) fn with_connector(
+        handle: tokio::runtime::Handle,
+        sender: tokio::sync::mpsc::UnboundedSender<LiveTeamsEvent>,
+        connector: SessionConnector,
+    ) -> Self {
+        Self {
+            handle,
+            sender,
+            connector,
+            tasks: HashMap::new(),
+            sessions: std::sync::Arc::new(tokio::sync::Mutex::new(HashMap::new())),
+        }
+    }
+}
+
+impl LiveTeamsBridge for TokioLiveTeamsBridge {
+    fn attach_session(&mut self, spec: &TeamsSessionSpec, port: u16) {
+        if let Some(existing) = self.tasks.remove(&spec.account_id) {
+            existing.abort();
+        }
+        let spec = spec.clone();
+        let task_account_id = spec.account_id.clone();
+        let account_id = spec.account_id.clone();
+        let kind = spec.kind;
+        let sender = self.sender.clone();
+        let connector = std::sync::Arc::clone(&self.connector);
+        let sessions = std::sync::Arc::clone(&self.sessions);
+        let task = self.handle.spawn(async move {
+            match connector(spec, port).await {
+                Ok(lib_session) => {
+                    let msal_persisted = match lib_session.persist_msal_key().await {
+                        Ok(persisted) => persisted,
+                        Err(err) => {
+                            let _ = sender.send(LiveTeamsEvent::SessionFailed {
+                                account_id,
+                                message: err.to_string(),
+                            });
+                            return;
+                        }
+                    };
+                    sessions
+                        .lock()
+                        .await
+                        .insert(account_id.clone(), lib_session);
+                    let _ = sender.send(LiveTeamsEvent::SessionConnected {
+                        account_id,
+                        kind,
+                        port,
+                        msal_persisted,
+                    });
+                }
+                Err(err) => {
+                    let _ = sender.send(LiveTeamsEvent::SessionFailed {
+                        account_id,
+                        message: err.to_string(),
+                    });
+                }
+            }
+        });
+        self.tasks.insert(task_account_id, task);
+    }
+
+    fn persist_msal_key(&mut self, account_id: &AccountId) {
+        let account_id = account_id.clone();
+        let sender = self.sender.clone();
+        let sessions = std::sync::Arc::clone(&self.sessions);
+        self.handle.spawn(async move {
+            let maybe_session = sessions.lock().await.get(&account_id).cloned();
+            if let Some(lib_session) = maybe_session {
+                match lib_session.persist_msal_key().await {
+                    Ok(persisted) => {
+                        let _ = sender.send(LiveTeamsEvent::MsalKeyPersisted {
+                            account_id,
+                            persisted,
+                        });
+                    }
+                    Err(err) => {
+                        let _ = sender.send(LiveTeamsEvent::SessionFailed {
+                            account_id,
+                            message: err.to_string(),
+                        });
+                    }
+                }
+            }
+        });
+    }
+
+    fn detach_session(&mut self, account_id: &AccountId) {
+        if let Some(task) = self.tasks.remove(account_id) {
+            task.abort();
+        }
+        let account_id = account_id.clone();
+        let sessions = std::sync::Arc::clone(&self.sessions);
+        self.handle.spawn(async move {
+            sessions.lock().await.remove(&account_id);
+        });
+    }
+}
+
 impl HubController {
+    pub(crate) fn set_live_teams_bridge(&mut self, bridge: Box<dyn LiveTeamsBridge>) {
+        self.live_teams_bridge = Some(bridge);
+    }
+
+    #[cfg_attr(not(test), allow(dead_code))]
+    pub(crate) fn attach_live_teams_bridge(
+        &mut self,
+        bridge: Box<dyn LiveTeamsBridge>,
+        rx: tokio::sync::mpsc::UnboundedReceiver<LiveTeamsEvent>,
+    ) {
+        self.live_teams_bridge = Some(bridge);
+        self.live_teams_rx = Some(rx);
+    }
+
+    #[cfg_attr(not(test), allow(dead_code))]
+    pub(crate) fn pump_live_teams_events(&mut self) -> usize {
+        let mut drained = Vec::new();
+        if let Some(rx) = self.live_teams_rx.as_mut() {
+            while let Ok(event) = rx.try_recv() {
+                drained.push(event);
+            }
+        }
+        let count = drained.len();
+        for event in drained {
+            self.apply_live_teams_event(event);
+        }
+        count
+    }
+
+    pub(crate) fn apply_live_teams_event(&mut self, event: LiveTeamsEvent) {
+        match event {
+            LiveTeamsEvent::SessionConnected {
+                account_id,
+                kind: _,
+                port: _,
+                msal_persisted,
+            } => {
+                self.observed_health
+                    .insert(account_id.clone(), SessionHealth::Connected);
+                if self.teams_start_errors.remove(&account_id).is_some() {
+                    self.chat_error = self.teams_start_errors.values().next().cloned();
+                }
+                if msal_persisted {
+                    self.teams_msal_persisted.insert(account_id);
+                }
+            }
+            LiveTeamsEvent::MsalKeyPersisted {
+                account_id,
+                persisted,
+            } => {
+                if persisted {
+                    self.teams_msal_persisted.insert(account_id);
+                }
+            }
+            LiveTeamsEvent::SessionFailed {
+                account_id,
+                message,
+            } => {
+                self.observed_health
+                    .insert(account_id.clone(), SessionHealth::Offline);
+                self.teams_start_errors.insert(account_id, message.clone());
+                self.chat_error = Some(message);
+            }
+        }
+    }
+
+    #[cfg_attr(not(test), allow(dead_code))]
+    pub(crate) fn teams_msal_persisted(&self, account_id: &AccountId) -> bool {
+        self.teams_msal_persisted.contains(account_id)
+    }
+
     pub(crate) fn attach_teams_runtime(&mut self, runtime: TeamsSessionManager) {
         self.teams_runtime = Some(runtime);
     }
@@ -164,13 +405,19 @@ impl HubController {
         self.teams_probe_status.insert(account_id.clone(), status);
         match status {
             TeamsProbeStatus::NeedsSignIn => self.open_sign_in_window(account_id),
-            TeamsProbeStatus::Connected
+            TeamsProbeStatus::Connected => {
+                if !self.teams_msal_persisted.contains(account_id)
+                    && let Some(bridge) = self.live_teams_bridge.as_mut()
+                {
+                    bridge.persist_msal_key(account_id);
+                }
                 if self.teams_window_mode(account_id)
-                    == TeamsWindow::Steady(SteadyTeamsWindow::SignIn) =>
-            {
-                self.restart_windowless_after_sign_in(account_id);
+                    == TeamsWindow::Steady(SteadyTeamsWindow::SignIn)
+                {
+                    self.restart_windowless_after_sign_in(account_id);
+                }
             }
-            TeamsProbeStatus::Loading | TeamsProbeStatus::Connected => {}
+            TeamsProbeStatus::Loading => {}
         }
     }
 
@@ -281,6 +528,10 @@ impl HubController {
     }
 
     fn mark_account_down(&mut self, account_id: &AccountId) {
+        if let Some(bridge) = self.live_teams_bridge.as_mut() {
+            bridge.detach_session(account_id);
+        }
+        self.teams_msal_persisted.remove(account_id);
         self.live_ports.remove(account_id);
         self.teams_window.remove(account_id);
         self.teams_probe_status.remove(account_id);
@@ -2157,5 +2408,360 @@ mod tests {
         );
         assert_eq!(hub.live_ports.get(&personal).copied(), personal_port);
         assert_eq!(hub.session_use(&personal), SessionUse::TeamsClient);
+    }
+
+    #[test]
+    fn attaching_live_org_and_personal_sessions_brings_both_online_concurrently() {
+        use std::sync::atomic::{AtomicUsize, Ordering};
+        use xbabel_teams::rusty_teams_libs::session::{
+            App, BoxFuture, Diagnosis, OpenedTab, Result as SessionResult, TabChannel, Transport,
+        };
+
+        struct FakeSessionTransport {
+            checks: Arc<AtomicUsize>,
+        }
+
+        impl Transport for FakeSessionTransport {
+            fn check(&self) -> BoxFuture<'_, SessionResult<()>> {
+                self.checks.fetch_add(1, Ordering::SeqCst);
+                Box::pin(async { Ok(()) })
+            }
+
+            fn open(
+                &self,
+                _app: App,
+                _with_events: bool,
+            ) -> BoxFuture<'_, SessionResult<Option<OpenedTab>>> {
+                let mut channel = TabChannel::new(false);
+                tokio::spawn(async move {
+                    while let Some(cmd) = channel.commands.recv().await {
+                        let answer = if cmd.method == "Storage.getCookies" {
+                            Ok(serde_json::json!({
+                                "cookies": [{
+                                    "name": "msal.cache.encryption",
+                                    "value": "{\"id\":\"k\",\"key\":\"s\"}",
+                                    "domain": "teams.cloud.microsoft",
+                                    "path": "/",
+                                    "expires": -1,
+                                    "httpOnly": false,
+                                    "secure": true,
+                                    "sameSite": "None",
+                                    "priority": "Medium",
+                                    "sourceScheme": "Secure",
+                                    "sourcePort": 443
+                                }]
+                            }))
+                        } else {
+                            Ok(serde_json::json!({}))
+                        };
+                        cmd.respond(answer);
+                    }
+                });
+                Box::pin(async move { Ok(Some((channel.control, channel.events))) })
+            }
+
+            fn wake(&self, _app: App) -> BoxFuture<'_, SessionResult<()>> {
+                Box::pin(async { Ok(()) })
+            }
+
+            fn diagnose(&self) -> BoxFuture<'_, SessionResult<Diagnosis>> {
+                Box::pin(async { Ok(Diagnosis::default()) })
+            }
+        }
+
+        let spawn = RecordingProcessSpawner::with_binary("chromium-test");
+        let mut hub = hub_with_org_and_personal();
+        let _profiles = attach_recording_runtime(&mut hub, spawn.clone());
+        let checks = Arc::new(AtomicUsize::new(0));
+        let checks_ref = Arc::clone(&checks);
+        let runtime = Arc::new(
+            tokio::runtime::Builder::new_multi_thread()
+                .enable_all()
+                .build()
+                .expect("tokio runtime"),
+        );
+        let (tx, rx) = tokio::sync::mpsc::unbounded_channel();
+        let bridge = TokioLiveTeamsBridge::with_connector(
+            runtime.handle().clone(),
+            tx,
+            Arc::new(move |spec, _port| {
+                let checks = Arc::clone(&checks_ref);
+                Box::pin(async move {
+                    let t: Arc<dyn Transport> = Arc::new(FakeSessionTransport { checks });
+                    match spec.kind {
+                        TeamsAccountKind::Org => {
+                            xbabel_teams::library_sessions::TeamsLibrarySession::connect_org_with_transports(
+                                spec.account_id,
+                                Arc::clone(&t),
+                                t,
+                            )
+                            .await
+                        }
+                        TeamsAccountKind::Personal => {
+                            xbabel_teams::library_sessions::TeamsLibrarySession::connect_personal_with_transport(
+                                spec.account_id,
+                                t,
+                            )
+                            .await
+                        }
+                    }
+                })
+            }),
+        );
+        hub.attach_live_teams_bridge(Box::new(bridge), rx);
+
+        hub.open_hub(HubOpenMode::Interactive);
+
+        let deadline = std::time::Instant::now() + Duration::from_secs(2);
+        let mut applied = 0usize;
+        while applied < 2 && std::time::Instant::now() < deadline {
+            applied += hub.pump_live_teams_events();
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        assert_eq!(applied, 2, "both Org and Personal attach events should arrive");
+
+        let org = org_account_id(&hub);
+        let personal = personal_account_id(&hub);
+        assert_eq!(hub.chat_provider_health(&org), Some(SessionHealth::Connected));
+        assert_eq!(
+            hub.chat_provider_health(&personal),
+            Some(SessionHealth::Connected)
+        );
+        assert!(hub.teams_msal_persisted(&org));
+        assert_eq!(checks.load(Ordering::SeqCst), 3, "2 Org + 1 Personal handles");
+        assert_eq!(spawn.commands().len(), 2, "neither Account restarted");
+    }
+
+    #[test]
+    fn context_filter_switches_between_all_work_and_personal_without_restarting_live_sessions() {
+        use xbabel_core::{ConversationKind, ConversationSummary};
+        use xbabel_teams::org_chat::TeamsOrgLibraryChat;
+        use xbabel_teams::personal_chat::TeamsPersonalLibraryChat;
+
+        let spawn = RecordingProcessSpawner::with_binary("chromium-test");
+        let mut hub = hub_with_org_and_personal();
+        let _profiles = attach_recording_runtime(&mut hub, spawn.clone());
+        hub.open_hub(HubOpenMode::Interactive);
+
+        let org = org_account_id(&hub);
+        let personal = personal_account_id(&hub);
+        let org_port = hub.live_ports.get(&org).copied();
+        let personal_port = hub.live_ports.get(&personal).copied();
+        let launches_before = spawn.commands().len();
+
+        hub.apply_live_teams_event(LiveTeamsEvent::SessionConnected {
+            account_id: org.clone(),
+            kind: TeamsAccountKind::Org,
+            port: org_port.expect("org port"),
+            msal_persisted: true,
+        });
+        hub.apply_live_teams_event(LiveTeamsEvent::SessionConnected {
+            account_id: personal.clone(),
+            kind: TeamsAccountKind::Personal,
+            port: personal_port.expect("personal port"),
+            msal_persisted: false,
+        });
+        hub.apply_org_library_chat(TeamsOrgLibraryChat::connected(
+            org.clone(),
+            vec![ConversationSummary {
+                id: "19:org_chat@unq.gbl.spaces".into(),
+                account_id: org.clone(),
+                context: ContextKind::Work,
+                kind: ConversationKind::Direct,
+                title: "Work Ada".into(),
+                unread_count: 0,
+                latest_line: "hi".into(),
+                presence: None,
+            }],
+        ));
+        hub.apply_personal_library_chat(TeamsPersonalLibraryChat::connected(
+            personal.clone(),
+            vec![ConversationSummary {
+                id: "19:personal_chat@unq.gbl.spaces".into(),
+                account_id: personal.clone(),
+                context: ContextKind::Personal,
+                kind: ConversationKind::Direct,
+                title: "Personal Grace".into(),
+                unread_count: 0,
+                latest_line: "hey".into(),
+                presence: None,
+            }],
+        ));
+        hub.refresh_live_inbox();
+
+        hub.set_context_filter(ContextFilter::Work);
+        let work_titles: Vec<&str> = hub
+            .visible_conversations()
+            .iter()
+            .map(|c| c.title.as_str())
+            .collect();
+        assert_eq!(work_titles, vec!["Work Ada"]);
+        assert_eq!(hub.chat_provider_health(&org), Some(SessionHealth::Connected));
+        assert_eq!(
+            hub.chat_provider_health(&personal),
+            Some(SessionHealth::Connected)
+        );
+
+        hub.set_context_filter(ContextFilter::Personal);
+        let personal_titles: Vec<&str> = hub
+            .visible_conversations()
+            .iter()
+            .map(|c| c.title.as_str())
+            .collect();
+        assert_eq!(personal_titles, vec!["Personal Grace"]);
+        assert_eq!(hub.chat_provider_health(&org), Some(SessionHealth::Connected));
+        assert_eq!(
+            hub.chat_provider_health(&personal),
+            Some(SessionHealth::Connected)
+        );
+
+        hub.set_context_filter(ContextFilter::All);
+        assert_eq!(hub.visible_conversations().len(), 2);
+        assert_eq!(hub.live_ports.get(&org).copied(), org_port);
+        assert_eq!(hub.live_ports.get(&personal).copied(), personal_port);
+        assert_eq!(spawn.commands().len(), launches_before);
+    }
+
+    #[test]
+    fn live_session_failure_surfaces_in_hub_without_wiping_cached_conversations_or_page_bridge() {
+        use xbabel_core::{ConversationKind, ConversationSummary};
+        use xbabel_teams::rusty_teams_libs::session::{
+            App, BoxFuture, Diagnosis, Error as SessionError, OpenedTab, Result as SessionResult,
+            Transport,
+        };
+
+        struct FailingTransport;
+        impl Transport for FailingTransport {
+            fn check(&self) -> BoxFuture<'_, SessionResult<()>> {
+                Box::pin(async { Err(SessionError::Cdp("cdp socket closed".into())) })
+            }
+            fn open(
+                &self,
+                _app: App,
+                _with_events: bool,
+            ) -> BoxFuture<'_, SessionResult<Option<OpenedTab>>> {
+                Box::pin(async { Ok(None) })
+            }
+            fn wake(&self, _app: App) -> BoxFuture<'_, SessionResult<()>> {
+                Box::pin(async { Ok(()) })
+            }
+            fn diagnose(&self) -> BoxFuture<'_, SessionResult<Diagnosis>> {
+                Box::pin(async { Ok(Diagnosis::default()) })
+            }
+        }
+
+        struct OkTransport;
+        impl Transport for OkTransport {
+            fn check(&self) -> BoxFuture<'_, SessionResult<()>> {
+                Box::pin(async { Ok(()) })
+            }
+            fn open(
+                &self,
+                _app: App,
+                _with_events: bool,
+            ) -> BoxFuture<'_, SessionResult<Option<OpenedTab>>> {
+                Box::pin(async { Ok(None) })
+            }
+            fn wake(&self, _app: App) -> BoxFuture<'_, SessionResult<()>> {
+                Box::pin(async { Ok(()) })
+            }
+            fn diagnose(&self) -> BoxFuture<'_, SessionResult<Diagnosis>> {
+                Box::pin(async { Ok(Diagnosis::default()) })
+            }
+        }
+
+        let spawn = RecordingProcessSpawner::with_binary("chromium-test");
+        let mut hub = hub_with_org_and_personal();
+        let _profiles = attach_recording_runtime(&mut hub, spawn);
+        let org = org_account_id(&hub);
+        let personal = personal_account_id(&hub);
+        hub.cached_conversations.push(ConversationSummary {
+            id: "19:cached_org@unq.gbl.spaces".into(),
+            account_id: org.clone(),
+            context: ContextKind::Work,
+            kind: ConversationKind::Direct,
+            title: "Cached Ada".into(),
+            unread_count: 1,
+            latest_line: "prior message".into(),
+            presence: None,
+        });
+        hub.cached_conversations.push(ConversationSummary {
+            id: "19:cached_personal@unq.gbl.spaces".into(),
+            account_id: personal.clone(),
+            context: ContextKind::Personal,
+            kind: ConversationKind::Direct,
+            title: "Cached Grace".into(),
+            unread_count: 0,
+            latest_line: "hi".into(),
+            presence: None,
+        });
+
+        let runtime = Arc::new(
+            tokio::runtime::Builder::new_multi_thread()
+                .enable_all()
+                .build()
+                .expect("tokio runtime"),
+        );
+        let (tx, rx) = tokio::sync::mpsc::unbounded_channel();
+        let bridge = TokioLiveTeamsBridge::with_connector(
+            runtime.handle().clone(),
+            tx,
+            Arc::new(move |spec, _port| {
+                Box::pin(async move {
+                    match spec.kind {
+                        TeamsAccountKind::Org => {
+                            let t: Arc<dyn Transport> = Arc::new(FailingTransport);
+                            xbabel_teams::library_sessions::TeamsLibrarySession::connect_org_with_transports(
+                                spec.account_id,
+                                Arc::clone(&t),
+                                t,
+                            )
+                            .await
+                        }
+                        TeamsAccountKind::Personal => {
+                            xbabel_teams::library_sessions::TeamsLibrarySession::connect_personal_with_transport(
+                                spec.account_id,
+                                Arc::new(OkTransport),
+                            )
+                            .await
+                        }
+                    }
+                })
+            }),
+        );
+        hub.attach_live_teams_bridge(Box::new(bridge), rx);
+        hub.open_hub(HubOpenMode::Interactive);
+
+        let deadline = std::time::Instant::now() + Duration::from_secs(2);
+        let mut applied = 0usize;
+        while applied < 2 && std::time::Instant::now() < deadline {
+            applied += hub.pump_live_teams_events();
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        assert_eq!(applied, 2);
+
+        hub.refresh_live_inbox();
+
+        assert!(
+            hub.chat_error()
+                .is_some_and(|err| err.contains("cdp socket closed")),
+            "live transport error must stay visible across inbox refresh: {:?}",
+            hub.chat_error()
+        );
+        assert!(
+            hub.teams_start_status(&org)
+                .is_some_and(|err| err.contains("cdp socket closed"))
+        );
+        assert_eq!(hub.chat_provider_health(&org), Some(SessionHealth::Offline));
+        assert_eq!(
+            hub.chat_provider_health(&personal),
+            Some(SessionHealth::Connected)
+        );
+        let titles: Vec<&str> = hub
+            .visible_conversations()
+            .iter()
+            .map(|c| c.title.as_str())
+            .collect();
+        assert_eq!(titles, vec!["Cached Ada", "Cached Grace"]);
     }
 }

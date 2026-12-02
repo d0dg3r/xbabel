@@ -213,6 +213,10 @@ pub struct HubController {
     teams_graph_probe: Option<Box<dyn session_lifecycle::TeamsGraphProbe>>,
     teams_session_probe: Option<Box<dyn session_lifecycle::TeamsSessionStatusProbe>>,
     teams_probe_status: HashMap<AccountId, session_lifecycle::TeamsProbeStatus>,
+    live_teams_bridge: Option<Box<dyn session_lifecycle::LiveTeamsBridge>>,
+    #[cfg_attr(not(test), allow(dead_code))]
+    live_teams_rx: Option<tokio::sync::mpsc::UnboundedReceiver<session_lifecycle::LiveTeamsEvent>>,
+    teams_msal_persisted: HashSet<AccountId>,
     /// One window mode per Account. Absent means windowless.
     teams_window: HashMap<AccountId, session_lifecycle::TeamsWindow>,
     /// Accounts whose Chat / Presence / Call come from the library Provider (not page bridge).
@@ -257,6 +261,8 @@ pub use chats::CallActions;
 pub use drafts::drafts_rail_label;
 pub use interface_language::InterfaceLanguage;
 pub use session_lifecycle::{CdpGraphProbe, HubOpenMode};
+#[allow(unused_imports)]
+pub(crate) use session_lifecycle::{LiveTeamsEvent, TokioLiveTeamsBridge};
 pub use settings_accounts::{SettingsAccountAction, SettingsAccountStatus};
 pub use settings_areas::{SettingsArea, SettingsAreaEntry, SettingsField};
 #[allow(unused_imports)]
@@ -350,6 +356,9 @@ impl HubController {
             teams_graph_probe: None,
             teams_session_probe: None,
             teams_probe_status: HashMap::new(),
+            live_teams_bridge: None,
+            live_teams_rx: None,
+            teams_msal_persisted: HashSet::new(),
             teams_window: HashMap::new(),
             library_chat_accounts: HashSet::new(),
             library_presence_accounts: HashSet::new(),
