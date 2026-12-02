@@ -215,10 +215,10 @@ pub struct HubController {
     teams_probe_status: HashMap<AccountId, session_lifecycle::TeamsProbeStatus>,
     /// One window mode per Account. Absent means windowless.
     teams_window: HashMap<AccountId, session_lifecycle::TeamsWindow>,
-    /// Call providers this Hub attached from the Teams page. A test double stays put.
-    teams_page_calls: HashSet<AccountId>,
-    /// Org Accounts whose Conversation list comes from the library Provider (not CDP).
-    org_library_chat_accounts: HashSet<AccountId>,
+    /// Accounts whose Chat / Presence / Call come from the library Provider (not page bridge).
+    library_chat_accounts: HashSet<AccountId>,
+    library_presence_accounts: HashSet<AccountId>,
+    library_call_accounts: HashSet<AccountId>,
     /// Latest **DirectoryPerson** search hits (linked **Person** ids are Hub-side only).
     #[allow(dead_code)]
     directory_hits: Vec<chats::DirectorySearchHit>,
@@ -336,8 +336,9 @@ impl HubController {
             teams_session_probe: None,
             teams_probe_status: HashMap::new(),
             teams_window: HashMap::new(),
-            teams_page_calls: HashSet::new(),
-            org_library_chat_accounts: HashSet::new(),
+            library_chat_accounts: HashSet::new(),
+            library_presence_accounts: HashSet::new(),
+            library_call_accounts: HashSet::new(),
             directory_hits: Vec::new(),
             interface_language: InterfaceLanguage::German,
             selected_settings_area: SettingsArea::Accounts,

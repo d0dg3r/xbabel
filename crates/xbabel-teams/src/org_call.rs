@@ -17,20 +17,65 @@ pub trait OrgCallTransport {
     fn set_muted(&mut self, muted: bool) -> Result<(), ProviderError>;
 }
 
+/// Placeholder until a live `calling` transport is wired; Hub shows the error (no page bridge).
+#[derive(Debug, Default, Clone, Copy)]
+pub struct UnconnectedOrgCallTransport;
+
+impl OrgCallTransport for UnconnectedOrgCallTransport {
+    fn place(&mut self, _conversation_id: &str) -> Result<(), ProviderError> {
+        Err(ProviderError::new("calling transport nicht verbunden"))
+    }
+
+    fn join_meeting(&mut self, _meeting_url: &str) -> Result<(), ProviderError> {
+        Err(ProviderError::new("calling transport nicht verbunden"))
+    }
+
+    fn answer(&mut self) -> Result<(), ProviderError> {
+        Err(ProviderError::new("calling transport nicht verbunden"))
+    }
+
+    fn reject(&mut self) -> Result<(), ProviderError> {
+        Err(ProviderError::new("calling transport nicht verbunden"))
+    }
+
+    fn hangup(&mut self) -> Result<(), ProviderError> {
+        Err(ProviderError::new("calling transport nicht verbunden"))
+    }
+
+    fn set_muted(&mut self, _muted: bool) -> Result<(), ProviderError> {
+        Err(ProviderError::new("calling transport nicht verbunden"))
+    }
+}
+
 /// Records Org Call signalling for provider tests.
 #[derive(Debug, Clone)]
 pub struct FakeOrgCallTransport {
     log: Rc<RefCell<Vec<String>>>,
+    fail_with: Option<String>,
 }
 
 impl FakeOrgCallTransport {
     pub fn recording(log: Rc<RefCell<Vec<String>>>) -> Self {
-        Self { log }
+        Self {
+            log,
+            fail_with: None,
+        }
+    }
+
+    /// Every signalling call fails with the given Hub-visible message (no page-bridge fallback).
+    pub fn failing(message: impl Into<String>) -> Self {
+        Self {
+            log: Rc::new(RefCell::new(Vec::new())),
+            fail_with: Some(message.into()),
+        }
     }
 }
 
 impl OrgCallTransport for FakeOrgCallTransport {
     fn place(&mut self, conversation_id: &str) -> Result<(), ProviderError> {
+        if let Some(message) = &self.fail_with {
+            return Err(ProviderError::new(message.clone()));
+        }
         self.log
             .borrow_mut()
             .push(format!("place:{conversation_id}"));
@@ -38,6 +83,9 @@ impl OrgCallTransport for FakeOrgCallTransport {
     }
 
     fn join_meeting(&mut self, meeting_url: &str) -> Result<(), ProviderError> {
+        if let Some(message) = &self.fail_with {
+            return Err(ProviderError::new(message.clone()));
+        }
         self.log
             .borrow_mut()
             .push(format!("join:{meeting_url}"));
@@ -45,21 +93,33 @@ impl OrgCallTransport for FakeOrgCallTransport {
     }
 
     fn answer(&mut self) -> Result<(), ProviderError> {
+        if let Some(message) = &self.fail_with {
+            return Err(ProviderError::new(message.clone()));
+        }
         self.log.borrow_mut().push("answer".into());
         Ok(())
     }
 
     fn reject(&mut self) -> Result<(), ProviderError> {
+        if let Some(message) = &self.fail_with {
+            return Err(ProviderError::new(message.clone()));
+        }
         self.log.borrow_mut().push("reject".into());
         Ok(())
     }
 
     fn hangup(&mut self) -> Result<(), ProviderError> {
+        if let Some(message) = &self.fail_with {
+            return Err(ProviderError::new(message.clone()));
+        }
         self.log.borrow_mut().push("hangup".into());
         Ok(())
     }
 
     fn set_muted(&mut self, muted: bool) -> Result<(), ProviderError> {
+        if let Some(message) = &self.fail_with {
+            return Err(ProviderError::new(message.clone()));
+        }
         self.log.borrow_mut().push(format!("mute:{muted}"));
         Ok(())
     }

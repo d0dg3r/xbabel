@@ -119,14 +119,17 @@ impl HubController {
                 InterfaceLanguage::English => "An active Call blocks joining the MeetingStage",
             }));
         }
-        self.call_provider_mut(account_id)?
-            .join_meeting(meeting_url)?;
+        if let Err(err) = self.call_provider_mut(account_id)?.join_meeting(meeting_url) {
+            self.chat_error = Some(err.message.clone());
+            return Err(err);
+        }
         let state = self
             .call_providers
             .iter()
             .find(|provider| provider.account_id() == account_id)
             .and_then(|provider| provider.call_state());
         self.apply_reported_call(account_id.clone(), state);
+        self.chat_error = None;
         Ok(())
     }
     pub fn meeting_stage_leave_label(&self) -> &'static str {

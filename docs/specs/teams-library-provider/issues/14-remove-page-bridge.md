@@ -4,9 +4,9 @@
 
 **Blocked by:** 03, 04, 10, 13
 
-**Status:** claimed
+**Status:** done
 
-- [ ] Die Page-Bridge ist für die vom Library-**Provider** getragenen Flächen entfernt.
-- [ ] Ein Fehler aus `chatsvc` oder `calling` erscheint im **Hub**; die Bridge ist kein Fallback.
-- [ ] Die bestehenden Chat-, Presence- und Call-Pfade laufen weiter über den Library-**Provider**.
-- [ ] Headless-Tests beweisen, dass kein Bridge-Pfad mehr als Quelle oder Ersatz greift.
+- [x] Die Page-Bridge ist für die vom Library-**Provider** getragenen Flächen entfernt.
+- [x] Ein Fehler aus `chatsvc` oder `calling` erscheint im **Hub**; die Bridge ist kein Fallback.
+- [x] Die bestehenden Chat-, Presence- und Call-Pfade laufen weiter über den Library-**Provider**.
+- [x] Headless-Tests beweisen, dass kein Bridge-Pfad mehr als Quelle oder Ersatz greift.
