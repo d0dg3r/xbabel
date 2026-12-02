@@ -4,7 +4,7 @@
 
 **Blocked by:** 07
 
-**Status:** ready-for-agent
+**Status:** claimed
 
 - [ ] Eine eigene Nachricht lässt sich bearbeiten und zeigt den Bearbeitungszustand.
 - [ ] Soft-Delete und Undo funktionieren.
