@@ -4,7 +4,7 @@
 
 **Blocked by:** 01: Live Teams Sessions, Tokio Runtime Bridge & Persistent Sign-In
 
-**Status:** ready-for-agent
+**Status:** claimed
 
 - [ ] Provider (`xbabel-core` & `xbabel-teams`): Framework-free Command/Event calling seam carries dialing/ringing progress, Audio and Video call start, incoming ring events, server-synchronized mute/unmute, hangup, and mid-call renegotiation; `xbabel-teams` bridges live `calling::CallEngine` (`CallSpec::People`, group/meeting joins, `accept_ring`, `decline_ring`) without modifying `calling`.
 - [ ] Hub (`HubController` / Hub UI): Direct **Anrufen** (Audio, camera off) and **Video** (camera on) actions on Org **DirectoryPerson** hits and 1:1 **Conversation** headers resolve the 1:1 **Conversation** and dial; Mute/Unmute toggles both directions and reflects server-forced mute.
