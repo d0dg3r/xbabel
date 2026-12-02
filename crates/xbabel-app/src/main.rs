@@ -356,6 +356,102 @@ impl XbabelHubView {
 
         view
     }
+
+    fn shell_face(page: surface::ShellPage, step: surface::ShellStep) -> surface::TypeFace {
+        let shell = surface::page_shell(page);
+        let listed = shell.steps.into_iter().any(|candidate| candidate == step);
+        if shell.header_count == 1 && step == surface::ShellStep::Title && listed {
+            shell.header
+        } else {
+            surface::shell_type(step)
+        }
+    }
+
+    fn shell_text(face: surface::TypeFace, label: impl Into<SharedString>) -> AnyElement {
+        div()
+            .font_family(face.family)
+            .font_weight(FontWeight(f32::from(face.weight)))
+            .text_size(px(f32::from(face.size_px)))
+            .text_color(surface_rgba(face.color))
+            .when(face.muted, |text| text)
+            .child(label.into())
+            .into_any_element()
+    }
+
+    fn chats_and_calls_paints(&self) -> Vec<surface::ShellActionPaint> {
+        let mut actions = Vec::new();
+        let calls = self.hub.call_actions();
+        if calls.answer {
+            actions.push(surface::ShellAction::Answer);
+        }
+        if self.hub.section() == HubSection::Chats && self.hub.open_thread().is_some() {
+            actions.push(surface::ShellAction::Send);
+        }
+        if self.hub.person_sheet().is_some() {
+            actions.push(surface::ShellAction::ClosePerson);
+        }
+        if calls.reject {
+            actions.push(surface::ShellAction::Reject);
+        }
+        if calls.mute {
+            actions.push(surface::ShellAction::Mute);
+        }
+        if calls.hangup {
+            actions.push(surface::ShellAction::Hangup);
+        }
+        if self.hub.section() == HubSection::Chats {
+            actions.extend([
+                surface::ShellAction::Refresh,
+                surface::ShellAction::PlaceCall,
+                surface::ShellAction::Summarize,
+                surface::ShellAction::Translate,
+                surface::ShellAction::OpenPerson,
+                surface::ShellAction::Back,
+            ]);
+        }
+        surface::paint_actions(&actions)
+    }
+
+    fn shell_action<
+        T: Into<ElementId>,
+        U: Into<SharedString>,
+        V: Fn(&mut Self, &mut Window, &mut Context<Self>) + 'static,
+    >(
+        id: T,
+        label: U,
+        action: surface::ShellAction,
+        paints: &[surface::ShellActionPaint],
+        on_click: V,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement + use<T, U, V> {
+        let paint = paints
+            .iter()
+            .copied()
+            .find(|item| item.action == action)
+            .unwrap_or(surface::ShellActionPaint {
+                action,
+                background: None,
+                text: surface::SurfaceColor::Opaque(0xF8_FA_FC),
+            });
+        div()
+            .id(id)
+            .px_3()
+            .py_2()
+            .rounded_md()
+            .text_color(surface_rgba(paint.text))
+            .when_some(paint.background, |button, background| {
+                button.bg(surface_rgba(background))
+            })
+            .text_xs()
+            .font_semibold()
+            .cursor_pointer()
+            .on_click(cx.listener(move |this, _, window, cx| {
+                on_click(this, window, cx);
+                cx.notify();
+            }))
+            .child(label.into())
+    }
+
     fn pill_button<
         T: Into<ElementId>,
         U: Into<SharedString>,

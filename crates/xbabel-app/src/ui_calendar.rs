@@ -72,6 +72,12 @@ impl XbabelHubView {
     }
 
     pub(crate) fn render_chats(&mut self, cx: &mut Context<Self>) -> impl IntoElement {
+        let paints = self.chats_and_calls_paints();
+        let card = surface_rgba(surface::page_shell(surface::ShellPage::Chats).card);
+        let body = Self::shell_face(surface::ShellPage::Chats, surface::ShellStep::Body);
+        let meta = Self::shell_face(surface::ShellPage::Chats, surface::ShellStep::Meta);
+        let error = surface::status(surface::StatusRole::Error);
+        let transcript = surface::conversation_transcript();
         let sheet = self
             .hub
             .person_sheet()
@@ -83,21 +89,26 @@ impl XbabelHubView {
             .flex_1()
             .gap_2()
             .child(self.render_session_starts("chat-session", cx))
-            .child(Self::pill_button(
+            .child(Self::shell_action(
                 "chat-refresh",
                 self.hub.chats_refresh_label(),
-                false,
+                surface::ShellAction::Refresh,
+                &paints,
                 |this, _, cx| {
                     this.hub.refresh_live_inbox_at(Local::now().hour() as u8);
                     cx.notify();
                 },
                 cx,
             ))
-            .children(
-                self.hub
-                    .chat_error()
-                    .map(|err| div().text_xs().text_color(rgb(GOLD)).child(err.to_string())),
-            )
+            .children(self.hub.chat_error().map(|err| {
+                div()
+                    .text_xs()
+                    .bg(surface_rgba(error.color))
+                    .when_some(error.button_background, |row, background| {
+                        row.bg(surface_rgba(background))
+                    })
+                    .child(err.to_string())
+            }))
             .children(sheet)
             .child(if let Some(thread) = thread {
                 let title = conversations
@@ -120,7 +131,7 @@ impl XbabelHubView {
                         h_flex()
                             .items_center()
                             .justify_between()
-                            .child(div().text_sm().font_semibold().child(title))
+                            .child(Self::shell_text(body, title))
                             .child(
                                 h_flex()
                                     .gap_2()
@@ -129,10 +140,11 @@ impl XbabelHubView {
                                             h_flex()
                                                 .id("babelfish-actions")
                                                 .gap_2()
-                                                .child(Self::pill_button(
+                                                .child(Self::shell_action(
                                                     "chat-babelfish-summary",
                                                     self.hub.chats_summarize_label(),
-                                                    false,
+                                                    surface::ShellAction::Summarize,
+                                                    &paints,
                                                     |this, _, cx| {
                                                         match crate::babelfish::babelfish_ui_outcome(
                                                             this.hub.summarize_open_thread(),
@@ -150,10 +162,11 @@ impl XbabelHubView {
                                                     },
                                                     cx,
                                                 ))
-                                                .child(Self::pill_button(
+                                                .child(Self::shell_action(
                                                     "chat-babelfish-translate",
                                                     self.hub.chats_translate_label(),
-                                                    false,
+                                                    surface::ShellAction::Translate,
+                                                    &paints,
                                                     |this, _, cx| {
                                                         match crate::babelfish::babelfish_ui_outcome(
                                                             this.hub.translate_open_thread(None),
@@ -173,10 +186,11 @@ impl XbabelHubView {
                                                 )),
                                         )
                                     })
-                                    .child(Self::pill_button(
+                                    .child(Self::shell_action(
                                         "chat-mails",
                                         self.hub.chats_mails_label(),
-                                        false,
+                                        surface::ShellAction::OpenPerson,
+                                        &paints,
                                         move |this, _, cx| {
                                             if is_group {
                                                 // Group chats require picking a participant first.
@@ -199,10 +213,11 @@ impl XbabelHubView {
                                         },
                                         cx,
                                     ))
-                                    .child(Self::pill_button(
+                                    .child(Self::shell_action(
                                         "chat-back",
                                         self.hub.chats_back_label(),
-                                        false,
+                                        surface::ShellAction::Back,
+                                        &paints,
                                         |this, _, cx| {
                                             this.hub.close_thread();
                                             cx.notify();
@@ -211,17 +226,24 @@ impl XbabelHubView {
                                     )),
                             ),
                     )
-                    .children(
-                        thread
-                            .lines
-                            .into_iter()
-                            .map(|line| div().text_sm().child(line.body)),
-                    )
+                    .children(thread.lines.into_iter().map(|line| {
+                        let line_el = if transcript.stacked_lines {
+                            div().text_sm()
+                        } else {
+                            div()
+                        };
+                        line_el
+                            .when_some(transcript.line_background, |row, background| {
+                                row.bg(surface_rgba(background))
+                            })
+                            .child(line.body)
+                    }))
                     .child(Input::new(&self.chat_draft))
-                    .child(Self::pill_button(
+                    .child(Self::shell_action(
                         "chat-send",
                         self.hub.chats_send_label(),
-                        false,
+                        surface::ShellAction::Send,
+                        &paints,
                         move |this, window, cx| {
                             let text = this.chat_draft.read(cx).value().trim().to_string();
                             if text.is_empty() {
@@ -242,11 +264,7 @@ impl XbabelHubView {
                     ))
                     .into_any_element()
             } else if conversations.is_empty() {
-                div()
-                    .text_sm()
-                    .text_color(rgb(TEXT_MUTED))
-                    .child(self.hub.chats_empty_label())
-                    .into_any_element()
+                Self::shell_text(meta, self.hub.chats_empty_label())
             } else {
                 v_flex()
                     .gap_2()
@@ -268,7 +286,7 @@ impl XbabelHubView {
                                     .id(("chat-row", idx))
                                     .p_3()
                                     .rounded_md()
-                                    .bg(rgb(PANEL_BG))
+                                    .bg(card)
                                     .border_1()
                                     .border_color(rgb(BORDER_HEX))
                                     .cursor_pointer()
@@ -281,50 +299,27 @@ impl XbabelHubView {
                                             .items_center()
                                             .justify_between()
                                             .gap_2()
-                                            .child(
-                                                div()
-                                                    .text_sm()
-                                                    .font_semibold()
-                                                    .child(chat.title.clone()),
-                                            )
+                                            .child(Self::shell_text(body, chat.title.clone()))
                                             .child(
                                                 h_flex()
                                                     .gap_2()
                                                     .items_center()
-                                                    .child(
-                                                        div()
-                                                            .text_xs()
-                                                            .px_2()
-                                                            .rounded_full()
-                                                            .bg(rgb(BORDER_HEX))
-                                                            .child(badge),
-                                                    )
-                                                    .child(
-                                                        div()
-                                                            .text_xs()
-                                                            .text_color(rgb(TEXT_MUTED))
-                                                            .child(presence),
-                                                    )
-                                                    .child(
-                                                        div()
-                                                            .text_xs()
-                                                            .text_color(rgb(GOLD))
-                                                            .child(chat.unread_count.to_string()),
-                                                    ),
+                                                    .child(Self::shell_text(meta, badge))
+                                                    .child(Self::shell_text(meta, presence))
+                                                    .child(Self::shell_text(
+                                                        meta,
+                                                        chat.unread_count.to_string(),
+                                                    )),
                                             ),
                                     )
-                                    .child(
-                                        div()
-                                            .text_xs()
-                                            .text_color(rgb(TEXT_MUTED))
-                                            .child(chat.latest_line.clone()),
-                                    )
+                                    .child(Self::shell_text(meta, chat.latest_line.clone()))
                                     .when(can_call, |row| {
                                         let call_id = chat.id.clone();
-                                        row.child(Self::pill_button(
+                                        row.child(Self::shell_action(
                                             ("chat-call", idx),
                                             self.hub.chats_place_call_label(),
-                                            false,
+                                            surface::ShellAction::PlaceCall,
+                                            &paints,
                                             move |this, _, cx| {
                                                 let _ = this.hub.place_call(&call_id);
                                                 cx.notify();
@@ -353,24 +348,31 @@ impl XbabelHubView {
             let reject_label = self.hub.calls_reject_label();
             let mute_label = self.hub.calls_mute_label();
             let hangup_label = self.hub.calls_hangup_label();
+            let warning = surface::status(surface::StatusRole::Warning);
+            let paints = self.chats_and_calls_paints();
+            let body = Self::shell_face(surface::ShellPage::Calls, surface::ShellStep::Body);
             h_flex()
                 .p_3()
                 .rounded_md()
                 .bg(rgb(AMBER_WARN_BG))
                 .border_1()
-                .border_color(rgb(GOLD))
+                .border_color(surface_rgba(warning.color))
+                .when_some(warning.button_background, |row, background| {
+                    row.bg(surface_rgba(background))
+                })
                 .items_center()
                 .justify_between()
                 .gap_3()
-                .child(div().text_sm().font_semibold().child(title))
+                .child(Self::shell_text(body, title))
                 .child(
                     h_flex()
                         .gap_2()
                         .when(actions.answer, |row| {
-                            row.child(Self::pill_button(
+                            row.child(Self::shell_action(
                                 "call-answer",
                                 answer_label,
-                                true,
+                                surface::ShellAction::Answer,
+                                &paints,
                                 move |this, _, cx| {
                                     let _ = this.hub.answer_call(&answer_id);
                                     cx.notify();
@@ -379,10 +381,11 @@ impl XbabelHubView {
                             ))
                         })
                         .when(actions.reject, |row| {
-                            row.child(Self::pill_button(
+                            row.child(Self::shell_action(
                                 "call-reject",
                                 reject_label,
-                                false,
+                                surface::ShellAction::Reject,
+                                &paints,
                                 move |this, _, cx| {
                                     let _ = this.hub.reject_call(&reject_id);
                                     cx.notify();
@@ -391,10 +394,11 @@ impl XbabelHubView {
                             ))
                         })
                         .when(actions.mute, |row| {
-                            row.child(Self::pill_button(
+                            row.child(Self::shell_action(
                                 "call-mute",
                                 mute_label,
-                                false,
+                                surface::ShellAction::Mute,
+                                &paints,
                                 move |this, _, cx| {
                                     let _ = this.hub.mute_call(&mute_id, true);
                                     cx.notify();
@@ -403,10 +407,11 @@ impl XbabelHubView {
                             ))
                         })
                         .when(actions.hangup, |row| {
-                            row.child(Self::pill_button(
+                            row.child(Self::shell_action(
                                 "call-hangup",
                                 hangup_label,
-                                false,
+                                surface::ShellAction::Hangup,
+                                &paints,
                                 move |this, _, cx| {
                                     let _ = this.hub.hangup_call(&hangup_id);
                                     cx.notify();
@@ -429,33 +434,27 @@ impl XbabelHubView {
             .child(self.render_session_starts("call-session", cx))
             .child(if let Some(account_id) = video {
                 let name = self.hub.account_display_name(&account_id);
+                let card = surface_rgba(surface::page_shell(surface::ShellPage::Calls).card);
+                let body = Self::shell_face(surface::ShellPage::Calls, surface::ShellStep::Body);
+                let meta = Self::shell_face(surface::ShellPage::Calls, surface::ShellStep::Meta);
                 div()
                     .flex_1()
                     .p_4()
                     .rounded_lg()
-                    .bg(rgb(PANEL_BG))
+                    .bg(card)
                     .border_1()
-                    .border_color(rgb(TEAL))
-                    .child(
-                        div()
-                            .text_sm()
-                            .font_semibold()
-                            .child(self.hub.calls_session_window_label(&name)),
-                    )
-                    .child(
-                        div()
-                            .mt_2()
-                            .text_xs()
-                            .text_color(rgb(TEXT_MUTED))
-                            .child(self.hub.calls_media_hint()),
-                    )
+                    .border_color(rgb(BORDER_HEX))
+                    .child(Self::shell_text(
+                        body,
+                        self.hub.calls_session_window_label(&name),
+                    ))
+                    .child(Self::shell_text(meta, self.hub.calls_media_hint()))
                     .into_any_element()
             } else {
-                div()
-                    .text_sm()
-                    .text_color(rgb(TEXT_MUTED))
-                    .child(self.hub.calls_empty_label())
-                    .into_any_element()
+                Self::shell_text(
+                    Self::shell_face(surface::ShellPage::Calls, surface::ShellStep::Meta),
+                    self.hub.calls_empty_label(),
+                )
             })
     }
 
@@ -1565,6 +1564,14 @@ impl XbabelHubView {
                 .text_color(surface_rgba(header.color))
                 .child(heading)
                 .into_any_element()
+        } else if self.hub.section() == HubSection::Chats || self.hub.section() == HubSection::Calls
+        {
+            let page = if self.hub.section() == HubSection::Chats {
+                surface::ShellPage::Chats
+            } else {
+                surface::ShellPage::Calls
+            };
+            Self::shell_text(Self::shell_face(page, surface::ShellStep::Title), heading)
         } else {
             div()
                 .text_lg()

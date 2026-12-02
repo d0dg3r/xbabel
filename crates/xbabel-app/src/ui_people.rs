@@ -7,10 +7,24 @@ impl XbabelHubView {
         let Some(sheet) = self.hub.person_sheet().cloned() else {
             return div().id("person-sheet-empty");
         };
+        let shell = surface::page_shell(surface::ShellPage::PersonSheet);
+        let card = surface_rgba(shell.card);
+        let title = Self::shell_face(surface::ShellPage::PersonSheet, surface::ShellStep::Title);
+        let body = Self::shell_face(surface::ShellPage::PersonSheet, surface::ShellStep::Body);
+        let meta = Self::shell_face(surface::ShellPage::PersonSheet, surface::ShellStep::Meta);
+        let warning = surface::status(surface::StatusRole::Warning);
+        let paints = self.chats_and_calls_paints();
 
         let mut list = v_flex().gap_1().w_full();
         if let Some(reason) = &sheet.empty_reason {
-            list = list.child(div().text_color(rgb(AMBER_WARN_TEXT)).child(reason.clone()));
+            list = list.child(
+                div()
+                    .text_color(surface_rgba(warning.color))
+                    .when_some(warning.button_background, |row, background| {
+                        row.bg(surface_rgba(background))
+                    })
+                    .child(reason.clone()),
+            );
         }
         for message in &sheet.messages {
             let id = message.id.clone();
@@ -23,22 +37,24 @@ impl XbabelHubView {
                     .px_2()
                     .py_1()
                     .rounded_md()
-                    .bg(rgb(if opened { CARD_BG } else { PANEL_BG }))
+                    .bg(card)
+                    .when(opened, |row| {
+                        row.bg(surface_rgba(surface::ChromeRole::QuietGoldTint.color()))
+                    })
                     .cursor_pointer()
                     .on_click(cx.listener(move |this, _, _, cx| {
                         let _ = this.hub.open_mail_message_in_sheet(&id, None, Vec::new());
                         cx.notify();
                     }))
-                    .child(
-                        div()
-                            .text_color(rgb(TEXT_MAIN))
-                            .child(if subject.is_empty() {
-                                self.hub.person_missing_subject().to_string()
-                            } else {
-                                subject
-                            }),
-                    )
-                    .child(div().text_color(rgb(TEXT_MUTED)).child(snippet)),
+                    .child(Self::shell_text(
+                        body,
+                        if subject.is_empty() {
+                            self.hub.person_missing_subject().to_string()
+                        } else {
+                            subject
+                        },
+                    ))
+                    .child(Self::shell_text(meta, snippet)),
             );
         }
 
@@ -55,27 +71,26 @@ impl XbabelHubView {
             .gap_2()
             .p_3()
             .w_full()
-            .bg(rgb(PANEL_BG))
+            .bg(card)
             .rounded_md()
             .child(
                 h_flex()
                     .justify_between()
-                    .child(
-                        div()
-                            .text_color(rgb(GOLD))
-                            .child(self.hub.person_sheet_title(&sheet.display_name)),
-                    )
-                    .child(
-                        div()
-                            .id("person-sheet-close")
-                            .cursor_pointer()
-                            .text_color(rgb(TEXT_MUTED))
-                            .child(self.hub.person_close())
-                            .on_click(cx.listener(|this, _, _, cx| {
-                                this.hub.close_person_sheet();
-                                cx.notify();
-                            })),
-                    ),
+                    .child(Self::shell_text(
+                        title,
+                        self.hub.person_sheet_title(&sheet.display_name),
+                    ))
+                    .child(Self::shell_action(
+                        "person-sheet-close",
+                        self.hub.person_close(),
+                        surface::ShellAction::ClosePerson,
+                        &paints,
+                        |this, _, cx| {
+                            this.hub.close_person_sheet();
+                            cx.notify();
+                        },
+                        cx,
+                    )),
             )
             .child(list)
             .when(!body.is_empty(), |el| {
@@ -84,13 +99,13 @@ impl XbabelHubView {
                         .mt_2()
                         .p_2()
                         .rounded_md()
-                        .bg(rgb(CARD_BG))
+                        .bg(card)
                         .text_color(rgb(TEXT_MAIN))
                         .child(body),
                 )
             })
             .when(!attachments.is_empty(), |el| {
-                el.child(div().text_color(rgb(TEXT_MUTED)).child(attachments))
+                el.child(Self::shell_text(meta, attachments))
             })
     }
 }
