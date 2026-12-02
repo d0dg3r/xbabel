@@ -1,8 +1,8 @@
 //! Capability contracts implemented by built-in providers and IPC plugin bridges.
 
 use crate::domain::{
-    AccountId, CallState, ChatLine, ConversationSummary, PresenceStatus, SessionHealth,
-    UnifiedEvent,
+    AccountId, CallState, ChannelSummary, ChatLine, ConversationSummary, PresenceStatus,
+    SessionHealth, UnifiedEvent,
 };
 use crate::person_mail::{AddressBookEntry, MailMessage, Person};
 use std::fmt;
@@ -18,6 +18,11 @@ impl ProviderError {
         Self {
             message: message.into(),
         }
+    }
+
+    /// Clear Unsupported reply for a capability the `Provider` does not implement.
+    pub fn unsupported(operation: &str) -> Self {
+        Self::new(format!("nicht unterstützt: {operation}"))
     }
 }
 
@@ -37,6 +42,11 @@ pub trait ChatProvider {
     fn latest_messages(&self, conversation_id: &str) -> Result<Vec<ChatLine>, ProviderError>;
     fn send_text(&mut self, conversation_id: &str, text: &str) -> Result<(), ProviderError>;
     fn mark_read(&mut self, conversation_id: &str) -> Result<(), ProviderError>;
+
+    /// Org **Channel** list beside **Conversation**s. Defaults to Unsupported.
+    fn list_channels(&self) -> Result<Vec<ChannelSummary>, ProviderError> {
+        Err(ProviderError::unsupported("list_channels"))
+    }
 }
 
 /// Contract for native audio/video/SIP `Call`s.
@@ -48,6 +58,11 @@ pub trait CallProvider {
     fn reject(&mut self) -> Result<(), ProviderError>;
     fn hangup(&mut self) -> Result<(), ProviderError>;
     fn set_muted(&mut self, muted: bool) -> Result<(), ProviderError>;
+
+    /// Join a scheduled Teams meeting as a native `Call`. Defaults to Unsupported.
+    fn join_meeting(&mut self, _meeting_url: &str) -> Result<(), ProviderError> {
+        Err(ProviderError::unsupported("join_meeting"))
+    }
 }
 
 /// Offline cache seam used by calendar sync. Persistence stays in `xbabel-store`.
@@ -69,6 +84,14 @@ pub trait CalendarProvider {
 pub trait PresenceProvider {
     fn account_id(&self) -> &AccountId;
     fn current_presence(&self) -> Result<PresenceStatus, ProviderError>;
+
+    /// Presence for a **Participant** while the Session is up. Defaults to Unsupported.
+    fn presence_for_participant(
+        &self,
+        _participant_id: &str,
+    ) -> Result<PresenceStatus, ProviderError> {
+        Err(ProviderError::unsupported("presence_for_participant"))
+    }
 }
 
 /// Read-only contacts directory for an **AddressBookSource**.

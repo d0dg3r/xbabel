@@ -313,6 +313,16 @@ pub struct ConversationSummary {
     pub presence: Option<PresenceStatus>,
 }
 
+/// Lightweight summary of a Teams Org **Channel** for the separate channel list.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ChannelSummary {
+    pub id: String,
+    pub account_id: AccountId,
+    pub title: String,
+    pub unread_count: u32,
+    pub latest_line: String,
+}
+
 /// One line on the latest page of a `Conversation`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ChatLine {
