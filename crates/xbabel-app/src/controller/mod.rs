@@ -1218,6 +1218,223 @@ mod tests {
         );
     }
 
+    #[test]
+    fn org_library_open_loads_latest_page_marks_read_and_quiet_hours_keep_badge() {
+        use xbabel_core::{ChatLine, ConversationKind, ConversationSummary};
+        use xbabel_teams::org_chat::TeamsOrgLibraryChat;
+
+        let mut config = HubConfig {
+            accounts: vec![AccountConfig {
+                id: AccountId("teams-org".into()),
+                display_name: "Arbeit".into(),
+                provider: ProviderKind::TeamsOrg,
+                context: ContextKind::Work,
+            }],
+            ..HubConfig::default()
+        };
+        config.work_quiet_hours.enabled = true;
+        config.work_quiet_hours.active_start_hour = 8;
+        config.work_quiet_hours.active_end_hour = 18;
+
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(config, Box::new(store)).expect("boot");
+        hub.attach_org_library_chat(
+            TeamsOrgLibraryChat::connected(
+                AccountId("teams-org".into()),
+                vec![ConversationSummary {
+                    id: "19:ada_me@unq.gbl.spaces".into(),
+                    account_id: AccountId("teams-org".into()),
+                    context: ContextKind::Work,
+                    kind: ConversationKind::Direct,
+                    title: "Ada Lovelace".into(),
+                    unread_count: 2,
+                    latest_line: "Ship the hub".into(),
+                    presence: None,
+                }],
+            )
+            .with_thread(
+                "19:ada_me@unq.gbl.spaces",
+                vec![ChatLine {
+                    id: "1000".into(),
+                    body: "Ship the hub".into(),
+                }],
+                1000,
+            ),
+        );
+        hub.refresh_live_inbox();
+
+        hub.open_conversation("19:ada_me@unq.gbl.spaces")
+            .expect("open Org library Conversation");
+        assert_eq!(
+            hub.open_thread().unwrap().lines[0].body,
+            "Ship the hub"
+        );
+        assert_eq!(hub.visible_conversations()[0].unread_count, 0);
+        assert!(hub.chat_error().is_none());
+
+        let alert = hub.note_new_message("19:ada_me@unq.gbl.spaces", 22);
+        assert!(alert.badge);
+        assert!(!alert.sound);
+        assert!(!alert.desktop);
+        assert_eq!(hub.visible_conversations()[0].unread_count, 1);
+    }
+
+    #[test]
+    fn org_library_provider_error_leaves_cache_and_sets_hub_error() {
+        use xbabel_core::{ChatLine, ConversationKind, ConversationSummary};
+        use xbabel_teams::org_chat::TeamsOrgLibraryChat;
+
+        let config = HubConfig {
+            accounts: vec![AccountConfig {
+                id: AccountId("teams-org".into()),
+                display_name: "Arbeit".into(),
+                provider: ProviderKind::TeamsOrg,
+                context: ContextKind::Work,
+            }],
+            ..HubConfig::default()
+        };
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(config, Box::new(store)).expect("boot");
+        hub.attach_org_library_chat(
+            TeamsOrgLibraryChat::connected(
+                AccountId("teams-org".into()),
+                vec![ConversationSummary {
+                    id: "19:ada_me@unq.gbl.spaces".into(),
+                    account_id: AccountId("teams-org".into()),
+                    context: ContextKind::Work,
+                    kind: ConversationKind::Direct,
+                    title: "Ada Lovelace".into(),
+                    unread_count: 1,
+                    latest_line: "Ship the hub".into(),
+                    presence: None,
+                }],
+            )
+            .with_thread(
+                "19:ada_me@unq.gbl.spaces",
+                vec![ChatLine {
+                    id: "1000".into(),
+                    body: "Ship the hub".into(),
+                }],
+                1000,
+            ),
+        );
+        hub.refresh_live_inbox();
+        hub.open_conversation("19:ada_me@unq.gbl.spaces")
+            .expect("open");
+
+        hub.attach_org_library_chat(
+            TeamsOrgLibraryChat::connected(
+                AccountId("teams-org".into()),
+                vec![ConversationSummary {
+                    id: "19:ada_me@unq.gbl.spaces".into(),
+                    account_id: AccountId("teams-org".into()),
+                    context: ContextKind::Work,
+                    kind: ConversationKind::Direct,
+                    title: "Ada Lovelace".into(),
+                    unread_count: 0,
+                    latest_line: "Ship the hub".into(),
+                    presence: None,
+                }],
+            )
+            .with_thread(
+                "19:ada_me@unq.gbl.spaces",
+                vec![ChatLine {
+                    id: "1000".into(),
+                    body: "Ship the hub".into(),
+                }],
+                1000,
+            )
+            .with_send_error("chatsvc send down"),
+        );
+
+        let err = hub
+            .send_conversation_text("19:ada_me@unq.gbl.spaces", "ping")
+            .unwrap_err();
+        assert_eq!(err.message, "chatsvc send down");
+        assert_eq!(hub.chat_error(), Some("chatsvc send down"));
+        assert_eq!(hub.visible_conversations()[0].title, "Ada Lovelace");
+        assert_eq!(
+            hub.open_thread().unwrap().lines[0].body,
+            "Ship the hub",
+            "open thread stays after a failed send"
+        );
+
+        hub.attach_org_library_chat(
+            TeamsOrgLibraryChat::connected(
+                AccountId("teams-org".into()),
+                vec![ConversationSummary {
+                    id: "19:ada_me@unq.gbl.spaces".into(),
+                    account_id: AccountId("teams-org".into()),
+                    context: ContextKind::Work,
+                    kind: ConversationKind::Direct,
+                    title: "Ada Lovelace".into(),
+                    unread_count: 0,
+                    latest_line: "Ship the hub".into(),
+                    presence: None,
+                }],
+            )
+            .with_history_error("chatsvc history down"),
+        );
+        let err = hub
+            .open_conversation("19:ada_me@unq.gbl.spaces")
+            .unwrap_err();
+        assert_eq!(err.message, "chatsvc history down");
+        assert_eq!(hub.chat_error(), Some("chatsvc history down"));
+        assert_eq!(hub.visible_conversations()[0].title, "Ada Lovelace");
+    }
+
+    #[test]
+    fn org_library_send_text_appends_to_open_conversation() {
+        use xbabel_core::{ChatLine, ConversationKind, ConversationSummary};
+        use xbabel_teams::org_chat::TeamsOrgLibraryChat;
+
+        let config = HubConfig {
+            accounts: vec![AccountConfig {
+                id: AccountId("teams-org".into()),
+                display_name: "Arbeit".into(),
+                provider: ProviderKind::TeamsOrg,
+                context: ContextKind::Work,
+            }],
+            ..HubConfig::default()
+        };
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(config, Box::new(store)).expect("boot");
+        hub.attach_org_library_chat(
+            TeamsOrgLibraryChat::connected(
+                AccountId("teams-org".into()),
+                vec![ConversationSummary {
+                    id: "19:ada_me@unq.gbl.spaces".into(),
+                    account_id: AccountId("teams-org".into()),
+                    context: ContextKind::Work,
+                    kind: ConversationKind::Direct,
+                    title: "Ada Lovelace".into(),
+                    unread_count: 0,
+                    latest_line: "Ship the hub".into(),
+                    presence: None,
+                }],
+            )
+            .with_display_name("Arbeit")
+            .with_thread(
+                "19:ada_me@unq.gbl.spaces",
+                vec![ChatLine {
+                    id: "1000".into(),
+                    body: "Ship the hub".into(),
+                }],
+                1000,
+            ),
+        );
+        hub.refresh_live_inbox();
+        hub.open_conversation("19:ada_me@unq.gbl.spaces")
+            .expect("open");
+        hub.send_conversation_text("19:ada_me@unq.gbl.spaces", "ping")
+            .expect("send");
+        assert_eq!(
+            hub.open_thread().unwrap().lines.last().unwrap().body,
+            "ping"
+        );
+        assert!(hub.chat_error().is_none());
+    }
+
     struct FakeChat {
         account_id: AccountId,
         health: SessionHealth,

@@ -4,10 +4,10 @@
 
 **Blocked by:** 02
 
-**Status:** claimed
+**Status:** done
 
-- [ ] Öffnen einer Org-**Conversation** lädt die letzte Seite Nachrichten, sobald die **Session** steht.
-- [ ] Plain-Text-Senden und Mark-Read laufen über den **Provider**.
-- [ ] Ein Provider-Fehler lässt den Cache stehen und erscheint im **Hub**.
-- [ ] Ruhezeiten unterdrücken Ton und Desktop-Hinweis; das Ungelesen-Abzeichen steigt weiter.
-- [ ] Headless-Tests decken Verlauf, Senden, Fehler und Ruhezeiten ab.
+- [x] Öffnen einer Org-**Conversation** lädt die letzte Seite Nachrichten, sobald die **Session** steht.
+- [x] Plain-Text-Senden und Mark-Read laufen über den **Provider**.
+- [x] Ein Provider-Fehler lässt den Cache stehen und erscheint im **Hub**.
+- [x] Ruhezeiten unterdrücken Ton und Desktop-Hinweis; das Ungelesen-Abzeichen steigt weiter.
+- [x] Headless-Tests decken Verlauf, Senden, Fehler und Ruhezeiten ab.
