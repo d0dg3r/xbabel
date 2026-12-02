@@ -20,5 +20,6 @@ Current specs:
 - [Today](today/spec.md)
 - [Teams Session Without a Window](teams-session-without-a-window/spec.md)
 - [Hub Settings](hub-settings/spec.md)
+- [Hub Surface System](hub-surface-system/spec.md)
 
 See [docs/agents/issue-tracker.md](../agents/issue-tracker.md) for status conventions.
