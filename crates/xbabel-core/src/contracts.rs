@@ -2,7 +2,7 @@
 
 use crate::domain::{
     AccountId, CallState, ChannelSummary, ChatLine, ConversationSummary, PresenceStatus,
-    SessionHealth, UnifiedEvent,
+    ScheduledMessage, SessionHealth, UnifiedEvent,
 };
 use crate::person_mail::{AddressBookEntry, MailMessage, Person};
 use std::fmt;
@@ -46,6 +46,25 @@ pub trait ChatProvider {
     /// Org **Channel** list beside **Conversation**s. Defaults to Unsupported.
     fn list_channels(&self) -> Result<Vec<ChannelSummary>, ProviderError> {
         Err(ProviderError::unsupported("list_channels"))
+    }
+
+    /// Time a send as a **ScheduledMessage** on a **Conversation** or **Channel**.
+    /// Teams holds the clock. Defaults to Unsupported.
+    fn create_scheduled_message(
+        &mut self,
+        _thread_id: &str,
+        _text: &str,
+        _send_at_epoch_secs: i64,
+    ) -> Result<ScheduledMessage, ProviderError> {
+        Err(ProviderError::unsupported("create_scheduled_message"))
+    }
+
+    /// Cancel a **ScheduledMessage** before Teams sends it. Defaults to Unsupported.
+    fn cancel_scheduled_message(
+        &mut self,
+        _scheduled_message_id: &str,
+    ) -> Result<(), ProviderError> {
+        Err(ProviderError::unsupported("cancel_scheduled_message"))
     }
 }
 

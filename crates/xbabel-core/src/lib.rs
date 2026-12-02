@@ -22,6 +22,7 @@ pub use domain::{
     AccountId, AddressBookSourceConfig, AddressBookSourceKind, CalendarSourceConfig,
     CalendarSourceKind, CallState, ChannelSummary, ChatLine, ContextFilter, ContextKind,
     ConversationKind, ConversationSummary, DraftProposal, DraftProposalKind, InterfaceLanguage,
+    ScheduledMessage,
     MailSourceConfig,
     MailSourceKind, MatrixAccountConfig, MeetingLink, MeetingPlatform, PluginAccountConfig,
     PresenceStatus, ProviderKind, RsvpStatus, SessionHealth, SipEndpointConfig, SipTransport,
