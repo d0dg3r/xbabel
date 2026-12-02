@@ -587,3 +587,385 @@ fn live_call_provider_dispatches_commands_and_tracks_state() {
         }
     );
 }
+
+#[test]
+fn maps_camera_devices_and_video_stopped_across_core_seam() {
+    use xbabel_core::{CallCommand, CallEvent, CameraDevice, DeviceChoice, VideoKey};
+    use xbabel_teams::org_call::{map_call_update, to_calling_command};
+    use xbabel_teams::rusty_teams_libs::calling::{self, CallUpdate};
+
+    assert_eq!(
+        map_call_update(CallUpdate::Cameras(vec![calling::CameraDevice {
+            key: "0".into(),
+            name: "Integrated Webcam".into(),
+        }])),
+        vec![CallEvent::Cameras(vec![CameraDevice {
+            key: "0".into(),
+            name: "Integrated Webcam".into(),
+        }])]
+    );
+
+    assert_eq!(
+        map_call_update(CallUpdate::VideoStopped(calling::VideoKey::Person(
+            "8:orgid:ada".into(),
+        ))),
+        vec![CallEvent::VideoStopped(VideoKey::Participant(
+            "8:orgid:ada".into(),
+        ))]
+    );
+    assert_eq!(
+        map_call_update(CallUpdate::VideoStopped(calling::VideoKey::Screen)),
+        vec![CallEvent::VideoStopped(VideoKey::Screen)]
+    );
+    assert_eq!(
+        map_call_update(CallUpdate::VideoStopped(calling::VideoKey::LocalCamera)),
+        vec![CallEvent::VideoStopped(VideoKey::LocalCamera)]
+    );
+
+    assert_eq!(
+        to_calling_command(&CallCommand::SelectCamera(DeviceChoice::Device(
+            "0".into(),
+        ))),
+        Some(calling::CallCommand::SelectCamera(
+            calling::DeviceChoice::Device("0".into()),
+        ))
+    );
+    assert_eq!(
+        to_calling_command(&CallCommand::SelectCamera(DeviceChoice::SystemDefault)),
+        Some(calling::CallCommand::SelectCamera(
+            calling::DeviceChoice::SystemDefault,
+        ))
+    );
+}
+
+#[tokio::test]
+async fn calling_engine_bridge_streams_bgra_video_frames_and_video_stopped() {
+    use std::sync::{Arc, Mutex};
+    use tokio::sync::mpsc;
+    use xbabel_core::{
+        CallCommand, CallEvent, CallStartMedia, CallTarget, Participant, VideoKey, VideoPicture,
+    };
+    use xbabel_teams::org_call::{OrgCallEnginePort, spawn_org_call_bridge};
+    use xbabel_teams::rusty_teams_libs::calling::{
+        self, AcceptMode, CallControl, CallHandle, CallSpec, CallUpdate, EngineEvent, call_channel,
+    };
+
+    #[derive(Clone)]
+    struct FakeVideoEngine {
+        active_control: Arc<Mutex<Option<CallControl>>>,
+    }
+
+    impl OrgCallEnginePort for FakeVideoEngine {
+        fn start_call(&self, _spec: CallSpec, _start_camera: bool) -> CallHandle {
+            let (handle, control) = call_channel();
+            control.send(CallUpdate::State(calling::CallState::Connected {
+                since: std::time::Instant::now(),
+            }));
+            *self.active_control.lock().unwrap() = Some(control);
+            handle
+        }
+
+        fn accept_ring(
+            &self,
+            _ring_id: u64,
+            _mode: AcceptMode,
+        ) -> std::pin::Pin<Box<dyn std::future::Future<Output = Option<CallHandle>> + Send + '_>>
+        {
+            Box::pin(async { None })
+        }
+
+        fn decline_ring(&self, _ring_id: u64) {}
+
+        fn stop(&self) -> std::pin::Pin<Box<dyn std::future::Future<Output = ()> + Send + '_>> {
+            Box::pin(async {})
+        }
+    }
+
+    let active_control = Arc::new(Mutex::new(None));
+    let engine = FakeVideoEngine {
+        active_control: Arc::clone(&active_control),
+    };
+    let (_engine_tx, engine_rx) = mpsc::unbounded_channel::<EngineEvent>();
+    let (event_tx, mut event_rx) = mpsc::unbounded_channel();
+    let cmd_tx = spawn_org_call_bridge(engine, engine_rx, event_tx);
+
+    cmd_tx
+        .send(CallCommand::Dial {
+            target: CallTarget::People {
+                conversation_id: "19:ada_me@unq.gbl.spaces".into(),
+                callees: vec![Participant {
+                    id: "ada".into(),
+                    display_name: "Ada".into(),
+                    email: None,
+                }],
+            },
+            media: CallStartMedia::Video,
+        })
+        .unwrap();
+    assert_eq!(event_rx.recv().await, Some(CallEvent::State(CallState::Connected)));
+
+    let control = active_control.lock().unwrap().take().expect("active control");
+    let remote_pic = calling::VideoPicture::solid(4, 2, 10, 20, 30);
+    let screen_pic = calling::VideoPicture::solid(2, 2, 40, 50, 60);
+    let local_pic = calling::VideoPicture::solid(2, 2, 70, 80, 90);
+    control
+        .video
+        .publish(calling::VideoKey::Person("8:orgid:ada".into()), remote_pic.clone());
+    control
+        .video
+        .publish(calling::VideoKey::Screen, screen_pic.clone());
+    control
+        .video
+        .publish(calling::VideoKey::LocalCamera, local_pic.clone());
+
+    let ready = tokio::time::timeout(std::time::Duration::from_millis(250), event_rx.recv())
+        .await
+        .expect("timed out waiting for CallEvent::VideoReady")
+        .expect("video ready event");
+    match ready {
+        CallEvent::VideoReady(frames) => {
+            assert_eq!(frames.len(), 3);
+            assert!(frames.contains(&(
+                VideoKey::Participant("8:orgid:ada".into()),
+                VideoPicture {
+                    width: 4,
+                    height: 2,
+                    bgra: remote_pic.bgra,
+                }
+            )));
+            assert!(frames.contains(&(
+                VideoKey::Screen,
+                VideoPicture {
+                    width: 2,
+                    height: 2,
+                    bgra: screen_pic.bgra,
+                }
+            )));
+            assert!(frames.contains(&(
+                VideoKey::LocalCamera,
+                VideoPicture {
+                    width: 2,
+                    height: 2,
+                    bgra: local_pic.bgra,
+                }
+            )));
+        }
+        other => panic!("expected CallEvent::VideoReady, got {other:?}"),
+    }
+
+    control.send(CallUpdate::VideoStopped(calling::VideoKey::Person(
+        "8:orgid:ada".into(),
+    )));
+    assert_eq!(
+        event_rx.recv().await,
+        Some(CallEvent::VideoStopped(VideoKey::Participant(
+            "8:orgid:ada".into(),
+        )))
+    );
+}
+
+#[tokio::test]
+async fn calling_engine_bridge_lists_and_selects_cameras_and_renegotiates() {
+    use std::sync::{Arc, Mutex};
+    use tokio::sync::mpsc;
+    use xbabel_core::{
+        CallCommand, CallEvent, CallRenegotiationKind, CallStartMedia, CallTarget, CameraDevice,
+        DeviceChoice, Participant,
+    };
+    use xbabel_teams::org_call::{OrgCallEnginePort, spawn_org_call_bridge};
+    use xbabel_teams::rusty_teams_libs::calling::{
+        self, AcceptMode, CallControl, CallHandle, CallSpec, CallUpdate, EngineEvent, call_channel,
+    };
+
+    #[derive(Clone)]
+    struct FakeCameraEngine {
+        log: Arc<Mutex<Vec<String>>>,
+        active_control: Arc<Mutex<Option<CallControl>>>,
+    }
+
+    impl OrgCallEnginePort for FakeCameraEngine {
+        fn start_call(&self, _spec: CallSpec, _start_camera: bool) -> CallHandle {
+            let (handle, control) = call_channel();
+            control.send(CallUpdate::State(calling::CallState::Connected {
+                since: std::time::Instant::now(),
+            }));
+            *self.active_control.lock().unwrap() = Some(control);
+            handle
+        }
+
+        fn accept_ring(
+            &self,
+            _ring_id: u64,
+            _mode: AcceptMode,
+        ) -> std::pin::Pin<Box<dyn std::future::Future<Output = Option<CallHandle>> + Send + '_>>
+        {
+            Box::pin(async { None })
+        }
+
+        fn decline_ring(&self, _ring_id: u64) {}
+
+        fn stop(&self) -> std::pin::Pin<Box<dyn std::future::Future<Output = ()> + Send + '_>> {
+            Box::pin(async {})
+        }
+
+        fn list_cameras(
+            &self,
+        ) -> std::pin::Pin<
+            Box<dyn std::future::Future<Output = Vec<calling::CameraDevice>> + Send + '_>,
+        > {
+            Box::pin(async {
+                vec![
+                    calling::CameraDevice {
+                        key: "cam-1".into(),
+                        name: "Built-in Camera".into(),
+                    },
+                    calling::CameraDevice {
+                        key: "cam-2".into(),
+                        name: "Logitech Brio".into(),
+                    },
+                ]
+            })
+        }
+
+        fn set_default_camera(&self, camera: calling::DeviceChoice) {
+            self.log
+                .lock()
+                .unwrap()
+                .push(format!("default_camera:{camera:?}"));
+        }
+    }
+
+    let log = Arc::new(Mutex::new(Vec::new()));
+    let active_control = Arc::new(Mutex::new(None));
+    let engine = FakeCameraEngine {
+        log: Arc::clone(&log),
+        active_control: Arc::clone(&active_control),
+    };
+    let (_engine_tx, engine_rx) = mpsc::unbounded_channel::<EngineEvent>();
+    let (event_tx, mut event_rx) = mpsc::unbounded_channel();
+    let cmd_tx = spawn_org_call_bridge(engine, engine_rx, event_tx);
+
+    // Enumerate cameras before/during call.
+    cmd_tx.send(CallCommand::ListCameras).unwrap();
+    let cams = tokio::time::timeout(std::time::Duration::from_millis(250), event_rx.recv())
+        .await
+        .expect("timed out waiting for CallEvent::Cameras")
+        .expect("cameras event");
+    assert_eq!(
+        cams,
+        CallEvent::Cameras(vec![
+            CameraDevice {
+                key: "cam-1".into(),
+                name: "Built-in Camera".into(),
+            },
+            CameraDevice {
+                key: "cam-2".into(),
+                name: "Logitech Brio".into(),
+            },
+        ])
+    );
+
+    // Place audio call, select camera, and toggle camera on (renegotiation).
+    cmd_tx
+        .send(CallCommand::Dial {
+            target: CallTarget::People {
+                conversation_id: "19:ada_me@unq.gbl.spaces".into(),
+                callees: vec![Participant {
+                    id: "ada".into(),
+                    display_name: "Ada".into(),
+                    email: None,
+                }],
+            },
+            media: CallStartMedia::Audio,
+        })
+        .unwrap();
+    assert_eq!(
+        event_rx.recv().await,
+        Some(CallEvent::State(CallState::Connected))
+    );
+
+    let mut control = active_control.lock().unwrap().take().expect("control");
+    cmd_tx
+        .send(CallCommand::SelectCamera(DeviceChoice::Device(
+            "cam-2".into(),
+        )))
+        .unwrap();
+    let forwarded_select =
+        tokio::time::timeout(std::time::Duration::from_millis(250), control.recv())
+            .await
+            .expect("timed out waiting for SelectCamera")
+            .expect("select camera cmd");
+    assert_eq!(
+        forwarded_select,
+        calling::CallCommand::SelectCamera(calling::DeviceChoice::Device("cam-2".into()))
+    );
+    assert!(
+        log.lock()
+            .unwrap()
+            .iter()
+            .any(|entry| entry.contains("default_camera:Device(\"cam-2\")"))
+    );
+
+    cmd_tx.send(CallCommand::SetCamera(true)).unwrap();
+    let forwarded_toggle =
+        tokio::time::timeout(std::time::Duration::from_millis(250), control.recv())
+            .await
+            .expect("timed out waiting for SetCamera(true)")
+            .expect("set camera cmd");
+    assert_eq!(forwarded_toggle, calling::CallCommand::SetCamera(true));
+
+    control.send(CallUpdate::Camera(true));
+    assert_eq!(event_rx.recv().await, Some(CallEvent::Camera(true)));
+    assert_eq!(
+        event_rx.recv().await,
+        Some(CallEvent::Renegotiating {
+            kind: CallRenegotiationKind::Camera,
+            active: true,
+        })
+    );
+}
+
+#[test]
+fn org_library_call_lists_selects_and_toggles_camera() {
+    use xbabel_core::{CallCommand, CallEvent, CameraDevice, DeviceChoice};
+
+    let log = Rc::new(RefCell::new(Vec::new()));
+    let mut call = TeamsOrgLibraryCall::connected(
+        AccountId("teams-org".into()),
+        FakeOrgCallTransport::recording(Rc::clone(&log)),
+    )
+    .with_cameras_fixture(vec![CameraDevice {
+        key: "0".into(),
+        name: "USB Camera".into(),
+    }]);
+
+    call.dispatch_call_command(CallCommand::ListCameras)
+        .expect("list cameras");
+    let events = call.drain_call_events();
+    assert_eq!(
+        events,
+        vec![CallEvent::Cameras(vec![CameraDevice {
+            key: "0".into(),
+            name: "USB Camera".into(),
+        }])]
+    );
+
+    call.dispatch_call_command(CallCommand::SelectCamera(DeviceChoice::Device("0".into())))
+        .expect("select camera");
+    call.dispatch_call_command(CallCommand::SetCamera(true))
+        .expect("enable camera");
+    assert!(call.active_camera());
+    call.dispatch_call_command(CallCommand::SetCamera(false))
+        .expect("disable camera");
+    assert!(!call.active_camera());
+
+    assert_eq!(
+        log.borrow().as_slice(),
+        &[
+            "list_cameras".to_string(),
+            "select_camera:0".to_string(),
+            "camera:true".to_string(),
+            "camera:false".to_string(),
+        ]
+    );
+}

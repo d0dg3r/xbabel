@@ -22,6 +22,42 @@ pub struct CallBanner {
     pub state: CallState,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CallCameraOption {
+    pub choice: xbabel_core::DeviceChoice,
+    pub label: String,
+    pub selected: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CallRemoteTile {
+    pub participant_id: String,
+    pub display_name: String,
+    pub video_key: xbabel_core::VideoKey,
+    pub has_video: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CallSelfViewPip {
+    pub video_key: xbabel_core::VideoKey,
+    pub label: String,
+    pub mirrored: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CallSharedScreenStage {
+    pub video_key: xbabel_core::VideoKey,
+    pub sharer_name: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CallStageViewModel {
+    pub account_id: AccountId,
+    pub remote_tiles: Vec<CallRemoteTile>,
+    pub shared_screen: Option<CallSharedScreenStage>,
+    pub self_view_pip: Option<CallSelfViewPip>,
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct CallActions {
     pub answer: bool,
@@ -632,10 +668,12 @@ impl HubController {
     /// Tiles and shared screen on the Hub **Call** surface (no real media hardware).
     pub fn call_media_surface(&self) -> Option<xbabel_core::CallMediaSurface> {
         let account_id = self.call_video_account.as_ref()?;
-        self.call_providers
-            .iter()
-            .find(|provider| provider.account_id() == account_id)
-            .and_then(|provider| provider.call_media())
+        self.call_media_override.clone().or_else(|| {
+            self.call_providers
+                .iter()
+                .find(|provider| provider.account_id() == account_id)
+                .and_then(|provider| provider.call_media())
+        })
     }
 
     pub fn account_presence(&self, account_id: &AccountId) -> Option<PresenceStatus> {
@@ -1774,6 +1812,11 @@ impl HubController {
         self.call_chat_unread_count = 0;
         self.active_call_camera = false;
         self.call_muted = false;
+        self.active_video_keys.clear();
+        self.pending_video_frames.clear();
+        self.pending_stopped_video_keys.clear();
+        self.pending_clear_video_pictures = true;
+        self.call_media_override = None;
         self.incoming_on_stage = false;
         if self.session_use(account_id) == SessionUse::BorrowedByMeeting {
             return Ok(());
@@ -1801,6 +1844,179 @@ impl HubController {
         Ok(next)
     }
 
+    /// Enable or disable the local camera for an active Call via `CallCommand::SetCamera`.
+    pub fn set_call_camera(
+        &mut self,
+        account_id: &AccountId,
+        enabled: bool,
+    ) -> Result<(), ProviderError> {
+        let events = {
+            let provider = self.call_provider_mut(account_id)?;
+            provider.dispatch_call_command(xbabel_core::CallCommand::SetCamera(enabled))?;
+            provider.drain_call_events()
+        };
+        self.active_call_camera = enabled;
+        for event in events {
+            self.apply_call_event(account_id.clone(), event);
+        }
+        Ok(())
+    }
+
+    /// Toggle the local camera on or off for the active Call.
+    pub fn toggle_camera(&mut self, account_id: &AccountId) -> Result<bool, ProviderError> {
+        let next = !self.active_call_camera;
+        self.set_call_camera(account_id, next)?;
+        Ok(next)
+    }
+
+    /// Enumerate available camera devices on the active CallProvider.
+    pub fn refresh_call_cameras(
+        &mut self,
+        account_id: &AccountId,
+    ) -> Result<Vec<xbabel_core::CameraDevice>, ProviderError> {
+        let events = {
+            let provider = self.call_provider_mut(account_id)?;
+            provider.dispatch_call_command(xbabel_core::CallCommand::ListCameras)?;
+            provider.drain_call_events()
+        };
+        for event in events {
+            self.apply_call_event(account_id.clone(), event);
+        }
+        Ok(self.call_cameras.clone())
+    }
+
+    /// Select a camera device (live-restarting capture if the camera is currently active).
+    pub fn select_call_camera(
+        &mut self,
+        account_id: &AccountId,
+        choice: xbabel_core::DeviceChoice,
+    ) -> Result<(), ProviderError> {
+        let events = {
+            let provider = self.call_provider_mut(account_id)?;
+            provider.dispatch_call_command(xbabel_core::CallCommand::SelectCamera(choice.clone()))?;
+            provider.drain_call_events()
+        };
+        self.selected_camera = choice;
+        for event in events {
+            self.apply_call_event(account_id.clone(), event);
+        }
+        Ok(())
+    }
+
+    #[cfg_attr(not(test), allow(dead_code))]
+    pub fn call_cameras(&self) -> &[xbabel_core::CameraDevice] {
+        &self.call_cameras
+    }
+
+    #[cfg_attr(not(test), allow(dead_code))]
+    pub fn selected_camera(&self) -> &xbabel_core::DeviceChoice {
+        &self.selected_camera
+    }
+
+    /// Camera picker entries for the Call controls (`SystemDefault` plus discovered cameras).
+    pub fn call_camera_picker_options(&self) -> Vec<CallCameraOption> {
+        let mut options = vec![CallCameraOption {
+            choice: xbabel_core::DeviceChoice::SystemDefault,
+            label: self.calls_default_camera_label().to_owned(),
+            selected: self.selected_camera == xbabel_core::DeviceChoice::SystemDefault,
+        }];
+        for camera in &self.call_cameras {
+            let choice = xbabel_core::DeviceChoice::Device(camera.key.clone());
+            options.push(CallCameraOption {
+                selected: self.selected_camera == choice,
+                choice,
+                label: camera.name.clone(),
+            });
+        }
+        options
+    }
+
+    /// View model for the active **Call** media stage (remote HD Participant tiles, shared screen, mirrored self-view PiP).
+    pub fn call_stage_view_model(&self) -> Option<CallStageViewModel> {
+        let account_id = self
+            .call_video_account
+            .clone()
+            .or_else(|| {
+                self.call_banner
+                    .as_ref()
+                    .filter(|b| matches!(b.state, CallState::Connected | CallState::Dialing))
+                    .map(|b| b.account_id.clone())
+            })?;
+        let media = self.call_media_surface();
+        let mut remote_tiles = Vec::new();
+        let mut seen_ids = HashSet::new();
+        if let Some(surface) = &media {
+            for tile in &surface.tiles {
+                let key = xbabel_core::VideoKey::Participant(tile.participant.id.clone());
+                let has_video = self.active_video_keys.contains(&key);
+                seen_ids.insert(tile.participant.id.clone());
+                remote_tiles.push(CallRemoteTile {
+                    participant_id: tile.participant.id.clone(),
+                    display_name: tile.participant.display_name.clone(),
+                    video_key: key,
+                    has_video,
+                });
+            }
+        }
+        for key in &self.active_video_keys {
+            if let xbabel_core::VideoKey::Participant(id) = key
+                && seen_ids.insert(id.clone())
+            {
+                remote_tiles.push(CallRemoteTile {
+                    participant_id: id.clone(),
+                    display_name: id.clone(),
+                    video_key: key.clone(),
+                    has_video: true,
+                });
+            }
+        }
+        let shared_screen = media
+            .as_ref()
+            .and_then(|m| m.shared_screen.as_ref())
+            .map(|share| CallSharedScreenStage {
+                video_key: xbabel_core::VideoKey::Screen,
+                sharer_name: share.participant.display_name.clone(),
+            })
+            .or_else(|| {
+                self.active_video_keys
+                    .contains(&xbabel_core::VideoKey::Screen)
+                    .then(|| CallSharedScreenStage {
+                        video_key: xbabel_core::VideoKey::Screen,
+                        sharer_name: self.calls_shared_screen_heading().to_owned(),
+                    })
+            });
+        let self_view_pip = self.active_call_camera.then(|| CallSelfViewPip {
+            video_key: xbabel_core::VideoKey::LocalCamera,
+            label: self.calls_self_view_label().to_owned(),
+            mirrored: true,
+        });
+        Some(CallStageViewModel {
+            account_id,
+            remote_tiles,
+            shared_screen,
+            self_view_pip,
+        })
+    }
+
+    /// Flush queued video frame uploads, stopped streams, and hangup clears into `CallPictures`.
+    pub(crate) fn flush_call_pictures(
+        &mut self,
+        pictures: &mut crate::call_pictures::CallPictures,
+        now: std::time::Instant,
+        drop_hook: &mut impl crate::call_pictures::ImageDropHook,
+    ) {
+        if std::mem::take(&mut self.pending_clear_video_pictures) {
+            pictures.clear(drop_hook);
+        }
+        for key in std::mem::take(&mut self.pending_stopped_video_keys) {
+            pictures.forget(&key, drop_hook);
+        }
+        let frames = std::mem::take(&mut self.pending_video_frames);
+        if !frames.is_empty() {
+            pictures.apply_frames(frames, now, drop_hook);
+        }
+    }
+
     /// Apply a `CallEvent` from an async calling runtime or provider into Hub state.
     pub fn apply_call_event(&mut self, account_id: AccountId, event: xbabel_core::CallEvent) {
         match event {
@@ -1817,6 +2033,11 @@ impl HubController {
                         self.call_chat_unread_count = 0;
                         self.active_call_camera = false;
                         self.call_muted = false;
+                        self.active_video_keys.clear();
+                        self.pending_video_frames.clear();
+                        self.pending_stopped_video_keys.clear();
+                        self.pending_clear_video_pictures = true;
+                        self.call_media_override = None;
                     }
                     if self.session_use(&account_id) == SessionUse::InCall {
                         self.session_use
@@ -1831,6 +2052,28 @@ impl HubController {
             }
             xbabel_core::CallEvent::Camera(camera) => {
                 self.active_call_camera = camera;
+                if !camera {
+                    self.active_video_keys
+                        .remove(&xbabel_core::VideoKey::LocalCamera);
+                    self.pending_video_frames
+                        .remove(&xbabel_core::VideoKey::LocalCamera);
+                    self.pending_stopped_video_keys
+                        .push(xbabel_core::VideoKey::LocalCamera);
+                }
+            }
+            xbabel_core::CallEvent::Cameras(cameras) => {
+                self.call_cameras = cameras;
+            }
+            xbabel_core::CallEvent::VideoReady(frames) => {
+                for (key, picture) in frames {
+                    self.active_video_keys.insert(key.clone());
+                    self.pending_video_frames.insert(key, picture);
+                }
+            }
+            xbabel_core::CallEvent::VideoStopped(key) => {
+                self.active_video_keys.remove(&key);
+                self.pending_video_frames.remove(&key);
+                self.pending_stopped_video_keys.push(key);
             }
             xbabel_core::CallEvent::Failed(message) => {
                 self.chat_error = Some(message);
@@ -1865,9 +2108,11 @@ impl HubController {
                     }
                 }
             }
+            xbabel_core::CallEvent::Media(surface) => {
+                self.call_media_override = Some(surface);
+            }
             xbabel_core::CallEvent::Progress(_)
             | xbabel_core::CallEvent::Renegotiating { .. }
-            | xbabel_core::CallEvent::Media(_)
             | xbabel_core::CallEvent::Notice(_) => {}
         }
     }

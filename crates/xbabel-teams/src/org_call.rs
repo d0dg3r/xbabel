@@ -9,7 +9,8 @@ use tokio::sync::mpsc;
 use xbabel_core::{
     AccountId, CallCommand, CallEndKind, CallEvent, CallMediaSurface, CallProgress, CallProvider,
     CallRenegotiationKind, CallScreenShare, CallStartMedia, CallState, CallTarget, CallTile,
-    IncomingCallOffer, Participant, ProviderError,
+    CameraDevice, DeviceChoice, IncomingCallOffer, Participant, ProviderError, VideoKey,
+    VideoPicture,
 };
 
 /// Thin calling seam so Hub tests never open a browser or real media.
@@ -20,6 +21,15 @@ pub trait OrgCallTransport {
     fn reject(&mut self) -> Result<(), ProviderError>;
     fn hangup(&mut self) -> Result<(), ProviderError>;
     fn set_muted(&mut self, muted: bool) -> Result<(), ProviderError>;
+    fn set_camera(&mut self, _enabled: bool) -> Result<(), ProviderError> {
+        Ok(())
+    }
+    fn select_camera(&mut self, _choice: &DeviceChoice) -> Result<(), ProviderError> {
+        Ok(())
+    }
+    fn list_cameras(&mut self) -> Result<Vec<CameraDevice>, ProviderError> {
+        Ok(Vec::new())
+    }
 }
 
 /// Placeholder until a live `calling` transport is wired; Hub shows the error (no page bridge).
@@ -127,6 +137,36 @@ impl OrgCallTransport for FakeOrgCallTransport {
         }
         self.log.borrow_mut().push(format!("mute:{muted}"));
         Ok(())
+    }
+
+    fn set_camera(&mut self, enabled: bool) -> Result<(), ProviderError> {
+        if let Some(message) = &self.fail_with {
+            return Err(ProviderError::new(message.clone()));
+        }
+        self.log.borrow_mut().push(format!("camera:{enabled}"));
+        Ok(())
+    }
+
+    fn select_camera(&mut self, choice: &DeviceChoice) -> Result<(), ProviderError> {
+        if let Some(message) = &self.fail_with {
+            return Err(ProviderError::new(message.clone()));
+        }
+        let label = match choice {
+            DeviceChoice::SystemDefault => "default",
+            DeviceChoice::Device(key) => key.as_str(),
+        };
+        self.log
+            .borrow_mut()
+            .push(format!("select_camera:{label}"));
+        Ok(())
+    }
+
+    fn list_cameras(&mut self) -> Result<Vec<CameraDevice>, ProviderError> {
+        if let Some(message) = &self.fail_with {
+            return Err(ProviderError::new(message.clone()));
+        }
+        self.log.borrow_mut().push("list_cameras".into());
+        Ok(Vec::new())
     }
 }
 
@@ -249,6 +289,41 @@ pub fn map_engine_event(event: calling::EngineEvent) -> CallEvent {
     }
 }
 
+/// Map `calling::VideoKey` into framework-free `VideoKey`.
+pub fn map_video_key(key: calling::VideoKey) -> VideoKey {
+    match key {
+        calling::VideoKey::Person(id) => VideoKey::Participant(id),
+        calling::VideoKey::Screen => VideoKey::Screen,
+        calling::VideoKey::LocalCamera => VideoKey::LocalCamera,
+        calling::VideoKey::LocalScreen => VideoKey::LocalScreen,
+    }
+}
+
+/// Map `calling::VideoPicture` into framework-free `VideoPicture`.
+pub fn map_video_picture(picture: &calling::VideoPicture) -> VideoPicture {
+    VideoPicture {
+        width: picture.width,
+        height: picture.height,
+        bgra: picture.bgra.clone(),
+    }
+}
+
+/// Map `calling::CameraDevice` into framework-free `CameraDevice`.
+pub fn map_camera_device(device: calling::CameraDevice) -> CameraDevice {
+    CameraDevice {
+        key: device.key,
+        name: device.name,
+    }
+}
+
+/// Map framework-free `DeviceChoice` into `calling::DeviceChoice`.
+pub fn to_calling_device_choice(choice: &DeviceChoice) -> calling::DeviceChoice {
+    match choice {
+        DeviceChoice::SystemDefault => calling::DeviceChoice::SystemDefault,
+        DeviceChoice::Device(key) => calling::DeviceChoice::Device(key.clone()),
+    }
+}
+
 /// Map `calling::CallUpdate` into zero or more framework-free `CallEvent`s.
 pub fn map_call_update(update: calling::CallUpdate) -> Vec<CallEvent> {
     match update {
@@ -279,6 +354,14 @@ pub fn map_call_update(update: calling::CallUpdate) -> Vec<CallEvent> {
                 active,
             },
         ],
+        calling::CallUpdate::Cameras(devices) => {
+            vec![CallEvent::Cameras(
+                devices.into_iter().map(map_camera_device).collect(),
+            )]
+        }
+        calling::CallUpdate::VideoStopped(key) => {
+            vec![CallEvent::VideoStopped(map_video_key(key))]
+        }
         calling::CallUpdate::ScreenShare(peer) | calling::CallUpdate::LocalShare(peer) => {
             vec![CallEvent::Renegotiating {
                 kind: CallRenegotiationKind::ScreenShare,
@@ -324,11 +407,15 @@ pub fn to_calling_command(command: &CallCommand) -> Option<calling::CallCommand>
         }
         CallCommand::ToggleMute => Some(calling::CallCommand::Mute(calling::MuteCommand::Toggle)),
         CallCommand::SetCamera(on) => Some(calling::CallCommand::SetCamera(*on)),
+        CallCommand::SelectCamera(choice) => Some(calling::CallCommand::SelectCamera(
+            to_calling_device_choice(choice),
+        )),
         CallCommand::Hangup => Some(calling::CallCommand::Hangup),
         CallCommand::EndMeeting => Some(calling::CallCommand::EndMeeting),
-        CallCommand::Dial { .. } | CallCommand::Answer { .. } | CallCommand::Decline { .. } => {
-            None
-        }
+        CallCommand::Dial { .. }
+        | CallCommand::Answer { .. }
+        | CallCommand::Decline { .. }
+        | CallCommand::ListCameras => None,
     }
 }
 
@@ -342,6 +429,10 @@ pub trait OrgCallEnginePort: Send + Sync + 'static {
     ) -> Pin<Box<dyn Future<Output = Option<calling::CallHandle>> + Send + '_>>;
     fn decline_ring(&self, ring_id: u64);
     fn stop(&self) -> Pin<Box<dyn Future<Output = ()> + Send + '_>>;
+    fn list_cameras(&self) -> Pin<Box<dyn Future<Output = Vec<calling::CameraDevice>> + Send + '_>> {
+        Box::pin(async { Vec::new() })
+    }
+    fn set_default_camera(&self, _camera: calling::DeviceChoice) {}
 }
 
 impl OrgCallEnginePort for calling::CallEngine {
@@ -370,6 +461,18 @@ impl OrgCallEnginePort for calling::CallEngine {
             calling::CallEngine::stop(self).await;
         })
     }
+
+    fn list_cameras(&self) -> Pin<Box<dyn Future<Output = Vec<calling::CameraDevice>> + Send + '_>> {
+        Box::pin(async move {
+            tokio::task::spawn_blocking(calling::camera::list_cameras)
+                .await
+                .unwrap_or_default()
+        })
+    }
+
+    fn set_default_camera(&self, camera: calling::DeviceChoice) {
+        calling::CallEngine::set_default_camera(self, camera);
+    }
 }
 
 /// Spawn the async bridge pumping `EngineEvent` + active `CallUpdate` into `CallEvent`s
@@ -393,6 +496,20 @@ pub fn spawn_org_call_bridge<E: OrgCallEnginePort>(
                         None => std::future::pending().await,
                     }
                 } => {
+                    if matches!(update, calling::CallUpdate::VideoReady)
+                        && let Some(handle) = active_call.as_ref()
+                    {
+                        let frames: Vec<(VideoKey, VideoPicture)> = handle
+                            .video
+                            .drain()
+                            .into_iter()
+                            .map(|(key, pic)| (map_video_key(key), map_video_picture(&pic)))
+                            .collect();
+                        if !frames.is_empty() {
+                            let _ = event_tx.send(CallEvent::VideoReady(frames));
+                        }
+                        continue;
+                    }
                     for mapped in map_call_update(update) {
                         let ended = matches!(mapped, CallEvent::State(CallState::Ended));
                         let _ = event_tx.send(mapped);
@@ -439,6 +556,24 @@ pub fn spawn_org_call_bridge<E: OrgCallEnginePort>(
                         }
                         CallCommand::Decline { ring_id } => {
                             engine.decline_ring(ring_id);
+                        }
+                        CallCommand::ListCameras => {
+                            let cameras = engine
+                                .list_cameras()
+                                .await
+                                .into_iter()
+                                .map(map_camera_device)
+                                .collect();
+                            let _ = event_tx.send(CallEvent::Cameras(cameras));
+                        }
+                        CallCommand::SelectCamera(ref choice) => {
+                            let calling_choice = to_calling_device_choice(choice);
+                            engine.set_default_camera(calling_choice.clone());
+                            if let Some(handle) = active_call.as_ref() {
+                                let _ = handle
+                                    .commands
+                                    .send(calling::CallCommand::SelectCamera(calling_choice));
+                            }
                         }
                         other => {
                             if let Some(calling_cmd) = to_calling_command(&other)
@@ -530,6 +665,9 @@ impl TeamsOrgLiveCallProvider {
             CallEvent::Camera(camera) => self.camera = *camera,
             CallEvent::Media(surface) => self.media = Some(surface.clone()),
             CallEvent::Progress(_)
+            | CallEvent::Cameras(_)
+            | CallEvent::VideoReady(_)
+            | CallEvent::VideoStopped(_)
             | CallEvent::Renegotiating { .. }
             | CallEvent::Notice(_)
             | CallEvent::Failed(_) => {}
@@ -691,6 +829,7 @@ impl CallProvider for TeamsOrgLiveCallProvider {
                 self.camera = *camera;
                 Ok(())
             }
+            CallCommand::ListCameras | CallCommand::SelectCamera(_) => self.send_command(command),
             CallCommand::Hangup | CallCommand::EndMeeting => self.hangup(),
         }
     }
@@ -721,6 +860,8 @@ pub struct TeamsOrgLibraryCall<T> {
     state: Option<CallState>,
     muted: bool,
     camera: bool,
+    cameras_fixture: Vec<CameraDevice>,
+    selected_camera: DeviceChoice,
     media_fixture: Option<CallMediaSurface>,
     events: Vec<CallEvent>,
 }
@@ -734,9 +875,17 @@ impl<T> TeamsOrgLibraryCall<T> {
             state: None,
             muted: false,
             camera: false,
+            cameras_fixture: Vec::new(),
+            selected_camera: DeviceChoice::SystemDefault,
             media_fixture: None,
             events: Vec::new(),
         }
+    }
+
+    /// Fixture camera devices for headless Hub Call picker tests.
+    pub fn with_cameras_fixture(mut self, cameras: Vec<CameraDevice>) -> Self {
+        self.cameras_fixture = cameras;
+        self
     }
 
     /// Fixture tiles and shared screen for headless Hub Call surface tests.
@@ -892,8 +1041,22 @@ impl<T: OrgCallTransport> CallProvider for TeamsOrgLibraryCall<T> {
             CallCommand::SetMuted(muted) => self.set_muted(muted),
             CallCommand::ToggleMute => self.set_muted(!self.muted),
             CallCommand::SetCamera(camera) => {
+                self.transport.set_camera(camera)?;
                 self.camera = camera;
                 self.events.push(CallEvent::Camera(camera));
+                Ok(())
+            }
+            CallCommand::ListCameras => {
+                let mut cameras = self.transport.list_cameras()?;
+                if cameras.is_empty() {
+                    cameras = self.cameras_fixture.clone();
+                }
+                self.events.push(CallEvent::Cameras(cameras));
+                Ok(())
+            }
+            CallCommand::SelectCamera(choice) => {
+                self.transport.select_camera(&choice)?;
+                self.selected_camera = choice;
                 Ok(())
             }
             CallCommand::Hangup | CallCommand::EndMeeting => self.hangup(),

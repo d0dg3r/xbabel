@@ -328,6 +328,38 @@ pub struct IncomingCallOffer {
     pub subject: Option<String>,
 }
 
+/// Device choice for audio/video hardware (`SystemDefault` or a provider-specific device key).
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub enum DeviceChoice {
+    #[default]
+    SystemDefault,
+    Device(String),
+}
+
+/// Framework-free camera device descriptor.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CameraDevice {
+    pub key: String,
+    pub name: String,
+}
+
+/// Identifies an individual video stream in a `Call` (separating own/participant camera vs `Screen`).
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub enum VideoKey {
+    Participant(String),
+    Screen,
+    LocalCamera,
+    LocalScreen,
+}
+
+/// Framework-free raw BGRA video frame (tightly packed, 4 bytes per pixel).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct VideoPicture {
+    pub width: u32,
+    pub height: u32,
+    pub bgra: Vec<u8>,
+}
+
 /// Framework-free command sent to a `CallProvider` or async calling runtime.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum CallCommand {
@@ -345,6 +377,8 @@ pub enum CallCommand {
     SetMuted(bool),
     ToggleMute,
     SetCamera(bool),
+    ListCameras,
+    SelectCamera(DeviceChoice),
     Hangup,
     EndMeeting,
 }
@@ -362,6 +396,9 @@ pub enum CallEvent {
     },
     Muted(bool),
     Camera(bool),
+    Cameras(Vec<CameraDevice>),
+    VideoReady(Vec<(VideoKey, VideoPicture)>),
+    VideoStopped(VideoKey),
     Renegotiating {
         kind: CallRenegotiationKind,
         active: bool,
