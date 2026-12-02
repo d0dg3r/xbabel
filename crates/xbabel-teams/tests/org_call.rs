@@ -181,3 +181,409 @@ fn connected_org_call_exposes_tiles_and_shared_screen_without_real_media() {
     );
     assert_eq!(call.call_state(), Some(CallState::Connected));
 }
+
+#[test]
+fn command_dial_audio_and_video_emit_progress_and_calling_specs() {
+    use xbabel_core::{
+        CallCommand, CallEvent, CallProgress, CallStartMedia, CallTarget, Participant,
+    };
+    use xbabel_teams::org_call::to_calling_spec;
+    use xbabel_teams::rusty_teams_libs::calling::CallSpec;
+
+    let log = Rc::new(RefCell::new(Vec::new()));
+    let mut audio_call = TeamsOrgLibraryCall::connected(
+        AccountId("teams-org".into()),
+        FakeOrgCallTransport::recording(Rc::clone(&log)),
+    );
+    let target = CallTarget::People {
+        conversation_id: "19:ada_me@unq.gbl.spaces".into(),
+        callees: vec![Participant {
+            id: "ada-oid".into(),
+            display_name: "Ada Lovelace".into(),
+            email: None,
+        }],
+    };
+    audio_call
+        .dispatch_call_command(CallCommand::Dial {
+            target: target.clone(),
+            media: CallStartMedia::Audio,
+        })
+        .expect("audio dial");
+    assert!(!audio_call.active_camera());
+    let events = audio_call.drain_call_events();
+    assert!(events.contains(&CallEvent::Progress(CallProgress::Calling)));
+    assert!(events.contains(&CallEvent::Progress(CallProgress::Ringing)));
+    assert!(events.contains(&CallEvent::Camera(false)));
+    assert!(events.contains(&CallEvent::State(CallState::Connected)));
+
+    let mut video_call = TeamsOrgLibraryCall::connected(
+        AccountId("teams-org".into()),
+        FakeOrgCallTransport::recording(Rc::clone(&log)),
+    );
+    video_call
+        .dispatch_call_command(CallCommand::Dial {
+            target: target.clone(),
+            media: CallStartMedia::Video,
+        })
+        .expect("video dial");
+    assert!(video_call.active_camera());
+    let video_events = video_call.drain_call_events();
+    assert!(video_events.contains(&CallEvent::Camera(true)));
+
+    let spec = to_calling_spec(&target).expect("people spec");
+    match spec {
+        CallSpec::People { callees, thread_id } => {
+            assert_eq!(thread_id, "19:ada_me@unq.gbl.spaces");
+            assert_eq!(callees.len(), 1);
+            assert_eq!(callees[0].mri, "8:orgid:ada-oid");
+            assert_eq!(callees[0].display_name, "Ada Lovelace");
+        }
+        other => panic!("expected CallSpec::People, got {other:?}"),
+    }
+
+    let meeting_target = CallTarget::Meeting {
+        url: "https://teams.microsoft.com/l/meetup-join/19%3ameeting_abc%40thread.v2/0?context=%7B%22Tid%22%3A%22tenant-1%22%2C%22Oid%22%3A%22org-1%22%7D".into(),
+        conversation_id: None,
+        tenant_id: None,
+        organizer_id: None,
+        meeting_data_json: None,
+    };
+    match to_calling_spec(&meeting_target).expect("meeting spec") {
+        CallSpec::Meeting(target) => {
+            assert_eq!(target.thread_id, "19:meeting_abc@thread.v2");
+            assert_eq!(target.tenant_id, "tenant-1");
+            assert_eq!(target.organizer_id, "org-1");
+        }
+        other => panic!("expected CallSpec::Meeting, got {other:?}"),
+    }
+}
+
+#[test]
+fn maps_calling_engine_events_updates_and_server_mute() {
+    use xbabel_core::{
+        CallCommand, CallEndKind, CallEvent, CallProgress, CallRenegotiationKind,
+    };
+    use xbabel_teams::org_call::{map_call_update, map_engine_event, to_calling_command};
+    use xbabel_teams::rusty_teams_libs::calling::{
+        self, Caller, CallUpdate, EndKind, EngineEvent, IncomingRing, MuteCommand, Progress,
+    };
+
+    let incoming = map_engine_event(EngineEvent::Incoming(IncomingRing {
+        ring_id: 7,
+        caller: Caller {
+            mri: "8:orgid:ada".into(),
+            display_name: "Ada Lovelace".into(),
+        },
+        thread_id: Some("19:ada_me@unq.gbl.spaces".into()),
+        video: true,
+        is_group: false,
+        subject: None,
+    }));
+    match incoming {
+        CallEvent::IncomingRing(offer) => {
+            assert_eq!(offer.ring_id, 7);
+            assert_eq!(offer.caller.display_name, "Ada Lovelace");
+            assert_eq!(
+                offer.conversation_id.as_deref(),
+                Some("19:ada_me@unq.gbl.spaces")
+            );
+            assert!(offer.video);
+        }
+        other => panic!("expected IncomingRing, got {other:?}"),
+    }
+
+    let ring_ended = map_engine_event(EngineEvent::RingEnded {
+        ring_id: 7,
+        kind: EndKind::AnsweredElsewhere,
+        answered_by: Some("Desktop".into()),
+    });
+    assert_eq!(
+        ring_ended,
+        CallEvent::RingEnded {
+            ring_id: 7,
+            kind: CallEndKind::AnsweredElsewhere,
+            answered_by: Some("Desktop".into()),
+        }
+    );
+
+    assert_eq!(
+        map_call_update(CallUpdate::Progress(Progress::Ringing)),
+        vec![CallEvent::Progress(CallProgress::Ringing)]
+    );
+    assert_eq!(
+        map_call_update(CallUpdate::Muted(true)),
+        vec![CallEvent::Muted(true)]
+    );
+    assert_eq!(
+        map_call_update(CallUpdate::Muted(false)),
+        vec![CallEvent::Muted(false)]
+    );
+    assert_eq!(
+        map_call_update(CallUpdate::Camera(true)),
+        vec![
+            CallEvent::Camera(true),
+            CallEvent::Renegotiating {
+                kind: CallRenegotiationKind::Camera,
+                active: true,
+            },
+        ]
+    );
+    assert_eq!(
+        map_call_update(CallUpdate::ScreenShare(Some("8:orgid:ada".into()))),
+        vec![CallEvent::Renegotiating {
+            kind: CallRenegotiationKind::ScreenShare,
+            active: true,
+        }]
+    );
+
+    assert_eq!(
+        to_calling_command(&CallCommand::ToggleMute),
+        Some(calling::CallCommand::Mute(MuteCommand::Toggle))
+    );
+    assert_eq!(
+        to_calling_command(&CallCommand::SetMuted(false)),
+        Some(calling::CallCommand::Mute(MuteCommand::Unmute))
+    );
+    assert_eq!(
+        to_calling_command(&CallCommand::SetCamera(true)),
+        Some(calling::CallCommand::SetCamera(true))
+    );
+    assert_eq!(
+        to_calling_command(&CallCommand::Hangup),
+        Some(calling::CallCommand::Hangup)
+    );
+}
+
+#[tokio::test]
+async fn calling_engine_bridge_places_answers_declines_and_forwards_events() {
+    use std::sync::{Arc, Mutex};
+    use tokio::sync::mpsc;
+    use xbabel_core::{
+        CallCommand, CallEndKind, CallEvent, CallProgress, CallStartMedia, CallTarget, Participant,
+    };
+    use xbabel_teams::org_call::{OrgCallEnginePort, spawn_org_call_bridge};
+    use xbabel_teams::rusty_teams_libs::calling::{
+        self, AcceptMode, CallControl, CallHandle, CallSpec, CallUpdate, Caller, EndKind,
+        EngineEvent, IncomingRing, MuteCommand, Progress, call_channel,
+    };
+
+    #[derive(Clone)]
+    struct FakeEngine {
+        log: Arc<Mutex<Vec<String>>>,
+        active_control: Arc<Mutex<Option<CallControl>>>,
+    }
+
+    impl OrgCallEnginePort for FakeEngine {
+        fn start_call(&self, spec: CallSpec, start_camera: bool) -> CallHandle {
+            self.log
+                .lock()
+                .unwrap()
+                .push(format!("start_call:camera={start_camera}:{spec:?}"));
+            let (handle, control) = call_channel();
+            control.send(CallUpdate::Progress(Progress::Calling));
+            control.send(CallUpdate::Progress(Progress::Ringing));
+            control.send(CallUpdate::State(calling::CallState::Connected {
+                since: std::time::Instant::now(),
+            }));
+            *self.active_control.lock().unwrap() = Some(control);
+            handle
+        }
+
+        fn accept_ring(
+            &self,
+            ring_id: u64,
+            mode: AcceptMode,
+        ) -> std::pin::Pin<Box<dyn std::future::Future<Output = Option<CallHandle>> + Send + '_>>
+        {
+            self.log
+                .lock()
+                .unwrap()
+                .push(format!("accept_ring:{ring_id}:{mode:?}"));
+            let active_control = Arc::clone(&self.active_control);
+            Box::pin(async move {
+                let (handle, control) = call_channel();
+                control.send(CallUpdate::Camera(mode == AcceptMode::Video));
+                control.send(CallUpdate::State(calling::CallState::Connected {
+                    since: std::time::Instant::now(),
+                }));
+                *active_control.lock().unwrap() = Some(control);
+                Some(handle)
+            })
+        }
+
+        fn decline_ring(&self, ring_id: u64) {
+            self.log.lock().unwrap().push(format!("decline_ring:{ring_id}"));
+        }
+
+        fn stop(&self) -> std::pin::Pin<Box<dyn std::future::Future<Output = ()> + Send + '_>> {
+            Box::pin(async {})
+        }
+    }
+
+    let log = Arc::new(Mutex::new(Vec::new()));
+    let active_control = Arc::new(Mutex::new(None));
+    let engine = FakeEngine {
+        log: Arc::clone(&log),
+        active_control: Arc::clone(&active_control),
+    };
+    let (engine_tx, engine_rx) = mpsc::unbounded_channel();
+    let (event_tx, mut event_rx) = mpsc::unbounded_channel();
+    let cmd_tx = spawn_org_call_bridge(engine, engine_rx, event_tx);
+
+    // Outgoing audio People call
+    cmd_tx
+        .send(CallCommand::Dial {
+            target: CallTarget::People {
+                conversation_id: "19:ada_me@unq.gbl.spaces".into(),
+                callees: vec![Participant {
+                    id: "ada-oid".into(),
+                    display_name: "Ada".into(),
+                    email: None,
+                }],
+            },
+            media: CallStartMedia::Audio,
+        })
+        .unwrap();
+
+    let mut seen = Vec::new();
+    for _ in 0..3 {
+        if let Some(ev) = event_rx.recv().await {
+            seen.push(ev);
+        }
+    }
+    assert!(seen.contains(&CallEvent::Progress(CallProgress::Calling)));
+    assert!(seen.contains(&CallEvent::Progress(CallProgress::Ringing)));
+    assert!(seen.contains(&CallEvent::State(CallState::Connected)));
+
+    // Server-forced mute update arrives and toggles in reverse
+    let mut control = active_control.lock().unwrap().take().unwrap();
+    control.send(CallUpdate::Muted(true));
+    assert_eq!(event_rx.recv().await, Some(CallEvent::Muted(true)));
+
+    cmd_tx.send(CallCommand::ToggleMute).unwrap();
+    let forwarded = control.recv().await.expect("forwarded ToggleMute");
+    assert_eq!(forwarded, calling::CallCommand::Mute(MuteCommand::Toggle));
+
+    // Incoming ring + accept Video + decline another ring
+    engine_tx
+        .send(EngineEvent::Incoming(IncomingRing {
+            ring_id: 99,
+            caller: Caller {
+                mri: "8:orgid:grace".into(),
+                display_name: "Grace".into(),
+            },
+            thread_id: Some("19:grace@unq.gbl.spaces".into()),
+            video: true,
+            is_group: false,
+            subject: None,
+        }))
+        .unwrap();
+    let ring_ev = event_rx.recv().await.expect("incoming ring");
+    assert!(matches!(ring_ev, CallEvent::IncomingRing(ref o) if o.ring_id == 99));
+
+    cmd_tx
+        .send(CallCommand::Answer {
+            ring_id: 99,
+            media: CallStartMedia::Video,
+        })
+        .unwrap();
+    let mut after_accept = Vec::new();
+    for _ in 0..3 {
+        if let Some(ev) = event_rx.recv().await {
+            after_accept.push(ev);
+        }
+    }
+    assert!(after_accept.contains(&CallEvent::Camera(true)));
+    assert!(after_accept.contains(&CallEvent::State(CallState::Connected)));
+
+    cmd_tx.send(CallCommand::Decline { ring_id: 100 }).unwrap();
+    engine_tx
+        .send(EngineEvent::RingEnded {
+            ring_id: 100,
+            kind: EndKind::Declined,
+            answered_by: None,
+        })
+        .unwrap();
+    assert_eq!(
+        event_rx.recv().await,
+        Some(CallEvent::RingEnded {
+            ring_id: 100,
+            kind: CallEndKind::Declined,
+            answered_by: None,
+        })
+    );
+
+    let recorded = log.lock().unwrap().clone();
+    assert!(recorded.iter().any(|entry| entry.contains("start_call:camera=false")));
+    assert!(recorded.iter().any(|entry| entry == "accept_ring:99:Video"));
+    assert!(recorded.iter().any(|entry| entry == "decline_ring:100"));
+}
+
+#[test]
+fn live_call_provider_dispatches_commands_and_tracks_state() {
+    use tokio::sync::mpsc;
+    use xbabel_core::{CallCommand, CallEvent, CallStartMedia, IncomingCallOffer, Participant};
+    use xbabel_teams::org_call::TeamsOrgLiveCallProvider;
+
+    let (cmd_tx, mut cmd_rx) = mpsc::unbounded_channel();
+    let (ev_tx, ev_rx) = mpsc::unbounded_channel();
+    let mut provider = TeamsOrgLiveCallProvider::new(AccountId("teams:org:1".into()), cmd_tx, ev_rx);
+
+    provider
+        .place_call_with_media("19:ada_me@unq.gbl.spaces", CallStartMedia::Video)
+        .expect("place video");
+    assert_eq!(provider.call_state(), Some(CallState::Dialing));
+    assert!(provider.active_camera());
+    let dial = cmd_rx.try_recv().expect("dial cmd");
+    assert!(matches!(
+        dial,
+        CallCommand::Dial {
+            media: CallStartMedia::Video,
+            ..
+        }
+    ));
+
+    ev_tx.send(CallEvent::State(CallState::Connected)).unwrap();
+    ev_tx.send(CallEvent::Muted(true)).unwrap();
+    let drained = provider.drain_call_events();
+    assert_eq!(drained.len(), 2);
+    assert_eq!(provider.call_state(), Some(CallState::Connected));
+    assert!(provider.is_muted());
+
+    provider.set_muted(false).expect("unmute");
+    assert!(!provider.is_muted());
+    assert_eq!(cmd_rx.try_recv().unwrap(), CallCommand::SetMuted(false));
+
+    provider.hangup().expect("hangup");
+    assert_eq!(provider.call_state(), Some(CallState::Ended));
+    assert_eq!(cmd_rx.try_recv().unwrap(), CallCommand::Hangup);
+
+    // Incoming ring offer records ring_id so answer_with_media targets that ring.
+    ev_tx
+        .send(CallEvent::IncomingRing(IncomingCallOffer {
+            ring_id: 55,
+            caller: Participant {
+                id: "8:orgid:grace".into(),
+                display_name: "Grace".into(),
+                email: None,
+            },
+            conversation_id: Some("19:grace@unq.gbl.spaces".into()),
+            video: false,
+            is_group: false,
+            subject: None,
+        }))
+        .unwrap();
+    let _ = provider.drain_call_events();
+    assert_eq!(provider.call_state(), Some(CallState::RingingIncoming));
+
+    provider
+        .answer_with_media(CallStartMedia::Audio)
+        .expect("answer audio");
+    assert_eq!(
+        cmd_rx.try_recv().unwrap(),
+        CallCommand::Answer {
+            ring_id: 55,
+            media: CallStartMedia::Audio,
+        }
+    );
+}

@@ -263,6 +263,114 @@ pub enum CallState {
     Ended,
 }
 
+/// Media configuration when placing or answering a `Call`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CallStartMedia {
+    Audio,
+    Video,
+}
+
+/// Outgoing `Call` dialing progress before media connects.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CallProgress {
+    Calling,
+    Ringing,
+}
+
+/// Normalized termination reason for an incoming ring or active `Call`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CallEndKind {
+    Normal,
+    Cancelled,
+    Declined,
+    NoAnswer,
+    Unavailable,
+    AnsweredElsewhere,
+    Forwarded,
+    MediaError,
+    RoomClosed,
+    Removed,
+    Other,
+}
+
+/// Kind of mid-call media renegotiation or escalation.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CallRenegotiationKind {
+    Camera,
+    ScreenShare,
+    MediaPathEscalation,
+}
+
+/// Target for placing an outgoing `Call` or joining a Teams meeting.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum CallTarget {
+    People {
+        conversation_id: String,
+        callees: Vec<Participant>,
+    },
+    Meeting {
+        url: String,
+        conversation_id: Option<String>,
+        tenant_id: Option<String>,
+        organizer_id: Option<String>,
+        meeting_data_json: Option<String>,
+    },
+}
+
+/// Metadata carried on an incoming `Call` offer.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct IncomingCallOffer {
+    pub ring_id: u64,
+    pub caller: Participant,
+    pub conversation_id: Option<String>,
+    pub video: bool,
+    pub is_group: bool,
+    pub subject: Option<String>,
+}
+
+/// Framework-free command sent to a `CallProvider` or async calling runtime.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum CallCommand {
+    Dial {
+        target: CallTarget,
+        media: CallStartMedia,
+    },
+    Answer {
+        ring_id: u64,
+        media: CallStartMedia,
+    },
+    Decline {
+        ring_id: u64,
+    },
+    SetMuted(bool),
+    ToggleMute,
+    SetCamera(bool),
+    Hangup,
+    EndMeeting,
+}
+
+/// Framework-free event emitted by a `CallProvider` or async calling runtime.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum CallEvent {
+    State(CallState),
+    Progress(CallProgress),
+    IncomingRing(IncomingCallOffer),
+    RingEnded {
+        ring_id: u64,
+        kind: CallEndKind,
+        answered_by: Option<String>,
+    },
+    Muted(bool),
+    Camera(bool),
+    Renegotiating {
+        kind: CallRenegotiationKind,
+        active: bool,
+    },
+    Media(CallMediaSurface),
+    Notice(String),
+    Failed(String),
+}
+
 /// One participant tile on the Hub **Call** surface (no raw video frames).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CallTile {

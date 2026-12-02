@@ -190,6 +190,7 @@ pub struct HubController {
     chat_error: Option<String>,
     open_thread: Option<OpenThread>,
     call_banner: Option<CallBanner>,
+    incoming_offer: Option<(AccountId, xbabel_core::IncomingCallOffer)>,
     incoming_on_stage: bool,
     session_use: HashMap<AccountId, SessionUse>,
     live_ports: HashMap<AccountId, u16>,
@@ -197,6 +198,10 @@ pub struct HubController {
     presence_by_account: HashMap<AccountId, PresenceStatus>,
     message_alerts: Vec<HubAlert>,
     call_video_account: Option<AccountId>,
+    active_call_conversation_id: Option<String>,
+    active_call_camera: bool,
+    call_muted: bool,
+    conversation_participants: HashMap<String, Vec<xbabel_core::Participant>>,
     selected_event_id: Option<String>,
     selected_draft_id: Option<String>,
     composer_prefill: Option<ComposerPrefill>,
@@ -333,6 +338,7 @@ impl HubController {
             chat_error: None,
             open_thread: None,
             call_banner: None,
+            incoming_offer: None,
             incoming_on_stage: false,
             session_use: HashMap::new(),
             live_ports: HashMap::new(),
@@ -340,6 +346,10 @@ impl HubController {
             presence_by_account: HashMap::new(),
             message_alerts: Vec::new(),
             call_video_account: None,
+            active_call_conversation_id: None,
+            active_call_camera: false,
+            call_muted: false,
+            conversation_participants: HashMap::new(),
             selected_event_id: None,
             selected_draft_id: None,
             composer_prefill: None,
@@ -1947,6 +1957,315 @@ mod tests {
                 .iter()
                 .any(|row| row.id == conversation.id)
         );
+    }
+
+    #[test]
+    fn org_directory_person_anrufen_and_video_resolve_conversation_and_dial() {
+        use std::cell::RefCell;
+        use std::rc::Rc;
+        use xbabel_core::{CallStartMedia, DirectoryPerson};
+        use xbabel_teams::org_call::{FakeOrgCallTransport, TeamsOrgLibraryCall};
+        use xbabel_teams::org_chat::TeamsOrgLibraryChat;
+
+        let config = HubConfig {
+            accounts: vec![AccountConfig {
+                id: AccountId("teams-org".into()),
+                display_name: "Arbeit".into(),
+                provider: ProviderKind::TeamsOrg,
+                context: ContextKind::Work,
+            }],
+            ..HubConfig::default()
+        };
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(config, Box::new(store)).expect("boot");
+        hub.note_live_session(AccountId("teams-org".into()), 9222);
+        hub.attach_org_library_chat(
+            TeamsOrgLibraryChat::connected(AccountId("teams-org".into()), Vec::new())
+                .with_my_user_id("me")
+                .with_directory_hits(vec![DirectoryPerson {
+                    id: "ada-id".into(),
+                    account_id: AccountId("teams-org".into()),
+                    display_name: "Ada Lovelace".into(),
+                    email: Some("ada@contoso.example".into()),
+                }]),
+        );
+        let log = Rc::new(RefCell::new(Vec::new()));
+        hub.attach_org_library_call(TeamsOrgLibraryCall::connected(
+            AccountId("teams-org".into()),
+            FakeOrgCallTransport::recording(Rc::clone(&log)),
+        ));
+        let hits = hub
+            .search_directory_people(&AccountId("teams-org".into()), "Ada")
+            .expect("search");
+        let person = hits[0].directory_person.clone();
+
+        // Audio call (Anrufen): resolves 1:1 Conversation, camera off.
+        hub.call_directory_person(&person, CallStartMedia::Audio)
+            .expect("audio call from directory");
+        assert_eq!(hub.section(), HubSection::Calls);
+        assert!(!hub.active_call_camera());
+        let conv_id = hub
+            .active_call_conversation_id()
+            .expect("resolved 1:1 conversation id")
+            .to_string();
+        assert!(
+            hub.visible_conversations().iter().any(|c| c.id == conv_id),
+            "1:1 Conversation must be resolved before dialing"
+        );
+        hub.hangup_call(&AccountId("teams-org".into()))
+            .expect("hangup");
+
+        // Video call (Video): resolves 1:1 Conversation, camera on.
+        hub.call_directory_person(&person, CallStartMedia::Video)
+            .expect("video call from directory");
+        assert!(hub.active_call_camera());
+        assert_eq!(
+            log.borrow().as_slice(),
+            &[
+                format!("place:{conv_id}"),
+                "hangup".to_string(),
+                format!("place:{conv_id}"),
+            ]
+        );
+    }
+
+    #[test]
+    fn one_to_one_conversation_header_exposes_anrufen_and_video_actions() {
+        use std::cell::RefCell;
+        use std::rc::Rc;
+        use xbabel_core::{CallStartMedia, ConversationKind, ConversationSummary};
+        use xbabel_teams::org_call::{FakeOrgCallTransport, TeamsOrgLibraryCall};
+        use xbabel_teams::org_chat::TeamsOrgLibraryChat;
+
+        let config = HubConfig {
+            accounts: vec![AccountConfig {
+                id: AccountId("teams-org".into()),
+                display_name: "Arbeit".into(),
+                provider: ProviderKind::TeamsOrg,
+                context: ContextKind::Work,
+            }],
+            ..HubConfig::default()
+        };
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(config, Box::new(store)).expect("boot");
+        hub.note_live_session(AccountId("teams-org".into()), 9222);
+        hub.attach_org_library_chat(
+            TeamsOrgLibraryChat::connected(
+                AccountId("teams-org".into()),
+                vec![ConversationSummary {
+                    id: "19:ada_me@unq.gbl.spaces".into(),
+                    account_id: AccountId("teams-org".into()),
+                    context: ContextKind::Work,
+                    kind: ConversationKind::Direct,
+                    title: "Ada Lovelace".into(),
+                    unread_count: 0,
+                    latest_line: "hi".into(),
+                    presence: None,
+                }],
+            )
+            .with_conversation_messages("19:ada_me@unq.gbl.spaces", Vec::new(), 0),
+        );
+        let log = Rc::new(RefCell::new(Vec::new()));
+        hub.attach_org_library_call(TeamsOrgLibraryCall::connected(
+            AccountId("teams-org".into()),
+            FakeOrgCallTransport::recording(Rc::clone(&log)),
+        ));
+        hub.refresh_live_inbox();
+        hub.open_conversation("19:ada_me@unq.gbl.spaces")
+            .expect("open 1:1");
+
+        let actions = hub
+            .conversation_header_call_actions("19:ada_me@unq.gbl.spaces")
+            .expect("1:1 header exposes Anrufen + Video");
+        assert!(actions.can_dial);
+        assert_eq!(actions.audio_label, "Anrufen");
+        assert_eq!(actions.video_label, "Video");
+
+        hub.place_call_with_media("19:ada_me@unq.gbl.spaces", CallStartMedia::Video)
+            .expect("dial video from 1:1 header");
+        assert!(hub.active_call_camera());
+        assert_eq!(hub.section(), HubSection::Calls);
+    }
+
+    #[test]
+    fn mute_toggle_switches_both_directions_and_reflects_server_forced_mute() {
+        use std::cell::RefCell;
+        use std::rc::Rc;
+        use xbabel_core::{CallEvent, ConversationKind, ConversationSummary};
+        use xbabel_teams::org_call::{FakeOrgCallTransport, TeamsOrgLibraryCall};
+        use xbabel_teams::org_chat::TeamsOrgLibraryChat;
+
+        let config = two_teams_config();
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(config, Box::new(store)).expect("boot");
+        let account_id = AccountId("teams:org:1".into());
+        hub.note_live_session(account_id.clone(), 9222);
+        hub.attach_org_library_chat(TeamsOrgLibraryChat::connected(
+            account_id.clone(),
+            vec![ConversationSummary {
+                id: "ada".into(),
+                account_id: account_id.clone(),
+                context: ContextKind::Work,
+                kind: ConversationKind::Direct,
+                title: "Ada".into(),
+                unread_count: 0,
+                latest_line: "hi".into(),
+                presence: None,
+            }],
+        ));
+        let log = Rc::new(RefCell::new(Vec::new()));
+        hub.attach_org_library_call(TeamsOrgLibraryCall::connected(
+            account_id.clone(),
+            FakeOrgCallTransport::recording(Rc::clone(&log)),
+        ));
+        hub.refresh_live_inbox();
+        hub.place_call("ada").expect("place");
+
+        assert!(!hub.is_call_muted());
+        assert_eq!(hub.call_mute_toggle_label(), "Stumm");
+
+        // First toggle mutes, second toggle unmutes.
+        assert!(hub.toggle_mute(&account_id).expect("first toggle"));
+        assert!(hub.is_call_muted());
+        assert_eq!(hub.call_mute_toggle_label(), "Stumm aufheben");
+
+        assert!(!hub.toggle_mute(&account_id).expect("second toggle"));
+        assert!(!hub.is_call_muted());
+        assert_eq!(hub.call_mute_toggle_label(), "Stumm");
+
+        // Server-forced mute updates Hub state and reverses the next toggle.
+        hub.apply_call_event(account_id.clone(), CallEvent::Muted(true));
+        assert!(hub.is_call_muted());
+        assert_eq!(hub.call_mute_toggle_label(), "Stumm aufheben");
+        assert!(!hub.toggle_mute(&account_id).expect("unmute after server mute"));
+        assert!(!hub.is_call_muted());
+
+        assert_eq!(
+            log.borrow().as_slice(),
+            &[
+                "place:ada".to_string(),
+                "mute:true".to_string(),
+                "mute:false".to_string(),
+                "mute:false".to_string(),
+            ]
+        );
+    }
+
+    #[test]
+    fn incoming_org_call_banner_shows_caller_media_and_accept_actions() {
+        use std::cell::RefCell;
+        use std::rc::Rc;
+        use xbabel_core::{CallStartMedia, IncomingCallOffer, Participant};
+        use xbabel_teams::org_call::{FakeOrgCallTransport, TeamsOrgLibraryCall};
+
+        let mut config = two_teams_config();
+        config.work_quiet_hours.enabled = true;
+        config.work_quiet_hours.active_start_hour = 8;
+        config.work_quiet_hours.active_end_hour = 18;
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(config, Box::new(store)).expect("boot");
+        let account_id = AccountId("teams:org:1".into());
+        let log = Rc::new(RefCell::new(Vec::new()));
+        let mut call = TeamsOrgLibraryCall::connected(
+            account_id.clone(),
+            FakeOrgCallTransport::recording(Rc::clone(&log)),
+        );
+        call.ring_incoming();
+        hub.attach_org_library_call(call);
+        hub.set_section(HubSection::Calendar);
+
+        let alert = hub.receive_incoming_call_offer(
+            &account_id,
+            IncomingCallOffer {
+                ring_id: 42,
+                caller: Participant {
+                    id: "8:orgid:ada".into(),
+                    display_name: "Ada Lovelace".into(),
+                    email: None,
+                },
+                conversation_id: Some("19:ada_me@unq.gbl.spaces".into()),
+                video: true,
+                is_group: false,
+                subject: None,
+            },
+            22, // Quiet hours suppress sound & desktop, keep banner visible
+        );
+        assert!(alert.badge);
+        assert!(!alert.sound);
+        assert!(!alert.desktop);
+
+        let banner = hub
+            .incoming_call_banner()
+            .expect("incoming banner visible during quiet hours");
+        assert_eq!(banner.caller_name, "Ada Lovelace");
+        assert!(banner.video);
+        assert_eq!(banner.media_indicator_label, "Video");
+        assert_eq!(banner.accept_audio_label, "Annehmen (Audio)");
+        assert_eq!(banner.accept_video_label, "Annehmen (Video)");
+        assert_eq!(banner.reject_label, "Ablehnen");
+        assert!(banner.title.contains("Ada Lovelace"));
+
+        hub.answer_call_with_media(&account_id, CallStartMedia::Video)
+            .expect("answer with video");
+        assert!(hub.active_call_camera());
+        assert_eq!(hub.section(), HubSection::Calls);
+        assert!(hub.incoming_call_banner().is_none());
+    }
+
+    #[test]
+    fn navigating_hub_sections_during_active_call_shows_compact_top_bar_with_return_mute_hangup() {
+        use std::cell::RefCell;
+        use std::rc::Rc;
+        use xbabel_core::{ConversationKind, ConversationSummary};
+        use xbabel_teams::org_call::{FakeOrgCallTransport, TeamsOrgLibraryCall};
+        use xbabel_teams::org_chat::TeamsOrgLibraryChat;
+
+        let config = two_teams_config();
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(config, Box::new(store)).expect("boot");
+        let account_id = AccountId("teams:org:1".into());
+        hub.note_live_session(account_id.clone(), 9222);
+        hub.attach_org_library_chat(TeamsOrgLibraryChat::connected(
+            account_id.clone(),
+            vec![ConversationSummary {
+                id: "ada".into(),
+                account_id: account_id.clone(),
+                context: ContextKind::Work,
+                kind: ConversationKind::Direct,
+                title: "Ada".into(),
+                unread_count: 0,
+                latest_line: "hi".into(),
+                presence: None,
+            }],
+        ));
+        hub.attach_org_library_call(TeamsOrgLibraryCall::connected(
+            account_id.clone(),
+            FakeOrgCallTransport::recording(Rc::new(RefCell::new(Vec::new()))),
+        ));
+        hub.refresh_live_inbox();
+        hub.place_call("ada").expect("place call");
+        assert_eq!(hub.section(), HubSection::Calls);
+        assert!(hub.compact_active_call_bar().is_none());
+
+        for section in [
+            HubSection::Today,
+            HubSection::Calendar,
+            HubSection::Chats,
+            HubSection::Settings,
+        ] {
+            hub.set_section(section);
+            let bar = hub
+                .compact_active_call_bar()
+                .expect("compact active-Call bar must show on non-Calls sections");
+            assert_eq!(bar.account_id, account_id);
+            assert_eq!(bar.back_to_call_label, "Zurück zum Call");
+            assert_eq!(bar.mute_toggle_label, "Stumm");
+            assert_eq!(bar.hangup_label, "Auflegen");
+        }
+
+        hub.return_to_active_call();
+        assert_eq!(hub.section(), HubSection::Calls);
+        assert!(hub.compact_active_call_bar().is_none());
     }
 
     #[test]

@@ -114,18 +114,60 @@ impl XbabelHubView {
             ))
             .children(hits.into_iter().enumerate().map(|(idx, hit)| {
                 let person = hit.directory_person.clone();
+                let audio_person = person.clone();
+                let video_person = person.clone();
+                let call_actions = self.hub.directory_person_call_actions(&person);
                 let label = match hit.linked_person_id {
                     Some(ref linked) => format!("{} · Person {}", person.display_name, linked.0),
                     None => person.display_name.clone(),
                 };
-                div()
+                h_flex()
                     .id(("directory-hit", idx))
-                    .cursor_pointer()
-                    .on_click(cx.listener(move |this, _, _, cx| {
-                        let _ = this.hub.open_directory_person(&person);
-                        cx.notify();
-                    }))
-                    .child(Self::shell_text(meta, label))
+                    .items_center()
+                    .justify_between()
+                    .gap_2()
+                    .child(
+                        div()
+                            .id(("directory-hit-open", idx))
+                            .cursor_pointer()
+                            .on_click(cx.listener(move |this, _, _, cx| {
+                                let _ = this.hub.open_directory_person(&person);
+                                cx.notify();
+                            }))
+                            .child(Self::shell_text(meta, label)),
+                    )
+                    .when_some(call_actions, |row, actions| {
+                        row.when(actions.can_dial, |row| {
+                            row.child(Self::shell_action(
+                                ("directory-hit-call-audio", idx),
+                                actions.audio_label,
+                                surface::ShellAction::PlaceCall,
+                                paints,
+                                move |this, _, cx| {
+                                    let _ = this.hub.call_directory_person(
+                                        &audio_person,
+                                        xbabel_core::CallStartMedia::Audio,
+                                    );
+                                    cx.notify();
+                                },
+                                cx,
+                            ))
+                            .child(Self::shell_action(
+                                ("directory-hit-call-video", idx),
+                                actions.video_label,
+                                surface::ShellAction::PlaceCall,
+                                paints,
+                                move |this, _, cx| {
+                                    let _ = this.hub.call_directory_person(
+                                        &video_person,
+                                        xbabel_core::CallStartMedia::Video,
+                                    );
+                                    cx.notify();
+                                },
+                                cx,
+                            ))
+                        })
+                    })
             }))
     }
 
@@ -180,6 +222,7 @@ impl XbabelHubView {
                     .copied()
                     .find(|chat| chat.id == conversation_id)
                     .is_some_and(|chat| chat.kind == xbabel_core::ConversationKind::Group);
+                let header_call_actions = self.hub.conversation_header_call_actions(&conversation_id);
                 let show_babelfish = crate::babelfish::babelfish_actions_visible(self.hub.config());
                 v_flex()
                     .gap_2()
@@ -191,6 +234,40 @@ impl XbabelHubView {
                             .child(
                                 h_flex()
                                     .gap_2()
+                                    .when_some(header_call_actions, |el, actions| {
+                                        let audio_id = conversation_id.clone();
+                                        let video_id = conversation_id.clone();
+                                        el.when(actions.can_dial, |el| {
+                                            el.child(Self::shell_action(
+                                                "chat-header-call-audio",
+                                                actions.audio_label,
+                                                surface::ShellAction::PlaceCall,
+                                                &paints,
+                                                move |this, _, cx| {
+                                                    let _ = this.hub.place_call_with_media(
+                                                        &audio_id,
+                                                        xbabel_core::CallStartMedia::Audio,
+                                                    );
+                                                    cx.notify();
+                                                },
+                                                cx,
+                                            ))
+                                            .child(Self::shell_action(
+                                                "chat-header-call-video",
+                                                actions.video_label,
+                                                surface::ShellAction::PlaceCall,
+                                                &paints,
+                                                move |this, _, cx| {
+                                                    let _ = this.hub.place_call_with_media(
+                                                        &video_id,
+                                                        xbabel_core::CallStartMedia::Video,
+                                                    );
+                                                    cx.notify();
+                                                },
+                                                cx,
+                                            ))
+                                        })
+                                    })
                                     .when(show_babelfish, |el| {
                                         el.child(
                                             h_flex()
@@ -659,22 +736,36 @@ impl XbabelHubView {
 
     pub(crate) fn render_call_banner(&self, cx: &mut Context<Self>) -> impl IntoElement {
         let banner = self.hub.call_banner().cloned();
+        let incoming = self.hub.incoming_call_banner();
+        let compact_bar = self.hub.compact_active_call_bar();
         let actions = self.hub.call_actions();
         if let Some(banner) = banner {
             let account_id = banner.account_id.clone();
-            let answer_id = account_id.clone();
+            let answer_audio_id = account_id.clone();
+            let answer_video_id = account_id.clone();
             let reject_id = account_id.clone();
             let mute_id = account_id.clone();
             let hangup_id = account_id.clone();
             let name = self.hub.account_display_name(&account_id);
-            let title = self.hub.call_banner_label(banner.state, &name);
-            let answer_label = self.hub.calls_answer_label();
+            let title = incoming
+                .as_ref()
+                .map(|offer| offer.title.clone())
+                .unwrap_or_else(|| self.hub.call_banner_label(banner.state, &name));
+            let accept_audio_label = incoming
+                .as_ref()
+                .map(|offer| offer.accept_audio_label)
+                .unwrap_or_else(|| self.hub.calls_accept_audio_label());
+            let accept_video_label = incoming
+                .as_ref()
+                .map(|offer| offer.accept_video_label)
+                .unwrap_or_else(|| self.hub.calls_accept_video_label());
             let reject_label = self.hub.calls_reject_label();
-            let mute_label = self.hub.calls_mute_label();
+            let mute_label = self.hub.call_mute_toggle_label();
             let hangup_label = self.hub.calls_hangup_label();
             let warning = surface::status(surface::StatusRole::Warning);
             let paints = self.chats_and_calls_paints();
             let body = Self::shell_face(surface::ShellPage::Calls, surface::ShellStep::Body);
+            let meta = Self::shell_face(surface::ShellPage::Calls, surface::ShellStep::Meta);
             h_flex()
                 .p_3()
                 .rounded_md()
@@ -687,18 +778,59 @@ impl XbabelHubView {
                 .items_center()
                 .justify_between()
                 .gap_3()
-                .child(Self::shell_text(body, title))
+                .child(
+                    h_flex()
+                        .items_center()
+                        .gap_2()
+                        .child(Self::shell_text(body, title))
+                        .when_some(incoming.as_ref(), |row, offer| {
+                            row.child(Self::shell_text(
+                                meta,
+                                format!("[{}]", offer.media_indicator_label),
+                            ))
+                        }),
+                )
                 .child(
                     h_flex()
                         .gap_2()
+                        .when_some(compact_bar.as_ref(), |row, bar| {
+                            row.child(Self::shell_action(
+                                "call-back-to-call",
+                                bar.back_to_call_label,
+                                surface::ShellAction::Back,
+                                &paints,
+                                |this, _, cx| {
+                                    this.hub.return_to_active_call();
+                                    cx.notify();
+                                },
+                                cx,
+                            ))
+                        })
                         .when(actions.answer, |row| {
                             row.child(Self::shell_action(
-                                "call-answer",
-                                answer_label,
+                                "call-answer-audio",
+                                accept_audio_label,
                                 surface::ShellAction::Answer,
                                 &paints,
                                 move |this, _, cx| {
-                                    let _ = this.hub.answer_call(&answer_id);
+                                    let _ = this.hub.answer_call_with_media(
+                                        &answer_audio_id,
+                                        xbabel_core::CallStartMedia::Audio,
+                                    );
+                                    cx.notify();
+                                },
+                                cx,
+                            ))
+                            .child(Self::shell_action(
+                                "call-answer-video",
+                                accept_video_label,
+                                surface::ShellAction::PlaceCall,
+                                &paints,
+                                move |this, _, cx| {
+                                    let _ = this.hub.answer_call_with_media(
+                                        &answer_video_id,
+                                        xbabel_core::CallStartMedia::Video,
+                                    );
                                     cx.notify();
                                 },
                                 cx,
@@ -724,7 +856,7 @@ impl XbabelHubView {
                                 surface::ShellAction::Mute,
                                 &paints,
                                 move |this, _, cx| {
-                                    let _ = this.hub.mute_call(&mute_id, true);
+                                    let _ = this.hub.toggle_mute(&mute_id);
                                     cx.notify();
                                 },
                                 cx,
@@ -1504,25 +1636,58 @@ impl XbabelHubView {
                 stage_line,
                 ..
             } => {
-                let answer_id = account_id.clone();
+                let incoming = self.hub.incoming_call_banner();
+                let answer_audio_id = account_id.clone();
+                let answer_video_id = account_id.clone();
                 let reject_id = account_id.clone();
                 let mute_id = account_id.clone();
                 let hangup_id = account_id.clone();
-                let answer_label = self.hub.calls_answer_label().to_string();
+                let slot_label = incoming
+                    .as_ref()
+                    .map(|offer| offer.title.clone())
+                    .unwrap_or(label);
+                let answer_audio_label = incoming
+                    .as_ref()
+                    .map(|offer| offer.accept_audio_label)
+                    .unwrap_or_else(|| self.hub.calls_accept_audio_label())
+                    .to_string();
+                let answer_video_label = incoming
+                    .as_ref()
+                    .map(|offer| offer.accept_video_label)
+                    .unwrap_or_else(|| self.hub.calls_accept_video_label())
+                    .to_string();
                 let reject_label = self.hub.calls_reject_label().to_string();
-                let mute_label = self.hub.calls_mute_label().to_string();
+                let mute_label = self.hub.call_mute_toggle_label().to_string();
                 let hangup_label = self.hub.calls_hangup_label().to_string();
                 let slot_h = if stage_line.is_some() { 128. } else { 88. };
                 let mut action_row = h_flex().gap_2();
                 if actions.answer {
                     let paint = paints.take();
-                    let answer_id = answer_id.clone();
+                    let answer_audio_id = answer_audio_id.clone();
                     action_row = action_row.child(Self::today_role_button(
-                        "today-call-answer",
-                        answer_label,
+                        "today-call-answer-audio",
+                        answer_audio_label,
                         paint,
                         move |this, _, cx| {
-                            let _ = this.hub.answer_call(&answer_id);
+                            let _ = this.hub.answer_call_with_media(
+                                &answer_audio_id,
+                                xbabel_core::CallStartMedia::Audio,
+                            );
+                            cx.notify();
+                        },
+                        cx,
+                    ));
+                    let video_paint = paints.take();
+                    let answer_video_id = answer_video_id.clone();
+                    action_row = action_row.child(Self::today_role_button(
+                        "today-call-answer-video",
+                        answer_video_label,
+                        video_paint,
+                        move |this, _, cx| {
+                            let _ = this.hub.answer_call_with_media(
+                                &answer_video_id,
+                                xbabel_core::CallStartMedia::Video,
+                            );
                             cx.notify();
                         },
                         cx,
@@ -1550,7 +1715,20 @@ impl XbabelHubView {
                         mute_label,
                         paint,
                         move |this, _, cx| {
-                            let _ = this.hub.mute_call(&mute_id, true);
+                            let _ = this.hub.toggle_mute(&mute_id);
+                            cx.notify();
+                        },
+                        cx,
+                    ));
+                }
+                if let Some(bar) = self.hub.compact_active_call_bar() {
+                    let paint = paints.take();
+                    action_row = action_row.child(Self::today_role_button(
+                        "today-call-back-to-call",
+                        bar.back_to_call_label,
+                        paint,
+                        |this, _, cx| {
+                            this.hub.return_to_active_call();
                             cx.notify();
                         },
                         cx,
@@ -1587,7 +1765,7 @@ impl XbabelHubView {
                             .items_center()
                             .justify_between()
                             .gap_3()
-                            .child(inter_line(surface::TypeStep::Body, label))
+                            .child(inter_line(surface::TypeStep::Body, slot_label))
                             .child(action_row),
                     )
                     .when_some(stage_line, |slot, line: controller::TodayStageLine| {
@@ -1987,11 +2165,15 @@ impl XbabelHubView {
             } => {
                 if call.answer {
                     actions.push(CommitOrEnter);
+                    actions.push(Other);
                 }
                 if call.reject {
                     actions.push(Other);
                 }
                 if call.mute {
+                    actions.push(Other);
+                }
+                if self.hub.compact_active_call_bar().is_some() {
                     actions.push(Other);
                 }
                 if call.hangup {

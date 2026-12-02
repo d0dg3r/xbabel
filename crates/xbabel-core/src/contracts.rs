@@ -1,9 +1,9 @@
 //! Capability contracts implemented by built-in providers and IPC plugin bridges.
 
 use crate::domain::{
-    AccountId, CallMediaSurface, CallState, ChannelSummary, ChatLine, ConversationSummary,
-    DirectoryPerson, Participant, PresenceStatus, ReadReceipt, ScheduledMessage, SessionHealth,
-    TypingHint, UnifiedEvent,
+    AccountId, CallCommand, CallEvent, CallMediaSurface, CallStartMedia, CallState,
+    ChannelSummary, ChatLine, ConversationSummary, DirectoryPerson, Participant, PresenceStatus,
+    ReadReceipt, ScheduledMessage, SessionHealth, TypingHint, UnifiedEvent,
 };
 use crate::person_mail::{AddressBookEntry, MailMessage, Person};
 use std::fmt;
@@ -196,6 +196,43 @@ pub trait CallProvider {
     /// Tiles and shared screen for the Hub **Call** surface. Defaults to none.
     fn call_media(&self) -> Option<CallMediaSurface> {
         None
+    }
+
+    /// Place an outgoing `Call` with explicit Audio or Video start. Defaults to `place_call` for Audio.
+    fn place_call_with_media(
+        &mut self,
+        conversation_id: &str,
+        media: CallStartMedia,
+    ) -> Result<(), ProviderError> {
+        match media {
+            CallStartMedia::Audio => self.place_call(conversation_id),
+            CallStartMedia::Video => Err(ProviderError::unsupported("place_call_with_media(Video)")),
+        }
+    }
+
+    /// Answer an incoming `Call` with Audio or Video start. Defaults to `answer`.
+    fn answer_with_media(&mut self, _media: CallStartMedia) -> Result<(), ProviderError> {
+        self.answer()
+    }
+
+    /// Dispatch a framework-free `CallCommand`. Defaults to Unsupported.
+    fn dispatch_call_command(&mut self, _command: CallCommand) -> Result<(), ProviderError> {
+        Err(ProviderError::unsupported("dispatch_call_command"))
+    }
+
+    /// Drain pending `CallEvent`s emitted by an async calling runtime.
+    fn drain_call_events(&mut self) -> Vec<CallEvent> {
+        Vec::new()
+    }
+
+    /// Current local/server-synchronized mute state.
+    fn is_muted(&self) -> bool {
+        false
+    }
+
+    /// Whether the local camera is currently active.
+    fn active_camera(&self) -> bool {
+        false
     }
 }
 

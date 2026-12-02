@@ -90,13 +90,37 @@ pub enum LiveTeamsEvent {
         account_id: AccountId,
         message: String,
     },
+    CallEngineAttached {
+        account_id: AccountId,
+    },
+    Call {
+        account_id: AccountId,
+        event: xbabel_core::CallEvent,
+    },
 }
+
+pub(crate) type LiveCallChannel = (
+    tokio::sync::mpsc::UnboundedSender<xbabel_core::CallCommand>,
+    tokio::sync::mpsc::UnboundedReceiver<xbabel_core::CallEvent>,
+);
 
 pub(crate) trait LiveTeamsBridge: Send {
     fn attach_session(&mut self, spec: &TeamsSessionSpec, port: u16);
     fn persist_msal_key(&mut self, account_id: &AccountId);
     fn detach_session(&mut self, account_id: &AccountId);
+    fn take_call_channel(&mut self, _account_id: &AccountId) -> Option<LiveCallChannel> {
+        None
+    }
 }
+
+pub(crate) type CallEngineStarter = std::sync::Arc<
+    dyn Fn(
+            xbabel_teams::library_sessions::TeamsLibrarySession,
+        ) -> std::pin::Pin<
+            Box<dyn std::future::Future<Output = Result<LiveCallChannel, ProviderError>> + Send>,
+        > + Send
+        + Sync,
+>;
 
 pub(crate) type SessionConnector = std::sync::Arc<
     dyn Fn(
@@ -119,10 +143,12 @@ pub(crate) struct TokioLiveTeamsBridge {
     handle: tokio::runtime::Handle,
     sender: tokio::sync::mpsc::UnboundedSender<LiveTeamsEvent>,
     connector: SessionConnector,
+    call_starter: Option<CallEngineStarter>,
     tasks: HashMap<AccountId, tokio::task::JoinHandle<()>>,
     sessions: std::sync::Arc<
         tokio::sync::Mutex<HashMap<AccountId, xbabel_teams::library_sessions::TeamsLibrarySession>>,
     >,
+    call_channels: std::sync::Arc<std::sync::Mutex<HashMap<AccountId, LiveCallChannel>>>,
 }
 
 impl TokioLiveTeamsBridge {
@@ -142,6 +168,21 @@ impl TokioLiveTeamsBridge {
                 ))
             }),
         )
+        .with_call_starter(std::sync::Arc::new(|lib_session| {
+            Box::pin(async move {
+                let Some(poll_session) = lib_session.poll_session().cloned() else {
+                    return Err(ProviderError::new("Org Session fehlt poll_session"));
+                };
+                let (ev_tx, ev_rx) = tokio::sync::mpsc::unbounded_channel();
+                let cmd_tx = xbabel_teams::org_call::start_live_org_call_bridge(
+                    lib_session.session().clone(),
+                    poll_session,
+                    ev_tx,
+                )
+                .await?;
+                Ok((cmd_tx, ev_rx))
+            })
+        }))
     }
 
     pub(crate) fn with_connector(
@@ -153,9 +194,16 @@ impl TokioLiveTeamsBridge {
             handle,
             sender,
             connector,
+            call_starter: None,
             tasks: HashMap::new(),
             sessions: std::sync::Arc::new(tokio::sync::Mutex::new(HashMap::new())),
+            call_channels: std::sync::Arc::new(std::sync::Mutex::new(HashMap::new())),
         }
+    }
+
+    pub(crate) fn with_call_starter(mut self, starter: CallEngineStarter) -> Self {
+        self.call_starter = Some(starter);
+        self
     }
 }
 
@@ -170,7 +218,10 @@ impl LiveTeamsBridge for TokioLiveTeamsBridge {
         let kind = spec.kind;
         let sender = self.sender.clone();
         let connector = std::sync::Arc::clone(&self.connector);
+        let call_starter = self.call_starter.clone();
         let sessions = std::sync::Arc::clone(&self.sessions);
+        let call_channels = std::sync::Arc::clone(&self.call_channels);
+        let handle = self.handle.clone();
         let task = self.handle.spawn(async move {
             match connector(spec, port).await {
                 Ok(lib_session) => {
@@ -187,13 +238,46 @@ impl LiveTeamsBridge for TokioLiveTeamsBridge {
                     sessions
                         .lock()
                         .await
-                        .insert(account_id.clone(), lib_session);
+                        .insert(account_id.clone(), lib_session.clone());
                     let _ = sender.send(LiveTeamsEvent::SessionConnected {
-                        account_id,
+                        account_id: account_id.clone(),
                         kind,
                         port,
                         msal_persisted,
                     });
+                    if kind == TeamsAccountKind::Org
+                        && let Some(starter) = call_starter
+                    {
+                        match starter(lib_session).await {
+                            Ok((cmd_tx, mut engine_ev_rx)) => {
+                                let (fwd_tx, fwd_rx) = tokio::sync::mpsc::unbounded_channel();
+                                call_channels
+                                    .lock()
+                                    .expect("call_channels lock")
+                                    .insert(account_id.clone(), (cmd_tx, fwd_rx));
+                                let _ = sender.send(LiveTeamsEvent::CallEngineAttached {
+                                    account_id: account_id.clone(),
+                                });
+                                let live_sender = sender.clone();
+                                let pump_account = account_id.clone();
+                                handle.spawn(async move {
+                                    while let Some(event) = engine_ev_rx.recv().await {
+                                        let _ = fwd_tx.send(event.clone());
+                                        let _ = live_sender.send(LiveTeamsEvent::Call {
+                                            account_id: pump_account.clone(),
+                                            event,
+                                        });
+                                    }
+                                });
+                            }
+                            Err(err) => {
+                                let _ = sender.send(LiveTeamsEvent::SessionFailed {
+                                    account_id,
+                                    message: err.message,
+                                });
+                            }
+                        }
+                    }
                 }
                 Err(err) => {
                     let _ = sender.send(LiveTeamsEvent::SessionFailed {
@@ -235,11 +319,22 @@ impl LiveTeamsBridge for TokioLiveTeamsBridge {
         if let Some(task) = self.tasks.remove(account_id) {
             task.abort();
         }
+        self.call_channels
+            .lock()
+            .expect("call_channels lock")
+            .remove(account_id);
         let account_id = account_id.clone();
         let sessions = std::sync::Arc::clone(&self.sessions);
         self.handle.spawn(async move {
             sessions.lock().await.remove(&account_id);
         });
+    }
+
+    fn take_call_channel(&mut self, account_id: &AccountId) -> Option<LiveCallChannel> {
+        self.call_channels
+            .lock()
+            .expect("call_channels lock")
+            .remove(account_id)
     }
 }
 
@@ -306,6 +401,33 @@ impl HubController {
                     .insert(account_id.clone(), SessionHealth::Offline);
                 self.teams_start_errors.insert(account_id, message.clone());
                 self.chat_error = Some(message);
+            }
+            LiveTeamsEvent::CallEngineAttached { account_id } => {
+                if !self.library_call_accounts.contains(&account_id)
+                    && let Some((cmd_tx, ev_rx)) = self
+                        .live_teams_bridge
+                        .as_mut()
+                        .and_then(|bridge| bridge.take_call_channel(&account_id))
+                {
+                    self.library_call_accounts.insert(account_id.clone());
+                    self.attach_call_provider(Box::new(
+                        xbabel_teams::org_call::TeamsOrgLiveCallProvider::new(
+                            account_id,
+                            cmd_tx,
+                            ev_rx,
+                        ),
+                    ));
+                }
+            }
+            LiveTeamsEvent::Call { account_id, event } => {
+                if let Some(provider) = self
+                    .call_providers
+                    .iter_mut()
+                    .find(|provider| provider.account_id() == &account_id)
+                {
+                    let _ = provider.drain_call_events();
+                }
+                self.apply_call_event(account_id, event);
             }
         }
     }
@@ -2763,5 +2885,122 @@ mod tests {
             .map(|c| c.title.as_str())
             .collect();
         assert_eq!(titles, vec!["Cached Ada", "Cached Grace"]);
+    }
+
+    #[test]
+    fn live_teams_bridge_attaches_org_call_engine_and_pumps_call_events() {
+        use std::sync::Arc;
+        use std::sync::atomic::AtomicUsize;
+        use xbabel_core::{CallCommand, CallEvent, ConversationKind, ConversationSummary};
+        use xbabel_teams::rusty_teams_libs::session::{
+            App, BoxFuture, Diagnosis, OpenedTab, Result as SessionResult, Transport,
+        };
+
+        struct OkTransport;
+        impl Transport for OkTransport {
+            fn check(&self) -> BoxFuture<'_, SessionResult<()>> {
+                Box::pin(async { Ok(()) })
+            }
+            fn open(&self, _app: App, _with_events: bool) -> BoxFuture<'_, SessionResult<Option<OpenedTab>>> {
+                Box::pin(async { Ok(None) })
+            }
+            fn wake(&self, _app: App) -> BoxFuture<'_, SessionResult<()>> {
+                Box::pin(async { Ok(()) })
+            }
+            fn diagnose(&self) -> BoxFuture<'_, SessionResult<Diagnosis>> {
+                Box::pin(async { Ok(Diagnosis::default()) })
+            }
+        }
+
+        let spawn = RecordingProcessSpawner::with_binary("chromium-test");
+        let mut hub = hub_with_org_and_personal();
+        let _profiles = attach_recording_runtime(&mut hub, spawn);
+        let org = org_account_id(&hub);
+        hub.cached_conversations.push(ConversationSummary {
+            id: "19:ada_me@unq.gbl.spaces".into(),
+            account_id: org.clone(),
+            context: ContextKind::Work,
+            kind: ConversationKind::Direct,
+            title: "Ada".into(),
+            unread_count: 0,
+            latest_line: "hi".into(),
+            presence: None,
+        });
+
+        let runtime = Arc::new(
+            tokio::runtime::Builder::new_multi_thread()
+                .enable_all()
+                .build()
+                .expect("tokio runtime"),
+        );
+        let (tx, rx) = tokio::sync::mpsc::unbounded_channel();
+        let started_engines = Arc::new(AtomicUsize::new(0));
+        let started_ref = Arc::clone(&started_engines);
+        let (cmd_tx, mut cmd_rx) = tokio::sync::mpsc::unbounded_channel::<CallCommand>();
+        let (call_ev_tx, call_ev_rx) = tokio::sync::mpsc::unbounded_channel::<CallEvent>();
+        let cmd_tx_holder = Arc::new(std::sync::Mutex::new(Some((cmd_tx, call_ev_rx))));
+
+        let bridge = TokioLiveTeamsBridge::with_connector(
+            runtime.handle().clone(),
+            tx,
+            Arc::new(move |spec, _port| {
+                Box::pin(async move {
+                    let t: Arc<dyn Transport> = Arc::new(OkTransport);
+                    match spec.kind {
+                        TeamsAccountKind::Org => {
+                            xbabel_teams::library_sessions::TeamsLibrarySession::connect_org_with_transports(
+                                spec.account_id,
+                                Arc::clone(&t),
+                                t,
+                            )
+                            .await
+                        }
+                        TeamsAccountKind::Personal => {
+                            xbabel_teams::library_sessions::TeamsLibrarySession::connect_personal_with_transport(
+                                spec.account_id,
+                                t,
+                            )
+                            .await
+                        }
+                    }
+                })
+            }),
+        )
+        .with_call_starter(Arc::new(move |_lib_session| {
+            let started = Arc::clone(&started_ref);
+            let holder = Arc::clone(&cmd_tx_holder);
+            Box::pin(async move {
+                started.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+                Ok(holder.lock().unwrap().take().expect("call bridge pair"))
+            })
+        }));
+
+        hub.attach_live_teams_bridge(Box::new(bridge), rx);
+        hub.open_hub(HubOpenMode::Interactive);
+
+        let deadline = std::time::Instant::now() + Duration::from_secs(2);
+        while !hub.has_call_provider(&org) && std::time::Instant::now() < deadline {
+            hub.pump_live_teams_events();
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        assert_eq!(started_engines.load(std::sync::atomic::Ordering::SeqCst), 1);
+        assert!(hub.has_call_provider(&org));
+
+        hub.place_call("19:ada_me@unq.gbl.spaces")
+            .expect("dial via attached live call provider");
+        assert!(matches!(
+            cmd_rx.try_recv().expect("forwarded Dial"),
+            CallCommand::Dial { .. }
+        ));
+
+        call_ev_tx.send(CallEvent::State(CallState::Connected)).unwrap();
+        call_ev_tx.send(CallEvent::Muted(true)).unwrap();
+        let deadline = std::time::Instant::now() + Duration::from_secs(2);
+        while !hub.is_call_muted() && std::time::Instant::now() < deadline {
+            hub.pump_live_teams_events();
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        assert!(hub.is_call_muted());
+        assert_eq!(hub.call_banner().map(|b| b.state), Some(CallState::Connected));
     }
 }
