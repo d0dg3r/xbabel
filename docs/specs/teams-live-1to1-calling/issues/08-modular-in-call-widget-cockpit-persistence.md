@@ -14,7 +14,7 @@ struct WidgetPlacement { slot: CockpitSlot, open: bool }
 
 **Blocked by:** 03: Live Org Realtime Chat & Unblocked In-Call Messaging, 04: Async Calling Seam, Live Org 1:1 Audio Call & Incoming Ring Banner
 
-**Status:** ready-for-agent
+**Status:** claimed
 
 - [ ] Hub (`HubController` / Hub UI): Default cockpit layout mounts `Chat` in `Unten`, `Mails` in `Rechts ↑`, and `Kalender` in `Rechts ↓`, with live In-Call `Chat` usable immediately beside active **Call** media.
 - [ ] Hub (`HubController` / Hub UI): Toolbar widget toggle pills (`Chat` with unread badge, `Mails`, `Kalender`, `Reset`) and per-widget collapse (`–`) hide/show widgets and dynamically reclaim 100% height (when `Unten` is collapsed), 100% width (when both right slots are collapsed), or 100% media stage (when all three are collapsed).
