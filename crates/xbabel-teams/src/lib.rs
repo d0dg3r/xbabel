@@ -3,6 +3,7 @@
 pub mod chats;
 pub mod library_sessions;
 pub mod org_chat;
+pub mod personal_chat;
 pub mod session;
 
 /// rusty-teams libraries compiled into this Teams Provider (pin `58f5aec`).
