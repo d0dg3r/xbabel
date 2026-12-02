@@ -15,6 +15,10 @@ const OAUTH_CALLBACK_MISSING_CODE_DE: &str = "OAuth-Callback enthält keinen Aut
 const GOOGLE_OAUTH_TIMEOUT_DE: &str = "Zeitüberschreitung beim Warten auf Google OAuth-Callback";
 const INVALID_START_TIMESTAMP_DE: &str = "Ungültiger Start-Timestamp";
 const INVALID_END_TIMESTAMP_DE: &str = "Ungültiger End-Timestamp";
+const CALDAV_HOME_SET_MISSING: &str = "CalDAV server did not return calendar-home-set";
+const CALDAV_PRINCIPAL_MISSING: &str = "CalDAV server did not return current-user-principal";
+const CALDAV_DISCOVERY_401_HINT_DE: &str = " (bei iCloud: primäre Apple-ID + 19-stelliges App-Passwort xxxx-xxxx-xxxx-xxxx von account.apple.com nutzen)";
+const TEAMS_GRAPH_TOKEN_CONNECT_SUFFIX_DE: &str = " aktiv (bitte Teams-Session verbinden)";
 
 /// Visible copy for the **InterfaceLanguage** control.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -369,6 +373,411 @@ impl HubController {
             }
             InterfaceLanguage::English => {
                 "Google Calendar is connected. This window can be closed."
+            }
+        }
+    }
+
+    /// Keyring entry the calendar sync could not open.
+    pub fn settings_keyring_entry_failed(&self, error: &str) -> String {
+        match self.interface_language {
+            InterfaceLanguage::German => format!("Keyring-Eintrag fehlgeschlagen: {error}"),
+            InterfaceLanguage::English => format!("keyring entry failed: {error}"),
+        }
+    }
+
+    /// Keyring read the calendar sync could not finish.
+    pub fn settings_keyring_read_failed(&self, error: &str) -> String {
+        match self.interface_language {
+            InterfaceLanguage::German => format!("Keyring-Lesen fehlgeschlagen: {error}"),
+            InterfaceLanguage::English => format!("keyring read failed: {error}"),
+        }
+    }
+
+    /// CalDAV principal body the client could not read.
+    pub fn settings_caldav_principal_read_failed(&self, error: &str) -> String {
+        match self.interface_language {
+            InterfaceLanguage::German => {
+                format!("Principal-Antwort lesen fehlgeschlagen: {error}")
+            }
+            InterfaceLanguage::English => format!("read principal response failed: {error}"),
+        }
+    }
+
+    /// CalDAV XML the client could not parse.
+    pub fn settings_caldav_xml_invalid(&self, error: &str) -> String {
+        match self.interface_language {
+            InterfaceLanguage::German => format!("CalDAV-XML analysieren fehlgeschlagen: {error}"),
+            InterfaceLanguage::English => format!("parse CalDAV XML failed: {error}"),
+        }
+    }
+
+    /// CalDAV calendar list body the client could not read.
+    pub fn settings_caldav_list_read_failed(&self, error: &str) -> String {
+        match self.interface_language {
+            InterfaceLanguage::German => format!("Kalenderliste lesen fehlgeschlagen: {error}"),
+            InterfaceLanguage::English => format!("read calendar list failed: {error}"),
+        }
+    }
+
+    /// CalDAV calendar-home-set body the client could not read.
+    pub fn settings_caldav_home_set_read_failed(&self, error: &str) -> String {
+        match self.interface_language {
+            InterfaceLanguage::German => {
+                format!("calendar-home-set-Antwort lesen fehlgeschlagen: {error}")
+            }
+            InterfaceLanguage::English => format!("read home-set response failed: {error}"),
+        }
+    }
+
+    /// CalDAV href the client could not resolve.
+    pub fn settings_caldav_href_resolve_failed(
+        &self,
+        href: &str,
+        base: &str,
+        error: &str,
+    ) -> String {
+        match self.interface_language {
+            InterfaceLanguage::German => {
+                format!("Href {href} gegen {base} auflösen fehlgeschlagen: {error}")
+            }
+            InterfaceLanguage::English => {
+                format!("resolve href {href} against {base} failed: {error}")
+            }
+        }
+    }
+
+    /// Base URL a CalDAV href could not use.
+    pub fn settings_caldav_base_url_invalid(&self, url: &str, error: &str) -> String {
+        match self.interface_language {
+            InterfaceLanguage::German => format!("Ungültige Basis-URL {url}: {error}"),
+            InterfaceLanguage::English => format!("invalid base URL {url}: {error}"),
+        }
+    }
+
+    /// CalDAV URL the client could not parse.
+    pub fn settings_caldav_url_invalid(&self, url: &str, error: &str) -> String {
+        match self.interface_language {
+            InterfaceLanguage::German => format!("Ungültige CalDAV-URL {url}: {error}"),
+            InterfaceLanguage::English => format!("invalid CalDAV URL {url}: {error}"),
+        }
+    }
+
+    /// ICS feed body the client could not read.
+    pub fn settings_ics_feed_read_failed(&self, error: &str) -> String {
+        match self.interface_language {
+            InterfaceLanguage::German => format!("ICS-Feed lesen fehlgeschlagen: {error}"),
+            InterfaceLanguage::English => format!("read ICS feed body failed: {error}"),
+        }
+    }
+
+    /// CalDAV REPORT XML the client could not parse.
+    pub fn settings_caldav_report_xml_invalid(&self, error: &str) -> String {
+        match self.interface_language {
+            InterfaceLanguage::German => format!("REPORT-XML analysieren fehlgeschlagen: {error}"),
+            InterfaceLanguage::English => format!("parse REPORT XML failed: {error}"),
+        }
+    }
+
+    /// CalDAV REPORT body the client could not read.
+    pub fn settings_caldav_report_read_failed(&self, error: &str) -> String {
+        match self.interface_language {
+            InterfaceLanguage::German => format!("REPORT-Antwort lesen fehlgeschlagen: {error}"),
+            InterfaceLanguage::English => format!("read REPORT response failed: {error}"),
+        }
+    }
+
+    /// HTTP client the calendar fetch could not build.
+    pub fn settings_http_client_build_failed(&self, error: &str) -> String {
+        match self.interface_language {
+            InterfaceLanguage::German => format!("HTTP-Client erstellen fehlgeschlagen: {error}"),
+            InterfaceLanguage::English => format!("build http client failed: {error}"),
+        }
+    }
+
+    /// RSVP the source kind does not implement yet.
+    pub fn settings_rsvp_unimplemented(&self, kind: &str) -> String {
+        match self.interface_language {
+            InterfaceLanguage::German => {
+                format!("rsvp_on_source ist für {kind} noch nicht umgesetzt")
+            }
+            InterfaceLanguage::English => format!("rsvp_on_source not yet implemented for {kind}"),
+        }
+    }
+
+    /// Calendar write the source kind does not implement yet.
+    pub fn settings_write_event_unimplemented(&self, kind: &str) -> String {
+        match self.interface_language {
+            InterfaceLanguage::German => {
+                format!("write_event_to_source ist für {kind} noch nicht umgesetzt")
+            }
+            InterfaceLanguage::English => {
+                format!("write_event_to_source not yet implemented for {kind}")
+            }
+        }
+    }
+
+    /// Teams account with no live Graph token.
+    pub fn settings_teams_graph_token_missing(&self, account: &str) -> String {
+        match self.interface_language {
+            InterfaceLanguage::German => {
+                format!("Kein Laufzeit-Graph-Token für Teams-Konto {account} aktiv")
+            }
+            InterfaceLanguage::English => {
+                format!("No live Graph token is active for Teams account {account}")
+            }
+        }
+    }
+
+    /// Teams account with no live Graph token, asking for a session.
+    pub fn settings_teams_graph_token_missing_connect(&self, account: &str) -> String {
+        match self.interface_language {
+            InterfaceLanguage::German => format!(
+                "Kein Laufzeit-Graph-Token für Teams-Konto {account}{TEAMS_GRAPH_TOKEN_CONNECT_SUFFIX_DE}"
+            ),
+            InterfaceLanguage::English => format!(
+                "No live Graph token is active for Teams account {account} (connect a Teams session)"
+            ),
+        }
+    }
+
+    /// Outlook/Teams source URL the hub could not split.
+    pub fn settings_outlook_source_url_invalid(&self, url: &str) -> String {
+        match self.interface_language {
+            InterfaceLanguage::German => format!("Ungültige Outlook/Teams Source-URL '{url}'"),
+            InterfaceLanguage::English => format!("Outlook/Teams source URL '{url}' is invalid"),
+        }
+    }
+
+    /// Calendar source that cannot write an Outlook/Teams calendar.
+    pub fn settings_calendar_source_not_outlook(&self, name: &str) -> String {
+        match self.interface_language {
+            InterfaceLanguage::German => {
+                format!("CalendarSource '{name}' unterstützt keinen Outlook/Teams-Kalender-Write")
+            }
+            InterfaceLanguage::English => {
+                format!("CalendarSource '{name}' does not support an Outlook/Teams calendar write")
+            }
+        }
+    }
+
+    /// Outlook RSVP answered with an HTTP status.
+    pub fn settings_outlook_rsvp_http_status(&self, status: &str, body: &str) -> String {
+        match self.interface_language {
+            InterfaceLanguage::German => format!("Outlook RSVP HTTP {status}: {body}"),
+            InterfaceLanguage::English => format!("Outlook RSVP HTTP {status}: {body}"),
+        }
+    }
+
+    /// Outlook RSVP request the client could not reach.
+    pub fn settings_outlook_rsvp_http_failed(&self, error: &str) -> String {
+        match self.interface_language {
+            InterfaceLanguage::German => format!("Outlook RSVP HTTP fehlgeschlagen: {error}"),
+            InterfaceLanguage::English => format!("Outlook RSVP HTTP failed: {error}"),
+        }
+    }
+
+    /// Outlook event-write JSON the client could not parse.
+    pub fn settings_outlook_event_write_json_invalid(&self, error: &str) -> String {
+        match self.interface_language {
+            InterfaceLanguage::German => format!("Outlook Event-Write JSON ungültig: {error}"),
+            InterfaceLanguage::English => format!("Outlook event write JSON is invalid: {error}"),
+        }
+    }
+
+    /// Outlook event write answered with an HTTP status.
+    pub fn settings_outlook_event_write_http_status(&self, status: &str, body: &str) -> String {
+        match self.interface_language {
+            InterfaceLanguage::German => format!("Outlook Event-Write HTTP {status}: {body}"),
+            InterfaceLanguage::English => format!("Outlook event write HTTP {status}: {body}"),
+        }
+    }
+
+    /// Outlook event-write body the client could not read.
+    pub fn settings_outlook_event_write_read_failed(&self, error: &str) -> String {
+        match self.interface_language {
+            InterfaceLanguage::German => {
+                format!("Outlook Event-Write lesen fehlgeschlagen: {error}")
+            }
+            InterfaceLanguage::English => {
+                format!("Could not read the Outlook event write: {error}")
+            }
+        }
+    }
+
+    /// Outlook event write the request could not reach.
+    pub fn settings_outlook_event_write_http_failed(&self, error: &str) -> String {
+        match self.interface_language {
+            InterfaceLanguage::German => {
+                format!("Outlook Event-Write HTTP fehlgeschlagen: {error}")
+            }
+            InterfaceLanguage::English => format!("Outlook event write HTTP failed: {error}"),
+        }
+    }
+
+    /// Outlook calendarView JSON the client could not parse.
+    pub fn settings_outlook_calendar_view_json_invalid(&self, error: &str) -> String {
+        match self.interface_language {
+            InterfaceLanguage::German => format!("Outlook calendarView JSON ungültig: {error}"),
+            InterfaceLanguage::English => {
+                format!("Outlook calendarView JSON is invalid: {error}")
+            }
+        }
+    }
+
+    /// Outlook calendarView answered with an HTTP status.
+    pub fn settings_outlook_calendar_view_http_status(&self, status: &str, body: &str) -> String {
+        match self.interface_language {
+            InterfaceLanguage::German => format!("Outlook calendarView HTTP {status}: {body}"),
+            InterfaceLanguage::English => format!("Outlook calendarView HTTP {status}: {body}"),
+        }
+    }
+
+    /// Outlook calendarView body the client could not read.
+    pub fn settings_outlook_calendar_view_read_failed(&self, error: &str) -> String {
+        match self.interface_language {
+            InterfaceLanguage::German => {
+                format!("Outlook calendarView Antwort lesen fehlgeschlagen: {error}")
+            }
+            InterfaceLanguage::English => {
+                format!("Could not read the Outlook calendarView response: {error}")
+            }
+        }
+    }
+
+    /// Outlook calendarView request the client could not reach.
+    pub fn settings_outlook_calendar_view_http_failed(&self, error: &str) -> String {
+        match self.interface_language {
+            InterfaceLanguage::German => {
+                format!("Outlook calendarView HTTP fehlgeschlagen: {error}")
+            }
+            InterfaceLanguage::English => format!("Outlook calendarView HTTP failed: {error}"),
+        }
+    }
+
+    /// Outlook calendarView URL the client could not build.
+    pub fn settings_outlook_calendar_view_url_invalid(&self, error: &str) -> String {
+        match self.interface_language {
+            InterfaceLanguage::German => format!("Outlook calendarView URL ungültig: {error}"),
+            InterfaceLanguage::English => format!("Outlook calendarView URL is invalid: {error}"),
+        }
+    }
+
+    /// ICS feed answered with an HTTP status.
+    pub fn settings_ics_feed_http_status(&self, status: &str) -> String {
+        match self.interface_language {
+            InterfaceLanguage::German => format!("ICS-Feed HTTP {status}"),
+            InterfaceLanguage::English => format!("ICS feed HTTP {status}"),
+        }
+    }
+
+    /// ICS feed the client could not fetch.
+    pub fn settings_ics_feed_get_failed(&self, url: &str, error: &str) -> String {
+        match self.interface_language {
+            InterfaceLanguage::German => format!("ICS-Feed GET {url} fehlgeschlagen: {error}"),
+            InterfaceLanguage::English => format!("ICS feed GET {url} failed: {error}"),
+        }
+    }
+
+    /// CalDAV password the keyring does not hold.
+    pub fn settings_caldav_credential_missing(&self, account: &str) -> String {
+        match self.interface_language {
+            InterfaceLanguage::German => {
+                format!("CalDAV-Credential fehlt im Keyring für {account}")
+            }
+            InterfaceLanguage::English => {
+                format!("missing CalDAV credential in keyring for {account}")
+            }
+        }
+    }
+
+    /// CalDAV server that omitted current-user-principal.
+    pub fn settings_caldav_principal_missing(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => {
+                "Der CalDAV-Server hat kein current-user-principal zurückgegeben"
+            }
+            InterfaceLanguage::English => CALDAV_PRINCIPAL_MISSING,
+        }
+    }
+
+    /// CalDAV discovery answered with an HTTP status.
+    pub fn settings_caldav_discovery_http_status(&self, status: &str) -> String {
+        match self.interface_language {
+            InterfaceLanguage::German => format!("CalDAV-Erkennung HTTP {status}"),
+            InterfaceLanguage::English => format!("CalDAV discovery HTTP {status}"),
+        }
+    }
+
+    /// CalDAV discovery rejected the credentials, including the iCloud hint.
+    pub fn settings_caldav_discovery_unauthorized(&self, resolved: &str) -> String {
+        match self.interface_language {
+            InterfaceLanguage::German => {
+                format!("CalDAV discovery HTTP 401 auf {resolved}{CALDAV_DISCOVERY_401_HINT_DE}")
+            }
+            InterfaceLanguage::English => format!(
+                "CalDAV discovery HTTP 401 on {resolved} (for iCloud: use the primary Apple ID and a 19-character app-specific password xxxx-xxxx-xxxx-xxxx from account.apple.com)"
+            ),
+        }
+    }
+
+    /// CalDAV PUT answered with an HTTP status.
+    pub fn settings_caldav_put_http_status(&self, status: &str) -> String {
+        match self.interface_language {
+            InterfaceLanguage::German => format!("CalDAV PUT HTTP {status}"),
+            InterfaceLanguage::English => format!("CalDAV PUT HTTP {status}"),
+        }
+    }
+
+    /// CalDAV REPORT answered with an HTTP status.
+    pub fn settings_caldav_report_http_status(&self, status: &str) -> String {
+        match self.interface_language {
+            InterfaceLanguage::German => format!("CalDAV REPORT HTTP {status}"),
+            InterfaceLanguage::English => format!("CalDAV REPORT HTTP {status}"),
+        }
+    }
+
+    /// CalDAV calendar list answered with an HTTP status.
+    pub fn settings_caldav_list_http_status(&self, status: &str) -> String {
+        match self.interface_language {
+            InterfaceLanguage::German => format!("CalDAV-Liste HTTP {status}"),
+            InterfaceLanguage::English => format!("CalDAV list HTTP {status}"),
+        }
+    }
+
+    /// CalDAV server that omitted calendar-home-set.
+    pub fn settings_caldav_home_set_missing(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => {
+                "Der CalDAV-Server hat kein calendar-home-set zurückgegeben"
+            }
+            InterfaceLanguage::English => CALDAV_HOME_SET_MISSING,
+        }
+    }
+
+    /// CalDAV calendar-home-set answered with an HTTP status.
+    pub fn settings_caldav_home_set_http_status(&self, status: &str) -> String {
+        match self.interface_language {
+            InterfaceLanguage::German => format!("CalDAV calendar-home-set HTTP {status}"),
+            InterfaceLanguage::English => format!("CalDAV calendar-home-set HTTP {status}"),
+        }
+    }
+
+    /// CalDAV client that followed too many redirects.
+    pub fn settings_caldav_too_many_redirects(&self, url: &str) -> String {
+        match self.interface_language {
+            InterfaceLanguage::German => format!("Zu viele Weiterleitungen für {url}"),
+            InterfaceLanguage::English => format!("too many redirects for {url}"),
+        }
+    }
+
+    /// CalDAV request the client could not complete.
+    pub fn settings_caldav_request_failed(&self, method: &str, url: &str, error: &str) -> String {
+        match self.interface_language {
+            InterfaceLanguage::German => {
+                format!("CalDAV-Anfrage {method} {url} fehlgeschlagen: {error}")
+            }
+            InterfaceLanguage::English => {
+                format!("CalDAV request {method} {url} failed: {error}")
             }
         }
     }
@@ -1004,6 +1413,166 @@ impl HubController {
         }
         if let Some(error) = message.strip_prefix("Google OAuth-Secret ungültig: ") {
             return self.settings_google_oauth_secret_invalid(error);
+        }
+        if let Some(rest) = message.strip_prefix("CalDAV request ")
+            && let Some((target, error)) = rest.split_once(" failed: ")
+            && let Some((method, url)) = target.split_once(' ')
+        {
+            return self.settings_caldav_request_failed(method, url, error);
+        }
+        if let Some(url) = message.strip_prefix("too many redirects for ") {
+            return self.settings_caldav_too_many_redirects(url);
+        }
+        if let Some(status) = message.strip_prefix("CalDAV calendar-home-set HTTP ") {
+            return self.settings_caldav_home_set_http_status(status);
+        }
+        if message == CALDAV_HOME_SET_MISSING {
+            return self.settings_caldav_home_set_missing().to_string();
+        }
+        if let Some(status) = message.strip_prefix("CalDAV list HTTP ") {
+            return self.settings_caldav_list_http_status(status);
+        }
+        if let Some(status) = message.strip_prefix("CalDAV REPORT HTTP ") {
+            return self.settings_caldav_report_http_status(status);
+        }
+        if let Some(status) = message.strip_prefix("CalDAV PUT HTTP ") {
+            return self.settings_caldav_put_http_status(status);
+        }
+        if let Some(rest) = message.strip_prefix("CalDAV discovery HTTP 401 auf ")
+            && let Some(resolved) = rest.strip_suffix(CALDAV_DISCOVERY_401_HINT_DE)
+        {
+            return self.settings_caldav_discovery_unauthorized(resolved);
+        }
+        if let Some(status) = message.strip_prefix("CalDAV discovery HTTP ") {
+            return self.settings_caldav_discovery_http_status(status);
+        }
+        if message == CALDAV_PRINCIPAL_MISSING {
+            return self.settings_caldav_principal_missing().to_string();
+        }
+        if let Some(account) = message.strip_prefix("missing CalDAV credential in keyring for ") {
+            return self.settings_caldav_credential_missing(account);
+        }
+        if let Some(rest) = message.strip_prefix("ICS feed GET ")
+            && let Some((url, error)) = rest.split_once(" failed: ")
+        {
+            return self.settings_ics_feed_get_failed(url, error);
+        }
+        if let Some(status) = message.strip_prefix("ICS feed HTTP ") {
+            return self.settings_ics_feed_http_status(status);
+        }
+        if let Some(error) = message.strip_prefix("Outlook calendarView URL ungültig: ") {
+            return self.settings_outlook_calendar_view_url_invalid(error);
+        }
+        if let Some(error) = message.strip_prefix("Outlook calendarView HTTP fehlgeschlagen: ") {
+            return self.settings_outlook_calendar_view_http_failed(error);
+        }
+        if let Some(error) =
+            message.strip_prefix("Outlook calendarView Antwort lesen fehlgeschlagen: ")
+        {
+            return self.settings_outlook_calendar_view_read_failed(error);
+        }
+        if let Some(rest) = message.strip_prefix("Outlook calendarView HTTP ")
+            && let Some((status, body)) = rest.split_once(": ")
+        {
+            return self.settings_outlook_calendar_view_http_status(status, body);
+        }
+        if let Some(error) = message.strip_prefix("Outlook calendarView JSON ungültig: ") {
+            return self.settings_outlook_calendar_view_json_invalid(error);
+        }
+        if let Some(error) = message.strip_prefix("Outlook Event-Write HTTP fehlgeschlagen: ") {
+            return self.settings_outlook_event_write_http_failed(error);
+        }
+        if let Some(error) = message.strip_prefix("Outlook Event-Write lesen fehlgeschlagen: ") {
+            return self.settings_outlook_event_write_read_failed(error);
+        }
+        if let Some(rest) = message.strip_prefix("Outlook Event-Write HTTP ")
+            && let Some((status, body)) = rest.split_once(": ")
+        {
+            return self.settings_outlook_event_write_http_status(status, body);
+        }
+        if let Some(error) = message.strip_prefix("Outlook Event-Write JSON ungültig: ") {
+            return self.settings_outlook_event_write_json_invalid(error);
+        }
+        if let Some(error) = message.strip_prefix("Outlook RSVP HTTP fehlgeschlagen: ") {
+            return self.settings_outlook_rsvp_http_failed(error);
+        }
+        if let Some(rest) = message.strip_prefix("Outlook RSVP HTTP ")
+            && let Some((status, body)) = rest.split_once(": ")
+        {
+            return self.settings_outlook_rsvp_http_status(status, body);
+        }
+        if let Some(rest) = message.strip_prefix("CalendarSource '")
+            && let Some(name) =
+                rest.strip_suffix("' unterstützt keinen Outlook/Teams-Kalender-Write")
+        {
+            return self.settings_calendar_source_not_outlook(name);
+        }
+        if let Some(rest) = message.strip_prefix("Ungültige Outlook/Teams Source-URL '")
+            && let Some(url) = rest.strip_suffix("'")
+        {
+            return self.settings_outlook_source_url_invalid(url);
+        }
+        if let Some(rest) = message.strip_prefix("Kein Laufzeit-Graph-Token für Teams-Konto ")
+            && let Some(account) = rest.strip_suffix(TEAMS_GRAPH_TOKEN_CONNECT_SUFFIX_DE)
+        {
+            return self.settings_teams_graph_token_missing_connect(account);
+        }
+        if let Some(rest) = message.strip_prefix("Kein Laufzeit-Graph-Token für Teams-Konto ")
+            && let Some(account) = rest.strip_suffix(" aktiv")
+        {
+            return self.settings_teams_graph_token_missing(account);
+        }
+        if let Some(kind) = message.strip_prefix("write_event_to_source not yet implemented for ") {
+            return self.settings_write_event_unimplemented(kind);
+        }
+        if let Some(kind) = message.strip_prefix("rsvp_on_source not yet implemented for ") {
+            return self.settings_rsvp_unimplemented(kind);
+        }
+        if let Some(error) = message.strip_prefix("build http client failed: ") {
+            return self.settings_http_client_build_failed(error);
+        }
+        if let Some(error) = message.strip_prefix("read REPORT response failed: ") {
+            return self.settings_caldav_report_read_failed(error);
+        }
+        if let Some(error) = message.strip_prefix("parse REPORT XML failed: ") {
+            return self.settings_caldav_report_xml_invalid(error);
+        }
+        if let Some(error) = message.strip_prefix("read ICS feed body failed: ") {
+            return self.settings_ics_feed_read_failed(error);
+        }
+        if let Some(rest) = message.strip_prefix("invalid CalDAV URL ")
+            && let Some((url, error)) = rest.split_once(": ")
+        {
+            return self.settings_caldav_url_invalid(url, error);
+        }
+        if let Some(rest) = message.strip_prefix("invalid base URL ")
+            && let Some((url, error)) = rest.split_once(": ")
+        {
+            return self.settings_caldav_base_url_invalid(url, error);
+        }
+        if let Some(rest) = message.strip_prefix("resolve href ")
+            && let Some((target, error)) = rest.split_once(" failed: ")
+            && let Some((href, base)) = target.split_once(" against ")
+        {
+            return self.settings_caldav_href_resolve_failed(href, base, error);
+        }
+        if let Some(error) = message.strip_prefix("read home-set response failed: ") {
+            return self.settings_caldav_home_set_read_failed(error);
+        }
+        if let Some(error) = message.strip_prefix("read calendar list failed: ") {
+            return self.settings_caldav_list_read_failed(error);
+        }
+        if let Some(error) = message.strip_prefix("parse CalDAV XML failed: ") {
+            return self.settings_caldav_xml_invalid(error);
+        }
+        if let Some(error) = message.strip_prefix("read principal response failed: ") {
+            return self.settings_caldav_principal_read_failed(error);
+        }
+        if let Some(error) = message.strip_prefix("keyring read failed: ") {
+            return self.settings_keyring_read_failed(error);
+        }
+        if let Some(error) = message.strip_prefix("keyring entry failed: ") {
+            return self.settings_keyring_entry_failed(error);
         }
         if let Some(rest) = message.strip_prefix("Chromium-Profil '")
             && let Some(partition) = rest.strip_suffix("' ist bereits geöffnet")
@@ -2015,6 +2584,393 @@ mod tests {
         assert_eq!(
             hub.settings_google_oauth_secret_invalid("eof"),
             "Google OAuth secret is invalid: eof"
+        );
+    }
+
+    #[test]
+    fn english_caldav_request_error_names_the_failure() {
+        let hub = english_hub();
+        assert_eq!(
+            hub.settings_caldav_request_failed("PROPFIND", "https://cal.example/dav", "timeout"),
+            "CalDAV request PROPFIND https://cal.example/dav failed: timeout"
+        );
+    }
+
+    #[test]
+    fn english_caldav_redirect_limit_names_the_url() {
+        let hub = english_hub();
+        assert_eq!(
+            hub.settings_caldav_too_many_redirects("https://cal.example/dav"),
+            "too many redirects for https://cal.example/dav"
+        );
+    }
+
+    #[test]
+    fn english_caldav_home_set_status_keeps_the_code() {
+        let hub = english_hub();
+        assert_eq!(
+            hub.settings_caldav_home_set_http_status("404"),
+            "CalDAV calendar-home-set HTTP 404"
+        );
+    }
+
+    #[test]
+    fn english_caldav_home_set_missing_names_the_failure() {
+        let hub = english_hub();
+        assert_eq!(
+            hub.settings_caldav_home_set_missing(),
+            "CalDAV server did not return calendar-home-set"
+        );
+    }
+
+    #[test]
+    fn english_caldav_list_status_keeps_the_code() {
+        let hub = english_hub();
+        assert_eq!(
+            hub.settings_caldav_list_http_status("403"),
+            "CalDAV list HTTP 403"
+        );
+    }
+
+    #[test]
+    fn english_caldav_report_status_keeps_the_code() {
+        let hub = english_hub();
+        assert_eq!(
+            hub.settings_caldav_report_http_status("207"),
+            "CalDAV REPORT HTTP 207"
+        );
+    }
+
+    #[test]
+    fn english_caldav_put_status_keeps_the_code() {
+        let hub = english_hub();
+        assert_eq!(
+            hub.settings_caldav_put_http_status("412"),
+            "CalDAV PUT HTTP 412"
+        );
+    }
+
+    #[test]
+    fn english_caldav_discovery_unauthorized_names_icloud() {
+        let hub = english_hub();
+        assert_eq!(
+            hub.settings_caldav_discovery_unauthorized("https://caldav.icloud.com/"),
+            "CalDAV discovery HTTP 401 on https://caldav.icloud.com/ (for iCloud: use the primary Apple ID and a 19-character app-specific password xxxx-xxxx-xxxx-xxxx from account.apple.com)"
+        );
+    }
+
+    #[test]
+    fn english_caldav_discovery_status_keeps_the_code() {
+        let hub = english_hub();
+        assert_eq!(
+            hub.settings_caldav_discovery_http_status("500"),
+            "CalDAV discovery HTTP 500"
+        );
+    }
+
+    #[test]
+    fn english_caldav_principal_missing_names_the_failure() {
+        let hub = english_hub();
+        assert_eq!(
+            hub.settings_caldav_principal_missing(),
+            "CalDAV server did not return current-user-principal"
+        );
+    }
+
+    #[test]
+    fn english_caldav_credential_missing_names_the_account() {
+        let hub = english_hub();
+        assert_eq!(
+            hub.settings_caldav_credential_missing("acc-1"),
+            "missing CalDAV credential in keyring for acc-1"
+        );
+    }
+
+    #[test]
+    fn english_ics_feed_get_error_names_the_failure() {
+        let hub = english_hub();
+        assert_eq!(
+            hub.settings_ics_feed_get_failed("https://example.test/cal.ics", "timeout"),
+            "ICS feed GET https://example.test/cal.ics failed: timeout"
+        );
+    }
+
+    #[test]
+    fn english_ics_feed_status_keeps_the_code() {
+        let hub = english_hub();
+        assert_eq!(
+            hub.settings_ics_feed_http_status("404"),
+            "ICS feed HTTP 404"
+        );
+    }
+
+    #[test]
+    fn english_outlook_calendar_view_url_error_names_the_failure() {
+        let hub = english_hub();
+        assert_eq!(
+            hub.settings_outlook_calendar_view_url_invalid("empty host"),
+            "Outlook calendarView URL is invalid: empty host"
+        );
+    }
+
+    #[test]
+    fn english_outlook_calendar_view_http_error_names_the_failure() {
+        let hub = english_hub();
+        assert_eq!(
+            hub.settings_outlook_calendar_view_http_failed("denied"),
+            "Outlook calendarView HTTP failed: denied"
+        );
+    }
+
+    #[test]
+    fn english_outlook_calendar_view_read_error_names_the_failure() {
+        let hub = english_hub();
+        assert_eq!(
+            hub.settings_outlook_calendar_view_read_failed("eof"),
+            "Could not read the Outlook calendarView response: eof"
+        );
+    }
+
+    #[test]
+    fn english_outlook_calendar_view_status_keeps_the_body() {
+        let hub = english_hub();
+        assert_eq!(
+            hub.settings_outlook_calendar_view_http_status("403", "forbidden: scope"),
+            "Outlook calendarView HTTP 403: forbidden: scope"
+        );
+    }
+
+    #[test]
+    fn english_outlook_calendar_view_json_error_names_the_failure() {
+        let hub = english_hub();
+        assert_eq!(
+            hub.settings_outlook_calendar_view_json_invalid("eof"),
+            "Outlook calendarView JSON is invalid: eof"
+        );
+    }
+
+    #[test]
+    fn english_outlook_event_write_http_error_names_the_failure() {
+        let hub = english_hub();
+        assert_eq!(
+            hub.settings_outlook_event_write_http_failed("denied"),
+            "Outlook event write HTTP failed: denied"
+        );
+    }
+
+    #[test]
+    fn english_outlook_event_write_read_error_names_the_failure() {
+        let hub = english_hub();
+        assert_eq!(
+            hub.settings_outlook_event_write_read_failed("eof"),
+            "Could not read the Outlook event write: eof"
+        );
+    }
+
+    #[test]
+    fn english_outlook_event_write_status_keeps_the_body() {
+        let hub = english_hub();
+        assert_eq!(
+            hub.settings_outlook_event_write_http_status("409", "conflict: etag"),
+            "Outlook event write HTTP 409: conflict: etag"
+        );
+    }
+
+    #[test]
+    fn english_outlook_event_write_json_error_names_the_failure() {
+        let hub = english_hub();
+        assert_eq!(
+            hub.settings_outlook_event_write_json_invalid("eof"),
+            "Outlook event write JSON is invalid: eof"
+        );
+    }
+
+    #[test]
+    fn english_outlook_rsvp_http_error_names_the_failure() {
+        let hub = english_hub();
+        assert_eq!(
+            hub.settings_outlook_rsvp_http_failed("denied"),
+            "Outlook RSVP HTTP failed: denied"
+        );
+    }
+
+    #[test]
+    fn english_outlook_rsvp_status_keeps_the_body() {
+        let hub = english_hub();
+        assert_eq!(
+            hub.settings_outlook_rsvp_http_status("412", "precondition: etag"),
+            "Outlook RSVP HTTP 412: precondition: etag"
+        );
+    }
+
+    #[test]
+    fn english_calendar_source_not_outlook_names_the_source() {
+        let hub = english_hub();
+        assert_eq!(
+            hub.settings_calendar_source_not_outlook("Feiertage"),
+            "CalendarSource 'Feiertage' does not support an Outlook/Teams calendar write"
+        );
+    }
+
+    #[test]
+    fn english_outlook_source_url_names_the_failure() {
+        let hub = english_hub();
+        assert_eq!(
+            hub.settings_outlook_source_url_invalid("not a url"),
+            "Outlook/Teams source URL 'not a url' is invalid"
+        );
+    }
+
+    #[test]
+    fn english_teams_graph_token_missing_asks_for_a_session() {
+        let hub = english_hub();
+        assert_eq!(
+            hub.settings_teams_graph_token_missing_connect("acc-1"),
+            "No live Graph token is active for Teams account acc-1 (connect a Teams session)"
+        );
+    }
+
+    #[test]
+    fn english_teams_graph_token_missing_names_the_account() {
+        let hub = english_hub();
+        assert_eq!(
+            hub.settings_teams_graph_token_missing("acc-1"),
+            "No live Graph token is active for Teams account acc-1"
+        );
+    }
+
+    #[test]
+    fn english_write_event_unimplemented_names_the_kind() {
+        let hub = english_hub();
+        assert_eq!(
+            hub.settings_write_event_unimplemented("IcsFeed"),
+            "write_event_to_source not yet implemented for IcsFeed"
+        );
+    }
+
+    #[test]
+    fn english_rsvp_unimplemented_names_the_kind() {
+        let hub = english_hub();
+        assert_eq!(
+            hub.settings_rsvp_unimplemented("IcsFeed"),
+            "rsvp_on_source not yet implemented for IcsFeed"
+        );
+    }
+
+    #[test]
+    fn english_http_client_build_error_names_the_failure() {
+        let hub = english_hub();
+        assert_eq!(
+            hub.settings_http_client_build_failed("tls"),
+            "build http client failed: tls"
+        );
+    }
+
+    #[test]
+    fn english_caldav_report_read_error_names_the_failure() {
+        let hub = english_hub();
+        assert_eq!(
+            hub.settings_caldav_report_read_failed("eof"),
+            "read REPORT response failed: eof"
+        );
+    }
+
+    #[test]
+    fn english_caldav_report_xml_error_names_the_failure() {
+        let hub = english_hub();
+        assert_eq!(
+            hub.settings_caldav_report_xml_invalid("eof"),
+            "parse REPORT XML failed: eof"
+        );
+    }
+
+    #[test]
+    fn english_ics_feed_read_error_names_the_failure() {
+        let hub = english_hub();
+        assert_eq!(
+            hub.settings_ics_feed_read_failed("eof"),
+            "read ICS feed body failed: eof"
+        );
+    }
+
+    #[test]
+    fn english_caldav_url_error_names_the_failure() {
+        let hub = english_hub();
+        assert_eq!(
+            hub.settings_caldav_url_invalid("https://cal.example", "empty host"),
+            "invalid CalDAV URL https://cal.example: empty host"
+        );
+    }
+
+    #[test]
+    fn english_caldav_base_url_error_names_the_failure() {
+        let hub = english_hub();
+        assert_eq!(
+            hub.settings_caldav_base_url_invalid("not a url", "relative URL without a base"),
+            "invalid base URL not a url: relative URL without a base"
+        );
+    }
+
+    #[test]
+    fn english_caldav_href_resolve_error_names_the_failure() {
+        let hub = english_hub();
+        assert_eq!(
+            hub.settings_caldav_href_resolve_failed("/cal", "https://cal.example", "not a base"),
+            "resolve href /cal against https://cal.example failed: not a base"
+        );
+    }
+
+    #[test]
+    fn english_caldav_home_set_read_error_names_the_failure() {
+        let hub = english_hub();
+        assert_eq!(
+            hub.settings_caldav_home_set_read_failed("eof"),
+            "read home-set response failed: eof"
+        );
+    }
+
+    #[test]
+    fn english_caldav_list_read_error_names_the_failure() {
+        let hub = english_hub();
+        assert_eq!(
+            hub.settings_caldav_list_read_failed("eof"),
+            "read calendar list failed: eof"
+        );
+    }
+
+    #[test]
+    fn english_caldav_xml_error_names_the_failure() {
+        let hub = english_hub();
+        assert_eq!(
+            hub.settings_caldav_xml_invalid("eof"),
+            "parse CalDAV XML failed: eof"
+        );
+    }
+
+    #[test]
+    fn english_caldav_principal_read_error_names_the_failure() {
+        let hub = english_hub();
+        assert_eq!(
+            hub.settings_caldav_principal_read_failed("eof"),
+            "read principal response failed: eof"
+        );
+    }
+
+    #[test]
+    fn english_keyring_read_error_names_the_failure() {
+        let hub = english_hub();
+        assert_eq!(
+            hub.settings_keyring_read_failed("locked"),
+            "keyring read failed: locked"
+        );
+    }
+
+    #[test]
+    fn english_keyring_entry_error_names_the_failure() {
+        let hub = english_hub();
+        assert_eq!(
+            hub.settings_keyring_entry_failed("locked"),
+            "keyring entry failed: locked"
         );
     }
 

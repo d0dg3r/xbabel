@@ -616,7 +616,12 @@ impl XbabelHubView {
                 self.editing_event_id = None;
                 self.editor_status = None;
             }
-            Err(err) => self.editor_status = Some(self.hub.calendar_save_failed(&err.to_string())),
+            Err(err) => {
+                self.editor_status = Some(
+                    self.hub
+                        .calendar_save_failed(&self.hub.settings_shown_message(&err.to_string())),
+                );
+            }
         }
     }
     pub(crate) fn render_event_editor(&self, cx: &mut Context<Self>) -> impl IntoElement {

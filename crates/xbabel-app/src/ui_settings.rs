@@ -767,13 +767,17 @@ impl XbabelHubView {
                                 view.trigger_sync(cx);
                             }
                             Err(err) => {
-                                view.onboarding_status =
-                                    Some(view.hub.calendar_save_failed(&err.to_string()));
+                                view.onboarding_status = Some(view.hub.calendar_save_failed(
+                                    &view.hub.settings_shown_message(&err.to_string()),
+                                ));
                             }
                         }
                     }
                     Err(err) => {
-                        view.onboarding_status = Some(view.hub.settings_caldav_failed(&err));
+                        view.onboarding_status = Some(
+                            view.hub
+                                .settings_caldav_failed(&view.hub.settings_shown_message(&err)),
+                        );
                     }
                 }
                 cx.notify();
