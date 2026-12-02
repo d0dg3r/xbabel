@@ -4,7 +4,7 @@
 
 **Blocked by:** 02, 04
 
-**Status:** ready-for-agent
+**Status:** claimed
 
 - [ ] Org-**Channel**s erscheinen in einer eigenen Liste mit **Account**-Abzeichen.
 - [ ] Ein **Channel** ist keine Zeile in der **Conversation**-Inbox.
