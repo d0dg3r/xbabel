@@ -2043,6 +2043,134 @@ mod tests {
     }
 
     #[test]
+    fn active_org_call_shows_tiles_and_shared_screen_on_hub_surface() {
+        use std::cell::RefCell;
+        use std::rc::Rc;
+        use xbabel_core::{
+            CallScreenShare, CallTile, ConversationKind, Participant, SessionHealth,
+        };
+        use xbabel_teams::org_call::{FakeOrgCallTransport, TeamsOrgLibraryCall};
+
+        let config = two_teams_config();
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(config, Box::new(store)).expect("boot");
+        hub.attach_chat_provider(Box::new(FakeChat {
+            account_id: AccountId("teams:org:1".into()),
+            health: SessionHealth::Connected,
+            conversations: Ok(vec![chat_summary(
+                "ada",
+                "teams:org:1",
+                ContextKind::Work,
+                ConversationKind::Direct,
+                "Ada",
+                0,
+                "hi",
+            )]),
+            messages: Ok(Vec::new()),
+            send_error: None,
+        }));
+        let ada = Participant {
+            id: "ada".into(),
+            display_name: "Ada".into(),
+            email: None,
+        };
+        hub.attach_org_library_call(
+            TeamsOrgLibraryCall::connected(
+                AccountId("teams:org:1".into()),
+                FakeOrgCallTransport::recording(Rc::new(RefCell::new(Vec::new()))),
+            )
+            .with_media_fixture(
+                vec![CallTile {
+                    participant: ada.clone(),
+                }],
+                Some(CallScreenShare {
+                    participant: ada,
+                }),
+            ),
+        );
+        hub.refresh_live_inbox();
+        hub.place_call("ada").expect("place");
+
+        let media = hub
+            .call_media_surface()
+            .expect("Hub Call surface shows media");
+        assert_eq!(media.tiles.len(), 1);
+        assert_eq!(media.tiles[0].participant.display_name, "Ada");
+        assert_eq!(
+            media
+                .shared_screen
+                .as_ref()
+                .map(|share| share.participant.display_name.as_str()),
+            Some("Ada")
+        );
+        assert_eq!(hub.section(), HubSection::Calls);
+    }
+
+    #[test]
+    fn conversations_and_channels_stay_readable_beside_active_call() {
+        use std::cell::RefCell;
+        use std::rc::Rc;
+        use xbabel_core::{ChannelSummary, ConversationKind, ConversationSummary};
+        use xbabel_teams::org_call::{FakeOrgCallTransport, TeamsOrgLibraryCall};
+        use xbabel_teams::org_chat::TeamsOrgLibraryChat;
+
+        let config = two_teams_config();
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(config, Box::new(store)).expect("boot");
+        hub.attach_org_library_chat(
+            TeamsOrgLibraryChat::connected_with_channels(
+                AccountId("teams:org:1".into()),
+                vec![ConversationSummary {
+                    id: "ada".into(),
+                    account_id: AccountId("teams:org:1".into()),
+                    context: ContextKind::Work,
+                    kind: ConversationKind::Direct,
+                    title: "Ada".into(),
+                    unread_count: 0,
+                    latest_line: "hi".into(),
+                    presence: None,
+                }],
+                vec![ChannelSummary {
+                    id: "general".into(),
+                    account_id: AccountId("teams:org:1".into()),
+                    title: "General".into(),
+                    unread_count: 0,
+                    latest_line: "pinned".into(),
+                }],
+            )
+            .with_thread(
+                "ada",
+                vec![ChatLine {
+                    id: "m1".into(),
+                    body: "still readable".into(),
+                }],
+                1,
+            ),
+        );
+        hub.attach_org_library_call(TeamsOrgLibraryCall::connected(
+            AccountId("teams:org:1".into()),
+            FakeOrgCallTransport::recording(Rc::new(RefCell::new(Vec::new()))),
+        ));
+        hub.refresh_live_inbox();
+        hub.place_call("ada").expect("place");
+
+        assert_eq!(hub.visible_conversations()[0].title, "Ada");
+        assert_eq!(hub.visible_channels()[0].title, "General");
+        hub.set_section(HubSection::Chats);
+        hub.open_conversation("ada")
+            .expect("Conversation stays readable beside the Call");
+        assert_eq!(
+            hub.open_thread()
+                .map(|thread| thread.lines[0].body.as_str()),
+            Some("still readable")
+        );
+        assert_eq!(
+            hub.call_banner().map(|banner| banner.state),
+            Some(CallState::Connected)
+        );
+    }
+
+    #[test]
     fn org_direct_call_answers_and_quiet_hours_keep_banner() {
         use xbabel_core::{ConversationKind, SessionHealth};
 

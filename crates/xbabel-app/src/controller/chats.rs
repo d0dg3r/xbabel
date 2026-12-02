@@ -455,6 +455,15 @@ impl HubController {
         self.call_video_account.as_ref()
     }
 
+    /// Tiles and shared screen on the Hub **Call** surface (no real media hardware).
+    pub fn call_media_surface(&self) -> Option<xbabel_core::CallMediaSurface> {
+        let account_id = self.call_video_account.as_ref()?;
+        self.call_providers
+            .iter()
+            .find(|provider| provider.account_id() == account_id)
+            .and_then(|provider| provider.call_media())
+    }
+
     pub fn account_presence(&self, account_id: &AccountId) -> Option<PresenceStatus> {
         self.presence_by_account
             .get(account_id)
@@ -588,7 +597,11 @@ impl HubController {
         else {
             return Err(ProviderError::new(self.settings_conversation_missing()));
         };
-        if self.session_use(&chat.account_id) != SessionUse::TeamsClient {
+        // Conversations stay readable beside an active Call (ADR-0018).
+        if !matches!(
+            self.session_use(&chat.account_id),
+            SessionUse::TeamsClient | SessionUse::InCall
+        ) {
             return Err(ProviderError::new(
                 self.settings_session_not_on_teams_client(),
             ));
@@ -970,7 +983,16 @@ impl HubController {
         });
         self.call_video_account = Some(account_id.clone());
         self.set_section(HubSection::Calls);
-        self.show_teams_client_call_window(&account_id);
+        // Hub-owned Call media (tiles / shared screen) stays in-window — no second Teams window.
+        let hub_media = self
+            .call_providers
+            .iter()
+            .find(|provider| provider.account_id() == &account_id)
+            .and_then(|provider| provider.call_media())
+            .is_some();
+        if !hub_media {
+            self.show_teams_client_call_window(&account_id);
+        }
     }
 
     fn call_provider_mut(
