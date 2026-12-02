@@ -347,6 +347,17 @@ pub struct ChatLine {
     pub body: String,
 }
 
+/// A timed send belonging to a **Conversation** or **Channel**; Teams holds the clock.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ScheduledMessage {
+    pub id: String,
+    pub account_id: AccountId,
+    /// Conversation or Channel id the message will send into.
+    pub thread_id: String,
+    pub body: String,
+    pub send_at_epoch_secs: i64,
+}
+
 /// Attendance response status for an invited `UnifiedEvent`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum RsvpStatus {
