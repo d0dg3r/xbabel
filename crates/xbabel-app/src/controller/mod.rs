@@ -1826,7 +1826,10 @@ mod tests {
 
     #[test]
     fn org_group_call_places_onto_hub_calls_surface() {
+        use std::cell::RefCell;
+        use std::rc::Rc;
         use xbabel_core::{ConversationKind, SessionHealth};
+        use xbabel_teams::org_call::{FakeOrgCallTransport, TeamsOrgLibraryCall};
 
         let config = two_teams_config();
         let store = SqliteHubStore::open_in_memory().expect("store");
@@ -1857,10 +1860,11 @@ mod tests {
             messages: Ok(Vec::new()),
             send_error: None,
         }));
-        hub.attach_call_provider(Box::new(FakeCall {
-            account_id: AccountId("teams:org:1".into()),
-            state: None,
-        }));
+        let log = Rc::new(RefCell::new(Vec::new()));
+        hub.attach_org_library_call(TeamsOrgLibraryCall::connected(
+            AccountId("teams:org:1".into()),
+            FakeOrgCallTransport::recording(Rc::clone(&log)),
+        ));
         hub.refresh_live_inbox();
 
         assert!(hub.can_place_call("group"));
@@ -1874,6 +1878,7 @@ mod tests {
             hub.call_video_account().map(|id| id.0.as_str()),
             Some("teams:org:1")
         );
+        assert_eq!(log.borrow().as_slice(), &["place:group".to_string()]);
     }
 
     #[test]
