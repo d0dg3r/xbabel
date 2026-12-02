@@ -316,9 +316,18 @@ pub struct TeamsPersonalLibraryChat {
     directory_hits: Vec<DirectoryPerson>,
     directory_search_error: Option<String>,
     my_user_id: String,
+    sent_texts: Vec<(String, String)>,
 }
 
 impl TeamsPersonalLibraryChat {
+    /// Live attach placeholder: Offline until library listings are applied (no empty Connected stub).
+    pub fn awaiting_listings(account_id: AccountId) -> Self {
+        Self {
+            health: SessionHealth::Offline,
+            ..Self::connected(account_id, Vec::new())
+        }
+    }
+
     pub fn connected(account_id: AccountId, conversations: Vec<ConversationSummary>) -> Self {
         Self {
             account_id,
@@ -328,7 +337,13 @@ impl TeamsPersonalLibraryChat {
             directory_hits: Vec::new(),
             directory_search_error: None,
             my_user_id: "me".into(),
+            sent_texts: Vec::new(),
         }
+    }
+
+    /// Plain-text sends recorded by the Hub-facing ChatProvider (page-fetch is async).
+    pub fn sent_texts(&self) -> &[(String, String)] {
+        &self.sent_texts
     }
 
     pub async fn fetch_with_transport<T: MessageTransport>(
@@ -384,9 +399,21 @@ impl ChatProvider for TeamsPersonalLibraryChat {
             .ok_or_else(|| ProviderError::new(format!("keine Nachrichten für {conversation_id}")))
     }
 
-    fn send_text(&mut self, _conversation_id: &str, _text: &str) -> Result<(), ProviderError> {
-        // Live write path is [`send_personal_text`] (page-fetch). Sync ChatProvider is cache-facing.
-        Err(ProviderError::unsupported("send_text"))
+    fn send_text(&mut self, conversation_id: &str, text: &str) -> Result<(), ProviderError> {
+        // Hub path records the send; live page-fetch goes through [`send_personal_text`].
+        self.sent_texts
+            .push((conversation_id.to_string(), text.to_string()));
+        if let Some((_, lines)) = self
+            .messages
+            .iter_mut()
+            .find(|(id, _)| id == conversation_id)
+        {
+            lines.push(ChatLine::plain(
+                format!("local-{}", lines.len()),
+                text.to_string(),
+            ));
+        }
+        Ok(())
     }
 
     fn mark_read(&mut self, _conversation_id: &str) -> Result<(), ProviderError> {

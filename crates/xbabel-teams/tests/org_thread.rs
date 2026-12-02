@@ -125,7 +125,7 @@ async fn marks_org_conversation_read_via_chatsvc_horizon() {
 }
 
 #[tokio::test]
-async fn load_thread_with_transport_fills_chat_provider_latest_page() {
+async fn load_conversation_with_transport_fills_chat_provider_latest_page() {
     use xbabel_core::{AccountId, ChatProvider};
     use xbabel_teams::org_chat::TeamsOrgLibraryChat;
 
@@ -144,7 +144,7 @@ async fn load_thread_with_transport_fills_chat_provider_latest_page() {
     };
     let mut provider = TeamsOrgLibraryChat::connected(AccountId("teams-org".into()), Vec::new());
     let lines = provider
-        .load_thread_with_transport(&transport, "19:ada_me@unq.gbl.spaces", "emea")
+        .load_conversation_with_transport(&transport, "19:ada_me@unq.gbl.spaces", "emea")
         .await
         .expect("load thread");
     assert_eq!(lines[0].body, "older line");
@@ -179,7 +179,7 @@ async fn org_library_chat_provider_opens_thread_send_and_mark_read() {
         }],
     )
     .with_display_name("Arbeit")
-    .with_thread(
+    .with_conversation_messages(
         "19:ada_me@unq.gbl.spaces",
         vec![ChatLine {
             id: "1000".into(),
@@ -244,7 +244,7 @@ async fn org_library_chat_send_and_mark_read_with_transport_use_chatsvc() {
         }],
     )
     .with_display_name("Arbeit")
-    .with_thread(
+    .with_conversation_messages(
         "19:ada_me@unq.gbl.spaces",
         vec![ChatLine {
             id: "2000".into(),

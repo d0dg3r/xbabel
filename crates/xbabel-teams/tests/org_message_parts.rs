@@ -11,7 +11,7 @@ use serde_json::{Value, json};
 use session::{ApiResponse, Method, Request, Scope};
 use xbabel_core::MessagePart;
 use xbabel_teams::org_chat::{
-    add_org_reaction, invoke_org_card_action, latest_org_channel_messages, latest_org_messages,
+    add_org_reaction, invoke_org_card_action, latest_org_messages,
     remove_org_reaction, send_org_gif,
 };
 
@@ -409,7 +409,7 @@ async fn file_on_org_channel_message_appears_as_part() {
     };
 
     let lines =
-        latest_org_channel_messages(&transport, "emea", "19:channel-general@thread.tacv2")
+        latest_org_messages(&transport, "19:channel-general@thread.tacv2", "emea")
             .await
             .expect("Channel messages should succeed on a fake MessageTransport");
 
@@ -423,21 +423,92 @@ async fn file_on_org_channel_message_appears_as_part() {
 }
 
 #[test]
-fn org_library_chat_provider_exposes_message_part_actions() {
-    use xbabel_core::{AccountId, ChatProvider};
+fn org_library_chat_provider_adds_reaction_on_loaded_history() {
+    use xbabel_core::{AccountId, ChatLine, ChatProvider, MessagePart};
     use xbabel_teams::org_chat::TeamsOrgLibraryChat;
 
-    let mut chat = TeamsOrgLibraryChat::connected(AccountId("teams-org".into()), Vec::new());
+    let mut chat = TeamsOrgLibraryChat::connected(AccountId("teams-org".into()), Vec::new())
+        .with_conversation_messages(
+            "19:ada_me@unq.gbl.spaces",
+            vec![ChatLine::plain("1000", "hi")],
+            1000,
+        );
     chat.add_reaction("19:ada_me@unq.gbl.spaces", "1000", "👍")
         .expect("Org add_reaction");
+    let lines = chat
+        .latest_messages("19:ada_me@unq.gbl.spaces")
+        .expect("history");
+    assert!(matches!(
+        lines[0].parts.last(),
+        Some(MessagePart::Reaction { key, .. }) if key == "👍"
+    ));
+}
+
+#[test]
+fn org_library_chat_provider_removes_own_reaction_on_loaded_history() {
+    use xbabel_core::{AccountId, ChatLine, ChatProvider};
+    use xbabel_teams::org_chat::TeamsOrgLibraryChat;
+
+    let mut chat = TeamsOrgLibraryChat::connected(AccountId("teams-org".into()), Vec::new())
+        .with_conversation_messages(
+            "19:ada_me@unq.gbl.spaces",
+            vec![ChatLine::plain("1000", "hi")],
+            1000,
+        );
+    chat.add_reaction("19:ada_me@unq.gbl.spaces", "1000", "👍")
+        .expect("add");
     chat.remove_reaction("19:ada_me@unq.gbl.spaces", "1000", "👍")
         .expect("Org remove_reaction");
+    let lines = chat
+        .latest_messages("19:ada_me@unq.gbl.spaces")
+        .expect("history");
+    assert!(lines[0].parts.is_empty());
+}
+
+#[test]
+fn org_library_chat_provider_sends_gif_into_open_conversation() {
+    use xbabel_core::{AccountId, ChatProvider, ConversationKind, ConversationSummary, MessagePart};
+    use xbabel_teams::org_chat::TeamsOrgLibraryChat;
+
+    let mut chat = TeamsOrgLibraryChat::connected(
+        AccountId("teams-org".into()),
+        vec![ConversationSummary {
+            id: "19:ada_me@unq.gbl.spaces".into(),
+            account_id: AccountId("teams-org".into()),
+            context: xbabel_core::ContextKind::Work,
+            kind: ConversationKind::Direct,
+            title: "Ada".into(),
+            unread_count: 0,
+            latest_line: String::new(),
+            presence: None,
+        }],
+    );
     chat.send_gif(
         "19:ada_me@unq.gbl.spaces",
         "https://media0.giphy.com/media/a/giphy.gif",
         "Wave",
     )
     .expect("Org send_gif");
+    let lines = chat
+        .latest_messages("19:ada_me@unq.gbl.spaces")
+        .expect("gif line");
+    assert!(matches!(
+        lines.last().and_then(|line| line.parts.first()),
+        Some(MessagePart::Gif { title, .. }) if title == "Wave"
+    ));
+}
+
+#[test]
+fn org_library_chat_provider_validates_card_action_on_loaded_history() {
+    use xbabel_core::{AccountId, ChatLine, ChatProvider};
+    use xbabel_teams::org_chat::TeamsOrgLibraryChat;
+
+    let mut chat = TeamsOrgLibraryChat::connected(AccountId("teams-org".into()), Vec::new())
+        .with_conversation_messages(
+            "19:ada_me@unq.gbl.spaces",
+            vec![ChatLine::plain("1000", "card")],
+            1000,
+        );
     chat.invoke_card_action(
         "19:ada_me@unq.gbl.spaces",
         "1000",
@@ -448,15 +519,9 @@ fn org_library_chat_provider_exposes_message_part_actions() {
 }
 
 #[tokio::test]
-async fn adds_reaction_and_gif_on_org_channel_via_chatsvc() {
+async fn adds_reaction_on_org_channel_via_chatsvc() {
     let transport = Canned {
-        answers: Mutex::new(
-            vec![
-                json!({}),
-                json!({ "OriginalArrivalTime": "9000" }),
-            ]
-            .into(),
-        ),
+        answers: Mutex::new(vec![json!({})].into()),
         requests: Mutex::new(Vec::new()),
     };
     let channel = "19:channel-general@thread.tacv2";
@@ -464,6 +529,24 @@ async fn adds_reaction_and_gif_on_org_channel_via_chatsvc() {
     add_org_reaction(&transport, channel, "8000", "❤️", "emea")
         .await
         .expect("Channel reaction should succeed");
+
+    let requests = transport.requests.lock().unwrap().clone();
+    assert_eq!(requests.len(), 1);
+    assert!(
+        requests[0].url.contains("19%3Achannel-general%40thread.tacv2"),
+        "reaction must target the Channel: {}",
+        requests[0].url
+    );
+}
+
+#[tokio::test]
+async fn sends_gif_on_org_channel_via_chatsvc() {
+    let transport = Canned {
+        answers: Mutex::new(vec![json!({ "OriginalArrivalTime": "9000" })].into()),
+        requests: Mutex::new(Vec::new()),
+    };
+    let channel = "19:channel-general@thread.tacv2";
+
     send_org_gif(
         &transport,
         channel,
@@ -476,15 +559,10 @@ async fn adds_reaction_and_gif_on_org_channel_via_chatsvc() {
     .expect("Channel GIF should succeed");
 
     let requests = transport.requests.lock().unwrap().clone();
-    assert_eq!(requests.len(), 2);
+    assert_eq!(requests.len(), 1);
     assert!(
         requests[0].url.contains("19%3Achannel-general%40thread.tacv2"),
-        "reaction must target the Channel: {}",
-        requests[0].url
-    );
-    assert!(
-        requests[1].url.contains("19%3Achannel-general%40thread.tacv2"),
         "gif must target the Channel: {}",
-        requests[1].url
+        requests[0].url
     );
 }

@@ -96,7 +96,7 @@ async fn creates_scheduled_message_on_org_conversation_via_chatsvc() {
 
     assert_eq!(created.id, "d1");
     assert_eq!(created.account_id, AccountId("teams-org".into()));
-    assert_eq!(created.thread_id, "19:ada_me@unq.gbl.spaces");
+    assert_eq!(created.conversation_or_channel_id, "19:ada_me@unq.gbl.spaces");
     assert_eq!(created.body, "hello later");
     assert_eq!(created.send_at_epoch_secs, SEND_AT_EPOCH_SECS);
 
@@ -130,7 +130,7 @@ async fn creates_scheduled_message_on_org_channel_via_chatsvc() {
     .expect("create ScheduledMessage on Channel should succeed");
 
     assert_eq!(created.id, "d1");
-    assert_eq!(created.thread_id, "19:channel-general@thread.tacv2");
+    assert_eq!(created.conversation_or_channel_id, "19:channel-general@thread.tacv2");
     assert_eq!(created.body, "channel later");
 
     let requests = transport.requests.lock().unwrap().clone();
@@ -167,10 +167,23 @@ fn draft_proposal_is_not_a_scheduled_message_on_org_chat() {
     let mut chat = TeamsOrgLibraryChat::connected(AccountId("teams-org".into()), Vec::new())
         .with_display_name("Arbeit");
 
-    let scheduled = chat
+    let err = chat
         .create_scheduled_message("19:ada_me@unq.gbl.spaces", "later", SEND_AT_EPOCH_SECS)
-        .expect("Org ChatProvider should create a ScheduledMessage");
-    assert_eq!(scheduled.send_at_epoch_secs, SEND_AT_EPOCH_SECS);
+        .expect_err("sync create must not invent a Hub send clock");
+    assert!(
+        err.message.contains("chatsvc") || err.message.contains("Send-Uhr"),
+        "unexpected: {}",
+        err.message
+    );
+
+    let scheduled = ScheduledMessage {
+        id: "d/from-chatsvc".into(),
+        account_id: AccountId("teams-org".into()),
+        conversation_or_channel_id: "19:ada_me@unq.gbl.spaces".into(),
+        body: "later".into(),
+        send_at_epoch_secs: SEND_AT_EPOCH_SECS,
+    };
+    chat.remember_scheduled_message(scheduled.clone());
     assert_eq!(chat.scheduled_messages().len(), 1);
 
     // Babelfish DraftProposal is a separate type and never lands in the Teams schedule.
@@ -201,17 +214,18 @@ fn draft_proposal_is_not_a_scheduled_message_on_org_chat() {
 
 #[test]
 fn cancel_removes_scheduled_message_from_org_chat_provider() {
-    use xbabel_core::ChatProvider;
+    use xbabel_core::{ChatProvider, ScheduledMessage};
     use xbabel_teams::org_chat::TeamsOrgLibraryChat;
 
     let mut chat = TeamsOrgLibraryChat::connected(AccountId("teams-org".into()), Vec::new());
-    let created = chat
-        .create_scheduled_message(
-            "19:channel-general@thread.tacv2",
-            "channel later",
-            SEND_AT_EPOCH_SECS,
-        )
-        .expect("create on Channel");
+    let created = ScheduledMessage {
+        id: "d/channel".into(),
+        account_id: AccountId("teams-org".into()),
+        conversation_or_channel_id: "19:channel-general@thread.tacv2".into(),
+        body: "channel later".into(),
+        send_at_epoch_secs: SEND_AT_EPOCH_SECS,
+    };
+    chat.remember_scheduled_message(created.clone());
     chat.cancel_scheduled_message(&created.id)
         .expect("cancel before send");
     assert!(

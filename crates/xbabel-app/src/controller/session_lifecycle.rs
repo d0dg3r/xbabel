@@ -470,10 +470,17 @@ mod tests {
                 hub.has_chat_provider(&spec.account_id),
                 "a windowless Session attaches the library Chat Provider"
             );
-            assert!(
-                hub.has_call_provider(&spec.account_id),
-                "a windowless Session attaches the library Call Provider"
-            );
+            if spec.kind == TeamsAccountKind::Personal {
+                assert!(
+                    hub.has_call_provider(&spec.account_id),
+                    "Personal Call gate attaches so uncaptured calling fails in the open"
+                );
+            } else {
+                assert!(
+                    !hub.has_call_provider(&spec.account_id),
+                    "Org Call waits for a real calling transport; no Unconnected stub"
+                );
+            }
             assert!(
                 hub.has_presence_provider(&spec.account_id),
                 "a windowless Session attaches the library Presence Provider"
@@ -639,7 +646,7 @@ mod tests {
                     presence: None,
                 }],
             )
-            .with_thread(
+            .with_conversation_messages(
                 "19:ada_me@unq.gbl.spaces",
                 vec![xbabel_core::ChatLine::plain("1", "Ship the hub")],
                 1,

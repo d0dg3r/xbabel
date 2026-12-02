@@ -162,7 +162,7 @@ pub trait ChatProvider {
     /// Teams holds the clock. Defaults to Unsupported.
     fn create_scheduled_message(
         &mut self,
-        _thread_id: &str,
+        _conversation_or_channel_id: &str,
         _text: &str,
         _send_at_epoch_secs: i64,
     ) -> Result<ScheduledMessage, ProviderError> {

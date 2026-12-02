@@ -204,7 +204,7 @@ fn personal_presence_fails_with_visible_gate_error() {
 }
 
 #[test]
-fn personal_channel_and_call_fail_with_visible_gate_error() {
+fn personal_channel_list_fails_with_visible_gate_error() {
     let chat = TeamsPersonalLibraryChat::connected(AccountId("teams-personal".into()), Vec::new());
     let channel_err = chat
         .list_channels()
@@ -214,7 +214,10 @@ fn personal_channel_and_call_fail_with_visible_gate_error() {
         "unexpected Channel gate: {}",
         channel_err.message
     );
+}
 
+#[test]
+fn personal_call_fails_with_visible_gate_error() {
     let mut call = TeamsPersonalLibraryCall::new(AccountId("teams-personal".into()));
     let call_err = call
         .place_call("19:ada_me@unq.gbl.spaces")
