@@ -227,6 +227,7 @@ pub struct HubController {
     interface_language: InterfaceLanguage,
     selected_settings_area: SettingsArea,
     selected_settings_field: Option<SettingsField>,
+    selected_settings_account_id: Option<AccountId>,
     settings_search_query: String,
     pending_hub_backup_import: Option<Vec<u8>>,
 }
@@ -254,7 +255,7 @@ pub use chats::CallActions;
 pub use drafts::drafts_rail_label;
 pub use interface_language::InterfaceLanguage;
 pub use session_lifecycle::{CdpGraphProbe, HubOpenMode};
-pub use settings_accounts::SettingsAccountStatus;
+pub use settings_accounts::{SettingsAccountAction, SettingsAccountStatus};
 pub use settings_areas::{SettingsArea, SettingsAreaEntry, SettingsField};
 pub use settings_studio::SettingsStudioCard;
 pub use today::{TodaySlot, TodayStageLine, local_day_changed};
@@ -351,6 +352,7 @@ impl HubController {
             interface_language: InterfaceLanguage::German,
             selected_settings_area: SettingsArea::Accounts,
             selected_settings_field: None,
+            selected_settings_account_id: None,
             settings_search_query: String::new(),
             pending_hub_backup_import: None,
         };

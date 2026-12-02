@@ -3759,7 +3759,22 @@ impl HubController {
         {
             return self.settings_teams_profile_dir_create_failed(path, error);
         }
+        if looks_like_raw_json_or_http_body(message) {
+            return self.settings_account_sync_failed_cache_available().to_string();
+        }
         message.to_string()
+    }
+
+    /// Sync/auth failure banner when the Provider returned raw JSON or an HTTP body.
+    pub fn settings_account_sync_failed_cache_available(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => {
+                "Anmeldung oder Sync fehlgeschlagen. Zwischengespeicherte Daten bleiben verfügbar."
+            }
+            InterfaceLanguage::English => {
+                "Sign-in or sync failed. Cached data stays available."
+            }
+        }
     }
 
     /// Read-only event the editor cannot change.
@@ -4434,6 +4449,14 @@ impl HubController {
             HubSection::Settings => self.settings_rail_label(),
         }
     }
+}
+
+fn looks_like_raw_json_or_http_body(message: &str) -> bool {
+    let trimmed = message.trim();
+    if trimmed.starts_with('{') || trimmed.starts_with('[') {
+        return true;
+    }
+    trimmed.contains("\"error\"") && trimmed.contains('{')
 }
 
 fn hub_backup_quoted_name<'a>(message: &'a str, suffix: &str) -> Option<&'a str> {

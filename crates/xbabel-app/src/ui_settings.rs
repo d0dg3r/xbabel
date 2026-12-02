@@ -79,8 +79,8 @@ impl XbabelHubView {
     }
 
     fn render_settings_account_master(&self, cx: &mut Context<Self>) -> impl IntoElement {
-        let _ = cx;
         let groups = self.hub.settings_account_groups();
+        let selected = self.hub.selected_settings_account_id().cloned();
         let meta = surface::settings_meta();
         let body = surface::settings_body();
         let mut list = v_flex()
@@ -104,6 +104,8 @@ impl XbabelHubView {
                     .child(format!("{heading} ({})", group.accounts.len())),
             );
             for account in group.accounts {
+                let account_id = account.account_id.clone();
+                let is_selected = selected.as_ref() == Some(&account.account_id);
                 let badge_color = parse_hex_color(&account.provider_badge_accent_hex);
                 let status_color = match account.status {
                     SettingsAccountStatus::Ok => meta.color,
@@ -115,84 +117,391 @@ impl XbabelHubView {
                     }
                 };
                 let caps = account.capability_tags.join(" · ");
+                let mut row = v_flex()
+                    .id(SharedString::from(format!(
+                        "settings-account-row-{}",
+                        account.account_id.0
+                    )))
+                    .gap_1()
+                    .px_2()
+                    .py_2()
+                    .rounded_md()
+                    .cursor_pointer()
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        this.hub.select_settings_account(account_id.clone());
+                        cx.notify();
+                    }));
+                if is_selected {
+                    let tint = surface::settings_choice(surface::NavigationState::Active)
+                        .background
+                        .expect("active settings choice");
+                    row = row.bg(Self::settings_rgba(tint));
+                }
                 list = list.child(
-                    v_flex()
-                        .id(SharedString::from(format!(
-                            "settings-account-row-{}",
-                            account.account_id.0
-                        )))
-                        .gap_1()
-                        .px_2()
-                        .py_2()
-                        .rounded_md()
-                        .child(
-                            h_flex()
-                                .items_center()
-                                .gap_2()
-                                .child(
-                                    div()
-                                        .w(px(28.))
-                                        .h(px(28.))
-                                        .rounded_md()
-                                        .bg(rgb(badge_color))
-                                        .flex()
-                                        .items_center()
-                                        .justify_center()
-                                        .font_family(body.family)
-                                        .font_weight(FontWeight(600.))
-                                        .text_size(px(11.))
-                                        .text_color(rgb(0xFFFFFF))
-                                        .child(account.provider_badge_code.clone()),
-                                )
-                                .child(
-                                    v_flex()
-                                        .gap_0p5()
-                                        .child(
-                                            div()
-                                                .font_family(body.family)
-                                                .font_weight(FontWeight(f32::from(body.weight)))
-                                                .text_size(px(f32::from(body.size_px)))
-                                                .text_color(Self::settings_rgba(body.color))
-                                                .child(account.title.clone()),
-                                        )
-                                        .child(
-                                            div()
-                                                .font_family(meta.family)
-                                                .font_weight(FontWeight(f32::from(meta.weight)))
-                                                .text_size(px(f32::from(meta.size_px)))
-                                                .text_color(Self::settings_rgba(meta.color))
-                                                .child(account.provider_kind_label.clone()),
-                                        ),
-                                ),
-                        )
-                        .child(
-                            div()
-                                .font_family(meta.family)
-                                .font_weight(FontWeight(f32::from(meta.weight)))
-                                .text_size(px(f32::from(meta.size_px)))
-                                .text_color(Self::settings_rgba(meta.color))
-                                .child(account.identity.clone()),
-                        )
-                        .child(
-                            div()
-                                .font_family(meta.family)
-                                .font_weight(FontWeight(f32::from(meta.weight)))
-                                .text_size(px(f32::from(meta.size_px)))
-                                .text_color(Self::settings_rgba(status_color))
-                                .child(account.status_text.clone()),
-                        )
-                        .child(
-                            div()
-                                .font_family(meta.family)
-                                .font_weight(FontWeight(f32::from(meta.weight)))
-                                .text_size(px(f32::from(meta.size_px)))
-                                .text_color(Self::settings_rgba(meta.color))
-                                .child(caps),
-                        ),
+                    row.child(
+                        h_flex()
+                            .items_center()
+                            .gap_2()
+                            .child(
+                                div()
+                                    .w(px(28.))
+                                    .h(px(28.))
+                                    .rounded_md()
+                                    .bg(rgb(badge_color))
+                                    .flex()
+                                    .items_center()
+                                    .justify_center()
+                                    .font_family(body.family)
+                                    .font_weight(FontWeight(600.))
+                                    .text_size(px(11.))
+                                    .text_color(rgb(0xFFFFFF))
+                                    .child(account.provider_badge_code.clone()),
+                            )
+                            .child(
+                                v_flex()
+                                    .gap_0p5()
+                                    .child(
+                                        div()
+                                            .font_family(body.family)
+                                            .font_weight(FontWeight(f32::from(body.weight)))
+                                            .text_size(px(f32::from(body.size_px)))
+                                            .text_color(Self::settings_rgba(body.color))
+                                            .child(account.title.clone()),
+                                    )
+                                    .child(
+                                        div()
+                                            .font_family(meta.family)
+                                            .font_weight(FontWeight(f32::from(meta.weight)))
+                                            .text_size(px(f32::from(meta.size_px)))
+                                            .text_color(Self::settings_rgba(meta.color))
+                                            .child(account.provider_kind_label.clone()),
+                                    ),
+                            ),
+                    )
+                    .child(
+                        div()
+                            .font_family(meta.family)
+                            .font_weight(FontWeight(f32::from(meta.weight)))
+                            .text_size(px(f32::from(meta.size_px)))
+                            .text_color(Self::settings_rgba(meta.color))
+                            .child(account.identity.clone()),
+                    )
+                    .child(
+                        div()
+                            .font_family(meta.family)
+                            .font_weight(FontWeight(f32::from(meta.weight)))
+                            .text_size(px(f32::from(meta.size_px)))
+                            .text_color(Self::settings_rgba(status_color))
+                            .child(account.status_text.clone()),
+                    )
+                    .child(
+                        div()
+                            .font_family(meta.family)
+                            .font_weight(FontWeight(f32::from(meta.weight)))
+                            .text_size(px(f32::from(meta.size_px)))
+                            .text_color(Self::settings_rgba(meta.color))
+                            .child(caps),
+                    ),
                 );
             }
         }
         list
+    }
+
+    fn render_settings_account_detail(
+        &self,
+        filled_gold: &Cell<bool>,
+        cx: &mut Context<Self>,
+    ) -> Option<impl IntoElement> {
+        let detail = self.hub.settings_account_detail()?;
+        let meta = surface::settings_meta();
+        let body = surface::settings_body();
+        let badge_color = parse_hex_color(&detail.provider_badge_accent_hex);
+        let context_label = self.hub.settings_account_group_heading(detail.context);
+        let account_id = detail.account_id.clone();
+        let teams_spec = self
+            .hub
+            .teams_session_specs()
+            .into_iter()
+            .find(|spec| spec.account_id == detail.account_id);
+        let mut card = v_flex()
+            .id("settings-account-detail")
+            .p_4()
+            .rounded_lg()
+            .bg(Self::settings_rgba(surface::settings_card()))
+            .border_1()
+            .border_color(rgb(BORDER_HEX))
+            .gap_3()
+            .child(
+                h_flex()
+                    .items_start()
+                    .justify_between()
+                    .gap_3()
+                    .child(
+                        h_flex()
+                            .items_center()
+                            .gap_3()
+                            .child(
+                                div()
+                                    .w(px(36.))
+                                    .h(px(36.))
+                                    .rounded_md()
+                                    .bg(rgb(badge_color))
+                                    .flex()
+                                    .items_center()
+                                    .justify_center()
+                                    .font_family(body.family)
+                                    .font_weight(FontWeight(600.))
+                                    .text_size(px(12.))
+                                    .text_color(rgb(0xFFFFFF))
+                                    .child(detail.provider_badge_code.clone()),
+                            )
+                            .child(
+                                v_flex()
+                                    .gap_1()
+                                    .child(
+                                        h_flex()
+                                            .items_center()
+                                            .gap_2()
+                                            .child(
+                                                div()
+                                                    .font_family(body.family)
+                                                    .font_weight(FontWeight(600.))
+                                                    .text_size(px(f32::from(body.size_px) + 2.))
+                                                    .text_color(Self::settings_rgba(body.color))
+                                                    .child(detail.title.clone()),
+                                            )
+                                            .child(
+                                                div()
+                                                    .font_family(meta.family)
+                                                    .font_weight(FontWeight(f32::from(meta.weight)))
+                                                    .text_size(px(f32::from(meta.size_px)))
+                                                    .text_color(Self::settings_rgba(meta.color))
+                                                    .child(context_label),
+                                            )
+                                            .child(
+                                                div()
+                                                    .font_family(meta.family)
+                                                    .font_weight(FontWeight(f32::from(meta.weight)))
+                                                    .text_size(px(f32::from(meta.size_px)))
+                                                    .text_color(Self::settings_rgba(meta.color))
+                                                    .child(detail.status_text.clone()),
+                                            ),
+                                    )
+                                    .child(
+                                        div()
+                                            .font_family(meta.family)
+                                            .font_weight(FontWeight(f32::from(meta.weight)))
+                                            .text_size(px(f32::from(meta.size_px)))
+                                            .text_color(Self::settings_rgba(meta.color))
+                                            .child(format!(
+                                                "{} · {}",
+                                                detail.provider_kind_label, detail.identity
+                                            )),
+                                    ),
+                            ),
+                    )
+                    .child({
+                        let mut actions = h_flex().gap_2().items_center();
+                        for (idx, action) in detail.actions.iter().copied().enumerate() {
+                            let label = self.hub.settings_account_action_label(action);
+                            let commit = matches!(
+                                action,
+                                SettingsAccountAction::OpenTeamsWindow
+                                    | SettingsAccountAction::SyncNow
+                            );
+                            let account_id = account_id.clone();
+                            let teams_spec = teams_spec.clone();
+                            actions = actions.child(self.settings_action_button(
+                                ("settings-account-action", idx),
+                                label,
+                                commit,
+                                filled_gold,
+                                move |this, _, cx| {
+                                    match action {
+                                        SettingsAccountAction::OpenTeamsWindow => {
+                                            this.hub.open_teams_window_from_settings(&account_id);
+                                            this.refresh_teams_graph_tokens();
+                                        }
+                                        SettingsAccountAction::HeadlessStart => {
+                                            if let Some(spec) = teams_spec.as_ref() {
+                                                this.launch_teams_session(
+                                                    spec,
+                                                    TeamsLaunchMode::Headless,
+                                                );
+                                            }
+                                        }
+                                        SettingsAccountAction::ProbeSession => {
+                                            this.probe_teams_account_session(&account_id);
+                                        }
+                                        SettingsAccountAction::Stop => {
+                                            this.hub.stop_teams_account(&account_id);
+                                        }
+                                        SettingsAccountAction::SyncNow => {
+                                            this.trigger_sync(cx);
+                                        }
+                                        SettingsAccountAction::Remove => {
+                                            this.hub.stop_teams_account(&account_id);
+                                            match this.hub.remove_account(&account_id) {
+                                                Ok(()) => {
+                                                    this.hub.clear_settings_account_selection();
+                                                    this.onboarding_status = Some(onboarding_notice(
+                                                        this.hub.settings_account_deleted(),
+                                                        false,
+                                                    ));
+                                                }
+                                                Err(err) => {
+                                                    this.onboarding_status = Some(onboarding_notice(
+                                                        this.hub.settings_delete_failed(
+                                                            &err.to_string(),
+                                                        ),
+                                                        false,
+                                                    ));
+                                                }
+                                            }
+                                        }
+                                    }
+                                    cx.notify();
+                                },
+                                cx,
+                            ));
+                        }
+                        actions
+                    }),
+            );
+        if let Some(banner) = detail.error_banner.clone() {
+            card = card.child(
+                div()
+                    .id("settings-account-error-banner")
+                    .p_3()
+                    .rounded_md()
+                    .bg(rgb(AMBER_WARN_BG))
+                    .font_family(meta.family)
+                    .font_weight(FontWeight(f32::from(meta.weight)))
+                    .text_size(px(f32::from(meta.size_px)))
+                    .text_color(rgb(AMBER_WARN_TEXT))
+                    .child(banner),
+            );
+        }
+        card = card
+            .child(
+                div()
+                    .font_family(meta.family)
+                    .font_weight(FontWeight(f32::from(meta.weight)))
+                    .text_size(px(f32::from(meta.size_px)))
+                    .text_color(Self::settings_rgba(meta.color))
+                    .child(detail.capability_tags.join(" · ")),
+            )
+            .child(
+                div()
+                    .font_family(meta.family)
+                    .font_weight(FontWeight(f32::from(meta.weight)))
+                    .text_size(px(f32::from(meta.size_px)))
+                    .text_color(Self::settings_rgba(meta.color))
+                    .child(detail.security_session_line.clone()),
+            );
+        if !detail.calendar_sources.is_empty() {
+            let mut calendars = v_flex()
+                .id("settings-account-calendars")
+                .gap_2()
+                .child(
+                    div()
+                        .font_family(body.family)
+                        .font_weight(FontWeight(f32::from(body.weight)))
+                        .text_size(px(f32::from(body.size_px)))
+                        .text_color(Self::settings_rgba(body.color))
+                        .child(format!(
+                            "CalendarSources ({})",
+                            detail.calendar_sources.len()
+                        )),
+                );
+            for (idx, source) in detail.calendar_sources.iter().enumerate() {
+                let id_toggle = source.source_id.clone();
+                let id_color = source.source_id.clone();
+                let next_enabled = !source.enabled;
+                let next_color = next_swatch(&source.color_hex);
+                let dot_color = parse_hex_color(&source.color_hex);
+                let mut row = h_flex()
+                    .items_center()
+                    .justify_between()
+                    .p_2()
+                    .rounded_md()
+                    .bg(Self::settings_rgba(surface::settings_card()))
+                    .child(
+                        h_flex()
+                            .items_center()
+                            .gap_2()
+                            .child(
+                                div()
+                                    .id(("detail-src-color", idx))
+                                    .w(px(12.))
+                                    .h(px(12.))
+                                    .rounded_full()
+                                    .bg(rgb(dot_color))
+                                    .cursor_pointer()
+                                    .on_click(cx.listener(move |this, _, _, cx| {
+                                        let _ = this.hub.set_source_color(&id_color, next_color);
+                                        cx.notify();
+                                    })),
+                            )
+                            .child(
+                                div()
+                                    .font_family(body.family)
+                                    .font_weight(FontWeight(f32::from(body.weight)))
+                                    .text_size(px(f32::from(body.size_px)))
+                                    .text_color(Self::settings_rgba(body.color))
+                                    .child(source.name.clone()),
+                            )
+                            .child(
+                                div()
+                                    .font_family(meta.family)
+                                    .font_weight(FontWeight(f32::from(meta.weight)))
+                                    .text_size(px(f32::from(meta.size_px)))
+                                    .text_color(Self::settings_rgba(meta.color))
+                                    .child(source.access_label.clone()),
+                            ),
+                    );
+                if source.default_for_work {
+                    row = row.child(
+                        div()
+                            .font_family(meta.family)
+                            .font_weight(FontWeight(f32::from(meta.weight)))
+                            .text_size(px(f32::from(meta.size_px)))
+                            .text_color(Self::settings_rgba(meta.color))
+                            .child(
+                                self.hub
+                                    .settings_default_calendar_badge(ContextKind::Work),
+                            ),
+                    );
+                }
+                if source.default_for_personal {
+                    row = row.child(
+                        div()
+                            .font_family(meta.family)
+                            .font_weight(FontWeight(f32::from(meta.weight)))
+                            .text_size(px(f32::from(meta.size_px)))
+                            .text_color(Self::settings_rgba(meta.color))
+                            .child(
+                                self.hub
+                                    .settings_default_calendar_badge(ContextKind::Personal),
+                            ),
+                    );
+                }
+                calendars = calendars.child(row.child(Self::settings_choice_button(
+                    ("detail-src-toggle", idx),
+                    self.hub.settings_switch_label(source.enabled),
+                    source.enabled,
+                    move |this, _, _| {
+                        let _ = this
+                            .hub
+                            .toggle_calendar_source(&id_toggle, next_enabled);
+                    },
+                    cx,
+                )));
+            }
+            card = card.child(calendars);
+        }
+        Some(card)
     }
 
     fn apply_interface_language(
@@ -1323,6 +1632,13 @@ impl XbabelHubView {
             .child(
                 Self::settings_page_header(selected_name),
             )
+            .when(selected == SettingsArea::Accounts, |column| {
+                if let Some(detail) = self.render_settings_account_detail(&filled_gold, cx) {
+                    column.child(detail)
+                } else {
+                    column
+                }
+            })
             .when(selected == SettingsArea::HubBackup, |column| {
                 let pending = self.hub.hub_backup_accounts_that_will_disappear();
                 let backup_create_commits = pending.is_none();
