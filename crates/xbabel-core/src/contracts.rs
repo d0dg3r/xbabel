@@ -1,8 +1,8 @@
 //! Capability contracts implemented by built-in providers and IPC plugin bridges.
 
 use crate::domain::{
-    AccountId, CallState, ChannelSummary, ChatLine, ConversationSummary, PresenceStatus,
-    SessionHealth, UnifiedEvent,
+    AccountId, CallState, ChannelSummary, ChatLine, ConversationSummary, DirectoryPerson,
+    Participant, PresenceStatus, SessionHealth, UnifiedEvent,
 };
 use crate::person_mail::{AddressBookEntry, MailMessage, Person};
 use std::fmt;
@@ -88,6 +88,23 @@ pub trait ChatProvider {
         _title: &str,
     ) -> Result<(), ProviderError> {
         Err(ProviderError::unsupported("send_gif"))
+    }
+
+    /// People search → **DirectoryPerson** hits. Defaults to Unsupported.
+    fn search_directory_people(
+        &self,
+        _query: &str,
+    ) -> Result<Vec<DirectoryPerson>, ProviderError> {
+        Err(ProviderError::unsupported("search_directory_people"))
+    }
+
+    /// Opening a **DirectoryPerson** starts a **Conversation** with a **Participant**.
+    /// Defaults to Unsupported.
+    fn open_directory_person(
+        &mut self,
+        _person: &DirectoryPerson,
+    ) -> Result<(ConversationSummary, Participant), ProviderError> {
+        Err(ProviderError::unsupported("open_directory_person"))
     }
 }
 

@@ -3,14 +3,154 @@
 
 use chatsvc::messages::{ConversationRef, MessageTransport, Messages};
 use chatsvc::personal::{
-    PersonalOperation, PersonalProtocol, fetch_messages, fetch_updates,
+    PEOPLE_SEARCH_USERS, PersonalOperation, PersonalProtocol, fetch_messages, fetch_updates,
 };
 use serde_json::{Value, json};
+use session::{Method, Request};
 use xbabel_core::{
     AccountId, CallProvider, CallState, ChannelSummary, ChatLine, ChatProvider, ContextKind,
-    ConversationKind, ConversationSummary, PresenceProvider, PresenceStatus, ProviderError,
-    SessionHealth,
+    ConversationKind, ConversationSummary, DirectoryPerson, Participant, PresenceProvider,
+    PresenceStatus, ProviderError, SessionHealth,
 };
+
+/// Opening a Personal **DirectoryPerson** starts a 1:1 **Conversation** with a **Participant**.
+/// Personal create-thread is not researched; the Hub uses the deterministic unique-roster id.
+pub fn open_personal_directory_person(
+    person: &DirectoryPerson,
+    my_user_id: &str,
+) -> Result<(ConversationSummary, Participant), ProviderError> {
+    let conversation_id = direct_conversation_id(my_user_id, &person.id);
+    let participant = Participant {
+        id: person.id.clone(),
+        display_name: person.display_name.clone(),
+        email: person.email.clone(),
+    };
+    let conversation = ConversationSummary {
+        id: conversation_id,
+        account_id: person.account_id.clone(),
+        context: ContextKind::Personal,
+        kind: ConversationKind::Direct,
+        title: person.display_name.clone(),
+        unread_count: 0,
+        latest_line: String::new(),
+        presence: None,
+    };
+    Ok((conversation, participant))
+}
+
+fn direct_conversation_id(me: &str, peer: &str) -> String {
+    let mut pair = [me, peer];
+    pair.sort();
+    format!("19:{}_{}@unq.gbl.spaces", pair[0], pair[1])
+}
+
+/// Search Personal people on `teams.live.com` and map hits to **DirectoryPerson**.
+pub async fn search_personal_directory_people<T: MessageTransport>(
+    transport: T,
+    account_id: &AccountId,
+    query: &str,
+) -> Result<Vec<DirectoryPerson>, ProviderError> {
+    PersonalProtocol::new()
+        .ensure_researched(PersonalOperation::SearchPeople)
+        .map_err(|err| ProviderError::new(err.to_string()))?;
+    let query = query.trim();
+    if query.is_empty() {
+        return Ok(Vec::new());
+    }
+    let body = if query.contains('@') {
+        json!({ "emails": [query], "phones": [] })
+    } else {
+        json!({ "searchKeyword": query })
+    };
+    let answer = transport
+        .send(Request::with_body(
+            Method::Post,
+            PEOPLE_SEARCH_USERS.to_owned(),
+            body,
+        ))
+        .await
+        .map_err(|err| ProviderError::new(err.to_string()))?;
+    if !answer.is_success() {
+        return Err(ProviderError::new(format!(
+            "Personal people search failed (HTTP {})",
+            answer.status
+        )));
+    }
+    Ok(directory_people_from_personal_search(
+        &answer.body,
+        account_id,
+    ))
+}
+
+fn directory_people_from_personal_search(
+    body: &Value,
+    account_id: &AccountId,
+) -> Vec<DirectoryPerson> {
+    let mut people = Vec::new();
+    let Some(map) = body.as_object() else {
+        return people;
+    };
+    for (key, entry) in map {
+        let profiles = entry
+            .get("userProfiles")
+            .and_then(Value::as_array)
+            .into_iter()
+            .flatten();
+        for profile in profiles {
+            if let Some(person) = directory_person_from_personal_profile(profile, account_id) {
+                people.push(person);
+            }
+        }
+        if people.is_empty()
+            && entry.get("status").and_then(Value::as_str) == Some("Success")
+            && key.contains('@')
+        {
+            people.push(DirectoryPerson {
+                id: key.to_owned(),
+                account_id: account_id.clone(),
+                display_name: key.to_owned(),
+                email: Some(key.to_owned()),
+            });
+        }
+    }
+    people
+}
+
+fn directory_person_from_personal_profile(
+    profile: &Value,
+    account_id: &AccountId,
+) -> Option<DirectoryPerson> {
+    let mri = profile.get("mri").and_then(Value::as_str)?;
+    let id = mri.rsplit(':').next().unwrap_or(mri);
+    if id.is_empty() {
+        return None;
+    }
+    let display_name = profile
+        .get("displayName")
+        .and_then(Value::as_str)
+        .map(str::trim)
+        .filter(|name| !name.is_empty())
+        .or_else(|| {
+            profile
+                .get("email")
+                .and_then(Value::as_str)
+                .map(str::trim)
+                .filter(|email| !email.is_empty())
+        })?
+        .to_owned();
+    Some(DirectoryPerson {
+        id: id.to_owned(),
+        account_id: account_id.clone(),
+        display_name,
+        email: profile
+            .get("email")
+            .or_else(|| profile.get("userPrincipalName"))
+            .and_then(Value::as_str)
+            .map(str::trim)
+            .filter(|email| !email.is_empty())
+            .map(str::to_owned),
+    })
+}
 
 /// Fetch Personal CSA updates and map stored Conversation kinds to Hub summaries.
 pub async fn list_personal_conversations<T: MessageTransport>(
@@ -173,6 +313,9 @@ pub struct TeamsPersonalLibraryChat {
     health: SessionHealth,
     conversations: Vec<ConversationSummary>,
     messages: Vec<(String, Vec<ChatLine>)>,
+    directory_hits: Vec<DirectoryPerson>,
+    directory_search_error: Option<String>,
+    my_user_id: String,
 }
 
 impl TeamsPersonalLibraryChat {
@@ -182,6 +325,9 @@ impl TeamsPersonalLibraryChat {
             health: SessionHealth::Connected,
             conversations,
             messages: Vec::new(),
+            directory_hits: Vec::new(),
+            directory_search_error: None,
+            my_user_id: "me".into(),
         }
     }
 
@@ -195,6 +341,24 @@ impl TeamsPersonalLibraryChat {
 
     pub fn with_messages(mut self, conversation_id: &str, lines: Vec<ChatLine>) -> Self {
         self.messages.push((conversation_id.to_owned(), lines));
+        self
+    }
+
+    /// Seed **DirectoryPerson** hits for Hub search tests (no transport).
+    pub fn with_directory_hits(mut self, hits: Vec<DirectoryPerson>) -> Self {
+        self.directory_hits = hits;
+        self
+    }
+
+    /// Force directory search to fail while leaving Conversation lists alone.
+    pub fn with_directory_search_error(mut self, message: impl Into<String>) -> Self {
+        self.directory_search_error = Some(message.into());
+        self
+    }
+
+    /// Local user id used when opening a **DirectoryPerson**.
+    pub fn with_my_user_id(mut self, my_user_id: impl Into<String>) -> Self {
+        self.my_user_id = my_user_id.into();
         self
     }
 }
@@ -268,6 +432,32 @@ impl ChatProvider for TeamsPersonalLibraryChat {
         _title: &str,
     ) -> Result<(), ProviderError> {
         Err(personal_surface_not_researched("gif"))
+    }
+
+    fn search_directory_people(
+        &self,
+        _query: &str,
+    ) -> Result<Vec<DirectoryPerson>, ProviderError> {
+        if let Some(message) = &self.directory_search_error {
+            return Err(ProviderError::new(message.clone()));
+        }
+        Ok(self.directory_hits.clone())
+    }
+
+    fn open_directory_person(
+        &mut self,
+        person: &DirectoryPerson,
+    ) -> Result<(ConversationSummary, Participant), ProviderError> {
+        let (conversation, participant) =
+            open_personal_directory_person(person, &self.my_user_id)?;
+        if !self
+            .conversations
+            .iter()
+            .any(|row| row.id == conversation.id)
+        {
+            self.conversations.push(conversation.clone());
+        }
+        Ok((conversation, participant))
     }
 }
 
