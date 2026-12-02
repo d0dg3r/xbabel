@@ -4,9 +4,9 @@
 
 **Blocked by:** 01: App frame, clean rail & full stage
 
-**Status:** claimed
+**Status:** done
 
-- [ ] **Hub** exposes a unified **Settings** **Account** summary list grouped by **Context**, synthesised from configured **Account**s and standalone **CalendarSource**, **MailSource**, **AddressBookSource**, chat, and SIP entries so no configured source is orphaned.
-- [ ] Each **Settings** **Account** summary carries **Provider** badge, display title, localised **Provider**/auth kind, identity, live status with localised text, and capability tags.
-- [ ] The list respects the active **Context** filter and the **Settings** search query.
-- [ ] The shell renders the four-area sub-navigation with search/subtitles/counts and the grouped Master list beside it.
+- [x] **Hub** exposes a unified **Settings** **Account** summary list grouped by **Context**, synthesised from configured **Account**s and standalone **CalendarSource**, **MailSource**, **AddressBookSource**, chat, and SIP entries so no configured source is orphaned.
+- [x] Each **Settings** **Account** summary carries **Provider** badge, display title, localised **Provider**/auth kind, identity, live status with localised text, and capability tags.
+- [x] The list respects the active **Context** filter and the **Settings** search query.
+- [x] The shell renders the four-area sub-navigation with search/subtitles/counts and the grouped Master list beside it.
