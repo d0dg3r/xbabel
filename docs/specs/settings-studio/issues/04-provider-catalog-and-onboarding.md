@@ -4,9 +4,9 @@
 
 **Blocked by:** 02: Settings sub-nav & grouped Account list
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] **Hub** exposes the 14 onboarding **Provider** entries in deterministic order with badge, localised title, capability summary, security hint, required field flags, and localised primary commit label.
-- [ ] **Hub** tracks studio pane mode (`AccountDetail` vs `AddProviderCatalog`), defaults to catalog when no **Account**s exist, and returns to detail after connect or `Back to account`.
-- [ ] Choosing a catalog tile adapts the onboarding form to that **Provider** and keeps at most one filled gold commit button on the front surface.
-- [ ] A **Settings** search hit on an existing field exits catalog mode, opens the owning area, and highlights the target field.
+- [x] **Hub** exposes the 14 onboarding **Provider** entries in deterministic order with badge, localised title, capability summary, security hint, required field flags, and localised primary commit label.
+- [x] **Hub** tracks studio pane mode (`AccountDetail` vs `AddProviderCatalog`), defaults to catalog when no **Account**s exist, and returns to detail after connect or `Back to account`.
+- [x] Choosing a catalog tile adapts the onboarding form to that **Provider** and keeps at most one filled gold commit button on the front surface.
+- [x] A **Settings** search hit on an existing field exits catalog mode, opens the owning area, and highlights the target field.

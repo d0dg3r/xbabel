@@ -104,26 +104,51 @@ impl HubController {
 
     /// Select an **Account** for the **Settings** detail studio pane.
     pub fn select_settings_account(&mut self, account_id: AccountId) {
-        self.selected_settings_account_id = Some(account_id);
+        self.selected_settings_account_id = Some(account_id.clone());
+        let present = self
+            .collect_settings_account_summaries()
+            .iter()
+            .any(|summary| summary.account_id == account_id);
+        if present {
+            self.settings_studio_pane = SettingsStudioPaneMode::AccountDetail(account_id);
+        }
     }
 
     /// Clear the **Settings** detail selection.
     pub fn clear_settings_account_selection(&mut self) {
         self.selected_settings_account_id = None;
+        if let Some(account_id) = self
+            .collect_settings_account_summaries()
+            .into_iter()
+            .next()
+            .map(|summary| summary.account_id)
+        {
+            self.select_settings_account(account_id);
+        } else {
+            self.open_settings_provider_catalog();
+        }
     }
 
     /// Currently selected **Settings** **Account**, if any.
     pub fn selected_settings_account_id(&self) -> Option<&AccountId> {
-        self.selected_settings_account_id.as_ref()
+        match &self.settings_studio_pane {
+            SettingsStudioPaneMode::AccountDetail(account_id) => Some(account_id),
+            SettingsStudioPaneMode::AddProviderCatalog(_) => {
+                self.selected_settings_account_id.as_ref()
+            }
+        }
     }
 
     /// Detail card for the selected **Settings** **Account**.
     pub fn settings_account_detail(&self) -> Option<SettingsAccountDetail> {
-        let account_id = self.selected_settings_account_id.as_ref()?;
+        let account_id = match &self.settings_studio_pane {
+            SettingsStudioPaneMode::AccountDetail(account_id) => account_id.clone(),
+            SettingsStudioPaneMode::AddProviderCatalog(_) => return None,
+        };
         let summary = self
             .collect_settings_account_summaries()
             .into_iter()
-            .find(|summary| &summary.account_id == account_id)?;
+            .find(|summary| summary.account_id == account_id)?;
         let provider = self.studio_provider_for_summary(&summary);
         let calendar_sources = self.calendar_rows_for_account(&summary.account_id);
         let error_banner = self.error_banner_for_account(&summary.account_id);
@@ -287,7 +312,7 @@ impl HubController {
         groups
     }
 
-    fn collect_settings_account_summaries(&self) -> Vec<SettingsAccountSummary> {
+    pub(crate) fn collect_settings_account_summaries(&self) -> Vec<SettingsAccountSummary> {
         let mut summaries = Vec::new();
         let mut seen = std::collections::HashSet::new();
         for account in &self.config.accounts {
@@ -1105,6 +1130,7 @@ mod tests {
         };
         let mut hub = HubController::boot(config, Box::new(store)).expect("boot");
         hub.resolve_interface_language("en");
+        hub.open_settings_provider_catalog();
         assert!(hub.settings_account_detail().is_none());
         hub.select_settings_account(AccountId("teams:org:1".into()));
         let detail = hub.settings_account_detail().expect("detail");
