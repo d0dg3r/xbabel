@@ -4,7 +4,7 @@
 
 **Blocked by:** 03
 
-**Status:** ready-for-agent
+**Status:** claimed
 
 - [ ] Ein 1:1- und ein Gruppen-**Call** lassen sich aus einer Org-**Conversation** starten.
 - [ ] Annehmen, Ablehnen, Auflegen und Stumm funktionieren auf einer **Hub**-Fläche.
