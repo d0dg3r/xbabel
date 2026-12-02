@@ -102,7 +102,7 @@ impl HubController {
         }
     }
 
-    /// Hub preferences card heading in the active **InterfaceLanguage**.
+    /// Hub **Settings** card heading in the active **InterfaceLanguage**.
     #[cfg_attr(not(test), allow(dead_code))]
     pub fn settings_hub_card(&self) -> &'static str {
         match self.interface_language {
@@ -4314,6 +4314,38 @@ impl HubController {
         }
     }
 
+    /// `+ Connect account or service` in the active **InterfaceLanguage**.
+    pub fn settings_connect_account_or_service(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => "+ Account oder Dienst verbinden",
+            InterfaceLanguage::English => "+ Connect account or service",
+        }
+    }
+
+    /// **CalendarSource** list heading in the active **InterfaceLanguage**.
+    pub fn settings_calendar_sources_heading(&self, count: usize) -> String {
+        match self.interface_language {
+            InterfaceLanguage::German => format!("Kalenderquellen ({count})"),
+            InterfaceLanguage::English => format!("CalendarSources ({count})"),
+        }
+    }
+
+    /// **MailSource** list heading in the active **InterfaceLanguage**.
+    pub fn settings_mail_sources_heading(&self, count: usize) -> String {
+        match self.interface_language {
+            InterfaceLanguage::German => format!("Mailquellen ({count})"),
+            InterfaceLanguage::English => format!("MailSources ({count})"),
+        }
+    }
+
+    /// **AddressBookSource** list heading in the active **InterfaceLanguage**.
+    pub fn settings_address_book_sources_heading(&self, count: usize) -> String {
+        match self.interface_language {
+            InterfaceLanguage::German => format!("Adressbuchquellen ({count})"),
+            InterfaceLanguage::English => format!("AddressBookSources ({count})"),
+        }
+    }
+
     /// Remove-account button in the active **InterfaceLanguage**.
     pub fn settings_delete_account(&self) -> &'static str {
         match self.interface_language {
@@ -7866,6 +7898,34 @@ mod tests {
         let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
         hub.resolve_interface_language("en");
         assert_eq!(hub.settings_connected_chats(), "Connected chat accounts");
+    }
+
+    #[test]
+    fn settings_studio_chrome_strings_are_bilingual() {
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+        hub.resolve_interface_language("en");
+        assert_eq!(
+            hub.settings_connect_account_or_service(),
+            "+ Connect account or service"
+        );
+        assert_eq!(hub.settings_calendar_sources_heading(2), "CalendarSources (2)");
+        assert_eq!(hub.settings_mail_sources_heading(1), "MailSources (1)");
+        assert_eq!(
+            hub.settings_address_book_sources_heading(3),
+            "AddressBookSources (3)"
+        );
+        hub.resolve_interface_language("de");
+        assert_eq!(
+            hub.settings_connect_account_or_service(),
+            "+ Account oder Dienst verbinden"
+        );
+        assert_eq!(hub.settings_calendar_sources_heading(2), "Kalenderquellen (2)");
+        assert_eq!(hub.settings_mail_sources_heading(1), "Mailquellen (1)");
+        assert_eq!(
+            hub.settings_address_book_sources_heading(3),
+            "Adressbuchquellen (3)"
+        );
     }
 
     #[test]

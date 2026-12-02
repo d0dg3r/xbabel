@@ -30,7 +30,7 @@ impl HubController {
             + mail.filter(|source| source.enabled).count()
             + address_books.filter(|source| source.enabled).count();
         RailHealthSummary {
-            account_count: self.config.accounts.len(),
+            account_count: self.settings_account_count(),
             source_count,
             enabled_source_count,
             warning_count: self.last_sync_errors.len(),
@@ -308,6 +308,45 @@ mod tests {
             ..HubConfig::default()
         };
         let hub = HubController::boot(config, Box::new(store)).expect("boot");
+        assert_eq!(hub.rail_health_summary().account_count, 2);
+    }
+
+    #[test]
+    fn rail_health_account_count_includes_orphan_studio_accounts() {
+        use xbabel_core::{
+            AccountId, CalendarSourceConfig, CalendarSourceKind, ContextKind, MailSourceConfig,
+            MailSourceKind,
+        };
+
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let config = HubConfig {
+            calendar_sources: vec![CalendarSourceConfig {
+                id: "src-ics-1".into(),
+                account_id: AccountId("ics-orphan".into()),
+                kind: CalendarSourceKind::IcsFeed,
+                context: ContextKind::Personal,
+                name: "Feiertage ZH".into(),
+                color_hex: "#475569".into(),
+                enabled: true,
+                writable: false,
+                url: "https://feiertage.ch/zh.ics".into(),
+                username: None,
+            }],
+            mail_sources: vec![MailSourceConfig {
+                id: "src-imap-1".into(),
+                account_id: AccountId("imap-orphan".into()),
+                kind: MailSourceKind::Imap,
+                context: ContextKind::Work,
+                name: "IMAP Postfach".into(),
+                enabled: true,
+                url: "imap.example.ch".into(),
+                username: Some("joe".into()),
+                imap_port: Some(993),
+            }],
+            ..HubConfig::default()
+        };
+        let hub = HubController::boot(config, Box::new(store)).expect("boot");
+        assert_eq!(hub.settings_account_count(), 2);
         assert_eq!(hub.rail_health_summary().account_count, 2);
     }
 
