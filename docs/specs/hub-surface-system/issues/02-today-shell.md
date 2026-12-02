@@ -4,13 +4,13 @@
 
 **Blocked by:** 01: Rail and Context filter
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] **Today** shows one page header in Inter Semibold.
-- [ ] Body text is Inter Regular, and meta is Inter Regular, smaller and muted.
-- [ ] Cards on **Today** are one surface step on the navy family, not a second brand color.
-- [ ] At most one filled gold button is visible, and it is the action that commits or enters.
-- [ ] Every other action on **Today** is text.
-- [ ] A **Today** surface with no commit-or-enter action shows no filled gold button.
-- [ ] The slot, the agenda, and the unread column keep their current arrangement.
-- [ ] New surface roles this slice adds are covered on the surface-system seam.
+- [x] **Today** shows one page header in Inter Semibold.
+- [x] Body text is Inter Regular, and meta is Inter Regular, smaller and muted.
+- [x] Cards on **Today** are one surface step on the navy family, not a second brand color.
+- [x] At most one filled gold button is visible, and it is the action that commits or enters.
+- [x] Every other action on **Today** is text.
+- [x] A **Today** surface with no commit-or-enter action shows no filled gold button.
+- [x] The slot, the agenda, and the unread column keep their current arrangement.
+- [x] New surface roles this slice adds are covered on the surface-system seam.

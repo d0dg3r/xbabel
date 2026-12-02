@@ -4,11 +4,11 @@
 
 **Blocked by:** 01: Rail and Context filter
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] Calendar shows one page header and the three Inter steps.
-- [ ] The active day, week, or month view is a quiet gold tint. The inactive views are text only.
-- [ ] Cards use the shared card surface. Buttons follow the one-filled-primary rule.
-- [ ] The grid's geometry is unchanged.
-- [ ] A **CalendarSource** color still marks that source and is not a chrome role.
-- [ ] Teal is not used as a brand accent on the calendar chrome.
+- [x] Calendar shows one page header and the three Inter steps.
+- [x] The active day, week, or month view is a quiet gold tint. The inactive views are text only.
+- [x] Cards use the shared card surface. Buttons follow the one-filled-primary rule.
+- [x] The grid's geometry is unchanged.
+- [x] A **CalendarSource** color still marks that source and is not a chrome role.
+- [x] Teal is not used as a brand accent on the calendar chrome.

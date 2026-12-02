@@ -1,6 +1,6 @@
 # Feature Spec: Hub Surface System
 
-**Status:** ready-for-agent
+**Status:** done
 
 ## Problem Statement
 
@@ -90,4 +90,4 @@ Shell wiring follows those roles. It is not a second automated seam.
 
 - Glossary: **Hub**, **Today**, **Context**, **MeetingStage**, **CalendarSource**, **Settings**, **InterfaceLanguage**.
 - ADR-0017 records why the shell is not a Teams clone. ADR-0002 records why the shell stays GPUI.
-- Tickets are not cut yet.
+- Tickets `01`–`07` are done on `feat/hub-surface-system`.

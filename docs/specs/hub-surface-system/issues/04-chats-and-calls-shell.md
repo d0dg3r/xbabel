@@ -4,10 +4,10 @@
 
 **Blocked by:** 01: Rail and Context filter
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] Chats, the person sheet, and Calls each show one page header and the three Inter steps.
-- [ ] Cards and buttons on these surfaces use the shared roles, with at most one filled gold button.
-- [ ] That filled button is the action that commits or enters. Other actions are text.
-- [ ] The conversation transcript keeps its current layout.
-- [ ] Warning and error remain status colors and are not rendered as a filled gold button.
+- [x] Chats, the person sheet, and Calls each show one page header and the three Inter steps.
+- [x] Cards and buttons on these surfaces use the shared roles, with at most one filled gold button.
+- [x] That filled button is the action that commits or enters. Other actions are text.
+- [x] The conversation transcript keeps its current layout.
+- [x] Warning and error remain status colors and are not rendered as a filled gold button.

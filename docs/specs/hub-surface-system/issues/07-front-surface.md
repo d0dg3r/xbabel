@@ -4,12 +4,12 @@
 
 **Blocked by:** 02: Today shell, 03: Calendar shell, 04: Chats and Calls shell, 05: Drafts shell, 06: Settings shell
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] The command palette, the stage bar, and the reminder banner use the shared type, card, and button roles.
-- [ ] While an editor, a sheet, or the command palette is open, it is the only surface that may show a filled gold button.
-- [ ] The section behind that overlay shows no filled gold button for as long as the overlay is open.
-- [ ] A surface with no commit-or-enter action shows no filled gold button.
-- [ ] Warning and error on these chrome pieces are status colors, not a filled gold button.
-- [ ] The **MeetingStage** is unchanged and still shows the provider's page.
-- [ ] Changing section, filtering by **Context**, and using the palette still do what they do today.
+- [x] The command palette, the stage bar, and the reminder banner use the shared type, card, and button roles.
+- [x] While an editor, a sheet, or the command palette is open, it is the only surface that may show a filled gold button.
+- [x] The section behind that overlay shows no filled gold button for as long as the overlay is open.
+- [x] A surface with no commit-or-enter action shows no filled gold button.
+- [x] Warning and error on these chrome pieces are status colors, not a filled gold button.
+- [x] The **MeetingStage** is unchanged and still shows the provider's page.
+- [x] Changing section, filtering by **Context**, and using the palette still do what they do today.

@@ -4,10 +4,10 @@
 
 **Blocked by:** 01: Rail and Context filter
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] **Settings** shows one page header and the three Inter steps.
-- [ ] Cards and buttons use the shared roles, with at most one filled gold button for the action that commits or enters.
-- [ ] Other actions are text. Warning and error stay status colors.
-- [ ] The areas, the search, and the fields keep their current structure.
-- [ ] Visible **Settings** copy is unchanged in both **InterfaceLanguage**s.
+- [x] **Settings** shows one page header and the three Inter steps.
+- [x] Cards and buttons use the shared roles, with at most one filled gold button for the action that commits or enters.
+- [x] Other actions are text. Warning and error stay status colors.
+- [x] The areas, the search, and the fields keep their current structure.
+- [x] Visible **Settings** copy is unchanged in both **InterfaceLanguage**s.
