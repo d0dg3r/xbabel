@@ -113,7 +113,7 @@ impl XbabelHubView {
                                                                 this.hub.set_section(HubSection::Drafts);
                                                             }
                                                             crate::babelfish::BabelfishUiOutcome::Failed { message } => {
-                                                                this.stage_status = Some(message);
+                                                                this.stage_status = Some(this.hub.settings_shown_message(&message));
                                                             }
                                                         }
                                                         cx.notify();
@@ -134,7 +134,7 @@ impl XbabelHubView {
                                                                 this.hub.set_section(HubSection::Drafts);
                                                             }
                                                             crate::babelfish::BabelfishUiOutcome::Failed { message } => {
-                                                                this.stage_status = Some(message);
+                                                                this.stage_status = Some(this.hub.settings_shown_message(&message));
                                                             }
                                                         }
                                                         cx.notify();
@@ -1918,7 +1918,7 @@ impl XbabelHubView {
                                                 this.hub.set_section(HubSection::Drafts);
                                             }
                                             crate::babelfish::BabelfishUiOutcome::Failed { message } => {
-                                                this.stage_status = Some(message);
+                                                this.stage_status = Some(this.hub.settings_shown_message(&message));
                                             }
                                         }
                                         cx.notify();
@@ -1939,7 +1939,7 @@ impl XbabelHubView {
                                                 this.hub.set_section(HubSection::Drafts);
                                             }
                                             crate::babelfish::BabelfishUiOutcome::Failed { message } => {
-                                                this.stage_status = Some(message);
+                                                this.stage_status = Some(this.hub.settings_shown_message(&message));
                                             }
                                         }
                                         cx.notify();

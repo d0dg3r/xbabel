@@ -1119,6 +1119,794 @@ impl HubController {
         }
     }
 
+    /// Matrix Session the chat could not use.
+    pub fn settings_matrix_session_offline(&self) -> String {
+        match self.interface_language {
+            InterfaceLanguage::German => "Matrix-Session ist offline".to_string(),
+            InterfaceLanguage::English => "Matrix Session offline".to_string(),
+        }
+    }
+
+    /// Matrix MXID the chat could not read.
+    pub fn settings_matrix_mxid_failed(&self, error: &str) -> String {
+        match self.interface_language {
+            InterfaceLanguage::German => format!("Matrix-MXID: {error}"),
+            InterfaceLanguage::English => format!("matrix MXID: {error}"),
+        }
+    }
+
+    /// Matrix client the chat could not lock.
+    pub fn settings_matrix_client_lock(&self) -> String {
+        match self.interface_language {
+            InterfaceLanguage::German => "Matrix-Client gesperrt".to_string(),
+            InterfaceLanguage::English => "matrix client lock".to_string(),
+        }
+    }
+
+    /// Matrix client the chat could not build.
+    pub fn settings_matrix_client_failed(&self, error: &str) -> String {
+        match self.interface_language {
+            InterfaceLanguage::German => format!("Matrix-Client: {error}"),
+            InterfaceLanguage::English => format!("matrix client: {error}"),
+        }
+    }
+
+    /// Matrix homeserver URL the chat could not parse.
+    pub fn settings_matrix_homeserver_url_failed(&self, error: &str) -> String {
+        match self.interface_language {
+            InterfaceLanguage::German => format!("Matrix-Homeserver-URL: {error}"),
+            InterfaceLanguage::English => format!("matrix homeserver URL: {error}"),
+        }
+    }
+
+    /// Matrix mark_read the chat could not finish.
+    pub fn settings_matrix_mark_read_failed(&self, error: &str) -> String {
+        match self.interface_language {
+            InterfaceLanguage::German => format!("Matrix mark_read: {error}"),
+            InterfaceLanguage::English => format!("matrix mark_read: {error}"),
+        }
+    }
+
+    /// Matrix messages the chat could not read.
+    pub fn settings_matrix_messages_failed(&self, error: &str) -> String {
+        match self.interface_language {
+            InterfaceLanguage::German => format!("Matrix-Nachrichten: {error}"),
+            InterfaceLanguage::English => format!("matrix messages: {error}"),
+        }
+    }
+
+    /// Matrix ping the chat could not finish.
+    pub fn settings_matrix_ping_failed(&self) -> String {
+        match self.interface_language {
+            InterfaceLanguage::German => "Matrix-Ping fehlgeschlagen".to_string(),
+            InterfaceLanguage::English => "matrix ping failed".to_string(),
+        }
+    }
+
+    /// Matrix Session the chat could not restore.
+    pub fn settings_matrix_restore_session_failed(&self, error: &str) -> String {
+        match self.interface_language {
+            InterfaceLanguage::German => format!("Matrix restore_session: {error}"),
+            InterfaceLanguage::English => format!("matrix restore_session: {error}"),
+        }
+    }
+
+    /// Matrix room id the chat could not parse.
+    pub fn settings_matrix_room_id_failed(&self, error: &str) -> String {
+        match self.interface_language {
+            InterfaceLanguage::German => format!("Matrix-Raum-ID: {error}"),
+            InterfaceLanguage::English => format!("matrix room id: {error}"),
+        }
+    }
+
+    /// Matrix room the chat has not joined.
+    pub fn settings_matrix_room_not_joined(&self) -> String {
+        match self.interface_language {
+            InterfaceLanguage::German => "Matrix-Raum nicht beigetreten".to_string(),
+            InterfaceLanguage::English => "matrix room not joined".to_string(),
+        }
+    }
+
+    /// Matrix send the chat could not finish.
+    pub fn settings_matrix_send_failed(&self, error: &str) -> String {
+        match self.interface_language {
+            InterfaceLanguage::German => format!("Matrix-Senden: {error}"),
+            InterfaceLanguage::English => format!("matrix send: {error}"),
+        }
+    }
+
+    /// Matrix whoami the chat could not finish.
+    pub fn settings_matrix_whoami_failed(&self, error: &str) -> String {
+        match self.interface_language {
+            InterfaceLanguage::German => format!("Matrix whoami: {error}"),
+            InterfaceLanguage::English => format!("matrix whoami: {error}"),
+        }
+    }
+
+    /// Slack Session the chat could not use.
+    pub fn settings_slack_session_offline(&self) -> String {
+        match self.interface_language {
+            InterfaceLanguage::German => "Slack-Session ist offline".to_string(),
+            InterfaceLanguage::English => "Slack Session offline".to_string(),
+        }
+    }
+
+    /// Slack OAuth HTTP status the chat received.
+    pub fn settings_slack_oauth_http_status(&self, status: &str, body: &str) -> String {
+        match self.interface_language {
+            InterfaceLanguage::German => format!("Slack OAuth HTTP {status}: {body}"),
+            InterfaceLanguage::English => format!("slack oauth HTTP {status}: {body}"),
+        }
+    }
+
+    /// Slack OAuth body the chat could not read.
+    pub fn settings_slack_oauth_body_failed(&self, error: &str) -> String {
+        match self.interface_language {
+            InterfaceLanguage::German => format!("Slack-OAuth-Inhalt: {error}"),
+            InterfaceLanguage::English => format!("slack oauth body: {error}"),
+        }
+    }
+
+    /// Slack OAuth client the chat could not build.
+    pub fn settings_slack_oauth_client_failed(&self, error: &str) -> String {
+        match self.interface_language {
+            InterfaceLanguage::German => format!("Slack-OAuth-Client: {error}"),
+            InterfaceLanguage::English => format!("slack oauth client: {error}"),
+        }
+    }
+
+    /// Slack OAuth exchange the chat could not finish.
+    pub fn settings_slack_oauth_exchange_failed(&self, error: &str) -> String {
+        match self.interface_language {
+            InterfaceLanguage::German => format!("Slack-OAuth-Austausch: {error}"),
+            InterfaceLanguage::English => format!("slack oauth exchange: {error}"),
+        }
+    }
+
+    /// Slack OAuth JSON the chat could not parse.
+    pub fn settings_slack_oauth_json_failed(&self, error: &str) -> String {
+        match self.interface_language {
+            InterfaceLanguage::German => format!("Slack OAuth JSON: {error}"),
+            InterfaceLanguage::English => format!("slack oauth json: {error}"),
+        }
+    }
+
+    /// Slack OAuth response without an access token.
+    pub fn settings_slack_oauth_token_missing(&self) -> String {
+        match self.interface_language {
+            InterfaceLanguage::German => "Slack OAuth ohne Access-Token".to_string(),
+            InterfaceLanguage::English => "slack oauth missing access_token".to_string(),
+        }
+    }
+
+    /// Slack OAuth response without an authed user.
+    pub fn settings_slack_oauth_user_missing(&self) -> String {
+        match self.interface_language {
+            InterfaceLanguage::German => "Slack OAuth ohne authed_user".to_string(),
+            InterfaceLanguage::English => "slack oauth missing authed_user".to_string(),
+        }
+    }
+
+    /// Slack OAuth response without a team.
+    pub fn settings_slack_oauth_team_missing(&self) -> String {
+        match self.interface_language {
+            InterfaceLanguage::German => "Slack OAuth ohne Team".to_string(),
+            InterfaceLanguage::English => "slack oauth missing team".to_string(),
+        }
+    }
+
+    /// Slack OAuth access the chat could not finish.
+    pub fn settings_slack_oauth_access_failed(&self) -> String {
+        match self.interface_language {
+            InterfaceLanguage::German => "oauth.v2.access fehlgeschlagen".to_string(),
+            InterfaceLanguage::English => "oauth.v2.access failed".to_string(),
+        }
+    }
+
+    /// Slack method body the chat could not read.
+    pub fn settings_slack_method_body_failed(&self, target: &str, error: &str) -> String {
+        match self.interface_language {
+            InterfaceLanguage::German => format!("Slack {target} Inhalt: {error}"),
+            InterfaceLanguage::English => format!("slack {target} body: {error}"),
+        }
+    }
+
+    /// Slack method JSON the chat could not parse.
+    pub fn settings_slack_method_json_failed(&self, target: &str, error: &str) -> String {
+        match self.interface_language {
+            InterfaceLanguage::German => format!("Slack {target} JSON: {error}"),
+            InterfaceLanguage::English => format!("slack {target} json: {error}"),
+        }
+    }
+
+    /// Slack method HTTP status the chat received.
+    pub fn settings_slack_method_http_status(
+        &self,
+        target: &str,
+        status: &str,
+        body: &str,
+    ) -> String {
+        match self.interface_language {
+            InterfaceLanguage::German => format!("Slack {target} HTTP {status}: {body}"),
+            InterfaceLanguage::English => format!("slack {target} HTTP {status}: {body}"),
+        }
+    }
+
+    /// Slack method the chat could not call.
+    pub fn settings_slack_method_failed(&self, target: &str, error: &str) -> String {
+        match self.interface_language {
+            InterfaceLanguage::German => format!("Slack {target}: {error}"),
+            InterfaceLanguage::English => format!("slack {target}: {error}"),
+        }
+    }
+
+    /// Slack conversation list the chat could not read.
+    pub fn settings_slack_list_failed(&self) -> String {
+        match self.interface_language {
+            InterfaceLanguage::German => "conversations.list fehlgeschlagen".to_string(),
+            InterfaceLanguage::English => "conversations.list failed".to_string(),
+        }
+    }
+
+    /// Slack history the chat could not read.
+    pub fn settings_slack_history_failed(&self) -> String {
+        match self.interface_language {
+            InterfaceLanguage::German => "conversations.history fehlgeschlagen".to_string(),
+            InterfaceLanguage::English => "conversations.history failed".to_string(),
+        }
+    }
+
+    /// Slack post the chat could not send.
+    pub fn settings_slack_post_failed(&self) -> String {
+        match self.interface_language {
+            InterfaceLanguage::German => "chat.postMessage fehlgeschlagen".to_string(),
+            InterfaceLanguage::English => "chat.postMessage failed".to_string(),
+        }
+    }
+
+    /// Slack mark-read the chat could not finish.
+    pub fn settings_slack_mark_failed(&self) -> String {
+        match self.interface_language {
+            InterfaceLanguage::German => "conversations.mark fehlgeschlagen".to_string(),
+            InterfaceLanguage::English => "conversations.mark failed".to_string(),
+        }
+    }
+
+    /// Talk Session the chat could not use.
+    pub fn settings_talk_session_offline(&self) -> String {
+        match self.interface_language {
+            InterfaceLanguage::German => "Talk-Session ist offline".to_string(),
+            InterfaceLanguage::English => "Talk Session offline".to_string(),
+        }
+    }
+
+    /// Talk GET body the chat could not read.
+    pub fn settings_talk_get_body_failed(&self, target: &str, error: &str) -> String {
+        match self.interface_language {
+            InterfaceLanguage::German => format!("Talk GET {target} Inhalt: {error}"),
+            InterfaceLanguage::English => format!("talk GET {target} body: {error}"),
+        }
+    }
+
+    /// Talk GET JSON the chat could not parse.
+    pub fn settings_talk_get_json_failed(&self, target: &str, error: &str) -> String {
+        match self.interface_language {
+            InterfaceLanguage::German => format!("Talk GET {target} JSON: {error}"),
+            InterfaceLanguage::English => format!("talk GET {target} json: {error}"),
+        }
+    }
+
+    /// Talk GET HTTP status the chat received.
+    pub fn settings_talk_get_http_status(&self, target: &str, status: &str, body: &str) -> String {
+        match self.interface_language {
+            InterfaceLanguage::German => format!("Talk GET {target} HTTP {status}: {body}"),
+            InterfaceLanguage::English => format!("talk GET {target} HTTP {status}: {body}"),
+        }
+    }
+
+    /// Talk GET the chat could not finish.
+    pub fn settings_talk_get_failed(&self, target: &str, error: &str) -> String {
+        match self.interface_language {
+            InterfaceLanguage::German => format!("Talk GET {target} fehlgeschlagen: {error}"),
+            InterfaceLanguage::English => format!("talk GET {target}: {error}"),
+        }
+    }
+
+    /// Talk POST body the chat could not encode.
+    pub fn settings_talk_post_encode_failed(&self, target: &str, error: &str) -> String {
+        match self.interface_language {
+            InterfaceLanguage::German => {
+                format!("Talk POST {target} kodieren fehlgeschlagen: {error}")
+            }
+            InterfaceLanguage::English => format!("talk POST {target} encode: {error}"),
+        }
+    }
+
+    /// Talk POST body the chat could not read.
+    pub fn settings_talk_post_body_failed(&self, target: &str, error: &str) -> String {
+        match self.interface_language {
+            InterfaceLanguage::German => format!("Talk POST {target} Inhalt: {error}"),
+            InterfaceLanguage::English => format!("talk POST {target} body: {error}"),
+        }
+    }
+
+    /// Talk POST JSON the chat could not parse.
+    pub fn settings_talk_post_json_failed(&self, target: &str, error: &str) -> String {
+        match self.interface_language {
+            InterfaceLanguage::German => format!("Talk POST {target} JSON: {error}"),
+            InterfaceLanguage::English => format!("talk POST {target} json: {error}"),
+        }
+    }
+
+    /// Talk POST HTTP status the chat received.
+    pub fn settings_talk_post_http_status(&self, target: &str, status: &str, body: &str) -> String {
+        match self.interface_language {
+            InterfaceLanguage::German => format!("Talk POST {target} HTTP {status}: {body}"),
+            InterfaceLanguage::English => format!("talk POST {target} HTTP {status}: {body}"),
+        }
+    }
+
+    /// Talk POST the chat could not finish.
+    pub fn settings_talk_post_failed(&self, target: &str, error: &str) -> String {
+        match self.interface_language {
+            InterfaceLanguage::German => format!("Talk POST {target} fehlgeschlagen: {error}"),
+            InterfaceLanguage::English => format!("talk POST {target}: {error}"),
+        }
+    }
+
+    /// Talk chat history OCS status the chat received.
+    pub fn settings_talk_history_status(&self, status: &str) -> String {
+        match self.interface_language {
+            InterfaceLanguage::German => format!("Talk-Chatverlauf OCS-Status {status}"),
+            InterfaceLanguage::English => format!("talk chat history OCS status {status}"),
+        }
+    }
+
+    /// Talk mark-read OCS status the chat received.
+    pub fn settings_talk_mark_status(&self, status: &str) -> String {
+        match self.interface_language {
+            InterfaceLanguage::German => format!("Talk mark-read OCS-Status {status}"),
+            InterfaceLanguage::English => format!("talk mark-read OCS status {status}"),
+        }
+    }
+
+    /// Talk room list OCS status the chat received.
+    pub fn settings_talk_room_list_status(&self, status: &str) -> String {
+        match self.interface_language {
+            InterfaceLanguage::German => format!("Talk-Raumliste OCS-Status {status}"),
+            InterfaceLanguage::English => format!("talk room list OCS status {status}"),
+        }
+    }
+
+    /// Talk send OCS status the chat received.
+    pub fn settings_talk_send_status(&self, status: &str) -> String {
+        match self.interface_language {
+            InterfaceLanguage::German => format!("Talk-Senden OCS-Status {status}"),
+            InterfaceLanguage::English => format!("talk send OCS status {status}"),
+        }
+    }
+
+    /// Plugin list the chat could not decode.
+    pub fn settings_plugin_list_decode_failed(&self, error: &str) -> String {
+        match self.interface_language {
+            InterfaceLanguage::German => format!("Plugin-Liste dekodieren: {error}"),
+            InterfaceLanguage::English => format!("plugin list decode: {error}"),
+        }
+    }
+
+    /// Plugin messages the chat could not decode.
+    pub fn settings_plugin_messages_decode_failed(&self, error: &str) -> String {
+        match self.interface_language {
+            InterfaceLanguage::German => format!("Plugin-Nachrichten dekodieren: {error}"),
+            InterfaceLanguage::English => format!("plugin messages decode: {error}"),
+        }
+    }
+
+    /// Plugin RPC the chat could not decode.
+    pub fn settings_plugin_rpc_decode_failed(&self, error: &str) -> String {
+        match self.interface_language {
+            InterfaceLanguage::German => format!("Plugin-RPC dekodieren: {error}"),
+            InterfaceLanguage::English => format!("plugin rpc decode: {error}"),
+        }
+    }
+
+    /// Plugin RPC the chat saw end of input.
+    pub fn settings_plugin_rpc_eof(&self) -> String {
+        match self.interface_language {
+            InterfaceLanguage::German => "Plugin-RPC-Ende".to_string(),
+            InterfaceLanguage::English => "plugin rpc eof".to_string(),
+        }
+    }
+
+    /// Plugin RPC the chat could not flush.
+    pub fn settings_plugin_rpc_flush_failed(&self, error: &str) -> String {
+        match self.interface_language {
+            InterfaceLanguage::German => format!("Plugin-RPC leeren: {error}"),
+            InterfaceLanguage::English => format!("plugin rpc flush: {error}"),
+        }
+    }
+
+    /// Plugin RPC id the chat did not expect.
+    pub fn settings_plugin_rpc_id_mismatch(&self, expected: &str, got: &str) -> String {
+        match self.interface_language {
+            InterfaceLanguage::German => {
+                format!("Plugin-RPC-ID stimmt nicht: erwartet {expected}, erhalten {got}")
+            }
+            InterfaceLanguage::English => {
+                format!("plugin rpc id mismatch: expected {expected}, got {got}")
+            }
+        }
+    }
+
+    /// Plugin RPC response without an id.
+    pub fn settings_plugin_rpc_missing_id(&self) -> String {
+        match self.interface_language {
+            InterfaceLanguage::German => "Plugin-RPC ohne ID".to_string(),
+            InterfaceLanguage::English => "plugin rpc missing id".to_string(),
+        }
+    }
+
+    /// Plugin RPC response without a result.
+    pub fn settings_plugin_rpc_missing_result(&self) -> String {
+        match self.interface_language {
+            InterfaceLanguage::German => "Plugin-RPC ohne Resultat".to_string(),
+            InterfaceLanguage::English => "plugin rpc missing result".to_string(),
+        }
+    }
+
+    /// Plugin RPC error without a message.
+    pub fn settings_plugin_rpc_error(&self) -> String {
+        match self.interface_language {
+            InterfaceLanguage::German => "Plugin-RPC-Fehler".to_string(),
+            InterfaceLanguage::English => "plugin rpc error".to_string(),
+        }
+    }
+
+    /// Plugin RPC the chat could not read.
+    pub fn settings_plugin_rpc_read_failed(&self, error: &str) -> String {
+        match self.interface_language {
+            InterfaceLanguage::German => format!("Plugin-RPC lesen: {error}"),
+            InterfaceLanguage::English => format!("plugin rpc read: {error}"),
+        }
+    }
+
+    /// Plugin RPC the chat could not write.
+    pub fn settings_plugin_rpc_write_failed(&self, error: &str) -> String {
+        match self.interface_language {
+            InterfaceLanguage::German => format!("Plugin-RPC schreiben: {error}"),
+            InterfaceLanguage::English => format!("plugin rpc write: {error}"),
+        }
+    }
+
+    /// Plugin process the chat could not start.
+    pub fn settings_plugin_spawn_failed(&self, name: &str, error: &str) -> String {
+        match self.interface_language {
+            InterfaceLanguage::German => format!("Plugin starten '{name}': {error}"),
+            InterfaceLanguage::English => format!("plugin spawn '{name}': {error}"),
+        }
+    }
+
+    /// Plugin process without stdin.
+    pub fn settings_plugin_spawn_stdin_missing(&self) -> String {
+        match self.interface_language {
+            InterfaceLanguage::German => "Plugin-Start ohne stdin".to_string(),
+            InterfaceLanguage::English => "plugin spawn missing stdin".to_string(),
+        }
+    }
+
+    /// Plugin process without stdout.
+    pub fn settings_plugin_spawn_stdout_missing(&self) -> String {
+        match self.interface_language {
+            InterfaceLanguage::German => "Plugin-Start ohne stdout".to_string(),
+            InterfaceLanguage::English => "plugin spawn missing stdout".to_string(),
+        }
+    }
+
+    /// Ollama chat body Babelfish could not read.
+    pub fn settings_ollama_chat_body_failed(&self, error: &str) -> String {
+        match self.interface_language {
+            InterfaceLanguage::German => format!("Ollama-Chat-Inhalt: {error}"),
+            InterfaceLanguage::English => format!("ollama chat body: {error}"),
+        }
+    }
+
+    /// Ollama chat JSON Babelfish could not parse.
+    pub fn settings_ollama_chat_json_failed(&self, error: &str) -> String {
+        match self.interface_language {
+            InterfaceLanguage::German => format!("Ollama-Chat JSON: {error}"),
+            InterfaceLanguage::English => format!("ollama chat json: {error}"),
+        }
+    }
+
+    /// Ollama chat HTTP status Babelfish received.
+    pub fn settings_ollama_chat_http_status(&self, status: &str, body: &str) -> String {
+        match self.interface_language {
+            InterfaceLanguage::German => format!("Ollama-Chat HTTP {status}: {body}"),
+            InterfaceLanguage::English => format!("ollama chat HTTP {status}: {body}"),
+        }
+    }
+
+    /// Ollama chat Babelfish could not finish.
+    pub fn settings_ollama_chat_failed(&self, error: &str) -> String {
+        match self.interface_language {
+            InterfaceLanguage::German => format!("Ollama-Chat: {error}"),
+            InterfaceLanguage::English => format!("ollama chat: {error}"),
+        }
+    }
+
+    /// CDP target list JSON the stage could not parse.
+    pub fn settings_cdp_json_list_failed(&self, error: &str) -> String {
+        match self.interface_language {
+            InterfaceLanguage::German => format!("CDP /json/list JSON ungültig: {error}"),
+            InterfaceLanguage::English => format!("CDP /json/list JSON is invalid: {error}"),
+        }
+    }
+
+    /// CDP error object the stage received.
+    pub fn settings_cdp_error_object(&self, error: &str) -> String {
+        match self.interface_language {
+            InterfaceLanguage::German => format!("CDP Fehler: {error}"),
+            InterfaceLanguage::English => format!("CDP error: {error}"),
+        }
+    }
+
+    /// CDP HTTP response the stage could not read.
+    pub fn settings_cdp_http_read_failed(&self, error: &str) -> String {
+        match self.interface_language {
+            InterfaceLanguage::German => format!("CDP HTTP-Antwort lesen fehlgeschlagen: {error}"),
+            InterfaceLanguage::English => format!("Could not read the CDP HTTP response: {error}"),
+        }
+    }
+
+    /// CDP HTTP response without a header end.
+    pub fn settings_cdp_http_headers_incomplete(&self) -> String {
+        match self.interface_language {
+            InterfaceLanguage::German => {
+                "CDP HTTP-Antwort unvollständig (Header-Ende fehlt)".to_string()
+            }
+            InterfaceLanguage::English => {
+                "CDP HTTP response is incomplete (header end is missing)".to_string()
+            }
+        }
+    }
+
+    /// CDP HTTP body the stage could not read.
+    pub fn settings_cdp_http_body_failed(&self, error: &str) -> String {
+        match self.interface_language {
+            InterfaceLanguage::German => format!("CDP HTTP-Body lesen fehlgeschlagen: {error}"),
+            InterfaceLanguage::English => format!("Could not read the CDP HTTP body: {error}"),
+        }
+    }
+
+    /// CDP HTTP request the stage could not send.
+    pub fn settings_cdp_http_request_failed(&self, error: &str) -> String {
+        match self.interface_language {
+            InterfaceLanguage::German => format!("CDP HTTP-Request fehlgeschlagen: {error}"),
+            InterfaceLanguage::English => format!("CDP HTTP request failed: {error}"),
+        }
+    }
+
+    /// CDP HTTP connection the stage could not open.
+    pub fn settings_cdp_http_connect_failed(&self, error: &str) -> String {
+        match self.interface_language {
+            InterfaceLanguage::German => format!("CDP HTTP-Verbindung fehlgeschlagen: {error}"),
+            InterfaceLanguage::English => format!("CDP HTTP connection failed: {error}"),
+        }
+    }
+
+    /// CDP JSON the stage could not parse.
+    pub fn settings_cdp_json_failed(&self, error: &str) -> String {
+        match self.interface_language {
+            InterfaceLanguage::German => format!("CDP JSON-Antwort ungültig: {error}"),
+            InterfaceLanguage::English => format!("CDP JSON response is invalid: {error}"),
+        }
+    }
+
+    /// CDP WebSocket the stage saw close.
+    pub fn settings_cdp_websocket_closed(&self) -> String {
+        match self.interface_language {
+            InterfaceLanguage::German => "CDP WebSocket vor Antwort geschlossen".to_string(),
+            InterfaceLanguage::English => "CDP WebSocket closed before a response".to_string(),
+        }
+    }
+
+    /// CDP WebSocket the stage could not open.
+    pub fn settings_cdp_websocket_connect_failed(&self, error: &str) -> String {
+        match self.interface_language {
+            InterfaceLanguage::German => {
+                format!("CDP WebSocket-Verbindung fehlgeschlagen: {error}")
+            }
+            InterfaceLanguage::English => format!("CDP WebSocket connection failed: {error}"),
+        }
+    }
+
+    /// CDP reply the stage could not read.
+    pub fn settings_cdp_reply_read_failed(&self, error: &str) -> String {
+        match self.interface_language {
+            InterfaceLanguage::German => format!("CDP-Antwort lesen fehlgeschlagen: {error}"),
+            InterfaceLanguage::English => format!("Could not read the CDP reply: {error}"),
+        }
+    }
+
+    /// CDP command the stage could not send.
+    pub fn settings_cdp_command_failed(&self, error: &str) -> String {
+        match self.interface_language {
+            InterfaceLanguage::German => format!("CDP-Befehl senden fehlgeschlagen: {error}"),
+            InterfaceLanguage::English => format!("Could not send the CDP command: {error}"),
+        }
+    }
+
+    /// CDP port the stage could not read.
+    pub fn settings_cdp_port_read_failed(&self, error: &str) -> String {
+        match self.interface_language {
+            InterfaceLanguage::German => format!("CDP-Port lesen fehlgeschlagen: {error}"),
+            InterfaceLanguage::English => format!("Could not read the CDP port: {error}"),
+        }
+    }
+
+    /// CDP port the stage could not bind.
+    pub fn settings_cdp_port_bind_failed(&self, error: &str) -> String {
+        match self.interface_language {
+            InterfaceLanguage::German => format!("Freien CDP-Port binden fehlgeschlagen: {error}"),
+            InterfaceLanguage::English => format!("Could not bind a free CDP port: {error}"),
+        }
+    }
+
+    /// Process the stage could not start.
+    pub fn settings_process_start_failed(&self, name: &str, error: &str) -> String {
+        match self.interface_language {
+            InterfaceLanguage::German => {
+                format!("Prozess '{name}' starten fehlgeschlagen: {error}")
+            }
+            InterfaceLanguage::English => format!("Could not start process '{name}': {error}"),
+        }
+    }
+
+    /// URL the stage could not open.
+    pub fn settings_url_open_failed(&self, error: &str) -> String {
+        match self.interface_language {
+            InterfaceLanguage::German => format!("URL öffnen fehlgeschlagen: {error}"),
+            InterfaceLanguage::English => format!("Could not open the URL: {error}"),
+        }
+    }
+
+    /// MeetingStage mute without a running stage.
+    pub fn settings_stage_mute_without_stage(&self) -> String {
+        match self.interface_language {
+            InterfaceLanguage::German => "Keine aktive MeetingStage zum Stummschalten".to_string(),
+            InterfaceLanguage::English => "No active MeetingStage to mute".to_string(),
+        }
+    }
+
+    /// Stage profile directory the stage could not create.
+    pub fn settings_stage_profile_dir_failed(&self, name: &str, error: &str) -> String {
+        match self.interface_language {
+            InterfaceLanguage::German => {
+                format!("Stage-Profilverzeichnis '{name}' erstellen fehlgeschlagen: {error}")
+            }
+            InterfaceLanguage::English => {
+                format!("Could not create stage profile directory '{name}': {error}")
+            }
+        }
+    }
+
+    /// Native call the embedded MeetingStage does not open.
+    pub fn settings_stage_native_call_unsupported(&self) -> String {
+        match self.interface_language {
+            InterfaceLanguage::German => {
+                "SIP/NativeCall wird noch nicht über die Embedded MeetingStage geöffnet".to_string()
+            }
+            InterfaceLanguage::English => {
+                "SIP/NativeCall is not opened in the embedded MeetingStage yet".to_string()
+            }
+        }
+    }
+
+    /// Chromium binary the MeetingStage could not find.
+    pub fn settings_stage_chromium_binary_missing(&self) -> String {
+        match self.interface_language {
+            InterfaceLanguage::German => {
+                "Kein Chromium/Chrome-Binary gefunden (/usr/bin/chromium, google-chrome)"
+                    .to_string()
+            }
+            InterfaceLanguage::English => {
+                "No Chromium/Chrome binary found (/usr/bin/chromium, google-chrome)".to_string()
+            }
+        }
+    }
+
+    /// Running Session the MeetingStage cannot show.
+    pub fn settings_stage_borrowed_session_unsupported(&self) -> String {
+        match self.interface_language {
+            InterfaceLanguage::German => {
+                "Laufende Session kann nicht als MeetingStage gezeigt werden".to_string()
+            }
+            InterfaceLanguage::English => {
+                "The running Session cannot be shown as a MeetingStage".to_string()
+            }
+        }
+    }
+
+    /// SIP password the call could not find.
+    pub fn settings_sip_password_missing_runtime(&self) -> String {
+        match self.interface_language {
+            InterfaceLanguage::German => "SIP password fehlt".to_string(),
+            InterfaceLanguage::English => "SIP password is missing".to_string(),
+        }
+    }
+
+    /// SIP registrar and username the call requires.
+    pub fn settings_sip_registrar_required_runtime(&self) -> String {
+        match self.interface_language {
+            InterfaceLanguage::German => "SIP registrar und username sind Pflicht".to_string(),
+            InterfaceLanguage::English => "SIP registrar and username are required".to_string(),
+        }
+    }
+
+    /// SIP target the call does not have.
+    pub fn settings_sip_target_missing(&self) -> String {
+        match self.interface_language {
+            InterfaceLanguage::German => "SIP-Ziel fehlt".to_string(),
+            InterfaceLanguage::English => "SIP target is missing".to_string(),
+        }
+    }
+
+    /// Matrix room the chat cannot decrypt.
+    pub fn settings_matrix_encrypted_fallback(&self) -> String {
+        match self.interface_language {
+            InterfaceLanguage::German => "verschlüsselt — in Element öffnen".to_string(),
+            InterfaceLanguage::English => "encrypted — open in Element".to_string(),
+        }
+    }
+
+    /// Babelfish action while Babelfish is off.
+    pub fn settings_babelfish_disabled(&self) -> String {
+        match self.interface_language {
+            InterfaceLanguage::German => "Babelfish ist deaktiviert".to_string(),
+            InterfaceLanguage::English => "Babelfish is disabled".to_string(),
+        }
+    }
+
+    /// Babelfish summary without an open thread.
+    pub fn settings_babelfish_thread_missing(&self) -> String {
+        match self.interface_language {
+            InterfaceLanguage::German => "Kein offener Thread".to_string(),
+            InterfaceLanguage::English => "No open thread".to_string(),
+        }
+    }
+
+    /// Babelfish summary without a selected event.
+    pub fn settings_babelfish_event_missing(&self) -> String {
+        match self.interface_language {
+            InterfaceLanguage::German => "Kein ausgewähltes Ereignis".to_string(),
+            InterfaceLanguage::English => "No event selected".to_string(),
+        }
+    }
+
+    /// Babelfish event without an account.
+    pub fn settings_babelfish_event_account_missing(&self) -> String {
+        match self.interface_language {
+            InterfaceLanguage::German => "Ereignis ohne Account".to_string(),
+            InterfaceLanguage::English => "Event has no account".to_string(),
+        }
+    }
+
+    /// CDP page target the stage did not find.
+    pub fn settings_cdp_page_target_missing(&self) -> String {
+        match self.interface_language {
+            InterfaceLanguage::German => "kein CDP page target gefunden".to_string(),
+            InterfaceLanguage::English => "no CDP page target found".to_string(),
+        }
+    }
+
+    /// CDP page target the stage is still waiting for.
+    pub fn settings_cdp_page_target_pending(&self) -> String {
+        match self.interface_language {
+            InterfaceLanguage::German => "CDP liefert noch kein page target".to_string(),
+            InterfaceLanguage::English => "CDP has no page target yet".to_string(),
+        }
+    }
+
     /// Keyring entry the calendar sync could not open.
     pub fn settings_keyring_entry_failed(&self, error: &str) -> String {
         match self.interface_language {
@@ -2594,6 +3382,329 @@ impl HubController {
         }
         if let Some(kind) = message.strip_prefix("unknown conversation kind ") {
             return self.settings_unknown_conversation_kind(kind);
+        }
+        if message == "Matrix Session offline" {
+            return self.settings_matrix_session_offline();
+        }
+        if let Some(error) = message.strip_prefix("matrix MXID: ") {
+            return self.settings_matrix_mxid_failed(error);
+        }
+        if message == "matrix client lock" {
+            return self.settings_matrix_client_lock();
+        }
+        if let Some(error) = message.strip_prefix("matrix client: ") {
+            return self.settings_matrix_client_failed(error);
+        }
+        if let Some(error) = message.strip_prefix("matrix homeserver URL: ") {
+            return self.settings_matrix_homeserver_url_failed(error);
+        }
+        if let Some(error) = message.strip_prefix("matrix mark_read: ") {
+            return self.settings_matrix_mark_read_failed(error);
+        }
+        if let Some(error) = message.strip_prefix("matrix messages: ") {
+            return self.settings_matrix_messages_failed(error);
+        }
+        if message == "matrix ping failed" {
+            return self.settings_matrix_ping_failed();
+        }
+        if let Some(error) = message.strip_prefix("matrix restore_session: ") {
+            return self.settings_matrix_restore_session_failed(error);
+        }
+        if let Some(error) = message.strip_prefix("matrix room id: ") {
+            return self.settings_matrix_room_id_failed(error);
+        }
+        if message == "matrix room not joined" {
+            return self.settings_matrix_room_not_joined();
+        }
+        if let Some(error) = message.strip_prefix("matrix send: ") {
+            return self.settings_matrix_send_failed(error);
+        }
+        if let Some(error) = message.strip_prefix("matrix whoami: ") {
+            return self.settings_matrix_whoami_failed(error);
+        }
+        if message == "Slack Session offline" {
+            return self.settings_slack_session_offline();
+        }
+        if let Some(rest) = message.strip_prefix("slack oauth HTTP ")
+            && let Some((status, body)) = rest.split_once(": ")
+        {
+            return self.settings_slack_oauth_http_status(status, body);
+        }
+        if let Some(error) = message.strip_prefix("slack oauth body: ") {
+            return self.settings_slack_oauth_body_failed(error);
+        }
+        if let Some(error) = message.strip_prefix("slack oauth client: ") {
+            return self.settings_slack_oauth_client_failed(error);
+        }
+        if let Some(error) = message.strip_prefix("slack oauth exchange: ") {
+            return self.settings_slack_oauth_exchange_failed(error);
+        }
+        if let Some(error) = message.strip_prefix("slack oauth json: ") {
+            return self.settings_slack_oauth_json_failed(error);
+        }
+        if message == "slack oauth missing access_token" {
+            return self.settings_slack_oauth_token_missing();
+        }
+        if message == "slack oauth missing authed_user" {
+            return self.settings_slack_oauth_user_missing();
+        }
+        if message == "slack oauth missing team" {
+            return self.settings_slack_oauth_team_missing();
+        }
+        if message == "oauth.v2.access failed" {
+            return self.settings_slack_oauth_access_failed();
+        }
+        if let Some(rest) = message.strip_prefix("slack ")
+            && let Some((target, error)) = rest.split_once(" body: ")
+        {
+            return self.settings_slack_method_body_failed(target, error);
+        }
+        if let Some(rest) = message.strip_prefix("slack ")
+            && let Some((target, error)) = rest.split_once(" json: ")
+        {
+            return self.settings_slack_method_json_failed(target, error);
+        }
+        if let Some(rest) = message.strip_prefix("slack ")
+            && let Some((target, rest)) = rest.split_once(" HTTP ")
+            && let Some((status, body)) = rest.split_once(": ")
+        {
+            return self.settings_slack_method_http_status(target, status, body);
+        }
+        if let Some(rest) = message.strip_prefix("slack ")
+            && let Some((target, error)) = rest.split_once(": ")
+        {
+            return self.settings_slack_method_failed(target, error);
+        }
+        if message == "conversations.list failed" {
+            return self.settings_slack_list_failed();
+        }
+        if message == "conversations.history failed" {
+            return self.settings_slack_history_failed();
+        }
+        if message == "chat.postMessage failed" {
+            return self.settings_slack_post_failed();
+        }
+        if message == "conversations.mark failed" {
+            return self.settings_slack_mark_failed();
+        }
+        if message == "Talk Session offline" {
+            return self.settings_talk_session_offline();
+        }
+        if let Some(rest) = message.strip_prefix("talk GET ")
+            && let Some((target, error)) = rest.split_once(" body: ")
+        {
+            return self.settings_talk_get_body_failed(target, error);
+        }
+        if let Some(rest) = message.strip_prefix("talk GET ")
+            && let Some((target, error)) = rest.split_once(" json: ")
+        {
+            return self.settings_talk_get_json_failed(target, error);
+        }
+        if let Some(rest) = message.strip_prefix("talk GET ")
+            && let Some((target, rest)) = rest.split_once(" HTTP ")
+            && let Some((status, body)) = rest.split_once(": ")
+        {
+            return self.settings_talk_get_http_status(target, status, body);
+        }
+        if let Some(rest) = message.strip_prefix("talk GET ")
+            && let Some((target, error)) = rest.split_once(": ")
+        {
+            return self.settings_talk_get_failed(target, error);
+        }
+        if let Some(rest) = message.strip_prefix("talk POST ")
+            && let Some((target, error)) = rest.split_once(" encode: ")
+        {
+            return self.settings_talk_post_encode_failed(target, error);
+        }
+        if let Some(rest) = message.strip_prefix("talk POST ")
+            && let Some((target, error)) = rest.split_once(" body: ")
+        {
+            return self.settings_talk_post_body_failed(target, error);
+        }
+        if let Some(rest) = message.strip_prefix("talk POST ")
+            && let Some((target, error)) = rest.split_once(" json: ")
+        {
+            return self.settings_talk_post_json_failed(target, error);
+        }
+        if let Some(rest) = message.strip_prefix("talk POST ")
+            && let Some((target, rest)) = rest.split_once(" HTTP ")
+            && let Some((status, body)) = rest.split_once(": ")
+        {
+            return self.settings_talk_post_http_status(target, status, body);
+        }
+        if let Some(rest) = message.strip_prefix("talk POST ")
+            && let Some((target, error)) = rest.split_once(": ")
+        {
+            return self.settings_talk_post_failed(target, error);
+        }
+        if let Some(status) = message.strip_prefix("talk chat history OCS status ") {
+            return self.settings_talk_history_status(status);
+        }
+        if let Some(status) = message.strip_prefix("talk mark-read OCS status ") {
+            return self.settings_talk_mark_status(status);
+        }
+        if let Some(status) = message.strip_prefix("talk room list OCS status ") {
+            return self.settings_talk_room_list_status(status);
+        }
+        if let Some(status) = message.strip_prefix("talk send OCS status ") {
+            return self.settings_talk_send_status(status);
+        }
+        if let Some(error) = message.strip_prefix("plugin list decode: ") {
+            return self.settings_plugin_list_decode_failed(error);
+        }
+        if let Some(error) = message.strip_prefix("plugin messages decode: ") {
+            return self.settings_plugin_messages_decode_failed(error);
+        }
+        if let Some(error) = message.strip_prefix("plugin rpc decode: ") {
+            return self.settings_plugin_rpc_decode_failed(error);
+        }
+        if message == "plugin rpc eof" {
+            return self.settings_plugin_rpc_eof();
+        }
+        if let Some(error) = message.strip_prefix("plugin rpc flush: ") {
+            return self.settings_plugin_rpc_flush_failed(error);
+        }
+        if let Some(rest) = message.strip_prefix("plugin rpc id mismatch: expected ")
+            && let Some((expected, got)) = rest.split_once(", got ")
+        {
+            return self.settings_plugin_rpc_id_mismatch(expected, got);
+        }
+        if message == "plugin rpc missing id" {
+            return self.settings_plugin_rpc_missing_id();
+        }
+        if message == "plugin rpc missing result" {
+            return self.settings_plugin_rpc_missing_result();
+        }
+        if message == "plugin rpc error" {
+            return self.settings_plugin_rpc_error();
+        }
+        if let Some(error) = message.strip_prefix("plugin rpc read: ") {
+            return self.settings_plugin_rpc_read_failed(error);
+        }
+        if let Some(error) = message.strip_prefix("plugin rpc write: ") {
+            return self.settings_plugin_rpc_write_failed(error);
+        }
+        if let Some(rest) = message.strip_prefix("plugin spawn '")
+            && let Some((name, error)) = rest.split_once("': ")
+        {
+            return self.settings_plugin_spawn_failed(name, error);
+        }
+        if message == "plugin spawn missing stdin" {
+            return self.settings_plugin_spawn_stdin_missing();
+        }
+        if message == "plugin spawn missing stdout" {
+            return self.settings_plugin_spawn_stdout_missing();
+        }
+        if let Some(error) = message.strip_prefix("ollama chat body: ") {
+            return self.settings_ollama_chat_body_failed(error);
+        }
+        if let Some(error) = message.strip_prefix("ollama chat json: ") {
+            return self.settings_ollama_chat_json_failed(error);
+        }
+        if let Some(rest) = message.strip_prefix("ollama chat HTTP ")
+            && let Some((status, body)) = rest.split_once(": ")
+        {
+            return self.settings_ollama_chat_http_status(status, body);
+        }
+        if let Some(error) = message.strip_prefix("ollama chat: ") {
+            return self.settings_ollama_chat_failed(error);
+        }
+        if let Some(error) = message.strip_prefix("CDP /json/list JSON ungültig: ") {
+            return self.settings_cdp_json_list_failed(error);
+        }
+        if let Some(error) = message.strip_prefix("CDP Fehler: ") {
+            return self.settings_cdp_error_object(error);
+        }
+        if let Some(error) = message.strip_prefix("CDP HTTP-Antwort lesen fehlgeschlagen: ") {
+            return self.settings_cdp_http_read_failed(error);
+        }
+        if message == "CDP HTTP-Antwort unvollständig (Header-Ende fehlt)" {
+            return self.settings_cdp_http_headers_incomplete();
+        }
+        if let Some(error) = message.strip_prefix("CDP HTTP-Body lesen fehlgeschlagen: ") {
+            return self.settings_cdp_http_body_failed(error);
+        }
+        if let Some(error) = message.strip_prefix("CDP HTTP-Request fehlgeschlagen: ") {
+            return self.settings_cdp_http_request_failed(error);
+        }
+        if let Some(error) = message.strip_prefix("CDP HTTP-Verbindung fehlgeschlagen: ") {
+            return self.settings_cdp_http_connect_failed(error);
+        }
+        if let Some(error) = message.strip_prefix("CDP JSON-Antwort ungültig: ") {
+            return self.settings_cdp_json_failed(error);
+        }
+        if message == "CDP WebSocket vor Antwort geschlossen" {
+            return self.settings_cdp_websocket_closed();
+        }
+        if let Some(error) = message.strip_prefix("CDP WebSocket-Verbindung fehlgeschlagen: ") {
+            return self.settings_cdp_websocket_connect_failed(error);
+        }
+        if let Some(error) = message.strip_prefix("CDP-Antwort lesen fehlgeschlagen: ") {
+            return self.settings_cdp_reply_read_failed(error);
+        }
+        if let Some(error) = message.strip_prefix("CDP-Befehl senden fehlgeschlagen: ") {
+            return self.settings_cdp_command_failed(error);
+        }
+        if let Some(error) = message.strip_prefix("CDP-Port lesen fehlgeschlagen: ") {
+            return self.settings_cdp_port_read_failed(error);
+        }
+        if let Some(error) = message.strip_prefix("Freien CDP-Port binden fehlgeschlagen: ") {
+            return self.settings_cdp_port_bind_failed(error);
+        }
+        if let Some(rest) = message.strip_prefix("Prozess '")
+            && let Some((name, error)) = rest.split_once("' starten fehlgeschlagen: ")
+        {
+            return self.settings_process_start_failed(name, error);
+        }
+        if let Some(error) = message.strip_prefix("URL öffnen fehlgeschlagen: ") {
+            return self.settings_url_open_failed(error);
+        }
+        if message == "Keine aktive MeetingStage zum Stummschalten" {
+            return self.settings_stage_mute_without_stage();
+        }
+        if let Some(rest) = message.strip_prefix("Stage-Profilverzeichnis '")
+            && let Some((name, error)) = rest.split_once("' erstellen fehlgeschlagen: ")
+        {
+            return self.settings_stage_profile_dir_failed(name, error);
+        }
+        if message == "SIP/NativeCall wird noch nicht über die Embedded MeetingStage geöffnet" {
+            return self.settings_stage_native_call_unsupported();
+        }
+        if message == "Kein Chromium/Chrome-Binary gefunden (/usr/bin/chromium, google-chrome)" {
+            return self.settings_stage_chromium_binary_missing();
+        }
+        if message == "Laufende Session kann nicht als MeetingStage gezeigt werden" {
+            return self.settings_stage_borrowed_session_unsupported();
+        }
+        if message == "SIP password fehlt" {
+            return self.settings_sip_password_missing_runtime();
+        }
+        if message == "SIP registrar und username sind Pflicht" {
+            return self.settings_sip_registrar_required_runtime();
+        }
+        if message == "SIP-Ziel fehlt" {
+            return self.settings_sip_target_missing();
+        }
+        if message == "verschlüsselt — in Element öffnen" {
+            return self.settings_matrix_encrypted_fallback();
+        }
+        if message == "Babelfish ist deaktiviert" {
+            return self.settings_babelfish_disabled();
+        }
+        if message == "Kein offener Thread" {
+            return self.settings_babelfish_thread_missing();
+        }
+        if message == "Kein ausgewähltes Ereignis" {
+            return self.settings_babelfish_event_missing();
+        }
+        if message == "Ereignis ohne Account" {
+            return self.settings_babelfish_event_account_missing();
+        }
+        if message == "kein CDP page target gefunden" {
+            return self.settings_cdp_page_target_missing();
+        }
+        if message == "CDP liefert noch kein page target" {
+            return self.settings_cdp_page_target_pending();
         }
         if let Some(error) = message.strip_prefix("keyring read failed: ") {
             return self.settings_keyring_read_failed(error);
@@ -4800,6 +5911,819 @@ mod tests {
         assert_eq!(
             hub.settings_unknown_conversation_kind("Nope"),
             "unknown conversation kind Nope"
+        );
+    }
+
+    #[test]
+    fn english_matrix_session_offline_names_the_session() {
+        let hub = english_hub();
+        assert_eq!(
+            hub.settings_matrix_session_offline(),
+            "Matrix Session offline"
+        );
+    }
+
+    #[test]
+    fn english_matrix_mxid_error_names_the_failure() {
+        let hub = english_hub();
+        assert_eq!(
+            hub.settings_matrix_mxid_failed("denied"),
+            "matrix MXID: denied"
+        );
+    }
+
+    #[test]
+    fn english_matrix_client_lock_names_the_failure() {
+        let hub = english_hub();
+        assert_eq!(hub.settings_matrix_client_lock(), "matrix client lock");
+    }
+
+    #[test]
+    fn english_matrix_client_error_names_the_failure() {
+        let hub = english_hub();
+        assert_eq!(
+            hub.settings_matrix_client_failed("denied"),
+            "matrix client: denied"
+        );
+    }
+
+    #[test]
+    fn english_matrix_homeserver_url_error_names_the_failure() {
+        let hub = english_hub();
+        assert_eq!(
+            hub.settings_matrix_homeserver_url_failed("denied"),
+            "matrix homeserver URL: denied"
+        );
+    }
+
+    #[test]
+    fn english_matrix_mark_read_error_names_the_failure() {
+        let hub = english_hub();
+        assert_eq!(
+            hub.settings_matrix_mark_read_failed("denied"),
+            "matrix mark_read: denied"
+        );
+    }
+
+    #[test]
+    fn english_matrix_messages_error_names_the_failure() {
+        let hub = english_hub();
+        assert_eq!(
+            hub.settings_matrix_messages_failed("denied"),
+            "matrix messages: denied"
+        );
+    }
+
+    #[test]
+    fn english_matrix_ping_error_names_the_failure() {
+        let hub = english_hub();
+        assert_eq!(hub.settings_matrix_ping_failed(), "matrix ping failed");
+    }
+
+    #[test]
+    fn english_matrix_restore_error_names_the_failure() {
+        let hub = english_hub();
+        assert_eq!(
+            hub.settings_matrix_restore_session_failed("denied"),
+            "matrix restore_session: denied"
+        );
+    }
+
+    #[test]
+    fn english_matrix_room_id_error_names_the_failure() {
+        let hub = english_hub();
+        assert_eq!(
+            hub.settings_matrix_room_id_failed("denied"),
+            "matrix room id: denied"
+        );
+    }
+
+    #[test]
+    fn english_matrix_room_not_joined_names_the_room() {
+        let hub = english_hub();
+        assert_eq!(
+            hub.settings_matrix_room_not_joined(),
+            "matrix room not joined"
+        );
+    }
+
+    #[test]
+    fn english_matrix_send_error_names_the_failure() {
+        let hub = english_hub();
+        assert_eq!(
+            hub.settings_matrix_send_failed("denied"),
+            "matrix send: denied"
+        );
+    }
+
+    #[test]
+    fn english_matrix_whoami_error_names_the_failure() {
+        let hub = english_hub();
+        assert_eq!(
+            hub.settings_matrix_whoami_failed("denied"),
+            "matrix whoami: denied"
+        );
+    }
+
+    #[test]
+    fn english_slack_session_offline_names_the_session() {
+        let hub = english_hub();
+        assert_eq!(
+            hub.settings_slack_session_offline(),
+            "Slack Session offline"
+        );
+    }
+
+    #[test]
+    fn english_slack_oauth_http_status_keeps_the_body() {
+        let hub = english_hub();
+        assert_eq!(
+            hub.settings_slack_oauth_http_status("401", "nope"),
+            "slack oauth HTTP 401: nope"
+        );
+    }
+
+    #[test]
+    fn english_slack_oauth_body_error_names_the_failure() {
+        let hub = english_hub();
+        assert_eq!(
+            hub.settings_slack_oauth_body_failed("denied"),
+            "slack oauth body: denied"
+        );
+    }
+
+    #[test]
+    fn english_slack_oauth_client_error_names_the_failure() {
+        let hub = english_hub();
+        assert_eq!(
+            hub.settings_slack_oauth_client_failed("denied"),
+            "slack oauth client: denied"
+        );
+    }
+
+    #[test]
+    fn english_slack_oauth_exchange_error_names_the_failure() {
+        let hub = english_hub();
+        assert_eq!(
+            hub.settings_slack_oauth_exchange_failed("denied"),
+            "slack oauth exchange: denied"
+        );
+    }
+
+    #[test]
+    fn english_slack_oauth_json_error_names_the_failure() {
+        let hub = english_hub();
+        assert_eq!(
+            hub.settings_slack_oauth_json_failed("denied"),
+            "slack oauth json: denied"
+        );
+    }
+
+    #[test]
+    fn english_slack_oauth_token_missing_names_the_gap() {
+        let hub = english_hub();
+        assert_eq!(
+            hub.settings_slack_oauth_token_missing(),
+            "slack oauth missing access_token"
+        );
+    }
+
+    #[test]
+    fn english_slack_oauth_user_missing_names_the_gap() {
+        let hub = english_hub();
+        assert_eq!(
+            hub.settings_slack_oauth_user_missing(),
+            "slack oauth missing authed_user"
+        );
+    }
+
+    #[test]
+    fn english_slack_oauth_team_missing_names_the_gap() {
+        let hub = english_hub();
+        assert_eq!(
+            hub.settings_slack_oauth_team_missing(),
+            "slack oauth missing team"
+        );
+    }
+
+    #[test]
+    fn english_slack_oauth_access_failed_names_the_failure() {
+        let hub = english_hub();
+        assert_eq!(
+            hub.settings_slack_oauth_access_failed(),
+            "oauth.v2.access failed"
+        );
+    }
+
+    #[test]
+    fn english_slack_method_body_error_names_the_failure() {
+        let hub = english_hub();
+        assert_eq!(
+            hub.settings_slack_method_body_failed("/room", "denied"),
+            "slack /room body: denied"
+        );
+    }
+
+    #[test]
+    fn english_slack_method_json_error_names_the_failure() {
+        let hub = english_hub();
+        assert_eq!(
+            hub.settings_slack_method_json_failed("/room", "denied"),
+            "slack /room json: denied"
+        );
+    }
+
+    #[test]
+    fn english_slack_method_http_status_keeps_the_body() {
+        let hub = english_hub();
+        assert_eq!(
+            hub.settings_slack_method_http_status("/room", "401", "nope"),
+            "slack /room HTTP 401: nope"
+        );
+    }
+
+    #[test]
+    fn english_slack_method_error_names_the_failure() {
+        let hub = english_hub();
+        assert_eq!(
+            hub.settings_slack_method_failed("/room", "denied"),
+            "slack /room: denied"
+        );
+    }
+
+    #[test]
+    fn english_slack_list_failed_names_the_failure() {
+        let hub = english_hub();
+        assert_eq!(
+            hub.settings_slack_list_failed(),
+            "conversations.list failed"
+        );
+    }
+
+    #[test]
+    fn english_slack_history_failed_names_the_failure() {
+        let hub = english_hub();
+        assert_eq!(
+            hub.settings_slack_history_failed(),
+            "conversations.history failed"
+        );
+    }
+
+    #[test]
+    fn english_slack_post_failed_names_the_failure() {
+        let hub = english_hub();
+        assert_eq!(hub.settings_slack_post_failed(), "chat.postMessage failed");
+    }
+
+    #[test]
+    fn english_slack_mark_failed_names_the_failure() {
+        let hub = english_hub();
+        assert_eq!(
+            hub.settings_slack_mark_failed(),
+            "conversations.mark failed"
+        );
+    }
+
+    #[test]
+    fn english_talk_session_offline_names_the_session() {
+        let hub = english_hub();
+        assert_eq!(hub.settings_talk_session_offline(), "Talk Session offline");
+    }
+
+    #[test]
+    fn english_talk_get_body_error_names_the_failure() {
+        let hub = english_hub();
+        assert_eq!(
+            hub.settings_talk_get_body_failed("/room", "denied"),
+            "talk GET /room body: denied"
+        );
+    }
+
+    #[test]
+    fn english_talk_get_json_error_names_the_failure() {
+        let hub = english_hub();
+        assert_eq!(
+            hub.settings_talk_get_json_failed("/room", "denied"),
+            "talk GET /room json: denied"
+        );
+    }
+
+    #[test]
+    fn english_talk_get_http_status_keeps_the_body() {
+        let hub = english_hub();
+        assert_eq!(
+            hub.settings_talk_get_http_status("/room", "401", "nope"),
+            "talk GET /room HTTP 401: nope"
+        );
+    }
+
+    #[test]
+    fn english_talk_get_error_names_the_failure() {
+        let hub = english_hub();
+        assert_eq!(
+            hub.settings_talk_get_failed("/room", "denied"),
+            "talk GET /room: denied"
+        );
+    }
+
+    #[test]
+    fn english_talk_post_encode_error_names_the_failure() {
+        let hub = english_hub();
+        assert_eq!(
+            hub.settings_talk_post_encode_failed("/room", "denied"),
+            "talk POST /room encode: denied"
+        );
+    }
+
+    #[test]
+    fn english_talk_post_body_error_names_the_failure() {
+        let hub = english_hub();
+        assert_eq!(
+            hub.settings_talk_post_body_failed("/room", "denied"),
+            "talk POST /room body: denied"
+        );
+    }
+
+    #[test]
+    fn english_talk_post_json_error_names_the_failure() {
+        let hub = english_hub();
+        assert_eq!(
+            hub.settings_talk_post_json_failed("/room", "denied"),
+            "talk POST /room json: denied"
+        );
+    }
+
+    #[test]
+    fn english_talk_post_http_status_keeps_the_body() {
+        let hub = english_hub();
+        assert_eq!(
+            hub.settings_talk_post_http_status("/room", "401", "nope"),
+            "talk POST /room HTTP 401: nope"
+        );
+    }
+
+    #[test]
+    fn english_talk_post_error_names_the_failure() {
+        let hub = english_hub();
+        assert_eq!(
+            hub.settings_talk_post_failed("/room", "denied"),
+            "talk POST /room: denied"
+        );
+    }
+
+    #[test]
+    fn english_talk_history_status_keeps_the_code() {
+        let hub = english_hub();
+        assert_eq!(
+            hub.settings_talk_history_status("401"),
+            "talk chat history OCS status 401"
+        );
+    }
+
+    #[test]
+    fn english_talk_mark_status_keeps_the_code() {
+        let hub = english_hub();
+        assert_eq!(
+            hub.settings_talk_mark_status("401"),
+            "talk mark-read OCS status 401"
+        );
+    }
+
+    #[test]
+    fn english_talk_room_list_status_keeps_the_code() {
+        let hub = english_hub();
+        assert_eq!(
+            hub.settings_talk_room_list_status("401"),
+            "talk room list OCS status 401"
+        );
+    }
+
+    #[test]
+    fn english_talk_send_status_keeps_the_code() {
+        let hub = english_hub();
+        assert_eq!(
+            hub.settings_talk_send_status("401"),
+            "talk send OCS status 401"
+        );
+    }
+
+    #[test]
+    fn english_plugin_list_decode_error_names_the_failure() {
+        let hub = english_hub();
+        assert_eq!(
+            hub.settings_plugin_list_decode_failed("denied"),
+            "plugin list decode: denied"
+        );
+    }
+
+    #[test]
+    fn english_plugin_messages_decode_error_names_the_failure() {
+        let hub = english_hub();
+        assert_eq!(
+            hub.settings_plugin_messages_decode_failed("denied"),
+            "plugin messages decode: denied"
+        );
+    }
+
+    #[test]
+    fn english_plugin_rpc_decode_error_names_the_failure() {
+        let hub = english_hub();
+        assert_eq!(
+            hub.settings_plugin_rpc_decode_failed("denied"),
+            "plugin rpc decode: denied"
+        );
+    }
+
+    #[test]
+    fn english_plugin_rpc_eof_names_the_failure() {
+        let hub = english_hub();
+        assert_eq!(hub.settings_plugin_rpc_eof(), "plugin rpc eof");
+    }
+
+    #[test]
+    fn english_plugin_rpc_flush_error_names_the_failure() {
+        let hub = english_hub();
+        assert_eq!(
+            hub.settings_plugin_rpc_flush_failed("denied"),
+            "plugin rpc flush: denied"
+        );
+    }
+
+    #[test]
+    fn english_plugin_rpc_id_mismatch_names_the_ids() {
+        let hub = english_hub();
+        assert_eq!(
+            hub.settings_plugin_rpc_id_mismatch("7", "9"),
+            "plugin rpc id mismatch: expected 7, got 9"
+        );
+    }
+
+    #[test]
+    fn english_plugin_rpc_missing_id_names_the_gap() {
+        let hub = english_hub();
+        assert_eq!(
+            hub.settings_plugin_rpc_missing_id(),
+            "plugin rpc missing id"
+        );
+    }
+
+    #[test]
+    fn english_plugin_rpc_missing_result_names_the_gap() {
+        let hub = english_hub();
+        assert_eq!(
+            hub.settings_plugin_rpc_missing_result(),
+            "plugin rpc missing result"
+        );
+    }
+
+    #[test]
+    fn english_plugin_rpc_error_names_the_failure() {
+        let hub = english_hub();
+        assert_eq!(hub.settings_plugin_rpc_error(), "plugin rpc error");
+    }
+
+    #[test]
+    fn english_plugin_rpc_read_error_names_the_failure() {
+        let hub = english_hub();
+        assert_eq!(
+            hub.settings_plugin_rpc_read_failed("denied"),
+            "plugin rpc read: denied"
+        );
+    }
+
+    #[test]
+    fn english_plugin_rpc_write_error_names_the_failure() {
+        let hub = english_hub();
+        assert_eq!(
+            hub.settings_plugin_rpc_write_failed("denied"),
+            "plugin rpc write: denied"
+        );
+    }
+
+    #[test]
+    fn english_plugin_spawn_error_names_the_command() {
+        let hub = english_hub();
+        assert_eq!(
+            hub.settings_plugin_spawn_failed("/tmp/stage", "denied"),
+            "plugin spawn '/tmp/stage': denied"
+        );
+    }
+
+    #[test]
+    fn english_plugin_spawn_stdin_missing_names_the_gap() {
+        let hub = english_hub();
+        assert_eq!(
+            hub.settings_plugin_spawn_stdin_missing(),
+            "plugin spawn missing stdin"
+        );
+    }
+
+    #[test]
+    fn english_plugin_spawn_stdout_missing_names_the_gap() {
+        let hub = english_hub();
+        assert_eq!(
+            hub.settings_plugin_spawn_stdout_missing(),
+            "plugin spawn missing stdout"
+        );
+    }
+
+    #[test]
+    fn english_ollama_chat_body_error_names_the_failure() {
+        let hub = english_hub();
+        assert_eq!(
+            hub.settings_ollama_chat_body_failed("denied"),
+            "ollama chat body: denied"
+        );
+    }
+
+    #[test]
+    fn english_ollama_chat_json_error_names_the_failure() {
+        let hub = english_hub();
+        assert_eq!(
+            hub.settings_ollama_chat_json_failed("denied"),
+            "ollama chat json: denied"
+        );
+    }
+
+    #[test]
+    fn english_ollama_chat_http_status_keeps_the_body() {
+        let hub = english_hub();
+        assert_eq!(
+            hub.settings_ollama_chat_http_status("401", "nope"),
+            "ollama chat HTTP 401: nope"
+        );
+    }
+
+    #[test]
+    fn english_ollama_chat_error_names_the_failure() {
+        let hub = english_hub();
+        assert_eq!(
+            hub.settings_ollama_chat_failed("denied"),
+            "ollama chat: denied"
+        );
+    }
+
+    #[test]
+    fn english_cdp_json_list_error_names_the_failure() {
+        let hub = english_hub();
+        assert_eq!(
+            hub.settings_cdp_json_list_failed("denied"),
+            "CDP /json/list JSON is invalid: denied"
+        );
+    }
+
+    #[test]
+    fn english_cdp_error_object_names_the_failure() {
+        let hub = english_hub();
+        assert_eq!(hub.settings_cdp_error_object("denied"), "CDP error: denied");
+    }
+
+    #[test]
+    fn english_cdp_http_read_error_names_the_failure() {
+        let hub = english_hub();
+        assert_eq!(
+            hub.settings_cdp_http_read_failed("denied"),
+            "Could not read the CDP HTTP response: denied"
+        );
+    }
+
+    #[test]
+    fn english_cdp_http_headers_incomplete_names_the_failure() {
+        let hub = english_hub();
+        assert_eq!(
+            hub.settings_cdp_http_headers_incomplete(),
+            "CDP HTTP response is incomplete (header end is missing)"
+        );
+    }
+
+    #[test]
+    fn english_cdp_http_body_error_names_the_failure() {
+        let hub = english_hub();
+        assert_eq!(
+            hub.settings_cdp_http_body_failed("denied"),
+            "Could not read the CDP HTTP body: denied"
+        );
+    }
+
+    #[test]
+    fn english_cdp_http_request_error_names_the_failure() {
+        let hub = english_hub();
+        assert_eq!(
+            hub.settings_cdp_http_request_failed("denied"),
+            "CDP HTTP request failed: denied"
+        );
+    }
+
+    #[test]
+    fn english_cdp_http_connect_error_names_the_failure() {
+        let hub = english_hub();
+        assert_eq!(
+            hub.settings_cdp_http_connect_failed("denied"),
+            "CDP HTTP connection failed: denied"
+        );
+    }
+
+    #[test]
+    fn english_cdp_json_error_names_the_failure() {
+        let hub = english_hub();
+        assert_eq!(
+            hub.settings_cdp_json_failed("denied"),
+            "CDP JSON response is invalid: denied"
+        );
+    }
+
+    #[test]
+    fn english_cdp_websocket_closed_names_the_failure() {
+        let hub = english_hub();
+        assert_eq!(
+            hub.settings_cdp_websocket_closed(),
+            "CDP WebSocket closed before a response"
+        );
+    }
+
+    #[test]
+    fn english_cdp_websocket_connect_error_names_the_failure() {
+        let hub = english_hub();
+        assert_eq!(
+            hub.settings_cdp_websocket_connect_failed("denied"),
+            "CDP WebSocket connection failed: denied"
+        );
+    }
+
+    #[test]
+    fn english_cdp_reply_read_error_names_the_failure() {
+        let hub = english_hub();
+        assert_eq!(
+            hub.settings_cdp_reply_read_failed("denied"),
+            "Could not read the CDP reply: denied"
+        );
+    }
+
+    #[test]
+    fn english_cdp_command_error_names_the_failure() {
+        let hub = english_hub();
+        assert_eq!(
+            hub.settings_cdp_command_failed("denied"),
+            "Could not send the CDP command: denied"
+        );
+    }
+
+    #[test]
+    fn english_cdp_port_read_error_names_the_failure() {
+        let hub = english_hub();
+        assert_eq!(
+            hub.settings_cdp_port_read_failed("denied"),
+            "Could not read the CDP port: denied"
+        );
+    }
+
+    #[test]
+    fn english_cdp_port_bind_error_names_the_failure() {
+        let hub = english_hub();
+        assert_eq!(
+            hub.settings_cdp_port_bind_failed("denied"),
+            "Could not bind a free CDP port: denied"
+        );
+    }
+
+    #[test]
+    fn english_process_start_error_names_the_program() {
+        let hub = english_hub();
+        assert_eq!(
+            hub.settings_process_start_failed("/tmp/stage", "denied"),
+            "Could not start process '/tmp/stage': denied"
+        );
+    }
+
+    #[test]
+    fn english_url_open_error_names_the_failure() {
+        let hub = english_hub();
+        assert_eq!(
+            hub.settings_url_open_failed("denied"),
+            "Could not open the URL: denied"
+        );
+    }
+
+    #[test]
+    fn english_stage_mute_without_a_stage_names_the_gap() {
+        let hub = english_hub();
+        assert_eq!(
+            hub.settings_stage_mute_without_stage(),
+            "No active MeetingStage to mute"
+        );
+    }
+
+    #[test]
+    fn english_stage_profile_dir_error_names_the_path() {
+        let hub = english_hub();
+        assert_eq!(
+            hub.settings_stage_profile_dir_failed("/tmp/stage", "denied"),
+            "Could not create stage profile directory '/tmp/stage': denied"
+        );
+    }
+
+    #[test]
+    fn english_stage_native_call_names_the_limit() {
+        let hub = english_hub();
+        assert_eq!(
+            hub.settings_stage_native_call_unsupported(),
+            "SIP/NativeCall is not opened in the embedded MeetingStage yet"
+        );
+    }
+
+    #[test]
+    fn english_stage_chromium_binary_missing_names_the_gap() {
+        let hub = english_hub();
+        assert_eq!(
+            hub.settings_stage_chromium_binary_missing(),
+            "No Chromium/Chrome binary found (/usr/bin/chromium, google-chrome)"
+        );
+    }
+
+    #[test]
+    fn english_stage_borrowed_session_names_the_limit() {
+        let hub = english_hub();
+        assert_eq!(
+            hub.settings_stage_borrowed_session_unsupported(),
+            "The running Session cannot be shown as a MeetingStage"
+        );
+    }
+
+    #[test]
+    fn english_sip_password_missing_names_the_gap() {
+        let hub = english_hub();
+        assert_eq!(
+            hub.settings_sip_password_missing_runtime(),
+            "SIP password is missing"
+        );
+    }
+
+    #[test]
+    fn english_sip_registrar_required_names_the_gap() {
+        let hub = english_hub();
+        assert_eq!(
+            hub.settings_sip_registrar_required_runtime(),
+            "SIP registrar and username are required"
+        );
+    }
+
+    #[test]
+    fn english_sip_target_missing_names_the_gap() {
+        let hub = english_hub();
+        assert_eq!(hub.settings_sip_target_missing(), "SIP target is missing");
+    }
+
+    #[test]
+    fn english_matrix_encrypted_fallback_names_the_room() {
+        let hub = english_hub();
+        assert_eq!(
+            hub.settings_matrix_encrypted_fallback(),
+            "encrypted — open in Element"
+        );
+    }
+
+    #[test]
+    fn english_babelfish_disabled_names_the_gate() {
+        let hub = english_hub();
+        assert_eq!(hub.settings_babelfish_disabled(), "Babelfish is disabled");
+    }
+
+    #[test]
+    fn english_babelfish_thread_missing_names_the_gap() {
+        let hub = english_hub();
+        assert_eq!(hub.settings_babelfish_thread_missing(), "No open thread");
+    }
+
+    #[test]
+    fn english_babelfish_event_missing_names_the_gap() {
+        let hub = english_hub();
+        assert_eq!(hub.settings_babelfish_event_missing(), "No event selected");
+    }
+
+    #[test]
+    fn english_babelfish_event_account_missing_names_the_gap() {
+        let hub = english_hub();
+        assert_eq!(
+            hub.settings_babelfish_event_account_missing(),
+            "Event has no account"
+        );
+    }
+
+    #[test]
+    fn english_cdp_page_target_missing_names_the_gap() {
+        let hub = english_hub();
+        assert_eq!(
+            hub.settings_cdp_page_target_missing(),
+            "no CDP page target found"
+        );
+    }
+
+    #[test]
+    fn english_cdp_page_target_pending_names_the_wait() {
+        let hub = english_hub();
+        assert_eq!(
+            hub.settings_cdp_page_target_pending(),
+            "CDP has no page target yet"
         );
     }
 
