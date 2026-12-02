@@ -4,7 +4,7 @@
 
 **Blocked by:** 04: Async Calling Seam, Live Org 1:1 Audio Call & Incoming Ring Banner
 
-**Status:** ready-for-agent
+**Status:** claimed
 
 - [ ] Provider (`xbabel-teams`): Streams raw BGRA `VideoPicture` frames from `calling`'s `VideoHub` across the `xbabel-core` seam, handles camera device enumeration, camera start/stop renegotiation, and `VideoStopped` events.
 - [ ] Hub (`HubController` / Hub UI): Call controls provide camera on/off toggle and camera device picker; active **Call** media stage displays remote HD **Participant** tiles and a mirrored self-view PiP when the local camera is enabled.
