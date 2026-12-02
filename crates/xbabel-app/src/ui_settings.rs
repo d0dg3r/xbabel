@@ -1,5 +1,43 @@
 use super::*;
 
+fn onboarding_kind_from_mode(mode: OnboardingMode) -> OnboardingProviderKind {
+    match mode {
+        OnboardingMode::TeamsOrg => OnboardingProviderKind::TeamsOrg,
+        OnboardingMode::TeamsPersonal => OnboardingProviderKind::TeamsPersonal,
+        OnboardingMode::GoogleCalendar => OnboardingProviderKind::GoogleWorkspace,
+        OnboardingMode::AppleIcloud => OnboardingProviderKind::AppleIcloud,
+        OnboardingMode::Nextcloud => OnboardingProviderKind::Nextcloud,
+        OnboardingMode::CustomCaldav => OnboardingProviderKind::CustomCaldav,
+        OnboardingMode::IcsFeed => OnboardingProviderKind::Ics,
+        OnboardingMode::SlackChat => OnboardingProviderKind::Slack,
+        OnboardingMode::MatrixChat => OnboardingProviderKind::Matrix,
+        OnboardingMode::TalkChat => OnboardingProviderKind::NextcloudTalk,
+        OnboardingMode::SipAccount => OnboardingProviderKind::SipVoip,
+        OnboardingMode::ImapMail => OnboardingProviderKind::Imap,
+        OnboardingMode::CardDavContacts => OnboardingProviderKind::CardDav,
+        OnboardingMode::ChatPlugin => OnboardingProviderKind::IpcPlugin,
+    }
+}
+
+fn onboarding_mode_from_kind(kind: OnboardingProviderKind) -> OnboardingMode {
+    match kind {
+        OnboardingProviderKind::TeamsOrg => OnboardingMode::TeamsOrg,
+        OnboardingProviderKind::TeamsPersonal => OnboardingMode::TeamsPersonal,
+        OnboardingProviderKind::GoogleWorkspace => OnboardingMode::GoogleCalendar,
+        OnboardingProviderKind::AppleIcloud => OnboardingMode::AppleIcloud,
+        OnboardingProviderKind::Nextcloud => OnboardingMode::Nextcloud,
+        OnboardingProviderKind::CustomCaldav => OnboardingMode::CustomCaldav,
+        OnboardingProviderKind::Ics => OnboardingMode::IcsFeed,
+        OnboardingProviderKind::Slack => OnboardingMode::SlackChat,
+        OnboardingProviderKind::Matrix => OnboardingMode::MatrixChat,
+        OnboardingProviderKind::NextcloudTalk => OnboardingMode::TalkChat,
+        OnboardingProviderKind::SipVoip => OnboardingMode::SipAccount,
+        OnboardingProviderKind::Imap => OnboardingMode::ImapMail,
+        OnboardingProviderKind::CardDav => OnboardingMode::CardDavContacts,
+        OnboardingProviderKind::IpcPlugin => OnboardingMode::ChatPlugin,
+    }
+}
+
 fn settings_area_button_id(area: SettingsArea) -> &'static str {
     match area {
         SettingsArea::Accounts => "settings-area-accounts",
@@ -115,6 +153,7 @@ impl XbabelHubView {
                     }
                 };
                 let caps = account.capability_tags.join(" · ");
+                let account_id = account.account_id.clone();
                 list = list.child(
                     v_flex()
                         .id(SharedString::from(format!(
@@ -125,6 +164,12 @@ impl XbabelHubView {
                         .px_2()
                         .py_2()
                         .rounded_md()
+                        .cursor_pointer()
+                        .on_click(cx.listener(move |this, _, _, cx| {
+                            this.hub
+                                .select_settings_account_for_pane(account_id.clone());
+                            cx.notify();
+                        }))
                         .child(
                             h_flex()
                                 .items_center()
@@ -192,6 +237,21 @@ impl XbabelHubView {
                 );
             }
         }
+        list = list.child(
+            Self::settings_choice_button(
+                "settings-open-provider-catalog",
+                "+ Connect account or service",
+                matches!(
+                    self.hub.settings_studio_pane_mode(),
+                    SettingsStudioPaneMode::AddProviderCatalog(_)
+                ),
+                |this, _, cx| {
+                    this.hub.open_settings_provider_catalog();
+                    cx.notify();
+                },
+                cx,
+            ),
+        );
         list
     }
 
@@ -231,6 +291,8 @@ impl XbabelHubView {
         cx: &mut Context<Self>,
     ) {
         self.onboarding_mode = mode;
+        self.hub
+            .select_onboarding_provider(onboarding_kind_from_mode(mode));
         self.onboarding_status = None;
         let default_url = match mode {
             OnboardingMode::AppleIcloud => CalDavPreset::AppleIcloud.default_url(),
@@ -424,6 +486,7 @@ impl XbabelHubView {
                 .add_teams_account(&display, kind, self.onboarding_context)
             {
                 Ok(spec) => {
+                    self.hub.complete_settings_provider_connect();
                     self.launch_teams_session(&spec, TeamsLaunchMode::Visible);
                 }
                 Err(err) => {
@@ -564,6 +627,7 @@ impl XbabelHubView {
                 self.onboarding_color,
             ) {
                 Ok(_) => {
+                    self.hub.complete_settings_provider_connect();
                     self.onboarding_status = Some(onboarding_notice(
                         self.hub.settings_ics_added(&display),
                         false,
@@ -1148,7 +1212,9 @@ impl XbabelHubView {
     }
     pub(crate) fn render_settings(&self, cx: &mut Context<Self>) -> impl IntoElement {
         let mode = self.onboarding_mode;
-        let is_ics = mode == OnboardingMode::IcsFeed;
+        let onboarding_form = self.hub.settings_onboarding_form();
+        let required = onboarding_form.required_fields;
+        let _ = self.hub.settings_onboarding_front_actions();
         let is_imap = mode == OnboardingMode::ImapMail;
         let is_carddav = mode == OnboardingMode::CardDavContacts;
         let is_matrix = mode == OnboardingMode::MatrixChat;
@@ -1157,26 +1223,14 @@ impl XbabelHubView {
         let is_plugin = mode == OnboardingMode::ChatPlugin;
         let is_sip = mode == OnboardingMode::SipAccount;
         let is_google = mode == OnboardingMode::GoogleCalendar;
-        let is_teams = matches!(
-            mode,
-            OnboardingMode::TeamsOrg | OnboardingMode::TeamsPersonal
+        let hint = onboarding_form.security_hint.clone();
+        let commit_label = onboarding_form.primary_commit_label.clone();
+        let show_catalog_pane = matches!(
+            self.hub.settings_studio_pane_mode(),
+            SettingsStudioPaneMode::AddProviderCatalog(_)
         );
-        let hint = match mode {
-            OnboardingMode::AppleIcloud => self.hub.settings_apple_hint(),
-            OnboardingMode::Nextcloud => self.hub.settings_nextcloud_hint(),
-            OnboardingMode::CustomCaldav => self.hub.settings_custom_caldav_hint(),
-            OnboardingMode::GoogleCalendar => self.hub.settings_google_hint(),
-            OnboardingMode::TeamsOrg => self.hub.settings_teams_org_hint(),
-            OnboardingMode::TeamsPersonal => self.hub.settings_teams_personal_hint(),
-            OnboardingMode::IcsFeed => self.hub.settings_ics_hint(),
-            OnboardingMode::ImapMail => self.hub.settings_imap_hint(),
-            OnboardingMode::CardDavContacts => self.hub.settings_carddav_hint(),
-            OnboardingMode::MatrixChat => self.hub.settings_matrix_hint(),
-            OnboardingMode::SlackChat => self.hub.settings_slack_hint(),
-            OnboardingMode::TalkChat => self.hub.settings_talk_hint(),
-            OnboardingMode::ChatPlugin => self.hub.settings_plugin_hint(),
-            OnboardingMode::SipAccount => self.hub.settings_sip_hint(),
-        };
+        let catalog = self.hub.settings_onboarding_catalog();
+        let back_label = self.hub.settings_back_to_account_label();
 
         let sources: Vec<CalendarSourceConfig> = self.hub.config().calendar_sources.clone();
         let writable_sources: Vec<CalendarSourceConfig> = sources
@@ -1231,7 +1285,8 @@ impl XbabelHubView {
 
         let selected = self.hub.selected_settings_area();
         let fields = self.hub.settings_fields(selected);
-        let show_connect = fields.contains(&SettingsField::AccountConnect);
+        let show_connect =
+            fields.contains(&SettingsField::AccountConnect) && show_catalog_pane;
         let show_remove = fields.contains(&SettingsField::AccountRemove);
         let show_jitsi = fields.contains(&SettingsField::JitsiBaseUrl);
         let show_quiet_hours = fields.contains(&SettingsField::WorkQuietHours)
@@ -1589,208 +1644,64 @@ impl XbabelHubView {
                             .font_family(surface::settings_body().family).font_weight(FontWeight(f32::from(surface::settings_body().weight))).text_size(px(f32::from(surface::settings_body().size_px))).text_color(Self::settings_rgba(surface::settings_body().color))
                             .child(self.hub.settings_field_label(SettingsField::AccountConnect)),
                     )
+                    .when_some(back_label, |el, label| {
+                        el.child(Self::settings_choice_button(
+                            "settings-back-to-account",
+                            label,
+                            false,
+                            |this, _, cx| {
+                                this.hub.back_to_settings_account();
+                                cx.notify();
+                            },
+                            cx,
+                        ))
+                    })
                     .child(
                         h_flex()
                             .gap_2()
-                            .child(Self::settings_choice_button(
-                                "preset-icloud",
-                                "Apple iCloud",
-                                mode == OnboardingMode::AppleIcloud,
-                                |this, window, cx| {
-                                    this.select_onboarding_mode(
-                                        OnboardingMode::AppleIcloud,
-                                        window,
-                                        cx,
-                                    )
-                                },
-                                cx,
-                            ))
-                            .child(Self::settings_choice_button(
-                                "preset-nc",
-                                "Nextcloud",
-                                mode == OnboardingMode::Nextcloud,
-                                |this, window, cx| {
-                                    this.select_onboarding_mode(
-                                        OnboardingMode::Nextcloud,
-                                        window,
-                                        cx,
-                                    )
-                                },
-                                cx,
-                            ))
-                            .child(Self::settings_choice_button(
-                                "preset-caldav",
-                                "Custom CalDAV",
-                                mode == OnboardingMode::CustomCaldav,
-                                |this, window, cx| {
-                                    this.select_onboarding_mode(
-                                        OnboardingMode::CustomCaldav,
-                                        window,
-                                        cx,
-                                    )
-                                },
-                                cx,
-                            ))
-                            .child(Self::settings_choice_button(
-                                "preset-google",
-                                "Google Calendar",
-                                mode == OnboardingMode::GoogleCalendar,
-                                |this, window, cx| {
-                                    this.select_onboarding_mode(
-                                        OnboardingMode::GoogleCalendar,
-                                        window,
-                                        cx,
-                                    )
-                                },
-                                cx,
-                            ))
-                            .child(Self::settings_choice_button(
-                                "preset-teams-org",
-                                "Teams Org",
-                                mode == OnboardingMode::TeamsOrg,
-                                |this, window, cx| {
-                                    this.select_onboarding_mode(
-                                        OnboardingMode::TeamsOrg,
-                                        window,
-                                        cx,
-                                    )
-                                },
-                                cx,
-                            ))
-                            .child(Self::settings_choice_button(
-                                "preset-teams-pers",
-                                self.hub.teams_account_preset(TeamsAccountKind::Personal),
-                                mode == OnboardingMode::TeamsPersonal,
-                                |this, window, cx| {
-                                    this.select_onboarding_mode(
-                                        OnboardingMode::TeamsPersonal,
-                                        window,
-                                        cx,
-                                    )
-                                },
-                                cx,
-                            ))
-                            .child(Self::settings_choice_button(
-                                "preset-ics",
-                                self.hub.settings_ics_preset(),
-                                mode == OnboardingMode::IcsFeed,
-                                |this, window, cx| {
-                                    this.select_onboarding_mode(OnboardingMode::IcsFeed, window, cx)
-                                },
-                                cx,
-                            ))
-                            .child(Self::settings_choice_button(
-                                "preset-imap",
-                                "IMAP Mail",
-                                mode == OnboardingMode::ImapMail,
-                                |this, window, cx| {
-                                    this.select_onboarding_mode(
-                                        OnboardingMode::ImapMail,
-                                        window,
-                                        cx,
-                                    )
-                                },
-                                cx,
-                            ))
-                            .child(Self::settings_choice_button(
-                                "preset-carddav",
-                                "CardDAV",
-                                mode == OnboardingMode::CardDavContacts,
-                                |this, window, cx| {
-                                    this.select_onboarding_mode(
-                                        OnboardingMode::CardDavContacts,
-                                        window,
-                                        cx,
-                                    )
-                                },
-                                cx,
-                            ))
-                            .child(Self::settings_choice_button(
-                                "preset-matrix",
-                                "Matrix",
-                                mode == OnboardingMode::MatrixChat,
-                                |this, window, cx| {
-                                    this.select_onboarding_mode(
-                                        OnboardingMode::MatrixChat,
-                                        window,
-                                        cx,
-                                    )
-                                },
-                                cx,
-                            ))
-                            .child(Self::settings_choice_button(
-                                "preset-slack",
-                                "Slack",
-                                mode == OnboardingMode::SlackChat,
-                                |this, window, cx| {
-                                    this.select_onboarding_mode(
-                                        OnboardingMode::SlackChat,
-                                        window,
-                                        cx,
-                                    )
-                                },
-                                cx,
-                            ))
-                            .child(Self::settings_choice_button(
-                                "preset-talk",
-                                "Talk",
-                                mode == OnboardingMode::TalkChat,
-                                |this, window, cx| {
-                                    this.select_onboarding_mode(
-                                        OnboardingMode::TalkChat,
-                                        window,
-                                        cx,
-                                    )
-                                },
-                                cx,
-                            ))
-                            .child(Self::settings_choice_button(
-                                "preset-plugin",
-                                self.hub.settings_chat_plugin_preset(),
-                                mode == OnboardingMode::ChatPlugin,
-                                |this, window, cx| {
-                                    this.select_onboarding_mode(
-                                        OnboardingMode::ChatPlugin,
-                                        window,
-                                        cx,
-                                    )
-                                },
-                                cx,
-                            ))
-                            .child(Self::settings_choice_button(
-                                "preset-sip",
-                                "SIP",
-                                mode == OnboardingMode::SipAccount,
-                                |this, window, cx| {
-                                    this.select_onboarding_mode(
-                                        OnboardingMode::SipAccount,
-                                        window,
-                                        cx,
-                                    )
-                                },
-                                cx,
-                            )),
+                            .flex_wrap()
+                            .children(catalog.into_iter().enumerate().map(|(idx, entry)| {
+                                let kind = entry.kind;
+                                let selected = onboarding_kind_from_mode(mode) == kind;
+                                let title = entry.title.clone();
+                                let id = SharedString::from(format!("preset-catalog-{idx}"));
+                                Self::settings_choice_button(
+                                    id,
+                                    title,
+                                    selected,
+                                    move |this, window, cx| {
+                                        this.select_onboarding_mode(
+                                            onboarding_mode_from_kind(kind),
+                                            window,
+                                            cx,
+                                        )
+                                    },
+                                    cx,
+                                )
+                            })),
                     )
                     .child(div().font_family(surface::settings_meta().family).font_weight(FontWeight(f32::from(surface::settings_meta().weight))).text_size(px(f32::from(surface::settings_meta().size_px))).text_color(Self::settings_rgba(surface::settings_meta().color)).child(hint))
-                    .child(
-                        v_flex()
-                            .gap_1()
-                            .child(
-                                div()
-                                    .font_family(surface::settings_meta().family).font_weight(FontWeight(f32::from(surface::settings_meta().weight))).text_size(px(f32::from(surface::settings_meta().size_px))).text_color(Self::settings_rgba(surface::settings_meta().color))
-                                    .child(if is_matrix {
-                                        self.hub.settings_matrix_device_label()
-                                    } else if is_slack {
-                                        self.hub.settings_team_name_label()
-                                    } else if is_talk || is_plugin {
-                                        self.hub.settings_display_name_label()
-                                    } else {
-                                        self.hub.settings_name_label()
-                                    }),
-                            )
-                            .child(Input::new(&self.name_input)),
-                    )
-                    .when(!is_google && !is_teams, |el| {
+                    .when(required.name, |el| {
+                        el.child(
+                            v_flex()
+                                .gap_1()
+                                .child(
+                                    div()
+                                        .font_family(surface::settings_meta().family).font_weight(FontWeight(f32::from(surface::settings_meta().weight))).text_size(px(f32::from(surface::settings_meta().size_px))).text_color(Self::settings_rgba(surface::settings_meta().color))
+                                        .child(if is_matrix {
+                                            self.hub.settings_matrix_device_label()
+                                        } else if is_slack {
+                                            self.hub.settings_team_name_label()
+                                        } else if is_talk || is_plugin {
+                                            self.hub.settings_display_name_label()
+                                        } else {
+                                            self.hub.settings_name_label()
+                                        }),
+                                )
+                                .child(Input::new(&self.name_input)),
+                        )
+                    })
+                    .when(required.url, |el| {
                         el.child(
                             v_flex()
                                 .gap_1()
@@ -1818,7 +1729,7 @@ impl XbabelHubView {
                                 .child(Input::new(&self.url_input)),
                         )
                     })
-                    .when(!is_ics && !is_teams, |el| {
+                    .when(required.username, |el| {
                         el.child(
                             v_flex()
                                 .gap_1()
@@ -1845,7 +1756,7 @@ impl XbabelHubView {
                                 ))
                                 .child(Input::new(&self.username_input)),
                         )
-                        .when(!is_plugin, |el| {
+                        .when(required.secret, |el| {
                             el.child(
                                 v_flex()
                                     .gap_1()
@@ -1926,15 +1837,7 @@ impl XbabelHubView {
                             .gap_3()
                             .child(self.settings_action_button(
                                 "onb-submit",
-                                if is_ics {
-                                    self.hub.settings_add_ics()
-                                } else if is_google {
-                                    self.hub.settings_start_google_oauth()
-                                } else if is_teams {
-                                    self.hub.settings_open_teams_sign_in()
-                                } else {
-                                    self.hub.settings_discover_calendars()
-                                },
+                                commit_label.clone(),
                                 true, &filled_gold,
                                 |this, window, cx| this.submit_onboarding(window, cx),
                                 cx,

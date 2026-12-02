@@ -92,7 +92,7 @@ impl HubController {
         groups
     }
 
-    fn collect_settings_account_summaries(&self) -> Vec<SettingsAccountSummary> {
+    pub(crate) fn collect_settings_account_summaries(&self) -> Vec<SettingsAccountSummary> {
         let mut summaries = Vec::new();
         let mut seen = std::collections::HashSet::new();
         for account in &self.config.accounts {

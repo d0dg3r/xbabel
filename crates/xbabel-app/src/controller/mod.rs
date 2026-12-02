@@ -228,6 +228,7 @@ pub struct HubController {
     selected_settings_area: SettingsArea,
     selected_settings_field: Option<SettingsField>,
     settings_search_query: String,
+    settings_studio_pane: settings_catalog::SettingsStudioPaneMode,
     pending_hub_backup_import: Option<Vec<u8>>,
 }
 
@@ -246,6 +247,7 @@ mod session_lifecycle;
 mod settings;
 mod settings_accounts;
 mod settings_areas;
+mod settings_catalog;
 mod settings_studio;
 mod stage;
 mod today;
@@ -256,6 +258,11 @@ pub use interface_language::InterfaceLanguage;
 pub use session_lifecycle::{CdpGraphProbe, HubOpenMode};
 pub use settings_accounts::SettingsAccountStatus;
 pub use settings_areas::{SettingsArea, SettingsAreaEntry, SettingsField};
+#[allow(unused_imports)]
+pub use settings_catalog::{
+    OnboardingFieldFlags, OnboardingProviderCatalogEntry, OnboardingProviderKind,
+    SettingsStudioPaneMode,
+};
 pub use settings_studio::SettingsStudioCard;
 pub use today::{TodaySlot, TodayStageLine, local_day_changed};
 
@@ -352,9 +359,13 @@ impl HubController {
             selected_settings_area: SettingsArea::Accounts,
             selected_settings_field: None,
             settings_search_query: String::new(),
+            settings_studio_pane: settings_catalog::SettingsStudioPaneMode::AddProviderCatalog(
+                settings_catalog::OnboardingProviderKind::TeamsOrg,
+            ),
             pending_hub_backup_import: None,
         };
         hub.restore_persisted_chat_providers()?;
+        hub.settings_studio_pane = hub.initial_settings_studio_pane();
         Ok(hub)
     }
     pub fn config(&self) -> &HubConfig {

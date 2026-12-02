@@ -224,6 +224,15 @@ impl HubController {
         if listed {
             self.selected_settings_area = area;
             self.selected_settings_field = field;
+            // Hits that belong to existing **Account**s leave catalog-add mode.
+            let exits_catalog = match (area, field) {
+                (SettingsArea::Accounts, Some(SettingsField::AccountConnect)) => false,
+                (SettingsArea::Accounts, _) => self.settings_account_count() > 0,
+                _ => self.settings_account_count() > 0,
+            };
+            if exits_catalog {
+                self.back_to_settings_account();
+            }
         }
     }
 

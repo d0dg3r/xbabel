@@ -16,8 +16,9 @@ use chrono::{
 };
 use controller::{
     CalendarView, CdpGraphProbe, EventDraft, HubController, HubOpenMode, HubSection,
-    InterfaceLanguage, MeetingLinkChoice, PaletteItem, PaletteOutcome, SettingsAccountStatus,
-    SettingsArea, SettingsAreaEntry, SettingsField, SettingsStudioCard, local_day_changed,
+    InterfaceLanguage, MeetingLinkChoice, OnboardingProviderKind, PaletteItem, PaletteOutcome,
+    SettingsAccountStatus, SettingsArea, SettingsAreaEntry, SettingsField, SettingsStudioCard,
+    SettingsStudioPaneMode, local_day_changed,
 };
 use gpui_kit::component::{
     StyledExt as _, h_flex,
@@ -259,7 +260,7 @@ impl XbabelHubView {
             paths,
             logo_path,
             focus_handle,
-            onboarding_mode: OnboardingMode::AppleIcloud,
+            onboarding_mode: OnboardingMode::TeamsOrg,
             onboarding_context: ContextKind::Personal,
             onboarding_color: COLOR_SWATCHES[0],
             onboarding_status: None,
