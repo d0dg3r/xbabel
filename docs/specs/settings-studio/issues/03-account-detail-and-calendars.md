@@ -4,9 +4,9 @@
 
 **Blocked by:** 02: Settings sub-nav & grouped Account list
 
-**Status:** claimed
+**Status:** done
 
-- [ ] **Hub** tracks the selected **Account** in **Settings** and exposes its detail model (status, capabilities, security/session line, actions, owned **CalendarSource** rows with default flags).
-- [ ] **Hub** surfaces **Account** sync/auth failures as a localised sentence through the shown-message path; raw JSON or HTTP bodies never appear in the banner.
-- [ ] Selecting an **Account** in the Master list opens the detail studio; its **CalendarSource**s render with color, access label, default badge, and enable switch.
-- [ ] **Provider**-appropriate actions (Teams window / headless / probe / stop, sync, remove) remain reachable from the detail card.
+- [x] **Hub** tracks the selected **Account** in **Settings** and exposes its detail model (status, capabilities, security/session line, actions, owned **CalendarSource** rows with default flags).
+- [x] **Hub** surfaces **Account** sync/auth failures as a localised sentence through the shown-message path; raw JSON or HTTP bodies never appear in the banner.
+- [x] Selecting an **Account** in the Master list opens the detail studio; its **CalendarSource**s render with color, access label, default badge, and enable switch.
+- [x] **Provider**-appropriate actions (Teams window / headless / probe / stop, sync, remove) remain reachable from the detail card.
