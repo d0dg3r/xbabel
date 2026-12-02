@@ -17,7 +17,7 @@ use chrono::{
 use controller::{
     CalendarView, CdpGraphProbe, EventDraft, HubController, HubOpenMode, HubSection,
     InterfaceLanguage, MeetingLinkChoice, PaletteItem, PaletteOutcome, SettingsArea, SettingsField,
-    local_day_changed,
+    SettingsStudioCard, local_day_changed,
 };
 use gpui_kit::component::{
     StyledExt as _, h_flex,

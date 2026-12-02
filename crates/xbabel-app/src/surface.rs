@@ -611,6 +611,24 @@ pub fn settings_front_actions(actions: &[SettingsAction]) -> Vec<ButtonPaint> {
         .collect()
 }
 
+/// Front-surface actions for the **Babelfish** studio card: one filled-gold save.
+pub fn settings_babelfish_studio_actions() -> &'static [SettingsAction] {
+    &[SettingsAction::CommitOrEnter]
+}
+
+/// Front-surface actions for the **HubBackup** studio when sealing (no pending replace).
+///
+/// Create/seal is the only filled-gold commit; restore, save-aside, import, and delete stay text.
+pub fn settings_hub_backup_studio_actions() -> &'static [SettingsAction] {
+    &[
+        SettingsAction::CommitOrEnter,
+        SettingsAction::Other,
+        SettingsAction::Other,
+        SettingsAction::Other,
+        SettingsAction::Other,
+    ]
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SettingsStatus {
     Warning,
@@ -1297,6 +1315,28 @@ mod tests {
         assert_eq!(paints[0].background, Some(SurfaceColor::Opaque(0xF5_C5_42)));
         assert_eq!(paints[1].background, None);
         assert_eq!(paints[2].background, None);
+    }
+
+    #[test]
+    fn babelfish_studio_front_surface_shows_one_filled_gold_save() {
+        let paints = settings_front_actions(settings_babelfish_studio_actions());
+        let filled = paints
+            .iter()
+            .filter(|paint| paint.background == Some(SurfaceColor::Opaque(0xF5_C5_42)))
+            .count();
+        assert_eq!(filled, 1);
+        assert_eq!(paints.len(), 1);
+    }
+
+    #[test]
+    fn hub_backup_studio_front_surface_shows_one_filled_gold_button() {
+        let paints = settings_front_actions(settings_hub_backup_studio_actions());
+        let filled = paints
+            .iter()
+            .filter(|paint| paint.background == Some(SurfaceColor::Opaque(0xF5_C5_42)))
+            .count();
+        assert_eq!(filled, 1);
+        assert!(paints.len() >= 4);
     }
 
     #[test]

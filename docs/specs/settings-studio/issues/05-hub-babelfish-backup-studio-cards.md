@@ -4,7 +4,7 @@
 
 **Blocked by:** 01: App frame, clean rail & full stage
 
-**Status:** ready-for-agent
+**Status:** claimed
 
 - [ ] **Hub** area of **Settings** renders studio cards for **InterfaceLanguage**, Jitsi base URL, quiet hours, and default **CalendarSource**s per **Context**.
 - [ ] **Babelfish** area of **Settings** exposes opt-in, Ollama endpoint, model, and translation default with at most one filled gold save on the front surface.

@@ -94,6 +94,7 @@ impl HubController {
     }
 
     /// Babelfish card heading in the active **InterfaceLanguage**.
+    #[cfg_attr(not(test), allow(dead_code))]
     pub fn settings_babelfish_card(&self) -> &'static str {
         match self.interface_language {
             InterfaceLanguage::German => "Babelfish (lokal, opt-in)",
@@ -102,6 +103,7 @@ impl HubController {
     }
 
     /// Hub preferences card heading in the active **InterfaceLanguage**.
+    #[cfg_attr(not(test), allow(dead_code))]
     pub fn settings_hub_card(&self) -> &'static str {
         match self.interface_language {
             InterfaceLanguage::German => "Einstellungen (Standard-Kalender, Quiet Hours & Jitsi)",
@@ -4361,6 +4363,7 @@ impl HubController {
     }
 
     /// Save button in the active **InterfaceLanguage**.
+    #[cfg_attr(not(test), allow(dead_code))]
     pub fn settings_save_label(&self) -> &'static str {
         match self.interface_language {
             InterfaceLanguage::German => "Speichern",
