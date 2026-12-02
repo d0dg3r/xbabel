@@ -4,7 +4,7 @@
 
 **Blocked by:** None (can start immediately)
 
-**Status:** ready-for-agent
+**Status:** claimed
 
 - [ ] **Hub** exposes whether the Calendar Inspector is visible for the active section (`true` only on Calendar; `false` on **Settings**, Chats, Calls, Drafts; **Today** keeps its own inline inspector).
 - [ ] **Hub** rail labels for Chats and Calls omit «(soon)» / «(bald)» in both **InterfaceLanguage**s, and Chats carries the unread **Conversation** count for the active **Context** when greater than zero.
