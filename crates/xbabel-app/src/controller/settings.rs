@@ -672,8 +672,9 @@ impl HubController {
         let idx = self.config.accounts.len() + 1;
         let account_id = AccountId(format!("google-{idx}"));
         let secret_key = google_secret_key(&account_id);
-        let serialized_secret = serde_json::to_string(secret)
-            .map_err(|err| StoreError::new(format!("serialize google secret failed: {err}")))?;
+        let serialized_secret = serde_json::to_string(secret).map_err(|err| {
+            StoreError::new(self.settings_google_secret_serialize_failed(&err.to_string()))
+        })?;
         self.secrets.set_secret(&secret_key, &serialized_secret)?;
 
         self.config.accounts.push(AccountConfig {

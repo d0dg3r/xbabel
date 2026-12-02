@@ -226,7 +226,7 @@ impl HubController {
     ) -> Result<(), ProviderError> {
         let normalized = normalize_phone(target);
         if normalized.is_empty() {
-            return Err(ProviderError::new("Wählziel fehlt"));
+            return Err(ProviderError::new(self.settings_dial_target_missing()));
         }
         self.place_sip_call(endpoint_id, &normalized)
     }

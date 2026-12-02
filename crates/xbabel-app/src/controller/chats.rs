@@ -424,12 +424,13 @@ impl HubController {
                 self.settings_session_not_on_teams_client(),
             ));
         }
+        let missing_provider = self.settings_chat_provider_missing();
         let Some(provider) = self
             .chat_providers
             .iter_mut()
             .find(|provider| provider.account_id() == &chat.account_id)
         else {
-            return Err(ProviderError::new("Kein Chat-Provider für dieses Konto"));
+            return Err(ProviderError::new(missing_provider));
         };
         let lines = provider.latest_messages(conversation_id)?;
         provider.mark_read(conversation_id)?;
@@ -468,12 +469,13 @@ impl HubController {
                 self.settings_session_not_on_teams_client(),
             ));
         }
+        let missing_provider = self.settings_chat_provider_missing();
         let Some(provider) = self
             .chat_providers
             .iter_mut()
             .find(|provider| provider.account_id() == &chat.account_id)
         else {
-            return Err(ProviderError::new("Kein Chat-Provider für dieses Konto"));
+            return Err(ProviderError::new(missing_provider));
         };
         if let Err(err) = provider.send_text(conversation_id, text) {
             self.chat_error = Some(err.message.clone());
@@ -541,7 +543,7 @@ impl HubController {
     pub fn place_call(&mut self, conversation_id: &str) -> Result<(), ProviderError> {
         if !self.can_place_call(conversation_id) {
             return Err(ProviderError::new(
-                "Anrufen geht nur im 1:1-Chat eines Teams-Org-Kontos",
+                self.settings_call_only_teams_org_direct(),
             ));
         }
         let account_id = self
@@ -585,17 +587,16 @@ impl HubController {
     #[cfg_attr(not(test), allow(dead_code))]
     pub fn place_sip_call(&mut self, endpoint_id: &str, target: &str) -> Result<(), ProviderError> {
         if !self.can_place_sip_call(endpoint_id) {
-            return Err(ProviderError::new(
-                "SIP-Anruf nicht möglich (Endpoint offline oder Media belegt)",
-            ));
+            return Err(ProviderError::new(self.settings_sip_call_unavailable()));
         }
+        let missing_endpoint = self.settings_sip_endpoint_missing();
         let account_id = self
             .config
             .sip_endpoints
             .iter()
             .find(|ep| ep.id == endpoint_id)
             .map(|ep| ep.account_id.clone())
-            .ok_or_else(|| ProviderError::new("SIP-Endpoint nicht gefunden"))?;
+            .ok_or_else(|| ProviderError::new(missing_endpoint))?;
         self.call_provider_mut(&account_id)?.place_call(target)?;
         let state = self
             .call_providers
@@ -787,10 +788,11 @@ impl HubController {
         &mut self,
         account_id: &AccountId,
     ) -> Result<&mut Box<dyn CallProvider>, ProviderError> {
+        let missing = self.settings_call_provider_missing();
         self.call_providers
             .iter_mut()
             .find(|provider| provider.account_id() == account_id)
-            .ok_or_else(|| ProviderError::new("Kein Call-Provider für dieses Konto"))
+            .ok_or_else(|| ProviderError::new(missing))
     }
 
     fn replace_account_conversations(

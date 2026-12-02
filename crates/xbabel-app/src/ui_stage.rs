@@ -22,7 +22,11 @@ impl XbabelHubView {
                 ));
             }
             Err(err) => {
-                self.onboarding_status = Some(format!("{}: {err}", self.hub.teams_start_failed()));
+                self.onboarding_status = Some(format!(
+                    "{}: {}",
+                    self.hub.teams_start_failed(),
+                    self.hub.settings_shown_message(&err.to_string())
+                ));
             }
         }
     }
@@ -72,7 +76,7 @@ impl XbabelHubView {
         let now_secs = Utc::now().timestamp();
         match self.hub.join_event_meeting(event_id, now_secs) {
             Ok(_) => self.stage_status = None,
-            Err(err) => self.stage_status = Some(err.to_string()),
+            Err(err) => self.stage_status = Some(self.hub.settings_shown_message(&err.to_string())),
         }
         cx.notify();
     }
@@ -84,14 +88,14 @@ impl XbabelHubView {
                     self.hub.meeting_stage_microphone_label()
                 ))
             }
-            Err(err) => self.stage_status = Some(err.to_string()),
+            Err(err) => self.stage_status = Some(self.hub.settings_shown_message(&err.to_string())),
         }
         cx.notify();
     }
     pub(crate) fn leave_stage(&mut self, cx: &mut Context<Self>) {
         match self.hub.leave_stage() {
             Ok(()) => self.stage_status = None,
-            Err(err) => self.stage_status = Some(err.to_string()),
+            Err(err) => self.stage_status = Some(self.hub.settings_shown_message(&err.to_string())),
         }
         cx.notify();
     }

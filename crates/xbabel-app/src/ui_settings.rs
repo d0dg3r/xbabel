@@ -244,7 +244,7 @@ impl XbabelHubView {
             let listener = match OAuthLoopbackListener::bind() {
                 Ok(l) => l,
                 Err(err) => {
-                    self.onboarding_status = Some(err);
+                    self.onboarding_status = Some(self.hub.settings_shown_message(&err));
                     return;
                 }
             };
@@ -317,8 +317,9 @@ impl XbabelHubView {
                             }
                         }
                         Err(err) => {
-                            view.onboarding_status =
-                                Some(view.hub.settings_google_oauth_failed(&err));
+                            view.onboarding_status = Some(view.hub.settings_google_oauth_failed(
+                                &view.hub.settings_shown_message(&err),
+                            ));
                         }
                     }
                     cx.notify();
@@ -489,7 +490,7 @@ impl XbabelHubView {
                 let listener = match OAuthLoopbackListener::bind() {
                     Ok(l) => l,
                     Err(err) => {
-                        self.onboarding_status = Some(err);
+                        self.onboarding_status = Some(self.hub.settings_shown_message(&err));
                         return;
                     }
                 };

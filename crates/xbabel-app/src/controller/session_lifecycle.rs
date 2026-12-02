@@ -128,11 +128,12 @@ impl HubController {
             .teams_session_specs()
             .into_iter()
             .find(|spec| &spec.account_id == account_id)
-            .ok_or_else(|| ProviderError::new("Teams-Account nicht gefunden"))?;
+            .ok_or_else(|| ProviderError::new(self.settings_teams_account_missing()))?;
+        let missing_session = self.settings_teams_session_missing();
         let teams = self
             .teams_runtime
             .as_mut()
-            .ok_or_else(|| ProviderError::new("Keine Teams-Session"))?;
+            .ok_or_else(|| ProviderError::new(missing_session))?;
         let port = match entry_url {
             Some(url) => teams.start_session_at(&spec, mode, url)?,
             None => teams.start_session(&spec, mode)?,

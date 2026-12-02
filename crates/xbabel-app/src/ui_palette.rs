@@ -65,7 +65,7 @@ impl XbabelHubView {
                 | PaletteOutcome::SwitchedContext(_)
                 | PaletteOutcome::JumpedToday,
             ) => {}
-            Err(err) => self.stage_status = Some(err.to_string()),
+            Err(err) => self.stage_status = Some(self.hub.settings_shown_message(&err.to_string())),
         }
         cx.notify();
     }

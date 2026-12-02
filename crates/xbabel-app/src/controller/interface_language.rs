@@ -2,6 +2,16 @@ use super::*;
 
 pub use xbabel_core::InterfaceLanguage;
 
+const TEAMS_BROWSER_TARGET_MISSING_DE: &str = "Kein aktives Teams-Browser-Target gefunden";
+const TEAMS_BINARY_MISSING_DE: &str = "Kein Chromium/Chrome-Binary für Teams-Session gefunden";
+const TEAMS_PAGE_NOT_READY_DE: &str = "Teams-Seite nicht bereit";
+const TEAMS_PRESENCE_MISSING_DE: &str = "Teams-Presence fehlt";
+const TEAMS_CALL_FAILED_DE: &str = "Teams-Anruf fehlgeschlagen";
+const TEAMS_CALL_STATUS_MISSING_DE: &str = "Teams-Call-Status fehlt";
+const TEAMS_COMMAND_FAILED_DE: &str = "Teams-Befehl fehlgeschlagen";
+const OAUTH_CALLBACK_REQUEST_INVALID_DE: &str = "Ungültiger OAuth-Callback-HTTP-Request";
+const OAUTH_STATE_MISMATCH_DE: &str = "OAuth State-Parameter stimmt nicht überein (CSRF-Schutz)";
+
 /// Visible copy for the **InterfaceLanguage** control.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct InterfaceLanguageControl {
@@ -304,6 +314,333 @@ impl HubController {
         match self.interface_language {
             InterfaceLanguage::German => "IMAP host, username und Passwort sind Pflicht",
             InterfaceLanguage::English => "IMAP host, username, and password are required",
+        }
+    }
+
+    /// HTTP client the Google calls could not start.
+    pub fn settings_http_client_failed(&self, error: &str) -> String {
+        match self.interface_language {
+            InterfaceLanguage::German => {
+                format!("HTTP-Client initialisieren fehlgeschlagen: {error}")
+            }
+            InterfaceLanguage::English => format!("Could not initialize the HTTP client: {error}"),
+        }
+    }
+
+    /// OAuth state that does not match the login that started it.
+    pub fn settings_oauth_state_mismatch(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => OAUTH_STATE_MISMATCH_DE,
+            InterfaceLanguage::English => "OAuth state parameter does not match (CSRF protection)",
+        }
+    }
+
+    /// Google OAuth the user or Google cancelled.
+    pub fn settings_oauth_cancelled(&self, error: &str) -> String {
+        match self.interface_language {
+            InterfaceLanguage::German => {
+                format!("Google OAuth abgebrochen oder fehlgeschlagen: {error}")
+            }
+            InterfaceLanguage::English => format!("Google OAuth was cancelled or failed: {error}"),
+        }
+    }
+
+    /// OAuth callback URL the listener could not parse.
+    pub fn settings_oauth_callback_url_invalid(&self, error: &str) -> String {
+        match self.interface_language {
+            InterfaceLanguage::German => format!("OAuth-Callback-URL ungültig: {error}"),
+            InterfaceLanguage::English => format!("OAuth callback URL is invalid: {error}"),
+        }
+    }
+
+    /// OAuth callback request the listener could not parse.
+    pub fn settings_oauth_callback_request_invalid(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => OAUTH_CALLBACK_REQUEST_INVALID_DE,
+            InterfaceLanguage::English => "Invalid OAuth callback HTTP request",
+        }
+    }
+
+    /// Accepting the OAuth loopback callback failed.
+    pub fn settings_oauth_callback_accept_failed(&self, error: &str) -> String {
+        match self.interface_language {
+            InterfaceLanguage::German => {
+                format!("OAuth-Callback-Accept fehlgeschlagen: {error}")
+            }
+            InterfaceLanguage::English => format!("Could not accept the OAuth callback: {error}"),
+        }
+    }
+
+    /// Serializing a Google OAuth secret failed.
+    pub fn settings_google_secret_serialize_failed(&self, error: &str) -> String {
+        match self.interface_language {
+            InterfaceLanguage::German => {
+                format!("Google-Geheimnis serialisieren fehlgeschlagen: {error}")
+            }
+            InterfaceLanguage::English => format!("serialize google secret failed: {error}"),
+        }
+    }
+
+    /// Chromium profile another launcher already holds.
+    pub fn settings_chromium_profile_open(&self, partition: &str) -> String {
+        match self.interface_language {
+            InterfaceLanguage::German => {
+                format!("Chromium-Profil '{partition}' ist bereits geöffnet")
+            }
+            InterfaceLanguage::English => {
+                format!("Chromium profile '{partition}' is already open")
+            }
+        }
+    }
+
+    /// Reading the OAuth loopback port failed.
+    pub fn settings_oauth_loopback_address_failed(&self, error: &str) -> String {
+        match self.interface_language {
+            InterfaceLanguage::German => format!("Loopback-Port lesen fehlgeschlagen: {error}"),
+            InterfaceLanguage::English => format!("Could not read the loopback port: {error}"),
+        }
+    }
+
+    /// Setting the OAuth loopback socket to nonblocking failed.
+    pub fn settings_oauth_loopback_socket_failed(&self, error: &str) -> String {
+        match self.interface_language {
+            InterfaceLanguage::German => {
+                format!("Loopback-Socket nonblocking fehlgeschlagen: {error}")
+            }
+            InterfaceLanguage::English => {
+                format!("Could not set the loopback socket to nonblocking: {error}")
+            }
+        }
+    }
+
+    /// Binding the OAuth loopback port failed.
+    pub fn settings_oauth_loopback_port_failed(&self, error: &str) -> String {
+        match self.interface_language {
+            InterfaceLanguage::German => {
+                format!("Loopback-Callback-Port binden fehlgeschlagen: {error}")
+            }
+            InterfaceLanguage::English => {
+                format!("Could not bind the loopback callback port: {error}")
+            }
+        }
+    }
+
+    /// Teams command the page did not run.
+    pub fn settings_teams_command_failed(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => TEAMS_COMMAND_FAILED_DE,
+            InterfaceLanguage::English => "Teams command failed",
+        }
+    }
+
+    /// Teams call state the page did not return.
+    pub fn settings_teams_call_status_missing(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => TEAMS_CALL_STATUS_MISSING_DE,
+            InterfaceLanguage::English => "Teams call status is missing",
+        }
+    }
+
+    /// Teams call the page did not start.
+    pub fn settings_teams_call_failed(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => TEAMS_CALL_FAILED_DE,
+            InterfaceLanguage::English => "Teams call failed",
+        }
+    }
+
+    /// Teams presence the page did not return.
+    pub fn settings_teams_presence_missing(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => TEAMS_PRESENCE_MISSING_DE,
+            InterfaceLanguage::English => "Teams presence is missing",
+        }
+    }
+
+    /// Teams page bridge is not ready.
+    pub fn settings_teams_page_not_ready(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => TEAMS_PAGE_NOT_READY_DE,
+            InterfaceLanguage::English => "Teams page is not ready",
+        }
+    }
+
+    /// Creating the Teams profile directory failed.
+    pub fn settings_teams_profile_dir_create_failed(&self, path: &str, error: &str) -> String {
+        match self.interface_language {
+            InterfaceLanguage::German => {
+                format!("Teams-Profilverzeichnis '{path}' erstellen fehlgeschlagen: {error}")
+            }
+            InterfaceLanguage::English => {
+                format!("Could not create Teams profile directory '{path}': {error}")
+            }
+        }
+    }
+
+    /// Chromium binary missing for a Teams session.
+    pub fn settings_teams_binary_missing(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => TEAMS_BINARY_MISSING_DE,
+            InterfaceLanguage::English => "No Chromium/Chrome binary found for the Teams session",
+        }
+    }
+
+    /// Teams page target the shell cannot attach to.
+    pub fn settings_teams_browser_target_missing(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => TEAMS_BROWSER_TARGET_MISSING_DE,
+            InterfaceLanguage::English => "No active Teams browser target found",
+        }
+    }
+
+    /// Provider text the shell shows. Known sentences come from the catalog.
+    pub fn settings_shown_message(&self, message: &str) -> String {
+        if message == TEAMS_BROWSER_TARGET_MISSING_DE {
+            return self.settings_teams_browser_target_missing().to_string();
+        }
+        if message == TEAMS_BINARY_MISSING_DE {
+            return self.settings_teams_binary_missing().to_string();
+        }
+        if message == TEAMS_PAGE_NOT_READY_DE {
+            return self.settings_teams_page_not_ready().to_string();
+        }
+        if message == TEAMS_PRESENCE_MISSING_DE {
+            return self.settings_teams_presence_missing().to_string();
+        }
+        if message == TEAMS_CALL_FAILED_DE {
+            return self.settings_teams_call_failed().to_string();
+        }
+        if message == TEAMS_CALL_STATUS_MISSING_DE {
+            return self.settings_teams_call_status_missing().to_string();
+        }
+        if message == TEAMS_COMMAND_FAILED_DE {
+            return self.settings_teams_command_failed().to_string();
+        }
+        if let Some(error) = message.strip_prefix("Loopback-Callback-Port binden fehlgeschlagen: ")
+        {
+            return self.settings_oauth_loopback_port_failed(error);
+        }
+        if let Some(error) = message.strip_prefix("Loopback-Socket nonblocking fehlgeschlagen: ") {
+            return self.settings_oauth_loopback_socket_failed(error);
+        }
+        if let Some(error) = message.strip_prefix("Loopback-Port lesen fehlgeschlagen: ") {
+            return self.settings_oauth_loopback_address_failed(error);
+        }
+        if let Some(error) = message.strip_prefix("OAuth-Callback-Accept fehlgeschlagen: ") {
+            return self.settings_oauth_callback_accept_failed(error);
+        }
+        if message == OAUTH_CALLBACK_REQUEST_INVALID_DE {
+            return self.settings_oauth_callback_request_invalid().to_string();
+        }
+        if let Some(error) = message.strip_prefix("OAuth-Callback-URL ungültig: ") {
+            return self.settings_oauth_callback_url_invalid(error);
+        }
+        if let Some(error) = message.strip_prefix("Google OAuth abgebrochen oder fehlgeschlagen: ")
+        {
+            return self.settings_oauth_cancelled(error);
+        }
+        if message == OAUTH_STATE_MISMATCH_DE {
+            return self.settings_oauth_state_mismatch().to_string();
+        }
+        if let Some(error) = message.strip_prefix("HTTP-Client initialisieren fehlgeschlagen: ") {
+            return self.settings_http_client_failed(error);
+        }
+        if let Some(rest) = message.strip_prefix("Chromium-Profil '")
+            && let Some(partition) = rest.strip_suffix("' ist bereits geöffnet")
+        {
+            return self.settings_chromium_profile_open(partition);
+        }
+        if let Some(rest) = message.strip_prefix("Teams-Profilverzeichnis '")
+            && let Some((path, error)) = rest.split_once("' erstellen fehlgeschlagen: ")
+        {
+            return self.settings_teams_profile_dir_create_failed(path, error);
+        }
+        message.to_string()
+    }
+
+    /// Read-only event the editor cannot change.
+    pub fn settings_event_readonly(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => {
+                "Ereignis ist schreibgeschützt und kann nicht geändert werden"
+            }
+            InterfaceLanguage::English => "Event is read-only and cannot be modified",
+        }
+    }
+
+    /// Calendar event the editor cannot find.
+    pub fn settings_event_missing(&self, event_id: &str) -> String {
+        match self.interface_language {
+            InterfaceLanguage::German => format!("Ereignis {event_id} nicht gefunden"),
+            InterfaceLanguage::English => format!("event {event_id} not found"),
+        }
+    }
+
+    /// Teams launch without a runtime.
+    pub fn settings_teams_session_missing(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => "Keine Teams-Session",
+            InterfaceLanguage::English => "No Teams session",
+        }
+    }
+
+    /// Teams launch for an account the Hub does not know.
+    pub fn settings_teams_account_missing(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => "Teams-Account nicht gefunden",
+            InterfaceLanguage::English => "Teams account not found",
+        }
+    }
+
+    /// Dial action with no number.
+    pub fn settings_dial_target_missing(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => "Wählziel fehlt",
+            InterfaceLanguage::English => "Dial target is missing",
+        }
+    }
+
+    /// Account with no call provider.
+    pub fn settings_call_provider_missing(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => "Kein Call-Provider für dieses Konto",
+            InterfaceLanguage::English => "No call provider for this account",
+        }
+    }
+
+    /// SIP endpoint missing while placing a call.
+    pub fn settings_sip_endpoint_missing(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => "SIP-Endpoint nicht gefunden",
+            InterfaceLanguage::English => "SIP endpoint not found",
+        }
+    }
+
+    /// SIP call while the endpoint or media is unavailable.
+    pub fn settings_sip_call_unavailable(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => {
+                "SIP-Anruf nicht möglich (Endpoint offline oder Media belegt)"
+            }
+            InterfaceLanguage::English => {
+                "SIP call is not possible (endpoint offline or media busy)"
+            }
+        }
+    }
+
+    /// Call placed outside a Teams Org 1:1 chat.
+    pub fn settings_call_only_teams_org_direct(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => "Anrufen geht nur im 1:1-Chat eines Teams-Org-Kontos",
+            InterfaceLanguage::English => "Calling works only in a 1:1 chat of a Teams Org account",
+        }
+    }
+
+    /// Account with no chat provider.
+    pub fn settings_chat_provider_missing(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => "Kein Chat-Provider für dieses Konto",
+            InterfaceLanguage::English => "No chat provider for this account",
         }
     }
 
@@ -825,7 +1162,8 @@ impl HubController {
 
     /// Settings failure the user can see, in the active **InterfaceLanguage**.
     pub fn visible_failure(&self, message: &str) -> String {
-        let message = self.known_hub_backup_failure(message);
+        let message = self.settings_shown_message(message);
+        let message = self.known_hub_backup_failure(&message);
         match self.interface_language {
             InterfaceLanguage::German => format!("Fehler: {message}"),
             InterfaceLanguage::English => format!("Error: {message}"),
@@ -903,6 +1241,252 @@ mod tests {
         let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
         hub.resolve_interface_language("en");
         hub
+    }
+
+    #[test]
+    fn english_http_client_error_names_the_failure() {
+        let hub = english_hub();
+        assert_eq!(
+            hub.settings_http_client_failed("denied"),
+            "Could not initialize the HTTP client: denied"
+        );
+    }
+
+    #[test]
+    fn english_oauth_state_error_names_the_mismatch() {
+        let hub = english_hub();
+        assert_eq!(
+            hub.settings_oauth_state_mismatch(),
+            "OAuth state parameter does not match (CSRF protection)"
+        );
+    }
+
+    #[test]
+    fn english_oauth_cancelled_error_names_the_reason() {
+        let hub = english_hub();
+        assert_eq!(
+            hub.settings_oauth_cancelled("access_denied"),
+            "Google OAuth was cancelled or failed: access_denied"
+        );
+    }
+
+    #[test]
+    fn english_oauth_callback_url_error_names_the_failure() {
+        let hub = english_hub();
+        assert_eq!(
+            hub.settings_oauth_callback_url_invalid("bad"),
+            "OAuth callback URL is invalid: bad"
+        );
+    }
+
+    #[test]
+    fn english_oauth_callback_request_error_names_the_gap() {
+        let hub = english_hub();
+        assert_eq!(
+            hub.settings_oauth_callback_request_invalid(),
+            "Invalid OAuth callback HTTP request"
+        );
+    }
+
+    #[test]
+    fn english_oauth_callback_error_names_the_failure() {
+        let hub = english_hub();
+        assert_eq!(
+            hub.settings_oauth_callback_accept_failed("denied"),
+            "Could not accept the OAuth callback: denied"
+        );
+    }
+
+    #[test]
+    fn english_google_secret_error_names_the_failure() {
+        let hub = english_hub();
+        assert_eq!(
+            hub.settings_google_secret_serialize_failed("bad"),
+            "serialize google secret failed: bad"
+        );
+    }
+
+    #[test]
+    fn english_chromium_profile_error_names_the_partition() {
+        let hub = english_hub();
+        assert_eq!(
+            hub.settings_chromium_profile_open("teams-org-1"),
+            "Chromium profile 'teams-org-1' is already open"
+        );
+    }
+
+    #[test]
+    fn english_oauth_loopback_address_error_names_the_failure() {
+        let hub = english_hub();
+        assert_eq!(
+            hub.settings_oauth_loopback_address_failed("denied"),
+            "Could not read the loopback port: denied"
+        );
+    }
+
+    #[test]
+    fn english_oauth_loopback_socket_error_names_the_failure() {
+        let hub = english_hub();
+        assert_eq!(
+            hub.settings_oauth_loopback_socket_failed("denied"),
+            "Could not set the loopback socket to nonblocking: denied"
+        );
+    }
+
+    #[test]
+    fn english_oauth_loopback_port_error_names_the_failure() {
+        let hub = english_hub();
+        assert_eq!(
+            hub.settings_oauth_loopback_port_failed("denied"),
+            "Could not bind the loopback callback port: denied"
+        );
+    }
+
+    #[test]
+    fn english_teams_command_error_names_the_failure() {
+        let hub = english_hub();
+        assert_eq!(hub.settings_teams_command_failed(), "Teams command failed");
+    }
+
+    #[test]
+    fn english_teams_call_status_error_names_the_gap() {
+        let hub = english_hub();
+        assert_eq!(
+            hub.settings_teams_call_status_missing(),
+            "Teams call status is missing"
+        );
+    }
+
+    #[test]
+    fn english_teams_call_error_names_the_failure() {
+        let hub = english_hub();
+        assert_eq!(hub.settings_teams_call_failed(), "Teams call failed");
+    }
+
+    #[test]
+    fn english_teams_presence_error_names_the_gap() {
+        let hub = english_hub();
+        assert_eq!(
+            hub.settings_teams_presence_missing(),
+            "Teams presence is missing"
+        );
+    }
+
+    #[test]
+    fn english_teams_page_error_names_the_gap() {
+        let hub = english_hub();
+        assert_eq!(
+            hub.settings_teams_page_not_ready(),
+            "Teams page is not ready"
+        );
+    }
+
+    #[test]
+    fn english_teams_profile_directory_error_names_the_path() {
+        let hub = english_hub();
+        assert_eq!(
+            hub.settings_teams_profile_dir_create_failed("/tmp/org", "denied"),
+            "Could not create Teams profile directory '/tmp/org': denied"
+        );
+    }
+
+    #[test]
+    fn english_teams_binary_error_names_the_gap() {
+        let hub = english_hub();
+        assert_eq!(
+            hub.settings_teams_binary_missing(),
+            "No Chromium/Chrome binary found for the Teams session"
+        );
+    }
+
+    #[test]
+    fn english_teams_browser_target_error_names_the_gap() {
+        let hub = english_hub();
+        assert_eq!(
+            hub.settings_teams_browser_target_missing(),
+            "No active Teams browser target found"
+        );
+    }
+
+    #[test]
+    fn english_event_readonly_error_names_the_block() {
+        let hub = english_hub();
+        assert_eq!(
+            hub.settings_event_readonly(),
+            "Event is read-only and cannot be modified"
+        );
+    }
+
+    #[test]
+    fn english_event_lookup_error_names_the_event() {
+        let hub = english_hub();
+        assert_eq!(hub.settings_event_missing("evt-1"), "event evt-1 not found");
+    }
+
+    #[test]
+    fn english_teams_session_error_names_the_gap() {
+        let hub = english_hub();
+        assert_eq!(hub.settings_teams_session_missing(), "No Teams session");
+    }
+
+    #[test]
+    fn english_teams_account_lookup_error_names_the_gap() {
+        let hub = english_hub();
+        assert_eq!(
+            hub.settings_teams_account_missing(),
+            "Teams account not found"
+        );
+    }
+
+    #[test]
+    fn english_dial_target_error_names_the_gap() {
+        let hub = english_hub();
+        assert_eq!(hub.settings_dial_target_missing(), "Dial target is missing");
+    }
+
+    #[test]
+    fn english_call_provider_error_names_the_account() {
+        let hub = english_hub();
+        assert_eq!(
+            hub.settings_call_provider_missing(),
+            "No call provider for this account"
+        );
+    }
+
+    #[test]
+    fn english_sip_endpoint_lookup_error_names_the_gap() {
+        let hub = english_hub();
+        assert_eq!(
+            hub.settings_sip_endpoint_missing(),
+            "SIP endpoint not found"
+        );
+    }
+
+    #[test]
+    fn english_sip_call_error_names_the_blocked_endpoint() {
+        let hub = english_hub();
+        assert_eq!(
+            hub.settings_sip_call_unavailable(),
+            "SIP call is not possible (endpoint offline or media busy)"
+        );
+    }
+
+    #[test]
+    fn english_place_call_error_names_the_chat_kind() {
+        let hub = english_hub();
+        assert_eq!(
+            hub.settings_call_only_teams_org_direct(),
+            "Calling works only in a 1:1 chat of a Teams Org account"
+        );
+    }
+
+    #[test]
+    fn english_chat_provider_error_names_the_account() {
+        let hub = english_hub();
+        assert_eq!(
+            hub.settings_chat_provider_missing(),
+            "No chat provider for this account"
+        );
     }
 
     #[test]

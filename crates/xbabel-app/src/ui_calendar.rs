@@ -62,7 +62,11 @@ impl XbabelHubView {
             .children(
                 self.hub
                     .chat_error()
-                    .map(|err| div().text_xs().text_color(rgb(GOLD)).child(err.to_string())),
+                    .map(|err| {
+                        div().text_xs().text_color(rgb(GOLD)).child(
+                            self.hub.settings_shown_message(&err),
+                        )
+                    }),
             )
             .children(sheet)
             .child(if let Some(thread) = thread {
@@ -1229,7 +1233,10 @@ impl XbabelHubView {
                 .on_click(cx.listener(|this, _, _, cx| {
                     match this.hub.join_today_slot(Local::now()) {
                         Ok(()) => this.stage_status = None,
-                        Err(err) => this.stage_status = Some(err.to_string()),
+                        Err(err) => {
+                            this.stage_status =
+                                Some(this.hub.settings_shown_message(&err.to_string()))
+                        }
                     }
                     cx.notify();
                 }))

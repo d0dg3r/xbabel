@@ -297,15 +297,16 @@ impl HubController {
         event_id: &str,
         draft: EventDraft,
     ) -> Result<UnifiedEvent, StoreError> {
+        let missing = self.settings_event_missing(event_id);
         let existing = self
             .cached_events
             .iter()
             .find(|e| e.id == event_id)
             .cloned()
-            .ok_or_else(|| StoreError::new(format!("event {event_id} not found")))?;
+            .ok_or_else(|| StoreError::new(missing))?;
 
         if existing.read_only {
-            return Err(StoreError::new("Event is read-only and cannot be modified"));
+            return Err(StoreError::new(self.settings_event_readonly()));
         }
 
         let mut updated = existing;
