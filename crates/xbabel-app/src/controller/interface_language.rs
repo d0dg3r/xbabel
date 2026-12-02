@@ -377,6 +377,530 @@ impl HubController {
         }
     }
 
+    /// People URL the mail sync could not parse.
+    pub fn settings_people_url_invalid(&self, error: &str) -> String {
+        match self.interface_language {
+            InterfaceLanguage::German => format!("People-URL ungültig: {error}"),
+            InterfaceLanguage::English => format!("people URL invalid: {error}"),
+        }
+    }
+
+    /// HTTP client the mail sync could not build.
+    pub fn settings_mail_http_client_failed(&self, error: &str) -> String {
+        match self.interface_language {
+            InterfaceLanguage::German => format!("HTTP-Client fehlgeschlagen: {error}"),
+            InterfaceLanguage::English => format!("HTTP client failed: {error}"),
+        }
+    }
+
+    /// People HTTP the mail sync could not send.
+    pub fn settings_people_http_failed(&self, error: &str) -> String {
+        match self.interface_language {
+            InterfaceLanguage::German => format!("People HTTP fehlgeschlagen: {error}"),
+            InterfaceLanguage::English => format!("People HTTP failed: {error}"),
+        }
+    }
+
+    /// People response the mail sync could not read.
+    pub fn settings_people_read_failed(&self, error: &str) -> String {
+        match self.interface_language {
+            InterfaceLanguage::German => format!("People lesen fehlgeschlagen: {error}"),
+            InterfaceLanguage::English => format!("People read failed: {error}"),
+        }
+    }
+
+    /// People HTTP status the mail sync received.
+    pub fn settings_people_http_status(&self, status: &str, body: &str) -> String {
+        match self.interface_language {
+            InterfaceLanguage::German => format!("People HTTP {status}: {body}"),
+            InterfaceLanguage::English => format!("People HTTP {status}: {body}"),
+        }
+    }
+
+    /// People JSON the mail sync could not parse.
+    pub fn settings_people_json_invalid(&self, error: &str) -> String {
+        match self.interface_language {
+            InterfaceLanguage::German => format!("People JSON ungültig: {error}"),
+            InterfaceLanguage::English => format!("People JSON invalid: {error}"),
+        }
+    }
+
+    /// Gmail list URL the mail sync could not parse.
+    pub fn settings_gmail_list_url_invalid(&self, error: &str) -> String {
+        match self.interface_language {
+            InterfaceLanguage::German => format!("Gmail-Listen-URL ungültig: {error}"),
+            InterfaceLanguage::English => format!("gmail list URL invalid: {error}"),
+        }
+    }
+
+    /// Gmail list request the mail sync could not send.
+    pub fn settings_gmail_list_http_failed(&self, error: &str) -> String {
+        match self.interface_language {
+            InterfaceLanguage::German => format!("Gmail-Liste HTTP fehlgeschlagen: {error}"),
+            InterfaceLanguage::English => format!("Gmail list HTTP failed: {error}"),
+        }
+    }
+
+    /// Gmail list body the mail sync could not read.
+    pub fn settings_gmail_list_read_failed(&self, error: &str) -> String {
+        match self.interface_language {
+            InterfaceLanguage::German => format!("Gmail-Liste lesen fehlgeschlagen: {error}"),
+            InterfaceLanguage::English => format!("Gmail list read failed: {error}"),
+        }
+    }
+
+    /// Gmail list HTTP status the mail sync received.
+    pub fn settings_gmail_list_http_status(&self, status: &str, body: &str) -> String {
+        match self.interface_language {
+            InterfaceLanguage::German => format!("Gmail-Liste HTTP {status}: {body}"),
+            InterfaceLanguage::English => format!("Gmail list HTTP {status}: {body}"),
+        }
+    }
+
+    /// Gmail list JSON the mail sync could not parse.
+    pub fn settings_gmail_list_json_invalid(&self, error: &str) -> String {
+        match self.interface_language {
+            InterfaceLanguage::German => format!("Gmail-Liste JSON ungültig: {error}"),
+            InterfaceLanguage::English => format!("Gmail list JSON invalid: {error}"),
+        }
+    }
+
+    /// Gmail metadata request the mail sync could not send.
+    pub fn settings_gmail_meta_http_failed(&self, error: &str) -> String {
+        match self.interface_language {
+            InterfaceLanguage::German => format!("Gmail-Metadaten HTTP fehlgeschlagen: {error}"),
+            InterfaceLanguage::English => format!("Gmail meta HTTP failed: {error}"),
+        }
+    }
+
+    /// Gmail metadata body the mail sync could not read.
+    pub fn settings_gmail_meta_read_failed(&self, error: &str) -> String {
+        match self.interface_language {
+            InterfaceLanguage::German => format!("Gmail-Metadaten lesen fehlgeschlagen: {error}"),
+            InterfaceLanguage::English => format!("Gmail meta read failed: {error}"),
+        }
+    }
+
+    /// Gmail metadata HTTP status the mail sync received.
+    pub fn settings_gmail_meta_http_status(&self, status: &str, body: &str) -> String {
+        match self.interface_language {
+            InterfaceLanguage::German => format!("Gmail-Metadaten HTTP {status}: {body}"),
+            InterfaceLanguage::English => format!("Gmail meta HTTP {status}: {body}"),
+        }
+    }
+
+    /// Gmail metadata JSON the mail sync could not parse.
+    pub fn settings_gmail_meta_json_invalid(&self, error: &str) -> String {
+        match self.interface_language {
+            InterfaceLanguage::German => format!("Gmail-Metadaten JSON ungültig: {error}"),
+            InterfaceLanguage::English => format!("Gmail meta JSON invalid: {error}"),
+        }
+    }
+
+    /// Gmail body request the mail sync could not send.
+    pub fn settings_gmail_body_http_failed(&self, error: &str) -> String {
+        match self.interface_language {
+            InterfaceLanguage::German => format!("Gmail-Inhalt HTTP fehlgeschlagen: {error}"),
+            InterfaceLanguage::English => format!("Gmail body HTTP failed: {error}"),
+        }
+    }
+
+    /// Gmail body the mail sync could not read.
+    pub fn settings_gmail_body_read_failed(&self, error: &str) -> String {
+        match self.interface_language {
+            InterfaceLanguage::German => format!("Gmail-Inhalt lesen fehlgeschlagen: {error}"),
+            InterfaceLanguage::English => format!("Gmail body read failed: {error}"),
+        }
+    }
+
+    /// Gmail body JSON the mail sync could not parse.
+    pub fn settings_gmail_body_json_invalid(&self, error: &str) -> String {
+        match self.interface_language {
+            InterfaceLanguage::German => format!("Gmail-Inhalt JSON ungültig: {error}"),
+            InterfaceLanguage::English => format!("Gmail body JSON invalid: {error}"),
+        }
+    }
+
+    /// Contacts URL the mail sync could not parse.
+    pub fn settings_contacts_url_invalid(&self, error: &str) -> String {
+        match self.interface_language {
+            InterfaceLanguage::German => format!("Kontakte-URL ungültig: {error}"),
+            InterfaceLanguage::English => format!("contacts URL invalid: {error}"),
+        }
+    }
+
+    /// Graph contacts request the mail sync could not send.
+    pub fn settings_graph_contacts_http_failed(&self, error: &str) -> String {
+        match self.interface_language {
+            InterfaceLanguage::German => format!("Graph-Kontakte HTTP fehlgeschlagen: {error}"),
+            InterfaceLanguage::English => format!("Graph contacts HTTP failed: {error}"),
+        }
+    }
+
+    /// Graph contacts body the mail sync could not read.
+    pub fn settings_graph_contacts_read_failed(&self, error: &str) -> String {
+        match self.interface_language {
+            InterfaceLanguage::German => format!("Graph-Kontakte lesen fehlgeschlagen: {error}"),
+            InterfaceLanguage::English => format!("Graph contacts read failed: {error}"),
+        }
+    }
+
+    /// Graph contacts HTTP status the mail sync received.
+    pub fn settings_graph_contacts_http_status(&self, status: &str, body: &str) -> String {
+        match self.interface_language {
+            InterfaceLanguage::German => format!("Graph-Kontakte HTTP {status}: {body}"),
+            InterfaceLanguage::English => format!("Graph contacts HTTP {status}: {body}"),
+        }
+    }
+
+    /// Graph contacts JSON the mail sync could not parse.
+    pub fn settings_graph_contacts_json_invalid(&self, error: &str) -> String {
+        match self.interface_language {
+            InterfaceLanguage::German => format!("Graph-Kontakte JSON ungültig: {error}"),
+            InterfaceLanguage::English => format!("Graph contacts JSON invalid: {error}"),
+        }
+    }
+
+    /// Messages URL the mail sync could not parse.
+    pub fn settings_messages_url_invalid(&self, error: &str) -> String {
+        match self.interface_language {
+            InterfaceLanguage::German => format!("Nachrichten-URL ungültig: {error}"),
+            InterfaceLanguage::English => format!("messages URL invalid: {error}"),
+        }
+    }
+
+    /// Graph mail request the mail sync could not send.
+    pub fn settings_graph_mail_http_failed(&self, error: &str) -> String {
+        match self.interface_language {
+            InterfaceLanguage::German => format!("Graph-Mail HTTP fehlgeschlagen: {error}"),
+            InterfaceLanguage::English => format!("Graph mail HTTP failed: {error}"),
+        }
+    }
+
+    /// Graph mail body the mail sync could not read.
+    pub fn settings_graph_mail_read_failed(&self, error: &str) -> String {
+        match self.interface_language {
+            InterfaceLanguage::German => format!("Graph-Mail lesen fehlgeschlagen: {error}"),
+            InterfaceLanguage::English => format!("Graph mail read failed: {error}"),
+        }
+    }
+
+    /// Graph mail HTTP status the mail sync received.
+    pub fn settings_graph_mail_http_status(&self, status: &str, body: &str) -> String {
+        match self.interface_language {
+            InterfaceLanguage::German => format!("Graph-Mail HTTP {status}: {body}"),
+            InterfaceLanguage::English => format!("Graph mail HTTP {status}: {body}"),
+        }
+    }
+
+    /// Graph mail JSON the mail sync could not parse.
+    pub fn settings_graph_mail_json_invalid(&self, error: &str) -> String {
+        match self.interface_language {
+            InterfaceLanguage::German => format!("Graph-Mail JSON ungültig: {error}"),
+            InterfaceLanguage::English => format!("Graph mail JSON invalid: {error}"),
+        }
+    }
+
+    /// Graph body request the mail sync could not send.
+    pub fn settings_graph_body_http_failed(&self, error: &str) -> String {
+        match self.interface_language {
+            InterfaceLanguage::German => format!("Graph-Inhalt HTTP fehlgeschlagen: {error}"),
+            InterfaceLanguage::English => format!("Graph body HTTP failed: {error}"),
+        }
+    }
+
+    /// Graph body the mail sync could not read.
+    pub fn settings_graph_body_read_failed(&self, error: &str) -> String {
+        match self.interface_language {
+            InterfaceLanguage::German => format!("Graph-Inhalt lesen fehlgeschlagen: {error}"),
+            InterfaceLanguage::English => format!("Graph body read failed: {error}"),
+        }
+    }
+
+    /// Graph body JSON the mail sync could not parse.
+    pub fn settings_graph_body_json_invalid(&self, error: &str) -> String {
+        match self.interface_language {
+            InterfaceLanguage::German => format!("Graph-Inhalt JSON ungültig: {error}"),
+            InterfaceLanguage::English => format!("Graph body JSON invalid: {error}"),
+        }
+    }
+
+    /// TLS setup the mail sync could not finish.
+    pub fn settings_tls_setup_failed(&self, error: &str) -> String {
+        match self.interface_language {
+            InterfaceLanguage::German => format!("TLS-Einrichtung fehlgeschlagen: {error}"),
+            InterfaceLanguage::English => format!("TLS setup failed: {error}"),
+        }
+    }
+
+    /// IMAP connection the mail sync could not open.
+    pub fn settings_imap_connect_failed(&self, error: &str) -> String {
+        match self.interface_language {
+            InterfaceLanguage::German => format!("IMAP-Verbindung fehlgeschlagen: {error}"),
+            InterfaceLanguage::English => format!("IMAP connect failed: {error}"),
+        }
+    }
+
+    /// IMAP login the mail sync could not finish.
+    pub fn settings_imap_login_failed(&self, error: &str) -> String {
+        match self.interface_language {
+            InterfaceLanguage::German => format!("IMAP-Anmeldung fehlgeschlagen: {error}"),
+            InterfaceLanguage::English => format!("IMAP login failed: {error}"),
+        }
+    }
+
+    /// IMAP SELECT the mail sync could not finish.
+    pub fn settings_imap_select_failed(&self, error: &str) -> String {
+        match self.interface_language {
+            InterfaceLanguage::German => format!("IMAP SELECT fehlgeschlagen: {error}"),
+            InterfaceLanguage::English => format!("IMAP SELECT failed: {error}"),
+        }
+    }
+
+    /// IMAP SEARCH the mail sync could not finish.
+    pub fn settings_imap_search_failed(&self, error: &str) -> String {
+        match self.interface_language {
+            InterfaceLanguage::German => format!("IMAP SEARCH fehlgeschlagen: {error}"),
+            InterfaceLanguage::English => format!("IMAP SEARCH failed: {error}"),
+        }
+    }
+
+    /// IMAP FETCH the mail sync could not finish.
+    pub fn settings_imap_fetch_failed(&self, error: &str) -> String {
+        match self.interface_language {
+            InterfaceLanguage::German => format!("IMAP FETCH fehlgeschlagen: {error}"),
+            InterfaceLanguage::English => format!("IMAP FETCH failed: {error}"),
+        }
+    }
+
+    /// IMAP body FETCH the mail sync could not finish.
+    pub fn settings_imap_body_fetch_failed(&self, error: &str) -> String {
+        match self.interface_language {
+            InterfaceLanguage::German => format!("IMAP body FETCH fehlgeschlagen: {error}"),
+            InterfaceLanguage::English => format!("IMAP body FETCH failed: {error}"),
+        }
+    }
+
+    /// CardDAV HTTP client the mail sync could not build.
+    pub fn settings_carddav_http_client_failed(&self, error: &str) -> String {
+        match self.interface_language {
+            InterfaceLanguage::German => format!("CardDAV-HTTP-Client: {error}"),
+            InterfaceLanguage::English => format!("CardDAV HTTP client: {error}"),
+        }
+    }
+
+    /// CardDAV REPORT the mail sync could not send.
+    pub fn settings_carddav_report_failed(&self, error: &str) -> String {
+        match self.interface_language {
+            InterfaceLanguage::German => format!("CardDAV REPORT fehlgeschlagen: {error}"),
+            InterfaceLanguage::English => format!("CardDAV REPORT failed: {error}"),
+        }
+    }
+
+    /// CardDAV REPORT HTTP status the mail sync received.
+    pub fn settings_carddav_report_http_status(&self, status: &str) -> String {
+        match self.interface_language {
+            InterfaceLanguage::German => format!("CardDAV REPORT HTTP {status}"),
+            InterfaceLanguage::English => format!("CardDAV REPORT HTTP {status}"),
+        }
+    }
+
+    /// CardDAV REPORT body the mail sync could not read.
+    pub fn settings_carddav_report_body_failed(&self, error: &str) -> String {
+        match self.interface_language {
+            InterfaceLanguage::German => format!("CardDAV-REPORT-Inhalt: {error}"),
+            InterfaceLanguage::English => format!("CardDAV REPORT body: {error}"),
+        }
+    }
+
+    /// Keyring write the account save could not finish.
+    pub fn settings_keyring_write_failed(&self, error: &str) -> String {
+        match self.interface_language {
+            InterfaceLanguage::German => format!("Keyring-Schreiben fehlgeschlagen: {error}"),
+            InterfaceLanguage::English => format!("keyring write failed: {error}"),
+        }
+    }
+
+    /// Keyring delete the account delete could not finish.
+    pub fn settings_keyring_delete_failed(&self, error: &str) -> String {
+        match self.interface_language {
+            InterfaceLanguage::German => format!("Keyring-Löschen fehlgeschlagen: {error}"),
+            InterfaceLanguage::English => format!("keyring delete failed: {error}"),
+        }
+    }
+
+    /// IMAP password the mail sync does not have.
+    pub fn settings_imap_password_missing(&self) -> String {
+        match self.interface_language {
+            InterfaceLanguage::German => "IMAP-Passwort fehlt im Secret-Store".to_string(),
+            InterfaceLanguage::English => "missing IMAP password in secret store".to_string(),
+        }
+    }
+
+    /// CardDAV password the mail sync does not have.
+    pub fn settings_carddav_password_missing(&self) -> String {
+        match self.interface_language {
+            InterfaceLanguage::German => "CardDAV-Passwort fehlt im Secret-Store".to_string(),
+            InterfaceLanguage::English => "missing CardDAV password in secret store".to_string(),
+        }
+    }
+
+    /// Graph access token the mail sync does not have.
+    pub fn settings_mail_graph_token_missing(&self) -> String {
+        match self.interface_language {
+            InterfaceLanguage::German => "Graph-Access-Token fehlt".to_string(),
+            InterfaceLanguage::English => "missing Graph access token".to_string(),
+        }
+    }
+
+    /// Google access token the mail sync does not have.
+    pub fn settings_mail_google_token_missing(&self) -> String {
+        match self.interface_language {
+            InterfaceLanguage::German => "Google-Access-Token fehlt".to_string(),
+            InterfaceLanguage::English => "missing Google access token".to_string(),
+        }
+    }
+
+    /// Config directory the account save could not create.
+    pub fn settings_config_dir_failed(&self, error: &str) -> String {
+        match self.interface_language {
+            InterfaceLanguage::German => {
+                format!("Konfigurationsverzeichnis erstellen fehlgeschlagen: {error}")
+            }
+            InterfaceLanguage::English => format!("create config dir failed: {error}"),
+        }
+    }
+
+    /// Config the account save could not serialize.
+    pub fn settings_config_serialize_failed(&self, error: &str) -> String {
+        match self.interface_language {
+            InterfaceLanguage::German => {
+                format!("Konfiguration serialisieren fehlgeschlagen: {error}")
+            }
+            InterfaceLanguage::English => format!("serialize config failed: {error}"),
+        }
+    }
+
+    /// Config file the account save could not write.
+    pub fn settings_config_write_failed(&self, path: &str, error: &str) -> String {
+        match self.interface_language {
+            InterfaceLanguage::German => {
+                format!("Konfiguration {path} schreiben fehlgeschlagen: {error}")
+            }
+            InterfaceLanguage::English => format!("write config {path} failed: {error}"),
+        }
+    }
+
+    /// Conversations the account delete could not remove.
+    pub fn settings_delete_conversations_failed(&self, error: &str) -> String {
+        match self.interface_language {
+            InterfaceLanguage::German => format!("Konversationen löschen fehlgeschlagen: {error}"),
+            InterfaceLanguage::English => format!("delete conversations failed: {error}"),
+        }
+    }
+
+    /// Event the account delete could not remove.
+    pub fn settings_delete_event_failed(&self, error: &str) -> String {
+        match self.interface_language {
+            InterfaceLanguage::German => format!("Ereignis löschen fehlgeschlagen: {error}"),
+            InterfaceLanguage::English => format!("delete event failed: {error}"),
+        }
+    }
+
+    /// Event search row the account delete could not remove.
+    pub fn settings_delete_event_search_failed(&self, error: &str) -> String {
+        match self.interface_language {
+            InterfaceLanguage::German => format!("Ereignissuche löschen fehlgeschlagen: {error}"),
+            InterfaceLanguage::English => format!("delete event search failed: {error}"),
+        }
+    }
+
+    /// Event range the account delete could not prepare.
+    pub fn settings_prepare_range_failed(&self, error: &str) -> String {
+        match self.interface_language {
+            InterfaceLanguage::German => {
+                format!("Bereichsabfrage vorbereiten fehlgeschlagen: {error}")
+            }
+            InterfaceLanguage::English => format!("prepare range query failed: {error}"),
+        }
+    }
+
+    /// Event range the account delete could not query.
+    pub fn settings_query_range_failed(&self, error: &str) -> String {
+        match self.interface_language {
+            InterfaceLanguage::German => format!("Bereichsabfrage fehlgeschlagen: {error}"),
+            InterfaceLanguage::English => format!("query range failed: {error}"),
+        }
+    }
+
+    /// Store row the account delete could not read.
+    pub fn settings_row_decode_failed(&self, error: &str) -> String {
+        match self.interface_language {
+            InterfaceLanguage::German => format!("Zeile lesen fehlgeschlagen: {error}"),
+            InterfaceLanguage::English => format!("row decode failed: {error}"),
+        }
+    }
+
+    /// Account list the account delete could not serialize.
+    pub fn settings_serialize_accounts_failed(&self, error: &str) -> String {
+        match self.interface_language {
+            InterfaceLanguage::German => format!("Accounts serialisieren fehlgeschlagen: {error}"),
+            InterfaceLanguage::English => format!("serialize accounts failed: {error}"),
+        }
+    }
+
+    /// Meeting links the account delete could not serialize.
+    pub fn settings_serialize_links_failed(&self, error: &str) -> String {
+        match self.interface_language {
+            InterfaceLanguage::German => format!("Links serialisieren fehlgeschlagen: {error}"),
+            InterfaceLanguage::English => format!("serialize links failed: {error}"),
+        }
+    }
+
+    /// Source ids the account delete could not serialize.
+    pub fn settings_serialize_source_ids_failed(&self, error: &str) -> String {
+        match self.interface_language {
+            InterfaceLanguage::German => {
+                format!("Source-IDs serialisieren fehlgeschlagen: {error}")
+            }
+            InterfaceLanguage::English => format!("serialize source_ids failed: {error}"),
+        }
+    }
+
+    /// RSVP status the account delete could not serialize.
+    pub fn settings_serialize_rsvp_failed(&self, error: &str) -> String {
+        match self.interface_language {
+            InterfaceLanguage::German => format!("RSVP serialisieren fehlgeschlagen: {error}"),
+            InterfaceLanguage::English => format!("serialize rsvp failed: {error}"),
+        }
+    }
+
+    /// Event the account delete could not store.
+    pub fn settings_upsert_event_failed(&self, error: &str) -> String {
+        match self.interface_language {
+            InterfaceLanguage::German => format!("Ereignis speichern fehlgeschlagen: {error}"),
+            InterfaceLanguage::English => format!("upsert event failed: {error}"),
+        }
+    }
+
+    /// Search row the account delete could not clear.
+    pub fn settings_delete_stale_fts_failed(&self, error: &str) -> String {
+        match self.interface_language {
+            InterfaceLanguage::German => {
+                format!("Veraltete Suchzeile löschen fehlgeschlagen: {error}")
+            }
+            InterfaceLanguage::English => format!("delete stale fts row failed: {error}"),
+        }
+    }
+
+    /// Search row the account delete could not insert.
+    pub fn settings_insert_fts_failed(&self, error: &str) -> String {
+        match self.interface_language {
+            InterfaceLanguage::German => format!("Suchzeile einfügen fehlgeschlagen: {error}"),
+            InterfaceLanguage::English => format!("insert fts row failed: {error}"),
+        }
+    }
+
     /// Keyring entry the calendar sync could not open.
     pub fn settings_keyring_entry_failed(&self, error: &str) -> String {
         match self.interface_language {
@@ -1568,6 +2092,210 @@ impl HubController {
         if let Some(error) = message.strip_prefix("read principal response failed: ") {
             return self.settings_caldav_principal_read_failed(error);
         }
+        if let Some(error) = message.strip_prefix("people URL invalid: ") {
+            return self.settings_people_url_invalid(error);
+        }
+        if let Some(error) = message.strip_prefix("HTTP client failed: ") {
+            return self.settings_mail_http_client_failed(error);
+        }
+        if let Some(error) = message.strip_prefix("People HTTP failed: ") {
+            return self.settings_people_http_failed(error);
+        }
+        if let Some(error) = message.strip_prefix("People read failed: ") {
+            return self.settings_people_read_failed(error);
+        }
+        if let Some(rest) = message.strip_prefix("People HTTP ")
+            && let Some((status, body)) = rest.split_once(": ")
+        {
+            return self.settings_people_http_status(status, body);
+        }
+        if let Some(error) = message.strip_prefix("People JSON invalid: ") {
+            return self.settings_people_json_invalid(error);
+        }
+        if let Some(error) = message.strip_prefix("gmail list URL invalid: ") {
+            return self.settings_gmail_list_url_invalid(error);
+        }
+        if let Some(error) = message.strip_prefix("Gmail list HTTP failed: ") {
+            return self.settings_gmail_list_http_failed(error);
+        }
+        if let Some(error) = message.strip_prefix("Gmail list read failed: ") {
+            return self.settings_gmail_list_read_failed(error);
+        }
+        if let Some(rest) = message.strip_prefix("Gmail list HTTP ")
+            && let Some((status, body)) = rest.split_once(": ")
+        {
+            return self.settings_gmail_list_http_status(status, body);
+        }
+        if let Some(error) = message.strip_prefix("Gmail list JSON invalid: ") {
+            return self.settings_gmail_list_json_invalid(error);
+        }
+        if let Some(error) = message.strip_prefix("Gmail meta HTTP failed: ") {
+            return self.settings_gmail_meta_http_failed(error);
+        }
+        if let Some(error) = message.strip_prefix("Gmail meta read failed: ") {
+            return self.settings_gmail_meta_read_failed(error);
+        }
+        if let Some(rest) = message.strip_prefix("Gmail meta HTTP ")
+            && let Some((status, body)) = rest.split_once(": ")
+        {
+            return self.settings_gmail_meta_http_status(status, body);
+        }
+        if let Some(error) = message.strip_prefix("Gmail meta JSON invalid: ") {
+            return self.settings_gmail_meta_json_invalid(error);
+        }
+        if let Some(error) = message.strip_prefix("Gmail body HTTP failed: ") {
+            return self.settings_gmail_body_http_failed(error);
+        }
+        if let Some(error) = message.strip_prefix("Gmail body read failed: ") {
+            return self.settings_gmail_body_read_failed(error);
+        }
+        if let Some(error) = message.strip_prefix("Gmail body JSON invalid: ") {
+            return self.settings_gmail_body_json_invalid(error);
+        }
+        if let Some(error) = message.strip_prefix("contacts URL invalid: ") {
+            return self.settings_contacts_url_invalid(error);
+        }
+        if let Some(error) = message.strip_prefix("Graph contacts HTTP failed: ") {
+            return self.settings_graph_contacts_http_failed(error);
+        }
+        if let Some(error) = message.strip_prefix("Graph contacts read failed: ") {
+            return self.settings_graph_contacts_read_failed(error);
+        }
+        if let Some(rest) = message.strip_prefix("Graph contacts HTTP ")
+            && let Some((status, body)) = rest.split_once(": ")
+        {
+            return self.settings_graph_contacts_http_status(status, body);
+        }
+        if let Some(error) = message.strip_prefix("Graph contacts JSON invalid: ") {
+            return self.settings_graph_contacts_json_invalid(error);
+        }
+        if let Some(error) = message.strip_prefix("messages URL invalid: ") {
+            return self.settings_messages_url_invalid(error);
+        }
+        if let Some(error) = message.strip_prefix("Graph mail HTTP failed: ") {
+            return self.settings_graph_mail_http_failed(error);
+        }
+        if let Some(error) = message.strip_prefix("Graph mail read failed: ") {
+            return self.settings_graph_mail_read_failed(error);
+        }
+        if let Some(rest) = message.strip_prefix("Graph mail HTTP ")
+            && let Some((status, body)) = rest.split_once(": ")
+        {
+            return self.settings_graph_mail_http_status(status, body);
+        }
+        if let Some(error) = message.strip_prefix("Graph mail JSON invalid: ") {
+            return self.settings_graph_mail_json_invalid(error);
+        }
+        if let Some(error) = message.strip_prefix("Graph body HTTP failed: ") {
+            return self.settings_graph_body_http_failed(error);
+        }
+        if let Some(error) = message.strip_prefix("Graph body read failed: ") {
+            return self.settings_graph_body_read_failed(error);
+        }
+        if let Some(error) = message.strip_prefix("Graph body JSON invalid: ") {
+            return self.settings_graph_body_json_invalid(error);
+        }
+        if let Some(error) = message.strip_prefix("TLS setup failed: ") {
+            return self.settings_tls_setup_failed(error);
+        }
+        if let Some(error) = message.strip_prefix("IMAP connect failed: ") {
+            return self.settings_imap_connect_failed(error);
+        }
+        if let Some(error) = message.strip_prefix("IMAP login failed: ") {
+            return self.settings_imap_login_failed(error);
+        }
+        if let Some(error) = message.strip_prefix("IMAP SELECT failed: ") {
+            return self.settings_imap_select_failed(error);
+        }
+        if let Some(error) = message.strip_prefix("IMAP SEARCH failed: ") {
+            return self.settings_imap_search_failed(error);
+        }
+        if let Some(error) = message.strip_prefix("IMAP FETCH failed: ") {
+            return self.settings_imap_fetch_failed(error);
+        }
+        if let Some(error) = message.strip_prefix("IMAP body FETCH failed: ") {
+            return self.settings_imap_body_fetch_failed(error);
+        }
+        if let Some(error) = message.strip_prefix("CardDAV HTTP client: ") {
+            return self.settings_carddav_http_client_failed(error);
+        }
+        if let Some(error) = message.strip_prefix("CardDAV REPORT failed: ") {
+            return self.settings_carddav_report_failed(error);
+        }
+        if let Some(status) = message.strip_prefix("CardDAV REPORT HTTP ") {
+            return self.settings_carddav_report_http_status(status);
+        }
+        if let Some(error) = message.strip_prefix("CardDAV REPORT body: ") {
+            return self.settings_carddav_report_body_failed(error);
+        }
+        if let Some(error) = message.strip_prefix("keyring write failed: ") {
+            return self.settings_keyring_write_failed(error);
+        }
+        if let Some(error) = message.strip_prefix("keyring delete failed: ") {
+            return self.settings_keyring_delete_failed(error);
+        }
+        if message == "missing Google access token" {
+            return self.settings_mail_google_token_missing();
+        }
+        if message == "missing Graph access token" {
+            return self.settings_mail_graph_token_missing();
+        }
+        if message == "missing CardDAV password in secret store" {
+            return self.settings_carddav_password_missing();
+        }
+        if message == "missing IMAP password in secret store" {
+            return self.settings_imap_password_missing();
+        }
+        if let Some(error) = message.strip_prefix("create config dir failed: ") {
+            return self.settings_config_dir_failed(error);
+        }
+        if let Some(error) = message.strip_prefix("serialize config failed: ") {
+            return self.settings_config_serialize_failed(error);
+        }
+        if let Some(rest) = message.strip_prefix("write config ")
+            && let Some((path, error)) = rest.split_once(" failed: ")
+        {
+            return self.settings_config_write_failed(path, error);
+        }
+        if let Some(error) = message.strip_prefix("delete conversations failed: ") {
+            return self.settings_delete_conversations_failed(error);
+        }
+        if let Some(error) = message.strip_prefix("delete event failed: ") {
+            return self.settings_delete_event_failed(error);
+        }
+        if let Some(error) = message.strip_prefix("delete event search failed: ") {
+            return self.settings_delete_event_search_failed(error);
+        }
+        if let Some(error) = message.strip_prefix("prepare range query failed: ") {
+            return self.settings_prepare_range_failed(error);
+        }
+        if let Some(error) = message.strip_prefix("query range failed: ") {
+            return self.settings_query_range_failed(error);
+        }
+        if let Some(error) = message.strip_prefix("row decode failed: ") {
+            return self.settings_row_decode_failed(error);
+        }
+        if let Some(error) = message.strip_prefix("serialize accounts failed: ") {
+            return self.settings_serialize_accounts_failed(error);
+        }
+        if let Some(error) = message.strip_prefix("serialize links failed: ") {
+            return self.settings_serialize_links_failed(error);
+        }
+        if let Some(error) = message.strip_prefix("serialize source_ids failed: ") {
+            return self.settings_serialize_source_ids_failed(error);
+        }
+        if let Some(error) = message.strip_prefix("serialize rsvp failed: ") {
+            return self.settings_serialize_rsvp_failed(error);
+        }
+        if let Some(error) = message.strip_prefix("upsert event failed: ") {
+            return self.settings_upsert_event_failed(error);
+        }
+        if let Some(error) = message.strip_prefix("delete stale fts row failed: ") {
+            return self.settings_delete_stale_fts_failed(error);
+        }
+        if let Some(error) = message.strip_prefix("insert fts row failed: ") {
+            return self.settings_insert_fts_failed(error);
+        }
         if let Some(error) = message.strip_prefix("keyring read failed: ") {
             return self.settings_keyring_read_failed(error);
         }
@@ -2089,6 +2817,7 @@ impl HubController {
     ///
     /// The provider error stays as returned.
     pub fn settings_delete_failed(&self, error: &str) -> String {
+        let error = self.settings_shown_message(error);
         match self.interface_language {
             InterfaceLanguage::German => format!("Löschen fehlgeschlagen: {error}"),
             InterfaceLanguage::English => format!("Delete failed: {error}"),
@@ -2971,6 +3700,582 @@ mod tests {
         assert_eq!(
             hub.settings_keyring_entry_failed("locked"),
             "keyring entry failed: locked"
+        );
+    }
+
+    #[test]
+    fn english_mail_http_client_error_names_the_failure() {
+        let hub = english_hub();
+        assert_eq!(
+            hub.settings_mail_http_client_failed("denied"),
+            "HTTP client failed: denied"
+        );
+    }
+
+    #[test]
+    fn english_people_url_error_names_the_failure() {
+        let hub = english_hub();
+        assert_eq!(
+            hub.settings_people_url_invalid("bad"),
+            "people URL invalid: bad"
+        );
+    }
+
+    #[test]
+    fn english_people_http_error_names_the_failure() {
+        let hub = english_hub();
+        assert_eq!(
+            hub.settings_people_http_failed("timeout"),
+            "People HTTP failed: timeout"
+        );
+    }
+
+    #[test]
+    fn english_people_read_error_names_the_failure() {
+        let hub = english_hub();
+        assert_eq!(
+            hub.settings_people_read_failed("denied"),
+            "People read failed: denied"
+        );
+    }
+
+    #[test]
+    fn english_people_http_status_keeps_the_body() {
+        let hub = english_hub();
+        assert_eq!(
+            hub.settings_people_http_status("401", "nope"),
+            "People HTTP 401: nope"
+        );
+    }
+
+    #[test]
+    fn english_people_json_error_names_the_failure() {
+        let hub = english_hub();
+        assert_eq!(
+            hub.settings_people_json_invalid("denied"),
+            "People JSON invalid: denied"
+        );
+    }
+
+    #[test]
+    fn english_gmail_list_url_error_names_the_failure() {
+        let hub = english_hub();
+        assert_eq!(
+            hub.settings_gmail_list_url_invalid("denied"),
+            "gmail list URL invalid: denied"
+        );
+    }
+
+    #[test]
+    fn english_gmail_list_http_error_names_the_failure() {
+        let hub = english_hub();
+        assert_eq!(
+            hub.settings_gmail_list_http_failed("denied"),
+            "Gmail list HTTP failed: denied"
+        );
+    }
+
+    #[test]
+    fn english_gmail_list_read_error_names_the_failure() {
+        let hub = english_hub();
+        assert_eq!(
+            hub.settings_gmail_list_read_failed("denied"),
+            "Gmail list read failed: denied"
+        );
+    }
+
+    #[test]
+    fn english_gmail_list_http_status_keeps_the_body() {
+        let hub = english_hub();
+        assert_eq!(
+            hub.settings_gmail_list_http_status("401", "nope"),
+            "Gmail list HTTP 401: nope"
+        );
+    }
+
+    #[test]
+    fn english_gmail_list_json_error_names_the_failure() {
+        let hub = english_hub();
+        assert_eq!(
+            hub.settings_gmail_list_json_invalid("denied"),
+            "Gmail list JSON invalid: denied"
+        );
+    }
+
+    #[test]
+    fn english_gmail_meta_http_error_names_the_failure() {
+        let hub = english_hub();
+        assert_eq!(
+            hub.settings_gmail_meta_http_failed("denied"),
+            "Gmail meta HTTP failed: denied"
+        );
+    }
+
+    #[test]
+    fn english_gmail_meta_read_error_names_the_failure() {
+        let hub = english_hub();
+        assert_eq!(
+            hub.settings_gmail_meta_read_failed("denied"),
+            "Gmail meta read failed: denied"
+        );
+    }
+
+    #[test]
+    fn english_gmail_meta_http_status_keeps_the_body() {
+        let hub = english_hub();
+        assert_eq!(
+            hub.settings_gmail_meta_http_status("401", "nope"),
+            "Gmail meta HTTP 401: nope"
+        );
+    }
+
+    #[test]
+    fn english_gmail_meta_json_error_names_the_failure() {
+        let hub = english_hub();
+        assert_eq!(
+            hub.settings_gmail_meta_json_invalid("denied"),
+            "Gmail meta JSON invalid: denied"
+        );
+    }
+
+    #[test]
+    fn english_gmail_body_http_error_names_the_failure() {
+        let hub = english_hub();
+        assert_eq!(
+            hub.settings_gmail_body_http_failed("denied"),
+            "Gmail body HTTP failed: denied"
+        );
+    }
+
+    #[test]
+    fn english_gmail_body_read_error_names_the_failure() {
+        let hub = english_hub();
+        assert_eq!(
+            hub.settings_gmail_body_read_failed("denied"),
+            "Gmail body read failed: denied"
+        );
+    }
+
+    #[test]
+    fn english_gmail_body_json_error_names_the_failure() {
+        let hub = english_hub();
+        assert_eq!(
+            hub.settings_gmail_body_json_invalid("denied"),
+            "Gmail body JSON invalid: denied"
+        );
+    }
+
+    #[test]
+    fn english_contacts_url_error_names_the_failure() {
+        let hub = english_hub();
+        assert_eq!(
+            hub.settings_contacts_url_invalid("denied"),
+            "contacts URL invalid: denied"
+        );
+    }
+
+    #[test]
+    fn english_graph_contacts_http_error_names_the_failure() {
+        let hub = english_hub();
+        assert_eq!(
+            hub.settings_graph_contacts_http_failed("denied"),
+            "Graph contacts HTTP failed: denied"
+        );
+    }
+
+    #[test]
+    fn english_graph_contacts_read_error_names_the_failure() {
+        let hub = english_hub();
+        assert_eq!(
+            hub.settings_graph_contacts_read_failed("denied"),
+            "Graph contacts read failed: denied"
+        );
+    }
+
+    #[test]
+    fn english_graph_contacts_http_status_keeps_the_body() {
+        let hub = english_hub();
+        assert_eq!(
+            hub.settings_graph_contacts_http_status("401", "nope"),
+            "Graph contacts HTTP 401: nope"
+        );
+    }
+
+    #[test]
+    fn english_graph_contacts_json_error_names_the_failure() {
+        let hub = english_hub();
+        assert_eq!(
+            hub.settings_graph_contacts_json_invalid("denied"),
+            "Graph contacts JSON invalid: denied"
+        );
+    }
+
+    #[test]
+    fn english_messages_url_error_names_the_failure() {
+        let hub = english_hub();
+        assert_eq!(
+            hub.settings_messages_url_invalid("denied"),
+            "messages URL invalid: denied"
+        );
+    }
+
+    #[test]
+    fn english_graph_mail_http_error_names_the_failure() {
+        let hub = english_hub();
+        assert_eq!(
+            hub.settings_graph_mail_http_failed("denied"),
+            "Graph mail HTTP failed: denied"
+        );
+    }
+
+    #[test]
+    fn english_graph_mail_read_error_names_the_failure() {
+        let hub = english_hub();
+        assert_eq!(
+            hub.settings_graph_mail_read_failed("denied"),
+            "Graph mail read failed: denied"
+        );
+    }
+
+    #[test]
+    fn english_graph_mail_http_status_keeps_the_body() {
+        let hub = english_hub();
+        assert_eq!(
+            hub.settings_graph_mail_http_status("401", "nope"),
+            "Graph mail HTTP 401: nope"
+        );
+    }
+
+    #[test]
+    fn english_graph_mail_json_error_names_the_failure() {
+        let hub = english_hub();
+        assert_eq!(
+            hub.settings_graph_mail_json_invalid("denied"),
+            "Graph mail JSON invalid: denied"
+        );
+    }
+
+    #[test]
+    fn english_graph_body_http_error_names_the_failure() {
+        let hub = english_hub();
+        assert_eq!(
+            hub.settings_graph_body_http_failed("denied"),
+            "Graph body HTTP failed: denied"
+        );
+    }
+
+    #[test]
+    fn english_graph_body_read_error_names_the_failure() {
+        let hub = english_hub();
+        assert_eq!(
+            hub.settings_graph_body_read_failed("denied"),
+            "Graph body read failed: denied"
+        );
+    }
+
+    #[test]
+    fn english_graph_body_json_error_names_the_failure() {
+        let hub = english_hub();
+        assert_eq!(
+            hub.settings_graph_body_json_invalid("denied"),
+            "Graph body JSON invalid: denied"
+        );
+    }
+
+    #[test]
+    fn english_tls_setup_error_names_the_failure() {
+        let hub = english_hub();
+        assert_eq!(
+            hub.settings_tls_setup_failed("denied"),
+            "TLS setup failed: denied"
+        );
+    }
+
+    #[test]
+    fn english_imap_connect_error_names_the_failure() {
+        let hub = english_hub();
+        assert_eq!(
+            hub.settings_imap_connect_failed("denied"),
+            "IMAP connect failed: denied"
+        );
+    }
+
+    #[test]
+    fn english_imap_login_error_names_the_failure() {
+        let hub = english_hub();
+        assert_eq!(
+            hub.settings_imap_login_failed("denied"),
+            "IMAP login failed: denied"
+        );
+    }
+
+    #[test]
+    fn english_imap_select_error_names_the_failure() {
+        let hub = english_hub();
+        assert_eq!(
+            hub.settings_imap_select_failed("denied"),
+            "IMAP SELECT failed: denied"
+        );
+    }
+
+    #[test]
+    fn english_imap_search_error_names_the_failure() {
+        let hub = english_hub();
+        assert_eq!(
+            hub.settings_imap_search_failed("denied"),
+            "IMAP SEARCH failed: denied"
+        );
+    }
+
+    #[test]
+    fn english_imap_fetch_error_names_the_failure() {
+        let hub = english_hub();
+        assert_eq!(
+            hub.settings_imap_fetch_failed("denied"),
+            "IMAP FETCH failed: denied"
+        );
+    }
+
+    #[test]
+    fn english_imap_body_fetch_error_names_the_failure() {
+        let hub = english_hub();
+        assert_eq!(
+            hub.settings_imap_body_fetch_failed("denied"),
+            "IMAP body FETCH failed: denied"
+        );
+    }
+
+    #[test]
+    fn english_carddav_http_client_error_names_the_failure() {
+        let hub = english_hub();
+        assert_eq!(
+            hub.settings_carddav_http_client_failed("denied"),
+            "CardDAV HTTP client: denied"
+        );
+    }
+
+    #[test]
+    fn english_carddav_report_error_names_the_failure() {
+        let hub = english_hub();
+        assert_eq!(
+            hub.settings_carddav_report_failed("denied"),
+            "CardDAV REPORT failed: denied"
+        );
+    }
+
+    #[test]
+    fn english_carddav_report_status_keeps_the_code() {
+        let hub = english_hub();
+        assert_eq!(
+            hub.settings_carddav_report_http_status("401"),
+            "CardDAV REPORT HTTP 401"
+        );
+    }
+
+    #[test]
+    fn english_carddav_report_body_error_names_the_failure() {
+        let hub = english_hub();
+        assert_eq!(
+            hub.settings_carddav_report_body_failed("denied"),
+            "CardDAV REPORT body: denied"
+        );
+    }
+
+    #[test]
+    fn english_keyring_write_error_names_the_failure() {
+        let hub = english_hub();
+        assert_eq!(
+            hub.settings_keyring_write_failed("denied"),
+            "keyring write failed: denied"
+        );
+    }
+
+    #[test]
+    fn english_keyring_delete_error_names_the_failure() {
+        let hub = english_hub();
+        assert_eq!(
+            hub.settings_keyring_delete_failed("denied"),
+            "keyring delete failed: denied"
+        );
+    }
+
+    #[test]
+    fn english_mail_google_token_missing_names_the_failure() {
+        let hub = english_hub();
+        assert_eq!(
+            hub.settings_mail_google_token_missing(),
+            "missing Google access token"
+        );
+    }
+
+    #[test]
+    fn english_mail_graph_token_missing_names_the_failure() {
+        let hub = english_hub();
+        assert_eq!(
+            hub.settings_mail_graph_token_missing(),
+            "missing Graph access token"
+        );
+    }
+
+    #[test]
+    fn english_carddav_password_missing_names_the_account() {
+        let hub = english_hub();
+        assert_eq!(
+            hub.settings_carddav_password_missing(),
+            "missing CardDAV password in secret store"
+        );
+    }
+
+    #[test]
+    fn english_imap_password_missing_names_the_account() {
+        let hub = english_hub();
+        assert_eq!(
+            hub.settings_imap_password_missing(),
+            "missing IMAP password in secret store"
+        );
+    }
+
+    #[test]
+    fn english_config_dir_error_names_the_failure() {
+        let hub = english_hub();
+        assert_eq!(
+            hub.settings_config_dir_failed("denied"),
+            "create config dir failed: denied"
+        );
+    }
+
+    #[test]
+    fn english_config_serialize_error_names_the_failure() {
+        let hub = english_hub();
+        assert_eq!(
+            hub.settings_config_serialize_failed("denied"),
+            "serialize config failed: denied"
+        );
+    }
+
+    #[test]
+    fn english_config_write_error_names_the_path() {
+        let hub = english_hub();
+        assert_eq!(
+            hub.settings_config_write_failed("/tmp/c.toml", "denied"),
+            "write config /tmp/c.toml failed: denied"
+        );
+    }
+
+    #[test]
+    fn english_delete_conversations_error_names_the_failure() {
+        let hub = english_hub();
+        assert_eq!(
+            hub.settings_delete_conversations_failed("denied"),
+            "delete conversations failed: denied"
+        );
+    }
+
+    #[test]
+    fn english_delete_event_error_names_the_failure() {
+        let hub = english_hub();
+        assert_eq!(
+            hub.settings_delete_event_failed("denied"),
+            "delete event failed: denied"
+        );
+    }
+
+    #[test]
+    fn english_delete_event_search_error_names_the_failure() {
+        let hub = english_hub();
+        assert_eq!(
+            hub.settings_delete_event_search_failed("denied"),
+            "delete event search failed: denied"
+        );
+    }
+
+    #[test]
+    fn english_prepare_range_error_names_the_failure() {
+        let hub = english_hub();
+        assert_eq!(
+            hub.settings_prepare_range_failed("denied"),
+            "prepare range query failed: denied"
+        );
+    }
+
+    #[test]
+    fn english_query_range_error_names_the_failure() {
+        let hub = english_hub();
+        assert_eq!(
+            hub.settings_query_range_failed("denied"),
+            "query range failed: denied"
+        );
+    }
+
+    #[test]
+    fn english_row_decode_error_names_the_failure() {
+        let hub = english_hub();
+        assert_eq!(
+            hub.settings_row_decode_failed("denied"),
+            "row decode failed: denied"
+        );
+    }
+
+    #[test]
+    fn english_serialize_accounts_error_names_the_failure() {
+        let hub = english_hub();
+        assert_eq!(
+            hub.settings_serialize_accounts_failed("denied"),
+            "serialize accounts failed: denied"
+        );
+    }
+
+    #[test]
+    fn english_serialize_links_error_names_the_failure() {
+        let hub = english_hub();
+        assert_eq!(
+            hub.settings_serialize_links_failed("denied"),
+            "serialize links failed: denied"
+        );
+    }
+
+    #[test]
+    fn english_serialize_source_ids_error_names_the_failure() {
+        let hub = english_hub();
+        assert_eq!(
+            hub.settings_serialize_source_ids_failed("denied"),
+            "serialize source_ids failed: denied"
+        );
+    }
+
+    #[test]
+    fn english_serialize_rsvp_error_names_the_failure() {
+        let hub = english_hub();
+        assert_eq!(
+            hub.settings_serialize_rsvp_failed("denied"),
+            "serialize rsvp failed: denied"
+        );
+    }
+
+    #[test]
+    fn english_upsert_event_error_names_the_failure() {
+        let hub = english_hub();
+        assert_eq!(
+            hub.settings_upsert_event_failed("denied"),
+            "upsert event failed: denied"
+        );
+    }
+
+    #[test]
+    fn english_delete_stale_fts_error_names_the_failure() {
+        let hub = english_hub();
+        assert_eq!(
+            hub.settings_delete_stale_fts_failed("denied"),
+            "delete stale fts row failed: denied"
+        );
+    }
+
+    #[test]
+    fn english_insert_fts_error_names_the_failure() {
+        let hub = english_hub();
+        assert_eq!(
+            hub.settings_insert_fts_failed("denied"),
+            "insert fts row failed: denied"
         );
     }
 

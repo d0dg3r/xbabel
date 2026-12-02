@@ -296,6 +296,7 @@ impl HubController {
     }
 
     pub fn settings_save_teams_failed(&self, error: &str) -> String {
+        let error = self.settings_shown_message(error);
         match self.interface_language {
             InterfaceLanguage::German => format!("Teams-Konto speichern fehlgeschlagen: {error}"),
             InterfaceLanguage::English => format!("Could not save the Teams Account: {error}"),
@@ -550,6 +551,7 @@ impl HubController {
     }
 
     pub fn settings_google_save_failed(&self, error: &str) -> String {
+        let error = self.settings_shown_message(error);
         match self.interface_language {
             InterfaceLanguage::German => format!("Google-Speichern fehlgeschlagen: {error}"),
             InterfaceLanguage::English => format!("Could not save Google: {error}"),
@@ -578,6 +580,7 @@ impl HubController {
     }
 
     pub fn settings_mail_sync_notice(&self, message: &str, source: &str) -> String {
+        let message = self.settings_shown_message(message);
         match self.interface_language {
             InterfaceLanguage::German => format!("Mail-Sync: {message} ({source})"),
             InterfaceLanguage::English => format!("Mail sync: {message} ({source})"),
