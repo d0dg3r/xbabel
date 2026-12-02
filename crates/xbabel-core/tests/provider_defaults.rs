@@ -328,6 +328,67 @@ fn call_join_meeting_defaults_to_unsupported() {
     );
 }
 
+#[test]
+fn call_dispatch_command_defaults_to_unsupported() {
+    use xbabel_core::{
+        CallCommand, CallEndKind, CallEvent, CallProgress, CallRenegotiationKind,
+        CallStartMedia, CallTarget, IncomingCallOffer, Participant,
+    };
+
+    let mut call = StubCall {
+        account_id: AccountId("stub-call".into()),
+    };
+    let command = CallCommand::Dial {
+        target: CallTarget::People {
+            conversation_id: "19:ada_me@unq.gbl.spaces".into(),
+            callees: vec![Participant {
+                id: "ada-oid".into(),
+                display_name: "Ada Lovelace".into(),
+                email: Some("ada@contoso.example".into()),
+            }],
+        },
+        media: CallStartMedia::Video,
+    };
+    let err = call
+        .dispatch_call_command(command)
+        .expect_err("default must reject dispatch_call_command");
+    assert!(
+        err.message.contains("nicht unterstützt")
+            && err.message.contains("dispatch_call_command"),
+        "unexpected message: {}",
+        err.message
+    );
+    assert!(call.drain_call_events().is_empty());
+    assert!(!call.is_muted());
+    assert!(!call.active_camera());
+
+    // Verify framework-free event variants exist and carry expected payloads.
+    let progress = CallEvent::Progress(CallProgress::Ringing);
+    let offer = CallEvent::IncomingRing(IncomingCallOffer {
+        ring_id: 42,
+        caller: Participant {
+            id: "ada-oid".into(),
+            display_name: "Ada Lovelace".into(),
+            email: None,
+        },
+        conversation_id: Some("19:ada_me@unq.gbl.spaces".into()),
+        video: true,
+        is_group: false,
+        subject: None,
+    });
+    let renego = CallEvent::Renegotiating {
+        kind: CallRenegotiationKind::Camera,
+        active: true,
+    };
+    let ended = CallEvent::RingEnded {
+        ring_id: 42,
+        kind: CallEndKind::Cancelled,
+        answered_by: None,
+    };
+    assert_ne!(progress, offer);
+    assert_ne!(renego, ended);
+}
+
 struct StubPresence {
     account_id: AccountId,
 }

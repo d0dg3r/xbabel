@@ -422,6 +422,9 @@ impl XbabelHubView {
         if calls.hangup {
             actions.push(surface::ShellAction::Hangup);
         }
+        if self.hub.compact_active_call_bar().is_some() {
+            actions.push(surface::ShellAction::Back);
+        }
         if self.hub.section() == HubSection::Chats {
             actions.extend([
                 surface::ShellAction::Refresh,

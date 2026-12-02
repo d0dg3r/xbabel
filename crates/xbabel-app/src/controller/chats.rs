@@ -1,3 +1,5 @@
+use chrono::Timelike;
+
 use super::*;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -26,6 +28,41 @@ pub struct CallActions {
     pub reject: bool,
     pub mute: bool,
     pub hangup: bool,
+}
+
+/// Top banner model for an incoming **Call** with caller identity and Audio/Video choice.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct IncomingCallBanner {
+    pub account_id: AccountId,
+    pub caller_name: String,
+    pub video: bool,
+    pub media_indicator_label: &'static str,
+    pub accept_audio_label: &'static str,
+    pub accept_video_label: &'static str,
+    pub reject_label: &'static str,
+    pub is_group: bool,
+    pub subject: Option<String>,
+    pub title: String,
+}
+
+/// Compact active-**Call** top bar shown while navigating non-Call Hub pages.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ActiveCallTopBar {
+    pub account_id: AccountId,
+    pub state: CallState,
+    pub label: String,
+    pub muted: bool,
+    pub back_to_call_label: &'static str,
+    pub mute_toggle_label: &'static str,
+    pub hangup_label: &'static str,
+}
+
+/// Direct Audio (**Anrufen**) and Video (**Video**) actions on a 1:1 **Conversation** header or **DirectoryPerson** hit.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct DirectCallActions {
+    pub can_dial: bool,
+    pub audio_label: &'static str,
+    pub video_label: &'static str,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -408,7 +445,7 @@ impl HubController {
             xbabel_core::TrayAction::Mute => {
                 let id = account_id
                     .ok_or_else(|| ProviderError::new(self.settings_no_call_to_mute()))?;
-                self.mute_call(&id, true)
+                self.toggle_mute(&id).map(|_| ())
             }
             xbabel_core::TrayAction::Hangup => {
                 let id = account_id
@@ -498,6 +535,8 @@ impl HubController {
                 } else {
                     self.cached_conversations.push(conversation.clone());
                 }
+                self.conversation_participants
+                    .insert(conversation.id.clone(), vec![participant.clone()]);
                 self.open_thread = Some(OpenThread {
                     conversation_id: conversation.id.clone(),
                     lines: Vec::new(),
@@ -522,6 +561,35 @@ impl HubController {
 
     pub fn call_banner(&self) -> Option<&CallBanner> {
         self.call_banner.as_ref()
+    }
+
+    /// Compact active-**Call** top bar when navigating `Today`, `Kalender`, `Chats`, or `Settings`.
+    pub fn compact_active_call_bar(&self) -> Option<ActiveCallTopBar> {
+        let banner = self.call_banner.as_ref()?;
+        if !matches!(banner.state, CallState::Dialing | CallState::Connected) {
+            return None;
+        }
+        if !matches!(
+            self.section,
+            HubSection::Today | HubSection::Calendar | HubSection::Chats | HubSection::Settings
+        ) {
+            return None;
+        }
+        let name = self.account_display_name(&banner.account_id);
+        Some(ActiveCallTopBar {
+            account_id: banner.account_id.clone(),
+            state: banner.state,
+            label: self.call_banner_label(banner.state, &name),
+            muted: self.call_muted,
+            back_to_call_label: self.calls_back_to_call_label(),
+            mute_toggle_label: self.call_mute_toggle_label(),
+            hangup_label: self.calls_hangup_label(),
+        })
+    }
+
+    /// Return from any Hub page to the active **Call** stage.
+    pub fn return_to_active_call(&mut self) {
+        self.set_section(HubSection::Calls);
     }
 
     pub fn call_actions(&self) -> CallActions {
@@ -1350,6 +1418,15 @@ impl HubController {
     }
 
     pub fn place_call(&mut self, conversation_id: &str) -> Result<(), ProviderError> {
+        self.place_call_with_media(conversation_id, xbabel_core::CallStartMedia::Audio)
+    }
+
+    /// Dial a 1:1 or group **Conversation** with Audio (camera off) or Video (camera on).
+    pub fn place_call_with_media(
+        &mut self,
+        conversation_id: &str,
+        media: xbabel_core::CallStartMedia,
+    ) -> Result<(), ProviderError> {
         if !self.can_place_call(conversation_id) {
             return Err(ProviderError::new(self.settings_call_only_teams_org_direct()));
         }
@@ -1359,10 +1436,31 @@ impl HubController {
             .find(|chat| chat.id == conversation_id)
             .map(|chat| chat.account_id.clone())
             .ok_or_else(|| ProviderError::new(self.settings_conversation_missing()))?;
-        if let Err(err) = self
-            .call_provider_mut(&account_id)?
-            .place_call(conversation_id)
-        {
+        let participants = self
+            .conversation_participants
+            .get(conversation_id)
+            .cloned()
+            .unwrap_or_default();
+        let result = if !participants.is_empty() {
+            let command = xbabel_core::CallCommand::Dial {
+                target: xbabel_core::CallTarget::People {
+                    conversation_id: conversation_id.to_owned(),
+                    callees: participants,
+                },
+                media,
+            };
+            let provider = self.call_provider_mut(&account_id)?;
+            match provider.dispatch_call_command(command) {
+                Err(err) if err.message.starts_with("nicht unterstützt:") => {
+                    provider.place_call_with_media(conversation_id, media)
+                }
+                other => other,
+            }
+        } else {
+            self.call_provider_mut(&account_id)?
+                .place_call_with_media(conversation_id, media)
+        };
+        if let Err(err) = result {
             self.chat_error = Some(err.message.clone());
             return Err(err);
         }
@@ -1371,11 +1469,73 @@ impl HubController {
             .iter()
             .find(|provider| provider.account_id() == &account_id)
             .and_then(|provider| provider.call_state());
-        self.active_call_conversation_id = Some(conversation_id.to_string());
+        self.active_call_conversation_id = Some(conversation_id.to_owned());
         self.call_chat_unread_count = 0;
+        self.active_call_camera = matches!(media, xbabel_core::CallStartMedia::Video);
+        self.call_muted = false;
         self.apply_reported_call(account_id, state);
         self.chat_error = None;
         Ok(())
+    }
+
+    /// Resolve a **DirectoryPerson**'s 1:1 **Conversation** and dial immediately (Audio or Video).
+    pub fn call_directory_person(
+        &mut self,
+        person: &xbabel_core::DirectoryPerson,
+        media: xbabel_core::CallStartMedia,
+    ) -> Result<(), ProviderError> {
+        let (conversation, _participant) = self.open_directory_person(person)?;
+        self.place_call_with_media(&conversation.id, media)
+    }
+
+    #[cfg_attr(not(test), allow(dead_code))]
+    pub fn active_call_camera(&self) -> bool {
+        self.active_call_camera
+    }
+
+    /// Direct **Anrufen** (Audio) and **Video** actions for a **DirectoryPerson** hit.
+    pub fn directory_person_call_actions(
+        &self,
+        person: &xbabel_core::DirectoryPerson,
+    ) -> Option<DirectCallActions> {
+        let is_org = self.config.accounts.iter().any(|account| {
+            account.id == person.account_id && account.provider == ProviderKind::TeamsOrg
+        });
+        if !is_org {
+            return None;
+        }
+        let can_dial = self.session_use(&person.account_id) == SessionUse::TeamsClient
+            && !self.account_call_busy(&person.account_id);
+        Some(DirectCallActions {
+            can_dial,
+            audio_label: self.chats_place_call_label(),
+            video_label: self.calls_video_label(),
+        })
+    }
+
+    /// Direct **Anrufen** (Audio) and **Video** actions for a 1:1 **Conversation** header.
+    pub fn conversation_header_call_actions(
+        &self,
+        conversation_id: &str,
+    ) -> Option<DirectCallActions> {
+        let chat = self
+            .cached_conversations
+            .iter()
+            .find(|chat| chat.id == conversation_id)?;
+        if chat.kind != ConversationKind::Direct {
+            return None;
+        }
+        let is_org = self.config.accounts.iter().any(|account| {
+            account.id == chat.account_id && account.provider == ProviderKind::TeamsOrg
+        });
+        if !is_org {
+            return None;
+        }
+        Some(DirectCallActions {
+            can_dial: self.can_place_call(conversation_id),
+            audio_label: self.chats_place_call_label(),
+            video_label: self.calls_video_label(),
+        })
     }
 
     #[cfg_attr(not(test), allow(dead_code))]
@@ -1491,6 +1651,48 @@ impl HubController {
         alert
     }
 
+    pub fn receive_incoming_call_offer(
+        &mut self,
+        account_id: &AccountId,
+        offer: xbabel_core::IncomingCallOffer,
+        local_hour: u8,
+    ) -> HubAlert {
+        self.incoming_offer = Some((account_id.clone(), offer));
+        self.receive_incoming_call(account_id, local_hour)
+    }
+
+    pub fn incoming_call_banner(&self) -> Option<IncomingCallBanner> {
+        let banner = self
+            .call_banner
+            .as_ref()
+            .filter(|b| b.state == CallState::RingingIncoming)?;
+        let offer = self
+            .incoming_offer
+            .as_ref()
+            .filter(|(id, _)| id == &banner.account_id)
+            .map(|(_, offer)| offer);
+        let account_name = self.account_display_name(&banner.account_id);
+        let caller_name = offer
+            .map(|o| o.caller.display_name.clone())
+            .filter(|name| !name.trim().is_empty())
+            .unwrap_or_else(|| account_name.clone());
+        let video = offer.is_some_and(|o| o.video);
+        let is_group = offer.is_some_and(|o| o.is_group);
+        let subject = offer.and_then(|o| o.subject.clone());
+        Some(IncomingCallBanner {
+            account_id: banner.account_id.clone(),
+            caller_name: caller_name.clone(),
+            video,
+            media_indicator_label: self.calls_media_indicator_label(video),
+            accept_audio_label: self.calls_accept_audio_label(),
+            accept_video_label: self.calls_accept_video_label(),
+            reject_label: self.calls_reject_label(),
+            is_group,
+            subject,
+            title: self.incoming_call_banner_title(&caller_name, video, &account_name),
+        })
+    }
+
     pub fn receive_incoming_call(&mut self, account_id: &AccountId, local_hour: u8) -> HubAlert {
         if self.session_use(account_id) == SessionUse::BorrowedByMeeting {
             self.incoming_on_stage = true;
@@ -1522,10 +1724,28 @@ impl HubController {
     }
 
     pub fn answer_call(&mut self, account_id: &AccountId) -> Result<(), ProviderError> {
+        self.answer_call_with_media(account_id, xbabel_core::CallStartMedia::Audio)
+    }
+
+    pub fn answer_call_with_media(
+        &mut self,
+        account_id: &AccountId,
+        media: xbabel_core::CallStartMedia,
+    ) -> Result<(), ProviderError> {
         if self.session_use(account_id) == SessionUse::InCall {
             self.call_provider_mut(account_id)?.hangup()?;
         }
-        self.call_provider_mut(account_id)?.answer()?;
+        self.call_provider_mut(account_id)?
+            .answer_with_media(media)?;
+        let accepted_conversation_id = self
+            .incoming_offer
+            .take()
+            .and_then(|(id, offer)| (&id == account_id).then_some(offer.conversation_id))
+            .flatten();
+        self.active_call_conversation_id = accepted_conversation_id;
+        self.call_chat_unread_count = 0;
+        self.active_call_camera = matches!(media, xbabel_core::CallStartMedia::Video);
+        self.call_muted = false;
         self.incoming_on_stage = false;
         self.finish_connected_call(account_id.clone());
         Ok(())
@@ -1533,6 +1753,7 @@ impl HubController {
 
     pub fn reject_call(&mut self, account_id: &AccountId) -> Result<(), ProviderError> {
         self.call_provider_mut(account_id)?.reject()?;
+        self.incoming_offer = None;
         self.incoming_on_stage = false;
         if self.session_use(account_id) == SessionUse::InCall {
             self.call_banner = Some(CallBanner {
@@ -1551,6 +1772,8 @@ impl HubController {
         self.call_video_account = None;
         self.active_call_conversation_id = None;
         self.call_chat_unread_count = 0;
+        self.active_call_camera = false;
+        self.call_muted = false;
         self.incoming_on_stage = false;
         if self.session_use(account_id) == SessionUse::BorrowedByMeeting {
             return Ok(());
@@ -1562,7 +1785,91 @@ impl HubController {
     }
 
     pub fn mute_call(&mut self, account_id: &AccountId, muted: bool) -> Result<(), ProviderError> {
-        self.call_provider_mut(account_id)?.set_muted(muted)
+        self.call_provider_mut(account_id)?.set_muted(muted)?;
+        self.call_muted = muted;
+        Ok(())
+    }
+
+    pub fn is_call_muted(&self) -> bool {
+        self.call_muted
+    }
+
+    /// Toggle microphone mute in both directions based on current local/server-synced state.
+    pub fn toggle_mute(&mut self, account_id: &AccountId) -> Result<bool, ProviderError> {
+        let next = !self.call_muted;
+        self.mute_call(account_id, next)?;
+        Ok(next)
+    }
+
+    /// Apply a `CallEvent` from an async calling runtime or provider into Hub state.
+    pub fn apply_call_event(&mut self, account_id: AccountId, event: xbabel_core::CallEvent) {
+        match event {
+            xbabel_core::CallEvent::State(state) => match state {
+                CallState::Ended => {
+                    if self
+                        .call_banner
+                        .as_ref()
+                        .is_some_and(|banner| banner.account_id == account_id)
+                    {
+                        self.call_banner = None;
+                        self.call_video_account = None;
+                        self.active_call_conversation_id = None;
+                        self.call_chat_unread_count = 0;
+                        self.active_call_camera = false;
+                        self.call_muted = false;
+                    }
+                    if self.session_use(&account_id) == SessionUse::InCall {
+                        self.session_use
+                            .insert(account_id.clone(), SessionUse::TeamsClient);
+                        self.restore_window_after_call(&account_id);
+                    }
+                }
+                other => self.apply_reported_call(account_id, Some(other)),
+            },
+            xbabel_core::CallEvent::Muted(muted) => {
+                self.call_muted = muted;
+            }
+            xbabel_core::CallEvent::Camera(camera) => {
+                self.active_call_camera = camera;
+            }
+            xbabel_core::CallEvent::Failed(message) => {
+                self.chat_error = Some(message);
+            }
+            xbabel_core::CallEvent::IncomingRing(offer) => {
+                let alert = self.receive_incoming_call_offer(
+                    &account_id,
+                    offer,
+                    Local::now().hour() as u8,
+                );
+                self.message_alerts.push(alert);
+            }
+            xbabel_core::CallEvent::RingEnded { ring_id, .. } => {
+                let matches = self
+                    .incoming_offer
+                    .as_ref()
+                    .is_some_and(|(id, offer)| id == &account_id && offer.ring_id == ring_id);
+                if matches {
+                    self.incoming_offer = None;
+                    self.incoming_on_stage = false;
+                    if self.session_use(&account_id) == SessionUse::InCall {
+                        self.call_banner = Some(CallBanner {
+                            account_id,
+                            state: CallState::Connected,
+                        });
+                    } else if self
+                        .call_banner
+                        .as_ref()
+                        .is_some_and(|b| b.account_id == account_id && b.state == CallState::RingingIncoming)
+                    {
+                        self.call_banner = None;
+                    }
+                }
+            }
+            xbabel_core::CallEvent::Progress(_)
+            | xbabel_core::CallEvent::Renegotiating { .. }
+            | xbabel_core::CallEvent::Media(_)
+            | xbabel_core::CallEvent::Notice(_) => {}
+        }
     }
 
     pub(crate) fn session_use(&self, account_id: &AccountId) -> SessionUse {

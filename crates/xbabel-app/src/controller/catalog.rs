@@ -99,10 +99,46 @@ impl HubController {
         }
     }
 
+    #[cfg_attr(not(test), allow(dead_code))]
     pub fn calls_answer_label(&self) -> &'static str {
         match self.interface_language {
             InterfaceLanguage::German => "Annehmen",
             InterfaceLanguage::English => "Answer",
+        }
+    }
+
+    pub fn calls_accept_audio_label(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => "Annehmen (Audio)",
+            InterfaceLanguage::English => "Answer (Audio)",
+        }
+    }
+
+    pub fn calls_accept_video_label(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => "Annehmen (Video)",
+            InterfaceLanguage::English => "Answer (Video)",
+        }
+    }
+
+    pub fn calls_media_indicator_label(&self, video: bool) -> &'static str {
+        if video { "Video" } else { "Audio" }
+    }
+
+    pub fn incoming_call_banner_title(
+        &self,
+        caller_name: &str,
+        video: bool,
+        account_name: &str,
+    ) -> String {
+        let indicator = self.calls_media_indicator_label(video);
+        match self.interface_language {
+            InterfaceLanguage::German => {
+                format!("Eingehender {indicator}-Call · {caller_name} · {account_name}")
+            }
+            InterfaceLanguage::English => {
+                format!("Incoming {indicator} Call · {caller_name} · {account_name}")
+            }
         }
     }
 
@@ -120,10 +156,38 @@ impl HubController {
         }
     }
 
+    pub fn calls_unmute_label(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => "Stumm aufheben",
+            InterfaceLanguage::English => "Unmute",
+        }
+    }
+
+    pub fn call_mute_toggle_label(&self) -> &'static str {
+        if self.is_call_muted() {
+            self.calls_unmute_label()
+        } else {
+            self.calls_mute_label()
+        }
+    }
+
     pub fn calls_hangup_label(&self) -> &'static str {
         match self.interface_language {
             InterfaceLanguage::German => "Auflegen",
             InterfaceLanguage::English => "Hang up",
+        }
+    }
+
+    pub fn calls_video_label(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German | InterfaceLanguage::English => "Video",
+        }
+    }
+
+    pub fn calls_back_to_call_label(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => "Zurück zum Call",
+            InterfaceLanguage::English => "Back to Call",
         }
     }
 
@@ -376,6 +440,15 @@ mod tests {
         hub.set_interface_language(InterfaceLanguage::English)
             .expect("save language");
         assert_eq!(hub.calls_empty_label(), "No connected Call");
+    }
+
+    #[test]
+    fn english_call_banner_and_top_bar_labels_match_english_hub() {
+        let hub = hub_with_language("en");
+        assert_eq!(hub.calls_accept_audio_label(), "Answer (Audio)");
+        assert_eq!(hub.calls_accept_video_label(), "Answer (Video)");
+        assert_eq!(hub.calls_unmute_label(), "Unmute");
+        assert_eq!(hub.calls_back_to_call_label(), "Back to Call");
     }
 
     #[test]
