@@ -4,7 +4,7 @@
 
 **Blocked by:** 01
 
-**Status:** ready-for-agent
+**Status:** claimed
 
 - [ ] Org-**Conversation**-Zusammenfassungen liegen im lokalen Cache und erscheinen beim Start.
 - [ ] Jede Zeile trägt **Account**-Abzeichen, Titel, Ungelesen und letzte Zeile.
