@@ -1,0 +1,155 @@
+//! Org Conversation list from chatsvc — no browser, no tokens on disk.
+
+use std::collections::VecDeque;
+use std::sync::Mutex;
+
+use chatsvc::messages::MessageTransport;
+use chatsvc::Result as ChatResult;
+use serde_json::{Value, json};
+use session::{ApiResponse, Request};
+use xbabel_core::{AccountId, ContextKind, ConversationKind};
+use xbabel_teams::org_chat::list_org_conversations;
+
+struct Canned {
+    answers: Mutex<VecDeque<Value>>,
+}
+
+impl MessageTransport for &Canned {
+    async fn send(&self, _request: Request) -> ChatResult<ApiResponse> {
+        Ok(ApiResponse {
+            status: 200,
+            body: self
+                .answers
+                .lock()
+                .unwrap()
+                .pop_front()
+                .unwrap_or_default(),
+            retry_after: None,
+        })
+    }
+}
+
+#[tokio::test]
+async fn lists_org_conversation_summaries_from_chatsvc_without_browser() {
+    let transport = Canned {
+        answers: Mutex::new(
+            vec![json!({
+                "conversations": [{
+                    "id": "19:ada_me@unq.gbl.spaces",
+                    "threadProperties": {
+                        "productThreadType": "OneToOneChat",
+                        "topic": "Ada Lovelace"
+                    },
+                    "properties": { "alerts": "2" },
+                    "lastMessage": {
+                        "content": "Ship the hub",
+                        "imdisplayname": "Ada Lovelace"
+                    }
+                }],
+                "_metadata": {}
+            })]
+            .into(),
+        ),
+    };
+
+    let summaries = list_org_conversations(&transport, &AccountId("teams-org".into()), "emea")
+        .await
+        .expect("Org list should succeed on a fake MessageTransport");
+
+    assert_eq!(summaries.len(), 1);
+    let row = &summaries[0];
+    assert_eq!(row.id, "19:ada_me@unq.gbl.spaces");
+    assert_eq!(row.account_id, AccountId("teams-org".into()));
+    assert_eq!(row.context, ContextKind::Work);
+    assert_eq!(row.kind, ConversationKind::Direct);
+    assert_eq!(row.title, "Ada Lovelace");
+    assert_eq!(row.unread_count, 2);
+    assert_eq!(row.latest_line, "Ship the hub");
+    assert!(row.presence.is_none());
+}
+
+#[tokio::test]
+async fn org_library_chat_provider_lists_cached_summaries() {
+    use xbabel_core::{ChatProvider, SessionHealth};
+    use xbabel_teams::org_chat::TeamsOrgLibraryChat;
+
+    let transport = Canned {
+        answers: Mutex::new(
+            vec![json!({
+                "conversations": [{
+                    "id": "19:ada_me@unq.gbl.spaces",
+                    "threadProperties": {
+                        "productThreadType": "OneToOneChat",
+                        "topic": "Ada Lovelace"
+                    },
+                    "properties": { "alerts": "2" },
+                    "lastMessage": { "content": "Ship the hub" }
+                }],
+                "_metadata": {}
+            })]
+            .into(),
+        ),
+    };
+
+    let provider = TeamsOrgLibraryChat::fetch_with_transport(
+        &transport,
+        AccountId("teams-org".into()),
+        "emea",
+    )
+    .await
+    .expect("fetch Org library chat");
+
+    assert_eq!(provider.account_id(), &AccountId("teams-org".into()));
+    assert_eq!(provider.session_health(), SessionHealth::Connected);
+    let listed = provider
+        .list_conversations()
+        .expect("ChatProvider list");
+    assert_eq!(listed.len(), 1);
+    assert_eq!(listed[0].title, "Ada Lovelace");
+    assert_eq!(listed[0].context, ContextKind::Work);
+}
+
+#[tokio::test]
+async fn org_list_skips_channel_and_meeting_threads() {
+    let transport = Canned {
+        answers: Mutex::new(
+            vec![json!({
+                "conversations": [
+                    {
+                        "id": "19:ada_me@unq.gbl.spaces",
+                        "threadProperties": {
+                            "productThreadType": "OneToOneChat",
+                            "topic": "Ada Lovelace"
+                        },
+                        "properties": { "alerts": "1" },
+                        "lastMessage": { "content": "hi" }
+                    },
+                    {
+                        "id": "19:channel@thread.skype",
+                        "threadProperties": { "threadType": "topic", "topic": "General" },
+                        "properties": { "alerts": "4" },
+                        "lastMessage": { "content": "stand-up" }
+                    },
+                    {
+                        "id": "19:meet@thread.v2",
+                        "threadProperties": {
+                            "productThreadType": "Meeting",
+                            "topic": "Sprint"
+                        },
+                        "properties": { "alerts": "1" },
+                        "lastMessage": { "content": "notes" }
+                    }
+                ],
+                "_metadata": {}
+            })]
+            .into(),
+        ),
+    };
+
+    let summaries = list_org_conversations(&transport, &AccountId("teams-org".into()), "emea")
+        .await
+        .expect("list");
+    assert_eq!(summaries.len(), 1);
+    assert_eq!(summaries[0].id, "19:ada_me@unq.gbl.spaces");
+    assert_eq!(summaries[0].kind, ConversationKind::Direct);
+}

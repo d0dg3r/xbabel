@@ -4,10 +4,10 @@
 
 **Blocked by:** 01
 
-**Status:** claimed
+**Status:** done
 
-- [ ] Org-**Conversation**-Zusammenfassungen liegen im lokalen Cache und erscheinen beim Start.
-- [ ] Jede Zeile trägt **Account**-Abzeichen, Titel, Ungelesen und letzte Zeile.
-- [ ] Der aktive **Context** blendet fremde Zeilen aus.
-- [ ] Die Befehlspalette listet keine **Conversation**s.
-- [ ] Headless-Tests decken Cache-Boot und **Context**-Filter ab, ohne Browser und ohne Token auf der Platte.
+- [x] Org-**Conversation**-Zusammenfassungen liegen im lokalen Cache und erscheinen beim Start.
+- [x] Jede Zeile trägt **Account**-Abzeichen, Titel, Ungelesen und letzte Zeile.
+- [x] Der aktive **Context** blendet fremde Zeilen aus.
+- [x] Die Befehlspalette listet keine **Conversation**s.
+- [x] Headless-Tests decken Cache-Boot und **Context**-Filter ab, ohne Browser und ohne Token auf der Platte.

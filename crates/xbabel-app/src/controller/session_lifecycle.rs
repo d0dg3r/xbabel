@@ -478,6 +478,57 @@ mod tests {
     }
 
     #[test]
+    fn org_library_chat_survives_live_port_while_personal_still_gets_cdp() {
+        use xbabel_core::{ConversationKind, ConversationSummary};
+        use xbabel_teams::org_chat::TeamsOrgLibraryChat;
+        use xbabel_teams::{TeamsAccountKind, TeamsSessionSpec};
+
+        let spawn = RecordingProcessSpawner::with_binary("chromium-test");
+        let mut hub = hub_with_org_and_personal();
+        let _profiles = attach_recording_runtime(&mut hub, spawn);
+
+        let specs: Vec<TeamsSessionSpec> = hub.teams_session_specs();
+        let org = specs
+            .iter()
+            .find(|spec| spec.kind == TeamsAccountKind::Org)
+            .expect("org account");
+        let personal = specs
+            .iter()
+            .find(|spec| spec.kind == TeamsAccountKind::Personal)
+            .expect("personal account");
+
+        hub.attach_org_library_chat(TeamsOrgLibraryChat::connected(
+            org.account_id.clone(),
+            vec![ConversationSummary {
+                id: "19:ada_me@unq.gbl.spaces".into(),
+                account_id: org.account_id.clone(),
+                context: ContextKind::Work,
+                kind: ConversationKind::Direct,
+                title: "Ada Lovelace".into(),
+                unread_count: 2,
+                latest_line: "Ship the hub".into(),
+                presence: None,
+            }],
+        ));
+
+        hub.note_live_session(org.account_id.clone(), 9333);
+        hub.note_live_session(personal.account_id.clone(), 9334);
+
+        let org_list = hub
+            .list_from_chat_provider(&org.account_id)
+            .expect("Org library ChatProvider must survive a live port");
+        assert_eq!(org_list[0].title, "Ada Lovelace");
+        assert!(
+            hub.has_chat_provider(&personal.account_id),
+            "Personal still gets a CDP ChatProvider"
+        );
+        assert!(
+            hub.has_presence_provider(&org.account_id),
+            "Org presence may still come from CDP"
+        );
+    }
+
+    #[test]
     fn check_open_issues_no_teams_launch() {
         let spawn = RecordingProcessSpawner::with_binary("chromium-test");
         let mut hub = hub_with_org_and_personal();
