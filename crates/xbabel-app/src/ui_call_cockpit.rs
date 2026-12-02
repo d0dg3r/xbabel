@@ -1,5 +1,5 @@
 use super::*;
-use controller::{CockpitWidgetPanel, CockpitWidgetPill};
+use controller::{CockpitParticipantChip, CockpitWidgetPanel, CockpitWidgetPill};
 use xbabel_core::{CockpitSlot, CompanionWidget};
 
 #[derive(Clone, Copy)]
@@ -71,14 +71,9 @@ impl XbabelHubView {
                             .child(self.render_call_media_stage(&account_id, &paints, cx))
                             .when_some(view.bottom, |col, panel| {
                                 col.child(
-                                    div()
-                                        .h(px(260.))
-                                        .min_h_0()
-                                        .flex()
-                                        .flex_col()
-                                        .child(self.render_cockpit_widget_panel(
-                                            panel, &paints, cx,
-                                        )),
+                                    div().h(px(260.)).min_h_0().flex().flex_col().child(
+                                        self.render_cockpit_widget_panel(panel, &paints, cx),
+                                    ),
                                 )
                             }),
                     )
@@ -281,43 +276,39 @@ impl XbabelHubView {
             }
 
             if !vm.remote_tiles.is_empty() {
-                stage = stage.child(
-                    h_flex()
-                        .flex_1()
-                        .flex_wrap()
-                        .gap_3()
-                        .children(vm.remote_tiles.into_iter().map(|tile| {
-                            let tile_image = self.call_pictures.live(&tile.video_key, now);
-                            div()
-                                .relative()
-                                .flex_1()
-                                .min_w(px(240.))
-                                .min_h(px(160.))
-                                .rounded_lg()
-                                .overflow_hidden()
-                                .bg(rgb(PANEL_BG))
-                                .border_1()
-                                .border_color(rgb(BORDER_HEX))
-                                .when_some(tile_image, |box_el, image| {
-                                    box_el.child(
-                                        img(ImageSource::Render(image))
-                                            .size_full()
-                                            .object_fit(ObjectFit::Cover),
-                                    )
-                                })
-                                .child(
-                                    div()
-                                        .absolute()
-                                        .left_2()
-                                        .bottom_2()
-                                        .px_2()
-                                        .py_1()
-                                        .rounded_sm()
-                                        .bg(rgba(0x091024CC))
-                                        .child(Self::shell_text(body, tile.display_name)),
+                stage = stage.child(h_flex().flex_1().flex_wrap().gap_3().children(
+                    vm.remote_tiles.into_iter().map(|tile| {
+                        let tile_image = self.call_pictures.live(&tile.video_key, now);
+                        div()
+                            .relative()
+                            .flex_1()
+                            .min_w(px(240.))
+                            .min_h(px(160.))
+                            .rounded_lg()
+                            .overflow_hidden()
+                            .bg(rgb(PANEL_BG))
+                            .border_1()
+                            .border_color(rgb(BORDER_HEX))
+                            .when_some(tile_image, |box_el, image| {
+                                box_el.child(
+                                    img(ImageSource::Render(image))
+                                        .size_full()
+                                        .object_fit(ObjectFit::Cover),
                                 )
-                        })),
-                );
+                            })
+                            .child(
+                                div()
+                                    .absolute()
+                                    .left_2()
+                                    .bottom_2()
+                                    .px_2()
+                                    .py_1()
+                                    .rounded_sm()
+                                    .bg(rgba(0x091024CC))
+                                    .child(Self::shell_text(body, tile.display_name)),
+                            )
+                    }),
+                ));
             } else if vm.shared_screen.is_none() {
                 stage = stage
                     .child(Self::shell_text(body, self.hub.calls_tiles_heading()))
@@ -388,33 +379,11 @@ impl XbabelHubView {
             CompanionWidget::Chat => self
                 .render_cockpit_chat_body(meta_face, paints, cx)
                 .into_any_element(),
-            CompanionWidget::Mails => div()
-                .flex_1()
-                .min_h_0()
-                .child(Self::shell_text(
-                    meta_face,
-                    match self.hub.interface_language() {
-                        InterfaceLanguage::German => {
-                            "Person-verknüpfte Mails werden hier angezeigt."
-                        }
-                        InterfaceLanguage::English => "Person-linked Mails appear here.",
-                    },
-                ))
+            CompanionWidget::Mails => self
+                .render_cockpit_mails_body(body_face, meta_face, cx)
                 .into_any_element(),
-            CompanionWidget::Kalender => div()
-                .flex_1()
-                .min_h_0()
-                .child(Self::shell_text(
-                    meta_face,
-                    match self.hub.interface_language() {
-                        InterfaceLanguage::German => {
-                            "Gemeinsame Termine und freie Slots werden hier angezeigt."
-                        }
-                        InterfaceLanguage::English => {
-                            "Shared events and free slots appear here."
-                        }
-                    },
-                ))
+            CompanionWidget::Kalender => self
+                .render_cockpit_kalender_body(body_face, meta_face, cx)
                 .into_any_element(),
         };
 
@@ -432,10 +401,12 @@ impl XbabelHubView {
             .drag_over::<DraggedCockpitWidget>(|style, _, _, _| {
                 style.border_2().border_color(rgb(GOLD))
             })
-            .on_drop(cx.listener(move |this, dragged: &DraggedCockpitWidget, _, cx| {
-                let _ = this.hub.move_cockpit_widget(dragged.widget, slot);
-                cx.notify();
-            }))
+            .on_drop(
+                cx.listener(move |this, dragged: &DraggedCockpitWidget, _, cx| {
+                    let _ = this.hub.move_cockpit_widget(dragged.widget, slot);
+                    cx.notify();
+                }),
+            )
             .child(
                 h_flex()
                     .id(format!("cockpit-head-{tag}"))
@@ -446,19 +417,16 @@ impl XbabelHubView {
                     .border_b_1()
                     .border_color(rgb(BORDER_HEX))
                     .cursor_grab()
-                    .on_drag(
-                        DraggedCockpitWidget { widget },
-                        move |dragged, _, _, cx| {
-                            let label = match dragged.widget {
-                                CompanionWidget::Chat => "Chat",
-                                CompanionWidget::Mails => "Mails",
-                                CompanionWidget::Kalender => "Kalender",
-                            };
-                            cx.new(|_| DraggedCockpitPreview {
-                                label: label.into(),
-                            })
-                        },
-                    )
+                    .on_drag(DraggedCockpitWidget { widget }, move |dragged, _, _, cx| {
+                        let label = match dragged.widget {
+                            CompanionWidget::Chat => "Chat",
+                            CompanionWidget::Mails => "Mails",
+                            CompanionWidget::Kalender => "Kalender",
+                        };
+                        cx.new(|_| DraggedCockpitPreview {
+                            label: label.into(),
+                        })
+                    })
                     .child(Self::shell_text(body_face, format!("⋮⋮ {}", panel.title)))
                     .child(
                         h_flex()
@@ -556,9 +524,7 @@ impl XbabelHubView {
                             div()
                         };
                         row = row
-                            .when_some(transcript.line_background, |el, bg| {
-                                el.bg(surface_rgba(bg))
-                            })
+                            .when_some(transcript.line_background, |el, bg| el.bg(surface_rgba(bg)))
                             .text_color(rgb(TEXT_MAIN))
                             .child(body);
                         row
@@ -568,7 +534,12 @@ impl XbabelHubView {
                 h_flex()
                     .items_center()
                     .gap_2()
-                    .child(div().flex_1().min_w_0().child(Input::new(&self.call_chat_draft)))
+                    .child(
+                        div()
+                            .flex_1()
+                            .min_w_0()
+                            .child(Input::new(&self.call_chat_draft)),
+                    )
                     .child(Self::shell_action(
                         "cockpit-chat-send",
                         self.hub.chats_send_label(),
@@ -599,5 +570,257 @@ impl XbabelHubView {
                     },
                 )
             })
+    }
+
+    fn render_cockpit_participant_chips(
+        &self,
+        prefix: &'static str,
+        meta: surface::TypeFace,
+        chips: &[CockpitParticipantChip],
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement {
+        h_flex()
+            .flex_wrap()
+            .items_center()
+            .gap_1()
+            .child(Self::shell_text(meta, "Participant:"))
+            .children(chips.iter().enumerate().map(|(idx, chip)| {
+                let participant_id = chip.id.clone();
+                Self::pill_button(
+                    format!("{prefix}-{idx}"),
+                    chip.display_name.clone(),
+                    chip.selected,
+                    move |this, _, cx| {
+                        this.hub.select_cockpit_participant(&participant_id);
+                        cx.notify();
+                    },
+                    cx,
+                )
+            }))
+    }
+
+    fn render_cockpit_mails_body(
+        &self,
+        body: surface::TypeFace,
+        meta: surface::TypeFace,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement {
+        let vm = self.hub.call_cockpit_mails(Local::now().timestamp());
+        let warning = surface::status(surface::StatusRole::Warning);
+        let attachments_label = self.hub.call_cockpit_attachments_label();
+
+        v_flex()
+            .id("cockpit-mails-body")
+            .flex_1()
+            .min_h_0()
+            .gap_2()
+            .overflow_y_scroll()
+            .when(!vm.participant_chips.is_empty(), |col| {
+                col.child(self.render_cockpit_participant_chips(
+                    "cockpit-mails-participant",
+                    meta,
+                    &vm.participant_chips,
+                    cx,
+                ))
+            })
+            .when_some(vm.active_participant.as_ref(), |col, participant| {
+                let label = match vm.email.as_deref() {
+                    Some(email) => format!("Person · {} ({email})", participant.display_name),
+                    None => format!("Person · {}", participant.display_name),
+                };
+                col.child(Self::shell_text(meta, label))
+            })
+            .when_some(vm.missing_identity_notice, |col, notice| {
+                col.child(
+                    div()
+                        .p_2()
+                        .rounded_md()
+                        .text_xs()
+                        .text_color(surface_rgba(warning.color))
+                        .when_some(warning.button_background, |el, bg| el.bg(surface_rgba(bg)))
+                        .child(notice),
+                )
+            })
+            .when(vm.items.is_empty() && vm.person_id.is_some(), |col| {
+                col.child(Self::shell_text(
+                    meta,
+                    self.hub.call_cockpit_no_mails_label(),
+                ))
+            })
+            .children(vm.items.into_iter().map(|item| {
+                let message_id = item.message.id.clone();
+                let ctx_tag = match item.message.context {
+                    ContextKind::Work => "Work",
+                    ContextKind::Personal => "Personal",
+                };
+                let attachment_line = if item.attachments.is_empty() {
+                    None
+                } else {
+                    Some(
+                        item.attachments
+                            .iter()
+                            .map(|a| {
+                                format!("{} ({} B · {})", a.name, a.size_bytes, a.content_type)
+                            })
+                            .collect::<Vec<_>>()
+                            .join(", "),
+                    )
+                };
+                v_flex()
+                    .id(SharedString::from(format!("cockpit-mail-{message_id}")))
+                    .p_2()
+                    .gap_1()
+                    .rounded_md()
+                    .bg(rgb(PANEL_BG))
+                    .border_1()
+                    .border_color(rgb(if item.expanded { GOLD } else { BORDER_HEX }))
+                    .cursor_pointer()
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        this.hub.toggle_cockpit_mail_open(&message_id);
+                        cx.notify();
+                    }))
+                    .child(
+                        h_flex()
+                            .items_center()
+                            .justify_between()
+                            .gap_2()
+                            .child(Self::shell_text(body, item.display_subject))
+                            .child(Self::shell_text(meta, ctx_tag)),
+                    )
+                    .child(Self::shell_text(meta, item.message.snippet))
+                    .when(item.expanded, |row| {
+                        row.when_some(item.body, |row, text| {
+                            row.child(
+                                div()
+                                    .pt_1()
+                                    .text_xs()
+                                    .text_color(rgb(TEXT_MAIN))
+                                    .child(text),
+                            )
+                        })
+                        .when_some(attachment_line, |row, line| {
+                            row.child(Self::shell_text(
+                                meta,
+                                format!("{attachments_label}: {line}"),
+                            ))
+                        })
+                    })
+            }))
+    }
+
+    fn render_cockpit_kalender_body(
+        &self,
+        body: surface::TypeFace,
+        meta: surface::TypeFace,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement {
+        let now = Local::now();
+        let vm = self.hub.call_cockpit_kalender(now);
+        let create_label = self.hub.call_cockpit_create_event_with_person_label();
+        let pick_label = self.hub.call_cockpit_pick_slot_label();
+        let free_heading = self.hub.call_cockpit_free_slots_heading();
+
+        v_flex()
+            .id("cockpit-kalender-body")
+            .flex_1()
+            .min_h_0()
+            .gap_2()
+            .overflow_y_scroll()
+            .when(!vm.participant_chips.is_empty(), |col| {
+                col.child(self.render_cockpit_participant_chips(
+                    "cockpit-kalender-participant",
+                    meta,
+                    &vm.participant_chips,
+                    cx,
+                ))
+            })
+            .child(
+                h_flex()
+                    .items_center()
+                    .justify_between()
+                    .gap_2()
+                    .child(Self::shell_text(
+                        meta,
+                        vm.active_participant
+                            .as_ref()
+                            .map(|p| p.display_name.clone())
+                            .unwrap_or_default(),
+                    ))
+                    .child(Self::pill_button(
+                        "cockpit-kalender-create",
+                        create_label,
+                        false,
+                        |this, window, cx| {
+                            if this
+                                .hub
+                                .schedule_event_with_cockpit_participant(None, Local::now())
+                                .is_ok()
+                                && let Some(prefill) = this.hub.take_event_editor_prefill()
+                            {
+                                this.open_prefilled_event_editor(prefill, window, cx);
+                            }
+                            cx.notify();
+                        },
+                        cx,
+                    )),
+            )
+            .when(vm.shared_events.is_empty(), |col| {
+                col.child(Self::shell_text(
+                    meta,
+                    self.hub.call_cockpit_no_shared_events_label(),
+                ))
+            })
+            .children(vm.shared_events.into_iter().map(|ev| {
+                let start = DateTime::from_timestamp(ev.start_epoch_secs, 0)
+                    .map(|dt| {
+                        dt.with_timezone(&Local)
+                            .format("%Y-%m-%d %H:%M")
+                            .to_string()
+                    })
+                    .unwrap_or_default();
+                v_flex()
+                    .p_2()
+                    .gap_0p5()
+                    .rounded_md()
+                    .bg(rgb(PANEL_BG))
+                    .border_1()
+                    .border_color(rgb(BORDER_HEX))
+                    .child(Self::shell_text(body, ev.title))
+                    .child(Self::shell_text(meta, start))
+            }))
+            .child(Self::shell_text(meta, free_heading))
+            .children(vm.free_slots.into_iter().enumerate().map(|(idx, slot)| {
+                let label = slot.label.clone();
+                h_flex()
+                    .items_center()
+                    .justify_between()
+                    .gap_2()
+                    .p_2()
+                    .rounded_md()
+                    .bg(rgb(PANEL_BG))
+                    .border_1()
+                    .border_color(rgb(BORDER_HEX))
+                    .child(Self::shell_text(meta, label))
+                    .child(Self::pill_button(
+                        format!("cockpit-pick-slot-{idx}"),
+                        pick_label,
+                        false,
+                        move |this, window, cx| {
+                            if this
+                                .hub
+                                .schedule_event_with_cockpit_participant(
+                                    Some(slot.clone()),
+                                    Local::now(),
+                                )
+                                .is_ok()
+                                && let Some(prefill) = this.hub.take_event_editor_prefill()
+                            {
+                                this.open_prefilled_event_editor(prefill, window, cx);
+                            }
+                            cx.notify();
+                        },
+                        cx,
+                    ))
+            }))
     }
 }

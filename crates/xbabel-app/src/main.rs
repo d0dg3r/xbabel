@@ -149,6 +149,7 @@ struct XbabelHubView {
     ed_start_input: Entity<InputState>,
     ed_end_input: Entity<InputState>,
     ed_location_input: Entity<InputState>,
+    ed_attendee_input: Entity<InputState>,
     ed_custom_link_input: Entity<InputState>,
     chat_draft: Entity<InputState>,
     call_chat_draft: Entity<InputState>,
@@ -195,6 +196,8 @@ impl XbabelHubView {
         let ed_end_input = cx.new(|cx| InputState::new(window, cx).default_value("11:00"));
         let ed_location_input = cx
             .new(|cx| InputState::new(window, cx).placeholder(hub.calendar_location_placeholder()));
+        let ed_attendee_input =
+            cx.new(|cx| InputState::new(window, cx).placeholder(hub.calendar_attendee_placeholder()));
         let ed_custom_link_input =
             cx.new(|cx| InputState::new(window, cx).placeholder("https://zoom.us/j/..."));
         let chat_draft =
@@ -307,6 +310,7 @@ impl XbabelHubView {
             ed_start_input,
             ed_end_input,
             ed_location_input,
+            ed_attendee_input,
             ed_custom_link_input,
             chat_draft,
             call_chat_draft,
