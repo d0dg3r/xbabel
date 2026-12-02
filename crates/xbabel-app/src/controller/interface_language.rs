@@ -901,6 +901,224 @@ impl HubController {
         }
     }
 
+    /// XDG directories the Hub could not resolve.
+    pub fn settings_xdg_dirs_missing(&self) -> String {
+        match self.interface_language {
+            InterfaceLanguage::German => {
+                "XDG-Projektverzeichnisse konnten nicht aufgelöst werden".to_string()
+            }
+            InterfaceLanguage::English => "unable to resolve XDG project directories".to_string(),
+        }
+    }
+
+    /// Config file the Hub could not parse.
+    pub fn settings_parse_config_failed(&self, path: &str, error: &str) -> String {
+        match self.interface_language {
+            InterfaceLanguage::German => {
+                format!("Konfiguration {path} analysieren fehlgeschlagen: {error}")
+            }
+            InterfaceLanguage::English => format!("parse config {path} failed: {error}"),
+        }
+    }
+
+    /// Config file the Hub could not read.
+    pub fn settings_read_config_failed(&self, path: &str, error: &str) -> String {
+        match self.interface_language {
+            InterfaceLanguage::German => {
+                format!("Konfiguration {path} lesen fehlgeschlagen: {error}")
+            }
+            InterfaceLanguage::English => format!("read config {path} failed: {error}"),
+        }
+    }
+
+    /// Database directory the store could not create.
+    pub fn settings_db_dir_failed(&self, error: &str) -> String {
+        match self.interface_language {
+            InterfaceLanguage::German => {
+                format!("Datenbankverzeichnis erstellen fehlgeschlagen: {error}")
+            }
+            InterfaceLanguage::English => format!("create db dir failed: {error}"),
+        }
+    }
+
+    /// SQLite database the store could not open.
+    pub fn settings_sqlite_open_failed(&self, error: &str) -> String {
+        match self.interface_language {
+            InterfaceLanguage::German => format!("SQLite öffnen fehlgeschlagen: {error}"),
+            InterfaceLanguage::English => format!("open sqlite failed: {error}"),
+        }
+    }
+
+    /// In-memory SQLite database the store could not open.
+    pub fn settings_sqlite_memory_open_failed(&self, error: &str) -> String {
+        match self.interface_language {
+            InterfaceLanguage::German => {
+                format!("SQLite im Speicher öffnen fehlgeschlagen: {error}")
+            }
+            InterfaceLanguage::English => format!("open in-memory sqlite failed: {error}"),
+        }
+    }
+
+    /// SQLite schema the store could not create.
+    pub fn settings_schema_init_failed(&self, error: &str) -> String {
+        match self.interface_language {
+            InterfaceLanguage::German => format!("Schema initialisieren fehlgeschlagen: {error}"),
+            InterfaceLanguage::English => format!("init schema failed: {error}"),
+        }
+    }
+
+    /// SQLite table info the store could not read.
+    pub fn settings_pragma_table_info_failed(&self, error: &str) -> String {
+        match self.interface_language {
+            InterfaceLanguage::German => format!("PRAGMA table_info fehlgeschlagen: {error}"),
+            InterfaceLanguage::English => format!("pragma table_info failed: {error}"),
+        }
+    }
+
+    /// SQLite table info query the store could not run.
+    pub fn settings_query_table_info_failed(&self, error: &str) -> String {
+        match self.interface_language {
+            InterfaceLanguage::German => format!("table_info abfragen fehlgeschlagen: {error}"),
+            InterfaceLanguage::English => format!("query table_info failed: {error}"),
+        }
+    }
+
+    /// SQLite table info the store could not collect.
+    pub fn settings_collect_table_info_failed(&self, error: &str) -> String {
+        match self.interface_language {
+            InterfaceLanguage::German => format!("table_info sammeln fehlgeschlagen: {error}"),
+            InterfaceLanguage::English => format!("collect table_info failed: {error}"),
+        }
+    }
+
+    /// SQLite column the store could not migrate.
+    pub fn settings_migrate_column_failed(&self, col: &str, error: &str) -> String {
+        match self.interface_language {
+            InterfaceLanguage::German => format!("Spalte {col} migrieren fehlgeschlagen: {error}"),
+            InterfaceLanguage::English => format!("migrate column {col} failed: {error}"),
+        }
+    }
+
+    /// Conversations the store could not migrate.
+    pub fn settings_migrate_conversations_failed(&self, error: &str) -> String {
+        match self.interface_language {
+            InterfaceLanguage::German => {
+                format!("Konversationen migrieren fehlgeschlagen: {error}")
+            }
+            InterfaceLanguage::English => format!("migrate conversations failed: {error}"),
+        }
+    }
+
+    /// Channel and meeting chat the store does not keep.
+    pub fn settings_channels_not_stored(&self) -> String {
+        match self.interface_language {
+            InterfaceLanguage::German => {
+                "Kanäle und Meeting-Chats werden nicht gespeichert".to_string()
+            }
+            InterfaceLanguage::English => "channels and meeting chats are not stored".to_string(),
+        }
+    }
+
+    /// Conversation the chat cache could not store.
+    pub fn settings_upsert_conversation_failed(&self, error: &str) -> String {
+        match self.interface_language {
+            InterfaceLanguage::German => format!("Konversation speichern fehlgeschlagen: {error}"),
+            InterfaceLanguage::English => format!("upsert conversation failed: {error}"),
+        }
+    }
+
+    /// Conversation list the chat cache could not prepare.
+    pub fn settings_prepare_conversation_list_failed(&self, error: &str) -> String {
+        match self.interface_language {
+            InterfaceLanguage::German => {
+                format!("Konversationsliste vorbereiten fehlgeschlagen: {error}")
+            }
+            InterfaceLanguage::English => format!("prepare conversation list failed: {error}"),
+        }
+    }
+
+    /// Conversations the chat cache could not query.
+    pub fn settings_query_conversations_failed(&self, error: &str) -> String {
+        match self.interface_language {
+            InterfaceLanguage::German => format!("Konversationen abfragen fehlgeschlagen: {error}"),
+            InterfaceLanguage::English => format!("query conversations failed: {error}"),
+        }
+    }
+
+    /// FTS search the store could not prepare.
+    pub fn settings_prepare_fts_search_failed(&self, error: &str) -> String {
+        match self.interface_language {
+            InterfaceLanguage::German => format!("FTS-Suche vorbereiten fehlgeschlagen: {error}"),
+            InterfaceLanguage::English => format!("prepare fts search failed: {error}"),
+        }
+    }
+
+    /// FTS search the store could not run.
+    pub fn settings_fts_search_failed(&self, error: &str) -> String {
+        match self.interface_language {
+            InterfaceLanguage::German => format!("FTS-Suche fehlgeschlagen: {error}"),
+            InterfaceLanguage::English => format!("fts search failed: {error}"),
+        }
+    }
+
+    /// Draft the store could not create.
+    pub fn settings_create_draft_failed(&self, error: &str) -> String {
+        match self.interface_language {
+            InterfaceLanguage::German => format!("Entwurf erstellen fehlgeschlagen: {error}"),
+            InterfaceLanguage::English => format!("create draft failed: {error}"),
+        }
+    }
+
+    /// Draft list the store could not prepare.
+    pub fn settings_prepare_draft_list_failed(&self, error: &str) -> String {
+        match self.interface_language {
+            InterfaceLanguage::German => {
+                format!("Entwurfsliste vorbereiten fehlgeschlagen: {error}")
+            }
+            InterfaceLanguage::English => format!("prepare draft list failed: {error}"),
+        }
+    }
+
+    /// Drafts the store could not query.
+    pub fn settings_query_drafts_failed(&self, error: &str) -> String {
+        match self.interface_language {
+            InterfaceLanguage::German => format!("Entwürfe abfragen fehlgeschlagen: {error}"),
+            InterfaceLanguage::English => format!("query drafts failed: {error}"),
+        }
+    }
+
+    /// Draft the store could not discard.
+    pub fn settings_discard_draft_failed(&self, error: &str) -> String {
+        match self.interface_language {
+            InterfaceLanguage::German => format!("Entwurf verwerfen fehlgeschlagen: {error}"),
+            InterfaceLanguage::English => format!("discard draft failed: {error}"),
+        }
+    }
+
+    /// Draft kind the store does not know.
+    pub fn settings_unknown_draft_kind(&self, kind: &str) -> String {
+        match self.interface_language {
+            InterfaceLanguage::German => format!("Unbekannte Entwurfsart {kind}"),
+            InterfaceLanguage::English => format!("unknown draft kind {kind}"),
+        }
+    }
+
+    /// Context the store does not know.
+    pub fn settings_unknown_stored_context(&self, kind: &str) -> String {
+        match self.interface_language {
+            InterfaceLanguage::German => format!("Unbekannter Kontext {kind}"),
+            InterfaceLanguage::English => format!("unknown context {kind}"),
+        }
+    }
+
+    /// Conversation kind the store does not know.
+    pub fn settings_unknown_conversation_kind(&self, kind: &str) -> String {
+        match self.interface_language {
+            InterfaceLanguage::German => format!("Unbekannte Konversationsart {kind}"),
+            InterfaceLanguage::English => format!("unknown conversation kind {kind}"),
+        }
+    }
+
     /// Keyring entry the calendar sync could not open.
     pub fn settings_keyring_entry_failed(&self, error: &str) -> String {
         match self.interface_language {
@@ -2295,6 +2513,87 @@ impl HubController {
         }
         if let Some(error) = message.strip_prefix("insert fts row failed: ") {
             return self.settings_insert_fts_failed(error);
+        }
+        if message == "unable to resolve XDG project directories" {
+            return self.settings_xdg_dirs_missing();
+        }
+        if let Some(rest) = message.strip_prefix("parse config ")
+            && let Some((path, error)) = rest.split_once(" failed: ")
+        {
+            return self.settings_parse_config_failed(path, error);
+        }
+        if let Some(rest) = message.strip_prefix("read config ")
+            && let Some((path, error)) = rest.split_once(" failed: ")
+        {
+            return self.settings_read_config_failed(path, error);
+        }
+        if let Some(error) = message.strip_prefix("create db dir failed: ") {
+            return self.settings_db_dir_failed(error);
+        }
+        if let Some(error) = message.strip_prefix("open sqlite failed: ") {
+            return self.settings_sqlite_open_failed(error);
+        }
+        if let Some(error) = message.strip_prefix("open in-memory sqlite failed: ") {
+            return self.settings_sqlite_memory_open_failed(error);
+        }
+        if let Some(error) = message.strip_prefix("init schema failed: ") {
+            return self.settings_schema_init_failed(error);
+        }
+        if let Some(error) = message.strip_prefix("pragma table_info failed: ") {
+            return self.settings_pragma_table_info_failed(error);
+        }
+        if let Some(error) = message.strip_prefix("query table_info failed: ") {
+            return self.settings_query_table_info_failed(error);
+        }
+        if let Some(error) = message.strip_prefix("collect table_info failed: ") {
+            return self.settings_collect_table_info_failed(error);
+        }
+        if let Some(rest) = message.strip_prefix("migrate column ")
+            && let Some((col, error)) = rest.split_once(" failed: ")
+        {
+            return self.settings_migrate_column_failed(col, error);
+        }
+        if let Some(error) = message.strip_prefix("migrate conversations failed: ") {
+            return self.settings_migrate_conversations_failed(error);
+        }
+        if message == "channels and meeting chats are not stored" {
+            return self.settings_channels_not_stored();
+        }
+        if let Some(error) = message.strip_prefix("upsert conversation failed: ") {
+            return self.settings_upsert_conversation_failed(error);
+        }
+        if let Some(error) = message.strip_prefix("prepare conversation list failed: ") {
+            return self.settings_prepare_conversation_list_failed(error);
+        }
+        if let Some(error) = message.strip_prefix("query conversations failed: ") {
+            return self.settings_query_conversations_failed(error);
+        }
+        if let Some(error) = message.strip_prefix("prepare fts search failed: ") {
+            return self.settings_prepare_fts_search_failed(error);
+        }
+        if let Some(error) = message.strip_prefix("fts search failed: ") {
+            return self.settings_fts_search_failed(error);
+        }
+        if let Some(error) = message.strip_prefix("create draft failed: ") {
+            return self.settings_create_draft_failed(error);
+        }
+        if let Some(error) = message.strip_prefix("prepare draft list failed: ") {
+            return self.settings_prepare_draft_list_failed(error);
+        }
+        if let Some(error) = message.strip_prefix("query drafts failed: ") {
+            return self.settings_query_drafts_failed(error);
+        }
+        if let Some(error) = message.strip_prefix("discard draft failed: ") {
+            return self.settings_discard_draft_failed(error);
+        }
+        if let Some(kind) = message.strip_prefix("unknown draft kind ") {
+            return self.settings_unknown_draft_kind(kind);
+        }
+        if let Some(kind) = message.strip_prefix("unknown context ") {
+            return self.settings_unknown_stored_context(kind);
+        }
+        if let Some(kind) = message.strip_prefix("unknown conversation kind ") {
+            return self.settings_unknown_conversation_kind(kind);
         }
         if let Some(error) = message.strip_prefix("keyring read failed: ") {
             return self.settings_keyring_read_failed(error);
@@ -4276,6 +4575,231 @@ mod tests {
         assert_eq!(
             hub.settings_insert_fts_failed("denied"),
             "insert fts row failed: denied"
+        );
+    }
+
+    #[test]
+    fn english_xdg_dirs_missing_names_the_failure() {
+        let hub = english_hub();
+        assert_eq!(
+            hub.settings_xdg_dirs_missing(),
+            "unable to resolve XDG project directories"
+        );
+    }
+
+    #[test]
+    fn english_parse_config_error_names_the_path() {
+        let hub = english_hub();
+        assert_eq!(
+            hub.settings_parse_config_failed("/tmp/c.toml", "denied"),
+            "parse config /tmp/c.toml failed: denied"
+        );
+    }
+
+    #[test]
+    fn english_read_config_error_names_the_path() {
+        let hub = english_hub();
+        assert_eq!(
+            hub.settings_read_config_failed("/tmp/c.toml", "denied"),
+            "read config /tmp/c.toml failed: denied"
+        );
+    }
+
+    #[test]
+    fn english_db_dir_error_names_the_failure() {
+        let hub = english_hub();
+        assert_eq!(
+            hub.settings_db_dir_failed("denied"),
+            "create db dir failed: denied"
+        );
+    }
+
+    #[test]
+    fn english_sqlite_open_error_names_the_failure() {
+        let hub = english_hub();
+        assert_eq!(
+            hub.settings_sqlite_open_failed("denied"),
+            "open sqlite failed: denied"
+        );
+    }
+
+    #[test]
+    fn english_sqlite_memory_open_error_names_the_failure() {
+        let hub = english_hub();
+        assert_eq!(
+            hub.settings_sqlite_memory_open_failed("denied"),
+            "open in-memory sqlite failed: denied"
+        );
+    }
+
+    #[test]
+    fn english_schema_init_error_names_the_failure() {
+        let hub = english_hub();
+        assert_eq!(
+            hub.settings_schema_init_failed("denied"),
+            "init schema failed: denied"
+        );
+    }
+
+    #[test]
+    fn english_pragma_table_info_error_names_the_failure() {
+        let hub = english_hub();
+        assert_eq!(
+            hub.settings_pragma_table_info_failed("denied"),
+            "pragma table_info failed: denied"
+        );
+    }
+
+    #[test]
+    fn english_query_table_info_error_names_the_failure() {
+        let hub = english_hub();
+        assert_eq!(
+            hub.settings_query_table_info_failed("denied"),
+            "query table_info failed: denied"
+        );
+    }
+
+    #[test]
+    fn english_collect_table_info_error_names_the_failure() {
+        let hub = english_hub();
+        assert_eq!(
+            hub.settings_collect_table_info_failed("denied"),
+            "collect table_info failed: denied"
+        );
+    }
+
+    #[test]
+    fn english_migrate_column_error_names_the_column() {
+        let hub = english_hub();
+        assert_eq!(
+            hub.settings_migrate_column_failed("etag", "denied"),
+            "migrate column etag failed: denied"
+        );
+    }
+
+    #[test]
+    fn english_migrate_conversations_error_names_the_failure() {
+        let hub = english_hub();
+        assert_eq!(
+            hub.settings_migrate_conversations_failed("denied"),
+            "migrate conversations failed: denied"
+        );
+    }
+
+    #[test]
+    fn english_channels_not_stored_names_the_limit() {
+        let hub = english_hub();
+        assert_eq!(
+            hub.settings_channels_not_stored(),
+            "channels and meeting chats are not stored"
+        );
+    }
+
+    #[test]
+    fn english_upsert_conversation_error_names_the_failure() {
+        let hub = english_hub();
+        assert_eq!(
+            hub.settings_upsert_conversation_failed("denied"),
+            "upsert conversation failed: denied"
+        );
+    }
+
+    #[test]
+    fn english_prepare_conversation_list_error_names_the_failure() {
+        let hub = english_hub();
+        assert_eq!(
+            hub.settings_prepare_conversation_list_failed("denied"),
+            "prepare conversation list failed: denied"
+        );
+    }
+
+    #[test]
+    fn english_query_conversations_error_names_the_failure() {
+        let hub = english_hub();
+        assert_eq!(
+            hub.settings_query_conversations_failed("denied"),
+            "query conversations failed: denied"
+        );
+    }
+
+    #[test]
+    fn english_prepare_fts_search_error_names_the_failure() {
+        let hub = english_hub();
+        assert_eq!(
+            hub.settings_prepare_fts_search_failed("denied"),
+            "prepare fts search failed: denied"
+        );
+    }
+
+    #[test]
+    fn english_fts_search_error_names_the_failure() {
+        let hub = english_hub();
+        assert_eq!(
+            hub.settings_fts_search_failed("denied"),
+            "fts search failed: denied"
+        );
+    }
+
+    #[test]
+    fn english_create_draft_error_names_the_failure() {
+        let hub = english_hub();
+        assert_eq!(
+            hub.settings_create_draft_failed("denied"),
+            "create draft failed: denied"
+        );
+    }
+
+    #[test]
+    fn english_prepare_draft_list_error_names_the_failure() {
+        let hub = english_hub();
+        assert_eq!(
+            hub.settings_prepare_draft_list_failed("denied"),
+            "prepare draft list failed: denied"
+        );
+    }
+
+    #[test]
+    fn english_query_drafts_error_names_the_failure() {
+        let hub = english_hub();
+        assert_eq!(
+            hub.settings_query_drafts_failed("denied"),
+            "query drafts failed: denied"
+        );
+    }
+
+    #[test]
+    fn english_discard_draft_error_names_the_failure() {
+        let hub = english_hub();
+        assert_eq!(
+            hub.settings_discard_draft_failed("denied"),
+            "discard draft failed: denied"
+        );
+    }
+
+    #[test]
+    fn english_unknown_draft_kind_names_the_kind() {
+        let hub = english_hub();
+        assert_eq!(
+            hub.settings_unknown_draft_kind("Nope"),
+            "unknown draft kind Nope"
+        );
+    }
+
+    #[test]
+    fn english_unknown_context_names_the_value() {
+        let hub = english_hub();
+        assert_eq!(
+            hub.settings_unknown_stored_context("Nope"),
+            "unknown context Nope"
+        );
+    }
+
+    #[test]
+    fn english_unknown_conversation_kind_names_the_kind() {
+        let hub = english_hub();
+        assert_eq!(
+            hub.settings_unknown_conversation_kind("Nope"),
+            "unknown conversation kind Nope"
         );
     }
 
