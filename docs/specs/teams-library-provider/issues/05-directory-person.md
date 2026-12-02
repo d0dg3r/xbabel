@@ -4,7 +4,7 @@
 
 **Blocked by:** 03, 04
 
-**Status:** ready-for-agent
+**Status:** claimed
 
 - [ ] Org- und Personal-Suche liefern **DirectoryPerson**-Treffer.
 - [ ] Öffnen eines Treffers startet eine **Conversation** mit einem **Participant**.
