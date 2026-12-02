@@ -1327,8 +1327,9 @@ impl XbabelHubView {
                 .gap_2()
                 .children(agenda.into_iter().enumerate().map(|(idx, row)| {
                     let event_id = row.event_id.clone();
-                    let dot = (!row.source_color_hex.is_empty())
-                        .then(|| parse_hex_color(&row.source_color_hex));
+                    let dot = (!row.source_color_hex.is_empty()).then(|| {
+                        surface::calendar_source_color(parse_hex_color(&row.source_color_hex))
+                    });
                     h_flex()
                         .id(("today-agenda-row", idx))
                         .items_center()
@@ -1344,7 +1345,13 @@ impl XbabelHubView {
                             cx.notify();
                         }))
                         .when_some(dot, |el, color| {
-                            el.child(div().w(px(12.)).h(px(12.)).rounded_full().bg(rgb(color)))
+                            el.child(
+                                div()
+                                    .w(px(12.))
+                                    .h(px(12.))
+                                    .rounded_full()
+                                    .bg(surface_rgba(color)),
+                            )
                         })
                         .child(
                             div()
