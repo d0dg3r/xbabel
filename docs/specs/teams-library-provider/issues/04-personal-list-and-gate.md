@@ -4,10 +4,10 @@
 
 **Blocked by:** 02
 
-**Status:** claimed
+**Status:** done
 
-- [ ] Personal-**Conversation**s erscheinen in der Liste mit Abzeichen und Cache.
-- [ ] Verlauf und Senden laufen über den page-fetch-Pfad auf `teams.live.com`.
-- [ ] Rust hält keine Consumer-Tokens.
-- [ ] Unerforschte Personal-Operationen liefern einen sichtbaren Provider-Fehler und erfinden keine Route.
-- [ ] Headless-Tests decken den Personal-Erfolgspfad und die Sperre ab.
+- [x] Personal-**Conversation**s erscheinen in der Liste mit Abzeichen und Cache.
+- [x] Verlauf und Senden laufen über den page-fetch-Pfad auf `teams.live.com`.
+- [x] Rust hält keine Consumer-Tokens.
+- [x] Unerforschte Personal-Operationen liefern einen sichtbaren Provider-Fehler und erfinden keine Route.
+- [x] Headless-Tests decken den Personal-Erfolgspfad und die Sperre ab.
