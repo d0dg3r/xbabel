@@ -2231,6 +2231,7 @@ mod tests {
             messages: Ok(vec![xbabel_core::ChatLine {
                 id: "1".into(),
                 body: "personal still here".into(),
+                parts: Vec::new(),
             }]),
             send_error: None,
         }));
