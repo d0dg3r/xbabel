@@ -323,6 +323,23 @@ pub struct ChannelSummary {
     pub latest_line: String,
 }
 
+/// A person appearing in a **Conversation**, **Channel**, **Call**, or **MeetingStage**.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Participant {
+    pub id: String,
+    pub display_name: String,
+    pub email: Option<String>,
+}
+
+/// Live directory hit from one **Account**'s people search. Not an **AddressBookSource** entry.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DirectoryPerson {
+    pub id: String,
+    pub account_id: AccountId,
+    pub display_name: String,
+    pub email: Option<String>,
+}
+
 /// One line on the latest page of a `Conversation`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ChatLine {

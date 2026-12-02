@@ -4,11 +4,14 @@ use std::collections::HashMap;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use chatsvc::messages::{ConversationRef, MessageTransport, Messages};
-use chatsvc::{ChatListing, Conversations};
+use chatsvc::pins::CsaTransport;
+use chatsvc::{
+    ChatListing, Conversations, SearchIdentity, SearchSession, SubstrateSearch, ThreadMembers,
+};
 use serde_json::{Value, json};
 use xbabel_core::{
     AccountId, ChatLine, ChatProvider, ContextKind, ConversationKind, ConversationSummary,
-    ProviderError, SessionHealth,
+    DirectoryPerson, Participant, ProviderError, SessionHealth,
 };
 
 /// Org ChatProvider backed by a chatsvc listing / thread snapshot (no Chromium).
@@ -25,6 +28,9 @@ pub struct TeamsOrgLibraryChat {
     history_error: Option<String>,
     send_error: Option<String>,
     mark_read_error: Option<String>,
+    directory_hits: Vec<DirectoryPerson>,
+    directory_search_error: Option<String>,
+    my_user_id: String,
 }
 
 impl TeamsOrgLibraryChat {
@@ -42,7 +48,28 @@ impl TeamsOrgLibraryChat {
             history_error: None,
             send_error: None,
             mark_read_error: None,
+            directory_hits: Vec::new(),
+            directory_search_error: None,
+            my_user_id: "me".into(),
         }
+    }
+
+    /// Seed **DirectoryPerson** hits for Hub search tests (no transport).
+    pub fn with_directory_hits(mut self, hits: Vec<DirectoryPerson>) -> Self {
+        self.directory_hits = hits;
+        self
+    }
+
+    /// Force directory search to fail while leaving Conversation lists alone.
+    pub fn with_directory_search_error(mut self, message: impl Into<String>) -> Self {
+        self.directory_search_error = Some(message.into());
+        self
+    }
+
+    /// Local user id used when opening a **DirectoryPerson** into a 1:1 **Conversation**.
+    pub fn with_my_user_id(mut self, my_user_id: impl Into<String>) -> Self {
+        self.my_user_id = my_user_id.into();
+        self
     }
 
     /// Display name used when posting plain text through chatsvc.
@@ -214,6 +241,124 @@ impl ChatProvider for TeamsOrgLibraryChat {
         }
         Ok(())
     }
+
+    fn search_directory_people(
+        &self,
+        _query: &str,
+    ) -> Result<Vec<DirectoryPerson>, ProviderError> {
+        if let Some(message) = &self.directory_search_error {
+            return Err(ProviderError::new(message.clone()));
+        }
+        Ok(self.directory_hits.clone())
+    }
+
+    fn open_directory_person(
+        &mut self,
+        person: &DirectoryPerson,
+    ) -> Result<(ConversationSummary, Participant), ProviderError> {
+        let mut pair = [self.my_user_id.as_str(), person.id.as_str()];
+        pair.sort();
+        let conversation_id = format!("19:{}_{}@unq.gbl.spaces", pair[0], pair[1]);
+        let participant = Participant {
+            id: person.id.clone(),
+            display_name: person.display_name.clone(),
+            email: person.email.clone(),
+        };
+        let conversation = ConversationSummary {
+            id: conversation_id,
+            account_id: person.account_id.clone(),
+            context: ContextKind::Work,
+            kind: ConversationKind::Direct,
+            title: person.display_name.clone(),
+            unread_count: 0,
+            latest_line: String::new(),
+            presence: None,
+        };
+        if !self
+            .conversations
+            .iter()
+            .any(|row| row.id == conversation.id)
+        {
+            self.conversations.push(conversation.clone());
+        }
+        Ok((conversation, participant))
+    }
+}
+
+/// Opening an Org **DirectoryPerson** creates a 1:1 **Conversation** with a **Participant**.
+pub async fn open_org_directory_person<T: MessageTransport>(
+    transport: T,
+    person: &DirectoryPerson,
+    my_user_id: &str,
+    region: &str,
+) -> Result<(ConversationSummary, Participant), ProviderError> {
+    let members = ThreadMembers::with_transport(transport, region);
+    let conversation_id = members
+        .create_one_to_one(&[my_user_id.to_owned(), person.id.clone()])
+        .await
+        .map_err(|err| ProviderError::new(err.to_string()))?;
+    let participant = Participant {
+        id: person.id.clone(),
+        display_name: person.display_name.clone(),
+        email: person.email.clone(),
+    };
+    let conversation = ConversationSummary {
+        id: conversation_id,
+        account_id: person.account_id.clone(),
+        context: ContextKind::Work,
+        kind: ConversationKind::Direct,
+        title: person.display_name.clone(),
+        unread_count: 0,
+        latest_line: String::new(),
+        presence: None,
+    };
+    Ok((conversation, participant))
+}
+
+/// Search Org people via Substrate suggestions and map hits to **DirectoryPerson**.
+pub async fn search_org_directory_people<T: CsaTransport>(
+    transport: T,
+    account_id: &AccountId,
+    identity: SearchIdentity,
+    query: &str,
+) -> Result<Vec<DirectoryPerson>, ProviderError> {
+    let query = query.trim();
+    if query.is_empty() {
+        return Ok(Vec::new());
+    }
+    let search =
+        SubstrateSearch::with_transport(transport, identity, "https://substrate.office.com");
+    let suggestions = search
+        .suggestions(&SearchSession::new(), query)
+        .await
+        .map_err(|err| ProviderError::new(err.to_string()))?;
+    Ok(suggestions
+        .people
+        .into_iter()
+        .filter_map(|person| {
+            let id = person.user_id.or(person.mri)?;
+            let id = id
+                .strip_prefix("8:orgid:")
+                .unwrap_or(&id)
+                .rsplit(':')
+                .next()
+                .unwrap_or(&id)
+                .to_owned();
+            if id.is_empty() {
+                return None;
+            }
+            Some(DirectoryPerson {
+                id,
+                account_id: account_id.clone(),
+                display_name: person.display_name,
+                email: person
+                    .email_addresses
+                    .into_iter()
+                    .next()
+                    .or(person.user_principal_name),
+            })
+        })
+        .collect())
 }
 
 /// Fetch the first Org conversation page and map stored kinds to Hub summaries.
