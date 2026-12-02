@@ -193,7 +193,6 @@ pub struct HubController {
     live_typing_hints: HashMap<String, Vec<xbabel_core::TypingHint>>,
     live_participant_presence: HashMap<(AccountId, String), PresenceStatus>,
     call_banner: Option<CallBanner>,
-    call_chat_open: bool,
     call_chat_unread_count: u32,
     incoming_offer: Option<(AccountId, xbabel_core::IncomingCallOffer)>,
     incoming_on_stage: bool,
@@ -248,6 +247,7 @@ pub struct HubController {
 }
 
 mod calendar;
+mod call_cockpit;
 mod catalog;
 mod catalog_calendar;
 mod chats;
@@ -267,6 +267,7 @@ mod settings_studio;
 mod stage;
 mod today;
 
+pub use call_cockpit::{CockpitWidgetPanel, CockpitWidgetPill};
 pub use chats::CallActions;
 pub use drafts::drafts_rail_label;
 pub use interface_language::InterfaceLanguage;
@@ -346,7 +347,6 @@ impl HubController {
             live_typing_hints: HashMap::new(),
             live_participant_presence: HashMap::new(),
             call_banner: None,
-            call_chat_open: true,
             call_chat_unread_count: 0,
             incoming_offer: None,
             incoming_on_stage: false,
@@ -395,6 +395,7 @@ impl HubController {
             ),
             pending_hub_backup_import: None,
         };
+        hub.config.call_cockpit.normalize();
         hub.restore_persisted_chat_providers()?;
         hub.settings_studio_pane = hub.initial_settings_studio_pane();
         Ok(hub)

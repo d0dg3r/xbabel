@@ -4,6 +4,7 @@ mod babelfish;
 mod controller;
 mod surface;
 mod ui_calendar;
+mod ui_call_cockpit;
 mod ui_drafts;
 mod ui_palette;
 mod ui_people;
@@ -149,6 +150,7 @@ struct XbabelHubView {
     ed_location_input: Entity<InputState>,
     ed_custom_link_input: Entity<InputState>,
     chat_draft: Entity<InputState>,
+    call_chat_draft: Entity<InputState>,
     ed_repeat: SimpleRepeat,
     ed_link_mode: EditorLinkMode,
     ed_extra_sources: Vec<String>,
@@ -193,6 +195,8 @@ impl XbabelHubView {
         let ed_custom_link_input =
             cx.new(|cx| InputState::new(window, cx).placeholder("https://zoom.us/j/..."));
         let chat_draft =
+            cx.new(|cx| InputState::new(window, cx).placeholder(hub.chats_draft_placeholder()));
+        let call_chat_draft =
             cx.new(|cx| InputState::new(window, cx).placeholder(hub.chats_draft_placeholder()));
         let palette_input =
             cx.new(|cx| InputState::new(window, cx).placeholder(hub.palette_placeholder()));
@@ -302,6 +306,7 @@ impl XbabelHubView {
             ed_location_input,
             ed_custom_link_input,
             chat_draft,
+            call_chat_draft,
             ed_repeat: SimpleRepeat::None,
             ed_link_mode: EditorLinkMode::None,
             ed_extra_sources: Vec::new(),
@@ -407,7 +412,11 @@ impl XbabelHubView {
         if calls.answer {
             actions.push(surface::ShellAction::Answer);
         }
-        if self.hub.section() == HubSection::Chats && self.hub.open_thread().is_some() {
+        if (self.hub.section() == HubSection::Chats && self.hub.open_thread().is_some())
+            || (self.hub.section() == HubSection::Calls
+                && self.hub.active_call_conversation_id().is_some()
+                && self.hub.is_call_chat_open())
+        {
             actions.push(surface::ShellAction::Send);
         }
         if self.hub.person_sheet().is_some() {

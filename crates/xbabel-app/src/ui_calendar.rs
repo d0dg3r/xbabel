@@ -882,61 +882,15 @@ impl XbabelHubView {
         }
     }
 
-    pub(crate) fn render_calls(&self, cx: &mut Context<Self>) -> impl IntoElement {
-        let video = self.hub.call_video_account().cloned();
-        let media = self.hub.call_media_surface();
+    pub(crate) fn render_calls(&mut self, cx: &mut Context<Self>) -> impl IntoElement {
+        let active_call = self.hub.active_call_account().cloned();
         v_flex()
             .flex_1()
+            .min_h_0()
             .gap_2()
             .child(self.render_session_starts("call-session", cx))
-            .child(if let Some(account_id) = video {
-                let name = self.hub.account_display_name(&account_id);
-                let card = surface_rgba(surface::page_shell(surface::ShellPage::Calls).card);
-                let body = Self::shell_face(surface::ShellPage::Calls, surface::ShellStep::Body);
-                let meta = Self::shell_face(surface::ShellPage::Calls, surface::ShellStep::Meta);
-                let mut surface = div()
-                    .flex_1()
-                    .p_4()
-                    .rounded_lg()
-                    .bg(card)
-                    .border_1()
-                    .border_color(rgb(BORDER_HEX));
-                if let Some(media) = media {
-                    surface = surface
-                        .child(Self::shell_text(body, self.hub.calls_tiles_heading()))
-                        .children(media.tiles.into_iter().map(|tile| {
-                            Self::shell_text(
-                                Self::shell_face(
-                                    surface::ShellPage::Calls,
-                                    surface::ShellStep::Body,
-                                ),
-                                tile.participant.display_name,
-                            )
-                        }))
-                        .child(Self::shell_text(
-                            Self::shell_face(surface::ShellPage::Calls, surface::ShellStep::Body),
-                            self.hub.calls_shared_screen_heading(),
-                        ))
-                        .child(Self::shell_text(
-                            meta,
-                            media
-                                .shared_screen
-                                .map(|share| share.participant.display_name)
-                                .unwrap_or_else(|| self.hub.calls_hub_media_hint().to_string()),
-                        ))
-                        .child(Self::shell_text(
-                            Self::shell_face(surface::ShellPage::Calls, surface::ShellStep::Meta),
-                            self.hub.calls_hub_media_hint(),
-                        ));
-                } else {
-                    surface = surface
-                        .child(Self::shell_text(
-                            body,
-                            self.hub.calls_session_window_label(&name),
-                        ))
-                        .child(Self::shell_text(meta, self.hub.calls_media_hint()));
-                }
-                surface.into_any_element()
+            .child(if let Some(account_id) = active_call {
+                self.render_call_cockpit(account_id, cx).into_any_element()
             } else {
                 Self::shell_text(
                     Self::shell_face(surface::ShellPage::Calls, surface::ShellStep::Meta),

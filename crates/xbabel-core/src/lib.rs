@@ -20,14 +20,15 @@ pub use contracts::{
 };
 pub use domain::{
     AccountId, AddressBookSourceConfig, AddressBookSourceKind, CalendarSourceConfig,
-    CalendarSourceKind, CallCommand, CallEndKind, CallEvent, CallMediaSurface, CallProgress,
-    CallRenegotiationKind, CallScreenShare, CallStartMedia, CallState, CallTarget, CallTile,
-    ChannelSummary, ChatLine, ContextFilter, ContextKind, ConversationKind, ConversationSummary,
-    DirectoryPerson, DraftProposal, DraftProposalKind, IncomingCallOffer, InterfaceLanguage,
-    MailSourceConfig, MailSourceKind, MatrixAccountConfig, MeetingLink, MeetingPlatform,
-    MessagePart, Participant, PluginAccountConfig, PresenceStatus, ProviderKind, ReadReceipt,
-    RsvpStatus, ScheduledMessage, SessionHealth, SipEndpointConfig, SipTransport,
-    SlackAccountConfig, TalkAccountConfig, TypingHint, UnifiedEvent,
+    CalendarSourceKind, CallCockpitLayout, CallCommand, CallEndKind, CallEvent, CallMediaSurface,
+    CallProgress, CallRenegotiationKind, CallScreenShare, CallStartMedia, CallState, CallTarget,
+    CallTile, ChannelSummary, ChatLine, CockpitSlot, CompanionWidget, ContextFilter, ContextKind,
+    ConversationKind, ConversationSummary, DirectoryPerson, DraftProposal, DraftProposalKind,
+    IncomingCallOffer, InterfaceLanguage, MailSourceConfig, MailSourceKind, MatrixAccountConfig,
+    MeetingLink, MeetingPlatform, MessagePart, Participant, PluginAccountConfig, PresenceStatus,
+    ProviderKind, ReadReceipt, RsvpStatus, ScheduledMessage, SessionHealth, SipEndpointConfig,
+    SipTransport, SlackAccountConfig, TalkAccountConfig, TypingHint, UnifiedEvent,
+    WidgetPlacement,
 };
 pub use meeting_link::{detect_meeting_platform, host_from_http_url, normalize_join_url};
 pub use person_mail::{

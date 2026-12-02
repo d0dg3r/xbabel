@@ -5,9 +5,9 @@ use directories::ProjectDirs;
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 use xbabel_core::{
-    AccountId, AddressBookSourceConfig, CalendarSourceConfig, ContextKind, InterfaceLanguage,
-    MailSourceConfig, MatrixAccountConfig, PluginAccountConfig, ProviderKind, SipEndpointConfig,
-    SlackAccountConfig, TalkAccountConfig,
+    AccountId, AddressBookSourceConfig, CalendarSourceConfig, CallCockpitLayout, ContextKind,
+    InterfaceLanguage, MailSourceConfig, MatrixAccountConfig, PluginAccountConfig, ProviderKind,
+    SipEndpointConfig, SlackAccountConfig, TalkAccountConfig,
 };
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -105,6 +105,8 @@ pub struct HubConfig {
     pub babelfish: BabelfishConfig,
     #[serde(default)]
     pub interface_language: Option<InterfaceLanguage>,
+    #[serde(default)]
+    pub call_cockpit: CallCockpitLayout,
 }
 
 fn default_personal_quiet_hours() -> QuietHoursConfig {
@@ -134,6 +136,7 @@ impl Default for HubConfig {
             plugin_accounts: Vec::new(),
             babelfish: BabelfishConfig::default(),
             interface_language: None,
+            call_cockpit: CallCockpitLayout::default(),
         }
     }
 }
