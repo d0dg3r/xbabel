@@ -4,7 +4,7 @@
 
 **Blocked by:** None (can start immediately)
 
-**Status:** ready-for-agent
+**Status:** claimed
 
 - [ ] Provider (`xbabel-teams`): Org **Session** attaches two `session::Transport` handles (`session` + `poll_session`), Personal attaches one page-fetch `SessionConfig::for_personal()` handle, and post-sign-in invokes `persist_msal_key()` with zero plaintext tokens written to disk.
 - [ ] Hub (`HubController`): Attaching live Org and Personal **Session**s brings both **Account**s online concurrently under the **Context** filter (`All`, `Work`, `Personal`) without restarting either **Account**.
