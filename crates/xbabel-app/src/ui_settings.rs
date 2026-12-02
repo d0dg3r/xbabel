@@ -496,8 +496,8 @@ impl XbabelHubView {
                         return;
                     }
                 };
-                listener.set_connected_page(self.hub.settings_google_oauth_connected_page());
-                listener.set_failed_page(self.hub.settings_google_oauth_failed_page());
+                listener.set_connected_page(self.hub.settings_slack_oauth_connected_page());
+                listener.set_failed_page(self.hub.settings_slack_oauth_failed_page());
                 let redirect_uri = listener.redirect_uri();
                 let pkce = SlackOauthPkce::generate(&client_id, &redirect_uri);
                 let auth_url = pkce.authorize_url();

@@ -172,9 +172,8 @@ impl OAuthLoopbackListener {
         Ok(Self {
             listener,
             port,
-            connected_page: "Google Calendar verbunden. Dieses Fenster kann geschlossen werden."
-                .to_string(),
-            failed_page: "Google OAuth fehlgeschlagen.".to_string(),
+            connected_page: String::new(),
+            failed_page: String::new(),
         })
     }
 

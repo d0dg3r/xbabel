@@ -16,6 +16,89 @@ use xbabel_calendar::{SourceEventRecord, merge_calendar_events};
 use xbabel_core::{AccountId, CalendarSourceKind, MeetingPlatform, RsvpStatus};
 
 #[test]
+fn oauth_loopback_shows_the_connected_page_the_shell_set() {
+    let mut listener = OAuthLoopbackListener::bind().expect("bind");
+    listener.set_connected_page("Google Calendar is connected. This window can be closed.");
+    let redirect = listener.redirect_uri();
+    let state = "state-en";
+    let body = Arc::new(Mutex::new(String::new()));
+    let body_clone = Arc::clone(&body);
+    let client = thread::spawn(move || {
+        let client = reqwest::blocking::Client::new();
+        let text = client
+            .get(format!("{redirect}?code=auth-code&state={state}"))
+            .send()
+            .expect("callback")
+            .text()
+            .expect("body");
+        *body_clone.lock().unwrap() = text;
+    });
+    listener
+        .wait_for_code(state, std::time::Duration::from_secs(3))
+        .expect("code");
+    client.join().expect("client");
+    let html = body.lock().unwrap().clone();
+    assert_eq!(
+        html,
+        "<html><body><h3>xbabel</h3><p>Google Calendar is connected. This window can be closed.</p></body></html>"
+    );
+}
+
+#[test]
+fn oauth_loopback_failed_page_has_no_german_default() {
+    let listener = OAuthLoopbackListener::bind().expect("bind");
+    let redirect = listener.redirect_uri();
+    let body = Arc::new(Mutex::new(String::new()));
+    let body_clone = Arc::clone(&body);
+    let client = thread::spawn(move || {
+        let client = reqwest::blocking::Client::new();
+        let text = client
+            .get(format!("{redirect}?error=access_denied&state=wrong"))
+            .send()
+            .expect("callback")
+            .text()
+            .expect("body");
+        *body_clone.lock().unwrap() = text;
+    });
+    let err = listener
+        .wait_for_code("state-en", std::time::Duration::from_secs(3))
+        .expect_err("failed callback");
+    client.join().expect("client");
+    let html = body.lock().unwrap().clone();
+    assert!(html.contains("<h3>xbabel</h3>"), "{html} {err}");
+    assert!(!html.contains("Google OAuth fehlgeschlagen."), "{html}");
+}
+
+#[test]
+fn oauth_loopback_success_page_has_no_german_default() {
+    let listener = OAuthLoopbackListener::bind().expect("bind");
+    let redirect = listener.redirect_uri();
+    let state = "state-en";
+    let body = Arc::new(Mutex::new(String::new()));
+    let body_clone = Arc::clone(&body);
+    let client = thread::spawn(move || {
+        let client = reqwest::blocking::Client::new();
+        let text = client
+            .get(format!("{redirect}?code=auth-code&state={state}"))
+            .send()
+            .expect("callback")
+            .text()
+            .expect("body");
+        *body_clone.lock().unwrap() = text;
+    });
+    listener
+        .wait_for_code(state, std::time::Duration::from_secs(3))
+        .expect("code");
+    client.join().expect("client");
+    let html = body.lock().unwrap().clone();
+    assert!(html.contains("<h3>xbabel</h3>"), "{html}");
+    assert!(
+        !html.contains("Google Calendar verbunden. Dieses Fenster kann geschlossen werden."),
+        "{html}"
+    );
+}
+
+#[test]
 fn pkce_generates_s256_challenge_and_validates_callback_state() {
     let pkce = PkceSession::generate();
     assert!(pkce.verifier.len() >= 43);

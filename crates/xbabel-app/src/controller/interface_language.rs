@@ -357,11 +357,27 @@ impl HubController {
         }
     }
 
+    /// Browser page after Slack OAuth failed.
+    pub fn settings_slack_oauth_failed_page(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => "Slack OAuth fehlgeschlagen.",
+            InterfaceLanguage::English => "Slack OAuth failed.",
+        }
+    }
+
     /// Browser page after Google OAuth failed.
     pub fn settings_google_oauth_failed_page(&self) -> &'static str {
         match self.interface_language {
             InterfaceLanguage::German => "Google OAuth fehlgeschlagen.",
             InterfaceLanguage::English => "Google OAuth failed.",
+        }
+    }
+
+    /// Browser page after Slack OAuth connected.
+    pub fn settings_slack_oauth_connected_page(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => "Slack verbunden. Dieses Fenster kann geschlossen werden.",
+            InterfaceLanguage::English => "Slack is connected. This window can be closed.",
         }
     }
 
@@ -449,11 +465,11 @@ impl HubController {
         }
     }
 
-    /// Gmail list HTTP status the mail sync received.
-    pub fn settings_gmail_list_http_status(&self, status: &str, body: &str) -> String {
+    /// Gmail list HTTP status the mail sync received. The response body stays off screen.
+    pub fn settings_gmail_list_http_status(&self, status: &str, _body: &str) -> String {
         match self.interface_language {
-            InterfaceLanguage::German => format!("Gmail-Liste HTTP {status}: {body}"),
-            InterfaceLanguage::English => format!("Gmail list HTTP {status}: {body}"),
+            InterfaceLanguage::German => format!("Gmail laden fehlgeschlagen (HTTP {status})"),
+            InterfaceLanguage::English => format!("Could not load Gmail (HTTP {status})"),
         }
     }
 
@@ -1061,45 +1077,51 @@ impl HubController {
         }
     }
 
-    /// Draft the store could not create.
-    pub fn settings_create_draft_failed(&self, error: &str) -> String {
-        match self.interface_language {
-            InterfaceLanguage::German => format!("Entwurf erstellen fehlgeschlagen: {error}"),
-            InterfaceLanguage::English => format!("create draft failed: {error}"),
-        }
-    }
-
-    /// Draft list the store could not prepare.
-    pub fn settings_prepare_draft_list_failed(&self, error: &str) -> String {
+    /// DraftProposal the store could not create.
+    pub fn settings_create_draft_proposal_failed(&self, error: &str) -> String {
         match self.interface_language {
             InterfaceLanguage::German => {
-                format!("Entwurfsliste vorbereiten fehlgeschlagen: {error}")
+                format!("DraftProposal erstellen fehlgeschlagen: {error}")
             }
-            InterfaceLanguage::English => format!("prepare draft list failed: {error}"),
+            InterfaceLanguage::English => format!("create DraftProposal failed: {error}"),
         }
     }
 
-    /// Drafts the store could not query.
-    pub fn settings_query_drafts_failed(&self, error: &str) -> String {
+    /// DraftProposal list the store could not prepare.
+    pub fn settings_prepare_draft_proposal_list_failed(&self, error: &str) -> String {
         match self.interface_language {
-            InterfaceLanguage::German => format!("Entwürfe abfragen fehlgeschlagen: {error}"),
-            InterfaceLanguage::English => format!("query drafts failed: {error}"),
+            InterfaceLanguage::German => {
+                format!("DraftProposal-Liste vorbereiten fehlgeschlagen: {error}")
+            }
+            InterfaceLanguage::English => format!("prepare DraftProposal list failed: {error}"),
         }
     }
 
-    /// Draft the store could not discard.
-    pub fn settings_discard_draft_failed(&self, error: &str) -> String {
+    /// DraftProposals the store could not query.
+    pub fn settings_query_draft_proposals_failed(&self, error: &str) -> String {
         match self.interface_language {
-            InterfaceLanguage::German => format!("Entwurf verwerfen fehlgeschlagen: {error}"),
-            InterfaceLanguage::English => format!("discard draft failed: {error}"),
+            InterfaceLanguage::German => {
+                format!("DraftProposals abfragen fehlgeschlagen: {error}")
+            }
+            InterfaceLanguage::English => format!("query DraftProposals failed: {error}"),
         }
     }
 
-    /// Draft kind the store does not know.
-    pub fn settings_unknown_draft_kind(&self, kind: &str) -> String {
+    /// DraftProposal the store could not discard.
+    pub fn settings_discard_draft_proposal_failed(&self, error: &str) -> String {
         match self.interface_language {
-            InterfaceLanguage::German => format!("Unbekannte Entwurfsart {kind}"),
-            InterfaceLanguage::English => format!("unknown draft kind {kind}"),
+            InterfaceLanguage::German => {
+                format!("DraftProposal verwerfen fehlgeschlagen: {error}")
+            }
+            InterfaceLanguage::English => format!("discard DraftProposal failed: {error}"),
+        }
+    }
+
+    /// DraftProposal kind the store does not know.
+    pub fn settings_unknown_draft_proposal_kind(&self, kind: &str) -> String {
+        match self.interface_language {
+            InterfaceLanguage::German => format!("Unbekannte DraftProposal-Art {kind}"),
+            InterfaceLanguage::English => format!("unknown DraftProposal kind {kind}"),
         }
     }
 
@@ -1867,11 +1889,11 @@ impl HubController {
         }
     }
 
-    /// Babelfish summary without an open thread.
+    /// Babelfish summary without an open Conversation.
     pub fn settings_babelfish_thread_missing(&self) -> String {
         match self.interface_language {
-            InterfaceLanguage::German => "Kein offener Thread".to_string(),
-            InterfaceLanguage::English => "No open thread".to_string(),
+            InterfaceLanguage::German => "Keine offene Conversation".to_string(),
+            InterfaceLanguage::English => "No open Conversation".to_string(),
         }
     }
 
@@ -2003,8 +2025,10 @@ impl HubController {
     /// CalDAV REPORT XML the client could not parse.
     pub fn settings_caldav_report_xml_invalid(&self, error: &str) -> String {
         match self.interface_language {
-            InterfaceLanguage::German => format!("REPORT-XML analysieren fehlgeschlagen: {error}"),
-            InterfaceLanguage::English => format!("parse REPORT XML failed: {error}"),
+            InterfaceLanguage::German => {
+                format!("Kalenderantwort lesen fehlgeschlagen: {error}")
+            }
+            InterfaceLanguage::English => format!("Could not read the calendar reply: {error}"),
         }
     }
 
@@ -2028,9 +2052,9 @@ impl HubController {
     pub fn settings_rsvp_unimplemented(&self, kind: &str) -> String {
         match self.interface_language {
             InterfaceLanguage::German => {
-                format!("rsvp_on_source ist für {kind} noch nicht umgesetzt")
+                format!("RSVP ist für {kind} noch nicht möglich")
             }
-            InterfaceLanguage::English => format!("rsvp_on_source not yet implemented for {kind}"),
+            InterfaceLanguage::English => format!("RSVP is not available for {kind} yet"),
         }
     }
 
@@ -2038,10 +2062,10 @@ impl HubController {
     pub fn settings_write_event_unimplemented(&self, kind: &str) -> String {
         match self.interface_language {
             InterfaceLanguage::German => {
-                format!("write_event_to_source ist für {kind} noch nicht umgesetzt")
+                format!("Dieses Ereignis lässt sich für {kind} noch nicht speichern")
             }
             InterfaceLanguage::English => {
-                format!("write_event_to_source not yet implemented for {kind}")
+                format!("Saving this event is not available for {kind} yet")
             }
         }
     }
@@ -2760,6 +2784,14 @@ impl HubController {
         }
     }
 
+    /// Teams Session that is not running for this Account.
+    pub fn settings_teams_running_session_missing(&self, account: &str) -> String {
+        match self.interface_language {
+            InterfaceLanguage::German => format!("Keine laufende Teams-Session für {account}"),
+            InterfaceLanguage::English => format!("No running Teams Session for {account}"),
+        }
+    }
+
     /// Teams page target the shell cannot attach to.
     pub fn settings_teams_browser_target_missing(&self) -> &'static str {
         match self.interface_language {
@@ -2772,6 +2804,9 @@ impl HubController {
     pub fn settings_shown_message(&self, message: &str) -> String {
         if message == TEAMS_BROWSER_TARGET_MISSING_DE {
             return self.settings_teams_browser_target_missing().to_string();
+        }
+        if let Some(account) = message.strip_prefix("Keine laufende Teams-Session für ") {
+            return self.settings_teams_running_session_missing(account);
         }
         if message == TEAMS_BINARY_MISSING_DE {
             return self.settings_teams_binary_missing().to_string();
@@ -3363,19 +3398,19 @@ impl HubController {
             return self.settings_fts_search_failed(error);
         }
         if let Some(error) = message.strip_prefix("create draft failed: ") {
-            return self.settings_create_draft_failed(error);
+            return self.settings_create_draft_proposal_failed(error);
         }
         if let Some(error) = message.strip_prefix("prepare draft list failed: ") {
-            return self.settings_prepare_draft_list_failed(error);
+            return self.settings_prepare_draft_proposal_list_failed(error);
         }
         if let Some(error) = message.strip_prefix("query drafts failed: ") {
-            return self.settings_query_drafts_failed(error);
+            return self.settings_query_draft_proposals_failed(error);
         }
         if let Some(error) = message.strip_prefix("discard draft failed: ") {
-            return self.settings_discard_draft_failed(error);
+            return self.settings_discard_draft_proposal_failed(error);
         }
         if let Some(kind) = message.strip_prefix("unknown draft kind ") {
-            return self.settings_unknown_draft_kind(kind);
+            return self.settings_unknown_draft_proposal_kind(kind);
         }
         if let Some(kind) = message.strip_prefix("unknown context ") {
             return self.settings_unknown_stored_context(kind);
@@ -4646,11 +4681,51 @@ mod tests {
     }
 
     #[test]
+    fn english_slack_oauth_connected_page_does_not_name_google_calendar() {
+        let hub = english_hub();
+        assert_eq!(
+            hub.settings_slack_oauth_connected_page(),
+            "Slack is connected. This window can be closed."
+        );
+    }
+
+    #[test]
+    fn german_slack_oauth_connected_page_names_slack() {
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+        hub.resolve_interface_language("de");
+        assert_eq!(
+            hub.settings_slack_oauth_connected_page(),
+            "Slack verbunden. Dieses Fenster kann geschlossen werden."
+        );
+    }
+
+    #[test]
     fn english_google_oauth_failed_page_names_the_failure() {
         let hub = english_hub();
         assert_eq!(
             hub.settings_google_oauth_failed_page(),
             "Google OAuth failed."
+        );
+    }
+
+    #[test]
+    fn english_slack_oauth_failed_page_names_slack() {
+        let hub = english_hub();
+        assert_eq!(
+            hub.settings_slack_oauth_failed_page(),
+            "Slack OAuth failed."
+        );
+    }
+
+    #[test]
+    fn german_slack_oauth_failed_page_names_slack() {
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+        hub.resolve_interface_language("de");
+        assert_eq!(
+            hub.settings_slack_oauth_failed_page(),
+            "Slack OAuth fehlgeschlagen."
         );
     }
 
@@ -4983,7 +5058,18 @@ mod tests {
         let hub = english_hub();
         assert_eq!(
             hub.settings_write_event_unimplemented("IcsFeed"),
-            "write_event_to_source not yet implemented for IcsFeed"
+            "Saving this event is not available for IcsFeed yet"
+        );
+    }
+
+    #[test]
+    fn german_write_event_unimplemented_names_the_kind() {
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+        hub.resolve_interface_language("de");
+        assert_eq!(
+            hub.settings_write_event_unimplemented("IcsFeed"),
+            "Dieses Ereignis lässt sich für IcsFeed noch nicht speichern"
         );
     }
 
@@ -4992,7 +5078,18 @@ mod tests {
         let hub = english_hub();
         assert_eq!(
             hub.settings_rsvp_unimplemented("IcsFeed"),
-            "rsvp_on_source not yet implemented for IcsFeed"
+            "RSVP is not available for IcsFeed yet"
+        );
+    }
+
+    #[test]
+    fn german_rsvp_unimplemented_names_the_kind() {
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+        hub.resolve_interface_language("de");
+        assert_eq!(
+            hub.settings_rsvp_unimplemented("IcsFeed"),
+            "RSVP ist für IcsFeed noch nicht möglich"
         );
     }
 
@@ -5019,7 +5116,18 @@ mod tests {
         let hub = english_hub();
         assert_eq!(
             hub.settings_caldav_report_xml_invalid("eof"),
-            "parse REPORT XML failed: eof"
+            "Could not read the calendar reply: eof"
+        );
+    }
+
+    #[test]
+    fn german_caldav_report_xml_error_names_the_failure() {
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+        hub.resolve_interface_language("de");
+        assert_eq!(
+            hub.settings_caldav_report_xml_invalid("eof"),
+            "Kalenderantwort lesen fehlgeschlagen: eof"
         );
     }
 
@@ -5195,11 +5303,22 @@ mod tests {
     }
 
     #[test]
-    fn english_gmail_list_http_status_keeps_the_body() {
+    fn english_gmail_list_http_status_keeps_the_status() {
         let hub = english_hub();
         assert_eq!(
             hub.settings_gmail_list_http_status("401", "nope"),
-            "Gmail list HTTP 401: nope"
+            "Could not load Gmail (HTTP 401)"
+        );
+    }
+
+    #[test]
+    fn german_gmail_list_http_status_keeps_the_status() {
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+        hub.resolve_interface_language("de");
+        assert_eq!(
+            hub.settings_gmail_list_http_status("401", "nope"),
+            "Gmail laden fehlgeschlagen (HTTP 401)"
         );
     }
 
@@ -5855,8 +5974,19 @@ mod tests {
     fn english_create_draft_error_names_the_failure() {
         let hub = english_hub();
         assert_eq!(
-            hub.settings_create_draft_failed("denied"),
-            "create draft failed: denied"
+            hub.settings_create_draft_proposal_failed("denied"),
+            "create DraftProposal failed: denied"
+        );
+    }
+
+    #[test]
+    fn german_create_draft_proposal_error_names_the_failure() {
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+        hub.resolve_interface_language("de");
+        assert_eq!(
+            hub.settings_create_draft_proposal_failed("denied"),
+            "DraftProposal erstellen fehlgeschlagen: denied"
         );
     }
 
@@ -5864,8 +5994,19 @@ mod tests {
     fn english_prepare_draft_list_error_names_the_failure() {
         let hub = english_hub();
         assert_eq!(
-            hub.settings_prepare_draft_list_failed("denied"),
-            "prepare draft list failed: denied"
+            hub.settings_prepare_draft_proposal_list_failed("denied"),
+            "prepare DraftProposal list failed: denied"
+        );
+    }
+
+    #[test]
+    fn german_prepare_draft_proposal_list_error_names_the_failure() {
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+        hub.resolve_interface_language("de");
+        assert_eq!(
+            hub.settings_prepare_draft_proposal_list_failed("denied"),
+            "DraftProposal-Liste vorbereiten fehlgeschlagen: denied"
         );
     }
 
@@ -5873,8 +6014,19 @@ mod tests {
     fn english_query_drafts_error_names_the_failure() {
         let hub = english_hub();
         assert_eq!(
-            hub.settings_query_drafts_failed("denied"),
-            "query drafts failed: denied"
+            hub.settings_query_draft_proposals_failed("denied"),
+            "query DraftProposals failed: denied"
+        );
+    }
+
+    #[test]
+    fn german_query_draft_proposals_error_names_the_failure() {
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+        hub.resolve_interface_language("de");
+        assert_eq!(
+            hub.settings_query_draft_proposals_failed("denied"),
+            "DraftProposals abfragen fehlgeschlagen: denied"
         );
     }
 
@@ -5882,8 +6034,19 @@ mod tests {
     fn english_discard_draft_error_names_the_failure() {
         let hub = english_hub();
         assert_eq!(
-            hub.settings_discard_draft_failed("denied"),
-            "discard draft failed: denied"
+            hub.settings_discard_draft_proposal_failed("denied"),
+            "discard DraftProposal failed: denied"
+        );
+    }
+
+    #[test]
+    fn german_discard_draft_proposal_error_names_the_failure() {
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+        hub.resolve_interface_language("de");
+        assert_eq!(
+            hub.settings_discard_draft_proposal_failed("denied"),
+            "DraftProposal verwerfen fehlgeschlagen: denied"
         );
     }
 
@@ -5891,8 +6054,19 @@ mod tests {
     fn english_unknown_draft_kind_names_the_kind() {
         let hub = english_hub();
         assert_eq!(
-            hub.settings_unknown_draft_kind("Nope"),
-            "unknown draft kind Nope"
+            hub.settings_unknown_draft_proposal_kind("Nope"),
+            "unknown DraftProposal kind Nope"
+        );
+    }
+
+    #[test]
+    fn german_unknown_draft_proposal_kind_names_the_kind() {
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+        hub.resolve_interface_language("de");
+        assert_eq!(
+            hub.settings_unknown_draft_proposal_kind("Nope"),
+            "Unbekannte DraftProposal-Art Nope"
         );
     }
 
@@ -6691,7 +6865,21 @@ mod tests {
     #[test]
     fn english_babelfish_thread_missing_names_the_gap() {
         let hub = english_hub();
-        assert_eq!(hub.settings_babelfish_thread_missing(), "No open thread");
+        assert_eq!(
+            hub.settings_babelfish_thread_missing(),
+            "No open Conversation"
+        );
+    }
+
+    #[test]
+    fn german_babelfish_thread_missing_names_the_conversation() {
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+        hub.resolve_interface_language("de");
+        assert_eq!(
+            hub.settings_babelfish_thread_missing(),
+            "Keine offene Conversation"
+        );
     }
 
     #[test]
@@ -6889,6 +7077,24 @@ mod tests {
         assert_eq!(
             hub.settings_teams_browser_target_missing(),
             "No active Teams browser target found"
+        );
+    }
+
+    #[test]
+    fn english_shown_message_turns_the_german_teams_target_sentence_into_the_catalog() {
+        let hub = english_hub();
+        assert_eq!(
+            hub.settings_shown_message("Kein aktives Teams-Browser-Target gefunden"),
+            "No active Teams browser target found"
+        );
+    }
+
+    #[test]
+    fn english_visible_failure_hides_the_german_missing_teams_session_sentence() {
+        let hub = english_hub();
+        assert_eq!(
+            hub.visible_failure("Keine laufende Teams-Session für acc-1"),
+            "Error: No running Teams Session for acc-1"
         );
     }
 
