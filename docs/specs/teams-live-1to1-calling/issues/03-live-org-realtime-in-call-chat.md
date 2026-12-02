@@ -4,9 +4,9 @@
 
 **Blocked by:** 01: Live Teams Sessions, Tokio Runtime Bridge & Persistent Sign-In
 
-**Status:** claimed
+**Status:** done
 
-- [ ] Provider (`xbabel-teams`): Org chat realtime runs on a dedicated `chatsvc::Realtime` instance (distinct `InstanceNames` separate from `CallEngine`) and forwards live `MessageEvent`, `TypingEvent`, and `PresenceUpdate` events.
-- [ ] Hub (`HubController`): Sending a message in any **Conversation** (including the active **Call**'s 1:1 **Conversation**) succeeds while `SessionUse::InCall` (no longer blocked).
-- [ ] Hub (`HubController`): Incoming live `MessageEvent`s append to the matching **Conversation**, increment the unread count on the **Call** `Chat` toggle while the `Chat` widget is collapsed, and clear the unread count when expanded.
-- [ ] Headless test at the `xbabel-teams` Provider seam and the `HubController` seam.
+- [x] Provider (`xbabel-teams`): Org chat realtime runs on a dedicated `chatsvc::Realtime` instance (distinct `InstanceNames` separate from `CallEngine`) and forwards live `MessageEvent`, `TypingEvent`, and `PresenceUpdate` events.
+- [x] Hub (`HubController`): Sending a message in any **Conversation** (including the active **Call**'s 1:1 **Conversation**) succeeds while `SessionUse::InCall` (no longer blocked).
+- [x] Hub (`HubController`): Incoming live `MessageEvent`s append to the matching **Conversation**, increment the unread count on the **Call** `Chat` toggle while the `Chat` widget is collapsed, and clear the unread count when expanded.
+- [x] Headless test at the `xbabel-teams` Provider seam and the `HubController` seam.
