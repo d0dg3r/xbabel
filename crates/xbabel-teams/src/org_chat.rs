@@ -7,12 +7,15 @@ use chatsvc::cards::{CardActions, CardTransport, InvokeRequest, InvokeResponse};
 use chatsvc::messages::{ConversationRef, MessageTransport, Messages};
 use chatsvc::pins::CsaTransport;
 use chatsvc::{
-    ChatListing, Conversations, SearchIdentity, SearchSession, SubstrateSearch, ThreadMembers,
+    ChatListing, Conversations, ScheduledDrafts, SearchIdentity, SearchSession, SubstrateSearch,
+    ThreadMembers,
 };
+use chrono::{DateTime, Utc};
 use serde_json::{Value, json};
 use xbabel_core::{
     AccountId, ChannelSummary, ChatLine, ChatProvider, ContextKind, ConversationKind,
-    ConversationSummary, DirectoryPerson, MessagePart, Participant, ProviderError, SessionHealth,
+    ConversationSummary, DirectoryPerson, MessagePart, Participant, ProviderError,
+    ScheduledMessage, SessionHealth,
 };
 
 /// Org ChatProvider backed by a chatsvc listing / thread snapshot (no Chromium).
@@ -27,6 +30,7 @@ pub struct TeamsOrgLibraryChat {
     last_arrival_ms: HashMap<String, i64>,
     marked_read: Vec<String>,
     sent_texts: Vec<(String, String)>,
+    scheduled_messages: Vec<ScheduledMessage>,
     history_error: Option<String>,
     send_error: Option<String>,
     mark_read_error: Option<String>,
@@ -48,6 +52,7 @@ impl TeamsOrgLibraryChat {
             last_arrival_ms: HashMap::new(),
             marked_read: Vec::new(),
             sent_texts: Vec::new(),
+            scheduled_messages: Vec::new(),
             history_error: None,
             send_error: None,
             mark_read_error: None,
@@ -143,6 +148,11 @@ impl TeamsOrgLibraryChat {
     /// Plain-text sends recorded by this provider (conversation id, body).
     pub fn sent_texts(&self) -> &[(String, String)] {
         &self.sent_texts
+    }
+
+    /// **ScheduledMessage**s held for this Org Account (Teams owns the send clock).
+    pub fn scheduled_messages(&self) -> &[ScheduledMessage] {
+        &self.scheduled_messages
     }
 
     /// Load the first Org page through a `MessageTransport` (fake in tests).
@@ -349,6 +359,36 @@ impl ChatProvider for TeamsOrgLibraryChat {
             self.conversations.push(conversation.clone());
         }
         Ok((conversation, participant))
+    }
+
+    fn create_scheduled_message(
+        &mut self,
+        thread_id: &str,
+        text: &str,
+        send_at_epoch_secs: i64,
+    ) -> Result<ScheduledMessage, ProviderError> {
+        let message = ScheduledMessage {
+            id: format!("sched-{}", self.scheduled_messages.len() + 1),
+            account_id: self.account_id.clone(),
+            thread_id: thread_id.to_string(),
+            body: text.to_string(),
+            send_at_epoch_secs,
+        };
+        self.scheduled_messages.push(message.clone());
+        Ok(message)
+    }
+
+    fn cancel_scheduled_message(
+        &mut self,
+        scheduled_message_id: &str,
+    ) -> Result<(), ProviderError> {
+        let before = self.scheduled_messages.len();
+        self.scheduled_messages
+            .retain(|row| row.id != scheduled_message_id);
+        if self.scheduled_messages.len() == before {
+            return Err(ProviderError::new("ScheduledMessage nicht gefunden"));
+        }
+        Ok(())
     }
 }
 
@@ -780,6 +820,45 @@ fn escape_plain_text(text: &str) -> String {
     text.replace('&', "&amp;")
         .replace('<', "&lt;")
         .replace('>', "&gt;")
+}
+
+/// Create a **ScheduledMessage** on an Org **Conversation** or **Channel**.
+/// Teams stores `send_at`; the Hub does not run a send clock.
+pub async fn create_org_scheduled_message<T: MessageTransport>(
+    transport: T,
+    account_id: &AccountId,
+    thread_id: &str,
+    text: &str,
+    send_at_epoch_secs: i64,
+    display_name: &str,
+    region: &str,
+) -> Result<ScheduledMessage, ProviderError> {
+    let send_at = DateTime::<Utc>::from_timestamp(send_at_epoch_secs, 0)
+        .ok_or_else(|| ProviderError::new("ungültige ScheduledMessage-Uhrzeit"))?;
+    let html = escape_plain_text(text);
+    let draft = ScheduledDrafts::with_transport(transport, region)
+        .create(thread_id, &html, send_at, display_name)
+        .await
+        .map_err(|err| ProviderError::new(err.to_string()))?;
+    Ok(ScheduledMessage {
+        id: draft.id,
+        account_id: account_id.clone(),
+        thread_id: thread_id.to_string(),
+        body: text.to_string(),
+        send_at_epoch_secs,
+    })
+}
+
+/// Cancel a **ScheduledMessage** before Teams sends it.
+pub async fn cancel_org_scheduled_message<T: MessageTransport>(
+    transport: T,
+    scheduled_message_id: &str,
+    region: &str,
+) -> Result<(), ProviderError> {
+    ScheduledDrafts::with_transport(transport, region)
+        .cancel(scheduled_message_id)
+        .await
+        .map_err(|err| ProviderError::new(err.to_string()))
 }
 
 /// Mark an Org Conversation read by writing the chatsvc consumption horizon.

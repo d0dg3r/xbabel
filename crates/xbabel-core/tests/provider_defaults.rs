@@ -157,6 +157,36 @@ fn chat_open_directory_person_defaults_to_unsupported() {
     );
 }
 
+#[test]
+fn chat_create_scheduled_message_defaults_to_unsupported() {
+    let mut chat = StubChat {
+        account_id: AccountId("stub".into()),
+    };
+    let err = chat
+        .create_scheduled_message("19:chat@unq.gbl.spaces", "later", 1_791_784_800)
+        .expect_err("default must reject create_scheduled_message");
+    assert!(
+        err.message.contains("nicht unterstützt"),
+        "unexpected message: {}",
+        err.message
+    );
+}
+
+#[test]
+fn chat_cancel_scheduled_message_defaults_to_unsupported() {
+    let mut chat = StubChat {
+        account_id: AccountId("stub".into()),
+    };
+    let err = chat
+        .cancel_scheduled_message("draft-1")
+        .expect_err("default must reject cancel_scheduled_message");
+    assert!(
+        err.message.contains("nicht unterstützt"),
+        "unexpected message: {}",
+        err.message
+    );
+}
+
 struct StubCall {
     account_id: AccountId,
 }
