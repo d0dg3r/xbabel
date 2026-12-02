@@ -631,3 +631,118 @@ pub struct DraftProposal {
     pub description: Option<String>,
     pub location: Option<String>,
 }
+
+/// Companion widget mounted inside the active **Call** Variant-B cockpit.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
+pub enum CompanionWidget {
+    Chat,
+    Mails,
+    Kalender,
+}
+
+/// Dockable slot of the Variant-B **Call** widget cockpit.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
+pub enum CockpitSlot {
+    Bottom,
+    RightTop,
+    RightBottom,
+}
+
+/// Persisted placement and open state for one **Call** cockpit widget.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct WidgetPlacement {
+    pub slot: CockpitSlot,
+    pub open: bool,
+}
+
+/// Persisted 3-slot Variant-B cockpit configuration for the active **Call** surface.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct CallCockpitLayout {
+    pub chat: WidgetPlacement,
+    pub mails: WidgetPlacement,
+    pub kalender: WidgetPlacement,
+}
+
+impl Default for CallCockpitLayout {
+    fn default() -> Self {
+        Self {
+            chat: WidgetPlacement {
+                slot: CockpitSlot::Bottom,
+                open: true,
+            },
+            mails: WidgetPlacement {
+                slot: CockpitSlot::RightTop,
+                open: true,
+            },
+            kalender: WidgetPlacement {
+                slot: CockpitSlot::RightBottom,
+                open: true,
+            },
+        }
+    }
+}
+
+impl CallCockpitLayout {
+    pub fn placement(&self, widget: CompanionWidget) -> WidgetPlacement {
+        match widget {
+            CompanionWidget::Chat => self.chat,
+            CompanionWidget::Mails => self.mails,
+            CompanionWidget::Kalender => self.kalender,
+        }
+    }
+
+    pub fn placement_mut(&mut self, widget: CompanionWidget) -> &mut WidgetPlacement {
+        match widget {
+            CompanionWidget::Chat => &mut self.chat,
+            CompanionWidget::Mails => &mut self.mails,
+            CompanionWidget::Kalender => &mut self.kalender,
+        }
+    }
+
+    /// Move `widget` into `target_slot`, swapping slots with any existing occupant, and ensure it is open.
+    pub fn move_widget(&mut self, widget: CompanionWidget, target_slot: CockpitSlot) {
+        let old_slot = self.placement(widget).slot;
+        if old_slot != target_slot {
+            for other in [
+                CompanionWidget::Chat,
+                CompanionWidget::Mails,
+                CompanionWidget::Kalender,
+            ] {
+                if other != widget && self.placement(other).slot == target_slot {
+                    self.placement_mut(other).slot = old_slot;
+                }
+            }
+            self.placement_mut(widget).slot = target_slot;
+        }
+        self.placement_mut(widget).open = true;
+    }
+
+    /// Ensure the three widgets occupy distinct slots (repairing any hand-edited duplicate slots).
+    pub fn normalize(&mut self) {
+        let mut used = [false; 3];
+        let slot_idx = |slot: CockpitSlot| match slot {
+            CockpitSlot::Bottom => 0,
+            CockpitSlot::RightTop => 1,
+            CockpitSlot::RightBottom => 2,
+        };
+        let all_slots = [
+            CockpitSlot::Bottom,
+            CockpitSlot::RightTop,
+            CockpitSlot::RightBottom,
+        ];
+        for widget in [
+            CompanionWidget::Chat,
+            CompanionWidget::Mails,
+            CompanionWidget::Kalender,
+        ] {
+            let idx = slot_idx(self.placement(widget).slot);
+            if !used[idx] {
+                used[idx] = true;
+            } else if let Some(free_idx) = used.iter().position(|&taken| !taken) {
+                used[free_idx] = true;
+                self.placement_mut(widget).slot = all_slots[free_idx];
+            }
+        }
+    }
+}

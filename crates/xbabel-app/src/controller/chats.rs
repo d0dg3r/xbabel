@@ -661,6 +661,7 @@ impl HubController {
         self.incoming_on_stage
     }
 
+    #[cfg_attr(not(test), allow(dead_code))]
     pub fn call_video_account(&self) -> Option<&AccountId> {
         self.call_video_account.as_ref()
     }
@@ -1030,7 +1031,7 @@ impl HubController {
             let is_active_call_chat =
                 self.active_call_conversation_id.as_deref() == Some(conversation_id);
             if is_active_call_chat {
-                if !self.call_chat_open {
+                if !self.config.call_cockpit.chat.open {
                     self.call_chat_unread_count = self.call_chat_unread_count.saturating_add(1);
                     if let Some(chat) = self
                         .cached_conversations
@@ -1100,7 +1101,7 @@ impl HubController {
 
     #[cfg_attr(not(test), allow(dead_code))]
     pub fn is_call_chat_open(&self) -> bool {
-        self.call_chat_open
+        self.config.call_cockpit.chat.open
     }
 
     #[cfg_attr(not(test), allow(dead_code))]
@@ -1120,11 +1121,26 @@ impl HubController {
     }
 
     pub fn collapse_call_chat(&mut self) {
-        self.call_chat_open = false;
+        self.config.call_cockpit.chat.open = false;
+        let _ = self.persist_config();
     }
 
     pub fn expand_call_chat(&mut self) {
-        self.call_chat_open = true;
+        self.config.call_cockpit.chat.open = true;
+        self.clear_active_call_chat_unread();
+        let _ = self.persist_config();
+    }
+
+    #[allow(dead_code)]
+    pub fn toggle_call_chat(&mut self) {
+        if self.config.call_cockpit.chat.open {
+            self.collapse_call_chat();
+        } else {
+            self.expand_call_chat();
+        }
+    }
+
+    pub(crate) fn clear_active_call_chat_unread(&mut self) {
         self.call_chat_unread_count = 0;
         if let Some(conversation_id) = self.active_call_conversation_id.as_deref()
             && let Some(chat) = self
@@ -1135,15 +1151,6 @@ impl HubController {
             chat.unread_count = 0;
             let stored = chat.clone();
             let _ = self.store.upsert_conversation(&stored);
-        }
-    }
-
-    #[allow(dead_code)]
-    pub fn toggle_call_chat(&mut self) {
-        if self.call_chat_open {
-            self.collapse_call_chat();
-        } else {
-            self.expand_call_chat();
         }
     }
 

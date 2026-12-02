@@ -1,4 +1,7 @@
-use xbabel_core::{AccountId, CalendarSourceKind, ContextKind, ProviderKind};
+use xbabel_core::{
+    AccountId, CalendarSourceKind, CockpitSlot, CompanionWidget, ContextKind, ProviderKind,
+    WidgetPlacement,
+};
 use xbabel_store::{
     AccountConfig, BabelfishConfig, CalendarSourceConfig, HubConfig, InMemorySecretStore,
     QuietHoursConfig, SecretStore, load_config, save_config,
@@ -108,6 +111,7 @@ fn missing_config_returns_defaults_and_round_trips_without_secrets() {
         plugin_accounts: Vec::new(),
         babelfish: BabelfishConfig::default(),
         interface_language: None,
+        call_cockpit: xbabel_core::CallCockpitLayout::default(),
     };
 
     save_config(&config_path, &custom).expect("save config");
@@ -140,5 +144,39 @@ fn in_memory_secret_store_sets_gets_and_deletes() {
     assert_eq!(
         secrets.get_secret("caldav:work").expect("get deleted"),
         None
+    );
+}
+
+#[test]
+fn legacy_config_without_call_cockpit_uses_variant_b_defaults() {
+    let raw = r#"
+default_jitsi_base_url = "https://meet.jit.si"
+
+[work_quiet_hours]
+enabled = true
+active_start_hour = 8
+active_end_hour = 18
+"#;
+    let cfg: HubConfig = toml::from_str(raw).expect("parse legacy config");
+    assert_eq!(
+        cfg.call_cockpit.placement(CompanionWidget::Chat),
+        WidgetPlacement {
+            slot: CockpitSlot::Bottom,
+            open: true,
+        }
+    );
+    assert_eq!(
+        cfg.call_cockpit.placement(CompanionWidget::Mails),
+        WidgetPlacement {
+            slot: CockpitSlot::RightTop,
+            open: true,
+        }
+    );
+    assert_eq!(
+        cfg.call_cockpit.placement(CompanionWidget::Kalender),
+        WidgetPlacement {
+            slot: CockpitSlot::RightBottom,
+            open: true,
+        }
     );
 }
