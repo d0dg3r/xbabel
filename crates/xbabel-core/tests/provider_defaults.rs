@@ -1,0 +1,129 @@
+//! New Chat/Call/Presence methods default to a clear Unsupported error.
+
+use xbabel_core::{
+    AccountId, CallProvider, CallState, ChatLine, ChatProvider, ConversationSummary,
+    PresenceProvider, PresenceStatus, ProviderError, SessionHealth,
+};
+
+struct StubChat {
+    account_id: AccountId,
+}
+
+impl ChatProvider for StubChat {
+    fn account_id(&self) -> &AccountId {
+        &self.account_id
+    }
+
+    fn session_health(&self) -> SessionHealth {
+        SessionHealth::Connected
+    }
+
+    fn list_conversations(&self) -> Result<Vec<ConversationSummary>, ProviderError> {
+        Ok(Vec::new())
+    }
+
+    fn latest_messages(&self, _conversation_id: &str) -> Result<Vec<ChatLine>, ProviderError> {
+        Ok(Vec::new())
+    }
+
+    fn send_text(&mut self, _conversation_id: &str, _text: &str) -> Result<(), ProviderError> {
+        Ok(())
+    }
+
+    fn mark_read(&mut self, _conversation_id: &str) -> Result<(), ProviderError> {
+        Ok(())
+    }
+}
+
+#[test]
+fn chat_list_channels_defaults_to_unsupported() {
+    let chat = StubChat {
+        account_id: AccountId("stub".into()),
+    };
+    let err = chat
+        .list_channels()
+        .expect_err("default must reject list_channels");
+    assert!(
+        err.message.contains("nicht unterstützt"),
+        "unexpected message: {}",
+        err.message
+    );
+}
+
+struct StubCall {
+    account_id: AccountId,
+}
+
+impl CallProvider for StubCall {
+    fn account_id(&self) -> &AccountId {
+        &self.account_id
+    }
+
+    fn call_state(&self) -> Option<CallState> {
+        None
+    }
+
+    fn place_call(&mut self, _conversation_id: &str) -> Result<(), ProviderError> {
+        Ok(())
+    }
+
+    fn answer(&mut self) -> Result<(), ProviderError> {
+        Ok(())
+    }
+
+    fn reject(&mut self) -> Result<(), ProviderError> {
+        Ok(())
+    }
+
+    fn hangup(&mut self) -> Result<(), ProviderError> {
+        Ok(())
+    }
+
+    fn set_muted(&mut self, _muted: bool) -> Result<(), ProviderError> {
+        Ok(())
+    }
+}
+
+#[test]
+fn call_join_meeting_defaults_to_unsupported() {
+    let mut call = StubCall {
+        account_id: AccountId("stub-call".into()),
+    };
+    let err = call
+        .join_meeting("https://teams.microsoft.com/l/meetup-join/x")
+        .expect_err("default must reject join_meeting");
+    assert!(
+        err.message.contains("nicht unterstützt"),
+        "unexpected message: {}",
+        err.message
+    );
+}
+
+struct StubPresence {
+    account_id: AccountId,
+}
+
+impl PresenceProvider for StubPresence {
+    fn account_id(&self) -> &AccountId {
+        &self.account_id
+    }
+
+    fn current_presence(&self) -> Result<PresenceStatus, ProviderError> {
+        Ok(PresenceStatus::Available)
+    }
+}
+
+#[test]
+fn presence_for_participant_defaults_to_unsupported() {
+    let presence = StubPresence {
+        account_id: AccountId("stub-presence".into()),
+    };
+    let err = presence
+        .presence_for_participant("participant-1")
+        .expect_err("default must reject presence_for_participant");
+    assert!(
+        err.message.contains("nicht unterstützt"),
+        "unexpected message: {}",
+        err.message
+    );
+}

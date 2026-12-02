@@ -20,8 +20,9 @@ pub use contracts::{
 };
 pub use domain::{
     AccountId, AddressBookSourceConfig, AddressBookSourceKind, CalendarSourceConfig,
-    CalendarSourceKind, CallState, ChatLine, ContextFilter, ContextKind, ConversationKind,
-    ConversationSummary, DraftProposal, DraftProposalKind, InterfaceLanguage, MailSourceConfig,
+    CalendarSourceKind, CallState, ChannelSummary, ChatLine, ContextFilter, ContextKind,
+    ConversationKind, ConversationSummary, DraftProposal, DraftProposalKind, InterfaceLanguage,
+    MailSourceConfig,
     MailSourceKind, MatrixAccountConfig, MeetingLink, MeetingPlatform, PluginAccountConfig,
     PresenceStatus, ProviderKind, RsvpStatus, SessionHealth, SipEndpointConfig, SipTransport,
     SlackAccountConfig, TalkAccountConfig, UnifiedEvent,

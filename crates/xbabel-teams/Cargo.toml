@@ -9,6 +9,10 @@ publish.workspace = true
 xbabel-core = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
+session = { workspace = true }
+chatsvc = { workspace = true }
+calling = { workspace = true }
 
 [dev-dependencies]
 tungstenite = { workspace = true }
+tokio = { workspace = true }
