@@ -4,7 +4,7 @@
 
 **Blocked by:** 12
 
-**Status:** ready-for-agent
+**Status:** claimed
 
 - [ ] Join eines geplanten Teams-Meetings auf dem Org-**Account** öffnet einen **Call**, keine **MeetingStage**.
 - [ ] Ein Work-**UnifiedEvent** nimmt den Org-**Account**, ein Personal-**UnifiedEvent** den Personal-**Account**.
