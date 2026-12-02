@@ -64,6 +64,17 @@ impl HubController {
         self.attach_live_teams_providers(&account_id, port);
     }
 
+    /// Org Conversation list from the library Provider; Personal CDP stays on its own path.
+    #[cfg_attr(not(test), allow(dead_code))]
+    pub fn attach_org_library_chat(
+        &mut self,
+        provider: xbabel_teams::org_chat::TeamsOrgLibraryChat,
+    ) {
+        let account_id = provider.account_id().clone();
+        self.org_library_chat_accounts.insert(account_id);
+        self.attach_chat_provider(Box::new(provider));
+    }
+
     /// A running Teams Session is what the inbox, Calls, and presence read.
     fn attach_live_teams_providers(&mut self, account_id: &AccountId, port: u16) {
         if self.teams_runtime.is_none() {
@@ -82,7 +93,11 @@ impl HubController {
             port,
             health: SessionHealth::Connected,
         };
-        self.attach_chat_provider(Box::new(endpoint.clone()));
+        // Org library list owns Conversation summaries; do not replace it with CDP.
+        // Personal (and Org without library attach) still use the page bridge until later tickets.
+        if !self.org_library_chat_accounts.contains(account_id) {
+            self.attach_chat_provider(Box::new(endpoint.clone()));
+        }
         self.attach_presence_provider(Box::new(endpoint.clone()));
         let replace_call = self.teams_page_calls.contains(account_id)
             || !self
@@ -135,6 +150,18 @@ impl HubController {
         self.chat_providers
             .iter()
             .any(|p| p.account_id() == account_id)
+    }
+
+    #[cfg(test)]
+    pub fn list_from_chat_provider(
+        &self,
+        account_id: &AccountId,
+    ) -> Result<Vec<ConversationSummary>, String> {
+        self.chat_providers
+            .iter()
+            .find(|provider| provider.account_id() == account_id)
+            .ok_or_else(|| "Kein Chat-Provider".into())
+            .and_then(|provider| provider.list_conversations().map_err(|err| err.message))
     }
 
     #[cfg(test)]

@@ -216,6 +216,8 @@ pub struct HubController {
     teams_window: HashMap<AccountId, session_lifecycle::TeamsWindow>,
     /// Call providers this Hub attached from the Teams page. A test double stays put.
     teams_page_calls: HashSet<AccountId>,
+    /// Org Accounts whose Conversation list comes from the library Provider (not CDP).
+    org_library_chat_accounts: HashSet<AccountId>,
     interface_language: InterfaceLanguage,
     selected_settings_area: SettingsArea,
     selected_settings_field: Option<SettingsField>,
@@ -329,6 +331,7 @@ impl HubController {
             teams_probe_status: HashMap::new(),
             teams_window: HashMap::new(),
             teams_page_calls: HashSet::new(),
+            org_library_chat_accounts: HashSet::new(),
             interface_language: InterfaceLanguage::German,
             selected_settings_area: SettingsArea::Accounts,
             selected_settings_field: None,
@@ -1101,6 +1104,118 @@ mod tests {
                 "palette stays on events and commands for {query}"
             );
         }
+    }
+
+    #[test]
+    fn org_library_chat_refresh_caches_boot_filters_by_context_and_keeps_palette_on_events() {
+        use xbabel_core::{ConversationKind, ConversationSummary, SessionHealth};
+        use xbabel_teams::org_chat::TeamsOrgLibraryChat;
+
+        let config = HubConfig {
+            accounts: vec![
+                AccountConfig {
+                    id: AccountId("teams-org".into()),
+                    display_name: "Arbeit".into(),
+                    provider: ProviderKind::TeamsOrg,
+                    context: ContextKind::Work,
+                },
+                AccountConfig {
+                    id: AccountId("teams-personal".into()),
+                    display_name: "Privat".into(),
+                    provider: ProviderKind::TeamsPersonal,
+                    context: ContextKind::Personal,
+                },
+            ],
+            ..HubConfig::default()
+        };
+        let dir = tempfile::tempdir().expect("tempdir");
+        let path = dir.path().join("hub.sqlite");
+        let store = SqliteHubStore::open(&path).expect("open store");
+        let mut hub = HubController::boot(config.clone(), Box::new(store)).expect("boot");
+
+        hub.attach_org_library_chat(TeamsOrgLibraryChat::connected(
+            AccountId("teams-org".into()),
+            vec![ConversationSummary {
+                id: "19:ada_me@unq.gbl.spaces".into(),
+                account_id: AccountId("teams-org".into()),
+                context: ContextKind::Work,
+                kind: ConversationKind::Direct,
+                title: "Ada Lovelace".into(),
+                unread_count: 2,
+                latest_line: "Ship the hub".into(),
+                presence: None,
+            }],
+        ));
+        hub.attach_chat_provider(Box::new(FakeChat {
+            account_id: AccountId("teams-personal".into()),
+            health: SessionHealth::Connected,
+            conversations: Ok(vec![ConversationSummary {
+                id: "chat-family".into(),
+                account_id: AccountId("teams-personal".into()),
+                context: ContextKind::Personal,
+                kind: ConversationKind::Group,
+                title: "Family".into(),
+                unread_count: 0,
+                latest_line: "Dinner?".into(),
+                presence: None,
+            }]),
+            messages: Ok(Vec::new()),
+            send_error: None,
+        }));
+        hub.refresh_live_inbox();
+
+        assert_eq!(
+            hub.account_display_name(&AccountId("teams-org".into())),
+            "Arbeit"
+        );
+        let all = hub.visible_conversations();
+        assert_eq!(
+            all.iter()
+                .map(|chat| (chat.title.as_str(), chat.unread_count, chat.latest_line.as_str()))
+                .collect::<Vec<_>>(),
+            vec![
+                ("Ada Lovelace", 2, "Ship the hub"),
+                ("Family", 0, "Dinner?"),
+            ]
+        );
+
+        hub.set_context_filter(ContextFilter::Work);
+        assert_eq!(
+            hub.visible_conversations()
+                .iter()
+                .map(|chat| chat.title.as_str())
+                .collect::<Vec<_>>(),
+            vec!["Ada Lovelace"]
+        );
+        hub.set_context_filter(ContextFilter::Personal);
+        assert_eq!(
+            hub.visible_conversations()
+                .iter()
+                .map(|chat| chat.title.as_str())
+                .collect::<Vec<_>>(),
+            vec!["Family"]
+        );
+
+        for query in ["Ada Lovelace", "Ship the hub"] {
+            let hits = hub.search_palette(query).expect("palette");
+            assert!(
+                hits.iter()
+                    .all(|item| matches!(item, PaletteItem::Command { .. })),
+                "palette lists no Conversations for {query}"
+            );
+        }
+
+        drop(hub);
+        let store = SqliteHubStore::open(&path).expect("reopen store");
+        let hub = HubController::boot(config, Box::new(store)).expect("reboot");
+        assert_eq!(
+            hub.visible_conversations()
+                .iter()
+                .map(|chat| chat.title.as_str())
+                .collect::<Vec<_>>(),
+            vec!["Ada Lovelace", "Family"],
+            "Org library summaries appear from cache at boot"
+        );
     }
 
     struct FakeChat {
