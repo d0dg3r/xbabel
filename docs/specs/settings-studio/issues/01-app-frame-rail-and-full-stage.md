@@ -4,9 +4,9 @@
 
 **Blocked by:** None (can start immediately)
 
-**Status:** claimed
+**Status:** done
 
-- [ ] **Hub** exposes whether the Calendar Inspector is visible for the active section (`true` only on Calendar; `false` on **Settings**, Chats, Calls, Drafts; **Today** keeps its own inline inspector).
-- [ ] **Hub** rail labels for Chats and Calls omit «(soon)» / «(bald)» in both **InterfaceLanguage**s, and Chats carries the unread **Conversation** count for the active **Context** when greater than zero.
-- [ ] **Hub** exposes a rail health summary with configured **Account** count, source counts, and warning count.
-- [ ] The shell draws the top bar and hides the Calendar Inspector wherever the **Hub** says it is invisible, so **Settings** headings and forms are not truncated.
+- [x] **Hub** exposes whether the Calendar Inspector is visible for the active section (`true` only on Calendar; `false` on **Settings**, Chats, Calls, Drafts; **Today** keeps its own inline inspector).
+- [x] **Hub** rail labels for Chats and Calls omit «(soon)» / «(bald)» in both **InterfaceLanguage**s, and Chats carries the unread **Conversation** count for the active **Context** when greater than zero.
+- [x] **Hub** exposes a rail health summary with configured **Account** count, source counts, and warning count.
+- [x] The shell draws the top bar and hides the Calendar Inspector wherever the **Hub** says it is invisible, so **Settings** headings and forms are not truncated.
