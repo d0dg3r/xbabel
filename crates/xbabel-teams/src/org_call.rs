@@ -3,7 +3,9 @@
 use std::cell::RefCell;
 use std::rc::Rc;
 
-use xbabel_core::{AccountId, CallProvider, CallState, ProviderError};
+use xbabel_core::{
+    AccountId, CallMediaSurface, CallProvider, CallScreenShare, CallState, CallTile, ProviderError,
+};
 
 /// Thin calling seam so Hub tests never open a browser or real media.
 pub trait OrgCallTransport {
@@ -62,6 +64,7 @@ pub struct TeamsOrgLibraryCall<T> {
     transport: T,
     state: Option<CallState>,
     muted: bool,
+    media_fixture: Option<CallMediaSurface>,
 }
 
 impl<T> TeamsOrgLibraryCall<T> {
@@ -72,7 +75,21 @@ impl<T> TeamsOrgLibraryCall<T> {
             transport,
             state: None,
             muted: false,
+            media_fixture: None,
         }
+    }
+
+    /// Fixture tiles and shared screen for headless Hub Call surface tests.
+    pub fn with_media_fixture(
+        mut self,
+        tiles: Vec<CallTile>,
+        shared_screen: Option<CallScreenShare>,
+    ) -> Self {
+        self.media_fixture = Some(CallMediaSurface {
+            tiles,
+            shared_screen,
+        });
+        self
     }
 
     /// Local microphone mute flag observed by the Hub Call surface.
@@ -134,5 +151,13 @@ impl<T: OrgCallTransport> CallProvider for TeamsOrgLibraryCall<T> {
         self.transport.set_muted(muted)?;
         self.muted = muted;
         Ok(())
+    }
+
+    fn call_media(&self) -> Option<CallMediaSurface> {
+        if self.state == Some(CallState::Connected) {
+            self.media_fixture.clone()
+        } else {
+            None
+        }
     }
 }

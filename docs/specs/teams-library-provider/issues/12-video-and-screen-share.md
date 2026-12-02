@@ -4,9 +4,9 @@
 
 **Blocked by:** 11
 
-**Status:** claimed
+**Status:** done
 
-- [ ] Ein aktiver **Call** zeigt Kacheln und geteilten Bildschirm im **Hub**.
-- [ ] Es gibt kein zweites Fenster.
-- [ ] **Conversation**s und **Channel**s bleiben während des **Call**s lesbar.
-- [ ] Headless-Tests decken die beobachtbare **Call**-Fläche ohne echte Medienhardware ab.
+- [x] Ein aktiver **Call** zeigt Kacheln und geteilten Bildschirm im **Hub**.
+- [x] Es gibt kein zweites Fenster.
+- [x] **Conversation**s und **Channel**s bleiben während des **Call**s lesbar.
+- [x] Headless-Tests decken die beobachtbare **Call**-Fläche ohne echte Medienhardware ab.

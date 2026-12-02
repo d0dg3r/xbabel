@@ -1,8 +1,8 @@
 //! Capability contracts implemented by built-in providers and IPC plugin bridges.
 
 use crate::domain::{
-    AccountId, CallState, ChannelSummary, ChatLine, ConversationSummary, DirectoryPerson,
-    Participant, PresenceStatus, ScheduledMessage, SessionHealth, UnifiedEvent,
+    AccountId, CallMediaSurface, CallState, ChannelSummary, ChatLine, ConversationSummary,
+    DirectoryPerson, Participant, PresenceStatus, ScheduledMessage, SessionHealth, UnifiedEvent,
 };
 use crate::person_mail::{AddressBookEntry, MailMessage, Person};
 use std::fmt;
@@ -140,6 +140,11 @@ pub trait CallProvider {
     /// Join a scheduled Teams meeting as a native `Call`. Defaults to Unsupported.
     fn join_meeting(&mut self, _meeting_url: &str) -> Result<(), ProviderError> {
         Err(ProviderError::unsupported("join_meeting"))
+    }
+
+    /// Tiles and shared screen for the Hub **Call** surface. Defaults to none.
+    fn call_media(&self) -> Option<CallMediaSurface> {
+        None
     }
 }
 

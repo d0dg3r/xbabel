@@ -1542,6 +1542,58 @@ mod tests {
     }
 
     #[test]
+    fn hub_owned_call_media_keeps_the_session_windowless() {
+        use std::cell::RefCell;
+        use std::rc::Rc;
+        use xbabel_core::{CallScreenShare, CallTile, Participant};
+        use xbabel_teams::org_call::{FakeOrgCallTransport, TeamsOrgLibraryCall};
+
+        let spawn = RecordingProcessSpawner::with_binary("chromium-test");
+        let mut hub = hub_with_org_and_personal();
+        let _profiles = attach_recording_runtime(&mut hub, spawn.clone());
+        hub.open_hub(HubOpenMode::Interactive);
+        let org = org_account_id(&hub);
+        hub.cached_conversations.push(direct_chat(org.clone()));
+        let before = spawn.commands().len();
+        let ada = Participant {
+            id: "ada".into(),
+            display_name: "Ada".into(),
+            email: None,
+        };
+        hub.attach_org_library_call(
+            TeamsOrgLibraryCall::connected(
+                org.clone(),
+                FakeOrgCallTransport::recording(Rc::new(RefCell::new(Vec::new()))),
+            )
+            .with_media_fixture(
+                vec![CallTile {
+                    participant: ada.clone(),
+                }],
+                Some(CallScreenShare {
+                    participant: ada,
+                }),
+            ),
+        );
+
+        hub.place_call("ada").expect("call");
+
+        assert_eq!(hub.session_use(&org), SessionUse::InCall);
+        assert!(
+            hub.call_media_surface().is_some(),
+            "Hub Call surface owns tiles and shared screen"
+        );
+        assert_eq!(
+            spawn.commands().len(),
+            before,
+            "Hub-owned Call media must not open a second Teams window"
+        );
+        assert!(!matches!(
+            hub.teams_window_mode(&org),
+            TeamsWindow::Call(_)
+        ));
+    }
+
+    #[test]
     fn a_call_restores_the_windowless_session_when_it_ends() {
         let spawn = RecordingProcessSpawner::with_binary("chromium-test");
         let mut hub = hub_with_org_and_personal();

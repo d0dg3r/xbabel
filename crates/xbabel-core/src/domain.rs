@@ -263,6 +263,25 @@ pub enum CallState {
     Ended,
 }
 
+/// One participant tile on the Hub **Call** surface (no raw video frames).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CallTile {
+    pub participant: Participant,
+}
+
+/// Shared screen shown on the Hub **Call** surface (no raw frames).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CallScreenShare {
+    pub participant: Participant,
+}
+
+/// Observable **Call** media the Hub paints without real media hardware.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CallMediaSurface {
+    pub tiles: Vec<CallTile>,
+    pub shared_screen: Option<CallScreenShare>,
+}
+
 /// Kind of chat the Hub is willing to store. Channels and meeting chats are rejected.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum ConversationKind {
