@@ -4,7 +4,7 @@
 
 **Blocked by:** 03, 06
 
-**Status:** ready-for-agent
+**Status:** claimed
 
 - [ ] Eine **ScheduledMessage** lässt sich auf einer **Conversation** oder einem **Channel** anlegen.
 - [ ] Abbrechen vor dem Senden entfernt sie.

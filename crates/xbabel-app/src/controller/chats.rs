@@ -53,6 +53,16 @@ impl HubController {
         visible
     }
 
+    /// Org **Channel** list beside Conversations. Empty in Personal Context.
+    pub fn visible_channels(&self) -> Vec<&ChannelSummary> {
+        if self.context_filter == ContextFilter::Personal {
+            return Vec::new();
+        }
+        let mut visible: Vec<&ChannelSummary> = self.cached_channels.iter().collect();
+        visible.sort_by(|left, right| left.title.cmp(&right.title));
+        visible
+    }
+
     pub fn account_display_name(&self, account_id: &AccountId) -> String {
         self.config
             .accounts
@@ -461,23 +471,32 @@ impl HubController {
     }
 
     pub fn refresh_live_inbox_at(&mut self, local_hour: u8) {
-        let snapshots: Vec<(
-            AccountId,
-            SessionHealth,
-            Result<Vec<ConversationSummary>, String>,
-        )> = self
+        struct InboxSnapshot {
+            account_id: AccountId,
+            health: SessionHealth,
+            listed: Result<Vec<ConversationSummary>, String>,
+            channels: Result<Vec<ChannelSummary>, String>,
+        }
+
+        let snapshots: Vec<InboxSnapshot> = self
             .chat_providers
             .iter()
-            .map(|provider| {
-                let account_id = provider.account_id().clone();
-                let health = provider.session_health();
-                let listed = provider.list_conversations().map_err(|err| err.message);
-                (account_id, health, listed)
+            .map(|provider| InboxSnapshot {
+                account_id: provider.account_id().clone(),
+                health: provider.session_health(),
+                listed: provider.list_conversations().map_err(|err| err.message),
+                channels: provider.list_channels().map_err(|err| err.message),
             })
             .collect();
 
         let mut errors = Vec::new();
-        for (account_id, health, listed) in snapshots {
+        for InboxSnapshot {
+            account_id,
+            health,
+            listed,
+            channels,
+        } in snapshots
+        {
             if self.chat_account_disabled(&account_id) {
                 continue;
             }
@@ -502,14 +521,35 @@ impl HubController {
                     .iter()
                     .any(|chat| chat.account_id == account_id)
             {
-                continue;
+                // Keep conversation cache; still refresh channels when the provider answers.
+            } else {
+                let presence = self
+                    .presence_providers
+                    .iter()
+                    .find(|provider| provider.account_id() == &account_id)
+                    .and_then(|provider| provider.current_presence().ok());
+                self.replace_account_conversations(&account_id, list, presence, local_hour);
             }
-            let presence = self
-                .presence_providers
-                .iter()
-                .find(|provider| provider.account_id() == &account_id)
-                .and_then(|provider| provider.current_presence().ok());
-            self.replace_account_conversations(&account_id, list, presence, local_hour);
+            match channels {
+                Ok(channels) => {
+                    if !(channels.is_empty()
+                        && self
+                            .cached_channels
+                            .iter()
+                            .any(|channel| channel.account_id == account_id))
+                    {
+                        self.replace_account_channels(&account_id, channels);
+                    }
+                }
+                Err(err) => {
+                    // Personal Channel gate (and other Unsupported) leave the list empty for that Account.
+                    if err.contains("nicht unterstützt") || err.contains("not researched") {
+                        self.replace_account_channels(&account_id, Vec::new());
+                    } else {
+                        errors.push(err);
+                    }
+                }
+            }
             if self.session_use(&account_id) == SessionUse::Down {
                 self.session_use.insert(account_id, SessionUse::TeamsClient);
             }
@@ -951,6 +991,15 @@ impl HubController {
             }
             let _ = self.store.upsert_conversation(&chat);
             self.cached_conversations.push(chat);
+        }
+    }
+
+    fn replace_account_channels(&mut self, account_id: &AccountId, list: Vec<ChannelSummary>) {
+        self.cached_channels
+            .retain(|channel| &channel.account_id != account_id);
+        for channel in list {
+            let _ = self.store.upsert_channel(&channel);
+            self.cached_channels.push(channel);
         }
     }
 

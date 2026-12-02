@@ -4,7 +4,7 @@
 
 **Blocked by:** 03, 06
 
-**Status:** ready-for-agent
+**Status:** claimed
 
 - [ ] Eine Datei an einer Nachricht erscheint als Teil der Nachricht.
 - [ ] Eine Adaptive Card wird an der Nachricht dargestellt; ihre Aktion läuft oder scheitert sichtbar.

@@ -4,10 +4,10 @@
 
 **Blocked by:** 02, 04
 
-**Status:** claimed
+**Status:** done
 
-- [ ] Org-**Channel**s erscheinen in einer eigenen Liste mit **Account**-Abzeichen.
-- [ ] Ein **Channel** ist keine Zeile in der **Conversation**-Inbox.
-- [ ] Öffnen zeigt Beiträge und Antworten; Senden postet in den **Channel**.
-- [ ] Im **Context** Personal bleibt die Liste leer.
-- [ ] Headless-Tests decken Liste, Thread, Senden und die Personal-Leere ab.
+- [x] Org-**Channel**s erscheinen in einer eigenen Liste mit **Account**-Abzeichen.
+- [x] Ein **Channel** ist keine Zeile in der **Conversation**-Inbox.
+- [x] Öffnen zeigt Beiträge und Antworten; Senden postet in den **Channel**.
+- [x] Im **Context** Personal bleibt die Liste leer.
+- [x] Headless-Tests decken Liste, Thread, Senden und die Personal-Leere ab.

@@ -21,10 +21,10 @@ pub(crate) use xbabel_calendar::sync::{
     write_outlook_event_to_source,
 };
 pub(crate) use xbabel_core::{
-    AccountId, CalendarSourceKind, CallProvider, CallState, ChatLine, ChatProvider, ContextFilter,
-    ContextKind, ConversationKind, ConversationSummary, MeetingLink, MeetingPlatform,
-    PersonMailIndex, PresenceProvider, PresenceStatus, ProviderError, ProviderKind, RsvpStatus,
-    SessionHealth, UnifiedEvent, detect_meeting_platform,
+    AccountId, CalendarSourceKind, CallProvider, CallState, ChannelSummary, ChatLine, ChatProvider,
+    ContextFilter, ContextKind, ConversationKind, ConversationSummary, MeetingLink,
+    MeetingPlatform, PersonMailIndex, PresenceProvider, PresenceStatus, ProviderError,
+    ProviderKind, RsvpStatus, SessionHealth, UnifiedEvent, detect_meeting_platform,
 };
 pub(crate) use xbabel_sip::{FakeSipRegistrar, SipRegistrar};
 pub(crate) use xbabel_stage::MeetingStageController;
@@ -183,6 +183,7 @@ pub struct HubController {
     anchor_date: NaiveDate,
     cached_events: Vec<UnifiedEvent>,
     cached_conversations: Vec<ConversationSummary>,
+    cached_channels: Vec<ChannelSummary>,
     chat_providers: Vec<Box<dyn ChatProvider>>,
     call_providers: Vec<Box<dyn CallProvider>>,
     presence_providers: Vec<Box<dyn PresenceProvider>>,
@@ -288,6 +289,7 @@ impl HubController {
     ) -> Result<Self, StoreError> {
         let cached_events = store.list_events_in_range(i64::MIN / 2, i64::MAX / 2)?;
         let cached_conversations = store.list_conversations()?;
+        let cached_channels = store.list_channels()?;
         let mut hub = Self {
             config,
             config_path,
@@ -303,6 +305,7 @@ impl HubController {
             anchor_date: Local::now().date_naive(),
             cached_events,
             cached_conversations,
+            cached_channels,
             chat_providers: Vec::new(),
             call_providers: Vec::new(),
             presence_providers: Vec::new(),
@@ -1108,6 +1111,99 @@ mod tests {
                 "palette stays on events and commands for {query}"
             );
         }
+    }
+
+    #[test]
+    fn org_channels_list_beside_conversations_with_badge_and_empty_in_personal_context() {
+        use xbabel_core::{ChannelSummary, ConversationKind, ConversationSummary};
+        use xbabel_teams::org_chat::TeamsOrgLibraryChat;
+
+        let config = HubConfig {
+            accounts: vec![
+                AccountConfig {
+                    id: AccountId("teams-org".into()),
+                    display_name: "Arbeit".into(),
+                    provider: ProviderKind::TeamsOrg,
+                    context: ContextKind::Work,
+                },
+                AccountConfig {
+                    id: AccountId("teams-personal".into()),
+                    display_name: "Privat".into(),
+                    provider: ProviderKind::TeamsPersonal,
+                    context: ContextKind::Personal,
+                },
+            ],
+            ..HubConfig::default()
+        };
+        let dir = tempfile::tempdir().expect("tempdir");
+        let path = dir.path().join("hub.sqlite");
+        let store = SqliteHubStore::open(&path).expect("open store");
+        let mut hub = HubController::boot(config.clone(), Box::new(store)).expect("boot");
+
+        hub.attach_org_library_chat(TeamsOrgLibraryChat::connected_with_channels(
+            AccountId("teams-org".into()),
+            vec![ConversationSummary {
+                id: "19:ada_me@unq.gbl.spaces".into(),
+                account_id: AccountId("teams-org".into()),
+                context: ContextKind::Work,
+                kind: ConversationKind::Direct,
+                title: "Ada Lovelace".into(),
+                unread_count: 1,
+                latest_line: "hi".into(),
+                presence: None,
+            }],
+            vec![ChannelSummary {
+                id: "19:channel-general@thread.tacv2".into(),
+                account_id: AccountId("teams-org".into()),
+                title: "General".into(),
+                unread_count: 3,
+                latest_line: "stand-up notes".into(),
+            }],
+        ));
+        hub.refresh_live_inbox();
+
+        assert_eq!(
+            hub.account_display_name(&AccountId("teams-org".into())),
+            "Arbeit"
+        );
+        assert!(
+            hub.visible_conversations()
+                .iter()
+                .all(|chat| chat.id != "19:channel-general@thread.tacv2"),
+            "Channel must not appear in the Conversation inbox"
+        );
+
+        let channels = hub.visible_channels();
+        assert_eq!(channels.len(), 1);
+        assert_eq!(channels[0].id, "19:channel-general@thread.tacv2");
+        assert_eq!(channels[0].title, "General");
+        assert_eq!(
+            hub.account_display_name(&channels[0].account_id),
+            "Arbeit",
+            "Channel row uses the Account badge"
+        );
+
+        hub.set_context_filter(ContextFilter::Work);
+        assert_eq!(hub.visible_channels().len(), 1);
+        hub.set_context_filter(ContextFilter::Personal);
+        assert!(
+            hub.visible_channels().is_empty(),
+            "Personal Context keeps the Channel list empty"
+        );
+        hub.set_context_filter(ContextFilter::All);
+        assert_eq!(hub.visible_channels().len(), 1);
+
+        drop(hub);
+        let store = SqliteHubStore::open(&path).expect("reopen store");
+        let hub = HubController::boot(config, Box::new(store)).expect("reboot");
+        assert_eq!(
+            hub.visible_channels()
+                .iter()
+                .map(|channel| channel.title.as_str())
+                .collect::<Vec<_>>(),
+            vec!["General"],
+            "Org Channel summaries appear from cache at boot"
+        );
     }
 
     #[test]

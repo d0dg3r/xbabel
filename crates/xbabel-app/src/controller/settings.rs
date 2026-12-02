@@ -815,6 +815,8 @@ impl HubController {
         self.store.forget_account(account_id, &removed_sources)?;
         self.cached_conversations
             .retain(|chat| &chat.account_id != account_id);
+        self.cached_channels
+            .retain(|channel| &channel.account_id != account_id);
         self.chat_providers
             .retain(|provider| provider.account_id() != account_id);
         self.call_providers
@@ -848,6 +850,7 @@ impl HubController {
         }
         self.refresh_from_store()?;
         self.cached_conversations = self.store.list_conversations()?;
+        self.cached_channels = self.store.list_channels()?;
         self.persist_config()
     }
     pub fn toggle_calendar_source(
