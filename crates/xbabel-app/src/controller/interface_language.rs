@@ -4314,6 +4314,7 @@ impl HubController {
     }
 
     /// Rail line that counts calendar sources.
+    #[cfg_attr(not(test), allow(dead_code))]
     pub fn rail_source_count(&self, total: usize, active: usize) -> String {
         match self.interface_language {
             InterfaceLanguage::German => format!("Quellen: {total} ({active} aktiv)"),
@@ -8085,7 +8086,7 @@ mod tests {
             .into_iter()
             .find(|entry| entry.section == HubSection::Chats)
             .expect("chats rail");
-        assert_eq!(chats.label, "Chats (soon)");
+        assert_eq!(chats.label, "Chats");
     }
 
     #[test]
@@ -8098,7 +8099,7 @@ mod tests {
             .into_iter()
             .find(|entry| entry.section == HubSection::Calls)
             .expect("calls rail");
-        assert_eq!(calls.label, "Calls (soon)");
+        assert_eq!(calls.label, "Calls");
     }
 
     #[test]

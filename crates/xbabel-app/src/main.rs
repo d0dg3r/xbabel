@@ -761,8 +761,89 @@ impl XbabelHubView {
             .child(label.into())
     }
 
-    fn render_rail(&self, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render_titlebar(&self, cx: &mut Context<Self>) -> impl IntoElement {
         let filter = self.hub.context_filter();
+        h_flex()
+            .w_full()
+            .h(px(46.))
+            .flex_none()
+            .items_center()
+            .px_4()
+            .gap_4()
+            .bg(rgb(RAIL_BG))
+            .border_b_1()
+            .border_color(rgb(BORDER_HEX))
+            .child(
+                h_flex()
+                    .w(px(220.))
+                    .items_center()
+                    .gap_2()
+                    .child(img(self.logo_path.clone()).w(px(26.)).h(px(26.)))
+                    .child(
+                        div()
+                            .text_base()
+                            .font_bold()
+                            .text_color(surface_rgba(surface::ChromeRole::FilledGold.color()))
+                            .child("xbabel"),
+                    ),
+            )
+            .child(
+                h_flex()
+                    .flex_1()
+                    .justify_center()
+                    .child(
+                        div()
+                            .id("titlebar-palette")
+                            .w(px(420.))
+                            .px_3()
+                            .py_1p5()
+                            .rounded_md()
+                            .bg(rgb(PANEL_BG))
+                            .border_1()
+                            .border_color(rgb(BORDER_HEX))
+                            .text_color(rgb(TEXT_MUTED))
+                            .cursor_pointer()
+                            .on_click(cx.listener(|this, _, window, cx| {
+                                if this.palette_open {
+                                    this.close_palette(window, cx);
+                                } else {
+                                    this.open_palette(window, cx);
+                                }
+                                cx.notify();
+                            }))
+                            .child(self.hub.palette_rail_label()),
+                    ),
+            )
+            .child(
+                h_flex()
+                    .items_center()
+                    .gap_2()
+                    .child(rail_label(self.hub.context_heading()))
+                    .child(Self::navigation_control(
+                        "ctx-all",
+                        self.hub.context_filter_label(ContextFilter::All),
+                        filter == ContextFilter::All,
+                        |this, _, _| this.hub.set_context_filter(ContextFilter::All),
+                        cx,
+                    ))
+                    .child(Self::navigation_control(
+                        "ctx-work",
+                        self.hub.context_filter_label(ContextFilter::Work),
+                        filter == ContextFilter::Work,
+                        |this, _, _| this.hub.set_context_filter(ContextFilter::Work),
+                        cx,
+                    ))
+                    .child(Self::navigation_control(
+                        "ctx-pers",
+                        self.hub.context_filter_label(ContextFilter::Personal),
+                        filter == ContextFilter::Personal,
+                        |this, _, _| this.hub.set_context_filter(ContextFilter::Personal),
+                        cx,
+                    )),
+            )
+    }
+
+    fn render_rail(&self, cx: &mut Context<Self>) -> impl IntoElement {
         let section = self.hub.section();
 
         v_flex()
@@ -773,89 +854,20 @@ impl XbabelHubView {
             .border_color(rgb(BORDER_HEX))
             .p_4()
             .justify_between()
-            .child(
-                v_flex()
-                    .gap_4()
-                    .child(
-                        h_flex()
-                            .items_center()
-                            .gap_2()
-                            .child(img(self.logo_path.clone()).w(px(32.)).h(px(32.)))
-                            .child(
-                                div()
-                                    .text_base()
-                                    .font_bold()
-                                    .text_color(surface_rgba(
-                                        surface::ChromeRole::FilledGold.color(),
-                                    ))
-                                    .child("xbabel"),
-                            ),
-                    )
-                    .child(Self::navigation_control(
-                        "rail-palette",
-                        self.hub.palette_rail_label(),
-                        self.palette_open,
-                        |this, window, cx| {
-                            if this.palette_open {
-                                this.close_palette(window, cx);
-                            } else {
-                                this.open_palette(window, cx);
-                            }
-                        },
+            .child({
+                let mut areas = v_flex().gap_1().child(rail_label(self.hub.areas_heading()));
+                for entry in self.hub.area_rail() {
+                    let target = entry.section;
+                    areas = areas.child(Self::navigation_control(
+                        entry.id,
+                        entry.label,
+                        section == target,
+                        move |this, _, _| this.hub.set_section(target),
                         cx,
-                    ))
-                    .child(
-                        v_flex()
-                            .gap_1()
-                            .child(rail_label(self.hub.context_heading()))
-                            .child(
-                                h_flex()
-                                    .gap_1()
-                                    .child(Self::navigation_control(
-                                        "ctx-all",
-                                        self.hub.context_filter_label(ContextFilter::All),
-                                        filter == ContextFilter::All,
-                                        |this, _, _| {
-                                            this.hub.set_context_filter(ContextFilter::All)
-                                        },
-                                        cx,
-                                    ))
-                                    .child(Self::navigation_control(
-                                        "ctx-work",
-                                        self.hub.context_filter_label(ContextFilter::Work),
-                                        filter == ContextFilter::Work,
-                                        |this, _, _| {
-                                            this.hub.set_context_filter(ContextFilter::Work)
-                                        },
-                                        cx,
-                                    ))
-                                    .child(Self::navigation_control(
-                                        "ctx-pers",
-                                        self.hub.context_filter_label(ContextFilter::Personal),
-                                        filter == ContextFilter::Personal,
-                                        |this, _, _| {
-                                            this.hub.set_context_filter(ContextFilter::Personal)
-                                        },
-                                        cx,
-                                    )),
-                            ),
-                    )
-                    .child({
-                        let mut areas =
-                            v_flex().gap_1().child(rail_label(self.hub.areas_heading()));
-                        for entry in self.hub.area_rail() {
-                            let target = entry.section;
-                            areas = areas.child(Self::navigation_control(
-                                entry.id,
-                                entry.label,
-                                section == target,
-                                move |this, _, _| this.hub.set_section(target),
-                                cx,
-                            ));
-                        }
-                        areas
-                    }),
-            )
+                    ));
+                }
+                areas
+            })
             .child(
                 v_flex()
                     .gap_2()
@@ -866,20 +878,23 @@ impl XbabelHubView {
                         |this, _, _| this.hub.set_section(HubSection::Settings),
                         cx,
                     ))
-                    .child({
-                        let sources = &self.hub.config().calendar_sources;
-                        rail_label(self.hub.rail_source_count(
-                            sources.len(),
-                            sources.iter().filter(|source| source.enabled).count(),
-                        ))
-                    }),
+                    .child(
+                        v_flex()
+                            .gap_1()
+                            .p_2()
+                            .rounded_md()
+                            .border_1()
+                            .border_color(rgb(BORDER_HEX))
+                            .child(rail_label(self.hub.rail_health_account_line()))
+                            .child(rail_label(self.hub.rail_health_sources_line())),
+                    ),
             )
     }
 }
 
 impl Render for XbabelHubView {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        h_flex()
+        v_flex()
             .id("xbabel-root")
             .relative()
             .track_focus(&self.focus_handle)
@@ -945,11 +960,18 @@ impl Render for XbabelHubView {
             .size_full()
             .bg(rgb(BG_NAVY))
             .text_color(rgb(TEXT_MAIN))
-            .child(self.render_rail(cx))
-            .child(self.render_center(cx))
-            .when(self.hub.section() != HubSection::Today, |el| {
-                el.child(self.render_inspector(cx))
-            })
+            .child(self.render_titlebar(cx))
+            .child(
+                h_flex()
+                    .flex_1()
+                    .min_h_0()
+                    .w_full()
+                    .child(self.render_rail(cx))
+                    .child(self.render_center(cx))
+                    .when(self.hub.calendar_inspector_visible(), |el| {
+                        el.child(self.render_inspector(cx))
+                    }),
+            )
             .when(self.palette_open, |el| {
                 el.child(self.render_command_palette(cx))
             })

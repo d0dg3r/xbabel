@@ -237,6 +237,7 @@ mod catalog_calendar;
 mod chats;
 mod connect_copy;
 mod drafts;
+mod frame;
 mod hub_backup;
 mod interface_language;
 mod palette;
@@ -392,17 +393,25 @@ impl HubController {
             },
             RailEntry {
                 id: "nav-chats",
-                label: match self.interface_language {
-                    InterfaceLanguage::German => "Chats (bald)".into(),
-                    InterfaceLanguage::English => "Chats (soon)".into(),
+                label: {
+                    let unread: u32 = self
+                        .visible_conversations()
+                        .iter()
+                        .map(|chat| chat.unread_count)
+                        .sum();
+                    if unread > 0 {
+                        format!("Chats ({unread})")
+                    } else {
+                        "Chats".into()
+                    }
                 },
                 section: HubSection::Chats,
             },
             RailEntry {
                 id: "nav-calls",
                 label: match self.interface_language {
-                    InterfaceLanguage::German => "Calls (bald)".into(),
-                    InterfaceLanguage::English => "Calls (soon)".into(),
+                    InterfaceLanguage::German => "Calls".into(),
+                    InterfaceLanguage::English => "Calls".into(),
                 },
                 section: HubSection::Calls,
             },
