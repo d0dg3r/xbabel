@@ -1,6 +1,6 @@
 # Feature Spec: Teams Library Provider
 
-**Status:** ready-for-agent
+**Status:** done
 
 ## Problem Statement
 
@@ -19,14 +19,14 @@ The **Hub** remains the only window. One Teams **Provider**, compiled from the r
 5. As a user, I want the **Context** filter to hide Org rows in Personal and Personal rows in Work, so that the inbox matches the calendar.
 6. As a user, I want every Teams row to show its **Account** badge, so that I can tell work from personal in All.
 7. As a user, I want **Conversation** summaries cached locally, so that the list is visible before the network answers.
-8. As a user, I want opening a **Conversation** to show its latest messages once the **Session** is up, so that I can read the thread in the **Hub**.
+8. As a user, I want opening a **Conversation** to show its latest messages once the **Session** is up, so that I can read the **Conversation** in the **Hub**.
 9. As a user, I want to send plain text in an open **Conversation**, so that a reply does not leave the **Hub**.
 10. As a user, I want a failed send to keep the cached list and show the error, so that a down **Session** does not wipe the inbox.
 11. As a user, I want opening a **Conversation** to mark it read, so that the unread badge clears after I have seen it.
 12. As a user, I want quiet hours to suppress sound and desktop notification while the unread badge still rises, so that after-hours chats stay quiet and visible.
 13. As a user, I want Org **Channel**s in their own list beside **Conversation**s, so that a channel is not pretending to be a chat row.
 14. As a user, I want that **Channel** list empty in the Personal **Context**, so that Teams Free does not show work channels.
-15. As a user, I want a **Channel** to show its posts and replies, so that I can read the thread the way Teams does.
+15. As a user, I want a **Channel** to show its posts and replies, so that I can read the **Channel** the way Teams does.
 16. As a user, I want to send a message in a **Channel**, so that a reply posts from the **Hub**.
 17. As a user, I want a file on a message to show as part of that message, so that I can see what was shared without a separate files area.
 18. As a user, I want an adaptive card to render on its message, and its action to run or fail in the open, so that the card is usable from the **Hub**.

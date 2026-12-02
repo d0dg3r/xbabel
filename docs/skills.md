@@ -14,7 +14,7 @@ Skills liegen unter [`.agents/skills/`](../.agents/skills/). Upstream: [aihero.d
 | Zu gross für eine Session, Weg noch nicht sichtbar | `/wayfinder`, danach erst `/to-spec` (nicht direkt bauen) |
 | Gespräch ist klar | `/to-spec` → `docs/specs/<slug>/spec.md`, dann `/to-tickets` → `docs/specs/<slug>/issues/` |
 | Ein Ticket bauen | `/implement` (treibt `/tdd`); Kontext zwischen Tickets leeren |
-| Ganzes Spec in einem Lauf | `/implement-spec` |
+| Ganzes Spec in einem Lauf | `/implement-spec` (Tickets nur per `issues/<NN>-*.md`; Hub-Checkbox = Hub-Seam; `target-shared` für Worktrees) |
 | Kleines Verhalten ohne Spec | `/tdd` allein |
 | Diff gegen Spec und Standards | `/code-review`; PR-Text → `/pr` |
 | Nach dem Build, vor allem wenn es schiefging | `/retro` (Umgebung, nicht Code) |

@@ -10,22 +10,18 @@ You are working on **xbabel** (`/home/joe/Development/example-org/xbabel`), a fo
 ## Canonical Project Context (Read First)
 
 1. `AGENTS.md` — Workflow, quality gates, and non-negotiable security rules.
-2. `docs/HANDOFF.md` — Current milestone state, crate map, open review items, and next steps.
-3. `GLOSSARY.md` — Canonical domain vocabulary (`Account`, `CalendarSource`, `Context`, `Event`, `MeetingStage`, `Provider`, `Session`, `UnifiedEvent`). Never use `_Avoid_` synonyms in new code (`connector`, `login state`, etc.).
-4. `docs/adr/` — Architecture decisions (`0001`–`0005`), especially:
+2. `docs/specs/README.md` + active `docs/specs/<slug>/` — **live** feature seams and tickets (not HANDOFF).
+3. `docs/HANDOFF.md` — Milestone notes and crate map only; may lag the current branch.
+4. `GLOSSARY.md` — Canonical domain vocabulary. Never use `_Avoid_` synonyms in new code.
+5. `docs/adr/` — Architecture decisions, especially:
    - `ADR-0003`: Hybrid Calling (`NativeCall` vs isolated Chromium `MeetingStage`).
-   - `ADR-0004`: Dual Teams sessions (`teams.cloud.microsoft` + `teams.live.com/v2/`) with **zero tokens on plain disk**; OS keyring for OAuth/CalDAV/API secrets.
+   - `ADR-0004` / `ADR-0018`: Dual Teams sessions; library Provider; **zero tokens on plain disk**.
    - `ADR-0005`: Provider capability traits in `xbabel-core`.
-5. `docs/specs/hub-calendar-stage/spec.md` & `issues/01..07*.md` — Feature #1 specification and vertical slices.
+6. `CODING_STANDARDS.md` — Review judgement (Hub vs Provider seams); mechanical bans live in `scripts/check-agent-guardrails.sh`.
 
 ## Non-Negotiable Guardrails
 
-- **Strict TDD (hard stop — never waive):** Follow `.agents/skills/tdd/SKILL.md` and `AGENTS.md`. Phrases like «mach weiter», «zu Ende», «finish all tickets», or `/tdd` attached mid-flight do **not** allow skipping RED.
-  1. Write **one** failing test for **one** observable behavior (or confirm compile-fail for the missing API).
-  2. Run it and **see RED** (failing assertion or unresolved method) before writing production code.
-  3. Write **only** enough code to make that test green.
-  4. Repeat. No fat multi-behavior tests, no implementation+test in one step, no tautological asserts (`x || !x`).
-  5. If you realize you wrote code before RED: **stop**, delete or park the speculative code, restore RED-first order.
+- **Strict TDD (hard stop — never waive):** Follow `.agents/skills/tdd/SKILL.md`. One failing test for one observable behaviour → see RED → only enough code to green. No fat multi-behavior tests; no production code before a demonstrated failure.
 - **Zero-Token Teams Rule:** Never write Microsoft Teams cookies, MSAL tokens, or Graph tokens to plain files on disk (`config.toml`, logs, or SQLite).
 - **No Secret Leaks:** Never log or commit credentials, client secrets, refresh tokens, `.env`, or local SQLite databases. Backwards-compatible `config.toml` changes must use `#[serde(default)]`.
 - **UI Theme (`gpui-kit`):** `gpui_kit::init(cx)` defaults to Light Mode; always keep `Theme::change(ThemeMode::Dark, None, cx)` active in `crates/xbabel-app/src/main.rs`.
@@ -34,10 +30,9 @@ You are working on **xbabel** (`/home/joe/Development/example-org/xbabel`), a fo
 
 ## Mandatory Verification Gate
 
-Run all three before declaring any Rust change complete:
-
 ```bash
-cargo test --workspace
-cargo clippy --workspace --all-targets -- -D warnings
-cargo run -p xbabel-app -- --check
+./scripts/check-agent-guardrails.sh
+./scripts/quality-gate.sh
 ```
+
+(Equivalent cargo form: `cargo test --workspace`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo run -p xbabel-app -- --check`.)
