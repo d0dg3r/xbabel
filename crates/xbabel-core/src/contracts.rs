@@ -1,8 +1,8 @@
 //! Capability contracts implemented by built-in providers and IPC plugin bridges.
 
 use crate::domain::{
-    AccountId, CallState, ChannelSummary, ChatLine, ConversationSummary, PresenceStatus,
-    ScheduledMessage, SessionHealth, UnifiedEvent,
+    AccountId, CallState, ChannelSummary, ChatLine, ConversationSummary, DirectoryPerson,
+    Participant, PresenceStatus, ScheduledMessage, SessionHealth, UnifiedEvent,
 };
 use crate::person_mail::{AddressBookEntry, MailMessage, Person};
 use std::fmt;
@@ -46,6 +46,23 @@ pub trait ChatProvider {
     /// Org **Channel** list beside **Conversation**s. Defaults to Unsupported.
     fn list_channels(&self) -> Result<Vec<ChannelSummary>, ProviderError> {
         Err(ProviderError::unsupported("list_channels"))
+    }
+
+    /// People search → **DirectoryPerson** hits. Defaults to Unsupported.
+    fn search_directory_people(
+        &self,
+        _query: &str,
+    ) -> Result<Vec<DirectoryPerson>, ProviderError> {
+        Err(ProviderError::unsupported("search_directory_people"))
+    }
+
+    /// Opening a **DirectoryPerson** starts a **Conversation** with a **Participant**.
+    /// Defaults to Unsupported.
+    fn open_directory_person(
+        &mut self,
+        _person: &DirectoryPerson,
+    ) -> Result<(ConversationSummary, Participant), ProviderError> {
+        Err(ProviderError::unsupported("open_directory_person"))
     }
 
     /// Time a send as a **ScheduledMessage** on a **Conversation** or **Channel**.

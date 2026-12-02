@@ -219,6 +219,9 @@ pub struct HubController {
     teams_page_calls: HashSet<AccountId>,
     /// Org Accounts whose Conversation list comes from the library Provider (not CDP).
     org_library_chat_accounts: HashSet<AccountId>,
+    /// Latest **DirectoryPerson** search hits (linked **Person** ids are Hub-side only).
+    #[allow(dead_code)]
+    directory_hits: Vec<chats::DirectorySearchHit>,
     interface_language: InterfaceLanguage,
     selected_settings_area: SettingsArea,
     selected_settings_field: Option<SettingsField>,
@@ -335,6 +338,7 @@ impl HubController {
             teams_window: HashMap::new(),
             teams_page_calls: HashSet::new(),
             org_library_chat_accounts: HashSet::new(),
+            directory_hits: Vec::new(),
             interface_language: InterfaceLanguage::German,
             selected_settings_area: SettingsArea::Accounts,
             selected_settings_field: None,
@@ -1376,6 +1380,163 @@ mod tests {
     }
 
     #[test]
+    fn directory_search_links_matching_person_without_address_book_entry() {
+        use xbabel_core::{
+            AddressBookEntry, ConversationKind, ConversationSummary, DirectoryPerson, PersonId,
+        };
+        use xbabel_teams::org_chat::TeamsOrgLibraryChat;
+
+        let config = HubConfig {
+            accounts: vec![AccountConfig {
+                id: AccountId("teams-org".into()),
+                display_name: "Arbeit".into(),
+                provider: ProviderKind::TeamsOrg,
+                context: ContextKind::Work,
+            }],
+            ..HubConfig::default()
+        };
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(config, Box::new(store)).expect("boot");
+        hub.person_mail_index_mut().ingest_address_book(vec![AddressBookEntry {
+            source_id: "carddav-1".into(),
+            display_name: "Ada Lovelace".into(),
+            emails: vec!["ada@contoso.example".into()],
+            phones: Vec::new(),
+            context: ContextKind::Work,
+        }]);
+        let address_book_before = hub.config.address_book_sources.len();
+        hub.attach_org_library_chat(
+            TeamsOrgLibraryChat::connected(
+                AccountId("teams-org".into()),
+                vec![ConversationSummary {
+                    id: "19:existing@unq.gbl.spaces".into(),
+                    account_id: AccountId("teams-org".into()),
+                    context: ContextKind::Work,
+                    kind: ConversationKind::Direct,
+                    title: "Existing".into(),
+                    unread_count: 0,
+                    latest_line: "hi".into(),
+                    presence: None,
+                }],
+            )
+            .with_directory_hits(vec![DirectoryPerson {
+                id: "ada-id".into(),
+                account_id: AccountId("teams-org".into()),
+                display_name: "Ada Lovelace".into(),
+                email: Some("ada@contoso.example".into()),
+            }]),
+        );
+        hub.refresh_live_inbox();
+
+        let hits = hub
+            .search_directory_people(&AccountId("teams-org".into()), "Ada")
+            .expect("directory search");
+        assert_eq!(hits.len(), 1);
+        assert_eq!(hits[0].directory_person.id, "ada-id");
+        assert_eq!(
+            hits[0].linked_person_id,
+            Some(PersonId("person:ada@contoso.example".into()))
+        );
+        assert_eq!(
+            hub.config.address_book_sources.len(),
+            address_book_before,
+            "DirectoryPerson must not invent an AddressBookSource entry"
+        );
+        assert_eq!(hub.visible_conversations()[0].title, "Existing");
+    }
+
+    #[test]
+    fn directory_search_error_leaves_conversation_list_and_sets_hub_error() {
+        use xbabel_core::{ConversationKind, ConversationSummary};
+        use xbabel_teams::org_chat::TeamsOrgLibraryChat;
+
+        let config = HubConfig {
+            accounts: vec![AccountConfig {
+                id: AccountId("teams-org".into()),
+                display_name: "Arbeit".into(),
+                provider: ProviderKind::TeamsOrg,
+                context: ContextKind::Work,
+            }],
+            ..HubConfig::default()
+        };
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(config, Box::new(store)).expect("boot");
+        hub.attach_org_library_chat(
+            TeamsOrgLibraryChat::connected(
+                AccountId("teams-org".into()),
+                vec![ConversationSummary {
+                    id: "19:existing@unq.gbl.spaces".into(),
+                    account_id: AccountId("teams-org".into()),
+                    context: ContextKind::Work,
+                    kind: ConversationKind::Direct,
+                    title: "Existing".into(),
+                    unread_count: 1,
+                    latest_line: "Ship the hub".into(),
+                    presence: None,
+                }],
+            )
+            .with_directory_search_error("substrate people down"),
+        );
+        hub.refresh_live_inbox();
+        assert_eq!(hub.visible_conversations()[0].title, "Existing");
+
+        let err = hub
+            .search_directory_people(&AccountId("teams-org".into()), "Ada")
+            .unwrap_err();
+        assert_eq!(err.message, "substrate people down");
+        assert_eq!(hub.chat_error(), Some("substrate people down"));
+        assert_eq!(hub.visible_conversations()[0].title, "Existing");
+        assert_eq!(hub.visible_conversations()[0].unread_count, 1);
+    }
+
+    #[test]
+    fn opening_directory_person_starts_conversation_in_hub() {
+        use xbabel_core::{ConversationKind, DirectoryPerson};
+        use xbabel_teams::org_chat::TeamsOrgLibraryChat;
+
+        let config = HubConfig {
+            accounts: vec![AccountConfig {
+                id: AccountId("teams-org".into()),
+                display_name: "Arbeit".into(),
+                provider: ProviderKind::TeamsOrg,
+                context: ContextKind::Work,
+            }],
+            ..HubConfig::default()
+        };
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(config, Box::new(store)).expect("boot");
+        hub.attach_org_library_chat(
+            TeamsOrgLibraryChat::connected(AccountId("teams-org".into()), Vec::new())
+                .with_my_user_id("me")
+                .with_directory_hits(vec![DirectoryPerson {
+                    id: "ada-id".into(),
+                    account_id: AccountId("teams-org".into()),
+                    display_name: "Ada Lovelace".into(),
+                    email: Some("ada@contoso.example".into()),
+                }]),
+        );
+        let hits = hub
+            .search_directory_people(&AccountId("teams-org".into()), "Ada")
+            .expect("search");
+        assert_eq!(hub.directory_hits().len(), 1);
+        let (conversation, participant) = hub
+            .open_directory_person(&hits[0].directory_person)
+            .expect("open");
+        assert_eq!(conversation.kind, ConversationKind::Direct);
+        assert_eq!(conversation.title, "Ada Lovelace");
+        assert_eq!(participant.id, "ada-id");
+        assert_eq!(
+            hub.open_thread().map(|thread| thread.conversation_id.as_str()),
+            Some(conversation.id.as_str())
+        );
+        assert!(
+            hub.visible_conversations()
+                .iter()
+                .any(|row| row.id == conversation.id)
+        );
+    }
+
+    #[test]
     fn org_library_provider_error_leaves_cache_and_sets_hub_error() {
         use xbabel_core::{ChatLine, ConversationKind, ConversationSummary};
         use xbabel_teams::org_chat::TeamsOrgLibraryChat;
@@ -1594,12 +1755,15 @@ mod tests {
             Ok(())
         }
         fn answer(&mut self) -> Result<(), ProviderError> {
+            self.state = Some(CallState::Connected);
             Ok(())
         }
         fn reject(&mut self) -> Result<(), ProviderError> {
+            self.state = Some(CallState::Ended);
             Ok(())
         }
         fn hangup(&mut self) -> Result<(), ProviderError> {
+            self.state = Some(CallState::Ended);
             Ok(())
         }
         fn set_muted(&mut self, _muted: bool) -> Result<(), ProviderError> {
@@ -1822,13 +1986,13 @@ mod tests {
     }
 
     #[test]
-    fn org_direct_call_answers_into_calls_and_ignores_a_second_ring() {
+    fn org_group_call_places_onto_hub_calls_surface() {
+        use std::cell::RefCell;
+        use std::rc::Rc;
         use xbabel_core::{ConversationKind, SessionHealth};
+        use xbabel_teams::org_call::{FakeOrgCallTransport, TeamsOrgLibraryCall};
 
-        let mut config = two_teams_config();
-        config.work_quiet_hours.enabled = true;
-        config.work_quiet_hours.active_start_hour = 8;
-        config.work_quiet_hours.active_end_hour = 18;
+        let config = two_teams_config();
         let store = SqliteHubStore::open_in_memory().expect("store");
         let mut hub = HubController::boot(config, Box::new(store)).expect("boot");
         hub.attach_chat_provider(Box::new(FakeChat {
@@ -1857,15 +2021,46 @@ mod tests {
             messages: Ok(Vec::new()),
             send_error: None,
         }));
+        let log = Rc::new(RefCell::new(Vec::new()));
+        hub.attach_org_library_call(TeamsOrgLibraryCall::connected(
+            AccountId("teams:org:1".into()),
+            FakeOrgCallTransport::recording(Rc::clone(&log)),
+        ));
+        hub.refresh_live_inbox();
+
+        assert!(hub.can_place_call("group"));
+        hub.place_call("group").expect("place group");
+        assert_eq!(hub.section(), HubSection::Calls);
+        assert_eq!(
+            hub.call_banner().map(|banner| banner.state),
+            Some(CallState::Connected)
+        );
+        assert_eq!(
+            hub.call_video_account().map(|id| id.0.as_str()),
+            Some("teams:org:1")
+        );
+        assert_eq!(log.borrow().as_slice(), &["place:group".to_string()]);
+    }
+
+    #[test]
+    fn org_direct_call_answers_and_quiet_hours_keep_banner() {
+        use xbabel_core::{ConversationKind, SessionHealth};
+
+        let mut config = two_teams_config();
+        config.work_quiet_hours.enabled = true;
+        config.work_quiet_hours.active_start_hour = 8;
+        config.work_quiet_hours.active_end_hour = 18;
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(config, Box::new(store)).expect("boot");
         hub.attach_chat_provider(Box::new(FakeChat {
-            account_id: AccountId("teams:personal:2".into()),
+            account_id: AccountId("teams:org:1".into()),
             health: SessionHealth::Connected,
             conversations: Ok(vec![chat_summary(
-                "home",
-                "teams:personal:2",
-                ContextKind::Personal,
+                "ada",
+                "teams:org:1",
+                ContextKind::Work,
                 ConversationKind::Direct,
-                "Home",
+                "Ada",
                 0,
                 "hi",
             )]),
@@ -1878,14 +2073,8 @@ mod tests {
         }));
         hub.refresh_live_inbox();
         assert!(hub.can_place_call("ada"));
-        assert!(!hub.can_place_call("group"));
-        assert!(!hub.can_place_call("home"));
         hub.place_call("ada").expect("place");
         assert_eq!(hub.section(), HubSection::Calls);
-        assert_eq!(
-            hub.call_video_account().map(|id| id.0.as_str()),
-            Some("teams:org:1")
-        );
         hub.hangup_call(&AccountId("teams:org:1".into()))
             .expect("hangup");
         let alert = hub.receive_incoming_call(&AccountId("teams:org:1".into()), 22);
@@ -1899,15 +2088,163 @@ mod tests {
         hub.answer_call(&AccountId("teams:org:1".into()))
             .expect("answer");
         assert_eq!(hub.section(), HubSection::Calls);
-        hub.receive_incoming_call(&AccountId("teams:org:1".into()), 10);
+        hub.mute_call(&AccountId("teams:org:1".into()), true)
+            .expect("mute");
+    }
+
+    #[test]
+    fn accepting_incoming_on_busy_account_ends_active_call() {
+        use xbabel_core::{ConversationKind, SessionHealth};
+
+        let config = two_teams_config();
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(config, Box::new(store)).expect("boot");
+        hub.attach_chat_provider(Box::new(FakeChat {
+            account_id: AccountId("teams:org:1".into()),
+            health: SessionHealth::Connected,
+            conversations: Ok(vec![chat_summary(
+                "ada",
+                "teams:org:1",
+                ContextKind::Work,
+                ConversationKind::Direct,
+                "Ada",
+                0,
+                "hi",
+            )]),
+            messages: Ok(Vec::new()),
+            send_error: None,
+        }));
+        hub.attach_call_provider(Box::new(FakeCall {
+            account_id: AccountId("teams:org:1".into()),
+            state: None,
+        }));
+        hub.refresh_live_inbox();
+        hub.place_call("ada").expect("active call");
         assert_eq!(
             hub.call_banner().map(|banner| banner.state),
             Some(CallState::Connected)
         );
-        hub.mute_call(&AccountId("teams:org:1".into()), true)
-            .expect("mute");
+
+        let alert = hub.receive_incoming_call(&AccountId("teams:org:1".into()), 12);
+        assert!(alert.badge);
+        assert_eq!(
+            hub.call_banner().map(|banner| banner.state),
+            Some(CallState::RingingIncoming)
+        );
+
+        hub.answer_call(&AccountId("teams:org:1".into()))
+            .expect("accept replaces active");
+        assert_eq!(
+            hub.call_banner().map(|banner| banner.state),
+            Some(CallState::Connected)
+        );
+        assert_eq!(hub.section(), HubSection::Calls);
+    }
+
+    #[test]
+    fn rejecting_incoming_on_busy_account_leaves_active_call() {
+        use xbabel_core::{ConversationKind, SessionHealth};
+
+        let config = two_teams_config();
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(config, Box::new(store)).expect("boot");
+        hub.attach_chat_provider(Box::new(FakeChat {
+            account_id: AccountId("teams:org:1".into()),
+            health: SessionHealth::Connected,
+            conversations: Ok(vec![chat_summary(
+                "ada",
+                "teams:org:1",
+                ContextKind::Work,
+                ConversationKind::Direct,
+                "Ada",
+                0,
+                "hi",
+            )]),
+            messages: Ok(Vec::new()),
+            send_error: None,
+        }));
+        hub.attach_call_provider(Box::new(FakeCall {
+            account_id: AccountId("teams:org:1".into()),
+            state: None,
+        }));
+        hub.refresh_live_inbox();
+        hub.place_call("ada").expect("active call");
+        hub.receive_incoming_call(&AccountId("teams:org:1".into()), 12);
+        assert_eq!(
+            hub.call_banner().map(|banner| banner.state),
+            Some(CallState::RingingIncoming)
+        );
+
         hub.reject_call(&AccountId("teams:org:1".into()))
-            .expect("reject");
+            .expect("reject leaves active");
+        assert_eq!(
+            hub.call_banner().map(|banner| banner.state),
+            Some(CallState::Connected)
+        );
+        assert_eq!(
+            hub.call_video_account().map(|id| id.0.as_str()),
+            Some("teams:org:1")
+        );
+    }
+
+    #[test]
+    fn org_call_leaves_other_account_untouched() {
+        use xbabel_core::{ConversationKind, SessionHealth};
+
+        let config = two_teams_config();
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(config, Box::new(store)).expect("boot");
+        hub.attach_chat_provider(Box::new(FakeChat {
+            account_id: AccountId("teams:org:1".into()),
+            health: SessionHealth::Connected,
+            conversations: Ok(vec![chat_summary(
+                "ada",
+                "teams:org:1",
+                ContextKind::Work,
+                ConversationKind::Direct,
+                "Ada",
+                0,
+                "hi",
+            )]),
+            messages: Ok(Vec::new()),
+            send_error: None,
+        }));
+        hub.attach_chat_provider(Box::new(FakeChat {
+            account_id: AccountId("teams:personal:2".into()),
+            health: SessionHealth::Connected,
+            conversations: Ok(vec![chat_summary(
+                "home",
+                "teams:personal:2",
+                ContextKind::Personal,
+                ConversationKind::Direct,
+                "Home",
+                0,
+                "hi",
+            )]),
+            messages: Ok(vec![xbabel_core::ChatLine {
+                id: "1".into(),
+                body: "personal still here".into(),
+            }]),
+            send_error: None,
+        }));
+        hub.attach_call_provider(Box::new(FakeCall {
+            account_id: AccountId("teams:org:1".into()),
+            state: None,
+        }));
+        hub.refresh_live_inbox();
+        hub.place_call("ada").expect("org call");
+
+        hub.open_conversation("home")
+            .expect("Personal Conversation stays openable during Org Call");
+        assert_eq!(
+            hub.open_thread().unwrap().lines[0].body,
+            "personal still here"
+        );
+        assert!(!hub.can_place_call("home"));
+        assert_eq!(
+            hub.call_banner().map(|b| b.account_id.0.as_str()),
+            Some("teams:org:1")
+        );
     }
 
     struct LockStage {
