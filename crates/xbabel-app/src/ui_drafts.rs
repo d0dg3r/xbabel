@@ -22,7 +22,13 @@ impl XbabelHubView {
         } else {
             surface::DraftsFront::Idle
         };
-        let shell = surface::drafts_shell(front);
+        let mut shell = surface::drafts_shell(front);
+        if let Some(enter) = shell.filled_gold.as_mut() {
+            let (fill, text) =
+                surface::section_button(self.front_surface(), enter.fill, enter.text);
+            enter.fill = fill;
+            enter.text = text;
+        }
 
         h_flex()
             .flex_1()

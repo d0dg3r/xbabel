@@ -960,7 +960,7 @@ impl XbabelHubView {
         for (index, hit) in search_hits.into_iter().enumerate() {
             let area = hit.area;
             let field = hit.field;
-            areas = areas.child(Self::settings_action_button(
+            areas = areas.child(self.settings_action_button(
                 ("settings-search-hit", index),
                 hit.label,
                 false,
@@ -1005,7 +1005,7 @@ impl XbabelHubView {
                             .settings_field_label(SettingsField::HubBackupPassphraseAgain),
                     )
                     .child(Input::new(&self.hub_backup_passphrase_again_input).mask_toggle())
-                    .child(Self::settings_action_button(
+                    .child(self.settings_action_button(
                         "hub-backup-create",
                         hub_backup_create,
                         backup_create_commits, &filled_gold,
@@ -1019,7 +1019,7 @@ impl XbabelHubView {
                             .settings_field_label(SettingsField::HubBackupPassphrase),
                     )
                     .child(Input::new(&self.hub_backup_import_passphrase_input).mask_toggle())
-                    .child(Self::settings_action_button(
+                    .child(self.settings_action_button(
                         "hub-backup-import-file",
                         hub_backup_import,
                         false, &filled_gold,
@@ -1034,21 +1034,21 @@ impl XbabelHubView {
                             .gap_2()
                             .items_center()
                             .child(div().font_family(surface::settings_body().family).font_weight(FontWeight(f32::from(surface::settings_body().weight))).text_size(px(f32::from(surface::settings_body().size_px))).text_color(Self::settings_rgba(surface::settings_body().color)).child(name))
-                            .child(Self::settings_action_button(
+                            .child(self.settings_action_button(
                                 ("hub-backup-delete", index),
                                 hub_backup_delete,
                                 false, &filled_gold,
                                 move |this, _, cx| this.delete_listed_hub_backup(&delete_name, cx),
                                 cx,
                             ))
-                            .child(Self::settings_action_button(
+                            .child(self.settings_action_button(
                                 ("hub-backup-save", index),
                                 hub_backup_save,
                                 false, &filled_gold,
                                 move |this, _, cx| this.save_listed_hub_backup(&save_name, cx),
                                 cx,
                             ))
-                            .child(Self::settings_action_button(
+                            .child(self.settings_action_button(
                                 ("hub-backup-import", index),
                                 hub_backup_import,
                                 false, &filled_gold,
@@ -1061,14 +1061,14 @@ impl XbabelHubView {
                     .when_some(pending, |column, names| {
                         column
                             .child(Self::settings_status_line(self.hub.hub_backup_replace_warning(&names), surface::SettingsStatus::Warning))
-                            .child(Self::settings_action_button(
+                            .child(self.settings_action_button(
                                 "hub-backup-confirm",
                                 self.hub.settings_field_label(SettingsField::HubBackupConfirm),
                                 true, &filled_gold,
                                 |this, _, cx| this.confirm_hub_backup_replace(cx),
                                 cx,
                             ))
-                            .child(Self::settings_action_button(
+                            .child(self.settings_action_button(
                                 "hub-backup-cancel",
                                 self.hub.settings_field_label(SettingsField::HubBackupCancel),
                                 false, &filled_gold,
@@ -1431,7 +1431,7 @@ impl XbabelHubView {
                         h_flex()
                             .items_center()
                             .gap_3()
-                            .child(Self::settings_action_button(
+                            .child(self.settings_action_button(
                                 "onb-submit",
                                 if is_ics {
                                     self.hub.settings_add_ics()
@@ -1525,7 +1525,7 @@ impl XbabelHubView {
                                                 },
                                                 cx,
                                             ))
-                                            .child(Self::settings_action_button(
+                                            .child(self.settings_action_button(
                                                 ("chat-delete", idx),
                                                 self.hub.settings_delete_account(),
                                                 false, &filled_gold,
@@ -1624,7 +1624,7 @@ impl XbabelHubView {
                                         },
                                         cx,
                                     ))
-                                    .child(Self::settings_action_button(
+                                    .child(self.settings_action_button(
                                         ("src-delete", idx),
                                         self.hub.settings_delete_account(),
                                         false, &filled_gold,
@@ -1705,7 +1705,7 @@ impl XbabelHubView {
                                 .child(
                                     h_flex()
                                         .gap_2()
-                                        .child(Self::settings_action_button(
+                                        .child(self.settings_action_button(
                                             ("teams-vis", idx),
                                             self.hub.settings_teams_open_window(),
                                             true, &filled_gold,
@@ -1728,7 +1728,7 @@ impl XbabelHubView {
                                             },
                                             cx,
                                         ))
-                                        .child(Self::settings_action_button(
+                                        .child(self.settings_action_button(
                                             ("teams-stop", idx),
                                             "Stop",
                                             false, &filled_gold,
@@ -1740,7 +1740,7 @@ impl XbabelHubView {
                                             },
                                             cx,
                                         ))
-                                        .child(Self::settings_action_button(
+                                        .child(self.settings_action_button(
                                             ("teams-head", idx),
                                             self.hub.settings_teams_without_window(),
                                             false, &filled_gold,
@@ -1752,7 +1752,7 @@ impl XbabelHubView {
                                             },
                                             cx,
                                         ))
-                                        .child(Self::settings_action_button(
+                                        .child(self.settings_action_button(
                                             ("teams-probe", idx),
                                             self.hub.settings_teams_check_session(),
                                             false, &filled_gold,
@@ -1761,7 +1761,7 @@ impl XbabelHubView {
                                             },
                                             cx,
                                         ))
-                                        .child(Self::settings_action_button(
+                                        .child(self.settings_action_button(
                                             ("teams-delete", idx),
                                             self.hub.settings_delete_account(),
                                             false, &filled_gold,
@@ -1855,7 +1855,7 @@ impl XbabelHubView {
                                     .child(self.hub.settings_field_label(SettingsField::JitsiBaseUrl)),
                             )
                             .child(div().flex_1().child(Input::new(&self.jitsi_base_input)))
-                            .child(Self::settings_action_button(
+                            .child(self.settings_action_button(
                                 "cfg-save-jitsi",
                                 self.hub.settings_save_label(),
                                 true, &filled_gold,
@@ -2059,7 +2059,7 @@ impl XbabelHubView {
                                     .child(self.hub.settings_field_label(SettingsField::BabelfishOllamaUrl)),
                             )
                             .child(div().flex_1().child(Input::new(&self.babelfish_ollama_input)))
-                            .child(Self::settings_action_button(
+                            .child(self.settings_action_button(
                                 "babelfish-save-ollama",
                                 self.hub.settings_save_label(),
                                 true, &filled_gold,
@@ -2091,7 +2091,7 @@ impl XbabelHubView {
                                     .child(self.hub.settings_field_label(SettingsField::BabelfishModel)),
                             )
                             .child(div().flex_1().child(Input::new(&self.babelfish_model_input)))
-                            .child(Self::settings_action_button(
+                            .child(self.settings_action_button(
                                 "babelfish-save-model",
                                 self.hub.settings_save_label(),
                                 true, &filled_gold,
@@ -2129,7 +2129,7 @@ impl XbabelHubView {
                                     .flex_1()
                                     .child(Input::new(&self.babelfish_translate_input)),
                             )
-                            .child(Self::settings_action_button(
+                            .child(self.settings_action_button(
                                 "babelfish-save-lang",
                                 self.hub.settings_save_label(),
                                 true, &filled_gold,

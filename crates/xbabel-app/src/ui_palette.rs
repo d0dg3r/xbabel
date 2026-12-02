@@ -72,6 +72,14 @@ impl XbabelHubView {
     pub(crate) fn render_command_palette(&self, cx: &mut Context<Self>) -> impl IntoElement {
         let items = self.palette_results(cx);
         let selected_idx = self.palette_selected_idx.min(items.len().saturating_sub(1));
+        let face = surface::shell_chrome(surface::ShellChrome::CommandPalette);
+        let front = self.front_surface();
+        let text_button = surface::chrome_commit(
+            surface::ShellChrome::CommandPalette,
+            front,
+            surface::Commit::Absent,
+        )
+        .unwrap_or(face.button);
 
         v_flex()
             .id("palette-backdrop")
@@ -94,9 +102,9 @@ impl XbabelHubView {
                     .p_4()
                     .gap_3()
                     .rounded_lg()
-                    .bg(rgb(PANEL_BG))
+                    .bg(surface_rgba(face.card))
                     .border_1()
-                    .border_color(rgb(GOLD))
+                    .border_color(surface_rgba(face.meta.color))
                     .on_mouse_down(
                         MouseButton::Left,
                         cx.listener(|_, _, _, cx| cx.stop_propagation()),
@@ -108,15 +116,18 @@ impl XbabelHubView {
                             .justify_between()
                             .child(
                                 div()
-                                    .text_xs()
-                                    .font_bold()
-                                    .text_color(rgb(GOLD))
+                                    .font_family(face.title.family)
+                                    .font_weight(FontWeight(f32::from(face.title.weight)))
+                                    .text_size(px(f32::from(face.title.size_px)))
+                                    .text_color(surface_rgba(face.title.color))
                                     .child(self.hub.palette_title()),
                             )
                             .child(
                                 div()
-                                    .text_xs()
-                                    .text_color(rgb(TEXT_MUTED))
+                                    .font_family(face.meta.family)
+                                    .font_weight(FontWeight(f32::from(face.meta.weight)))
+                                    .text_size(px(f32::from(face.meta.size_px)))
+                                    .text_color(surface_rgba(face.meta.color))
                                     .child(self.hub.palette_key_hint()),
                             ),
                     )
@@ -132,22 +143,26 @@ impl XbabelHubView {
                                 el.child(
                                     div()
                                         .p_3()
-                                        .text_xs()
-                                        .text_color(rgb(TEXT_MUTED))
+                                        .font_family(face.meta.family)
+                                        .font_weight(FontWeight(f32::from(face.meta.weight)))
+                                        .text_size(px(f32::from(face.meta.size_px)))
+                                        .text_color(surface_rgba(face.meta.color))
                                         .child(self.hub.palette_empty()),
                                 )
                             })
                             .children(items.into_iter().enumerate().map(|(idx, item)| {
                                 let is_selected = idx == selected_idx;
-                                let border = if is_selected { GOLD } else { BORDER_HEX };
-                                let bg = if is_selected { CARD_BG } else { RAIL_BG };
+                                let row = surface::navigation(if is_selected {
+                                    surface::NavigationState::Active
+                                } else {
+                                    surface::NavigationState::Inactive
+                                });
                                 let click_item = item.clone();
-                                let (title, subtitle, badge, badge_color) = match &item {
+                                let (title, subtitle, badge) = match &item {
                                     PaletteItem::Command { label, hint, .. } => (
                                         (*label).to_string(),
                                         (*hint).to_string(),
                                         self.hub.palette_command_badge(),
-                                        GOLD,
                                     ),
                                     PaletteItem::Event {
                                         title,
@@ -162,7 +177,6 @@ impl XbabelHubView {
                                         } else {
                                             self.hub.palette_event_badge()
                                         },
-                                        TEAL,
                                     ),
                                 };
 
@@ -172,9 +186,9 @@ impl XbabelHubView {
                                     .px_3()
                                     .py_2()
                                     .rounded_md()
-                                    .bg(rgb(bg))
-                                    .border_1()
-                                    .border_color(rgb(border))
+                                    .when_some(row.background, |line, background| {
+                                        line.bg(surface_rgba(background))
+                                    })
                                     .items_center()
                                     .justify_between()
                                     .cursor_pointer()
@@ -186,15 +200,22 @@ impl XbabelHubView {
                                             .gap_1()
                                             .child(
                                                 div()
-                                                    .text_xs()
-                                                    .font_semibold()
-                                                    .text_color(rgb(TEXT_MAIN))
+                                                    .font_family(face.body.family)
+                                                    .font_weight(FontWeight(f32::from(
+                                                        face.body.weight,
+                                                    )))
+                                                    .text_size(px(f32::from(face.body.size_px)))
+                                                    .text_color(surface_rgba(face.body.color))
                                                     .child(title),
                                             )
                                             .child(
                                                 div()
-                                                    .text_xs()
-                                                    .text_color(rgb(TEXT_MUTED))
+                                                    .font_family(face.meta.family)
+                                                    .font_weight(FontWeight(f32::from(
+                                                        face.meta.weight,
+                                                    )))
+                                                    .text_size(px(f32::from(face.meta.size_px)))
+                                                    .text_color(surface_rgba(face.meta.color))
                                                     .child(subtitle),
                                             ),
                                     )
@@ -202,10 +223,13 @@ impl XbabelHubView {
                                         div()
                                             .px_2()
                                             .py_1()
-                                            .rounded_sm()
-                                            .bg(rgb(PANEL_BG))
-                                            .text_xs()
-                                            .text_color(rgb(badge_color))
+                                            .font_family(face.meta.family)
+                                            .font_weight(FontWeight(f32::from(face.meta.weight)))
+                                            .text_size(px(f32::from(face.meta.size_px)))
+                                            .text_color(surface_rgba(text_button.text))
+                                            .when_some(text_button.fill, |badge, fill| {
+                                                badge.bg(surface_rgba(fill))
+                                            })
                                             .child(badge),
                                     )
                             })),

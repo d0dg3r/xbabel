@@ -643,6 +643,155 @@ pub fn settings_chrome() -> &'static [SurfaceColor] {
     ]
 }
 
+/// An editor, a sheet, or the command palette covering the section.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum FrontCover {
+    Editor,
+    Sheet,
+    CommandPalette,
+}
+
+/// What is in front. Only that surface may show a filled gold button.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum FrontSurface {
+    Section,
+    Cover(FrontCover),
+}
+
+/// A filled gold button on the section behind the front surface becomes text.
+pub fn section_button(
+    front: FrontSurface,
+    fill: Option<SurfaceColor>,
+    text: SurfaceColor,
+) -> (Option<SurfaceColor>, SurfaceColor) {
+    let gold = ChromeRole::FilledGold.color();
+    match front {
+        FrontSurface::Section => (fill, text),
+        FrontSurface::Cover(_) => {
+            if fill == Some(gold) {
+                (None, ChromeRole::Text.color())
+            } else {
+                (fill, text)
+            }
+        }
+    }
+}
+
+/// Whether the front surface has an action that commits or enters.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Commit {
+    Present,
+    Absent,
+}
+
+/// The front surface's filled gold button, when it commits or enters.
+pub fn front_commit(front: FrontSurface, commit: Commit) -> Option<ActionRole> {
+    let _ = front;
+    match commit {
+        Commit::Absent => None,
+        Commit::Present => Some(ActionRole {
+            fill: Some(ChromeRole::FilledGold.color()),
+            text: ChromeRole::Navy.color(),
+        }),
+    }
+}
+
+/// Filled gold on the command palette, stage bar, or reminder banner.
+/// Only the front section's commit-or-enter action takes it.
+pub fn chrome_commit(
+    piece: ShellChrome,
+    front: FrontSurface,
+    commit: Commit,
+) -> Option<ActionRole> {
+    let on_front_section = matches!(
+        (piece, front, commit),
+        (
+            ShellChrome::ReminderBanner,
+            FrontSurface::Section,
+            Commit::Present
+        )
+    );
+    on_front_section.then_some(ActionRole {
+        fill: Some(ChromeRole::FilledGold.color()),
+        text: ChromeRole::Navy.color(),
+    })
+}
+
+/// Warning and error on the palette, stage bar, and reminder banner.
+/// They are status colors, not a filled gold button.
+pub fn chrome_status(piece: ShellChrome, role: StatusRole) -> StatusPaint {
+    let _ = piece;
+    match role {
+        StatusRole::Warning => StatusPaint {
+            color: SurfaceColor::Opaque(0xFB_BF_24),
+            button_background: None,
+        },
+        StatusRole::Error => StatusPaint {
+            color: SurfaceColor::Opaque(0x7F_1D_1D),
+            button_background: None,
+        },
+    }
+}
+
+/// The MeetingStage stays the provider's page. This system does not skin it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct MeetingStageSurface {
+    pub provider_page: bool,
+    pub hub_card: Option<SurfaceColor>,
+}
+
+pub fn meeting_stage_surface() -> MeetingStageSurface {
+    MeetingStageSurface {
+        provider_page: true,
+        hub_card: None,
+    }
+}
+
+/// Command palette, stage bar, and reminder banner share the section roles.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ShellChrome {
+    CommandPalette,
+    StageBar,
+    ReminderBanner,
+}
+
+/// Type, card, and button roles for one of those chrome pieces.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ChromeFace {
+    pub title: TypeRole,
+    pub body: TypeRole,
+    pub meta: TypeRole,
+    pub card: SurfaceColor,
+    pub button: ActionRole,
+}
+
+pub fn shell_chrome(piece: ShellChrome) -> ChromeFace {
+    let _ = piece;
+    let text = SurfaceColor::Opaque(0xF8_FA_FC);
+    ChromeFace {
+        title: TypeRole {
+            family: "Inter",
+            weight: 600,
+            size_px: 20,
+            color: text,
+        },
+        body: TypeRole {
+            family: "Inter",
+            weight: 400,
+            size_px: 14,
+            color: text,
+        },
+        meta: TypeRole {
+            family: "Inter",
+            weight: 400,
+            size_px: 12,
+            color: SurfaceColor::Opaque(0x94_A3_B8),
+        },
+        card: SurfaceColor::Opaque(0x16_24_4C),
+        button: ActionRole { fill: None, text },
+    }
+}
+
 pub fn navigation(state: NavigationState) -> NavigationPaint {
     let text = chrome_color(ChromeRole::Text);
     match state {
@@ -1327,6 +1476,247 @@ mod tests {
             "bundled face names Inter"
         );
         assert!(inter_license().contains("SIL Open Font License"));
+    }
+
+    #[test]
+    fn command_palette_uses_the_shared_type_card_and_button_roles() {
+        assert_eq!(
+            shell_chrome(ShellChrome::CommandPalette),
+            ChromeFace {
+                title: TypeRole {
+                    family: "Inter",
+                    weight: 600,
+                    size_px: 20,
+                    color: SurfaceColor::Opaque(0xF8_FA_FC),
+                },
+                body: TypeRole {
+                    family: "Inter",
+                    weight: 400,
+                    size_px: 14,
+                    color: SurfaceColor::Opaque(0xF8_FA_FC),
+                },
+                meta: TypeRole {
+                    family: "Inter",
+                    weight: 400,
+                    size_px: 12,
+                    color: SurfaceColor::Opaque(0x94_A3_B8),
+                },
+                card: SurfaceColor::Opaque(0x16_24_4C),
+                button: ActionRole {
+                    fill: None,
+                    text: SurfaceColor::Opaque(0xF8_FA_FC),
+                },
+            }
+        );
+    }
+
+    #[test]
+    fn stage_bar_uses_the_shared_type_card_and_button_roles() {
+        assert_eq!(
+            shell_chrome(ShellChrome::StageBar),
+            ChromeFace {
+                title: TypeRole {
+                    family: "Inter",
+                    weight: 600,
+                    size_px: 20,
+                    color: SurfaceColor::Opaque(0xF8_FA_FC),
+                },
+                body: TypeRole {
+                    family: "Inter",
+                    weight: 400,
+                    size_px: 14,
+                    color: SurfaceColor::Opaque(0xF8_FA_FC),
+                },
+                meta: TypeRole {
+                    family: "Inter",
+                    weight: 400,
+                    size_px: 12,
+                    color: SurfaceColor::Opaque(0x94_A3_B8),
+                },
+                card: SurfaceColor::Opaque(0x16_24_4C),
+                button: ActionRole {
+                    fill: None,
+                    text: SurfaceColor::Opaque(0xF8_FA_FC),
+                },
+            }
+        );
+    }
+
+    #[test]
+    fn reminder_banner_uses_the_shared_type_card_and_button_roles() {
+        assert_eq!(
+            shell_chrome(ShellChrome::ReminderBanner),
+            ChromeFace {
+                title: TypeRole {
+                    family: "Inter",
+                    weight: 600,
+                    size_px: 20,
+                    color: SurfaceColor::Opaque(0xF8_FA_FC),
+                },
+                body: TypeRole {
+                    family: "Inter",
+                    weight: 400,
+                    size_px: 14,
+                    color: SurfaceColor::Opaque(0xF8_FA_FC),
+                },
+                meta: TypeRole {
+                    family: "Inter",
+                    weight: 400,
+                    size_px: 12,
+                    color: SurfaceColor::Opaque(0x94_A3_B8),
+                },
+                card: SurfaceColor::Opaque(0x16_24_4C),
+                button: ActionRole {
+                    fill: None,
+                    text: SurfaceColor::Opaque(0xF8_FA_FC),
+                },
+            }
+        );
+    }
+
+    #[test]
+    fn section_behind_an_open_editor_shows_no_filled_gold() {
+        let (fill, text) = section_button(
+            FrontSurface::Cover(FrontCover::Editor),
+            Some(SurfaceColor::Opaque(0xF5_C5_42)),
+            SurfaceColor::Opaque(0x09_10_24),
+        );
+        assert_eq!(fill, None);
+        assert_eq!(text, SurfaceColor::Opaque(0xF8_FA_FC));
+    }
+
+    #[test]
+    fn section_behind_an_open_sheet_shows_no_filled_gold() {
+        let (fill, text) = section_button(
+            FrontSurface::Cover(FrontCover::Sheet),
+            Some(SurfaceColor::Opaque(0xF5_C5_42)),
+            SurfaceColor::Opaque(0x0B_13_2B),
+        );
+        assert_eq!(fill, None);
+        assert_eq!(text, SurfaceColor::Opaque(0xF8_FA_FC));
+    }
+
+    #[test]
+    fn section_behind_an_open_command_palette_shows_no_filled_gold() {
+        let (fill, text) = section_button(
+            FrontSurface::Cover(FrontCover::CommandPalette),
+            Some(SurfaceColor::Opaque(0xF5_C5_42)),
+            SurfaceColor::Opaque(0x09_10_24),
+        );
+        assert_eq!(fill, None);
+        assert_eq!(text, SurfaceColor::Opaque(0xF8_FA_FC));
+    }
+
+    #[test]
+    fn section_in_front_keeps_its_filled_gold_button() {
+        let (fill, text) = section_button(
+            FrontSurface::Section,
+            Some(SurfaceColor::Opaque(0xF5_C5_42)),
+            SurfaceColor::Opaque(0x09_10_24),
+        );
+        assert_eq!(fill, Some(SurfaceColor::Opaque(0xF5_C5_42)));
+        assert_eq!(text, SurfaceColor::Opaque(0x09_10_24));
+    }
+
+    #[test]
+    fn open_editor_with_a_commit_shows_the_filled_gold_button() {
+        assert_eq!(
+            front_commit(FrontSurface::Cover(FrontCover::Editor), Commit::Present),
+            Some(ActionRole {
+                fill: Some(SurfaceColor::Opaque(0xF5_C5_42)),
+                text: SurfaceColor::Opaque(0x09_10_24),
+            })
+        );
+    }
+
+    #[test]
+    fn open_editor_without_a_commit_shows_no_filled_gold() {
+        assert_eq!(
+            front_commit(FrontSurface::Cover(FrontCover::Editor), Commit::Absent),
+            None
+        );
+    }
+
+    #[test]
+    fn reminder_enter_on_the_front_section_is_filled_gold() {
+        assert_eq!(
+            chrome_commit(
+                ShellChrome::ReminderBanner,
+                FrontSurface::Section,
+                Commit::Present
+            ),
+            Some(ActionRole {
+                fill: Some(SurfaceColor::Opaque(0xF5_C5_42)),
+                text: SurfaceColor::Opaque(0x09_10_24),
+            })
+        );
+    }
+
+    #[test]
+    fn reminder_behind_the_command_palette_shows_no_filled_gold() {
+        assert_eq!(
+            chrome_commit(
+                ShellChrome::ReminderBanner,
+                FrontSurface::Cover(FrontCover::CommandPalette),
+                Commit::Present
+            ),
+            None
+        );
+    }
+
+    #[test]
+    fn stage_bar_shows_no_filled_gold_button() {
+        assert_eq!(
+            chrome_commit(ShellChrome::StageBar, FrontSurface::Section, Commit::Absent),
+            None
+        );
+    }
+
+    #[test]
+    fn command_palette_shows_no_filled_gold_button() {
+        assert_eq!(
+            chrome_commit(
+                ShellChrome::CommandPalette,
+                FrontSurface::Cover(FrontCover::CommandPalette),
+                Commit::Absent
+            ),
+            None
+        );
+    }
+
+    #[test]
+    fn reminder_without_a_commit_shows_no_filled_gold() {
+        assert_eq!(
+            chrome_commit(
+                ShellChrome::ReminderBanner,
+                FrontSurface::Section,
+                Commit::Absent
+            ),
+            None
+        );
+    }
+
+    #[test]
+    fn reminder_warning_is_a_status_color_not_a_filled_gold_button() {
+        let paint = chrome_status(ShellChrome::ReminderBanner, StatusRole::Warning);
+        assert_eq!(paint.color, SurfaceColor::Opaque(0xFB_BF_24));
+        assert_eq!(paint.button_background, None);
+        assert_ne!(paint.color, SurfaceColor::Opaque(0xF5_C5_42));
+    }
+
+    #[test]
+    fn stage_bar_error_is_a_status_color_not_a_filled_gold_button() {
+        let paint = chrome_status(ShellChrome::StageBar, StatusRole::Error);
+        assert_eq!(paint.color, SurfaceColor::Opaque(0x7F_1D_1D));
+        assert_eq!(paint.button_background, None);
+        assert_ne!(paint.color, SurfaceColor::Opaque(0xF5_C5_42));
+    }
+
+    #[test]
+    fn meeting_stage_stays_the_provider_page() {
+        let stage = meeting_stage_surface();
+        assert!(stage.provider_page);
+        assert_eq!(stage.hub_card, None);
     }
 
     fn open_type_weight_class(bytes: &[u8]) -> u16 {

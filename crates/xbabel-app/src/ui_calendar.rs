@@ -5,9 +5,16 @@ pub(crate) struct TodayPaints {
 }
 
 impl TodayPaints {
-    fn from_actions(actions: &[surface::TodayAction]) -> Self {
+    fn from_actions(actions: &[surface::TodayAction], front: surface::FrontSurface) -> Self {
         Self {
-            next: surface::today_action_paints(actions).into_iter(),
+            next: surface::today_action_paints(actions)
+                .into_iter()
+                .map(|paint| {
+                    let (fill, text) = surface::section_button(front, paint.fill, paint.text);
+                    surface::ActionPaint { fill, text }
+                })
+                .collect::<Vec<_>>()
+                .into_iter(),
         }
     }
 
@@ -1167,13 +1174,35 @@ impl XbabelHubView {
                 h_flex()
                     .gap_3()
                     .items_center()
-                    .child(Self::pill_button(
-                        "ed-save",
-                        self.hub.calendar_save(),
-                        true,
-                        |this, _, cx| this.save_event_editor(cx),
-                        cx,
-                    ))
+                    .child({
+                        let front = self.front_surface();
+                        let save = if matches!(
+                            front,
+                            surface::FrontSurface::Cover(surface::FrontCover::Editor)
+                        ) {
+                            surface::front_commit(front, surface::Commit::Present)
+                                .expect("the editor commits")
+                        } else {
+                            surface::shell_chrome(surface::ShellChrome::CommandPalette).button
+                        };
+                        let copy = surface::shell_chrome(surface::ShellChrome::CommandPalette).body;
+                        div()
+                            .id("ed-save")
+                            .px_3()
+                            .py_2()
+                            .rounded_md()
+                            .font_family(copy.family)
+                            .font_weight(FontWeight(f32::from(copy.weight)))
+                            .text_size(px(f32::from(copy.size_px)))
+                            .text_color(surface_rgba(save.text))
+                            .when_some(save.fill, |button, fill| button.bg(surface_rgba(fill)))
+                            .cursor_pointer()
+                            .on_click(cx.listener(|this, _, _, cx| {
+                                this.save_event_editor(cx);
+                                cx.notify();
+                            }))
+                            .child(self.hub.calendar_save())
+                    })
                     .when_some(self.editor_status.clone(), |el, status| {
                         el.child(
                             div()
@@ -2027,7 +2056,8 @@ impl XbabelHubView {
         let sync_errors = self.hub.last_sync_errors().to_vec();
         let period_label = self.hub.calendar_period_label(self.hub.anchor_date());
         let on_today = self.hub.section() == HubSection::Today;
-        let mut today_paints = on_today.then(|| TodayPaints::from_actions(&self.today_actions()));
+        let mut today_paints = on_today
+            .then(|| TodayPaints::from_actions(&self.today_actions(), self.front_surface()));
         let new_event_paint = today_paints.as_mut().map(|paints| paints.take());
         let sync_paint = today_paints.as_mut().map(|paints| paints.take());
         let on_calendar = self.hub.section() == HubSection::Calendar;
@@ -2045,14 +2075,21 @@ impl XbabelHubView {
         } else {
             surface::CalendarAction::Secondary
         };
-        let paints = surface::calendar_front_actions(&[
+        let paints: Vec<surface::ActionPaint> = surface::calendar_front_actions(&[
             surface::CalendarAction::Secondary,
             surface::CalendarAction::Secondary,
             surface::CalendarAction::Secondary,
             new_event_role,
             surface::CalendarAction::Secondary,
             connect_role,
-        ]);
+        ])
+        .into_iter()
+        .map(|paint| {
+            let (fill, text) =
+                surface::section_button(self.front_surface(), paint.fill, paint.text);
+            surface::ActionPaint { fill, text }
+        })
+        .collect();
         let page_header = surface::calendar_page_header();
         let meta = surface::calendar_meta();
 
@@ -2314,13 +2351,30 @@ impl XbabelHubView {
                 let timer_str = format!("{:02}:{:02}", elapsed / 60, elapsed % 60);
                 let mute_label = self.hub.meeting_stage_mute_label();
                 let status_line = stage_status.clone();
+                let face = surface::shell_chrome(surface::ShellChrome::StageBar);
+                let front = self.front_surface();
+                let text_button = surface::chrome_commit(
+                    surface::ShellChrome::StageBar,
+                    front,
+                    surface::Commit::Absent,
+                )
+                .unwrap_or(face.button);
+                let warning = surface::chrome_status(
+                    surface::ShellChrome::StageBar,
+                    surface::StatusRole::Warning,
+                );
+                let provider_page = surface::meeting_stage_surface();
+                let _provider_page = provider_page.provider_page;
                 el.child(
                     h_flex()
                         .p_3()
                         .rounded_md()
-                        .bg(rgb(PANEL_BG))
+                        .bg(surface_rgba(face.card))
+                        .when_some(provider_page.hub_card, |bar, card| {
+                            bar.bg(surface_rgba(card))
+                        })
                         .border_1()
-                        .border_color(rgb(TEAL))
+                        .border_color(surface_rgba(face.meta.color))
                         .items_center()
                         .justify_between()
                         .gap_3()
@@ -2330,50 +2384,103 @@ impl XbabelHubView {
                                 .gap_2()
                                 .child(
                                     div()
-                                        .px_2()
-                                        .py_1()
-                                        .rounded_sm()
-                                        .bg(rgb(CARD_BG))
-                                        .text_xs()
-                                        .font_bold()
-                                        .text_color(rgb(TEAL))
+                                        .font_family(face.meta.family)
+                                        .font_weight(FontWeight(f32::from(face.meta.weight)))
+                                        .text_size(px(f32::from(face.meta.size_px)))
+                                        .text_color(surface_rgba(face.meta.color))
                                         .child(format!(
                                             "{} · {} · {timer_str}",
                                             self.hub.meeting_stage_live_label(),
                                             platform_label(stage.link.platform)
                                         )),
                                 )
-                                .child(div().text_xs().font_semibold().child(stage.title))
+                                .child(
+                                    div()
+                                        .font_family(face.body.family)
+                                        .font_weight(FontWeight(f32::from(face.body.weight)))
+                                        .text_size(px(f32::from(face.body.size_px)))
+                                        .text_color(surface_rgba(face.body.color))
+                                        .child(stage.title),
+                                )
                                 .when(self.hub.incoming_call_on_meeting_stage(), |row| {
                                     row.child(
                                         div()
-                                            .text_xs()
-                                            .font_semibold()
-                                            .text_color(rgb(GOLD))
+                                            .font_family(face.body.family)
+                                            .font_weight(FontWeight(f32::from(face.body.weight)))
+                                            .text_size(px(f32::from(face.body.size_px)))
+                                            .text_color(surface_rgba(warning.color))
+                                            .when_some(
+                                                warning.button_background,
+                                                |line, background| {
+                                                    line.bg(surface_rgba(background))
+                                                },
+                                            )
                                             .child(self.hub.meeting_stage_incoming_call_label()),
                                     )
                                 })
                                 .when_some(status_line, |el, msg| {
-                                    el.child(div().text_xs().text_color(rgb(TEXT_MUTED)).child(msg))
+                                    el.child(
+                                        div()
+                                            .font_family(face.meta.family)
+                                            .font_weight(FontWeight(f32::from(face.meta.weight)))
+                                            .text_size(px(f32::from(face.meta.size_px)))
+                                            .text_color(surface_rgba(face.meta.color))
+                                            .child(msg),
+                                    )
                                 }),
                         )
                         .child(
                             h_flex()
                                 .gap_2()
-                                .child(Self::pill_button(
-                                    "stage-mute",
-                                    mute_label,
-                                    stage.muted,
-                                    |this, _, cx| this.toggle_stage_mute(cx),
-                                    cx,
-                                ))
-                                .child(Self::pill_button(
-                                    "stage-leave",
-                                    self.hub.meeting_stage_leave_label(),
-                                    false,
-                                    |this, _, cx| this.leave_stage(cx),
-                                    cx,
-                                )),
+                                .child({
+                                    let muted = stage.muted;
+                                    let paint = if muted {
+                                        surface::navigation(surface::NavigationState::Active)
+                                    } else {
+                                        surface::NavigationPaint {
+                                            background: text_button.fill,
+                                            text: text_button.text,
+                                        }
+                                    };
+                                    div()
+                                        .id("stage-mute")
+                                        .px_3()
+                                        .py_2()
+                                        .rounded_md()
+                                        .font_family(face.body.family)
+                                        .font_weight(FontWeight(f32::from(face.body.weight)))
+                                        .text_size(px(f32::from(face.body.size_px)))
+                                        .text_color(surface_rgba(paint.text))
+                                        .when_some(paint.background, |button, background| {
+                                            button.bg(surface_rgba(background))
+                                        })
+                                        .cursor_pointer()
+                                        .on_click(cx.listener(|this, _, _, cx| {
+                                            this.toggle_stage_mute(cx);
+                                            cx.notify();
+                                        }))
+                                        .child(mute_label)
+                                })
+                                .child(
+                                    div()
+                                        .id("stage-leave")
+                                        .px_3()
+                                        .py_2()
+                                        .rounded_md()
+                                        .font_family(face.body.family)
+                                        .font_weight(FontWeight(f32::from(face.body.weight)))
+                                        .text_size(px(f32::from(face.body.size_px)))
+                                        .text_color(surface_rgba(text_button.text))
+                                        .when_some(text_button.fill, |button, fill| {
+                                            button.bg(surface_rgba(fill))
+                                        })
+                                        .cursor_pointer()
+                                        .on_click(cx.listener(|this, _, _, cx| {
+                                            this.leave_stage(cx);
+                                            cx.notify();
+                                        }))
+                                        .child(self.hub.meeting_stage_leave_label()),
+                                ),
                         ),
                 )
             })
@@ -2386,42 +2493,85 @@ impl XbabelHubView {
                     .primary_link
                     .as_ref()
                     .map(|link| platform_label(link.platform));
+                let face = surface::shell_chrome(surface::ShellChrome::ReminderBanner);
+                let warning = surface::chrome_status(
+                    surface::ShellChrome::ReminderBanner,
+                    surface::StatusRole::Warning,
+                );
+                let commit = if rem_has_link {
+                    surface::Commit::Present
+                } else {
+                    surface::Commit::Absent
+                };
+                let join = surface::chrome_commit(
+                    surface::ShellChrome::ReminderBanner,
+                    self.front_surface(),
+                    commit,
+                )
+                .unwrap_or(face.button);
                 el.child(
                     h_flex()
                         .p_3()
                         .rounded_md()
-                        .bg(rgb(AMBER_WARN_BG))
+                        .bg(surface_rgba(face.card))
                         .border_1()
-                        .border_color(rgb(GOLD))
+                        .border_color(surface_rgba(warning.color))
                         .items_center()
                         .justify_between()
                         .gap_3()
                         .child(
                             div()
-                                .text_xs()
-                                .font_semibold()
-                                .text_color(rgb(AMBER_WARN_TEXT))
+                                .font_family(face.body.family)
+                                .font_weight(FontWeight(f32::from(face.body.weight)))
+                                .text_size(px(f32::from(face.body.size_px)))
+                                .text_color(surface_rgba(warning.color))
+                                .when_some(warning.button_background, |line, background| {
+                                    line.bg(surface_rgba(background))
+                                })
                                 .child(self.hub.calendar_reminder_line(&rem.title, mins, platform)),
                         )
                         .child(
                             h_flex()
                                 .gap_2()
                                 .when(rem_has_link, |el| {
-                                    el.child(Self::pill_button(
-                                        "rem-join",
-                                        self.hub.calendar_join_now(),
-                                        true,
-                                        move |this, _, cx| this.join_meeting(&rem_join_id, cx),
-                                        cx,
-                                    ))
+                                    let join_fill = join.fill;
+                                    let join_text = join.text;
+                                    el.child(
+                                        div()
+                                            .id("rem-join")
+                                            .px_3()
+                                            .py_2()
+                                            .rounded_md()
+                                            .font_family(face.body.family)
+                                            .font_weight(FontWeight(f32::from(face.body.weight)))
+                                            .text_size(px(f32::from(face.body.size_px)))
+                                            .text_color(surface_rgba(join_text))
+                                            .when_some(join_fill, |button, fill| {
+                                                button.bg(surface_rgba(fill))
+                                            })
+                                            .cursor_pointer()
+                                            .on_click(cx.listener(move |this, _, _, cx| {
+                                                this.join_meeting(&rem_join_id, cx);
+                                                cx.notify();
+                                            }))
+                                            .child(self.hub.calendar_join_now()),
+                                    )
                                 })
-                                .child(Self::pill_button(
-                                    "rem-dismiss",
-                                    self.hub.calendar_dismiss(),
-                                    false,
-                                    move |this, _, _| this.hub.dismiss_reminder(&rem_dismiss_id),
-                                    cx,
-                                )),
+                                .child(
+                                    div()
+                                        .id("rem-dismiss")
+                                        .px_1()
+                                        .py_1()
+                                        .font_family(face.body.family)
+                                        .font_weight(FontWeight(f32::from(face.body.weight)))
+                                        .text_size(px(f32::from(face.body.size_px)))
+                                        .text_color(surface_rgba(face.button.text))
+                                        .cursor_pointer()
+                                        .on_click(cx.listener(move |this, _, _, _| {
+                                            this.hub.dismiss_reminder(&rem_dismiss_id);
+                                        }))
+                                        .child(self.hub.calendar_dismiss()),
+                                ),
                         ),
                 )
             })
@@ -2430,12 +2580,22 @@ impl XbabelHubView {
                     .clone()
                     .filter(|_| self.hub.active_stage().is_none()),
                 |el, err_msg| {
+                    let error = surface::chrome_status(
+                        surface::ShellChrome::StageBar,
+                        surface::StatusRole::Error,
+                    );
+                    let face = surface::shell_chrome(surface::ShellChrome::StageBar);
                     el.child(
                         div()
                             .p_2()
                             .rounded_md()
-                            .bg(rgb(DANGER_BG))
-                            .text_xs()
+                            .font_family(face.meta.family)
+                            .font_weight(FontWeight(f32::from(face.meta.weight)))
+                            .text_size(px(f32::from(face.meta.size_px)))
+                            .text_color(surface_rgba(error.color))
+                            .when_some(error.button_background, |line, background| {
+                                line.bg(surface_rgba(background))
+                            })
                             .child(self.hub.visible_notice(&err_msg)),
                     )
                 },
@@ -2452,12 +2612,22 @@ impl XbabelHubView {
                     })
                     .collect::<Vec<_>>()
                     .join(" | ");
+                let error = surface::chrome_status(
+                    surface::ShellChrome::ReminderBanner,
+                    surface::StatusRole::Error,
+                );
+                let face = surface::shell_chrome(surface::ShellChrome::ReminderBanner);
                 el.child(
                     div()
                         .p_2()
                         .rounded_md()
-                        .bg(rgb(DANGER_BG))
-                        .text_xs()
+                        .font_family(face.meta.family)
+                        .font_weight(FontWeight(f32::from(face.meta.weight)))
+                        .text_size(px(f32::from(face.meta.size_px)))
+                        .text_color(surface_rgba(error.color))
+                        .when_some(error.button_background, |line, background| {
+                            line.bg(surface_rgba(background))
+                        })
                         .child(self.hub.calendar_sync_notice(&msg)),
                 )
             })

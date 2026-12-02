@@ -58,7 +58,6 @@ const GOLD: u32 = 0xF5C542;
 const TEAL: u32 = 0x2DD4BF;
 const AMBER_WARN_BG: u32 = 0x451A03;
 const AMBER_WARN_TEXT: u32 = 0xFBBF24;
-const DANGER_BG: u32 = 0x7F1D1D;
 const TEXT_MAIN: u32 = 0xF8FAFC;
 const TEXT_MUTED: u32 = 0x94A3B8;
 
@@ -410,6 +409,27 @@ impl XbabelHubView {
             ]);
         }
         surface::paint_actions(&actions)
+            .into_iter()
+            .map(|mut paint| {
+                let (background, text) =
+                    surface::section_button(self.front_surface(), paint.background, paint.text);
+                paint.background = background;
+                paint.text = text;
+                paint
+            })
+            .collect()
+    }
+
+    fn front_surface(&self) -> surface::FrontSurface {
+        if self.palette_open {
+            surface::FrontSurface::Cover(surface::FrontCover::CommandPalette)
+        } else if self.editor_open {
+            surface::FrontSurface::Cover(surface::FrontCover::Editor)
+        } else if self.hub.person_sheet().is_some() {
+            surface::FrontSurface::Cover(surface::FrontCover::Sheet)
+        } else {
+            surface::FrontSurface::Section
+        }
     }
 
     fn shell_action<
@@ -464,17 +484,21 @@ impl XbabelHubView {
         cx: &mut Context<Self>,
     ) -> impl IntoElement + use<T, U, V> {
         let (bg, fg) = if active {
-            (GOLD, BG_NAVY)
+            let paint = surface::navigation(surface::NavigationState::Active);
+            (paint.background.expect("quiet gold tint"), paint.text)
         } else {
-            (CARD_BG, TEXT_MAIN)
+            (
+                surface::SurfaceColor::Opaque(CARD_BG),
+                surface::SurfaceColor::Opaque(TEXT_MAIN),
+            )
         };
         div()
             .id(id)
             .px_3()
             .py_2()
             .rounded_md()
-            .bg(rgb(bg))
-            .text_color(rgb(fg))
+            .bg(surface_rgba(bg))
+            .text_color(surface_rgba(fg))
             .text_xs()
             .font_semibold()
             .cursor_pointer()
@@ -586,6 +610,7 @@ impl XbabelHubView {
         U: Into<SharedString>,
         V: Fn(&mut Self, &mut Window, &mut Context<Self>) + 'static,
     >(
+        &self,
         id: T,
         label: U,
         commit: bool,
@@ -605,7 +630,9 @@ impl XbabelHubView {
         };
         let paints = surface::settings_front_actions(&prior);
         let paint = paints[paints.len() - 1];
-        if paint.background.is_some() {
+        let (background, text) =
+            surface::section_button(self.front_surface(), paint.background, paint.text);
+        if background.is_some() {
             filled.set(true);
         }
         let copy = surface::settings_body();
@@ -616,9 +643,9 @@ impl XbabelHubView {
             .font_family(copy.family)
             .font_weight(FontWeight(f32::from(copy.weight)))
             .text_size(px(f32::from(copy.size_px)))
-            .text_color(Self::settings_rgba(paint.text))
+            .text_color(Self::settings_rgba(text))
             .cursor_pointer()
-            .when_some(paint.background, |row, background| {
+            .when_some(background, |row, background| {
                 row.rounded_md().bg(Self::settings_rgba(background))
             })
             .on_click(cx.listener(move |this, _, window, cx| {
@@ -759,7 +786,7 @@ impl XbabelHubView {
                                     .child("xbabel"),
                             ),
                     )
-                    .child(Self::pill_button(
+                    .child(Self::navigation_control(
                         "rail-palette",
                         self.hub.palette_rail_label(),
                         self.palette_open,
