@@ -641,11 +641,7 @@ mod tests {
             )
             .with_thread(
                 "19:ada_me@unq.gbl.spaces",
-                vec![xbabel_core::ChatLine {
-                    id: "1".into(),
-                    body: "Ship the hub".into(),
-                    parts: Vec::new(),
-                }],
+                vec![xbabel_core::ChatLine::plain("1", "Ship the hub")],
                 1,
             )
             .with_send_error("chatsvc send down"),
