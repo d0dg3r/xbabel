@@ -960,7 +960,7 @@ impl HubController {
         self.session_use.insert(account_id.clone(), previous);
     }
 
-    fn apply_reported_call(&mut self, account_id: AccountId, state: Option<CallState>) {
+    pub(crate) fn apply_reported_call(&mut self, account_id: AccountId, state: Option<CallState>) {
         match state {
             Some(CallState::Connected) => self.finish_connected_call(account_id),
             Some(CallState::Dialing) => {
@@ -998,7 +998,7 @@ impl HubController {
         }
     }
 
-    fn call_provider_mut(
+    pub(crate) fn call_provider_mut(
         &mut self,
         account_id: &AccountId,
     ) -> Result<&mut Box<dyn CallProvider>, ProviderError> {

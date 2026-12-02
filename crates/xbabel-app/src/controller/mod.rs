@@ -2128,6 +2128,324 @@ mod tests {
     }
 
     #[test]
+    fn joining_work_teams_meeting_opens_org_call_not_meeting_stage() {
+        use std::cell::RefCell;
+        use std::rc::Rc;
+        use xbabel_core::MeetingPlatform;
+        use xbabel_store::InMemorySecretStore;
+        use xbabel_teams::org_call::{FakeOrgCallTransport, TeamsOrgLibraryCall};
+
+        let opened = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot_with_stage(
+            two_teams_config(),
+            None,
+            Box::new(store),
+            Box::new(InMemorySecretStore::default()),
+            Box::new(FakeStage {
+                opened: std::rc::Rc::clone(&opened),
+                muted: std::rc::Rc::new(std::cell::RefCell::new(false)),
+                closed: std::rc::Rc::new(std::cell::RefCell::new(0)),
+            }),
+        )
+        .expect("boot");
+        let log = Rc::new(RefCell::new(Vec::new()));
+        hub.attach_org_library_call(TeamsOrgLibraryCall::connected(
+            AccountId("teams:org:1".into()),
+            FakeOrgCallTransport::recording(Rc::clone(&log)),
+        ));
+        let url = "https://teams.microsoft.com/l/meetup-join/org-room";
+        hub.cached_events.push(UnifiedEvent {
+            id: "work-meet".into(),
+            title: "Townhall".into(),
+            start_epoch_secs: 10,
+            end_epoch_secs: 20,
+            source_accounts: vec![AccountId("teams:org:1".into())],
+            meeting_links: vec![MeetingLink {
+                platform: MeetingPlatform::Teams,
+                url: url.into(),
+            }],
+            ..UnifiedEvent::default()
+        });
+
+        hub.join_event_meeting("work-meet", 11)
+            .expect("Org Teams meeting joins as Call");
+
+        assert!(hub.active_stage().is_none(), "must not open MeetingStage");
+        assert!(opened.borrow().is_empty(), "stage must stay closed");
+        assert_eq!(
+            hub.call_banner().map(|banner| banner.state),
+            Some(CallState::Connected)
+        );
+        assert_eq!(
+            hub.call_banner()
+                .map(|banner| banner.account_id.0.as_str()),
+            Some("teams:org:1")
+        );
+        assert_eq!(hub.section(), HubSection::Calls);
+        assert_eq!(log.borrow().as_slice(), &[format!("join:{url}")]);
+    }
+
+    #[test]
+    fn joining_personal_teams_meeting_stays_on_meeting_stage() {
+        use std::cell::RefCell;
+        use std::rc::Rc;
+        use xbabel_core::MeetingPlatform;
+        use xbabel_store::InMemorySecretStore;
+        use xbabel_teams::org_call::{FakeOrgCallTransport, TeamsOrgLibraryCall};
+
+        let opened = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot_with_stage(
+            two_teams_config(),
+            None,
+            Box::new(store),
+            Box::new(InMemorySecretStore::default()),
+            Box::new(FakeStage {
+                opened: std::rc::Rc::clone(&opened),
+                muted: std::rc::Rc::new(std::cell::RefCell::new(false)),
+                closed: std::rc::Rc::new(std::cell::RefCell::new(0)),
+            }),
+        )
+        .expect("boot");
+        let log = Rc::new(RefCell::new(Vec::new()));
+        hub.attach_org_library_call(TeamsOrgLibraryCall::connected(
+            AccountId("teams:org:1".into()),
+            FakeOrgCallTransport::recording(Rc::clone(&log)),
+        ));
+        let url = "https://teams.live.com/meet/pers-room";
+        hub.cached_events.push(UnifiedEvent {
+            id: "pers-meet".into(),
+            title: "Family".into(),
+            start_epoch_secs: 10,
+            end_epoch_secs: 20,
+            source_accounts: vec![AccountId("teams:personal:2".into())],
+            meeting_links: vec![MeetingLink {
+                platform: MeetingPlatform::Teams,
+                url: url.into(),
+            }],
+            ..UnifiedEvent::default()
+        });
+
+        hub.join_event_meeting("pers-meet", 11)
+            .expect("Personal Teams meeting joins MeetingStage");
+
+        assert!(hub.call_banner().is_none(), "must not open a Call");
+        assert!(log.borrow().is_empty(), "Org Call transport must stay quiet");
+        assert_eq!(
+            hub.active_stage().map(|stage| stage.account_id.0.as_str()),
+            Some("teams:personal:2")
+        );
+        assert_eq!(
+            opened.borrow().as_slice(),
+            &[(
+                AccountId("teams:personal:2".into()),
+                ContextKind::Personal,
+                url.to_string()
+            )]
+        );
+    }
+
+    #[test]
+    fn work_and_personal_unified_events_pick_matching_teams_accounts() {
+        use std::cell::RefCell;
+        use std::rc::Rc;
+        use xbabel_core::MeetingPlatform;
+        use xbabel_store::InMemorySecretStore;
+        use xbabel_teams::org_call::{FakeOrgCallTransport, TeamsOrgLibraryCall};
+
+        let opened = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot_with_stage(
+            HubConfig {
+                accounts: vec![
+                    AccountConfig {
+                        id: AccountId("cal:work".into()),
+                        display_name: "Cal Work".into(),
+                        provider: ProviderKind::ExternalPlugin("caldav".into()),
+                        context: ContextKind::Work,
+                    },
+                    AccountConfig {
+                        id: AccountId("cal:pers".into()),
+                        display_name: "Cal Pers".into(),
+                        provider: ProviderKind::ExternalPlugin("caldav".into()),
+                        context: ContextKind::Personal,
+                    },
+                    AccountConfig {
+                        id: AccountId("teams:org:1".into()),
+                        display_name: "Work".into(),
+                        provider: ProviderKind::TeamsOrg,
+                        context: ContextKind::Work,
+                    },
+                    AccountConfig {
+                        id: AccountId("teams:personal:2".into()),
+                        display_name: "Personal".into(),
+                        provider: ProviderKind::TeamsPersonal,
+                        context: ContextKind::Personal,
+                    },
+                ],
+                ..HubConfig::default()
+            },
+            None,
+            Box::new(store),
+            Box::new(InMemorySecretStore::default()),
+            Box::new(FakeStage {
+                opened: std::rc::Rc::clone(&opened),
+                muted: std::rc::Rc::new(std::cell::RefCell::new(false)),
+                closed: std::rc::Rc::new(std::cell::RefCell::new(0)),
+            }),
+        )
+        .expect("boot");
+        let log = Rc::new(RefCell::new(Vec::new()));
+        hub.attach_org_library_call(TeamsOrgLibraryCall::connected(
+            AccountId("teams:org:1".into()),
+            FakeOrgCallTransport::recording(Rc::clone(&log)),
+        ));
+        let org_url = "https://teams.microsoft.com/l/meetup-join/org-room";
+        let pers_url = "https://teams.live.com/meet/pers-room";
+        hub.cached_events.extend([
+            UnifiedEvent {
+                id: "work-cal-meet".into(),
+                title: "Work Townhall".into(),
+                start_epoch_secs: 10,
+                end_epoch_secs: 20,
+                source_accounts: vec![AccountId("cal:work".into())],
+                meeting_links: vec![MeetingLink {
+                    platform: MeetingPlatform::Teams,
+                    url: org_url.into(),
+                }],
+                ..UnifiedEvent::default()
+            },
+            UnifiedEvent {
+                id: "pers-cal-meet".into(),
+                title: "Family".into(),
+                start_epoch_secs: 30,
+                end_epoch_secs: 40,
+                source_accounts: vec![AccountId("cal:pers".into())],
+                meeting_links: vec![MeetingLink {
+                    platform: MeetingPlatform::Teams,
+                    url: pers_url.into(),
+                }],
+                ..UnifiedEvent::default()
+            },
+        ]);
+
+        hub.join_event_meeting("work-cal-meet", 11)
+            .expect("Work UnifiedEvent → Org Call");
+        assert_eq!(
+            hub.call_banner()
+                .map(|banner| banner.account_id.0.as_str()),
+            Some("teams:org:1")
+        );
+        assert!(hub.active_stage().is_none());
+        assert_eq!(log.borrow().as_slice(), &[format!("join:{org_url}")]);
+
+        hub.hangup_call(&AccountId("teams:org:1".into()))
+            .expect("hangup Org Call");
+        hub.join_event_meeting("pers-cal-meet", 31)
+            .expect("Personal UnifiedEvent → Personal MeetingStage");
+        assert!(hub.call_banner().is_none());
+        assert_eq!(
+            hub.active_stage().map(|stage| stage.account_id.0.as_str()),
+            Some("teams:personal:2")
+        );
+        assert_eq!(
+            opened.borrow().as_slice(),
+            &[(
+                AccountId("teams:personal:2".into()),
+                ContextKind::Personal,
+                pers_url.to_string()
+            )]
+        );
+    }
+
+    #[test]
+    fn non_teams_meeting_platforms_stay_on_meeting_stage() {
+        use std::cell::RefCell;
+        use std::rc::Rc;
+        use xbabel_core::MeetingPlatform;
+        use xbabel_store::InMemorySecretStore;
+        use xbabel_teams::org_call::{FakeOrgCallTransport, TeamsOrgLibraryCall};
+
+        let opened = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot_with_stage(
+            two_teams_config(),
+            None,
+            Box::new(store),
+            Box::new(InMemorySecretStore::default()),
+            Box::new(FakeStage {
+                opened: std::rc::Rc::clone(&opened),
+                muted: std::rc::Rc::new(std::cell::RefCell::new(false)),
+                closed: std::rc::Rc::new(std::cell::RefCell::new(0)),
+            }),
+        )
+        .expect("boot");
+        let log = Rc::new(RefCell::new(Vec::new()));
+        hub.attach_org_library_call(TeamsOrgLibraryCall::connected(
+            AccountId("teams:org:1".into()),
+            FakeOrgCallTransport::recording(Rc::clone(&log)),
+        ));
+
+        let platforms = [
+            (
+                "meet",
+                MeetingPlatform::GoogleMeet,
+                "https://meet.google.com/abc-defg-hij",
+            ),
+            (
+                "zoom",
+                MeetingPlatform::Zoom,
+                "https://company.zoom.us/j/123456789",
+            ),
+            (
+                "jitsi",
+                MeetingPlatform::Jitsi,
+                "https://meet.jit.si/xbabel-sync",
+            ),
+            (
+                "talk",
+                MeetingPlatform::NextcloudTalk,
+                "https://cloud.work.lan/apps/spreed/?call=abc",
+            ),
+            (
+                "bbb",
+                MeetingPlatform::BigBlueButton,
+                "https://bbb.example.org/rooms/abc-123/join",
+            ),
+        ];
+        for (id, platform, url) in platforms {
+            hub.cached_events.push(UnifiedEvent {
+                id: id.into(),
+                title: id.into(),
+                start_epoch_secs: 10,
+                end_epoch_secs: 20,
+                source_accounts: vec![AccountId("teams:org:1".into())],
+                meeting_links: vec![MeetingLink {
+                    platform,
+                    url: url.into(),
+                }],
+                ..UnifiedEvent::default()
+            });
+            hub.join_event_meeting(id, 11)
+                .unwrap_or_else(|err| panic!("{id} should open MeetingStage: {err}"));
+            assert!(
+                hub.call_banner().is_none(),
+                "{id} must not become a Call"
+            );
+            assert_eq!(
+                hub.active_stage().map(|stage| stage.link.platform),
+                Some(platform),
+                "{id} must stay on MeetingStage"
+            );
+            hub.leave_stage()
+                .unwrap_or_else(|err| panic!("leave {id}: {err}"));
+        }
+        assert!(log.borrow().is_empty(), "Org Call transport must stay quiet");
+        assert_eq!(opened.borrow().len(), 5);
+    }
+
+    #[test]
     fn conversations_and_channels_stay_readable_beside_active_call() {
         use std::cell::RefCell;
         use std::rc::Rc;
@@ -3373,10 +3691,9 @@ mod tests {
         .expect("boot with stage");
 
         assert!(hub.active_stage().is_none());
-        let active = hub
-            .join_event_meeting("ev-join", 10_005)
-            .expect("join meeting")
-            .clone();
+        hub.join_event_meeting("ev-join", 10_005)
+            .expect("join meeting");
+        let active = hub.active_stage().expect("MeetingStage after join").clone();
         assert_eq!(active.event_id, "ev-join");
         assert_eq!(active.title, "Architecture Sync");
         assert_eq!(active.link.platform, MeetingPlatform::Teams);
@@ -3489,9 +3806,9 @@ mod tests {
             .expect("seed");
         hub.refresh_from_store().expect("refresh");
 
-        let active = hub
-            .join_event_meeting("ev-talk-join", 10_001)
+        hub.join_event_meeting("ev-talk-join", 10_001)
             .expect("join");
+        let active = hub.active_stage().expect("MeetingStage after join");
         assert_eq!(active.account_id, talk_account_id);
         assert_eq!(active.link.platform, MeetingPlatform::NextcloudTalk);
         hub.toggle_stage_mute().expect("mute");
