@@ -425,6 +425,72 @@ impl XbabelHubView {
             .child(label.into())
     }
 
+    fn calendar_view_control<
+        T: Into<ElementId>,
+        U: Into<SharedString>,
+        V: Fn(&mut Self, &mut Window, &mut Context<Self>) + 'static,
+    >(
+        id: T,
+        label: U,
+        active: bool,
+        on_click: V,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement + use<T, U, V> {
+        let paint = surface::calendar_view(if active {
+            surface::NavigationState::Active
+        } else {
+            surface::NavigationState::Inactive
+        });
+        let copy = surface::calendar_body();
+        div()
+            .id(id)
+            .px_2()
+            .py_1()
+            .font_family(copy.family)
+            .font_weight(FontWeight(f32::from(copy.weight)))
+            .text_size(px(f32::from(copy.size_px)))
+            .text_color(surface_rgba(paint.text))
+            .cursor_pointer()
+            .when_some(paint.background, |row, background| {
+                row.bg(surface_rgba(background))
+            })
+            .on_click(cx.listener(move |this, _, window, cx| {
+                on_click(this, window, cx);
+                cx.notify();
+            }))
+            .child(label.into())
+    }
+
+    fn calendar_action_control<
+        T: Into<ElementId>,
+        U: Into<SharedString>,
+        V: Fn(&mut Self, &mut Window, &mut Context<Self>) + 'static,
+    >(
+        id: T,
+        label: U,
+        paint: surface::ActionPaint,
+        on_click: V,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement + use<T, U, V> {
+        let copy = surface::calendar_body();
+        div()
+            .id(id)
+            .px_3()
+            .py_2()
+            .rounded_md()
+            .font_family(copy.family)
+            .font_weight(FontWeight(f32::from(copy.weight)))
+            .text_size(px(f32::from(copy.size_px)))
+            .text_color(surface_rgba(paint.text))
+            .cursor_pointer()
+            .when_some(paint.fill, |row, fill| row.bg(surface_rgba(fill)))
+            .on_click(cx.listener(move |this, _, window, cx| {
+                on_click(this, window, cx);
+                cx.notify();
+            }))
+            .child(label.into())
+    }
+
     fn render_rail(&self, cx: &mut Context<Self>) -> impl IntoElement {
         let filter = self.hub.context_filter();
         let section = self.hub.section();
@@ -793,7 +859,10 @@ fn main() {
         .run(move |cx| {
             gpui_kit::init(cx);
             cx.text_system()
-                .add_fonts(vec![std::borrow::Cow::Borrowed(surface::inter_regular())])
+                .add_fonts(vec![
+                    std::borrow::Cow::Borrowed(surface::inter_regular()),
+                    std::borrow::Cow::Borrowed(surface::inter_semibold()),
+                ])
                 .expect("load bundled Inter");
             gpui_kit::component::Theme::change(gpui_kit::component::ThemeMode::Dark, None, cx);
             let mut hub_opt = Some(hub);

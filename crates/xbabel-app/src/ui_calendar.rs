@@ -827,7 +827,7 @@ impl XbabelHubView {
                                 .px_3()
                                 .py_1()
                                 .rounded_md()
-                                .bg(rgb(CARD_BG))
+                                .bg(surface_rgba(surface::calendar_card()))
                                 .border_1()
                                 .border_color(rgb(border))
                                 .text_xs()
@@ -888,7 +888,7 @@ impl XbabelHubView {
                             .h(px(height_px))
                             .p_2()
                             .rounded_md()
-                            .bg(rgb(CARD_BG))
+                            .bg(surface_rgba(surface::calendar_card()))
                             .border_1()
                             .border_color(rgb(border))
                             .cursor_pointer()
@@ -966,7 +966,7 @@ impl XbabelHubView {
                             .id(("wk-ev", day_idx * 100 + ev_idx))
                             .p_2()
                             .rounded_sm()
-                            .bg(rgb(CARD_BG))
+                            .bg(surface_rgba(surface::calendar_card()))
                             .border_1()
                             .border_color(rgb(border))
                             .cursor_pointer()
@@ -1041,7 +1041,7 @@ impl XbabelHubView {
                                     .px_1()
                                     .py_0p5()
                                     .rounded_sm()
-                                    .bg(rgb(CARD_BG))
+                                    .bg(surface_rgba(surface::calendar_card()))
                                     .border_1()
                                     .border_color(rgb(border))
                                     .text_xs()
@@ -1278,8 +1278,11 @@ impl XbabelHubView {
                     .gap_2()
                     .children(agenda.into_iter().enumerate().map(|(idx, row)| {
                         let event_id = row.event_id.clone();
-                        let dot = (!row.source_color_hex.is_empty())
-                            .then(|| parse_hex_color(&row.source_color_hex));
+                        let dot = (!row.source_color_hex.is_empty()).then(|| {
+                            surface_rgba(surface::calendar_source_color(parse_hex_color(
+                                &row.source_color_hex,
+                            )))
+                        });
                         h_flex()
                             .id(("today-agenda-row", idx))
                             .items_center()
@@ -1295,7 +1298,7 @@ impl XbabelHubView {
                                 cx.notify();
                             }))
                             .when_some(dot, |el, color| {
-                                el.child(div().w(px(12.)).h(px(12.)).rounded_full().bg(rgb(color)))
+                                el.child(div().w(px(12.)).h(px(12.)).rounded_full().bg(color))
                             })
                             .child(
                                 div()
@@ -1363,22 +1366,28 @@ impl XbabelHubView {
                                             .px_2()
                                             .py_1()
                                             .rounded_sm()
-                                            .bg(rgb(CARD_BG))
+                                            .bg(surface_rgba(surface::calendar_card()))
                                             .text_xs()
-                                            .text_color(rgb(TEAL))
+                                            .text_color(surface_rgba(
+                                                surface::calendar_meta().color,
+                                            ))
                                             .child(platform_badge),
                                     )
                                     .when_some(first_link, |el, link| {
+                                        let paint = surface::calendar_action(
+                                            surface::CalendarAction::Secondary,
+                                        );
+                                        let copy = surface::calendar_body();
                                         el.child(
                                             div()
                                                 .id(("agenda-join", idx))
                                                 .px_2()
                                                 .py_1()
                                                 .rounded_sm()
-                                                .bg(rgb(GOLD))
-                                                .text_color(rgb(BG_NAVY))
-                                                .text_xs()
-                                                .font_semibold()
+                                                .font_family(copy.family)
+                                                .font_weight(FontWeight(f32::from(copy.weight)))
+                                                .text_size(px(f32::from(copy.size_px)))
+                                                .text_color(surface_rgba(paint.text))
                                                 .cursor_pointer()
                                                 .on_click(cx.listener(move |this, _, _, cx| {
                                                     cx.stop_propagation();
@@ -1489,6 +1498,31 @@ impl XbabelHubView {
         let selected_id = self.hub.selected_event().map(|ev| ev.id.clone());
         let sync_errors = self.hub.last_sync_errors().to_vec();
         let period_label = self.hub.calendar_period_label(self.hub.anchor_date());
+        let on_calendar = self.hub.section() == HubSection::Calendar;
+        let empty_connect = on_calendar
+            && !self.editor_open
+            && events.is_empty()
+            && self.hub.config().calendar_sources.is_empty();
+        let new_event_role = if on_calendar && !self.editor_open && !empty_connect {
+            surface::CalendarAction::CommitOrEnter
+        } else {
+            surface::CalendarAction::Secondary
+        };
+        let connect_role = if empty_connect {
+            surface::CalendarAction::CommitOrEnter
+        } else {
+            surface::CalendarAction::Secondary
+        };
+        let paints = surface::calendar_front_actions(&[
+            surface::CalendarAction::Secondary,
+            surface::CalendarAction::Secondary,
+            surface::CalendarAction::Secondary,
+            new_event_role,
+            surface::CalendarAction::Secondary,
+            connect_role,
+        ]);
+        let page_header = surface::calendar_page_header();
+        let meta = surface::calendar_meta();
 
         let header = h_flex()
             .items_center()
@@ -1500,39 +1534,50 @@ impl XbabelHubView {
                 h_flex()
                     .items_center()
                     .gap_2()
-                    .child(
+                    .child(if on_calendar {
+                        div()
+                            .font_family(page_header.family)
+                            .font_weight(FontWeight(f32::from(page_header.weight)))
+                            .text_size(px(f32::from(page_header.size_px)))
+                            .text_color(surface_rgba(page_header.color))
+                            .child(self.hub.section_heading())
+                            .into_any_element()
+                    } else {
                         div()
                             .text_lg()
                             .font_bold()
                             .text_color(rgb(TEXT_MAIN))
-                            .child(self.hub.section_heading()),
-                    )
-                    .when(self.hub.section() == HubSection::Calendar, |el| {
-                        el.child(Self::pill_button(
+                            .child(self.hub.section_heading())
+                            .into_any_element()
+                    })
+                    .when(on_calendar, |el| {
+                        el.child(Self::calendar_action_control(
                             "btn-prev-period",
                             "◀",
-                            false,
+                            paints[0],
                             |this, _, _| this.hub.step_period(-1),
                             cx,
                         ))
-                        .child(Self::pill_button(
+                        .child(Self::calendar_action_control(
                             "btn-today",
                             self.hub.calendar_jump_today(),
-                            false,
+                            paints[1],
                             |this, _, _| this.hub.jump_today(Local::now()),
                             cx,
                         ))
-                        .child(Self::pill_button(
+                        .child(Self::calendar_action_control(
                             "btn-next-period",
                             "▶",
-                            false,
+                            paints[2],
                             |this, _, _| this.hub.step_period(1),
                             cx,
                         ))
                         .child(
                             div()
-                                .text_xs()
-                                .text_color(rgb(TEXT_MUTED))
+                                .font_family(meta.family)
+                                .font_weight(FontWeight(f32::from(meta.weight)))
+                                .text_size(px(f32::from(meta.size_px)))
+                                .text_color(surface_rgba(meta.color))
                                 .child(period_label),
                         )
                     }),
@@ -1540,50 +1585,81 @@ impl XbabelHubView {
             .child(
                 h_flex()
                     .gap_2()
-                    .child(Self::pill_button(
-                        "btn-new-event",
-                        self.hub.calendar_new_event(),
-                        true,
-                        |this, window, cx| {
-                            this.hub.set_section(HubSection::Calendar);
-                            this.open_new_event_editor(window, cx);
-                        },
-                        cx,
-                    ))
-                    .child(Self::pill_button(
-                        "btn-sync-now",
-                        if self.sync_in_flight {
-                            self.hub.calendar_sync_busy()
-                        } else {
-                            self.hub.calendar_sync_idle()
-                        },
-                        false,
-                        |this, _, cx| this.trigger_sync(cx),
-                        cx,
-                    ))
+                    .child(if on_calendar {
+                        Self::calendar_action_control(
+                            "btn-new-event",
+                            self.hub.calendar_new_event(),
+                            paints[3],
+                            |this, window, cx| {
+                                this.hub.set_section(HubSection::Calendar);
+                                this.open_new_event_editor(window, cx);
+                            },
+                            cx,
+                        )
+                        .into_any_element()
+                    } else {
+                        Self::pill_button(
+                            "btn-new-event",
+                            self.hub.calendar_new_event(),
+                            true,
+                            |this, window, cx| {
+                                this.hub.set_section(HubSection::Calendar);
+                                this.open_new_event_editor(window, cx);
+                            },
+                            cx,
+                        )
+                        .into_any_element()
+                    })
+                    .child(if on_calendar {
+                        Self::calendar_action_control(
+                            "btn-sync-now",
+                            if self.sync_in_flight {
+                                self.hub.calendar_sync_busy()
+                            } else {
+                                self.hub.calendar_sync_idle()
+                            },
+                            paints[4],
+                            |this, _, cx| this.trigger_sync(cx),
+                            cx,
+                        )
+                        .into_any_element()
+                    } else {
+                        Self::pill_button(
+                            "btn-sync-now",
+                            if self.sync_in_flight {
+                                self.hub.calendar_sync_busy()
+                            } else {
+                                self.hub.calendar_sync_idle()
+                            },
+                            false,
+                            |this, _, cx| this.trigger_sync(cx),
+                            cx,
+                        )
+                        .into_any_element()
+                    })
                     .when(self.hub.shows_calendar_view_controls(), |row| {
-                        row.child(Self::pill_button(
+                        row.child(Self::calendar_view_control(
                             "view-day",
                             self.hub.calendar_view_day(),
                             view == CalendarView::Day,
                             |this, _, _| this.hub.set_calendar_view(CalendarView::Day),
                             cx,
                         ))
-                        .child(Self::pill_button(
+                        .child(Self::calendar_view_control(
                             "view-week",
                             self.hub.calendar_view_week(),
                             view == CalendarView::Week,
                             |this, _, _| this.hub.set_calendar_view(CalendarView::Week),
                             cx,
                         ))
-                        .child(Self::pill_button(
+                        .child(Self::calendar_view_control(
                             "view-month",
                             self.hub.calendar_view_month(),
                             view == CalendarView::Month,
                             |this, _, _| this.hub.set_calendar_view(CalendarView::Month),
                             cx,
                         ))
-                        .child(Self::pill_button(
+                        .child(Self::calendar_view_control(
                             "view-agenda",
                             self.hub.calendar_view_agenda(),
                             view == CalendarView::Agenda,
@@ -1598,7 +1674,9 @@ impl XbabelHubView {
             HubSection::Calendar => {
                 if self.editor_open {
                     self.render_event_editor(cx).into_any_element()
-                } else if events.is_empty() && self.hub.config().calendar_sources.is_empty() {
+                } else if empty_connect {
+                    let body = surface::calendar_body();
+                    let hint = surface::calendar_meta();
                     v_flex()
                         .flex_1()
                         .items_center()
@@ -1606,26 +1684,29 @@ impl XbabelHubView {
                         .gap_3()
                         .p_6()
                         .rounded_lg()
-                        .bg(rgb(PANEL_BG))
+                        .bg(surface_rgba(surface::calendar_card()))
                         .border_1()
                         .border_color(rgb(BORDER_HEX))
                         .child(
                             div()
-                                .text_base()
-                                .font_semibold()
-                                .text_color(rgb(GOLD))
+                                .font_family(body.family)
+                                .font_weight(FontWeight(f32::from(body.weight)))
+                                .text_size(px(f32::from(body.size_px)))
+                                .text_color(surface_rgba(body.color))
                                 .child(self.hub.calendar_empty_title()),
                         )
                         .child(
                             div()
-                                .text_xs()
-                                .text_color(rgb(TEXT_MUTED))
+                                .font_family(hint.family)
+                                .font_weight(FontWeight(f32::from(hint.weight)))
+                                .text_size(px(f32::from(hint.size_px)))
+                                .text_color(surface_rgba(hint.color))
                                 .child(self.hub.calendar_empty_hint()),
                         )
-                        .child(Self::pill_button(
+                        .child(Self::calendar_action_control(
                             "empty-go-settings",
                             self.hub.calendar_connect(),
-                            true,
+                            paints[5],
                             |this, _, _| this.hub.set_section(HubSection::Settings),
                             cx,
                         ))
@@ -1942,15 +2023,21 @@ impl XbabelHubView {
                             v_flex()
                                 .gap_1()
                                 .when(offers_join, |col| {
-                                    col.child(Self::pill_button(
+                                    col.child(Self::calendar_action_control(
                                         "insp-join",
                                         self.hub.calendar_join_label(platform_label(link.platform)),
-                                        true,
+                                        surface::calendar_action(surface::CalendarAction::Secondary),
                                         move |this, _, cx| this.join_meeting(&join_id, cx),
                                         cx,
                                     ))
                                 })
-                                .child(div().text_xs().text_color(rgb(TEAL)).child(link.url)),
+                                .child(
+                                    div()
+                                        .font_family(surface::calendar_meta().family)
+                                        .text_size(px(f32::from(surface::calendar_meta().size_px)))
+                                        .text_color(surface_rgba(surface::calendar_meta().color))
+                                        .child(link.url),
+                                ),
                         )
                     })
                     .when(!conflicts.is_empty(), |el| {
