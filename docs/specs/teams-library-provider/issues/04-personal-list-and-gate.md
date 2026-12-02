@@ -4,7 +4,7 @@
 
 **Blocked by:** 02
 
-**Status:** ready-for-agent
+**Status:** claimed
 
 - [ ] Personal-**Conversation**s erscheinen in der Liste mit Abzeichen und Cache.
 - [ ] Verlauf und Senden laufen über den page-fetch-Pfad auf `teams.live.com`.

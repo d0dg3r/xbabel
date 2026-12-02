@@ -4,7 +4,7 @@
 
 **Blocked by:** 02
 
-**Status:** ready-for-agent
+**Status:** claimed
 
 - [ ] Öffnen einer Org-**Conversation** lädt die letzte Seite Nachrichten, sobald die **Session** steht.
 - [ ] Plain-Text-Senden und Mark-Read laufen über den **Provider**.

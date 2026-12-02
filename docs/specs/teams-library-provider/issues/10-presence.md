@@ -4,7 +4,7 @@
 
 **Blocked by:** 02
 
-**Status:** ready-for-agent
+**Status:** claimed
 
 - [ ] Org-**Account**-**Presence** erscheint, solange die **Session** steht.
 - [ ] **Participant**-**Presence** erscheint an den Zeilen, solange die **Session** steht.
