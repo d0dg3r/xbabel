@@ -84,7 +84,14 @@ impl HubController {
 
     fn write_sealed_hub_backup(&self, name: &str, passphrase: &str) -> Result<(), StoreError> {
         let payload = self.hub_backup_payload()?;
-        let sealed = seal_payload(passphrase, &payload)?;
+        let sealed = seal_payload(
+            passphrase,
+            &payload,
+            &|error| self.settings_hub_backup_argon_params_failed(error),
+            &|error| self.settings_hub_backup_argon_failed(error),
+            &|error| self.settings_hub_backup_aes_key_failed(error),
+            &|error| self.settings_hub_backup_aes_failed(error),
+        )?;
         let path = self.backup_file(name)?;
         if let Some(parent) = path.parent() {
             std::fs::create_dir_all(parent).map_err(|err| {
@@ -151,9 +158,7 @@ impl HubController {
             }
         }
         let config = serde_json::to_value(&self.config).map_err(|err| {
-            StoreError::new(format!(
-                "Hub-Konfiguration serialisieren fehlgeschlagen: {err}"
-            ))
+            StoreError::new(self.settings_hub_backup_serialize_failed(&err.to_string()))
         })?;
         let profiles = self.teams_profile_payload()?;
         let body = serde_json::json!({
@@ -162,7 +167,7 @@ impl HubController {
             "profiles": profiles,
         });
         serde_json::to_vec(&body).map_err(|err| {
-            StoreError::new(format!("HubBackup-Payload bauen fehlgeschlagen: {err}"))
+            StoreError::new(self.settings_hub_backup_payload_failed(&err.to_string()))
         })
     }
 
@@ -172,7 +177,11 @@ impl HubController {
         };
         let mut profiles = Vec::new();
         for spec in self.teams_session_specs() {
-            let files = profile_files(&teams.profile_dir(&spec))?;
+            let files = profile_files(
+                &teams.profile_dir(&spec),
+                &|path, error| self.settings_hub_backup_profile_read_failed(path, error),
+                &|error| self.settings_hub_backup_profile_entry_failed(error),
+            )?;
             profiles.push(serde_json::json!({
                 "account_id": spec.account_id.0,
                 "files": files,
@@ -187,11 +196,9 @@ impl HubController {
             return Err(StoreError::new(self.settings_hub_backup_missing(name)));
         }
         let path = self.backup_file(name)?;
+        let label = path.display().to_string();
         std::fs::remove_file(&path).map_err(|err| {
-            StoreError::new(format!(
-                "HubBackup '{}' löschen fehlgeschlagen: {err}",
-                path.display()
-            ))
+            StoreError::new(self.settings_hub_backup_delete_failed(&label, &err.to_string()))
         })?;
         Ok(())
     }
@@ -266,14 +273,14 @@ impl HubController {
             && !parent.as_os_str().is_empty()
         {
             std::fs::create_dir_all(parent).map_err(|err| {
-                StoreError::new(format!("Zielverzeichnis anlegen fehlgeschlagen: {err}"))
+                StoreError::new(
+                    self.settings_hub_backup_destination_create_failed(&err.to_string()),
+                )
             })?;
         }
+        let label = path.display().to_string();
         std::fs::copy(&source, path).map_err(|err| {
-            StoreError::new(format!(
-                "HubBackup '{}' kopieren fehlgeschlagen: {err}",
-                path.display()
-            ))
+            StoreError::new(self.settings_hub_backup_copy_failed(&label, &err.to_string()))
         })?;
         Ok(())
     }
@@ -296,7 +303,9 @@ impl HubController {
         path: &std::path::Path,
         passphrase: &str,
     ) -> Result<Vec<String>, StoreError> {
-        let sealed = read_sealed_hub_backup(path)?;
+        let sealed = read_sealed_hub_backup(path, &|label, error| {
+            self.settings_hub_backup_read_failed(label, error)
+        })?;
         self.keep_unsealed_payload_for_confirm(&sealed, passphrase)
     }
 
@@ -312,6 +321,9 @@ impl HubController {
             sealed,
             self.settings_hub_backup_passphrase_wrong(),
             self.settings_hub_backup_not_a_file(),
+            &|error| self.settings_hub_backup_argon_params_failed(error),
+            &|error| self.settings_hub_backup_argon_failed(error),
+            &|error| self.settings_hub_backup_aes_key_failed(error),
         )?;
         let imported = parse_hub_backup_payload(
             &payload,
@@ -424,29 +436,29 @@ impl HubController {
             .collect();
         for dir in old_dirs {
             if !new_dirs.contains(dir) && dir.exists() {
+                let label = dir.display().to_string();
                 std::fs::remove_dir_all(dir).map_err(|err| {
-                    StoreError::new(format!(
-                        "Teams-Profil '{}' entfernen fehlgeschlagen: {err}",
-                        dir.display()
-                    ))
+                    StoreError::new(
+                        self.settings_hub_backup_profile_remove_failed(&label, &err.to_string()),
+                    )
                 })?;
             }
         }
         for spec in self.teams_session_specs() {
             let dir = teams.profile_dir(&spec);
             if dir.exists() {
+                let label = dir.display().to_string();
                 std::fs::remove_dir_all(&dir).map_err(|err| {
-                    StoreError::new(format!(
-                        "Teams-Profil '{}' ersetzen fehlgeschlagen: {err}",
-                        dir.display()
-                    ))
+                    StoreError::new(
+                        self.settings_hub_backup_profile_replace_failed(&label, &err.to_string()),
+                    )
                 })?;
             }
+            let label = dir.display().to_string();
             std::fs::create_dir_all(&dir).map_err(|err| {
-                StoreError::new(format!(
-                    "Teams-Profil '{}' anlegen fehlgeschlagen: {err}",
-                    dir.display()
-                ))
+                StoreError::new(
+                    self.settings_hub_backup_profile_create_failed(&label, &err.to_string()),
+                )
             })?;
             let Some(profile) = profiles
                 .iter()
@@ -461,18 +473,21 @@ impl HubController {
                     self.settings_hub_backup_profile_path_invalid(),
                 )?;
                 if let Some(parent) = path.parent() {
+                    let label = parent.display().to_string();
                     std::fs::create_dir_all(parent).map_err(|err| {
-                        StoreError::new(format!(
-                            "Teams-Profil '{}' anlegen fehlgeschlagen: {err}",
-                            parent.display()
-                        ))
+                        StoreError::new(
+                            self.settings_hub_backup_profile_create_failed(
+                                &label,
+                                &err.to_string(),
+                            ),
+                        )
                     })?;
                 }
+                let label = path.display().to_string();
                 std::fs::write(&path, bytes).map_err(|err| {
-                    StoreError::new(format!(
-                        "Teams-Profil '{}' schreiben fehlgeschlagen: {err}",
-                        path.display()
-                    ))
+                    StoreError::new(
+                        self.settings_hub_backup_profile_write_failed(&label, &err.to_string()),
+                    )
                 })?;
             }
         }
@@ -498,29 +513,37 @@ impl HubController {
 }
 
 #[cfg_attr(not(test), allow(dead_code))]
-fn read_sealed_hub_backup(path: &std::path::Path) -> Result<Vec<u8>, StoreError> {
-    std::fs::read(path).map_err(|err| {
-        StoreError::new(format!(
-            "HubBackup '{}' lesen fehlgeschlagen: {err}",
-            path.display()
-        ))
-    })
+fn read_sealed_hub_backup(
+    path: &std::path::Path,
+    read_failed: &dyn Fn(&str, &str) -> String,
+) -> Result<Vec<u8>, StoreError> {
+    let label = path.display().to_string();
+    std::fs::read(path).map_err(|err| StoreError::new(read_failed(&label, &err.to_string())))
 }
 
-fn hub_backup_argon2() -> Result<argon2::Argon2<'static>, StoreError> {
+fn hub_backup_argon2(
+    argon_params_failed: &dyn Fn(&str) -> String,
+) -> Result<argon2::Argon2<'static>, StoreError> {
     use argon2::{Algorithm, Argon2, Params, Version};
 
     let params = Params::new(19 * 1024, 2, 1, Some(32))
-        .map_err(|err| StoreError::new(format!("Argon2id-Parameter fehlgeschlagen: {err}")))?;
+        .map_err(|err| StoreError::new(argon_params_failed(&err.to_string())))?;
     Ok(Argon2::new(Algorithm::Argon2id, Version::V0x13, params))
 }
 
-fn seal_payload(passphrase: &str, payload: &[u8]) -> Result<Vec<u8>, StoreError> {
+fn seal_payload(
+    passphrase: &str,
+    payload: &[u8],
+    argon_params_failed: &dyn Fn(&str) -> String,
+    argon_failed: &dyn Fn(&str) -> String,
+    aes_key_failed: &dyn Fn(&str) -> String,
+    aes_failed: &dyn Fn(&str) -> String,
+) -> Result<Vec<u8>, StoreError> {
     use aes_gcm::aead::Aead;
     use aes_gcm::{Aes256Gcm, KeyInit};
     use rand::Rng;
 
-    let argon = hub_backup_argon2()?;
+    let argon = hub_backup_argon2(argon_params_failed)?;
     let mut salt = [0u8; 16];
     let mut nonce_bytes = [0u8; 12];
     let mut rng = rand::rng();
@@ -529,13 +552,13 @@ fn seal_payload(passphrase: &str, payload: &[u8]) -> Result<Vec<u8>, StoreError>
     let mut key = [0u8; 32];
     argon
         .hash_password_into(passphrase.as_bytes(), &salt, &mut key)
-        .map_err(|err| StoreError::new(format!("Argon2id fehlgeschlagen: {err}")))?;
+        .map_err(|err| StoreError::new(argon_failed(&err.to_string())))?;
     let cipher = Aes256Gcm::new_from_slice(&key)
-        .map_err(|err| StoreError::new(format!("AES-256-GCM-Schlüssel fehlgeschlagen: {err}")))?;
+        .map_err(|err| StoreError::new(aes_key_failed(&err.to_string())))?;
     let nonce = aes_gcm::Nonce::from_slice(&nonce_bytes);
     let ciphertext = cipher
         .encrypt(nonce, payload)
-        .map_err(|err| StoreError::new(format!("AES-256-GCM fehlgeschlagen: {err}")))?;
+        .map_err(|err| StoreError::new(aes_failed(&err.to_string())))?;
     let mut sealed = Vec::with_capacity(5 + salt.len() + nonce_bytes.len() + ciphertext.len());
     sealed.extend_from_slice(b"XBHB1");
     sealed.extend_from_slice(&salt);
@@ -550,6 +573,9 @@ fn unseal_payload(
     sealed: &[u8],
     wrong_passphrase: &str,
     not_a_backup: &str,
+    argon_params_failed: &dyn Fn(&str) -> String,
+    argon_failed: &dyn Fn(&str) -> String,
+    aes_key_failed: &dyn Fn(&str) -> String,
 ) -> Result<Vec<u8>, StoreError> {
     use aes_gcm::aead::Aead;
     use aes_gcm::{Aes256Gcm, KeyInit};
@@ -564,13 +590,13 @@ fn unseal_payload(
     let salt = &sealed[MAGIC.len()..MAGIC.len() + SALT_LEN];
     let nonce_bytes = &sealed[MAGIC.len() + SALT_LEN..header];
     let ciphertext = &sealed[header..];
-    let argon = hub_backup_argon2()?;
+    let argon = hub_backup_argon2(argon_params_failed)?;
     let mut key = [0u8; 32];
     argon
         .hash_password_into(passphrase.as_bytes(), salt, &mut key)
-        .map_err(|err| StoreError::new(format!("Argon2id fehlgeschlagen: {err}")))?;
+        .map_err(|err| StoreError::new(argon_failed(&err.to_string())))?;
     let cipher = Aes256Gcm::new_from_slice(&key)
-        .map_err(|err| StoreError::new(format!("AES-256-GCM-Schlüssel fehlgeschlagen: {err}")))?;
+        .map_err(|err| StoreError::new(aes_key_failed(&err.to_string())))?;
     let nonce = aes_gcm::Nonce::from_slice(nonce_bytes);
     cipher
         .decrypt(nonce, ciphertext)
@@ -667,23 +693,22 @@ fn profile_file_path(
 }
 
 #[cfg_attr(not(test), allow(dead_code))]
-fn profile_files(root: &std::path::Path) -> Result<Vec<serde_json::Value>, StoreError> {
+fn profile_files(
+    root: &std::path::Path,
+    read_failed: &dyn Fn(&str, &str) -> String,
+    entry_failed: &dyn Fn(&str) -> String,
+) -> Result<Vec<serde_json::Value>, StoreError> {
     let mut files = Vec::new();
     if !root.exists() {
         return Ok(files);
     }
     let mut dirs = vec![root.to_path_buf()];
     while let Some(dir) = dirs.pop() {
-        let entries = std::fs::read_dir(&dir).map_err(|err| {
-            StoreError::new(format!(
-                "Teams-Profil '{}' lesen fehlgeschlagen: {err}",
-                dir.display()
-            ))
-        })?;
+        let label = dir.display().to_string();
+        let entries = std::fs::read_dir(&dir)
+            .map_err(|err| StoreError::new(read_failed(&label, &err.to_string())))?;
         for entry in entries {
-            let entry = entry.map_err(|err| {
-                StoreError::new(format!("Teams-Profil lesen fehlgeschlagen: {err}"))
-            })?;
+            let entry = entry.map_err(|err| StoreError::new(entry_failed(&err.to_string())))?;
             let path = entry.path();
             if path.is_dir() {
                 dirs.push(path);
@@ -692,12 +717,9 @@ fn profile_files(root: &std::path::Path) -> Result<Vec<serde_json::Value>, Store
             if !path.is_file() {
                 continue;
             }
-            let bytes = std::fs::read(&path).map_err(|err| {
-                StoreError::new(format!(
-                    "Teams-Profil '{}' lesen fehlgeschlagen: {err}",
-                    path.display()
-                ))
-            })?;
+            let label = path.display().to_string();
+            let bytes = std::fs::read(&path)
+                .map_err(|err| StoreError::new(read_failed(&label, &err.to_string())))?;
             let relative = path
                 .strip_prefix(root)
                 .unwrap_or(&path)

@@ -30,7 +30,7 @@ impl HubController {
             .cached_conversations
             .iter()
             .find(|c| c.id == conversation_id)
-            .ok_or_else(|| BabelfishError::new("Conversation nicht gefunden"))?;
+            .ok_or_else(|| BabelfishError::new(self.settings_conversation_missing()))?;
         let target = DraftTarget {
             id: format!("{id_prefix}-{}", Utc::now().timestamp_millis()),
             context_id: chat.context,

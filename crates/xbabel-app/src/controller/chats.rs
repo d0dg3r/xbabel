@@ -177,7 +177,7 @@ impl HubController {
             (xbabel_core::HotkeyId::Hangup, "Super+Shift+H"),
         ];
         let Some(hotkeys) = self.hotkeys.as_mut() else {
-            return Err(ProviderError::new("Keine Hotkey-Oberfläche gebunden"));
+            return Err(ProviderError::new(self.settings_hotkey_surface_missing()));
         };
         for (id, chord) in defaults {
             hotkeys.bind(xbabel_core::HotkeyBinding {
@@ -234,20 +234,23 @@ impl HubController {
         match action {
             xbabel_core::TrayAction::FocusHub => Ok(()),
             xbabel_core::TrayAction::Answer => {
-                let id = account_id.ok_or_else(|| ProviderError::new("Kein Anruf zum Annehmen"))?;
+                let id = account_id
+                    .ok_or_else(|| ProviderError::new(self.settings_no_call_to_answer()))?;
                 self.answer_call(&id)
             }
             xbabel_core::TrayAction::Reject => {
-                let id = account_id.ok_or_else(|| ProviderError::new("Kein Anruf zum Ablehnen"))?;
+                let id = account_id
+                    .ok_or_else(|| ProviderError::new(self.settings_no_call_to_decline()))?;
                 self.reject_call(&id)
             }
             xbabel_core::TrayAction::Mute => {
-                let id =
-                    account_id.ok_or_else(|| ProviderError::new("Kein Anruf zum Stummschalten"))?;
+                let id = account_id
+                    .ok_or_else(|| ProviderError::new(self.settings_no_call_to_mute()))?;
                 self.mute_call(&id, true)
             }
             xbabel_core::TrayAction::Hangup => {
-                let id = account_id.ok_or_else(|| ProviderError::new("Kein Anruf zum Beenden"))?;
+                let id = account_id
+                    .ok_or_else(|| ProviderError::new(self.settings_no_call_to_hang_up()))?;
                 self.hangup_call(&id)
             }
         }
@@ -414,10 +417,12 @@ impl HubController {
             .find(|chat| chat.id == conversation_id)
             .cloned()
         else {
-            return Err(ProviderError::new("Conversation nicht gefunden"));
+            return Err(ProviderError::new(self.settings_conversation_missing()));
         };
         if self.session_use(&chat.account_id) != SessionUse::TeamsClient {
-            return Err(ProviderError::new("Session ist nicht im Teams-Client"));
+            return Err(ProviderError::new(
+                self.settings_session_not_on_teams_client(),
+            ));
         }
         let Some(provider) = self
             .chat_providers
@@ -456,10 +461,12 @@ impl HubController {
             .find(|chat| chat.id == conversation_id)
             .cloned()
         else {
-            return Err(ProviderError::new("Conversation nicht gefunden"));
+            return Err(ProviderError::new(self.settings_conversation_missing()));
         };
         if self.session_use(&chat.account_id) != SessionUse::TeamsClient {
-            return Err(ProviderError::new("Session ist nicht im Teams-Client"));
+            return Err(ProviderError::new(
+                self.settings_session_not_on_teams_client(),
+            ));
         }
         let Some(provider) = self
             .chat_providers
@@ -542,7 +549,7 @@ impl HubController {
             .iter()
             .find(|chat| chat.id == conversation_id)
             .map(|chat| chat.account_id.clone())
-            .ok_or_else(|| ProviderError::new("Conversation nicht gefunden"))?;
+            .ok_or_else(|| ProviderError::new(self.settings_conversation_missing()))?;
         self.call_provider_mut(&account_id)?
             .place_call(conversation_id)?;
         let state = self

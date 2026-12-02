@@ -307,6 +307,224 @@ impl HubController {
         }
     }
 
+    /// Encrypting a HubBackup with AES-256-GCM failed.
+    pub fn settings_hub_backup_aes_failed(&self, error: &str) -> String {
+        match self.interface_language {
+            InterfaceLanguage::German => format!("AES-256-GCM fehlgeschlagen: {error}"),
+            InterfaceLanguage::English => format!("AES-256-GCM failed: {error}"),
+        }
+    }
+
+    /// Chat the shell cannot find.
+    pub fn settings_conversation_missing(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => "Conversation nicht gefunden",
+            InterfaceLanguage::English => "Conversation not found",
+        }
+    }
+
+    /// The Teams Session is not on the Teams client.
+    pub fn settings_session_not_on_teams_client(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => "Session ist nicht im Teams-Client",
+            InterfaceLanguage::English => "Session is not on the Teams client",
+        }
+    }
+
+    /// Tray hang-up with no call on screen.
+    pub fn settings_no_call_to_hang_up(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => "Kein Anruf zum Beenden",
+            InterfaceLanguage::English => "No call to hang up",
+        }
+    }
+
+    /// Tray mute with no call on screen.
+    pub fn settings_no_call_to_mute(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => "Kein Anruf zum Stummschalten",
+            InterfaceLanguage::English => "No call to mute",
+        }
+    }
+
+    /// Tray decline with no call on screen.
+    pub fn settings_no_call_to_decline(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => "Kein Anruf zum Ablehnen",
+            InterfaceLanguage::English => "No call to decline",
+        }
+    }
+
+    /// Tray answer with no call on screen.
+    pub fn settings_no_call_to_answer(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => "Kein Anruf zum Annehmen",
+            InterfaceLanguage::English => "No call to answer",
+        }
+    }
+
+    /// No hotkey surface is bound.
+    pub fn settings_hotkey_surface_missing(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => "Keine Hotkey-Oberfläche gebunden",
+            InterfaceLanguage::English => "No hotkey surface is bound",
+        }
+    }
+
+    /// Building the AES-256-GCM key for a HubBackup failed.
+    pub fn settings_hub_backup_aes_key_failed(&self, error: &str) -> String {
+        match self.interface_language {
+            InterfaceLanguage::German => format!("AES-256-GCM-Schlüssel fehlgeschlagen: {error}"),
+            InterfaceLanguage::English => format!("AES-256-GCM key failed: {error}"),
+        }
+    }
+
+    /// Deriving a HubBackup key with Argon2id failed.
+    pub fn settings_hub_backup_argon_failed(&self, error: &str) -> String {
+        match self.interface_language {
+            InterfaceLanguage::German => format!("Argon2id fehlgeschlagen: {error}"),
+            InterfaceLanguage::English => format!("Argon2id failed: {error}"),
+        }
+    }
+
+    /// Building Argon2id parameters for a HubBackup failed.
+    pub fn settings_hub_backup_argon_params_failed(&self, error: &str) -> String {
+        match self.interface_language {
+            InterfaceLanguage::German => format!("Argon2id-Parameter fehlgeschlagen: {error}"),
+            InterfaceLanguage::English => format!("Argon2id parameters failed: {error}"),
+        }
+    }
+
+    /// Reading a Teams profile directory entry failed.
+    pub fn settings_hub_backup_profile_entry_failed(&self, error: &str) -> String {
+        match self.interface_language {
+            InterfaceLanguage::German => format!("Teams-Profil lesen fehlgeschlagen: {error}"),
+            InterfaceLanguage::English => format!("Could not read the Teams profile: {error}"),
+        }
+    }
+
+    /// Reading a Teams profile file while building a HubBackup failed.
+    pub fn settings_hub_backup_profile_read_failed(&self, path: &str, error: &str) -> String {
+        match self.interface_language {
+            InterfaceLanguage::German => {
+                format!("Teams-Profil '{path}' lesen fehlgeschlagen: {error}")
+            }
+            InterfaceLanguage::English => format!("Could not read Teams profile '{path}': {error}"),
+        }
+    }
+
+    /// Writing a Teams profile file while restoring a HubBackup failed.
+    pub fn settings_hub_backup_profile_write_failed(&self, path: &str, error: &str) -> String {
+        match self.interface_language {
+            InterfaceLanguage::German => {
+                format!("Teams-Profil '{path}' schreiben fehlgeschlagen: {error}")
+            }
+            InterfaceLanguage::English => {
+                format!("Could not write Teams profile '{path}': {error}")
+            }
+        }
+    }
+
+    /// Creating a Teams profile while restoring a HubBackup failed.
+    pub fn settings_hub_backup_profile_create_failed(&self, path: &str, error: &str) -> String {
+        match self.interface_language {
+            InterfaceLanguage::German => {
+                format!("Teams-Profil '{path}' anlegen fehlgeschlagen: {error}")
+            }
+            InterfaceLanguage::English => {
+                format!("Could not create Teams profile '{path}': {error}")
+            }
+        }
+    }
+
+    /// Replacing a Teams profile while restoring a HubBackup failed.
+    pub fn settings_hub_backup_profile_replace_failed(&self, path: &str, error: &str) -> String {
+        match self.interface_language {
+            InterfaceLanguage::German => {
+                format!("Teams-Profil '{path}' ersetzen fehlgeschlagen: {error}")
+            }
+            InterfaceLanguage::English => {
+                format!("Could not replace Teams profile '{path}': {error}")
+            }
+        }
+    }
+
+    /// Removing a Teams profile while restoring a HubBackup failed.
+    pub fn settings_hub_backup_profile_remove_failed(&self, path: &str, error: &str) -> String {
+        match self.interface_language {
+            InterfaceLanguage::German => {
+                format!("Teams-Profil '{path}' entfernen fehlgeschlagen: {error}")
+            }
+            InterfaceLanguage::English => {
+                format!("Could not remove Teams profile '{path}': {error}")
+            }
+        }
+    }
+
+    /// Reading a HubBackup file failed.
+    pub fn settings_hub_backup_read_failed(&self, path: &str, error: &str) -> String {
+        match self.interface_language {
+            InterfaceLanguage::German => {
+                format!("HubBackup '{path}' lesen fehlgeschlagen: {error}")
+            }
+            InterfaceLanguage::English => format!("Could not read HubBackup '{path}': {error}"),
+        }
+    }
+
+    /// Copying a HubBackup file failed.
+    pub fn settings_hub_backup_copy_failed(&self, path: &str, error: &str) -> String {
+        match self.interface_language {
+            InterfaceLanguage::German => {
+                format!("HubBackup '{path}' kopieren fehlgeschlagen: {error}")
+            }
+            InterfaceLanguage::English => format!("Could not copy HubBackup '{path}': {error}"),
+        }
+    }
+
+    /// Creating the directory a HubBackup is copied into failed.
+    pub fn settings_hub_backup_destination_create_failed(&self, error: &str) -> String {
+        match self.interface_language {
+            InterfaceLanguage::German => {
+                format!("Zielverzeichnis anlegen fehlgeschlagen: {error}")
+            }
+            InterfaceLanguage::English => {
+                format!("Could not create the destination directory: {error}")
+            }
+        }
+    }
+
+    /// Deleting a HubBackup file failed.
+    pub fn settings_hub_backup_delete_failed(&self, path: &str, error: &str) -> String {
+        match self.interface_language {
+            InterfaceLanguage::German => {
+                format!("HubBackup '{path}' löschen fehlgeschlagen: {error}")
+            }
+            InterfaceLanguage::English => format!("Could not delete HubBackup '{path}': {error}"),
+        }
+    }
+
+    /// Building the HubBackup payload failed.
+    pub fn settings_hub_backup_payload_failed(&self, error: &str) -> String {
+        match self.interface_language {
+            InterfaceLanguage::German => {
+                format!("HubBackup-Payload bauen fehlgeschlagen: {error}")
+            }
+            InterfaceLanguage::English => format!("Could not build the HubBackup payload: {error}"),
+        }
+    }
+
+    /// Serializing the Hub configuration into a HubBackup failed.
+    pub fn settings_hub_backup_serialize_failed(&self, error: &str) -> String {
+        match self.interface_language {
+            InterfaceLanguage::German => {
+                format!("Hub-Konfiguration serialisieren fehlgeschlagen: {error}")
+            }
+            InterfaceLanguage::English => {
+                format!("Could not serialize the Hub configuration: {error}")
+            }
+        }
+    }
+
     /// Writing the sealed HubBackup file failed.
     pub fn settings_hub_backup_write_failed(&self, name: &str, error: &str) -> String {
         match self.interface_language {
@@ -685,6 +903,173 @@ mod tests {
         let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
         hub.resolve_interface_language("en");
         hub
+    }
+
+    #[test]
+    fn english_hub_backup_aes_error_names_the_failure() {
+        let hub = english_hub();
+        assert_eq!(
+            hub.settings_hub_backup_aes_failed("bad"),
+            "AES-256-GCM failed: bad"
+        );
+    }
+
+    #[test]
+    fn english_tray_answer_error_names_the_missing_call() {
+        let hub = english_hub();
+        assert_eq!(hub.settings_no_call_to_answer(), "No call to answer");
+        assert_eq!(
+            hub.settings_conversation_missing(),
+            "Conversation not found"
+        );
+        assert_eq!(
+            hub.settings_session_not_on_teams_client(),
+            "Session is not on the Teams client"
+        );
+    }
+
+    #[test]
+    fn english_hotkey_surface_error_names_the_missing_surface() {
+        let hub = english_hub();
+        assert_eq!(
+            hub.settings_hotkey_surface_missing(),
+            "No hotkey surface is bound"
+        );
+    }
+
+    #[test]
+    fn english_hub_backup_aes_key_error_names_the_failure() {
+        let hub = english_hub();
+        assert_eq!(
+            hub.settings_hub_backup_aes_key_failed("bad"),
+            "AES-256-GCM key failed: bad"
+        );
+    }
+
+    #[test]
+    fn english_hub_backup_argon_error_names_the_failure() {
+        let hub = english_hub();
+        assert_eq!(
+            hub.settings_hub_backup_argon_failed("bad"),
+            "Argon2id failed: bad"
+        );
+    }
+
+    #[test]
+    fn english_hub_backup_argon_params_error_names_the_failure() {
+        let hub = english_hub();
+        assert_eq!(
+            hub.settings_hub_backup_argon_params_failed("bad"),
+            "Argon2id parameters failed: bad"
+        );
+    }
+
+    #[test]
+    fn english_teams_profile_entry_error_names_the_failure() {
+        let hub = english_hub();
+        assert_eq!(
+            hub.settings_hub_backup_profile_entry_failed("denied"),
+            "Could not read the Teams profile: denied"
+        );
+    }
+
+    #[test]
+    fn english_teams_profile_read_error_names_the_profile() {
+        let hub = english_hub();
+        assert_eq!(
+            hub.settings_hub_backup_profile_read_failed("org/Local State", "denied"),
+            "Could not read Teams profile 'org/Local State': denied"
+        );
+    }
+
+    #[test]
+    fn english_teams_profile_write_error_names_the_profile() {
+        let hub = english_hub();
+        assert_eq!(
+            hub.settings_hub_backup_profile_write_failed("org/Local State", "denied"),
+            "Could not write Teams profile 'org/Local State': denied"
+        );
+    }
+
+    #[test]
+    fn english_teams_profile_create_error_names_the_profile() {
+        let hub = english_hub();
+        assert_eq!(
+            hub.settings_hub_backup_profile_create_failed("org", "denied"),
+            "Could not create Teams profile 'org': denied"
+        );
+    }
+
+    #[test]
+    fn english_teams_profile_replace_error_names_the_profile() {
+        let hub = english_hub();
+        assert_eq!(
+            hub.settings_hub_backup_profile_replace_failed("org", "denied"),
+            "Could not replace Teams profile 'org': denied"
+        );
+    }
+
+    #[test]
+    fn english_teams_profile_remove_error_names_the_profile() {
+        let hub = english_hub();
+        assert_eq!(
+            hub.settings_hub_backup_profile_remove_failed("org", "denied"),
+            "Could not remove Teams profile 'org': denied"
+        );
+    }
+
+    #[test]
+    fn english_hub_backup_read_error_names_the_backup() {
+        let hub = english_hub();
+        assert_eq!(
+            hub.settings_hub_backup_read_failed("morning.xbabel", "denied"),
+            "Could not read HubBackup 'morning.xbabel': denied"
+        );
+    }
+
+    #[test]
+    fn english_hub_backup_copy_error_names_the_backup() {
+        let hub = english_hub();
+        assert_eq!(
+            hub.settings_hub_backup_copy_failed("morning.xbabel", "denied"),
+            "Could not copy HubBackup 'morning.xbabel': denied"
+        );
+    }
+
+    #[test]
+    fn english_hub_backup_destination_error_names_the_create_failure() {
+        let hub = english_hub();
+        assert_eq!(
+            hub.settings_hub_backup_destination_create_failed("denied"),
+            "Could not create the destination directory: denied"
+        );
+    }
+
+    #[test]
+    fn english_hub_backup_delete_error_names_the_backup() {
+        let hub = english_hub();
+        assert_eq!(
+            hub.settings_hub_backup_delete_failed("morning.xbabel", "denied"),
+            "Could not delete HubBackup 'morning.xbabel': denied"
+        );
+    }
+
+    #[test]
+    fn english_hub_backup_payload_error_names_the_failure() {
+        let hub = english_hub();
+        assert_eq!(
+            hub.settings_hub_backup_payload_failed("bad"),
+            "Could not build the HubBackup payload: bad"
+        );
+    }
+
+    #[test]
+    fn english_hub_backup_serialize_error_names_the_failure() {
+        let hub = english_hub();
+        assert_eq!(
+            hub.settings_hub_backup_serialize_failed("bad"),
+            "Could not serialize the Hub configuration: bad"
+        );
     }
 
     #[test]
