@@ -10,6 +10,7 @@ use xbabel_core::{
 /// Thin calling seam so Hub tests never open a browser or real media.
 pub trait OrgCallTransport {
     fn place(&mut self, conversation_id: &str) -> Result<(), ProviderError>;
+    fn join_meeting(&mut self, meeting_url: &str) -> Result<(), ProviderError>;
     fn answer(&mut self) -> Result<(), ProviderError>;
     fn reject(&mut self) -> Result<(), ProviderError>;
     fn hangup(&mut self) -> Result<(), ProviderError>;
@@ -33,6 +34,13 @@ impl OrgCallTransport for FakeOrgCallTransport {
         self.log
             .borrow_mut()
             .push(format!("place:{conversation_id}"));
+        Ok(())
+    }
+
+    fn join_meeting(&mut self, meeting_url: &str) -> Result<(), ProviderError> {
+        self.log
+            .borrow_mut()
+            .push(format!("join:{meeting_url}"));
         Ok(())
     }
 
@@ -122,6 +130,21 @@ impl<T: OrgCallTransport> CallProvider for TeamsOrgLibraryCall<T> {
             ));
         }
         self.transport.place(conversation_id)?;
+        self.state = Some(CallState::Connected);
+        self.muted = false;
+        Ok(())
+    }
+
+    fn join_meeting(&mut self, meeting_url: &str) -> Result<(), ProviderError> {
+        if matches!(
+            self.state,
+            Some(CallState::Connected | CallState::Dialing | CallState::RingingIncoming)
+        ) {
+            return Err(ProviderError::new(
+                "bereits ein aktiver Call auf diesem Konto",
+            ));
+        }
+        self.transport.join_meeting(meeting_url)?;
         self.state = Some(CallState::Connected);
         self.muted = false;
         Ok(())
