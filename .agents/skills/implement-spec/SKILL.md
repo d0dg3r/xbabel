@@ -50,3 +50,11 @@ Each checkbox names its seam (`docs/agents/issue-tracker.md`). Under `/implement
 8. If a draft PR exists, mark it ready for review. Otherwise, resolve each ticket the way the issue tracker closes work, and report the integration branch.
 
 9. Clean up all **implementer subagent** worktrees (and delete the local ticket branches after merge). Every compound shell starts with `export PATH="/usr/bin:/bin:/usr/local/bin:/usr/sbin:/sbin:$PATH"`.
+
+## Worktrees
+
+A worktree stays until its ticket branch is clean and the reported commit is the tip.
+
+- The merger fast-forwards only after `git status --short` in that worktree is empty and `git rev-parse HEAD` equals the commit the implementer reported.
+- Do not `worktree remove`, delete the ticket branch, or check out another branch in that worktree while the implementer is still writing.
+- Step 9 runs after the review-fix implementer has merged and every implementer worktree is clean.

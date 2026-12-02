@@ -31,6 +31,32 @@ if rg -n --glob '*.rs' -e '\b(with_thread|load_thread)\b|threads:\s*HashMap|\bfn
   fail=1
 fi
 
+echo "[guardrails] InterfaceLanguage catalog copy"
+CATALOG="crates/xbabel-app/src/controller/interface_language.rs"
+if [[ -f "$CATALOG" ]]; then
+  # Glossary: Conversation, not Thread, in catalog sentences.
+  if rg -n '"[^"]*Thread[^"]*"' "$CATALOG" >/tmp/xbabel-guard-thread.txt 2>/dev/null; then
+    echo "Catalog string says Thread (use Conversation):" >&2
+    cat /tmp/xbabel-guard-thread.txt >&2
+    fail=1
+  fi
+  # Glossary: DraftProposal. New settings_*draft* methods name the proposal.
+  if rg -n 'fn settings_[a-z0-9_]*draft[a-z0-9_]*' "$CATALOG" \
+    | rg -v 'draft_proposal' >/tmp/xbabel-guard-draft.txt 2>/dev/null; then
+    echo "Catalog method uses draft without proposal (use DraftProposal):" >&2
+    cat /tmp/xbabel-guard-draft.txt >&2
+    fail=1
+  fi
+  # The shell path is the seam. A leaf formatter test does not cover it.
+  if rg -q 'fn settings_shown_message' "$CATALOG"; then
+    if ! rg -U --multiline-dotall -q '#\[test\][\s\S]{0,1200}settings_shown_message\(' \
+      crates/xbabel-app --glob '*.rs'; then
+      echo "settings_shown_message has no #[test] that calls it:" >&2
+      fail=1
+    fi
+  fi
+fi
+
 echo "[guardrails] fat multi-behavior test names (TDD hard-stop patterns)"
 # Patterns called out in .agents/skills/tdd/SKILL.md and the library-provider review.
 FAT_PATTERNS=(

@@ -24,7 +24,7 @@ Skills are installed locally under `.agents/skills/`. Cheat sheet (Situation →
 ## Quality & Security Rules
 
 - **TDD hard stop:** Follow [`.agents/skills/tdd/SKILL.md`](./.agents/skills/tdd/SKILL.md). «Mach weiter» / «zu Ende» never waives RED. Specs and tickets stay ahead of code; Hub-named ticket checkboxes need Hub-seam tests ([issue-tracker](./docs/agents/issue-tracker.md)).
-- **Quality gate:** `./scripts/quality-gate.sh` (or the three cargo commands it wraps) before any Rust change is complete. Mechanical bans: `./scripts/check-agent-guardrails.sh`. Optional local hook: `git config core.hooksPath .githooks`.
+- **Quality gate:** `./scripts/quality-gate.sh` (or the three cargo commands it wraps) before any Rust change is complete. One red/green cycle: `./scripts/cargo-test-one.sh <crate> <test>` (a filter that matches nothing is a failure). Mechanical bans: `./scripts/check-agent-guardrails.sh`. Optional local hook: `git config core.hooksPath .githooks`.
 - **Zero-token Teams rule:** Never persist Microsoft Teams session tokens or cookies to plain files on disk; follow the isolated browser/WebView session model (ADR-0004 / ADR-0018).
 - **No secret leaks:** Never commit credentials, `.env` files, tokens, or local SQLite databases.
 - **Draft-only MCP:** Future MCP tools may read allowed state and create `DraftProposal`s, never send messages or place calls autonomously.

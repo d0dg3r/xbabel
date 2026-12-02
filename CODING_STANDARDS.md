@@ -18,6 +18,12 @@ Hub UI still has legacy `open_thread` / `OpenThread` names for the open Conversa
 
 Prefer deep modules with one reason to change. Splitting a 1k-line Provider file is a judgement call: extract when a clear seam already exists (list vs send vs schedule), not as speculative layering.
 
+## Visible copy
+
+The catalog key is a stable code (`settings_shown_message` matches a code, then returns the active **InterfaceLanguage** sentence). The German sentence is output, not the key. A test that only calls the leaf formatter does not prove the shell path. When the shell shows the sentence, one test calls that display function and expects the English sentence for an English Hub.
+
+An OAuth browser page uses the product name of the **Account** that opened it. A Slack connect page says Slack. A Google Calendar connect page says Google Calendar.
+
 ## Fake transports
 
 Headless fakes are the agreed seam for Teams library work (ADR-0018). Silent `Ok(())` on sync trait methods that claim to mutate observable Hub state is a Spec fail — either drive a transport or fail visibly.
