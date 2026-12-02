@@ -1498,12 +1498,15 @@ mod tests {
             Ok(())
         }
         fn answer(&mut self) -> Result<(), ProviderError> {
+            self.state = Some(CallState::Connected);
             Ok(())
         }
         fn reject(&mut self) -> Result<(), ProviderError> {
+            self.state = Some(CallState::Ended);
             Ok(())
         }
         fn hangup(&mut self) -> Result<(), ProviderError> {
+            self.state = Some(CallState::Ended);
             Ok(())
         }
         fn set_muted(&mut self, _muted: bool) -> Result<(), ProviderError> {
@@ -1726,13 +1729,10 @@ mod tests {
     }
 
     #[test]
-    fn org_direct_call_answers_into_calls_and_ignores_a_second_ring() {
+    fn org_group_call_places_onto_hub_calls_surface() {
         use xbabel_core::{ConversationKind, SessionHealth};
 
-        let mut config = two_teams_config();
-        config.work_quiet_hours.enabled = true;
-        config.work_quiet_hours.active_start_hour = 8;
-        config.work_quiet_hours.active_end_hour = 18;
+        let config = two_teams_config();
         let store = SqliteHubStore::open_in_memory().expect("store");
         let mut hub = HubController::boot(config, Box::new(store)).expect("boot");
         hub.attach_chat_provider(Box::new(FakeChat {
@@ -1761,15 +1761,44 @@ mod tests {
             messages: Ok(Vec::new()),
             send_error: None,
         }));
+        hub.attach_call_provider(Box::new(FakeCall {
+            account_id: AccountId("teams:org:1".into()),
+            state: None,
+        }));
+        hub.refresh_live_inbox();
+
+        assert!(hub.can_place_call("group"));
+        hub.place_call("group").expect("place group");
+        assert_eq!(hub.section(), HubSection::Calls);
+        assert_eq!(
+            hub.call_banner().map(|banner| banner.state),
+            Some(CallState::Connected)
+        );
+        assert_eq!(
+            hub.call_video_account().map(|id| id.0.as_str()),
+            Some("teams:org:1")
+        );
+    }
+
+    #[test]
+    fn org_direct_call_answers_and_quiet_hours_keep_banner() {
+        use xbabel_core::{ConversationKind, SessionHealth};
+
+        let mut config = two_teams_config();
+        config.work_quiet_hours.enabled = true;
+        config.work_quiet_hours.active_start_hour = 8;
+        config.work_quiet_hours.active_end_hour = 18;
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(config, Box::new(store)).expect("boot");
         hub.attach_chat_provider(Box::new(FakeChat {
-            account_id: AccountId("teams:personal:2".into()),
+            account_id: AccountId("teams:org:1".into()),
             health: SessionHealth::Connected,
             conversations: Ok(vec![chat_summary(
-                "home",
-                "teams:personal:2",
-                ContextKind::Personal,
+                "ada",
+                "teams:org:1",
+                ContextKind::Work,
                 ConversationKind::Direct,
-                "Home",
+                "Ada",
                 0,
                 "hi",
             )]),
@@ -1782,14 +1811,8 @@ mod tests {
         }));
         hub.refresh_live_inbox();
         assert!(hub.can_place_call("ada"));
-        assert!(!hub.can_place_call("group"));
-        assert!(!hub.can_place_call("home"));
         hub.place_call("ada").expect("place");
         assert_eq!(hub.section(), HubSection::Calls);
-        assert_eq!(
-            hub.call_video_account().map(|id| id.0.as_str()),
-            Some("teams:org:1")
-        );
         hub.hangup_call(&AccountId("teams:org:1".into()))
             .expect("hangup");
         let alert = hub.receive_incoming_call(&AccountId("teams:org:1".into()), 22);
@@ -1803,15 +1826,163 @@ mod tests {
         hub.answer_call(&AccountId("teams:org:1".into()))
             .expect("answer");
         assert_eq!(hub.section(), HubSection::Calls);
-        hub.receive_incoming_call(&AccountId("teams:org:1".into()), 10);
+        hub.mute_call(&AccountId("teams:org:1".into()), true)
+            .expect("mute");
+    }
+
+    #[test]
+    fn accepting_incoming_on_busy_account_ends_active_call() {
+        use xbabel_core::{ConversationKind, SessionHealth};
+
+        let config = two_teams_config();
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(config, Box::new(store)).expect("boot");
+        hub.attach_chat_provider(Box::new(FakeChat {
+            account_id: AccountId("teams:org:1".into()),
+            health: SessionHealth::Connected,
+            conversations: Ok(vec![chat_summary(
+                "ada",
+                "teams:org:1",
+                ContextKind::Work,
+                ConversationKind::Direct,
+                "Ada",
+                0,
+                "hi",
+            )]),
+            messages: Ok(Vec::new()),
+            send_error: None,
+        }));
+        hub.attach_call_provider(Box::new(FakeCall {
+            account_id: AccountId("teams:org:1".into()),
+            state: None,
+        }));
+        hub.refresh_live_inbox();
+        hub.place_call("ada").expect("active call");
         assert_eq!(
             hub.call_banner().map(|banner| banner.state),
             Some(CallState::Connected)
         );
-        hub.mute_call(&AccountId("teams:org:1".into()), true)
-            .expect("mute");
+
+        let alert = hub.receive_incoming_call(&AccountId("teams:org:1".into()), 12);
+        assert!(alert.badge);
+        assert_eq!(
+            hub.call_banner().map(|banner| banner.state),
+            Some(CallState::RingingIncoming)
+        );
+
+        hub.answer_call(&AccountId("teams:org:1".into()))
+            .expect("accept replaces active");
+        assert_eq!(
+            hub.call_banner().map(|banner| banner.state),
+            Some(CallState::Connected)
+        );
+        assert_eq!(hub.section(), HubSection::Calls);
+    }
+
+    #[test]
+    fn rejecting_incoming_on_busy_account_leaves_active_call() {
+        use xbabel_core::{ConversationKind, SessionHealth};
+
+        let config = two_teams_config();
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(config, Box::new(store)).expect("boot");
+        hub.attach_chat_provider(Box::new(FakeChat {
+            account_id: AccountId("teams:org:1".into()),
+            health: SessionHealth::Connected,
+            conversations: Ok(vec![chat_summary(
+                "ada",
+                "teams:org:1",
+                ContextKind::Work,
+                ConversationKind::Direct,
+                "Ada",
+                0,
+                "hi",
+            )]),
+            messages: Ok(Vec::new()),
+            send_error: None,
+        }));
+        hub.attach_call_provider(Box::new(FakeCall {
+            account_id: AccountId("teams:org:1".into()),
+            state: None,
+        }));
+        hub.refresh_live_inbox();
+        hub.place_call("ada").expect("active call");
+        hub.receive_incoming_call(&AccountId("teams:org:1".into()), 12);
+        assert_eq!(
+            hub.call_banner().map(|banner| banner.state),
+            Some(CallState::RingingIncoming)
+        );
+
         hub.reject_call(&AccountId("teams:org:1".into()))
-            .expect("reject");
+            .expect("reject leaves active");
+        assert_eq!(
+            hub.call_banner().map(|banner| banner.state),
+            Some(CallState::Connected)
+        );
+        assert_eq!(
+            hub.call_video_account().map(|id| id.0.as_str()),
+            Some("teams:org:1")
+        );
+    }
+
+    #[test]
+    fn org_call_leaves_other_account_untouched() {
+        use xbabel_core::{ConversationKind, SessionHealth};
+
+        let config = two_teams_config();
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(config, Box::new(store)).expect("boot");
+        hub.attach_chat_provider(Box::new(FakeChat {
+            account_id: AccountId("teams:org:1".into()),
+            health: SessionHealth::Connected,
+            conversations: Ok(vec![chat_summary(
+                "ada",
+                "teams:org:1",
+                ContextKind::Work,
+                ConversationKind::Direct,
+                "Ada",
+                0,
+                "hi",
+            )]),
+            messages: Ok(Vec::new()),
+            send_error: None,
+        }));
+        hub.attach_chat_provider(Box::new(FakeChat {
+            account_id: AccountId("teams:personal:2".into()),
+            health: SessionHealth::Connected,
+            conversations: Ok(vec![chat_summary(
+                "home",
+                "teams:personal:2",
+                ContextKind::Personal,
+                ConversationKind::Direct,
+                "Home",
+                0,
+                "hi",
+            )]),
+            messages: Ok(vec![xbabel_core::ChatLine {
+                id: "1".into(),
+                body: "personal still here".into(),
+            }]),
+            send_error: None,
+        }));
+        hub.attach_call_provider(Box::new(FakeCall {
+            account_id: AccountId("teams:org:1".into()),
+            state: None,
+        }));
+        hub.refresh_live_inbox();
+        hub.place_call("ada").expect("org call");
+
+        hub.open_conversation("home")
+            .expect("Personal Conversation stays openable during Org Call");
+        assert_eq!(
+            hub.open_thread().unwrap().lines[0].body,
+            "personal still here"
+        );
+        assert!(!hub.can_place_call("home"));
+        assert_eq!(
+            hub.call_banner().map(|b| b.account_id.0.as_str()),
+            Some("teams:org:1")
+        );
     }
 
     struct LockStage {

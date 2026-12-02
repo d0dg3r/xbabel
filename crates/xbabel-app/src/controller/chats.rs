@@ -75,6 +75,15 @@ impl HubController {
         self.attach_chat_provider(Box::new(provider));
     }
 
+    /// Org Call surface from the library Provider (fake transport in Hub tests).
+    #[cfg_attr(not(test), allow(dead_code))]
+    pub fn attach_org_library_call<T: xbabel_teams::org_call::OrgCallTransport + 'static>(
+        &mut self,
+        provider: xbabel_teams::org_call::TeamsOrgLibraryCall<T>,
+    ) {
+        self.attach_call_provider(Box::new(provider));
+    }
+
     /// A running Teams Session is what the inbox, Calls, and presence read.
     fn attach_live_teams_providers(&mut self, account_id: &AccountId, port: u16) {
         if self.teams_runtime.is_none() {
@@ -546,9 +555,6 @@ impl HubController {
     }
 
     pub fn can_place_call(&self, conversation_id: &str) -> bool {
-        if self.media_busy() {
-            return false;
-        }
         let Some(chat) = self
             .cached_conversations
             .iter()
@@ -556,7 +562,13 @@ impl HubController {
         else {
             return false;
         };
-        if chat.kind != ConversationKind::Direct {
+        if !matches!(
+            chat.kind,
+            ConversationKind::Direct | ConversationKind::Group
+        ) {
+            return false;
+        }
+        if self.account_call_busy(&chat.account_id) {
             return false;
         }
         let org = self.config.accounts.iter().any(|account| {
@@ -568,7 +580,7 @@ impl HubController {
     pub fn place_call(&mut self, conversation_id: &str) -> Result<(), ProviderError> {
         if !self.can_place_call(conversation_id) {
             return Err(ProviderError::new(
-                "Anrufen geht nur im 1:1-Chat eines Teams-Org-Kontos",
+                "Anrufen geht nur im 1:1- oder Gruppen-Chat eines Teams-Org-Kontos",
             ));
         }
         let account_id = self
@@ -631,6 +643,20 @@ impl HubController {
             .and_then(|provider| provider.call_state());
         self.apply_reported_call(account_id, state);
         Ok(())
+    }
+
+    /// True when this **Account** already has an active or ringing **Call**.
+    pub fn account_call_busy(&self, account_id: &AccountId) -> bool {
+        matches!(
+            self.session_use(account_id),
+            SessionUse::InCall | SessionUse::BorrowedByMeeting
+        ) || self.call_banner.as_ref().is_some_and(|banner| {
+            &banner.account_id == account_id
+                && matches!(
+                    banner.state,
+                    CallState::Dialing | CallState::Connected | CallState::RingingIncoming
+                )
+        })
     }
 
     /// True when a Hub **Call** owns audio (blocks new calls and MeetingStage joins).
@@ -697,13 +723,7 @@ impl HubController {
                 desktop: false,
             };
         }
-        if self.session_use(account_id) == SessionUse::InCall {
-            return HubAlert {
-                badge: false,
-                sound: false,
-                desktop: false,
-            };
-        }
+        // Busy Account still shows the offer; accept ends the active Call, reject leaves it.
         self.call_banner = Some(CallBanner {
             account_id: account_id.clone(),
             state: CallState::RingingIncoming,
@@ -725,6 +745,9 @@ impl HubController {
     }
 
     pub fn answer_call(&mut self, account_id: &AccountId) -> Result<(), ProviderError> {
+        if self.session_use(account_id) == SessionUse::InCall {
+            self.call_provider_mut(account_id)?.hangup()?;
+        }
         self.call_provider_mut(account_id)?.answer()?;
         self.incoming_on_stage = false;
         self.finish_connected_call(account_id.clone());
@@ -733,8 +756,15 @@ impl HubController {
 
     pub fn reject_call(&mut self, account_id: &AccountId) -> Result<(), ProviderError> {
         self.call_provider_mut(account_id)?.reject()?;
-        self.call_banner = None;
         self.incoming_on_stage = false;
+        if self.session_use(account_id) == SessionUse::InCall {
+            self.call_banner = Some(CallBanner {
+                account_id: account_id.clone(),
+                state: CallState::Connected,
+            });
+            return Ok(());
+        }
+        self.call_banner = None;
         Ok(())
     }
 
