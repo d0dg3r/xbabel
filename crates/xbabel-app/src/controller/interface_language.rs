@@ -3726,7 +3726,7 @@ impl HubController {
         if message == "Babelfish ist deaktiviert" {
             return self.settings_babelfish_disabled();
         }
-        if message == "Kein offener Thread" {
+        if message == "Keine offene Conversation" {
             return self.settings_babelfish_thread_missing();
         }
         if message == "Kein ausgewähltes Ereignis" {

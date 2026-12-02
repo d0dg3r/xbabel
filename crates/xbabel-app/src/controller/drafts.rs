@@ -18,7 +18,7 @@ impl HubController {
         let thread = self
             .open_thread
             .as_ref()
-            .ok_or_else(|| BabelfishError::new("Kein offener Thread"))?;
+            .ok_or_else(|| BabelfishError::new("Keine offene Conversation"))?;
         let conversation_id = thread.conversation_id.clone();
         let whitelist_text = thread
             .lines
