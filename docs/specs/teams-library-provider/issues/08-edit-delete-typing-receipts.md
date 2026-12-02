@@ -4,10 +4,10 @@
 
 **Blocked by:** 07
 
-**Status:** claimed
+**Status:** done
 
-- [ ] Eine eigene Nachricht lässt sich bearbeiten und zeigt den Bearbeitungszustand.
-- [ ] Soft-Delete und Undo funktionieren.
-- [ ] Ein Tipp-Hinweis erscheint auf der offenen **Conversation** oder dem **Channel**.
-- [ ] Eine Lesebestätigung erscheint, wenn der andere gelesen hat.
-- [ ] Headless-Tests decken Bearbeiten, Soft-Delete, Undo, Tippen und Lesebestätigung ab.
+- [x] Eine eigene Nachricht lässt sich bearbeiten und zeigt den Bearbeitungszustand.
+- [x] Soft-Delete und Undo funktionieren.
+- [x] Ein Tipp-Hinweis erscheint auf der offenen **Conversation** oder dem **Channel**.
+- [x] Eine Lesebestätigung erscheint, wenn der andere gelesen hat.
+- [x] Headless-Tests decken Bearbeiten, Soft-Delete, Undo, Tippen und Lesebestätigung ab.

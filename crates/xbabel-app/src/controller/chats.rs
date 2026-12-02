@@ -757,6 +757,8 @@ impl HubController {
                 id: format!("local-{}", thread.lines.len()),
                 body: text.to_string(),
                 parts: Vec::new(),
+                edited: false,
+                deleted: false,
             });
         }
         self.chat_error = None;

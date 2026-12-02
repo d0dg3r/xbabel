@@ -288,6 +288,8 @@ fn parse_messages(value: Value) -> Result<Vec<ChatLine>, ProviderError> {
             id: row.id,
             body: row.body,
             parts: Vec::new(),
+            edited: false,
+                deleted: false,
         })
         .collect())
 }

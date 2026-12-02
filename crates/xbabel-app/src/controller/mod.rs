@@ -863,6 +863,8 @@ mod tests {
                 id: "m1".into(),
                 body: "latest page".into(),
             parts: Vec::new(),
+            edited: false,
+                deleted: false,
         }]),
             send_error: None,
         }));
@@ -1360,6 +1362,8 @@ mod tests {
                     id: "1000".into(),
                     body: "Ship the hub".into(),
             parts: Vec::new(),
+            edited: false,
+                deleted: false,
         }],
                 1000,
             ),
@@ -1575,6 +1579,8 @@ mod tests {
                     id: "1000".into(),
                     body: "Ship the hub".into(),
             parts: Vec::new(),
+            edited: false,
+                deleted: false,
         }],
                 1000,
             ),
@@ -1603,6 +1609,8 @@ mod tests {
                     id: "1000".into(),
                     body: "Ship the hub".into(),
             parts: Vec::new(),
+            edited: false,
+                deleted: false,
         }],
                 1000,
             )
@@ -1682,6 +1690,8 @@ mod tests {
                     id: "1000".into(),
                     body: "Ship the hub".into(),
             parts: Vec::new(),
+            edited: false,
+                deleted: false,
         }],
                 1000,
             ),
@@ -1886,6 +1896,8 @@ mod tests {
                 id: "m1".into(),
                 body: "latest page".into(),
             parts: Vec::new(),
+            edited: false,
+                deleted: false,
         }]),
             send_error: None,
         }));
@@ -1959,6 +1971,8 @@ mod tests {
                 id: "m1".into(),
                 body: "latest page".into(),
             parts: Vec::new(),
+            edited: false,
+                deleted: false,
         }]),
             send_error: None,
         }));
@@ -2676,6 +2690,8 @@ mod tests {
                 id: "1".into(),
                 body: "personal still here".into(),
                 parts: Vec::new(),
+                edited: false,
+                deleted: false,
             }]),
             send_error: None,
         }));
@@ -2788,6 +2804,8 @@ mod tests {
                 id: "m".into(),
                 body: "page".into(),
             parts: Vec::new(),
+            edited: false,
+                deleted: false,
         }]),
             send_error: None,
         }));
@@ -2807,6 +2825,8 @@ mod tests {
                 id: "p".into(),
                 body: "personal page".into(),
             parts: Vec::new(),
+            edited: false,
+                deleted: false,
         }]),
             send_error: None,
         }));
@@ -2898,6 +2918,8 @@ mod tests {
                 id: "m".into(),
                 body: "page".into(),
             parts: Vec::new(),
+            edited: false,
+                deleted: false,
         }]),
             send_error: None,
         }));
@@ -5204,6 +5226,8 @@ while True:
                 id: "m1".into(),
                 body: "hi".into(),
             parts: Vec::new(),
+            edited: false,
+                deleted: false,
         }],
         );
         hub.attach_chat_provider(Box::new(matrix));
@@ -5262,6 +5286,8 @@ while True:
                 id: "m1".into(),
                 body: "hello from matrix".into(),
             parts: Vec::new(),
+            edited: false,
+                deleted: false,
         }],
         );
         hub.attach_chat_provider(Box::new(matrix));
@@ -5992,6 +6018,8 @@ while True:
                 id: "msg-42".into(),
                 body: "hello from talk".into(),
             parts: Vec::new(),
+            edited: false,
+                deleted: false,
         }],
         );
         hub.attach_chat_provider(Box::new(talk));
@@ -6024,6 +6052,8 @@ while True:
                 id: "msg-42".into(),
                 body: "hello from talk".into(),
             parts: Vec::new(),
+            edited: false,
+                deleted: false,
         }],
         );
         hub.attach_chat_provider(Box::new(talk));
@@ -6071,6 +6101,8 @@ while True:
                 id: "msg-1".into(),
                 body: "hi".into(),
             parts: Vec::new(),
+            edited: false,
+                deleted: false,
         }],
         );
         hub.attach_chat_provider(Box::new(talk));
@@ -6107,6 +6139,8 @@ while True:
                 id: "msg-1".into(),
                 body: "hi".into(),
             parts: Vec::new(),
+            edited: false,
+                deleted: false,
         }],
         );
         hub.attach_chat_provider(Box::new(talk));
@@ -6438,6 +6472,8 @@ while True:
                 id: "1710000000.000100".into(),
                 body: "hello from slack".into(),
             parts: Vec::new(),
+            edited: false,
+                deleted: false,
         }],
         );
         hub.attach_chat_provider(Box::new(slack));
@@ -6470,6 +6506,8 @@ while True:
                 id: "1710000000.000100".into(),
                 body: "hello from slack".into(),
             parts: Vec::new(),
+            edited: false,
+                deleted: false,
         }],
         );
         hub.attach_chat_provider(Box::new(slack));
@@ -6517,6 +6555,8 @@ while True:
                 id: "1710000000.000100".into(),
                 body: "hi".into(),
             parts: Vec::new(),
+            edited: false,
+                deleted: false,
         }],
         );
         hub.attach_chat_provider(Box::new(slack));
@@ -6552,6 +6592,8 @@ while True:
                 id: "1710000000.000100".into(),
                 body: "hi".into(),
             parts: Vec::new(),
+            edited: false,
+                deleted: false,
         }],
         );
         hub.attach_chat_provider(Box::new(slack));
