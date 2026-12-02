@@ -62,6 +62,13 @@ impl HubController {
         "Chats"
     }
 
+    pub fn chats_channels_heading(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => "Kanäle",
+            InterfaceLanguage::English => "Channels",
+        }
+    }
+
     pub fn calls_heading(&self) -> &'static str {
         let _ = self;
         "Calls & Meetings"

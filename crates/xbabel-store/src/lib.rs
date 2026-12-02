@@ -13,8 +13,8 @@ pub use xbabel_core::{CalendarSourceConfig, InMemorySecretStore, SecretStore};
 
 use std::fmt;
 use xbabel_core::{
-    AccountId, ContextKind, ConversationSummary, DraftProposal, EventCache, ProviderError,
-    UnifiedEvent,
+    AccountId, ChannelSummary, ContextKind, ConversationSummary, DraftProposal, EventCache,
+    ProviderError, UnifiedEvent,
 };
 
 impl From<ProviderError> for StoreError {
@@ -75,6 +75,8 @@ pub trait HubStore: DraftStore {
     -> Result<(), StoreError>;
     fn list_conversations(&self) -> Result<Vec<ConversationSummary>, StoreError>;
     fn search_conversations(&self, query: &str) -> Result<Vec<ConversationSummary>, StoreError>;
+    fn upsert_channel(&mut self, channel: &ChannelSummary) -> Result<(), StoreError>;
+    fn list_channels(&self) -> Result<Vec<ChannelSummary>, StoreError>;
     fn upsert_unified_event(&mut self, event: &UnifiedEvent) -> Result<(), StoreError>;
     fn list_events_in_range(
         &self,

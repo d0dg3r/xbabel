@@ -5,7 +5,7 @@ use rusqlite::{Connection, params};
 use std::collections::HashSet;
 use std::path::Path;
 use xbabel_core::{
-    AccountId, ContextKind, ConversationKind, ConversationSummary, DraftProposal,
+    AccountId, ChannelSummary, ContextKind, ConversationKind, ConversationSummary, DraftProposal,
     DraftProposalKind, MeetingLink, PresenceStatus, RsvpStatus, UnifiedEvent,
 };
 
@@ -72,6 +72,13 @@ impl SqliteHubStore {
                     unread_count INTEGER NOT NULL,
                     latest_line TEXT NOT NULL,
                     presence TEXT
+                );
+                CREATE TABLE IF NOT EXISTS channels (
+                    id TEXT PRIMARY KEY,
+                    account_id TEXT NOT NULL,
+                    title TEXT NOT NULL,
+                    unread_count INTEGER NOT NULL,
+                    latest_line TEXT NOT NULL
                 );
                 CREATE TABLE IF NOT EXISTS draft_proposals (
                     id TEXT PRIMARY KEY,
@@ -234,6 +241,57 @@ impl HubStore for SqliteHubStore {
         Ok(Vec::new())
     }
 
+    fn upsert_channel(&mut self, channel: &ChannelSummary) -> Result<(), StoreError> {
+        self.conn
+            .execute(
+                "INSERT INTO channels (
+                    id, account_id, title, unread_count, latest_line
+                 ) VALUES (?1, ?2, ?3, ?4, ?5)
+                 ON CONFLICT(id) DO UPDATE SET
+                    account_id = excluded.account_id,
+                    title = excluded.title,
+                    unread_count = excluded.unread_count,
+                    latest_line = excluded.latest_line",
+                params![
+                    channel.id,
+                    channel.account_id.0,
+                    channel.title,
+                    channel.unread_count,
+                    channel.latest_line,
+                ],
+            )
+            .map_err(|err| StoreError::new(format!("upsert channel failed: {err}")))?;
+        Ok(())
+    }
+
+    fn list_channels(&self) -> Result<Vec<ChannelSummary>, StoreError> {
+        let mut stmt = self
+            .conn
+            .prepare(
+                "SELECT id, account_id, title, unread_count, latest_line
+                 FROM channels
+                 ORDER BY title ASC",
+            )
+            .map_err(|err| StoreError::new(format!("prepare channel list failed: {err}")))?;
+        let rows = stmt
+            .query_map([], |row| {
+                Ok(ChannelSummary {
+                    id: row.get(0)?,
+                    account_id: AccountId(row.get(1)?),
+                    title: row.get(2)?,
+                    unread_count: row.get::<_, i64>(3)? as u32,
+                    latest_line: row.get(4)?,
+                })
+            })
+            .map_err(|err| StoreError::new(format!("query channels failed: {err}")))?;
+        let mut channels = Vec::new();
+        for row in rows {
+            channels
+                .push(row.map_err(|err| StoreError::new(format!("channel row decode failed: {err}")))?);
+        }
+        Ok(channels)
+    }
+
     fn upsert_unified_event(&mut self, event: &UnifiedEvent) -> Result<(), StoreError> {
         let accounts_json = serde_json::to_string(&event.source_accounts)
             .map_err(|err| StoreError::new(format!("serialize accounts failed: {err}")))?;
@@ -379,6 +437,12 @@ impl HubStore for SqliteHubStore {
                 params![account_id.0],
             )
             .map_err(|err| StoreError::new(format!("delete conversations failed: {err}")))?;
+        self.conn
+            .execute(
+                "DELETE FROM channels WHERE account_id = ?1",
+                params![account_id.0],
+            )
+            .map_err(|err| StoreError::new(format!("delete channels failed: {err}")))?;
         let events = self.list_events_in_range(i64::MIN / 2, i64::MAX / 2)?;
         for mut event in events {
             if !event.source_accounts.iter().any(|id| id == account_id) {
