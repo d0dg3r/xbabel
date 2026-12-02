@@ -246,6 +246,7 @@ mod session_lifecycle;
 mod settings;
 mod settings_accounts;
 mod settings_areas;
+mod settings_studio;
 mod stage;
 mod today;
 
@@ -255,6 +256,7 @@ pub use interface_language::InterfaceLanguage;
 pub use session_lifecycle::{CdpGraphProbe, HubOpenMode};
 pub use settings_accounts::SettingsAccountStatus;
 pub use settings_areas::{SettingsArea, SettingsAreaEntry, SettingsField};
+pub use settings_studio::SettingsStudioCard;
 pub use today::{TodaySlot, TodayStageLine, local_day_changed};
 
 use chats::{CallBanner, HubAlert, OpenThread, SessionUse};

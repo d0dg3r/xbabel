@@ -4,9 +4,9 @@
 
 **Blocked by:** 01: App frame, clean rail & full stage
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] **Hub** area of **Settings** renders studio cards for **InterfaceLanguage**, Jitsi base URL, quiet hours, and default **CalendarSource**s per **Context**.
-- [ ] **Babelfish** area of **Settings** exposes opt-in, Ollama endpoint, model, and translation default with at most one filled gold save on the front surface.
-- [ ] **HubBackup** area of **Settings** exposes the seal form and the structured list of existing **HubBackup**s (restore, save-aside, import, delete) with at most one filled gold button on the front surface.
-- [ ] New visible labels and status sentences for these areas exist in both **InterfaceLanguage**s (Swiss German spelling and English).
+- [x] **Hub** area of **Settings** renders studio cards for **InterfaceLanguage**, Jitsi base URL, quiet hours, and default **CalendarSource**s per **Context**.
+- [x] **Babelfish** area of **Settings** exposes opt-in, Ollama endpoint, model, and translation default with at most one filled gold save on the front surface.
+- [x] **HubBackup** area of **Settings** exposes the seal form and the structured list of existing **HubBackup**s (restore, save-aside, import, delete) with at most one filled gold button on the front surface.
+- [x] New visible labels and status sentences for these areas exist in both **InterfaceLanguage**s (Swiss German spelling and English).

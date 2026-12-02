@@ -1252,10 +1252,12 @@ impl XbabelHubView {
             .map(|entry| entry.name)
             .unwrap_or_default();
         let hub_backups = self.hub.hub_backups();
-        let hub_backup_create = self.hub.hub_backup_create_label();
+        let hub_backup_seal = self.hub.hub_backup_seal_label();
         let hub_backup_delete = self.hub.hub_backup_delete_label();
         let hub_backup_save = self.hub.hub_backup_save_aside_label();
         let hub_backup_import = self.hub.hub_backup_import_label();
+        let hub_backup_restore = self.hub.hub_backup_restore_label();
+        let hub_backup_studio = self.hub.settings_hub_backup_studio_cards();
         let identified = self.hub.selected_settings_field();
         let search_hits = self.hub.settings_search_hits();
         let search_empty = self.hub.settings_search_empty_result();
@@ -1324,83 +1326,245 @@ impl XbabelHubView {
             .when(selected == SettingsArea::HubBackup, |column| {
                 let pending = self.hub.hub_backup_accounts_that_will_disappear();
                 let backup_create_commits = pending.is_none();
+                let _ = surface::settings_hub_backup_studio_actions();
+                let seal = hub_backup_studio
+                    .first()
+                    .cloned()
+                    .unwrap_or(SettingsStudioCard {
+                        title: String::new(),
+                        subtitle: None,
+                        fields: Vec::new(),
+                    });
+                let list = hub_backup_studio.get(1).cloned().unwrap_or(SettingsStudioCard {
+                    title: String::new(),
+                    subtitle: None,
+                    fields: Vec::new(),
+                });
                 column
-                    .child(self.hub.settings_field_label(SettingsField::HubBackupName))
-                    .child(Input::new(&self.hub_backup_name_input))
-                    .child(self.hub.settings_field_label(SettingsField::HubBackupPassphrase))
-                    .child(Input::new(&self.hub_backup_passphrase_input).mask_toggle())
                     .child(
-                        self.hub
-                            .settings_field_label(SettingsField::HubBackupPassphraseAgain),
+                        v_flex()
+                            .p_4()
+                            .rounded_lg()
+                            .bg(Self::settings_rgba(surface::settings_card()))
+                            .border_1()
+                            .border_color(rgb(BORDER_HEX))
+                            .gap_3()
+                            .child(
+                                div()
+                                    .font_family(surface::settings_body().family)
+                                    .font_weight(FontWeight(f32::from(
+                                        surface::settings_body().weight,
+                                    )))
+                                    .text_size(px(f32::from(surface::settings_body().size_px)))
+                                    .text_color(Self::settings_rgba(surface::settings_body().color))
+                                    .child(seal.title),
+                            )
+                            .when_some(seal.subtitle, |card, subtitle| {
+                                card.child(
+                                    div()
+                                        .font_family(surface::settings_meta().family)
+                                        .font_weight(FontWeight(f32::from(
+                                            surface::settings_meta().weight,
+                                        )))
+                                        .text_size(px(f32::from(surface::settings_meta().size_px)))
+                                        .text_color(Self::settings_rgba(
+                                            surface::settings_meta().color,
+                                        ))
+                                        .child(subtitle),
+                                )
+                            })
+                            .child(
+                                v_flex()
+                                    .gap_3()
+                                    .child(
+                                        v_flex()
+                                            .gap_1()
+                                            .child(self.hub.settings_field_label(
+                                                SettingsField::HubBackupName,
+                                            ))
+                                            .child(Input::new(&self.hub_backup_name_input)),
+                                    )
+                                    .child(
+                                        h_flex()
+                                            .gap_3()
+                                            .child(
+                                                v_flex()
+                                                    .flex_1()
+                                                    .gap_1()
+                                                    .child(self.hub.settings_field_label(
+                                                        SettingsField::HubBackupPassphrase,
+                                                    ))
+                                                    .child(
+                                                        Input::new(
+                                                            &self.hub_backup_passphrase_input,
+                                                        )
+                                                        .mask_toggle(),
+                                                    ),
+                                            )
+                                            .child(
+                                                v_flex()
+                                                    .flex_1()
+                                                    .gap_1()
+                                                    .child(self.hub.settings_field_label(
+                                                        SettingsField::HubBackupPassphraseAgain,
+                                                    ))
+                                                    .child(
+                                                        Input::new(
+                                                            &self.hub_backup_passphrase_again_input,
+                                                        )
+                                                        .mask_toggle(),
+                                                    ),
+                                            ),
+                                    ),
+                            )
+                            .child(
+                                h_flex().justify_end().child(self.settings_action_button(
+                                    "hub-backup-create",
+                                    hub_backup_seal,
+                                    backup_create_commits,
+                                    &filled_gold,
+                                    |this, window, cx| {
+                                        this.create_hub_backup_from_fields(window, cx)
+                                    },
+                                    cx,
+                                )),
+                            ),
                     )
-                    .child(Input::new(&self.hub_backup_passphrase_again_input).mask_toggle())
-                    .child(self.settings_action_button(
-                        "hub-backup-create",
-                        hub_backup_create,
-                        backup_create_commits, &filled_gold,
-                        |this, window, cx| this.create_hub_backup_from_fields(window, cx),
-                        cx,
-                    ))
-                    .child(self.hub.settings_field_label(SettingsField::HubBackupPath))
-                    .child(Input::new(&self.hub_backup_path_input))
                     .child(
-                        self.hub
-                            .settings_field_label(SettingsField::HubBackupPassphrase),
+                        v_flex()
+                            .p_4()
+                            .rounded_lg()
+                            .bg(Self::settings_rgba(surface::settings_card()))
+                            .border_1()
+                            .border_color(rgb(BORDER_HEX))
+                            .gap_3()
+                            .child(
+                                h_flex()
+                                    .items_center()
+                                    .justify_between()
+                                    .child(
+                                        div()
+                                            .font_family(surface::settings_body().family)
+                                            .font_weight(FontWeight(f32::from(
+                                                surface::settings_body().weight,
+                                            )))
+                                            .text_size(px(f32::from(
+                                                surface::settings_body().size_px,
+                                            )))
+                                            .text_color(Self::settings_rgba(
+                                                surface::settings_body().color,
+                                            ))
+                                            .child(list.title),
+                                    )
+                                    .child(self.settings_action_button(
+                                        "hub-backup-import-file",
+                                        hub_backup_import,
+                                        false,
+                                        &filled_gold,
+                                        |this, _, cx| this.import_hub_backup_file(cx),
+                                        cx,
+                                    )),
+                            )
+                            .child(
+                                h_flex()
+                                    .gap_3()
+                                    .child(
+                                        v_flex()
+                                            .flex_1()
+                                            .gap_1()
+                                            .child(
+                                                self.hub.settings_field_label(
+                                                    SettingsField::HubBackupPath,
+                                                ),
+                                            )
+                                            .child(Input::new(&self.hub_backup_path_input)),
+                                    )
+                                    .child(
+                                        v_flex()
+                                            .flex_1()
+                                            .gap_1()
+                                            .child(self.hub.settings_field_label(
+                                                SettingsField::HubBackupPassphrase,
+                                            ))
+                                            .child(
+                                                Input::new(&self.hub_backup_import_passphrase_input)
+                                                    .mask_toggle(),
+                                            ),
+                                    ),
+                            )
+                            .children(hub_backups.into_iter().enumerate().map(|(index, name)| {
+                                let delete_name = name.clone();
+                                let save_name = name.clone();
+                                let restore_name = name.clone();
+                                h_flex()
+                                    .gap_2()
+                                    .items_center()
+                                    .child(
+                                        div()
+                                            .flex_1()
+                                            .font_family(surface::settings_body().family)
+                                            .font_weight(FontWeight(f32::from(
+                                                surface::settings_body().weight,
+                                            )))
+                                            .text_size(px(f32::from(
+                                                surface::settings_body().size_px,
+                                            )))
+                                            .text_color(Self::settings_rgba(
+                                                surface::settings_body().color,
+                                            ))
+                                            .child(name),
+                                    )
+                                    .child(self.settings_action_button(
+                                        ("hub-backup-import", index),
+                                        hub_backup_restore,
+                                        false,
+                                        &filled_gold,
+                                        move |this, _, cx| {
+                                            this.import_listed_hub_backup(&restore_name, cx)
+                                        },
+                                        cx,
+                                    ))
+                                    .child(self.settings_action_button(
+                                        ("hub-backup-save", index),
+                                        hub_backup_save,
+                                        false,
+                                        &filled_gold,
+                                        move |this, _, cx| {
+                                            this.save_listed_hub_backup(&save_name, cx)
+                                        },
+                                        cx,
+                                    ))
+                                    .child(self.settings_action_button(
+                                        ("hub-backup-delete", index),
+                                        hub_backup_delete,
+                                        false,
+                                        &filled_gold,
+                                        move |this, _, cx| {
+                                            this.delete_listed_hub_backup(&delete_name, cx)
+                                        },
+                                        cx,
+                                    ))
+                            })),
                     )
-                    .child(Input::new(&self.hub_backup_import_passphrase_input).mask_toggle())
-                    .child(self.settings_action_button(
-                        "hub-backup-import-file",
-                        hub_backup_import,
-                        false, &filled_gold,
-                        |this, _, cx| this.import_hub_backup_file(cx),
-                        cx,
-                    ))
-                    .children(hub_backups.into_iter().enumerate().map(|(index, name)| {
-                        let delete_name = name.clone();
-                        let save_name = name.clone();
-                        let import_name = name.clone();
-                        h_flex()
-                            .gap_2()
-                            .items_center()
-                            .child(div().font_family(surface::settings_body().family).font_weight(FontWeight(f32::from(surface::settings_body().weight))).text_size(px(f32::from(surface::settings_body().size_px))).text_color(Self::settings_rgba(surface::settings_body().color)).child(name))
-                            .child(self.settings_action_button(
-                                ("hub-backup-delete", index),
-                                hub_backup_delete,
-                                false, &filled_gold,
-                                move |this, _, cx| this.delete_listed_hub_backup(&delete_name, cx),
-                                cx,
-                            ))
-                            .child(self.settings_action_button(
-                                ("hub-backup-save", index),
-                                hub_backup_save,
-                                false, &filled_gold,
-                                move |this, _, cx| this.save_listed_hub_backup(&save_name, cx),
-                                cx,
-                            ))
-                            .child(self.settings_action_button(
-                                ("hub-backup-import", index),
-                                hub_backup_import,
-                                false, &filled_gold,
-                                move |this, _, cx| {
-                                    this.import_listed_hub_backup(&import_name, cx)
-                                },
-                                cx,
-                            ))
-                    }))
                     .when_some(pending, |column, names| {
                         column
-                            .child(Self::settings_status_line(self.hub.hub_backup_replace_warning(&names), surface::SettingsStatus::Warning))
+                            .child(Self::settings_status_line(
+                                self.hub.hub_backup_replace_warning(&names),
+                                surface::SettingsStatus::Warning,
+                            ))
                             .child(self.settings_action_button(
                                 "hub-backup-confirm",
                                 self.hub.settings_field_label(SettingsField::HubBackupConfirm),
-                                true, &filled_gold,
+                                true,
+                                &filled_gold,
                                 |this, _, cx| this.confirm_hub_backup_replace(cx),
                                 cx,
                             ))
                             .child(self.settings_action_button(
                                 "hub-backup-cancel",
                                 self.hub.settings_field_label(SettingsField::HubBackupCancel),
-                                false, &filled_gold,
+                                false,
+                                &filled_gold,
                                 |this, _, cx| {
                                     this.hub.cancel_hub_backup_import();
                                     this.onboarding_status = None;
@@ -2114,371 +2278,629 @@ impl XbabelHubView {
                 )
             })
             .when(show_hub, |el| {
-                el.child(
-                v_flex()
-                    .p_4()
-                    .rounded_lg()
-                    .bg(Self::settings_rgba(surface::settings_card()))
-                    .border_1()
-                    .border_color(rgb(BORDER_HEX))
-                    .gap_3()
-                    .child(
-                        div()
-                            .font_family(surface::settings_body().family).font_weight(FontWeight(f32::from(surface::settings_body().weight))).text_size(px(f32::from(surface::settings_body().size_px))).text_color(Self::settings_rgba(surface::settings_body().color))
-                            .child(self.hub.settings_hub_card()),
-                    )
-                    .when(show_language, |card| {
-                        let control = self.hub.interface_language_control();
-                        let active = self.hub.interface_language();
-                        card.child(
-                            v_flex()
-                                .gap_1()
-                                .child(
-                                    div()
-                                        .when(identified == Some(SettingsField::InterfaceLanguage), Self::tint_identified).id("settings-field-language")
-                                        .font_family(surface::settings_meta().family).font_weight(FontWeight(f32::from(surface::settings_meta().weight))).text_size(px(f32::from(surface::settings_meta().size_px))).text_color(Self::settings_rgba(surface::settings_meta().color))
-                                        .child(self.hub.settings_field_label(SettingsField::InterfaceLanguage)),
-                                )
-                                .child(
-                                    h_flex()
-                                        .gap_1()
-                                        .child(Self::settings_choice_button(
-                                            "lang-de",
-                                            control.german_option.clone(),
-                                            active == InterfaceLanguage::German,
-                                            |this, window, cx| {
-                                                this.apply_interface_language(
-                                                    InterfaceLanguage::German,
-                                                    window,
-                                                    cx,
-                                                );
-                                            },
-                                            cx,
-                                        ))
-                                        .child(Self::settings_choice_button(
-                                            "lang-en",
-                                            control.english_option.clone(),
-                                            active == InterfaceLanguage::English,
-                                            |this, window, cx| {
-                                                this.apply_interface_language(
-                                                    InterfaceLanguage::English,
-                                                    window,
-                                                    cx,
-                                                );
-                                            },
-                                            cx,
-                                        )),
-                                ),
-                        )
-                    })
-                    .when(show_jitsi, |card| {
-                        card.child(
-                        h_flex()
-                            .items_center()
-                            .gap_2()
+                let hub_studio = self.hub.settings_hub_studio_cards();
+                let language_card = hub_studio.first().cloned();
+                let quiet_card = hub_studio.get(1).cloned();
+                let control = self.hub.interface_language_control();
+                let active = self.hub.interface_language();
+                let hub_save = self.hub.settings_hub_studio_save_label();
+                el.when_some(language_card, |column, card| {
+                    column.child(
+                        v_flex()
+                            .p_4()
+                            .rounded_lg()
+                            .bg(Self::settings_rgba(surface::settings_card()))
+                            .border_1()
+                            .border_color(rgb(BORDER_HEX))
+                            .gap_3()
                             .child(
                                 div()
-                                    .w(px(140.))
-
-                                    .when(identified == Some(SettingsField::JitsiBaseUrl), Self::tint_identified).id("settings-field-jitsi").font_family(surface::settings_meta().family).font_weight(FontWeight(f32::from(surface::settings_meta().weight))).text_size(px(f32::from(surface::settings_meta().size_px))).text_color(Self::settings_rgba(surface::settings_meta().color))
-                                    .child(self.hub.settings_field_label(SettingsField::JitsiBaseUrl)),
+                                    .font_family(surface::settings_body().family)
+                                    .font_weight(FontWeight(f32::from(
+                                        surface::settings_body().weight,
+                                    )))
+                                    .text_size(px(f32::from(surface::settings_body().size_px)))
+                                    .text_color(Self::settings_rgba(surface::settings_body().color))
+                                    .child(card.title),
                             )
-                            .child(div().flex_1().child(Input::new(&self.jitsi_base_input)))
-                            .child(self.settings_action_button(
-                                "cfg-save-jitsi",
-                                self.hub.settings_save_label(),
-                                true, &filled_gold,
-                                |this, _, cx| {
-                                    let val = this.jitsi_base_input.read(cx).value().to_string();
-                                    match this.hub.set_default_jitsi_base_url(&val) {
-                                        Ok(()) => {
-                                            this.onboarding_status =
-                                                Some(onboarding_notice("Jitsi Basis-URL gespeichert.", false));
-                                        }
-                                        Err(err) => {
-                                            this.onboarding_status = Some(onboarding_notice(this.hub.visible_failure(&err.to_string()), true));
-                                        }
-                                    }
-                                },
-                                cx,
-                            )),
-                        )
-                    })
-                    .when(show_quiet_hours, |card| {
-                        card.child(
-                        h_flex()
-                            .items_center()
-                            .gap_2()
-                            .child(
-                                v_flex()
-                                    .w(px(160.))
-                                    .gap_1()
-                                    .child(
-                                        div()
-
-                                            .when(identified == Some(SettingsField::WorkQuietHours), Self::tint_identified).id("settings-field-work-quiet-hours").font_family(surface::settings_meta().family).font_weight(FontWeight(f32::from(surface::settings_meta().weight))).text_size(px(f32::from(surface::settings_meta().size_px))).text_color(Self::settings_rgba(surface::settings_meta().color))
-                                            .child(self.hub.settings_field_label(
-                                                SettingsField::WorkQuietHours,
-                                            )),
-                                    )
-                                    .child(
-                                        div()
-
-                                            .when(identified == Some(SettingsField::PersonalQuietHours), Self::tint_identified).id("settings-field-personal-quiet-hours").font_family(surface::settings_meta().family).font_weight(FontWeight(f32::from(surface::settings_meta().weight))).text_size(px(f32::from(surface::settings_meta().size_px))).text_color(Self::settings_rgba(surface::settings_meta().color))
-                                            .child(self.hub.settings_field_label(
-                                                SettingsField::PersonalQuietHours,
-                                            )),
-                                    ),
-                            )
-                            .child(Self::settings_choice_button(
-                                "qh-work-toggle",
-                                format!(
-                                    "Arbeit ({:02}-{:02}h): {}",
-                                    work_qh.active_start_hour,
-                                    work_qh.active_end_hour,
-                                    self.hub.settings_switch_label(work_qh.enabled)
-                                ),
-                                work_qh.enabled,
-                                move |this, _, _| {
-                                    let _ = this
-                                        .hub
-                                        .set_quiet_hours(ContextKind::Work, !work_qh.enabled);
-                                },
-                                cx,
-                            ))
-                            .child(Self::settings_choice_button(
-                                "qh-pers-toggle",
-                                format!(
-                                    "Privat ({:02}-{:02}h): {}",
-                                    pers_qh.active_start_hour,
-                                    pers_qh.active_end_hour,
-                                    self.hub.settings_switch_label(pers_qh.enabled)
-                                ),
-                                pers_qh.enabled,
-                                move |this, _, _| {
-                                    let _ = this
-                                        .hub
-                                        .set_quiet_hours(ContextKind::Personal, !pers_qh.enabled);
-                                },
-                                cx,
-                            )),
-                        )
-                    })
-                    .when(show_default_calendars && !writable_sources.is_empty(), |el| {
-                        el.child(
-                            h_flex()
-                                .items_center()
-                                .gap_2()
-                                .child(
-                                    div()
-                                        .w(px(140.))
-
-                                        .when(identified == Some(SettingsField::WorkDefaultCalendar), Self::tint_identified).id("settings-field-work-calendar").font_family(surface::settings_meta().family).font_weight(FontWeight(f32::from(surface::settings_meta().weight))).text_size(px(f32::from(surface::settings_meta().size_px))).text_color(Self::settings_rgba(surface::settings_meta().color))
-                                        .child(self.hub.settings_field_label(
-                                            SettingsField::WorkDefaultCalendar,
-                                        )),
+                            .when(show_language, |card_el| {
+                                card_el.child(
+                                    h_flex()
+                                        .items_center()
+                                        .justify_between()
+                                        .gap_3()
+                                        .child(
+                                            div()
+                                                .when(
+                                                    identified
+                                                        == Some(SettingsField::InterfaceLanguage),
+                                                    Self::tint_identified,
+                                                )
+                                                .id("settings-field-language")
+                                                .font_family(surface::settings_meta().family)
+                                                .font_weight(FontWeight(f32::from(
+                                                    surface::settings_meta().weight,
+                                                )))
+                                                .text_size(px(f32::from(
+                                                    surface::settings_meta().size_px,
+                                                )))
+                                                .text_color(Self::settings_rgba(
+                                                    surface::settings_meta().color,
+                                                ))
+                                                .child(self.hub.settings_field_label(
+                                                    SettingsField::InterfaceLanguage,
+                                                )),
+                                        )
+                                        .child(
+                                            h_flex()
+                                                .gap_1()
+                                                .child(Self::settings_choice_button(
+                                                    "lang-de",
+                                                    control.german_option.clone(),
+                                                    active == InterfaceLanguage::German,
+                                                    |this, window, cx| {
+                                                        this.apply_interface_language(
+                                                            InterfaceLanguage::German,
+                                                            window,
+                                                            cx,
+                                                        );
+                                                    },
+                                                    cx,
+                                                ))
+                                                .child(Self::settings_choice_button(
+                                                    "lang-en",
+                                                    control.english_option.clone(),
+                                                    active == InterfaceLanguage::English,
+                                                    |this, window, cx| {
+                                                        this.apply_interface_language(
+                                                            InterfaceLanguage::English,
+                                                            window,
+                                                            cx,
+                                                        );
+                                                    },
+                                                    cx,
+                                                )),
+                                        ),
                                 )
-                                .children(writable_sources.iter().enumerate().map(|(i, s)| {
-                                    let sid = s.id.clone();
-                                    let active = work_default_id.as_deref() == Some(sid.as_str());
-                                    Self::settings_choice_button(
-                                        ("def-work", i),
-                                        s.name.clone(),
-                                        active,
-                                        move |this, _, _| {
-                                            let _ = this.hub.set_context_default_calendar(
-                                                ContextKind::Work,
-                                                Some(sid.clone()),
-                                            );
-                                        },
-                                        cx,
+                            })
+                            .when(show_jitsi, |card_el| {
+                                card_el.child(
+                                    h_flex()
+                                        .items_center()
+                                        .gap_3()
+                                        .child(
+                                            div()
+                                                .w(px(180.))
+                                                .when(
+                                                    identified == Some(SettingsField::JitsiBaseUrl),
+                                                    Self::tint_identified,
+                                                )
+                                                .id("settings-field-jitsi")
+                                                .font_family(surface::settings_meta().family)
+                                                .font_weight(FontWeight(f32::from(
+                                                    surface::settings_meta().weight,
+                                                )))
+                                                .text_size(px(f32::from(
+                                                    surface::settings_meta().size_px,
+                                                )))
+                                                .text_color(Self::settings_rgba(
+                                                    surface::settings_meta().color,
+                                                ))
+                                                .child(self.hub.settings_field_label(
+                                                    SettingsField::JitsiBaseUrl,
+                                                )),
+                                        )
+                                        .child(
+                                            div()
+                                                .flex_1()
+                                                .child(Input::new(&self.jitsi_base_input)),
+                                        ),
+                                )
+                            }),
+                    )
+                })
+                .when_some(quiet_card, |column, card| {
+                    column.child(
+                        v_flex()
+                            .p_4()
+                            .rounded_lg()
+                            .bg(Self::settings_rgba(surface::settings_card()))
+                            .border_1()
+                            .border_color(rgb(BORDER_HEX))
+                            .gap_3()
+                            .child(
+                                div()
+                                    .font_family(surface::settings_body().family)
+                                    .font_weight(FontWeight(f32::from(
+                                        surface::settings_body().weight,
+                                    )))
+                                    .text_size(px(f32::from(surface::settings_body().size_px)))
+                                    .text_color(Self::settings_rgba(surface::settings_body().color))
+                                    .child(card.title),
+                            )
+                            .when(show_quiet_hours, |card_el| {
+                                card_el
+                                    .child(
+                                        h_flex()
+                                            .items_center()
+                                            .justify_between()
+                                            .gap_3()
+                                            .child(
+                                                div()
+                                                    .when(
+                                                        identified
+                                                            == Some(SettingsField::WorkQuietHours),
+                                                        Self::tint_identified,
+                                                    )
+                                                    .id("settings-field-work-quiet-hours")
+                                                    .font_family(surface::settings_meta().family)
+                                                    .font_weight(FontWeight(f32::from(
+                                                        surface::settings_meta().weight,
+                                                    )))
+                                                    .text_size(px(f32::from(
+                                                        surface::settings_meta().size_px,
+                                                    )))
+                                                    .text_color(Self::settings_rgba(
+                                                        surface::settings_meta().color,
+                                                    ))
+                                                    .child(self.hub.settings_field_label(
+                                                        SettingsField::WorkQuietHours,
+                                                    )),
+                                            )
+                                            .child(Self::settings_choice_button(
+                                                "qh-work-toggle",
+                                                format!(
+                                                    "Arbeit ({:02}-{:02}h): {}",
+                                                    work_qh.active_start_hour,
+                                                    work_qh.active_end_hour,
+                                                    self.hub.settings_switch_label(work_qh.enabled)
+                                                ),
+                                                work_qh.enabled,
+                                                move |this, _, _| {
+                                                    let _ = this.hub.set_quiet_hours(
+                                                        ContextKind::Work,
+                                                        !work_qh.enabled,
+                                                    );
+                                                },
+                                                cx,
+                                            )),
                                     )
-                                })),
-                        )
+                                    .child(
+                                        h_flex()
+                                            .items_center()
+                                            .justify_between()
+                                            .gap_3()
+                                            .child(
+                                                div()
+                                                    .when(
+                                                        identified
+                                                            == Some(
+                                                                SettingsField::PersonalQuietHours,
+                                                            ),
+                                                        Self::tint_identified,
+                                                    )
+                                                    .id("settings-field-personal-quiet-hours")
+                                                    .font_family(surface::settings_meta().family)
+                                                    .font_weight(FontWeight(f32::from(
+                                                        surface::settings_meta().weight,
+                                                    )))
+                                                    .text_size(px(f32::from(
+                                                        surface::settings_meta().size_px,
+                                                    )))
+                                                    .text_color(Self::settings_rgba(
+                                                        surface::settings_meta().color,
+                                                    ))
+                                                    .child(self.hub.settings_field_label(
+                                                        SettingsField::PersonalQuietHours,
+                                                    )),
+                                            )
+                                            .child(Self::settings_choice_button(
+                                                "qh-pers-toggle",
+                                                format!(
+                                                    "Privat ({:02}-{:02}h): {}",
+                                                    pers_qh.active_start_hour,
+                                                    pers_qh.active_end_hour,
+                                                    self.hub.settings_switch_label(pers_qh.enabled)
+                                                ),
+                                                pers_qh.enabled,
+                                                move |this, _, _| {
+                                                    let _ = this.hub.set_quiet_hours(
+                                                        ContextKind::Personal,
+                                                        !pers_qh.enabled,
+                                                    );
+                                                },
+                                                cx,
+                                            )),
+                                    )
+                            })
+                            .when(show_default_calendars && !writable_sources.is_empty(), |card_el| {
+                                card_el.child(
+                                    h_flex()
+                                        .gap_3()
+                                        .child(
+                                            v_flex()
+                                                .flex_1()
+                                                .gap_2()
+                                                .child(
+                                                    div()
+                                                        .when(
+                                                            identified
+                                                                == Some(
+                                                                    SettingsField::WorkDefaultCalendar,
+                                                                ),
+                                                            Self::tint_identified,
+                                                        )
+                                                        .id("settings-field-work-calendar")
+                                                        .font_family(
+                                                            surface::settings_meta().family,
+                                                        )
+                                                        .font_weight(FontWeight(f32::from(
+                                                            surface::settings_meta().weight,
+                                                        )))
+                                                        .text_size(px(f32::from(
+                                                            surface::settings_meta().size_px,
+                                                        )))
+                                                        .text_color(Self::settings_rgba(
+                                                            surface::settings_meta().color,
+                                                        ))
+                                                        .child(self.hub.settings_field_label(
+                                                            SettingsField::WorkDefaultCalendar,
+                                                        )),
+                                                )
+                                                .children(writable_sources.iter().enumerate().map(
+                                                    |(i, s)| {
+                                                        let sid = s.id.clone();
+                                                        let active = work_default_id.as_deref()
+                                                            == Some(sid.as_str());
+                                                        Self::settings_choice_button(
+                                                            ("def-work", i),
+                                                            s.name.clone(),
+                                                            active,
+                                                            move |this, _, _| {
+                                                                let _ = this
+                                                                    .hub
+                                                                    .set_context_default_calendar(
+                                                                        ContextKind::Work,
+                                                                        Some(sid.clone()),
+                                                                    );
+                                                            },
+                                                            cx,
+                                                        )
+                                                    },
+                                                )),
+                                        )
+                                        .child(
+                                            v_flex()
+                                                .flex_1()
+                                                .gap_2()
+                                                .child(
+                                                    div()
+                                                        .when(
+                                                            identified
+                                                                == Some(
+                                                                    SettingsField::PersonalDefaultCalendar,
+                                                                ),
+                                                            Self::tint_identified,
+                                                        )
+                                                        .id("settings-field-personal-calendar")
+                                                        .font_family(
+                                                            surface::settings_meta().family,
+                                                        )
+                                                        .font_weight(FontWeight(f32::from(
+                                                            surface::settings_meta().weight,
+                                                        )))
+                                                        .text_size(px(f32::from(
+                                                            surface::settings_meta().size_px,
+                                                        )))
+                                                        .text_color(Self::settings_rgba(
+                                                            surface::settings_meta().color,
+                                                        ))
+                                                        .child(self.hub.settings_field_label(
+                                                            SettingsField::PersonalDefaultCalendar,
+                                                        )),
+                                                )
+                                                .children(writable_sources.iter().enumerate().map(
+                                                    |(i, s)| {
+                                                        let sid = s.id.clone();
+                                                        let active = pers_default_id.as_deref()
+                                                            == Some(sid.as_str());
+                                                        Self::settings_choice_button(
+                                                            ("def-pers", i),
+                                                            s.name.clone(),
+                                                            active,
+                                                            move |this, _, _| {
+                                                                let _ = this
+                                                                    .hub
+                                                                    .set_context_default_calendar(
+                                                                        ContextKind::Personal,
+                                                                        Some(sid.clone()),
+                                                                    );
+                                                            },
+                                                            cx,
+                                                        )
+                                                    },
+                                                )),
+                                        ),
+                                )
+                            })
+                            .child(
+                                h_flex().justify_end().child(self.settings_action_button(
+                                    "cfg-save-jitsi",
+                                    hub_save,
+                                    true,
+                                    &filled_gold,
+                                    |this, _, cx| {
+                                        let val =
+                                            this.jitsi_base_input.read(cx).value().to_string();
+                                        match this.hub.set_default_jitsi_base_url(&val) {
+                                            Ok(()) => {
+                                                this.onboarding_status = Some(onboarding_notice(
+                                                    this.hub.settings_hub_studio_save_label(),
+                                                    false,
+                                                ));
+                                            }
+                                            Err(err) => {
+                                                this.onboarding_status = Some(onboarding_notice(
+                                                    this.hub.visible_failure(&err.to_string()),
+                                                    true,
+                                                ));
+                                            }
+                                        }
+                                    },
+                                    cx,
+                                )),
+                            ),
+                    )
+                })
+            })
+            .when(show_babelfish, |el| {
+                let babelfish_card = self.hub.settings_babelfish_studio_card();
+                let babelfish_save = self.hub.settings_babelfish_studio_save_label();
+                let _ = surface::settings_babelfish_studio_actions();
+                el.child(
+                    v_flex()
+                        .p_4()
+                        .rounded_lg()
+                        .bg(Self::settings_rgba(surface::settings_card()))
+                        .border_1()
+                        .border_color(rgb(BORDER_HEX))
+                        .gap_3()
                         .child(
                             h_flex()
                                 .items_center()
-                                .gap_2()
+                                .justify_between()
+                                .gap_3()
                                 .child(
-                                    div()
-                                        .w(px(140.))
-
-                                        .when(identified == Some(SettingsField::PersonalDefaultCalendar), Self::tint_identified).id("settings-field-personal-calendar").font_family(surface::settings_meta().family).font_weight(FontWeight(f32::from(surface::settings_meta().weight))).text_size(px(f32::from(surface::settings_meta().size_px))).text_color(Self::settings_rgba(surface::settings_meta().color))
-                                        .child(self.hub.settings_field_label(
-                                            SettingsField::PersonalDefaultCalendar,
-                                        )),
+                                    v_flex()
+                                        .gap_1()
+                                        .child(
+                                            div()
+                                                .font_family(surface::settings_body().family)
+                                                .font_weight(FontWeight(f32::from(
+                                                    surface::settings_body().weight,
+                                                )))
+                                                .text_size(px(f32::from(
+                                                    surface::settings_body().size_px,
+                                                )))
+                                                .text_color(Self::settings_rgba(
+                                                    surface::settings_body().color,
+                                                ))
+                                                .child(babelfish_card.title),
+                                        )
+                                        .when_some(babelfish_card.subtitle, |row, subtitle| {
+                                            row.child(
+                                                div()
+                                                    .font_family(surface::settings_meta().family)
+                                                    .font_weight(FontWeight(f32::from(
+                                                        surface::settings_meta().weight,
+                                                    )))
+                                                    .text_size(px(f32::from(
+                                                        surface::settings_meta().size_px,
+                                                    )))
+                                                    .text_color(Self::settings_rgba(
+                                                        surface::settings_meta().color,
+                                                    ))
+                                                    .child(subtitle),
+                                            )
+                                        }),
                                 )
-                                .children(writable_sources.iter().enumerate().map(|(i, s)| {
-                                    let sid = s.id.clone();
-                                    let active = pers_default_id.as_deref() == Some(sid.as_str());
-                                    Self::settings_choice_button(
-                                        ("def-pers", i),
-                                        s.name.clone(),
-                                        active,
-                                        move |this, _, _| {
-                                            let _ = this.hub.set_context_default_calendar(
-                                                ContextKind::Personal,
-                                                Some(sid.clone()),
-                                            );
-                                        },
-                                        cx,
-                                    )
-                                })),
+                                .child(
+                                    h_flex()
+                                        .items_center()
+                                        .gap_2()
+                                        .child(
+                                            div()
+                                                .when(
+                                                    identified
+                                                        == Some(SettingsField::BabelfishOptIn),
+                                                    Self::tint_identified,
+                                                )
+                                                .id("settings-field-babelfish")
+                                                .font_family(surface::settings_meta().family)
+                                                .font_weight(FontWeight(f32::from(
+                                                    surface::settings_meta().weight,
+                                                )))
+                                                .text_size(px(f32::from(
+                                                    surface::settings_meta().size_px,
+                                                )))
+                                                .text_color(Self::settings_rgba(
+                                                    surface::settings_meta().color,
+                                                ))
+                                                .child(self.hub.settings_field_label(
+                                                    SettingsField::BabelfishOptIn,
+                                                )),
+                                        )
+                                        .child(Self::settings_choice_button(
+                                            "babelfish-toggle",
+                                            self.hub.settings_switch_label(babelfish_enabled),
+                                            babelfish_enabled,
+                                            move |this, _, cx| {
+                                                let next = !this.hub.babelfish_enabled();
+                                                match this.hub.set_babelfish_enabled(next) {
+                                                    Ok(()) => {
+                                                        this.onboarding_status =
+                                                            Some(onboarding_notice(
+                                                                if next {
+                                                                    "Babelfish eingeschaltet."
+                                                                } else {
+                                                                    "Babelfish ausgeschaltet."
+                                                                },
+                                                                false,
+                                                            ));
+                                                    }
+                                                    Err(err) => {
+                                                        this.onboarding_status =
+                                                            Some(onboarding_notice(
+                                                                this.hub.visible_failure(
+                                                                    &err.to_string(),
+                                                                ),
+                                                                true,
+                                                            ));
+                                                    }
+                                                }
+                                                cx.notify();
+                                            },
+                                            cx,
+                                        )),
+                                ),
                         )
-                    }),
-                )
-            })
-            .when(show_babelfish, |el| {
-                el.child(
-                v_flex()
-                    .p_4()
-                    .rounded_lg()
-                    .bg(Self::settings_rgba(surface::settings_card()))
-                    .border_1()
-                    .border_color(rgb(BORDER_HEX))
-                    .gap_3()
-                    .child(
-                        div()
-                            .font_family(surface::settings_body().family).font_weight(FontWeight(f32::from(surface::settings_body().weight))).text_size(px(f32::from(surface::settings_body().size_px))).text_color(Self::settings_rgba(surface::settings_body().color))
-                            .child(self.hub.settings_babelfish_card()),
-                    )
-                    .child(
-                        h_flex()
-                            .items_center()
-                            .gap_2()
-                            .child(
-                                div()
-                                    .w(px(140.))
-
-                                    .when(identified == Some(SettingsField::BabelfishOptIn), Self::tint_identified).id("settings-field-babelfish").font_family(surface::settings_meta().family).font_weight(FontWeight(f32::from(surface::settings_meta().weight))).text_size(px(f32::from(surface::settings_meta().size_px))).text_color(Self::settings_rgba(surface::settings_meta().color))
-                                    .child(self.hub.settings_field_label(SettingsField::BabelfishOptIn)),
-                            )
-                            .child(Self::settings_choice_button(
-                                "babelfish-toggle",
-                                self.hub.settings_switch_label(babelfish_enabled),
-                                babelfish_enabled,
-                                move |this, _, cx| {
-                                    let next = !this.hub.babelfish_enabled();
-                                    match this.hub.set_babelfish_enabled(next) {
-                                        Ok(()) => {
-                                            this.onboarding_status = Some(onboarding_notice(if next {
-                                                "Babelfish eingeschaltet."
-                                            } else {
-                                                "Babelfish ausgeschaltet."
-                                            }, false));
-                                        }
-                                        Err(err) => {
-                                            this.onboarding_status = Some(onboarding_notice(this.hub.visible_failure(&err.to_string()), true));
-                                        }
-                                    }
-                                    cx.notify();
-                                },
-                                cx,
-                            )),
-                    )
-                    .child(
-                        h_flex()
-                            .items_center()
-                            .gap_2()
-                            .child(
-                                div()
-                                    .w(px(140.))
-
-                                    .when(identified == Some(SettingsField::BabelfishOllamaUrl), Self::tint_identified).id("settings-field-ollama").font_family(surface::settings_meta().family).font_weight(FontWeight(f32::from(surface::settings_meta().weight))).text_size(px(f32::from(surface::settings_meta().size_px))).text_color(Self::settings_rgba(surface::settings_meta().color))
-                                    .child(self.hub.settings_field_label(SettingsField::BabelfishOllamaUrl)),
-                            )
-                            .child(div().flex_1().child(Input::new(&self.babelfish_ollama_input)))
-                            .child(self.settings_action_button(
-                                "babelfish-save-ollama",
-                                self.hub.settings_save_label(),
-                                true, &filled_gold,
+                        .child(
+                            h_flex()
+                                .gap_3()
+                                .child(
+                                    v_flex()
+                                        .flex_1()
+                                        .gap_1()
+                                        .child(
+                                            div()
+                                                .when(
+                                                    identified
+                                                        == Some(SettingsField::BabelfishOllamaUrl),
+                                                    Self::tint_identified,
+                                                )
+                                                .id("settings-field-ollama")
+                                                .font_family(surface::settings_meta().family)
+                                                .font_weight(FontWeight(f32::from(
+                                                    surface::settings_meta().weight,
+                                                )))
+                                                .text_size(px(f32::from(
+                                                    surface::settings_meta().size_px,
+                                                )))
+                                                .text_color(Self::settings_rgba(
+                                                    surface::settings_meta().color,
+                                                ))
+                                                .child(self.hub.settings_field_label(
+                                                    SettingsField::BabelfishOllamaUrl,
+                                                )),
+                                        )
+                                        .child(Input::new(&self.babelfish_ollama_input)),
+                                )
+                                .child(
+                                    v_flex()
+                                        .flex_1()
+                                        .gap_1()
+                                        .child(
+                                            div()
+                                                .when(
+                                                    identified
+                                                        == Some(SettingsField::BabelfishModel),
+                                                    Self::tint_identified,
+                                                )
+                                                .id("settings-field-model")
+                                                .font_family(surface::settings_meta().family)
+                                                .font_weight(FontWeight(f32::from(
+                                                    surface::settings_meta().weight,
+                                                )))
+                                                .text_size(px(f32::from(
+                                                    surface::settings_meta().size_px,
+                                                )))
+                                                .text_color(Self::settings_rgba(
+                                                    surface::settings_meta().color,
+                                                ))
+                                                .child(self.hub.settings_field_label(
+                                                    SettingsField::BabelfishModel,
+                                                )),
+                                        )
+                                        .child(Input::new(&self.babelfish_model_input)),
+                                ),
+                        )
+                        .child(
+                            h_flex()
+                                .gap_3()
+                                .child(
+                                    v_flex()
+                                        .flex_1()
+                                        .gap_1()
+                                        .child(
+                                            div()
+                                                .when(
+                                                    identified
+                                                        == Some(
+                                                            SettingsField::BabelfishTranslateDefault,
+                                                        ),
+                                                    Self::tint_identified,
+                                                )
+                                                .id("settings-field-translate")
+                                                .font_family(surface::settings_meta().family)
+                                                .font_weight(FontWeight(f32::from(
+                                                    surface::settings_meta().weight,
+                                                )))
+                                                .text_size(px(f32::from(
+                                                    surface::settings_meta().size_px,
+                                                )))
+                                                .text_color(Self::settings_rgba(
+                                                    surface::settings_meta().color,
+                                                ))
+                                                .child(self.hub.settings_field_label(
+                                                    SettingsField::BabelfishTranslateDefault,
+                                                )),
+                                        )
+                                        .child(Input::new(&self.babelfish_translate_input)),
+                                )
+                                .child(div().flex_1()),
+                        )
+                        .child(
+                            h_flex().justify_end().child(self.settings_action_button(
+                                "babelfish-save",
+                                babelfish_save,
+                                true,
+                                &filled_gold,
                                 |this, _, cx| {
-                                    let val = this.babelfish_ollama_input.read(cx).value().to_string();
-                                    match this.hub.set_babelfish_ollama_base_url(&val) {
+                                    let ollama =
+                                        this.babelfish_ollama_input.read(cx).value().to_string();
+                                    let model =
+                                        this.babelfish_model_input.read(cx).value().to_string();
+                                    let translate = this
+                                        .babelfish_translate_input
+                                        .read(cx)
+                                        .value()
+                                        .to_string();
+                                    let result = this
+                                        .hub
+                                        .set_babelfish_ollama_base_url(&ollama)
+                                        .and_then(|_| this.hub.set_babelfish_model(&model))
+                                        .and_then(|_| {
+                                            this.hub.set_babelfish_translate_default(&translate)
+                                        });
+                                    match result {
                                         Ok(()) => {
-                                            this.onboarding_status =
-                                                Some(onboarding_notice("Ollama Basis-URL gespeichert.", false));
+                                            this.onboarding_status = Some(onboarding_notice(
+                                                this.hub.settings_babelfish_studio_save_label(),
+                                                false,
+                                            ));
                                         }
                                         Err(err) => {
-                                            this.onboarding_status = Some(onboarding_notice(this.hub.visible_failure(&err.to_string()), true));
+                                            this.onboarding_status = Some(onboarding_notice(
+                                                this.hub.visible_failure(&err.to_string()),
+                                                true,
+                                            ));
                                         }
                                     }
                                     cx.notify();
                                 },
                                 cx,
                             )),
-                    )
-                    .child(
-                        h_flex()
-                            .items_center()
-                            .gap_2()
-                            .child(
-                                div()
-                                    .w(px(140.))
-
-                                    .when(identified == Some(SettingsField::BabelfishModel), Self::tint_identified).id("settings-field-model").font_family(surface::settings_meta().family).font_weight(FontWeight(f32::from(surface::settings_meta().weight))).text_size(px(f32::from(surface::settings_meta().size_px))).text_color(Self::settings_rgba(surface::settings_meta().color))
-                                    .child(self.hub.settings_field_label(SettingsField::BabelfishModel)),
-                            )
-                            .child(div().flex_1().child(Input::new(&self.babelfish_model_input)))
-                            .child(self.settings_action_button(
-                                "babelfish-save-model",
-                                self.hub.settings_save_label(),
-                                true, &filled_gold,
-                                |this, _, cx| {
-                                    let val = this.babelfish_model_input.read(cx).value().to_string();
-                                    match this.hub.set_babelfish_model(&val) {
-                                        Ok(()) => {
-                                            this.onboarding_status =
-                                                Some(onboarding_notice("Babelfish-Modell gespeichert.", false));
-                                        }
-                                        Err(err) => {
-                                            this.onboarding_status = Some(onboarding_notice(this.hub.visible_failure(&err.to_string()), true));
-                                        }
-                                    }
-                                    cx.notify();
-                                },
-                                cx,
-                            )),
-                    )
-                    .child(
-                        h_flex()
-                            .items_center()
-                            .gap_2()
-                            .child(
-                                div()
-                                    .w(px(140.))
-
-                                    .when(identified == Some(SettingsField::BabelfishTranslateDefault), Self::tint_identified).id("settings-field-translate").font_family(surface::settings_meta().family).font_weight(FontWeight(f32::from(surface::settings_meta().weight))).text_size(px(f32::from(surface::settings_meta().size_px))).text_color(Self::settings_rgba(surface::settings_meta().color))
-                                    .child(self.hub.settings_field_label(
-                                        SettingsField::BabelfishTranslateDefault,
-                                    )),
-                            )
-                            .child(
-                                div()
-                                    .flex_1()
-                                    .child(Input::new(&self.babelfish_translate_input)),
-                            )
-                            .child(self.settings_action_button(
-                                "babelfish-save-lang",
-                                self.hub.settings_save_label(),
-                                true, &filled_gold,
-                                |this, _, cx| {
-                                    let val =
-                                        this.babelfish_translate_input.read(cx).value().to_string();
-                                    match this.hub.set_babelfish_translate_default(&val) {
-                                        Ok(()) => {
-                                            this.onboarding_status =
-                                                Some(onboarding_notice("Übersetzungsziel gespeichert.", false));
-                                        }
-                                        Err(err) => {
-                                            this.onboarding_status = Some(onboarding_notice(this.hub.visible_failure(&err.to_string()), true));
-                                        }
-                                    }
-                                    cx.notify();
-                                },
-                                cx,
-                            )),
-                    ),
+                        ),
                 )
             })
             .child(div().font_family(surface::settings_meta().family).font_weight(FontWeight(f32::from(surface::settings_meta().weight))).text_size(px(f32::from(surface::settings_meta().size_px))).text_color(Self::settings_rgba(surface::settings_meta().color)).child(format!(
