@@ -71,6 +71,57 @@ impl XbabelHubView {
             }))
     }
 
+    fn render_directory_search(
+        &self,
+        meta: surface::TypeFace,
+        paints: &[surface::ShellActionPaint],
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement {
+        let hits = self.hub.directory_hits().to_vec();
+        let account_id = self
+            .hub
+            .teams_session_specs()
+            .into_iter()
+            .map(|spec| spec.account_id)
+            .find(|account_id| self.hub.has_chat_provider(account_id));
+        v_flex()
+            .gap_2()
+            .child(Self::shell_text(meta, "Neuer Chat / Verzeichnis"))
+            .child(Input::new(&self.chat_draft))
+            .child(Self::shell_action(
+                "chat-directory-search",
+                "Suchen",
+                surface::ShellAction::Refresh,
+                paints,
+                move |this, _, cx| {
+                    let query = this.chat_draft.read(cx).value().trim().to_string();
+                    if query.is_empty() {
+                        return;
+                    }
+                    if let Some(account_id) = account_id.clone() {
+                        let _ = this.hub.search_directory_people(&account_id, &query);
+                    }
+                    cx.notify();
+                },
+                cx,
+            ))
+            .children(hits.into_iter().enumerate().map(|(idx, hit)| {
+                let person = hit.directory_person.clone();
+                let label = match hit.linked_person_id {
+                    Some(ref linked) => format!("{} · Person {}", person.display_name, linked.0),
+                    None => person.display_name.clone(),
+                };
+                div()
+                    .id(("directory-hit", idx))
+                    .cursor_pointer()
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        let _ = this.hub.open_directory_person(&person);
+                        cx.notify();
+                    }))
+                    .child(Self::shell_text(meta, label))
+            }))
+    }
+
     pub(crate) fn render_chats(&mut self, cx: &mut Context<Self>) -> impl IntoElement {
         let paints = self.chats_and_calls_paints();
         let card = surface_rgba(surface::page_shell(surface::ShellPage::Chats).card);
@@ -227,48 +278,279 @@ impl XbabelHubView {
                                     )),
                             ),
                     )
-                    .children(thread.lines.into_iter().map(|line| {
-                        let line_el = if transcript.stacked_lines {
-                            div().text_sm()
-                        } else {
-                            div()
-                        };
-                        line_el
-                            .when_some(transcript.line_background, |row, background| {
-                                row.bg(surface_rgba(background))
-                            })
-                            .child(line.body)
-                    }))
+                    .children({
+                        let typing = self
+                            .hub
+                            .open_typing_hints(&conversation_id)
+                            .unwrap_or_default();
+                        let receipts = self
+                            .hub
+                            .open_read_receipts(&conversation_id)
+                            .unwrap_or_default();
+                        let scheduled_n = self.hub.scheduled_messages().len();
+                        let meta_bits = [
+                            (!typing.is_empty())
+                                .then(|| format!("{} tippt…", typing[0].display_name)),
+                            (!receipts.is_empty())
+                                .then(|| format!("{} gelesen", receipts.len())),
+                            (scheduled_n > 0).then(|| format!("{scheduled_n} geplant")),
+                        ]
+                        .into_iter()
+                        .flatten()
+                        .collect::<Vec<_>>()
+                        .join(" · ");
+                        let mut rows = Vec::new();
+                        if !meta_bits.is_empty() {
+                            rows.push(Self::shell_text(meta, meta_bits));
+                        }
+                        for line in thread.lines {
+                            let body = if line.deleted {
+                                format!("(gelöscht) {}", line.body)
+                            } else if line.edited {
+                                format!("{} (bearbeitet)", line.body)
+                            } else {
+                                line.body.clone()
+                            };
+                            let parts = line
+                                .parts
+                                .iter()
+                                .map(|part| match part {
+                                    xbabel_core::MessagePart::File { name, .. } => {
+                                        format!("Datei: {name}")
+                                    }
+                                    xbabel_core::MessagePart::AdaptiveCard { card_id, .. } => {
+                                        format!("Karte: {card_id}")
+                                    }
+                                    xbabel_core::MessagePart::Reaction { key, .. } => key.clone(),
+                                    xbabel_core::MessagePart::Gif { title, .. } => {
+                                        format!("GIF: {title}")
+                                    }
+                                })
+                                .collect::<Vec<_>>()
+                                .join(" · ");
+                            let mut line_el = if transcript.stacked_lines {
+                                div().text_sm()
+                            } else {
+                                div()
+                            };
+                            line_el = line_el
+                                .when_some(transcript.line_background, |row, background| {
+                                    row.bg(surface_rgba(background))
+                                })
+                                .child(body);
+                            if !parts.is_empty() {
+                                line_el = line_el.child(Self::shell_text(meta, parts));
+                            }
+                            rows.push(line_el.into_any_element());
+                        }
+                        rows
+                    })
                     .child(Input::new(&self.chat_draft))
-                    .child(Self::shell_action(
-                        "chat-send",
-                        self.hub.chats_send_label(),
-                        surface::ShellAction::Send,
-                        &paints,
-                        move |this, window, cx| {
-                            let text = this.chat_draft.read(cx).value().trim().to_string();
-                            if text.is_empty() {
-                                return;
-                            }
-                            if this
-                                .hub
-                                .send_conversation_text(&conversation_id, &text)
-                                .is_ok()
-                            {
-                                this.chat_draft.update(cx, |input, cx| {
-                                    input.set_value("", window, cx);
-                                });
-                            }
-                            cx.notify();
-                        },
-                        cx,
-                    ))
+                    .child(
+                        h_flex()
+                            .gap_2()
+                            .child(Self::shell_action(
+                                "chat-send",
+                                self.hub.chats_send_label(),
+                                surface::ShellAction::Send,
+                                &paints,
+                                {
+                                    let conversation_id = conversation_id.clone();
+                                    move |this, window, cx| {
+                                        let text =
+                                            this.chat_draft.read(cx).value().trim().to_string();
+                                        if text.is_empty() {
+                                            return;
+                                        }
+                                        let sent = this
+                                            .hub
+                                            .send_conversation_text(&conversation_id, &text)
+                                            .or_else(|_| {
+                                                this.hub
+                                                    .send_channel_text(&conversation_id, &text)
+                                            });
+                                        if sent.is_ok() {
+                                            this.chat_draft.update(cx, |input, cx| {
+                                                input.set_value("", window, cx);
+                                            });
+                                        }
+                                        let _ = this.hub.set_open_typing(&conversation_id, false);
+                                        cx.notify();
+                                    }
+                                },
+                                cx,
+                            ))
+                            .child(Self::shell_action(
+                                "chat-gif",
+                                "GIF",
+                                surface::ShellAction::Translate,
+                                &paints,
+                                {
+                                    let conversation_id = conversation_id.clone();
+                                    move |this, _, cx| {
+                                        let _ = this.hub.send_open_gif(
+                                            &conversation_id,
+                                            "https://media0.giphy.com/media/a/giphy.gif",
+                                            "Wave",
+                                        );
+                                        cx.notify();
+                                    }
+                                },
+                                cx,
+                            ))
+                            .child(Self::shell_action(
+                                "chat-edit-last",
+                                "Bearbeiten",
+                                surface::ShellAction::Summarize,
+                                &paints,
+                                {
+                                    let conversation_id = conversation_id.clone();
+                                    move |this, _, cx| {
+                                        if let Some(thread) = this.hub.open_thread()
+                                            && let Some(last) = thread.lines.last()
+                                        {
+                                            let id = last.id.clone();
+                                            let _ = this.hub.edit_open_message(
+                                                &conversation_id,
+                                                &id,
+                                                &format!("{}*", last.body),
+                                            );
+                                        }
+                                        cx.notify();
+                                    }
+                                },
+                                cx,
+                            ))
+                            .child(Self::shell_action(
+                                "chat-react-last",
+                                "👍",
+                                surface::ShellAction::OpenPerson,
+                                &paints,
+                                {
+                                    let conversation_id = conversation_id.clone();
+                                    move |this, _, cx| {
+                                        if let Some(thread) = this.hub.open_thread()
+                                            && let Some(last) = thread.lines.last()
+                                        {
+                                            let id = last.id.clone();
+                                            let _ = this.hub.add_open_reaction(
+                                                &conversation_id,
+                                                &id,
+                                                "👍",
+                                            );
+                                        }
+                                        cx.notify();
+                                    }
+                                },
+                                cx,
+                            ))
+                            .child(Self::shell_action(
+                                "chat-card-last",
+                                "Karte",
+                                surface::ShellAction::ClosePerson,
+                                &paints,
+                                {
+                                    let conversation_id = conversation_id.clone();
+                                    move |this, _, cx| {
+                                        if let Some(thread) = this.hub.open_thread()
+                                            && let Some(last) = thread.lines.last()
+                                        {
+                                            let id = last.id.clone();
+                                            let _ = this.hub.invoke_open_card_action(
+                                                &conversation_id,
+                                                &id,
+                                                "messageback",
+                                                r#"{"ok":true}"#,
+                                            );
+                                        }
+                                        cx.notify();
+                                    }
+                                },
+                                cx,
+                            ))
+                            .child(Self::shell_action(
+                                "chat-delete-last",
+                                "Löschen",
+                                surface::ShellAction::Back,
+                                &paints,
+                                {
+                                    let conversation_id = conversation_id.clone();
+                                    move |this, _, cx| {
+                                        if let Some(thread) = this.hub.open_thread()
+                                            && let Some(last) = thread.lines.last()
+                                        {
+                                            let id = last.id.clone();
+                                            let _ = this
+                                                .hub
+                                                .soft_delete_open_message(&conversation_id, &id);
+                                        }
+                                        cx.notify();
+                                    }
+                                },
+                                cx,
+                            ))
+                            .child(Self::shell_action(
+                                "chat-undo-last",
+                                "Rückgängig",
+                                surface::ShellAction::Refresh,
+                                &paints,
+                                {
+                                    let conversation_id = conversation_id.clone();
+                                    move |this, _, cx| {
+                                        if let Some(thread) = this.hub.open_thread()
+                                            && let Some(last) = thread.lines.last()
+                                        {
+                                            let id = last.id.clone();
+                                            let _ = this
+                                                .hub
+                                                .undo_delete_open_message(&conversation_id, &id);
+                                        }
+                                        cx.notify();
+                                    }
+                                },
+                                cx,
+                            ))
+                            .child(Self::shell_action(
+                                "chat-typing",
+                                "Tippen",
+                                surface::ShellAction::PlaceCall,
+                                &paints,
+                                {
+                                    let conversation_id = conversation_id.clone();
+                                    move |this, _, cx| {
+                                        let _ = this.hub.set_open_typing(&conversation_id, true);
+                                        cx.notify();
+                                    }
+                                },
+                                cx,
+                            ))
+                            .child(Self::shell_action(
+                                "chat-cancel-scheduled",
+                                "Plan löschen",
+                                surface::ShellAction::Reject,
+                                &paints,
+                                |this, _, cx| {
+                                    if let Some(message) = this.hub.scheduled_messages().first() {
+                                        let account_id = message.account_id.clone();
+                                        let id = message.id.clone();
+                                        let _ = this.hub.cancel_scheduled_message(&account_id, &id);
+                                    }
+                                    cx.notify();
+                                },
+                                cx,
+                            )),
+                    )
                     .into_any_element()
             } else if conversations.is_empty() && channels.is_empty() {
-                Self::shell_text(meta, self.hub.chats_empty_label())
+                v_flex()
+                    .gap_2()
+                    .child(Self::shell_text(meta, self.hub.chats_empty_label()))
+                    .child(self.render_directory_search(meta, &paints, cx))
+                    .into_any_element()
             } else {
                 v_flex()
                     .gap_2()
+                    .child(self.render_directory_search(meta, &paints, cx))
                     .children(
                         conversations
                             .iter()
@@ -334,6 +616,7 @@ impl XbabelHubView {
                         list.child(Self::shell_text(meta, self.hub.chats_channels_heading()))
                             .children(channels.iter().copied().enumerate().map(|(idx, channel)| {
                                 let badge = self.hub.account_display_name(&channel.account_id);
+                                let channel_id = channel.id.clone();
                                 div()
                                     .id(("channel-row", idx))
                                     .p_3()
@@ -341,6 +624,11 @@ impl XbabelHubView {
                                     .bg(card)
                                     .border_1()
                                     .border_color(rgb(BORDER_HEX))
+                                    .cursor_pointer()
+                                    .on_click(cx.listener(move |this, _, _, cx| {
+                                        let _ = this.hub.open_channel(&channel_id);
+                                        cx.notify();
+                                    }))
                                     .child(
                                         h_flex()
                                             .items_center()

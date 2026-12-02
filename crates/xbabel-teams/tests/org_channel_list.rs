@@ -9,7 +9,7 @@ use serde_json::{Value, json};
 use session::{ApiResponse, Request};
 use xbabel_core::AccountId;
 use xbabel_teams::org_chat::{
-    latest_org_channel_messages, list_org_channels, send_org_channel_text,
+    latest_org_messages, list_org_channels, send_org_channel_text,
 };
 
 struct Canned {
@@ -146,7 +146,7 @@ async fn loads_org_channel_posts_and_replies_from_chatsvc() {
         requests: Mutex::new(Vec::new()),
     };
 
-    let lines = latest_org_channel_messages(&transport, "emea", "19:channel-general@thread.tacv2")
+    let lines = latest_org_messages(&transport, "19:channel-general@thread.tacv2", "emea")
         .await
         .expect("Channel thread should load on a fake MessageTransport");
 

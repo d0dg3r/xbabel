@@ -153,3 +153,13 @@ async fn org_list_skips_channel_and_meeting_threads() {
     assert_eq!(summaries[0].id, "19:ada_me@unq.gbl.spaces");
     assert_eq!(summaries[0].kind, ConversationKind::Direct);
 }
+
+#[test]
+fn awaiting_listings_is_offline_until_library_fetch_fills() {
+    use xbabel_core::{AccountId, ChatProvider, SessionHealth};
+    use xbabel_teams::org_chat::TeamsOrgLibraryChat;
+
+    let chat = TeamsOrgLibraryChat::awaiting_listings(AccountId("teams-org".into()));
+    assert_eq!(chat.session_health(), SessionHealth::Offline);
+    assert!(chat.list_conversations().unwrap().is_empty());
+}

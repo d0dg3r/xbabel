@@ -169,6 +169,18 @@ impl<T> TeamsOrgLibraryCall<T> {
     pub fn ring_incoming(&mut self) {
         self.state = Some(CallState::RingingIncoming);
     }
+
+    fn refuse_if_busy(&self) -> Result<(), ProviderError> {
+        if matches!(
+            self.state,
+            Some(CallState::Connected | CallState::Dialing | CallState::RingingIncoming)
+        ) {
+            return Err(ProviderError::new(
+                "bereits ein aktiver Call auf diesem Konto",
+            ));
+        }
+        Ok(())
+    }
 }
 
 impl<T: OrgCallTransport> CallProvider for TeamsOrgLibraryCall<T> {
@@ -181,14 +193,7 @@ impl<T: OrgCallTransport> CallProvider for TeamsOrgLibraryCall<T> {
     }
 
     fn place_call(&mut self, conversation_id: &str) -> Result<(), ProviderError> {
-        if matches!(
-            self.state,
-            Some(CallState::Connected | CallState::Dialing | CallState::RingingIncoming)
-        ) {
-            return Err(ProviderError::new(
-                "bereits ein aktiver Call auf diesem Konto",
-            ));
-        }
+        self.refuse_if_busy()?;
         self.transport.place(conversation_id)?;
         self.state = Some(CallState::Connected);
         self.muted = false;
@@ -196,14 +201,7 @@ impl<T: OrgCallTransport> CallProvider for TeamsOrgLibraryCall<T> {
     }
 
     fn join_meeting(&mut self, meeting_url: &str) -> Result<(), ProviderError> {
-        if matches!(
-            self.state,
-            Some(CallState::Connected | CallState::Dialing | CallState::RingingIncoming)
-        ) {
-            return Err(ProviderError::new(
-                "bereits ein aktiver Call auf diesem Konto",
-            ));
-        }
+        self.refuse_if_busy()?;
         self.transport.join_meeting(meeting_url)?;
         self.state = Some(CallState::Connected);
         self.muted = false;

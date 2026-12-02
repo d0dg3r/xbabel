@@ -209,7 +209,7 @@ fn typing_hint_appears_on_open_org_conversation() {
 
     let mut chat = TeamsOrgLibraryChat::connected(AccountId("teams-org".into()), Vec::new());
     chat.apply_typing_hint(TypingHint {
-        thread_id: "19:ada_me@unq.gbl.spaces".into(),
+        conversation_or_channel_id: "19:ada_me@unq.gbl.spaces".into(),
         participant_id: "ada".into(),
         display_name: "Ada".into(),
     });
@@ -220,7 +220,7 @@ fn typing_hint_appears_on_open_org_conversation() {
     assert_eq!(
         hints,
         vec![TypingHint {
-            thread_id: "19:ada_me@unq.gbl.spaces".into(),
+            conversation_or_channel_id: "19:ada_me@unq.gbl.spaces".into(),
             participant_id: "ada".into(),
             display_name: "Ada".into(),
         }]
@@ -238,7 +238,7 @@ fn edits_own_message_and_shows_edited_state_on_org_provider() {
     use xbabel_teams::org_chat::TeamsOrgLibraryChat;
 
     let mut chat = TeamsOrgLibraryChat::connected(AccountId("teams-org".into()), Vec::new())
-        .with_thread(
+        .with_conversation_messages(
             "19:ada_me@unq.gbl.spaces",
             vec![ChatLine::plain("1000", "typo")],
             1000,
@@ -253,12 +253,12 @@ fn edits_own_message_and_shows_edited_state_on_org_provider() {
 }
 
 #[test]
-fn soft_delete_and_undo_on_org_provider() {
+fn soft_deletes_own_message_on_org_provider() {
     use xbabel_core::{AccountId, ChatLine, ChatProvider};
     use xbabel_teams::org_chat::TeamsOrgLibraryChat;
 
     let mut chat = TeamsOrgLibraryChat::connected(AccountId("teams-org".into()), Vec::new())
-        .with_thread(
+        .with_conversation_messages(
             "19:ada_me@unq.gbl.spaces",
             vec![ChatLine::plain("1000", "oops")],
             1000,
@@ -270,6 +270,21 @@ fn soft_delete_and_undo_on_org_provider() {
             .unwrap()[0]
             .deleted
     );
+}
+
+#[test]
+fn undoes_soft_delete_on_org_provider() {
+    use xbabel_core::{AccountId, ChatLine, ChatProvider};
+    use xbabel_teams::org_chat::TeamsOrgLibraryChat;
+
+    let mut chat = TeamsOrgLibraryChat::connected(AccountId("teams-org".into()), Vec::new())
+        .with_conversation_messages(
+            "19:ada_me@unq.gbl.spaces",
+            vec![ChatLine::plain("1000", "oops")],
+            1000,
+        );
+    chat.soft_delete_message("19:ada_me@unq.gbl.spaces", "1000")
+        .expect("soft-delete");
     chat.undo_delete_message("19:ada_me@unq.gbl.spaces", "1000")
         .expect("undo");
     assert!(
@@ -304,7 +319,7 @@ async fn read_receipt_appears_when_other_has_read_org_message() {
     assert_eq!(
         receipts,
         vec![ReadReceipt {
-            thread_id: "19:ada_me@unq.gbl.spaces".into(),
+            conversation_or_channel_id: "19:ada_me@unq.gbl.spaces".into(),
             message_id: "1000".into(),
             reader_id: "bea".into(),
         }]
@@ -319,143 +334,238 @@ async fn read_receipt_appears_when_other_has_read_org_message() {
 }
 
 #[tokio::test]
-async fn edit_delete_typing_and_receipts_work_on_org_channel() {
-    use xbabel_core::{AccountId, ChatProvider, ReadReceipt, TypingHint};
-    use xbabel_teams::org_chat::{
-        edit_org_message, latest_org_channel_messages, org_read_receipts, set_org_typing,
-        soft_delete_org_message, TeamsOrgLibraryChat, undo_delete_org_message,
-    };
+async fn edits_own_org_channel_message_via_chatsvc() {
+    use xbabel_teams::org_chat::edit_org_message;
 
     let channel = "19:channel-general@thread.tacv2";
     let transport = Canned {
-        answers: Mutex::new(
-            vec![
-                json!({}), // edit
-                json!({}), // soft-delete
-                json!({}), // undo
-                json!({}), // typing
-                json!({
-                    "consumptionhorizons": [{
-                        "id": "8:orgid:bea",
-                        "consumptionhorizon": "1;2;8000"
-                    }]
-                }),
-                json!({
-                    "messages": [{
-                        "id": "8000",
-                        "content": "channel note",
-                        "messagetype": "Text",
-                        "properties": { "edittime": "1700000000000" }
-                    }],
-                    "_metadata": {}
-                }),
-            ]
-            .into(),
-        ),
+        answers: Mutex::new(vec![json!({})].into()),
         requests: Mutex::new(Vec::new()),
     };
 
     edit_org_message(&transport, channel, "8000", "channel note", "emea")
         .await
         .expect("Channel edit");
+
+    let requests = transport.requests.lock().unwrap().clone();
+    assert!(
+        requests[0].url.contains("channel-general"),
+        "Channel edit must target the Channel id"
+    );
+}
+
+#[tokio::test]
+async fn soft_deletes_org_channel_message_via_chatsvc() {
+    use xbabel_teams::org_chat::soft_delete_org_message;
+
+    let channel = "19:channel-general@thread.tacv2";
+    let transport = Canned {
+        answers: Mutex::new(vec![json!({})].into()),
+        requests: Mutex::new(Vec::new()),
+    };
+
     soft_delete_org_message(&transport, channel, "8000", "emea")
         .await
         .expect("Channel soft-delete");
+
+    let requests = transport.requests.lock().unwrap().clone();
+    assert!(requests[0].url.contains("channel-general"));
+}
+
+#[tokio::test]
+async fn undoes_soft_delete_on_org_channel_via_chatsvc() {
+    use xbabel_teams::org_chat::undo_delete_org_message;
+
+    let channel = "19:channel-general@thread.tacv2";
+    let transport = Canned {
+        answers: Mutex::new(vec![json!({})].into()),
+        requests: Mutex::new(Vec::new()),
+    };
+
     undo_delete_org_message(&transport, channel, "8000", "emea")
         .await
         .expect("Channel undo");
+
+    let requests = transport.requests.lock().unwrap().clone();
+    assert!(requests[0].url.contains("channel-general"));
+}
+
+#[tokio::test]
+async fn sets_typing_on_org_channel_via_chatsvc() {
+    use xbabel_teams::org_chat::set_org_typing;
+
+    let channel = "19:channel-general@thread.tacv2";
+    let transport = Canned {
+        answers: Mutex::new(vec![json!({})].into()),
+        requests: Mutex::new(Vec::new()),
+    };
+
     set_org_typing(&transport, channel, true, "emea")
         .await
         .expect("Channel typing");
+
+    let requests = transport.requests.lock().unwrap().clone();
+    assert!(requests[0].url.contains("channel-general"));
+}
+
+#[tokio::test]
+async fn read_receipt_appears_on_org_channel() {
+    use xbabel_core::ReadReceipt;
+    use xbabel_teams::org_chat::org_read_receipts;
+
+    let channel = "19:channel-general@thread.tacv2";
+    let transport = Canned {
+        answers: Mutex::new(
+            vec![json!({
+                "consumptionhorizons": [{
+                    "id": "8:orgid:bea",
+                    "consumptionhorizon": "1;2;8000"
+                }]
+            })]
+            .into(),
+        ),
+        requests: Mutex::new(Vec::new()),
+    };
+
     let receipts = org_read_receipts(&transport, channel, "emea")
         .await
         .expect("Channel receipts");
     assert_eq!(
         receipts,
         vec![ReadReceipt {
-            thread_id: channel.into(),
+            conversation_or_channel_id: channel.into(),
             message_id: "8000".into(),
             reader_id: "bea".into(),
         }]
     );
-    let lines = latest_org_channel_messages(&transport, "emea", channel)
+}
+
+#[tokio::test]
+async fn edited_org_channel_message_shows_edited_state() {
+    use xbabel_teams::org_chat::latest_org_messages;
+
+    let channel = "19:channel-general@thread.tacv2";
+    let transport = Canned {
+        answers: Mutex::new(
+            vec![json!({
+                "messages": [{
+                    "id": "8000",
+                    "content": "channel note",
+                    "messagetype": "Text",
+                    "properties": { "edittime": "1700000000000" }
+                }],
+                "_metadata": {}
+            })]
+            .into(),
+        ),
+        requests: Mutex::new(Vec::new()),
+    };
+
+    let lines = latest_org_messages(&transport, channel, "emea")
         .await
         .expect("Channel messages");
     assert!(lines[0].edited);
+}
 
+#[test]
+fn typing_hint_appears_on_open_org_channel() {
+    use xbabel_core::{AccountId, ChatProvider, TypingHint};
+    use xbabel_teams::org_chat::TeamsOrgLibraryChat;
+
+    let channel = "19:channel-general@thread.tacv2";
     let mut chat = TeamsOrgLibraryChat::connected(AccountId("teams-org".into()), Vec::new());
     chat.apply_typing_hint(TypingHint {
-        thread_id: channel.into(),
+        conversation_or_channel_id: channel.into(),
         participant_id: "bea".into(),
         display_name: "Bea".into(),
     });
     assert_eq!(chat.typing_hints(channel).unwrap().len(), 1);
-
-    let requests = transport.requests.lock().unwrap().clone();
-    assert!(
-        requests.iter().any(|req| req.url.contains("channel-general")),
-        "Channel operations must target the Channel id"
-    );
 }
 
 #[test]
-fn personal_edit_delete_typing_receipts_fail_with_visible_gate() {
+fn personal_edit_message_fails_with_visible_gate() {
     use chatsvc::personal::PersonalOperation;
     use xbabel_core::{AccountId, ChatProvider};
     use xbabel_teams::personal_chat::TeamsPersonalLibraryChat;
 
     let mut chat =
         TeamsPersonalLibraryChat::connected(AccountId("teams-personal".into()), Vec::new());
+    let err = chat
+        .edit_message("19:a@thread.v2", "1", "x")
+        .expect_err("Personal edit must fail openly");
+    assert!(err.message.contains("not researched"));
+    assert!(err.message.contains(PersonalOperation::EditMessage.as_str()));
+}
 
-    for (label, err) in [
-        (
-            "edit_message",
-            chat.edit_message("19:a@thread.v2", "1", "x")
-                .expect_err("Personal edit must fail openly"),
-        ),
-        (
-            "soft_delete_message",
-            chat.soft_delete_message("19:a@thread.v2", "1")
-                .expect_err("Personal soft-delete must fail openly"),
-        ),
-        (
-            "undo_delete_message",
-            chat.undo_delete_message("19:a@thread.v2", "1")
-                .expect_err("Personal undo must fail openly"),
-        ),
-        (
-            "set_typing",
-            chat.set_typing("19:a@thread.v2", true)
-                .expect_err("Personal typing must fail openly"),
-        ),
-        (
-            "typing_hints",
-            chat.typing_hints("19:a@thread.v2")
-                .expect_err("Personal typing hints must fail openly"),
-        ),
-        (
-            "read_receipts",
-            chat.read_receipts("19:a@thread.v2")
-                .expect_err("Personal read receipts must fail openly"),
-        ),
-    ] {
-        assert!(
-            err.message.contains("not researched"),
-            "{label} gate must be visible, got {}",
-            err.message
-        );
-        let op = match label {
-            "edit_message" => PersonalOperation::EditMessage,
-            "soft_delete_message" | "undo_delete_message" => PersonalOperation::DeleteMessage,
-            "set_typing" | "typing_hints" => PersonalOperation::Typing,
-            "read_receipts" => PersonalOperation::ReadReceipts,
-            _ => unreachable!(),
-        };
-        assert!(
-            err.message.contains(op.as_str()),
-            "{label} must name {:?}, got {}",
-            op,
-            err.message
-        );
-    }
+#[test]
+fn personal_soft_delete_fails_with_visible_gate() {
+    use chatsvc::personal::PersonalOperation;
+    use xbabel_core::{AccountId, ChatProvider};
+    use xbabel_teams::personal_chat::TeamsPersonalLibraryChat;
+
+    let mut chat =
+        TeamsPersonalLibraryChat::connected(AccountId("teams-personal".into()), Vec::new());
+    let err = chat
+        .soft_delete_message("19:a@thread.v2", "1")
+        .expect_err("Personal soft-delete must fail openly");
+    assert!(err.message.contains("not researched"));
+    assert!(err.message.contains(PersonalOperation::DeleteMessage.as_str()));
+}
+
+#[test]
+fn personal_undo_delete_fails_with_visible_gate() {
+    use chatsvc::personal::PersonalOperation;
+    use xbabel_core::{AccountId, ChatProvider};
+    use xbabel_teams::personal_chat::TeamsPersonalLibraryChat;
+
+    let mut chat =
+        TeamsPersonalLibraryChat::connected(AccountId("teams-personal".into()), Vec::new());
+    let err = chat
+        .undo_delete_message("19:a@thread.v2", "1")
+        .expect_err("Personal undo must fail openly");
+    assert!(err.message.contains("not researched"));
+    assert!(err.message.contains(PersonalOperation::DeleteMessage.as_str()));
+}
+
+#[test]
+fn personal_set_typing_fails_with_visible_gate() {
+    use chatsvc::personal::PersonalOperation;
+    use xbabel_core::{AccountId, ChatProvider};
+    use xbabel_teams::personal_chat::TeamsPersonalLibraryChat;
+
+    let mut chat =
+        TeamsPersonalLibraryChat::connected(AccountId("teams-personal".into()), Vec::new());
+    let err = chat
+        .set_typing("19:a@thread.v2", true)
+        .expect_err("Personal typing must fail openly");
+    assert!(err.message.contains("not researched"));
+    assert!(err.message.contains(PersonalOperation::Typing.as_str()));
+}
+
+#[test]
+fn personal_typing_hints_fail_with_visible_gate() {
+    use chatsvc::personal::PersonalOperation;
+    use xbabel_core::{AccountId, ChatProvider};
+    use xbabel_teams::personal_chat::TeamsPersonalLibraryChat;
+
+    let chat = TeamsPersonalLibraryChat::connected(AccountId("teams-personal".into()), Vec::new());
+    let err = chat
+        .typing_hints("19:a@thread.v2")
+        .expect_err("Personal typing hints must fail openly");
+    assert!(err.message.contains("not researched"));
+    assert!(err.message.contains(PersonalOperation::Typing.as_str()));
+}
+
+#[test]
+fn personal_read_receipts_fail_with_visible_gate() {
+    use chatsvc::personal::PersonalOperation;
+    use xbabel_core::{AccountId, ChatProvider};
+    use xbabel_teams::personal_chat::TeamsPersonalLibraryChat;
+
+    let chat = TeamsPersonalLibraryChat::connected(AccountId("teams-personal".into()), Vec::new());
+    let err = chat
+        .read_receipts("19:a@thread.v2")
+        .expect_err("Personal read receipts must fail openly");
+    assert!(err.message.contains("not researched"));
+    assert!(err.message.contains(PersonalOperation::ReadReceipts.as_str()));
 }

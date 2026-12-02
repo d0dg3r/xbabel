@@ -40,7 +40,7 @@ fn places_group_org_call_from_conversation_via_fake_transport() {
 }
 
 #[test]
-fn answers_mutes_and_hangs_up_an_incoming_org_call() {
+fn answers_an_incoming_org_call() {
     let log = Rc::new(RefCell::new(Vec::new()));
     let transport = FakeOrgCallTransport::recording(Rc::clone(&log));
     let mut call = TeamsOrgLibraryCall::connected(AccountId("teams-org".into()), transport);
@@ -48,18 +48,42 @@ fn answers_mutes_and_hangs_up_an_incoming_org_call() {
 
     assert_eq!(call.call_state(), Some(CallState::RingingIncoming));
     call.answer().expect("answer");
+
     assert_eq!(call.call_state(), Some(CallState::Connected));
+    assert_eq!(log.borrow().as_slice(), &["answer".to_string()]);
+}
+
+#[test]
+fn mutes_a_connected_org_call() {
+    let log = Rc::new(RefCell::new(Vec::new()));
+    let transport = FakeOrgCallTransport::recording(Rc::clone(&log));
+    let mut call = TeamsOrgLibraryCall::connected(AccountId("teams-org".into()), transport);
+    call.ring_incoming();
+    call.answer().expect("answer");
+
     call.set_muted(true).expect("mute");
+
     assert!(call.muted());
+    assert_eq!(
+        log.borrow().as_slice(),
+        &["answer".to_string(), "mute:true".to_string()]
+    );
+}
+
+#[test]
+fn hangs_up_a_connected_org_call() {
+    let log = Rc::new(RefCell::new(Vec::new()));
+    let transport = FakeOrgCallTransport::recording(Rc::clone(&log));
+    let mut call = TeamsOrgLibraryCall::connected(AccountId("teams-org".into()), transport);
+    call.ring_incoming();
+    call.answer().expect("answer");
+
     call.hangup().expect("hangup");
+
     assert_eq!(call.call_state(), Some(CallState::Ended));
     assert_eq!(
         log.borrow().as_slice(),
-        &[
-            "answer".to_string(),
-            "mute:true".to_string(),
-            "hangup".to_string()
-        ]
+        &["answer".to_string(), "hangup".to_string()]
     );
 }
 

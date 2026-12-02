@@ -397,7 +397,8 @@ impl ChatLine {
 /// Someone is writing on an open **Conversation** or **Channel**.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct TypingHint {
-    pub thread_id: String,
+    /// **Conversation** or **Channel** id the typing signal belongs to.
+    pub conversation_or_channel_id: String,
     pub participant_id: String,
     pub display_name: String,
 }
@@ -405,7 +406,8 @@ pub struct TypingHint {
 /// A participant has read a message on a **Conversation** or **Channel**.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ReadReceipt {
-    pub thread_id: String,
+    /// **Conversation** or **Channel** id the receipt belongs to.
+    pub conversation_or_channel_id: String,
     pub message_id: String,
     pub reader_id: String,
 }
@@ -415,8 +417,8 @@ pub struct ReadReceipt {
 pub struct ScheduledMessage {
     pub id: String,
     pub account_id: AccountId,
-    /// Conversation or Channel id the message will send into.
-    pub thread_id: String,
+    /// **Conversation** or **Channel** id the message will send into.
+    pub conversation_or_channel_id: String,
     pub body: String,
     pub send_at_epoch_secs: i64,
 }

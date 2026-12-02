@@ -26,7 +26,7 @@ pub struct TeamsOrgLibraryChat {
     conversations: Vec<ConversationSummary>,
     channels: Vec<ChannelSummary>,
     display_name: String,
-    threads: HashMap<String, Vec<ChatLine>>,
+    histories: HashMap<String, Vec<ChatLine>>,
     last_arrival_ms: HashMap<String, i64>,
     marked_read: Vec<String>,
     sent_texts: Vec<(String, String)>,
@@ -42,6 +42,14 @@ pub struct TeamsOrgLibraryChat {
 }
 
 impl TeamsOrgLibraryChat {
+    /// Live attach placeholder: Offline until library listings are applied (no empty Connected stub).
+    pub fn awaiting_listings(account_id: AccountId) -> Self {
+        Self {
+            health: SessionHealth::Offline,
+            ..Self::connected(account_id, Vec::new())
+        }
+    }
+
     /// Connected Org ChatProvider holding already-mapped summaries (Hub refresh / tests).
     pub fn connected(account_id: AccountId, conversations: Vec<ConversationSummary>) -> Self {
         Self {
@@ -50,7 +58,7 @@ impl TeamsOrgLibraryChat {
             conversations,
             channels: Vec::new(),
             display_name: String::new(),
-            threads: HashMap::new(),
+            histories: HashMap::new(),
             last_arrival_ms: HashMap::new(),
             marked_read: Vec::new(),
             sent_texts: Vec::new(),
@@ -102,8 +110,8 @@ impl TeamsOrgLibraryChat {
         self
     }
 
-    /// Seed the latest page for one Org Conversation (Hub / provider tests).
-    pub fn with_thread(
+    /// Seed the latest page for one Org Conversation or Channel (Hub / provider tests).
+    pub fn with_conversation_messages(
         mut self,
         conversation_id: impl Into<String>,
         lines: Vec<ChatLine>,
@@ -112,7 +120,7 @@ impl TeamsOrgLibraryChat {
         let conversation_id = conversation_id.into();
         self.last_arrival_ms
             .insert(conversation_id.clone(), last_arrival_ms);
-        self.threads.insert(conversation_id, lines);
+        self.histories.insert(conversation_id, lines);
         self
     }
 
@@ -137,14 +145,14 @@ impl TeamsOrgLibraryChat {
     /// Record a typing hint on an open Org Conversation or Channel.
     pub fn apply_typing_hint(&mut self, hint: TypingHint) {
         self.typing_hints
-            .retain(|row| !(row.thread_id == hint.thread_id && row.participant_id == hint.participant_id));
+            .retain(|row| !(row.conversation_or_channel_id == hint.conversation_or_channel_id && row.participant_id == hint.participant_id));
         self.typing_hints.push(hint);
     }
 
-    /// Clear a typing hint for one participant on a thread.
-    pub fn clear_typing_hint(&mut self, thread_id: &str, participant_id: &str) {
+    /// Clear a typing hint for one participant on a Conversation or Channel.
+    pub fn clear_typing_hint(&mut self, conversation_or_channel_id: &str, participant_id: &str) {
         self.typing_hints
-            .retain(|row| !(row.thread_id == thread_id && row.participant_id == participant_id));
+            .retain(|row| !(row.conversation_or_channel_id == conversation_or_channel_id && row.participant_id == participant_id));
     }
 
     /// Replace read receipts observed for Org threads (Hub / tests).
@@ -178,6 +186,13 @@ impl TeamsOrgLibraryChat {
         &self.scheduled_messages
     }
 
+    /// Remember a **ScheduledMessage** returned by chatsvc (Hub does not invent the clock).
+    pub fn remember_scheduled_message(&mut self, message: ScheduledMessage) {
+        self.scheduled_messages
+            .retain(|row| row.id != message.id);
+        self.scheduled_messages.push(message);
+    }
+
     /// Load the first Org page through a `MessageTransport` (fake in tests).
     pub async fn fetch_with_transport<T: MessageTransport>(
         transport: T,
@@ -199,8 +214,8 @@ impl TeamsOrgLibraryChat {
         ))
     }
 
-    /// Replace the open thread from a chatsvc message page (fake transport in tests).
-    pub async fn load_thread_with_transport<T: MessageTransport>(
+    /// Replace the open Conversation history from a chatsvc message page (fake transport in tests).
+    pub async fn load_conversation_with_transport<T: MessageTransport>(
         &mut self,
         transport: T,
         conversation_id: &str,
@@ -213,7 +228,7 @@ impl TeamsOrgLibraryChat {
             .unwrap_or(0);
         self.last_arrival_ms
             .insert(conversation_id.to_string(), last_arrival_ms);
-        self.threads
+        self.histories
             .insert(conversation_id.to_string(), lines.clone());
         Ok(lines)
     }
@@ -276,7 +291,7 @@ impl ChatProvider for TeamsOrgLibraryChat {
         if let Some(message) = &self.history_error {
             return Err(ProviderError::new(message.clone()));
         }
-        self.threads
+        self.histories
             .get(conversation_id)
             .cloned()
             .ok_or_else(|| ProviderError::new("Org-Conversation-Verlauf fehlt"))
@@ -307,38 +322,96 @@ impl ChatProvider for TeamsOrgLibraryChat {
 
     fn add_reaction(
         &mut self,
-        _conversation_id: &str,
-        _message_id: &str,
-        _reaction: &str,
+        conversation_id: &str,
+        message_id: &str,
+        reaction: &str,
     ) -> Result<(), ProviderError> {
+        let Some(lines) = self.histories.get_mut(conversation_id) else {
+            return Err(ProviderError::new(
+                "Org-Reaktion braucht geladene Nachrichten; Hub nutzt add_org_reaction",
+            ));
+        };
+        let Some(line) = lines.iter_mut().find(|line| line.id == message_id) else {
+            return Err(ProviderError::new("Org-Nachricht für Reaktion fehlt"));
+        };
+        line.parts.push(MessagePart::Reaction {
+            key: reaction.to_string(),
+            user_id: Some(self.my_user_id.clone()),
+        });
         Ok(())
     }
 
     fn remove_reaction(
         &mut self,
-        _conversation_id: &str,
-        _message_id: &str,
-        _reaction: &str,
+        conversation_id: &str,
+        message_id: &str,
+        reaction: &str,
     ) -> Result<(), ProviderError> {
+        let Some(lines) = self.histories.get_mut(conversation_id) else {
+            return Err(ProviderError::new(
+                "Org-Reaktion braucht geladene Nachrichten; Hub nutzt remove_org_reaction",
+            ));
+        };
+        let Some(line) = lines.iter_mut().find(|line| line.id == message_id) else {
+            return Err(ProviderError::new("Org-Nachricht für Reaktion fehlt"));
+        };
+        line.parts.retain(|part| {
+            !matches!(
+                part,
+                MessagePart::Reaction { key, user_id }
+                    if key == reaction && user_id.as_deref() == Some(self.my_user_id.as_str())
+            )
+        });
         Ok(())
     }
 
     fn invoke_card_action(
         &mut self,
-        _conversation_id: &str,
-        _message_id: &str,
-        _action_name: &str,
+        conversation_id: &str,
+        message_id: &str,
+        action_name: &str,
         _action_value_json: &str,
     ) -> Result<(), ProviderError> {
+        let Some(lines) = self.histories.get(conversation_id) else {
+            return Err(ProviderError::new(
+                "Org-Kartenaktion braucht geladene Nachrichten; Hub nutzt invoke_org_card_action",
+            ));
+        };
+        if !lines.iter().any(|line| line.id == message_id) {
+            return Err(ProviderError::new("Org-Nachricht für Kartenaktion fehlt"));
+        }
+        if action_name.is_empty() {
+            return Err(ProviderError::new("Org-Kartenaktion ohne Namen"));
+        }
+        // Sync path only validates the open history; live invoke goes through chatsvc.
         Ok(())
     }
 
     fn send_gif(
         &mut self,
-        _conversation_id: &str,
-        _gif_url: &str,
-        _title: &str,
+        conversation_id: &str,
+        gif_url: &str,
+        title: &str,
     ) -> Result<(), ProviderError> {
+        if !self.histories.contains_key(conversation_id)
+            && !self.conversations.iter().any(|row| row.id == conversation_id)
+            && !self.channels.iter().any(|row| row.id == conversation_id)
+        {
+            return Err(ProviderError::new(
+                "Org-GIF braucht offene Conversation/Channel; Hub nutzt send_org_gif",
+            ));
+        }
+        let lines = self.histories.entry(conversation_id.to_string()).or_default();
+        lines.push(ChatLine {
+            id: format!("gif-{}", lines.len() + 1),
+            body: title.to_string(),
+            parts: vec![MessagePart::Gif {
+                url: gif_url.to_string(),
+                title: title.to_string(),
+            }],
+            edited: false,
+            deleted: false,
+        });
         Ok(())
     }
 
@@ -386,19 +459,13 @@ impl ChatProvider for TeamsOrgLibraryChat {
 
     fn create_scheduled_message(
         &mut self,
-        thread_id: &str,
-        text: &str,
-        send_at_epoch_secs: i64,
+        _conversation_or_channel_id: &str,
+        _text: &str,
+        _send_at_epoch_secs: i64,
     ) -> Result<ScheduledMessage, ProviderError> {
-        let message = ScheduledMessage {
-            id: format!("sched-{}", self.scheduled_messages.len() + 1),
-            account_id: self.account_id.clone(),
-            thread_id: thread_id.to_string(),
-            body: text.to_string(),
-            send_at_epoch_secs,
-        };
-        self.scheduled_messages.push(message.clone());
-        Ok(message)
+        Err(ProviderError::new(
+            "ScheduledMessage create geht über chatsvc scheduled-draft; Hub erfindet keine Send-Uhr",
+        ))
     }
 
     fn cancel_scheduled_message(
@@ -420,7 +487,7 @@ impl ChatProvider for TeamsOrgLibraryChat {
         message_id: &str,
         text: &str,
     ) -> Result<(), ProviderError> {
-        if let Some(lines) = self.threads.get_mut(conversation_id)
+        if let Some(lines) = self.histories.get_mut(conversation_id)
             && let Some(line) = lines.iter_mut().find(|line| line.id == message_id)
         {
             line.body = text.to_string();
@@ -435,7 +502,7 @@ impl ChatProvider for TeamsOrgLibraryChat {
         conversation_id: &str,
         message_id: &str,
     ) -> Result<(), ProviderError> {
-        if let Some(lines) = self.threads.get_mut(conversation_id)
+        if let Some(lines) = self.histories.get_mut(conversation_id)
             && let Some(line) = lines.iter_mut().find(|line| line.id == message_id)
         {
             line.deleted = true;
@@ -448,7 +515,7 @@ impl ChatProvider for TeamsOrgLibraryChat {
         conversation_id: &str,
         message_id: &str,
     ) -> Result<(), ProviderError> {
-        if let Some(lines) = self.threads.get_mut(conversation_id)
+        if let Some(lines) = self.histories.get_mut(conversation_id)
             && let Some(line) = lines.iter_mut().find(|line| line.id == message_id)
         {
             line.deleted = false;
@@ -458,9 +525,19 @@ impl ChatProvider for TeamsOrgLibraryChat {
 
     fn set_typing(
         &mut self,
-        _conversation_id: &str,
-        _active: bool,
+        conversation_id: &str,
+        active: bool,
     ) -> Result<(), ProviderError> {
+        let my_user_id = self.my_user_id.clone();
+        if active {
+            self.apply_typing_hint(TypingHint {
+                conversation_or_channel_id: conversation_id.to_string(),
+                participant_id: my_user_id,
+                display_name: self.display_name.clone(),
+            });
+        } else {
+            self.clear_typing_hint(conversation_id, &my_user_id);
+        }
         Ok(())
     }
 
@@ -468,7 +545,7 @@ impl ChatProvider for TeamsOrgLibraryChat {
         Ok(self
             .typing_hints
             .iter()
-            .filter(|hint| hint.thread_id == conversation_id)
+            .filter(|hint| hint.conversation_or_channel_id == conversation_id)
             .cloned()
             .collect())
     }
@@ -477,7 +554,7 @@ impl ChatProvider for TeamsOrgLibraryChat {
         Ok(self
             .read_receipts
             .iter()
-            .filter(|receipt| receipt.thread_id == conversation_id)
+            .filter(|receipt| receipt.conversation_or_channel_id == conversation_id)
             .cloned()
             .collect())
     }
@@ -608,15 +685,6 @@ pub async fn latest_org_messages<T: MessageTransport>(
         .await
         .map_err(|err| ProviderError::new(err.to_string()))?;
     Ok(chat_lines_from_messages(&page.messages))
-}
-
-/// Load the newest Org Channel posts and replies as Hub `ChatLine`s.
-pub async fn latest_org_channel_messages<T: MessageTransport>(
-    transport: T,
-    region: &str,
-    channel_id: &str,
-) -> Result<Vec<ChatLine>, ProviderError> {
-    latest_org_messages(transport, channel_id, region).await
 }
 
 fn chat_lines_from_messages(messages: &[Value]) -> Vec<ChatLine> {
@@ -860,7 +928,7 @@ pub async fn org_read_receipts<T: MessageTransport>(
         .filter_map(|horizon| {
             let message_id = horizon.message_id?;
             Some(ReadReceipt {
-                thread_id: conversation_id.to_string(),
+                conversation_or_channel_id: conversation_id.to_string(),
                 message_id,
                 reader_id: strip_orgid_mri(&horizon.member_id),
             })
@@ -1030,7 +1098,7 @@ fn escape_plain_text(text: &str) -> String {
 pub async fn create_org_scheduled_message<T: MessageTransport>(
     transport: T,
     account_id: &AccountId,
-    thread_id: &str,
+    conversation_or_channel_id: &str,
     text: &str,
     send_at_epoch_secs: i64,
     display_name: &str,
@@ -1040,13 +1108,13 @@ pub async fn create_org_scheduled_message<T: MessageTransport>(
         .ok_or_else(|| ProviderError::new("ungültige ScheduledMessage-Uhrzeit"))?;
     let html = escape_plain_text(text);
     let draft = ScheduledDrafts::with_transport(transport, region)
-        .create(thread_id, &html, send_at, display_name)
+        .create(conversation_or_channel_id, &html, send_at, display_name)
         .await
         .map_err(|err| ProviderError::new(err.to_string()))?;
     Ok(ScheduledMessage {
         id: draft.id,
         account_id: account_id.clone(),
-        thread_id: thread_id.to_string(),
+        conversation_or_channel_id: conversation_or_channel_id.to_string(),
         body: text.to_string(),
         send_at_epoch_secs,
     })
