@@ -4,9 +4,9 @@
 
 **Blocked by:** 02
 
-**Status:** claimed
+**Status:** done
 
-- [ ] Org-**Account**-**Presence** erscheint, solange die **Session** steht.
-- [ ] **Participant**-**Presence** erscheint an den Zeilen, solange die **Session** steht.
-- [ ] Bei downer **Session** bleibt der zuletzt gecachte Wert.
-- [ ] Headless-Tests decken Live- und Cache-Pfad ab.
+- [x] Org-**Account**-**Presence** erscheint, solange die **Session** steht.
+- [x] **Participant**-**Presence** erscheint an den Zeilen, solange die **Session** steht.
+- [x] Bei downer **Session** bleibt der zuletzt gecachte Wert.
+- [x] Headless-Tests decken Live- und Cache-Pfad ab.
