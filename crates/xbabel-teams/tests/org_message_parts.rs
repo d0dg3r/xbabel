@@ -1,0 +1,490 @@
+//! Org message parts (file, adaptive card, reaction, GIF) on Conversation and Channel.
+//! Fake transports only — no browser, no tokens on disk.
+
+use std::collections::VecDeque;
+use std::sync::Mutex;
+
+use chatsvc::cards::CardTransport;
+use chatsvc::messages::MessageTransport;
+use chatsvc::Result as ChatResult;
+use serde_json::{Value, json};
+use session::{ApiResponse, Method, Request, Scope};
+use xbabel_core::MessagePart;
+use xbabel_teams::org_chat::{
+    add_org_reaction, invoke_org_card_action, latest_org_channel_messages, latest_org_messages,
+    remove_org_reaction, send_org_gif,
+};
+
+struct Canned {
+    answers: Mutex<VecDeque<Value>>,
+    requests: Mutex<Vec<Request>>,
+}
+
+impl MessageTransport for &Canned {
+    async fn send(&self, request: Request) -> ChatResult<ApiResponse> {
+        self.requests.lock().unwrap().push(request.clone());
+        Ok(ApiResponse {
+            status: 200,
+            body: self
+                .answers
+                .lock()
+                .unwrap()
+                .pop_front()
+                .unwrap_or_default(),
+            retry_after: None,
+        })
+    }
+}
+
+#[tokio::test]
+async fn file_on_org_conversation_message_appears_as_part() {
+    let transport = Canned {
+        answers: Mutex::new(
+            vec![json!({
+                "messages": [{
+                    "id": "3000",
+                    "content": "here is the plan",
+                    "messagetype": "RichText/Html",
+                    "properties": {
+                        "files": [{
+                            "fileName": "plan.pdf",
+                            "itemid": "file-1",
+                            "objectUrl": "https://contoso.sharepoint.com/plan.pdf",
+                            "fileInfo": {
+                                "fileUrl": "https://contoso.sharepoint.com/plan.pdf"
+                            }
+                        }]
+                    }
+                }],
+                "_metadata": {}
+            })]
+            .into(),
+        ),
+        requests: Mutex::new(Vec::new()),
+    };
+
+    let lines = latest_org_messages(&transport, "19:ada_me@unq.gbl.spaces", "emea")
+        .await
+        .expect("latest Org messages should succeed on a fake MessageTransport");
+
+    assert_eq!(lines.len(), 1);
+    assert_eq!(lines[0].id, "3000");
+    assert_eq!(lines[0].body, "here is the plan");
+    assert_eq!(
+        lines[0].parts,
+        vec![MessagePart::File {
+            name: "plan.pdf".into(),
+            url: "https://contoso.sharepoint.com/plan.pdf".into(),
+        }]
+    );
+}
+
+#[tokio::test]
+async fn adaptive_card_on_org_conversation_message_appears_as_part() {
+    let transport = Canned {
+        answers: Mutex::new(
+            vec![json!({
+                "messages": [{
+                    "id": "4000",
+                    "content": "",
+                    "messagetype": "RichText/Html",
+                    "properties": {
+                        "cards": [{
+                            "cardClientId": "card-1",
+                            "contentType": "application/vnd.microsoft.card.adaptive",
+                            "content": {"type":"AdaptiveCard","version":"1.4","body":[{"type":"TextBlock","text":"Approve?"}]}
+                        }]
+                    }
+                }],
+                "_metadata": {}
+            })]
+            .into(),
+        ),
+        requests: Mutex::new(Vec::new()),
+    };
+
+    let lines = latest_org_messages(&transport, "19:ada_me@unq.gbl.spaces", "emea")
+        .await
+        .expect("latest Org messages should succeed on a fake MessageTransport");
+
+    assert_eq!(lines.len(), 1);
+    match &lines[0].parts[..] {
+        [MessagePart::AdaptiveCard {
+            card_id,
+            content_json,
+        }] => {
+            assert_eq!(card_id, "card-1");
+            let content: Value =
+                serde_json::from_str(content_json).expect("card content must be JSON");
+            assert_eq!(content["type"], "AdaptiveCard");
+            assert_eq!(content["body"][0]["text"], "Approve?");
+        }
+        other => panic!("expected one AdaptiveCard part, got {other:?}"),
+    }
+}
+
+#[tokio::test]
+async fn reaction_on_org_conversation_message_appears_as_part() {
+    let transport = Canned {
+        answers: Mutex::new(
+            vec![json!({
+                "messages": [{
+                    "id": "5000",
+                    "content": "nice",
+                    "messagetype": "Text",
+                    "properties": {
+                        "emotions": [{
+                            "key": "heart",
+                            "users": [{
+                                "mri": "8:orgid:ada",
+                                "time": 1700000000000_i64
+                            }]
+                        }]
+                    }
+                }],
+                "_metadata": {}
+            })]
+            .into(),
+        ),
+        requests: Mutex::new(Vec::new()),
+    };
+
+    let lines = latest_org_messages(&transport, "19:ada_me@unq.gbl.spaces", "emea")
+        .await
+        .expect("latest Org messages should succeed on a fake MessageTransport");
+
+    assert_eq!(
+        lines[0].parts,
+        vec![MessagePart::Reaction {
+            key: "heart".into(),
+            user_id: Some("ada".into()),
+        }]
+    );
+}
+
+#[tokio::test]
+async fn gif_on_org_conversation_message_appears_as_part() {
+    let transport = Canned {
+        answers: Mutex::new(
+            vec![json!({
+                "messages": [{
+                    "id": "6000",
+                    "content": "<img src=\"https://media0.giphy.com/media/a/giphy.gif\" width=\"200\" height=\"100\" alt=\"Wave\" itemtype=\"http://schema.skype.com/Giphy\">",
+                    "messagetype": "RichText/Html",
+                    "properties": {}
+                }],
+                "_metadata": {}
+            })]
+            .into(),
+        ),
+        requests: Mutex::new(Vec::new()),
+    };
+
+    let lines = latest_org_messages(&transport, "19:ada_me@unq.gbl.spaces", "emea")
+        .await
+        .expect("latest Org messages should succeed on a fake MessageTransport");
+
+    assert_eq!(
+        lines[0].parts,
+        vec![MessagePart::Gif {
+            url: "https://media0.giphy.com/media/a/giphy.gif".into(),
+            title: "Wave".into(),
+        }]
+    );
+}
+
+#[tokio::test]
+async fn adds_reaction_on_org_conversation_via_chatsvc() {
+    let transport = Canned {
+        answers: Mutex::new(vec![json!({})].into()),
+        requests: Mutex::new(Vec::new()),
+    };
+
+    add_org_reaction(
+        &transport,
+        "19:ada_me@unq.gbl.spaces",
+        "5000",
+        "👍",
+        "emea",
+    )
+    .await
+    .expect("add reaction should succeed on a fake MessageTransport");
+
+    let requests = transport.requests.lock().unwrap().clone();
+    assert_eq!(requests.len(), 1);
+    assert_eq!(requests[0].method, Method::Put);
+    assert!(
+        requests[0]
+            .url
+            .contains("/messages/5000/properties?name=emotions"),
+        "unexpected url {}",
+        requests[0].url
+    );
+    let body = requests[0].body.as_ref().expect("emotion body");
+    assert_eq!(body["emotions"]["key"], "like");
+}
+
+#[tokio::test]
+async fn removes_reaction_on_org_conversation_via_chatsvc() {
+    let transport = Canned {
+        answers: Mutex::new(vec![json!({})].into()),
+        requests: Mutex::new(Vec::new()),
+    };
+
+    remove_org_reaction(
+        &transport,
+        "19:ada_me@unq.gbl.spaces",
+        "5000",
+        "👍",
+        "emea",
+    )
+    .await
+    .expect("remove reaction should succeed on a fake MessageTransport");
+
+    let requests = transport.requests.lock().unwrap().clone();
+    assert!(!requests.is_empty());
+    assert_eq!(requests[0].method, Method::Delete);
+    assert!(
+        requests[0]
+            .url
+            .contains("/messages/5000/properties?name=emotions"),
+        "unexpected url {}",
+        requests[0].url
+    );
+}
+
+#[tokio::test]
+async fn inserts_gif_into_org_conversation_message_via_chatsvc() {
+    let transport = Canned {
+        answers: Mutex::new(vec![json!({ "OriginalArrivalTime": "7000" })].into()),
+        requests: Mutex::new(Vec::new()),
+    };
+
+    send_org_gif(
+        &transport,
+        "19:ada_me@unq.gbl.spaces",
+        "https://media0.giphy.com/media/a/giphy.gif",
+        "Wave",
+        "Arbeit",
+        "emea",
+    )
+    .await
+    .expect("GIF insert should succeed on a fake MessageTransport");
+
+    let requests = transport.requests.lock().unwrap().clone();
+    assert_eq!(requests.len(), 1);
+    assert_eq!(requests[0].method, Method::Post);
+    let body = requests[0].body.as_ref().expect("gif body");
+    let content = body["content"].as_str().expect("content");
+    assert!(
+        content.contains("https://media0.giphy.com/media/a/giphy.gif"),
+        "missing gif url in {content}"
+    );
+    assert!(
+        content.contains("itemtype=\"http://schema.skype.com/Giphy\""),
+        "missing giphy itemtype in {content}"
+    );
+    assert!(content.contains("alt=\"Wave\""), "missing title in {content}");
+}
+
+struct CardCanned {
+    answers: Mutex<VecDeque<(u16, Value)>>,
+    requests: Mutex<Vec<Request>>,
+}
+
+impl CardTransport for &CardCanned {
+    async fn send(&self, request: Request, _scope: Scope) -> ChatResult<ApiResponse> {
+        self.requests.lock().unwrap().push(request.clone());
+        let (status, body) = self
+            .answers
+            .lock()
+            .unwrap()
+            .pop_front()
+            .unwrap_or((200, Value::Null));
+        Ok(ApiResponse {
+            status,
+            body,
+            retry_after: None,
+        })
+    }
+}
+
+#[tokio::test]
+async fn card_action_on_org_conversation_runs_via_chatsvc() {
+    let transport = CardCanned {
+        answers: Mutex::new(vec![(200, Value::Null)].into()),
+        requests: Mutex::new(Vec::new()),
+    };
+
+    invoke_org_card_action(
+        &transport,
+        "19:ada_me@unq.gbl.spaces",
+        "4000",
+        "28:0000aaaa-0000-0000-0000-000000000001",
+        "app-1",
+        "messageback",
+        r#"{"type":"approve"}"#,
+        "Arbeit",
+        "emea",
+    )
+    .await
+    .expect("card action should succeed on a fake CardTransport");
+
+    let requests = transport.requests.lock().unwrap().clone();
+    assert_eq!(requests.len(), 1);
+    assert!(
+        requests[0].url.contains("/agents/") && requests[0].url.ends_with("/invoke"),
+        "unexpected url {}",
+        requests[0].url
+    );
+    let body = requests[0].body.as_ref().expect("invoke body");
+    assert_eq!(body["name"], "messageback");
+    assert_eq!(body["value"]["type"], "approve");
+    assert_eq!(body["serverMessageId"], "4000");
+}
+
+#[tokio::test]
+async fn card_action_failure_is_visible_as_provider_error() {
+    let transport = CardCanned {
+        answers: Mutex::new(
+            vec![(
+                200,
+                json!({
+                    "statusCode": 500,
+                    "type": "application/vnd.microsoft.activity.message",
+                    "value": "bot unavailable"
+                }),
+            )]
+            .into(),
+        ),
+        requests: Mutex::new(Vec::new()),
+    };
+
+    let err = invoke_org_card_action(
+        &transport,
+        "19:ada_me@unq.gbl.spaces",
+        "4000",
+        "28:0000aaaa-0000-0000-0000-000000000001",
+        "app-1",
+        "messageback",
+        r#"{"type":"approve"}"#,
+        "Arbeit",
+        "emea",
+    )
+    .await
+    .expect_err("failed card action must surface");
+
+    assert!(
+        err.message.contains("bot unavailable") || err.message.contains("500"),
+        "unexpected card failure: {}",
+        err.message
+    );
+}
+
+#[tokio::test]
+async fn file_on_org_channel_message_appears_as_part() {
+    let transport = Canned {
+        answers: Mutex::new(
+            vec![json!({
+                "messages": [{
+                    "id": "8000",
+                    "content": "channel file",
+                    "messagetype": "RichText/Html",
+                    "properties": {
+                        "files": [{
+                            "fileName": "notes.docx",
+                            "itemid": "file-2",
+                            "objectUrl": "https://contoso.sharepoint.com/notes.docx",
+                            "fileInfo": {
+                                "fileUrl": "https://contoso.sharepoint.com/notes.docx"
+                            }
+                        }]
+                    }
+                }],
+                "_metadata": {}
+            })]
+            .into(),
+        ),
+        requests: Mutex::new(Vec::new()),
+    };
+
+    let lines =
+        latest_org_channel_messages(&transport, "emea", "19:channel-general@thread.tacv2")
+            .await
+            .expect("Channel messages should succeed on a fake MessageTransport");
+
+    assert_eq!(
+        lines[0].parts,
+        vec![MessagePart::File {
+            name: "notes.docx".into(),
+            url: "https://contoso.sharepoint.com/notes.docx".into(),
+        }]
+    );
+}
+
+#[test]
+fn org_library_chat_provider_exposes_message_part_actions() {
+    use xbabel_core::{AccountId, ChatProvider};
+    use xbabel_teams::org_chat::TeamsOrgLibraryChat;
+
+    let mut chat = TeamsOrgLibraryChat::connected(AccountId("teams-org".into()), Vec::new());
+    chat.add_reaction("19:ada_me@unq.gbl.spaces", "1000", "👍")
+        .expect("Org add_reaction");
+    chat.remove_reaction("19:ada_me@unq.gbl.spaces", "1000", "👍")
+        .expect("Org remove_reaction");
+    chat.send_gif(
+        "19:ada_me@unq.gbl.spaces",
+        "https://media0.giphy.com/media/a/giphy.gif",
+        "Wave",
+    )
+    .expect("Org send_gif");
+    chat.invoke_card_action(
+        "19:ada_me@unq.gbl.spaces",
+        "1000",
+        "messageback",
+        r#"{"type":"ok"}"#,
+    )
+    .expect("Org invoke_card_action");
+}
+
+#[tokio::test]
+async fn adds_reaction_and_gif_on_org_channel_via_chatsvc() {
+    let transport = Canned {
+        answers: Mutex::new(
+            vec![
+                json!({}),
+                json!({ "OriginalArrivalTime": "9000" }),
+            ]
+            .into(),
+        ),
+        requests: Mutex::new(Vec::new()),
+    };
+    let channel = "19:channel-general@thread.tacv2";
+
+    add_org_reaction(&transport, channel, "8000", "❤️", "emea")
+        .await
+        .expect("Channel reaction should succeed");
+    send_org_gif(
+        &transport,
+        channel,
+        "https://media0.giphy.com/media/b/giphy.gif",
+        "Cheer",
+        "Arbeit",
+        "emea",
+    )
+    .await
+    .expect("Channel GIF should succeed");
+
+    let requests = transport.requests.lock().unwrap().clone();
+    assert_eq!(requests.len(), 2);
+    assert!(
+        requests[0].url.contains("19%3Achannel-general%40thread.tacv2"),
+        "reaction must target the Channel: {}",
+        requests[0].url
+    );
+    assert!(
+        requests[1].url.contains("19%3Achannel-general%40thread.tacv2"),
+        "gif must target the Channel: {}",
+        requests[1].url
+    );
+}

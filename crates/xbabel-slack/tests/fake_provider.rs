@@ -59,6 +59,7 @@ fn fake_slack_returns_seeded_latest_messages() {
         vec![ChatLine {
             id: "1".into(),
             body: "hello".into(),
+            parts: Vec::new(),
         }],
     );
     let lines = provider.latest_messages("C123").expect("messages");

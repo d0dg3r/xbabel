@@ -48,6 +48,48 @@ pub trait ChatProvider {
         Err(ProviderError::unsupported("list_channels"))
     }
 
+    /// Add a reaction on a message. Defaults to Unsupported.
+    fn add_reaction(
+        &mut self,
+        _conversation_id: &str,
+        _message_id: &str,
+        _reaction: &str,
+    ) -> Result<(), ProviderError> {
+        Err(ProviderError::unsupported("add_reaction"))
+    }
+
+    /// Remove a reaction from a message. Defaults to Unsupported.
+    fn remove_reaction(
+        &mut self,
+        _conversation_id: &str,
+        _message_id: &str,
+        _reaction: &str,
+    ) -> Result<(), ProviderError> {
+        Err(ProviderError::unsupported("remove_reaction"))
+    }
+
+    /// Run an Adaptive Card action. Defaults to Unsupported.
+    /// Failures must surface as `ProviderError` (visible in the Hub).
+    fn invoke_card_action(
+        &mut self,
+        _conversation_id: &str,
+        _message_id: &str,
+        _action_name: &str,
+        _action_value_json: &str,
+    ) -> Result<(), ProviderError> {
+        Err(ProviderError::unsupported("invoke_card_action"))
+    }
+
+    /// Insert a GIF into a message. Defaults to Unsupported.
+    fn send_gif(
+        &mut self,
+        _conversation_id: &str,
+        _gif_url: &str,
+        _title: &str,
+    ) -> Result<(), ProviderError> {
+        Err(ProviderError::unsupported("send_gif"))
+    }
+
     /// People search → **DirectoryPerson** hits. Defaults to Unsupported.
     fn search_directory_people(
         &self,

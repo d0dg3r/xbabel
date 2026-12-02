@@ -3,6 +3,7 @@
 use std::collections::HashMap;
 use std::time::{SystemTime, UNIX_EPOCH};
 
+use chatsvc::cards::{CardActions, CardTransport, InvokeRequest, InvokeResponse};
 use chatsvc::messages::{ConversationRef, MessageTransport, Messages};
 use chatsvc::pins::CsaTransport;
 use chatsvc::{
@@ -13,8 +14,8 @@ use chrono::{DateTime, Utc};
 use serde_json::{Value, json};
 use xbabel_core::{
     AccountId, ChannelSummary, ChatLine, ChatProvider, ContextKind, ConversationKind,
-    ConversationSummary, DirectoryPerson, Participant, ProviderError, ScheduledMessage,
-    SessionHealth,
+    ConversationSummary, DirectoryPerson, MessagePart, Participant, ProviderError,
+    ScheduledMessage, SessionHealth,
 };
 
 /// Org ChatProvider backed by a chatsvc listing / thread snapshot (no Chromium).
@@ -281,6 +282,43 @@ impl ChatProvider for TeamsOrgLibraryChat {
         Ok(self.channels.clone())
     }
 
+    fn add_reaction(
+        &mut self,
+        _conversation_id: &str,
+        _message_id: &str,
+        _reaction: &str,
+    ) -> Result<(), ProviderError> {
+        Ok(())
+    }
+
+    fn remove_reaction(
+        &mut self,
+        _conversation_id: &str,
+        _message_id: &str,
+        _reaction: &str,
+    ) -> Result<(), ProviderError> {
+        Ok(())
+    }
+
+    fn invoke_card_action(
+        &mut self,
+        _conversation_id: &str,
+        _message_id: &str,
+        _action_name: &str,
+        _action_value_json: &str,
+    ) -> Result<(), ProviderError> {
+        Ok(())
+    }
+
+    fn send_gif(
+        &mut self,
+        _conversation_id: &str,
+        _gif_url: &str,
+        _title: &str,
+    ) -> Result<(), ProviderError> {
+        Ok(())
+    }
+
     fn search_directory_people(
         &self,
         _query: &str,
@@ -512,7 +550,104 @@ fn chat_line_from_message(message: &Value) -> Option<ChatLine> {
         .and_then(Value::as_str)
         .unwrap_or("")
         .to_string();
-    Some(ChatLine { id, body })
+    let mut parts = file_parts(message);
+    parts.extend(card_parts(message));
+    parts.extend(reaction_parts(message));
+    parts.extend(gif_parts(&body));
+    Some(ChatLine { id, body, parts })
+}
+
+fn file_parts(message: &Value) -> Vec<MessagePart> {
+    let files = match message.pointer("/properties/files") {
+        Some(Value::Array(items)) => items.as_slice(),
+        _ => return Vec::new(),
+    };
+    files
+        .iter()
+        .filter_map(|file| {
+            let name = file
+                .get("fileName")
+                .or_else(|| file.get("title"))
+                .and_then(Value::as_str)
+                .filter(|name| !name.is_empty())?
+                .to_string();
+            let url = file
+                .pointer("/fileInfo/fileUrl")
+                .and_then(Value::as_str)
+                .or_else(|| file.get("objectUrl").and_then(Value::as_str))
+                .filter(|url| !url.is_empty())?
+                .to_string();
+            Some(MessagePart::File { name, url })
+        })
+        .collect()
+}
+
+fn card_parts(message: &Value) -> Vec<MessagePart> {
+    let cards = match message.pointer("/properties/cards") {
+        Some(Value::Array(items)) => items.as_slice(),
+        _ => return Vec::new(),
+    };
+    cards
+        .iter()
+        .filter_map(|card| {
+            let card_id = card
+                .get("cardClientId")
+                .and_then(Value::as_str)
+                .unwrap_or("")
+                .to_string();
+            let content_json = match &card["content"] {
+                Value::String(text) => text.clone(),
+                Value::Null => return None,
+                other => other.to_string(),
+            };
+            Some(MessagePart::AdaptiveCard {
+                card_id,
+                content_json,
+            })
+        })
+        .collect()
+}
+
+fn reaction_parts(message: &Value) -> Vec<MessagePart> {
+    chatsvc::parse_message_emotions(&json!({ "messages": [message] }))
+        .into_iter()
+        .flat_map(|entry| entry.reactions)
+        .map(|reaction| MessagePart::Reaction {
+            key: reaction.key,
+            user_id: reaction.user_id,
+        })
+        .collect()
+}
+
+fn gif_parts(body: &str) -> Vec<MessagePart> {
+    const MARKER: &str = "itemtype=\"http://schema.skype.com/Giphy\"";
+    let mut parts = Vec::new();
+    let mut rest = body;
+    while let Some(at) = rest.find("<img") {
+        let after = &rest[at..];
+        let Some(end) = after.find('>') else {
+            break;
+        };
+        let tag = &after[..=end];
+        rest = &after[end + 1..];
+        if !tag.contains(MARKER) {
+            continue;
+        }
+        let url = html_attr(tag, "src").unwrap_or_default();
+        if url.is_empty() {
+            continue;
+        }
+        let title = html_attr(tag, "alt").unwrap_or_default();
+        parts.push(MessagePart::Gif { url, title });
+    }
+    parts
+}
+
+fn html_attr(tag: &str, name: &str) -> Option<String> {
+    let key = format!("{name}=\"");
+    let start = tag.find(&key)? + key.len();
+    let end = tag[start..].find('"')? + start;
+    Some(tag[start..end].to_string())
 }
 
 /// Post plain text on an Org Conversation through chatsvc (escaped as RichText/Html).
@@ -535,6 +670,129 @@ pub async fn send_org_text<T: MessageTransport>(
         .await
         .map_err(|err| ProviderError::new(err.to_string()))?;
     Ok(())
+}
+
+/// Add a reaction on an Org Conversation or Channel message.
+pub async fn add_org_reaction<T: MessageTransport>(
+    transport: T,
+    conversation_id: &str,
+    message_id: &str,
+    reaction: &str,
+    region: &str,
+) -> Result<(), ProviderError> {
+    let key = chatsvc::reaction_key(reaction)
+        .ok_or_else(|| ProviderError::new(format!("unbekannte Reaktion: {reaction}")))?;
+    let messages = Messages::with_transport(transport, region);
+    messages
+        .set_emotion(
+            &ConversationRef::chat(conversation_id),
+            message_id,
+            &key,
+        )
+        .await
+        .map_err(|err| ProviderError::new(err.to_string()))
+}
+
+/// Remove a reaction from an Org Conversation or Channel message.
+pub async fn remove_org_reaction<T: MessageTransport>(
+    transport: T,
+    conversation_id: &str,
+    message_id: &str,
+    reaction: &str,
+    region: &str,
+) -> Result<(), ProviderError> {
+    let keys = chatsvc::reaction_keys(reaction);
+    if keys.is_empty() {
+        return Err(ProviderError::new(format!(
+            "unbekannte Reaktion: {reaction}"
+        )));
+    }
+    let key_refs: Vec<&str> = keys.iter().map(String::as_str).collect();
+    let messages = Messages::with_transport(transport, region);
+    messages
+        .unset_emotions(
+            &ConversationRef::chat(conversation_id),
+            message_id,
+            &key_refs,
+        )
+        .await
+        .map_err(|err| ProviderError::new(err.to_string()))
+}
+
+/// Insert a GIF into an Org Conversation or Channel message.
+pub async fn send_org_gif<T: MessageTransport>(
+    transport: T,
+    conversation_id: &str,
+    gif_url: &str,
+    title: &str,
+    display_name: &str,
+    region: &str,
+) -> Result<(), ProviderError> {
+    let html = gif_html(gif_url, title);
+    let messages = Messages::with_transport(transport, region);
+    messages
+        .post_message(
+            &ConversationRef::chat(conversation_id),
+            &html,
+            display_name,
+            &json!({}),
+        )
+        .await
+        .map_err(|err| ProviderError::new(err.to_string()))?;
+    Ok(())
+}
+
+fn gif_html(url: &str, title: &str) -> String {
+    format!(
+        "<img src=\"{}\" alt=\"{}\" itemtype=\"http://schema.skype.com/Giphy\">",
+        escape_plain_text(url),
+        escape_attr(title)
+    )
+}
+
+fn escape_attr(text: &str) -> String {
+    escape_plain_text(text).replace('"', "&quot;")
+}
+
+/// Run an Adaptive Card action on an Org Conversation or Channel message.
+/// A bot failure becomes a visible `ProviderError`.
+#[allow(clippy::too_many_arguments)]
+pub async fn invoke_org_card_action<T: CardTransport>(
+    transport: T,
+    conversation_id: &str,
+    message_id: &str,
+    bot_id: &str,
+    app_id: &str,
+    action_name: &str,
+    action_value_json: &str,
+    display_name: &str,
+    region: &str,
+) -> Result<(), ProviderError> {
+    let value: Value = serde_json::from_str(action_value_json)
+        .map_err(|err| ProviderError::new(format!("Kartenaktion ungültig: {err}")))?;
+    let actions = CardActions::with_transport(transport, region, region);
+    let response = actions
+        .invoke(InvokeRequest {
+            bot_id: bot_id.to_string(),
+            app_id: app_id.to_string(),
+            name: action_name.to_string(),
+            value,
+            display_name: display_name.to_string(),
+            server_message_id: message_id.to_string(),
+            client_message_id: None,
+            conversation_id: conversation_id.to_string(),
+        })
+        .await
+        .map_err(|err| ProviderError::new(err.to_string()))?;
+    match response {
+        InvokeResponse::Failed {
+            status_code,
+            message,
+        } => Err(ProviderError::new(format!(
+            "Kartenaktion fehlgeschlagen ({status_code}): {message}"
+        ))),
+        _ => Ok(()),
+    }
 }
 
 /// Post plain text into an Org Channel (root post).
