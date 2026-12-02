@@ -4,7 +4,7 @@
 
 **Blocked by:** 02: Settings sub-nav & grouped Account list
 
-**Status:** ready-for-agent
+**Status:** claimed
 
 - [ ] **Hub** tracks the selected **Account** in **Settings** and exposes its detail model (status, capabilities, security/session line, actions, owned **CalendarSource** rows with default flags).
 - [ ] **Hub** surfaces **Account** sync/auth failures as a localised sentence through the shown-message path; raw JSON or HTTP bodies never appear in the banner.
