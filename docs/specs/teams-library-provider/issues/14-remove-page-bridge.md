@@ -4,7 +4,7 @@
 
 **Blocked by:** 03, 04, 10, 13
 
-**Status:** ready-for-agent
+**Status:** claimed
 
 - [ ] Die Page-Bridge ist für die vom Library-**Provider** getragenen Flächen entfernt.
 - [ ] Ein Fehler aus `chatsvc` oder `calling` erscheint im **Hub**; die Bridge ist kein Fallback.
