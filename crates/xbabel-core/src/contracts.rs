@@ -2,7 +2,7 @@
 
 use crate::domain::{
     AccountId, CallMediaSurface, CallState, ChannelSummary, ChatLine, ConversationSummary,
-    DirectoryPerson, Participant, PresenceStatus, SessionHealth, UnifiedEvent,
+    DirectoryPerson, Participant, PresenceStatus, ScheduledMessage, SessionHealth, UnifiedEvent,
 };
 use crate::person_mail::{AddressBookEntry, MailMessage, Person};
 use std::fmt;
@@ -48,6 +48,48 @@ pub trait ChatProvider {
         Err(ProviderError::unsupported("list_channels"))
     }
 
+    /// Add a reaction on a message. Defaults to Unsupported.
+    fn add_reaction(
+        &mut self,
+        _conversation_id: &str,
+        _message_id: &str,
+        _reaction: &str,
+    ) -> Result<(), ProviderError> {
+        Err(ProviderError::unsupported("add_reaction"))
+    }
+
+    /// Remove a reaction from a message. Defaults to Unsupported.
+    fn remove_reaction(
+        &mut self,
+        _conversation_id: &str,
+        _message_id: &str,
+        _reaction: &str,
+    ) -> Result<(), ProviderError> {
+        Err(ProviderError::unsupported("remove_reaction"))
+    }
+
+    /// Run an Adaptive Card action. Defaults to Unsupported.
+    /// Failures must surface as `ProviderError` (visible in the Hub).
+    fn invoke_card_action(
+        &mut self,
+        _conversation_id: &str,
+        _message_id: &str,
+        _action_name: &str,
+        _action_value_json: &str,
+    ) -> Result<(), ProviderError> {
+        Err(ProviderError::unsupported("invoke_card_action"))
+    }
+
+    /// Insert a GIF into a message. Defaults to Unsupported.
+    fn send_gif(
+        &mut self,
+        _conversation_id: &str,
+        _gif_url: &str,
+        _title: &str,
+    ) -> Result<(), ProviderError> {
+        Err(ProviderError::unsupported("send_gif"))
+    }
+
     /// People search → **DirectoryPerson** hits. Defaults to Unsupported.
     fn search_directory_people(
         &self,
@@ -63,6 +105,25 @@ pub trait ChatProvider {
         _person: &DirectoryPerson,
     ) -> Result<(ConversationSummary, Participant), ProviderError> {
         Err(ProviderError::unsupported("open_directory_person"))
+    }
+
+    /// Time a send as a **ScheduledMessage** on a **Conversation** or **Channel**.
+    /// Teams holds the clock. Defaults to Unsupported.
+    fn create_scheduled_message(
+        &mut self,
+        _thread_id: &str,
+        _text: &str,
+        _send_at_epoch_secs: i64,
+    ) -> Result<ScheduledMessage, ProviderError> {
+        Err(ProviderError::unsupported("create_scheduled_message"))
+    }
+
+    /// Cancel a **ScheduledMessage** before Teams sends it. Defaults to Unsupported.
+    fn cancel_scheduled_message(
+        &mut self,
+        _scheduled_message_id: &str,
+    ) -> Result<(), ProviderError> {
+        Err(ProviderError::unsupported("cancel_scheduled_message"))
     }
 }
 

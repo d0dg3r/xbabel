@@ -359,11 +359,44 @@ pub struct DirectoryPerson {
     pub email: Option<String>,
 }
 
-/// One line on the latest page of a `Conversation`.
+/// A file, Adaptive Card, reaction, or GIF hanging on a message in a
+/// **Conversation** or **Channel**.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum MessagePart {
+    File { name: String, url: String },
+    AdaptiveCard { card_id: String, content_json: String },
+    Reaction { key: String, user_id: Option<String> },
+    Gif { url: String, title: String },
+}
+
+/// One line on the latest page of a `Conversation` or **Channel**.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ChatLine {
     pub id: String,
     pub body: String,
+    pub parts: Vec<MessagePart>,
+}
+
+impl ChatLine {
+    /// Plain-text line with no message parts.
+    pub fn plain(id: impl Into<String>, body: impl Into<String>) -> Self {
+        Self {
+            id: id.into(),
+            body: body.into(),
+            parts: Vec::new(),
+        }
+    }
+}
+
+/// A timed send belonging to a **Conversation** or **Channel**; Teams holds the clock.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ScheduledMessage {
+    pub id: String,
+    pub account_id: AccountId,
+    /// Conversation or Channel id the message will send into.
+    pub thread_id: String,
+    pub body: String,
+    pub send_at_epoch_secs: i64,
 }
 
 /// Attendance response status for an invited `UnifiedEvent`.

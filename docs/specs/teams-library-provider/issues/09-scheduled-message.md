@@ -4,10 +4,10 @@
 
 **Blocked by:** 03, 06
 
-**Status:** claimed
+**Status:** done
 
-- [ ] Eine **ScheduledMessage** lässt sich auf einer **Conversation** oder einem **Channel** anlegen.
-- [ ] Abbrechen vor dem Senden entfernt sie.
-- [ ] Die Uhrzeit liegt bei Teams; der **Hub** führt keine eigene Sendeuhr.
-- [ ] Ein **DraftProposal** wird keine **ScheduledMessage**.
-- [ ] Headless-Tests decken Anlegen, Abbrechen und die Trennung vom **DraftProposal** ab.
+- [x] Eine **ScheduledMessage** lässt sich auf einer **Conversation** oder einem **Channel** anlegen.
+- [x] Abbrechen vor dem Senden entfernt sie.
+- [x] Die Uhrzeit liegt bei Teams; der **Hub** führt keine eigene Sendeuhr.
+- [x] Ein **DraftProposal** wird keine **ScheduledMessage**.
+- [x] Headless-Tests decken Anlegen, Abbrechen und die Trennung vom **DraftProposal** ab.

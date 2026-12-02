@@ -861,7 +861,8 @@ mod tests {
             messages: Ok(vec![ChatLine {
                 id: "m1".into(),
                 body: "latest page".into(),
-            }]),
+            parts: Vec::new(),
+        }]),
             send_error: None,
         }));
         hub.refresh_live_inbox();
@@ -1357,7 +1358,8 @@ mod tests {
                 vec![ChatLine {
                     id: "1000".into(),
                     body: "Ship the hub".into(),
-                }],
+            parts: Vec::new(),
+        }],
                 1000,
             ),
         );
@@ -1571,7 +1573,8 @@ mod tests {
                 vec![ChatLine {
                     id: "1000".into(),
                     body: "Ship the hub".into(),
-                }],
+            parts: Vec::new(),
+        }],
                 1000,
             ),
         );
@@ -1598,7 +1601,8 @@ mod tests {
                 vec![ChatLine {
                     id: "1000".into(),
                     body: "Ship the hub".into(),
-                }],
+            parts: Vec::new(),
+        }],
                 1000,
             )
             .with_send_error("chatsvc send down"),
@@ -1676,7 +1680,8 @@ mod tests {
                 vec![ChatLine {
                     id: "1000".into(),
                     body: "Ship the hub".into(),
-                }],
+            parts: Vec::new(),
+        }],
                 1000,
             ),
         );
@@ -1879,7 +1884,8 @@ mod tests {
             messages: Ok(vec![ChatLine {
                 id: "m1".into(),
                 body: "latest page".into(),
-            }]),
+            parts: Vec::new(),
+        }]),
             send_error: None,
         }));
         hub.attach_presence_provider(Box::new(FakePresence {
@@ -1951,7 +1957,8 @@ mod tests {
             messages: Ok(vec![ChatLine {
                 id: "m1".into(),
                 body: "latest page".into(),
-            }]),
+            parts: Vec::new(),
+        }]),
             send_error: None,
         }));
         hub.refresh_live_inbox();
@@ -2140,10 +2147,7 @@ mod tests {
             )
             .with_thread(
                 "ada",
-                vec![ChatLine {
-                    id: "m1".into(),
-                    body: "still readable".into(),
-                }],
+                vec![ChatLine::plain("m1", "still readable")],
                 1,
             ),
         );
@@ -2352,6 +2356,7 @@ mod tests {
             messages: Ok(vec![xbabel_core::ChatLine {
                 id: "1".into(),
                 body: "personal still here".into(),
+                parts: Vec::new(),
             }]),
             send_error: None,
         }));
@@ -2463,7 +2468,8 @@ mod tests {
             messages: Ok(vec![ChatLine {
                 id: "m".into(),
                 body: "page".into(),
-            }]),
+            parts: Vec::new(),
+        }]),
             send_error: None,
         }));
         hub.attach_chat_provider(Box::new(FakeChat {
@@ -2481,7 +2487,8 @@ mod tests {
             messages: Ok(vec![ChatLine {
                 id: "p".into(),
                 body: "personal page".into(),
-            }]),
+            parts: Vec::new(),
+        }]),
             send_error: None,
         }));
         hub.attach_call_provider(Box::new(FakeCall {
@@ -2571,7 +2578,8 @@ mod tests {
             messages: Ok(vec![ChatLine {
                 id: "m".into(),
                 body: "page".into(),
-            }]),
+            parts: Vec::new(),
+        }]),
             send_error: None,
         }));
         hub.refresh_live_inbox();
@@ -4877,7 +4885,8 @@ while True:
             vec![ChatLine {
                 id: "m1".into(),
                 body: "hi".into(),
-            }],
+            parts: Vec::new(),
+        }],
         );
         hub.attach_chat_provider(Box::new(matrix));
         hub.refresh_live_inbox();
@@ -4934,7 +4943,8 @@ while True:
             vec![ChatLine {
                 id: "m1".into(),
                 body: "hello from matrix".into(),
-            }],
+            parts: Vec::new(),
+        }],
         );
         hub.attach_chat_provider(Box::new(matrix));
         hub.refresh_live_inbox();
@@ -5663,7 +5673,8 @@ while True:
             vec![ChatLine {
                 id: "msg-42".into(),
                 body: "hello from talk".into(),
-            }],
+            parts: Vec::new(),
+        }],
         );
         hub.attach_chat_provider(Box::new(talk));
         hub.refresh_live_inbox();
@@ -5694,7 +5705,8 @@ while True:
             vec![ChatLine {
                 id: "msg-42".into(),
                 body: "hello from talk".into(),
-            }],
+            parts: Vec::new(),
+        }],
         );
         hub.attach_chat_provider(Box::new(talk));
         hub.refresh_live_inbox();
@@ -5740,7 +5752,8 @@ while True:
             vec![ChatLine {
                 id: "msg-1".into(),
                 body: "hi".into(),
-            }],
+            parts: Vec::new(),
+        }],
         );
         hub.attach_chat_provider(Box::new(talk));
         hub.refresh_live_inbox();
@@ -5775,7 +5788,8 @@ while True:
             vec![ChatLine {
                 id: "msg-1".into(),
                 body: "hi".into(),
-            }],
+            parts: Vec::new(),
+        }],
         );
         hub.attach_chat_provider(Box::new(talk));
         hub.refresh_live_inbox();
@@ -6105,7 +6119,8 @@ while True:
             vec![ChatLine {
                 id: "1710000000.000100".into(),
                 body: "hello from slack".into(),
-            }],
+            parts: Vec::new(),
+        }],
         );
         hub.attach_chat_provider(Box::new(slack));
         hub.refresh_live_inbox();
@@ -6136,7 +6151,8 @@ while True:
             vec![ChatLine {
                 id: "1710000000.000100".into(),
                 body: "hello from slack".into(),
-            }],
+            parts: Vec::new(),
+        }],
         );
         hub.attach_chat_provider(Box::new(slack));
         hub.refresh_live_inbox();
@@ -6182,7 +6198,8 @@ while True:
             vec![ChatLine {
                 id: "1710000000.000100".into(),
                 body: "hi".into(),
-            }],
+            parts: Vec::new(),
+        }],
         );
         hub.attach_chat_provider(Box::new(slack));
         hub.refresh_live_inbox();
@@ -6216,7 +6233,8 @@ while True:
             vec![ChatLine {
                 id: "1710000000.000100".into(),
                 body: "hi".into(),
-            }],
+            parts: Vec::new(),
+        }],
         );
         hub.attach_chat_provider(Box::new(slack));
         hub.refresh_live_inbox();

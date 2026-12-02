@@ -51,6 +51,75 @@ fn chat_list_channels_defaults_to_unsupported() {
 }
 
 #[test]
+fn chat_add_reaction_defaults_to_unsupported() {
+    let mut chat = StubChat {
+        account_id: AccountId("stub".into()),
+    };
+    let err = chat
+        .add_reaction("19:chat@unq.gbl.spaces", "1000", "👍")
+        .expect_err("default must reject add_reaction");
+    assert!(
+        err.message.contains("nicht unterstützt"),
+        "unexpected message: {}",
+        err.message
+    );
+}
+
+#[test]
+fn chat_remove_reaction_defaults_to_unsupported() {
+    let mut chat = StubChat {
+        account_id: AccountId("stub".into()),
+    };
+    let err = chat
+        .remove_reaction("19:chat@unq.gbl.spaces", "1000", "👍")
+        .expect_err("default must reject remove_reaction");
+    assert!(
+        err.message.contains("nicht unterstützt"),
+        "unexpected message: {}",
+        err.message
+    );
+}
+
+#[test]
+fn chat_invoke_card_action_defaults_to_unsupported() {
+    let mut chat = StubChat {
+        account_id: AccountId("stub".into()),
+    };
+    let err = chat
+        .invoke_card_action(
+            "19:chat@unq.gbl.spaces",
+            "1000",
+            "messageback",
+            r#"{"type":"submit"}"#,
+        )
+        .expect_err("default must reject invoke_card_action");
+    assert!(
+        err.message.contains("nicht unterstützt"),
+        "unexpected message: {}",
+        err.message
+    );
+}
+
+#[test]
+fn chat_send_gif_defaults_to_unsupported() {
+    let mut chat = StubChat {
+        account_id: AccountId("stub".into()),
+    };
+    let err = chat
+        .send_gif(
+            "19:chat@unq.gbl.spaces",
+            "https://media0.giphy.com/media/a/giphy.gif",
+            "Wave",
+        )
+        .expect_err("default must reject send_gif");
+    assert!(
+        err.message.contains("nicht unterstützt"),
+        "unexpected message: {}",
+        err.message
+    );
+}
+
+#[test]
 fn chat_search_directory_people_defaults_to_unsupported() {
     let chat = StubChat {
         account_id: AccountId("stub".into()),
@@ -83,6 +152,36 @@ fn chat_open_directory_person_defaults_to_unsupported() {
         .expect_err("default must reject open_directory_person");
     assert!(
         err.message.contains("nicht unterstützt") && err.message.contains("open_directory_person"),
+        "unexpected message: {}",
+        err.message
+    );
+}
+
+#[test]
+fn chat_create_scheduled_message_defaults_to_unsupported() {
+    let mut chat = StubChat {
+        account_id: AccountId("stub".into()),
+    };
+    let err = chat
+        .create_scheduled_message("19:chat@unq.gbl.spaces", "later", 1_791_784_800)
+        .expect_err("default must reject create_scheduled_message");
+    assert!(
+        err.message.contains("nicht unterstützt"),
+        "unexpected message: {}",
+        err.message
+    );
+}
+
+#[test]
+fn chat_cancel_scheduled_message_defaults_to_unsupported() {
+    let mut chat = StubChat {
+        account_id: AccountId("stub".into()),
+    };
+    let err = chat
+        .cancel_scheduled_message("draft-1")
+        .expect_err("default must reject cancel_scheduled_message");
+    assert!(
+        err.message.contains("nicht unterstützt"),
         "unexpected message: {}",
         err.message
     );

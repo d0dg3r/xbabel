@@ -493,7 +493,8 @@ impl ChatProvider for SlackHttpChatProvider {
             .map(|m| ChatLine {
                 id: m.ts,
                 body: m.text,
-            })
+            parts: Vec::new(),
+        })
             .collect())
     }
 
