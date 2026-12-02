@@ -26,6 +26,7 @@ use gpui_kit::component::{
 };
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
+use std::cell::Cell;
 use std::path::PathBuf;
 use std::time::Duration as StdDuration;
 use xbabel_calendar::caldav::{CalDavPreset, discover_caldav_sources};
@@ -381,6 +382,149 @@ impl XbabelHubView {
             .text_xs()
             .font_semibold()
             .cursor_pointer()
+            .on_click(cx.listener(move |this, _, window, cx| {
+                on_click(this, window, cx);
+                cx.notify();
+            }))
+            .child(label.into())
+    }
+
+    fn settings_rgba(color: surface::SurfaceColor) -> Rgba {
+        assert!(
+            surface::settings_chrome().contains(&color),
+            "settings paint is outside the surface system"
+        );
+        surface_rgba(color)
+    }
+
+    fn settings_type_div(role: surface::TypeRole) -> Div {
+        div()
+            .font_family(role.family)
+            .font_weight(FontWeight(f32::from(role.weight)))
+            .text_size(px(f32::from(role.size_px)))
+            .text_color(Self::settings_rgba(role.color))
+    }
+
+    fn settings_meta_text() -> Div {
+        Self::settings_type_div(surface::settings_meta())
+    }
+
+    fn tint_identified(el: Div) -> Div {
+        let tint = surface::settings_choice(surface::NavigationState::Active)
+            .background
+            .expect("active settings choice");
+        el.bg(Self::settings_rgba(tint)).rounded_sm().px_1()
+    }
+
+    fn settings_page_header(label: impl Into<SharedString>) -> Div {
+        let header = surface::settings_page_headers()[0];
+        Self::settings_type_div(header).child(label.into())
+    }
+
+    fn settings_status_line(
+        message: impl Into<SharedString>,
+        status: surface::SettingsStatus,
+    ) -> Div {
+        let meta = surface::settings_meta();
+        div()
+            .font_family(meta.family)
+            .font_weight(FontWeight(f32::from(meta.weight)))
+            .text_size(px(f32::from(meta.size_px)))
+            .text_color(Self::settings_rgba(surface::settings_status(status)))
+            .child(message.into())
+    }
+
+    fn settings_notice(message: impl Into<SharedString>) -> Div {
+        let message = message.into();
+        let lower = message.to_ascii_lowercase();
+        if lower.starts_with("fehler:")
+            || lower.starts_with("error:")
+            || lower.contains("fehlgeschlagen")
+            || lower.contains("failed")
+            || lower.contains("konnte nicht")
+        {
+            Self::settings_status_line(message, surface::SettingsStatus::Error)
+        } else {
+            Self::settings_meta_text().child(message)
+        }
+    }
+
+    fn settings_choice_button<
+        T: Into<ElementId>,
+        U: Into<SharedString>,
+        V: Fn(&mut Self, &mut Window, &mut Context<Self>) + 'static,
+    >(
+        id: T,
+        label: U,
+        active: bool,
+        on_click: V,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement + use<T, U, V> {
+        let paint = surface::settings_choice(if active {
+            surface::NavigationState::Active
+        } else {
+            surface::NavigationState::Inactive
+        });
+        let copy = surface::settings_body();
+        div()
+            .id(id)
+            .px_2()
+            .py_1()
+            .font_family(copy.family)
+            .font_weight(FontWeight(f32::from(copy.weight)))
+            .text_size(px(f32::from(copy.size_px)))
+            .text_color(Self::settings_rgba(paint.text))
+            .cursor_pointer()
+            .when_some(paint.background, |row, background| {
+                row.rounded_md().bg(Self::settings_rgba(background))
+            })
+            .on_click(cx.listener(move |this, _, window, cx| {
+                on_click(this, window, cx);
+                cx.notify();
+            }))
+            .child(label.into())
+    }
+
+    fn settings_action_button<
+        T: Into<ElementId>,
+        U: Into<SharedString>,
+        V: Fn(&mut Self, &mut Window, &mut Context<Self>) + 'static,
+    >(
+        id: T,
+        label: U,
+        commit: bool,
+        filled: &Cell<bool>,
+        on_click: V,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement + use<T, U, V> {
+        let intent = if commit {
+            surface::SettingsAction::CommitOrEnter
+        } else {
+            surface::SettingsAction::Other
+        };
+        let prior = if filled.get() {
+            vec![surface::SettingsAction::CommitOrEnter, intent]
+        } else {
+            vec![intent]
+        };
+        let paints = surface::settings_front_actions(&prior);
+        let paint = paints[paints.len() - 1];
+        if paint.background.is_some() {
+            filled.set(true);
+        }
+        let copy = surface::settings_body();
+        div()
+            .id(id)
+            .px_3()
+            .py_2()
+            .font_family(copy.family)
+            .font_weight(FontWeight(f32::from(copy.weight)))
+            .text_size(px(f32::from(copy.size_px)))
+            .text_color(Self::settings_rgba(paint.text))
+            .cursor_pointer()
+            .when_some(paint.background, |row, background| {
+                row.rounded_md().bg(Self::settings_rgba(background))
+            })
             .on_click(cx.listener(move |this, _, window, cx| {
                 on_click(this, window, cx);
                 cx.notify();
@@ -793,7 +937,10 @@ fn main() {
         .run(move |cx| {
             gpui_kit::init(cx);
             cx.text_system()
-                .add_fonts(vec![std::borrow::Cow::Borrowed(surface::inter_regular())])
+                .add_fonts(vec![
+                    std::borrow::Cow::Borrowed(surface::inter_regular()),
+                    std::borrow::Cow::Borrowed(surface::inter_semibold()),
+                ])
                 .expect("load bundled Inter");
             gpui_kit::component::Theme::change(gpui_kit::component::ThemeMode::Dark, None, cx);
             let mut hub_opt = Some(hub);
