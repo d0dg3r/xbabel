@@ -21,5 +21,6 @@ Current specs:
 - [Teams Session Without a Window](teams-session-without-a-window/spec.md)
 - [Hub Settings](hub-settings/spec.md)
 - [Hub Surface System](hub-surface-system/spec.md)
+- [Teams Library Provider](teams-library-provider/spec.md)
 
 See [docs/agents/issue-tracker.md](../agents/issue-tracker.md) for status conventions.
