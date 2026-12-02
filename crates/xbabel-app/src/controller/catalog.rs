@@ -171,6 +171,42 @@ impl HubController {
         }
     }
 
+    pub fn calls_camera_on_label(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => "Kamera ein",
+            InterfaceLanguage::English => "Camera on",
+        }
+    }
+
+    pub fn calls_camera_off_label(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => "Kamera aus",
+            InterfaceLanguage::English => "Camera off",
+        }
+    }
+
+    pub fn call_camera_toggle_label(&self) -> &'static str {
+        if self.active_call_camera() {
+            self.calls_camera_off_label()
+        } else {
+            self.calls_camera_on_label()
+        }
+    }
+
+    pub fn calls_default_camera_label(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => "Systemstandard-Kamera",
+            InterfaceLanguage::English => "System default camera",
+        }
+    }
+
+    pub fn calls_self_view_label(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => "Eigene Kamera",
+            InterfaceLanguage::English => "You",
+        }
+    }
+
     pub fn calls_hangup_label(&self) -> &'static str {
         match self.interface_language {
             InterfaceLanguage::German => "Auflegen",
@@ -198,6 +234,7 @@ impl HubController {
         }
     }
 
+    #[cfg_attr(not(test), allow(dead_code))]
     pub fn calls_media_hint(&self) -> &'static str {
         match self.interface_language {
             InterfaceLanguage::German => {

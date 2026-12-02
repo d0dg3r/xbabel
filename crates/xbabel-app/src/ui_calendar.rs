@@ -870,6 +870,8 @@ impl XbabelHubView {
                                 &paints,
                                 move |this, _, cx| {
                                     let _ = this.hub.hangup_call(&hangup_id);
+                                    this.camera_picker_open = false;
+                                    this.sync_call_pictures(cx);
                                     cx.notify();
                                 },
                                 cx,
@@ -1697,6 +1699,8 @@ impl XbabelHubView {
                         paint,
                         move |this, _, cx| {
                             let _ = this.hub.hangup_call(&hangup_id);
+                            this.camera_picker_open = false;
+                            this.sync_call_pictures(cx);
                             cx.notify();
                         },
                         cx,

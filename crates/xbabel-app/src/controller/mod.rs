@@ -204,6 +204,13 @@ pub struct HubController {
     call_video_account: Option<AccountId>,
     active_call_conversation_id: Option<String>,
     active_call_camera: bool,
+    call_cameras: Vec<xbabel_core::CameraDevice>,
+    selected_camera: xbabel_core::DeviceChoice,
+    active_video_keys: HashSet<xbabel_core::VideoKey>,
+    pending_video_frames: HashMap<xbabel_core::VideoKey, xbabel_core::VideoPicture>,
+    pending_stopped_video_keys: Vec<xbabel_core::VideoKey>,
+    pending_clear_video_pictures: bool,
+    call_media_override: Option<xbabel_core::CallMediaSurface>,
     call_muted: bool,
     conversation_participants: HashMap<String, Vec<xbabel_core::Participant>>,
     selected_event_id: Option<String>,
@@ -358,6 +365,13 @@ impl HubController {
             call_video_account: None,
             active_call_conversation_id: None,
             active_call_camera: false,
+            call_cameras: Vec::new(),
+            selected_camera: xbabel_core::DeviceChoice::SystemDefault,
+            active_video_keys: HashSet::new(),
+            pending_video_frames: HashMap::new(),
+            pending_stopped_video_keys: Vec::new(),
+            pending_clear_video_pictures: false,
+            call_media_override: None,
             call_muted: false,
             conversation_participants: HashMap::new(),
             selected_event_id: None,
@@ -2277,6 +2291,332 @@ mod tests {
         hub.return_to_active_call();
         assert_eq!(hub.section(), HubSection::Calls);
         assert!(hub.compact_active_call_bar().is_none());
+    }
+
+    #[test]
+    fn hub_call_camera_toggle_renegotiates_and_updates_german_and_english_labels() {
+        use std::cell::RefCell;
+        use std::rc::Rc;
+        use xbabel_core::{ConversationKind, ConversationSummary};
+        use xbabel_teams::org_call::{FakeOrgCallTransport, TeamsOrgLibraryCall};
+        use xbabel_teams::org_chat::TeamsOrgLibraryChat;
+
+        let config = two_teams_config();
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(config, Box::new(store)).expect("boot");
+        let account_id = AccountId("teams:org:1".into());
+        hub.note_live_session(account_id.clone(), 9222);
+        hub.attach_org_library_chat(TeamsOrgLibraryChat::connected(
+            account_id.clone(),
+            vec![ConversationSummary {
+                id: "ada".into(),
+                account_id: account_id.clone(),
+                context: ContextKind::Work,
+                kind: ConversationKind::Direct,
+                title: "Ada".into(),
+                unread_count: 0,
+                latest_line: "hi".into(),
+                presence: None,
+            }],
+        ));
+        let log = Rc::new(RefCell::new(Vec::new()));
+        hub.attach_org_library_call(TeamsOrgLibraryCall::connected(
+            account_id.clone(),
+            FakeOrgCallTransport::recording(Rc::clone(&log)),
+        ));
+        hub.refresh_live_inbox();
+        hub.place_call("ada").expect("place");
+
+        assert!(!hub.active_call_camera());
+        assert_eq!(hub.call_camera_toggle_label(), "Kamera ein");
+        hub.set_interface_language(InterfaceLanguage::English)
+            .expect("en");
+        assert_eq!(hub.call_camera_toggle_label(), "Camera on");
+        hub.set_interface_language(InterfaceLanguage::German)
+            .expect("de");
+
+        assert!(hub.toggle_camera(&account_id).expect("camera on"));
+        assert!(hub.active_call_camera());
+        assert_eq!(hub.call_camera_toggle_label(), "Kamera aus");
+        hub.set_interface_language(InterfaceLanguage::English)
+            .expect("en");
+        assert_eq!(hub.call_camera_toggle_label(), "Camera off");
+
+        assert!(!hub.toggle_camera(&account_id).expect("camera off"));
+        assert!(!hub.active_call_camera());
+        assert_eq!(
+            log.borrow().as_slice(),
+            &[
+                "place:ada".to_string(),
+                "camera:true".to_string(),
+                "camera:false".to_string(),
+            ]
+        );
+    }
+
+    #[test]
+    fn hub_call_camera_picker_lists_and_selects_camera_device() {
+        use std::cell::RefCell;
+        use std::rc::Rc;
+        use xbabel_core::{CameraDevice, ConversationKind, ConversationSummary, DeviceChoice};
+        use xbabel_teams::org_call::{FakeOrgCallTransport, TeamsOrgLibraryCall};
+        use xbabel_teams::org_chat::TeamsOrgLibraryChat;
+
+        let config = two_teams_config();
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(config, Box::new(store)).expect("boot");
+        let account_id = AccountId("teams:org:1".into());
+        hub.note_live_session(account_id.clone(), 9222);
+        hub.attach_org_library_chat(TeamsOrgLibraryChat::connected(
+            account_id.clone(),
+            vec![ConversationSummary {
+                id: "ada".into(),
+                account_id: account_id.clone(),
+                context: ContextKind::Work,
+                kind: ConversationKind::Direct,
+                title: "Ada".into(),
+                unread_count: 0,
+                latest_line: "hi".into(),
+                presence: None,
+            }],
+        ));
+        let log = Rc::new(RefCell::new(Vec::new()));
+        hub.attach_org_library_call(
+            TeamsOrgLibraryCall::connected(
+                account_id.clone(),
+                FakeOrgCallTransport::recording(Rc::clone(&log)),
+            )
+            .with_cameras_fixture(vec![
+                CameraDevice {
+                    key: "cam-1".into(),
+                    name: "Built-in Webcam".into(),
+                },
+                CameraDevice {
+                    key: "cam-2".into(),
+                    name: "Logitech Brio".into(),
+                },
+            ]),
+        );
+        hub.refresh_live_inbox();
+        hub.place_call("ada").expect("place");
+
+        let listed = hub.refresh_call_cameras(&account_id).expect("refresh cameras");
+        assert_eq!(listed.len(), 2);
+        assert_eq!(hub.call_cameras(), listed.as_slice());
+
+        let options_de = hub.call_camera_picker_options();
+        assert_eq!(options_de.len(), 3);
+        assert_eq!(options_de[0].choice, DeviceChoice::SystemDefault);
+        assert_eq!(options_de[0].label, "Systemstandard-Kamera");
+        assert!(options_de[0].selected);
+        assert!(!options_de[1].selected);
+        assert_eq!(options_de[1].choice, DeviceChoice::Device("cam-1".into()));
+        assert_eq!(options_de[1].label, "Built-in Webcam");
+        assert_eq!(options_de[2].choice, DeviceChoice::Device("cam-2".into()));
+        assert_eq!(options_de[2].label, "Logitech Brio");
+
+        hub.set_interface_language(InterfaceLanguage::English)
+            .expect("en");
+        let options_en = hub.call_camera_picker_options();
+        assert_eq!(options_en[0].label, "System default camera");
+
+        hub.select_call_camera(&account_id, DeviceChoice::Device("cam-2".into()))
+            .expect("select cam-2");
+        assert_eq!(hub.selected_camera(), &DeviceChoice::Device("cam-2".into()));
+        let options_after = hub.call_camera_picker_options();
+        assert!(!options_after[0].selected);
+        assert!(options_after[2].selected);
+        assert_eq!(
+            log.borrow().as_slice(),
+            &[
+                "place:ada".to_string(),
+                "list_cameras".to_string(),
+                "select_camera:cam-2".to_string(),
+            ]
+        );
+    }
+
+    #[test]
+    fn hub_call_stage_shows_remote_participant_tiles_and_self_view_pip_only_when_camera_enabled() {
+        use std::cell::RefCell;
+        use std::rc::Rc;
+        use xbabel_core::{
+            CallEvent, CallMediaSurface, CallTile, ConversationKind, ConversationSummary,
+            Participant, VideoKey, VideoPicture,
+        };
+        use xbabel_teams::org_call::{FakeOrgCallTransport, TeamsOrgLibraryCall};
+        use xbabel_teams::org_chat::TeamsOrgLibraryChat;
+
+        let config = two_teams_config();
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(config, Box::new(store)).expect("boot");
+        let account_id = AccountId("teams:org:1".into());
+        hub.note_live_session(account_id.clone(), 9222);
+        hub.attach_org_library_chat(TeamsOrgLibraryChat::connected(
+            account_id.clone(),
+            vec![ConversationSummary {
+                id: "ada".into(),
+                account_id: account_id.clone(),
+                context: ContextKind::Work,
+                kind: ConversationKind::Direct,
+                title: "Ada Lovelace".into(),
+                unread_count: 0,
+                latest_line: "hi".into(),
+                presence: None,
+            }],
+        ));
+        hub.attach_org_library_call(TeamsOrgLibraryCall::connected(
+            account_id.clone(),
+            FakeOrgCallTransport::recording(Rc::new(RefCell::new(Vec::new()))),
+        ));
+        hub.refresh_live_inbox();
+        hub.place_call("ada").expect("place audio");
+
+        hub.apply_call_event(
+            account_id.clone(),
+            CallEvent::Media(CallMediaSurface {
+                tiles: vec![CallTile {
+                    participant: Participant {
+                        id: "8:orgid:ada".into(),
+                        display_name: "Ada Lovelace".into(),
+                        email: None,
+                    },
+                }],
+                shared_screen: None,
+            }),
+        );
+        hub.apply_call_event(
+            account_id.clone(),
+            CallEvent::VideoReady(vec![(
+                VideoKey::Participant("8:orgid:ada".into()),
+                VideoPicture {
+                    width: 4,
+                    height: 2,
+                    bgra: vec![255; 4 * 2 * 4],
+                },
+            )]),
+        );
+
+        let stage_audio = hub.call_stage_view_model().expect("stage visible");
+        assert_eq!(stage_audio.remote_tiles.len(), 1);
+        assert_eq!(stage_audio.remote_tiles[0].display_name, "Ada Lovelace");
+        assert_eq!(
+            stage_audio.remote_tiles[0].video_key,
+            VideoKey::Participant("8:orgid:ada".into())
+        );
+        assert!(stage_audio.self_view_pip.is_none());
+
+        hub.toggle_camera(&account_id).expect("enable camera");
+        let stage_video = hub.call_stage_view_model().expect("stage visible");
+        let pip = stage_video.self_view_pip.expect("self view PiP visible");
+        assert_eq!(pip.video_key, VideoKey::LocalCamera);
+        assert!(pip.mirrored);
+        assert_eq!(pip.label, "Eigene Kamera");
+
+        hub.set_interface_language(InterfaceLanguage::English)
+            .expect("en");
+        let stage_en = hub.call_stage_view_model().expect("stage en");
+        assert_eq!(stage_en.self_view_pip.expect("pip").label, "You");
+    }
+
+    #[test]
+    fn hub_call_video_events_flush_to_call_pictures_and_drop_on_video_stopped_and_hangup() {
+        use std::cell::RefCell;
+        use std::rc::Rc;
+        use std::sync::Arc;
+        use std::time::{Duration, Instant};
+        use xbabel_core::{CallEvent, ConversationKind, ConversationSummary, VideoKey, VideoPicture};
+        use xbabel_teams::org_call::{FakeOrgCallTransport, TeamsOrgLibraryCall};
+        use xbabel_teams::org_chat::TeamsOrgLibraryChat;
+
+        #[derive(Default)]
+        struct RecordingDrops(Vec<Arc<gpui_kit::RenderImage>>);
+
+        impl crate::call_pictures::ImageDropHook for RecordingDrops {
+            fn drop_image(&mut self, image: Arc<gpui_kit::RenderImage>) {
+                self.0.push(image);
+            }
+        }
+
+        let config = two_teams_config();
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(config, Box::new(store)).expect("boot");
+        let account_id = AccountId("teams:org:1".into());
+        hub.note_live_session(account_id.clone(), 9222);
+        hub.attach_org_library_chat(TeamsOrgLibraryChat::connected(
+            account_id.clone(),
+            vec![ConversationSummary {
+                id: "ada".into(),
+                account_id: account_id.clone(),
+                context: ContextKind::Work,
+                kind: ConversationKind::Direct,
+                title: "Ada".into(),
+                unread_count: 0,
+                latest_line: "hi".into(),
+                presence: None,
+            }],
+        ));
+        hub.attach_org_library_call(TeamsOrgLibraryCall::connected(
+            account_id.clone(),
+            FakeOrgCallTransport::recording(Rc::new(RefCell::new(Vec::new()))),
+        ));
+        hub.refresh_live_inbox();
+        hub.place_call("ada").expect("place");
+
+        let mut pictures = crate::call_pictures::CallPictures::default();
+        let mut drops = RecordingDrops::default();
+        let t0 = Instant::now();
+        let peer_key = VideoKey::Participant("8:orgid:ada".into());
+
+        hub.apply_call_event(
+            account_id.clone(),
+            CallEvent::VideoReady(vec![
+                (
+                    peer_key.clone(),
+                    VideoPicture {
+                        width: 4,
+                        height: 2,
+                        bgra: vec![10; 4 * 2 * 4],
+                    },
+                ),
+                (
+                    VideoKey::LocalCamera,
+                    VideoPicture {
+                        width: 2,
+                        height: 2,
+                        bgra: vec![20; 2 * 2 * 4],
+                    },
+                ),
+                (
+                    VideoKey::Screen,
+                    VideoPicture {
+                        width: 4,
+                        height: 4,
+                        bgra: vec![30; 4 * 4 * 4],
+                    },
+                ),
+            ]),
+        );
+        hub.flush_call_pictures(&mut pictures, t0, &mut drops);
+        assert!(pictures.live(&peer_key, t0).is_some());
+        assert!(pictures.live(&VideoKey::LocalCamera, t0).is_some());
+        assert!(pictures.live(&VideoKey::Screen, t0).is_some());
+        assert_eq!(drops.0.len(), 0);
+
+        // VideoStopped forgets the peer stream and drops its RenderImage.
+        hub.apply_call_event(account_id.clone(), CallEvent::VideoStopped(peer_key.clone()));
+        let t1 = t0 + Duration::from_millis(50);
+        hub.flush_call_pictures(&mut pictures, t1, &mut drops);
+        assert!(pictures.live(&peer_key, t1).is_none());
+        assert_eq!(drops.0.len(), 1);
+
+        // Hangup clears remaining textures (LocalCamera + Screen) and drops them.
+        hub.hangup_call(&account_id).expect("hangup");
+        let t2 = t1 + Duration::from_millis(50);
+        hub.flush_call_pictures(&mut pictures, t2, &mut drops);
+        assert!(pictures.live(&VideoKey::LocalCamera, t2).is_none());
+        assert!(pictures.live(&VideoKey::Screen, t2).is_none());
+        assert_eq!(drops.0.len(), 3);
     }
 
     #[test]

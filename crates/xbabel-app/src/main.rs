@@ -1,6 +1,7 @@
 //! Desktop Hub entrypoint (GPUI 3-zone shell backed by `HubController`).
 
 mod babelfish;
+mod call_pictures;
 mod controller;
 mod surface;
 mod ui_calendar;
@@ -156,6 +157,8 @@ struct XbabelHubView {
     ed_extra_sources: Vec<String>,
     editor_status: Option<String>,
     noted_local_day: NaiveDate,
+    call_pictures: call_pictures::CallPictures,
+    camera_picker_open: bool,
 }
 
 impl XbabelHubView {
@@ -312,6 +315,8 @@ impl XbabelHubView {
             ed_extra_sources: Vec::new(),
             editor_status: None,
             noted_local_day: Local::now().date_naive(),
+            call_pictures: call_pictures::CallPictures::default(),
+            camera_picker_open: false,
         };
 
         if !view.hub.config().calendar_sources.is_empty() {
@@ -325,6 +330,7 @@ impl XbabelHubView {
                         while let Ok(next) = live_rx.try_recv() {
                             view.hub.apply_live_teams_event(next);
                         }
+                        view.sync_call_pictures(cx);
                         cx.notify();
                     })
                     .is_ok();
@@ -367,7 +373,10 @@ impl XbabelHubView {
                         if day_changed {
                             view.noted_local_day = now.date_naive();
                         }
-                        if view.hub.active_stage().is_some() || day_changed {
+                        if view.hub.active_stage().is_some()
+                            || view.hub.call_video_account().is_some()
+                            || day_changed
+                        {
                             cx.notify();
                         }
                         if ticks.is_multiple_of(15) {
@@ -383,6 +392,15 @@ impl XbabelHubView {
         .detach();
 
         view
+    }
+
+    pub(crate) fn sync_call_pictures(&mut self, cx: &mut Context<Self>) {
+        let mut drop_hook = call_pictures::GpuiAppImageDrop(cx);
+        self.hub.flush_call_pictures(
+            &mut self.call_pictures,
+            std::time::Instant::now(),
+            &mut drop_hook,
+        );
     }
 
     fn shell_face(page: surface::ShellPage, step: surface::ShellStep) -> surface::TypeFace {

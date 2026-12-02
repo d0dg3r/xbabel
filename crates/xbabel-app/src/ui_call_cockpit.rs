@@ -68,7 +68,7 @@ impl XbabelHubView {
                             .min_w_0()
                             .min_h_0()
                             .gap_2()
-                            .child(self.render_call_media_stage(&account_id))
+                            .child(self.render_call_media_stage(&account_id, &paints, cx))
                             .when_some(view.bottom, |col, panel| {
                                 col.child(
                                     div()
@@ -139,56 +139,235 @@ impl XbabelHubView {
             ))
     }
 
-    fn render_call_media_stage(&self, account_id: &AccountId) -> impl IntoElement {
+    fn render_call_media_stage(
+        &self,
+        account_id: &AccountId,
+        paints: &[surface::ShellActionPaint],
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement {
+        let now = std::time::Instant::now();
+        let stage_vm = self.hub.call_stage_view_model();
         let name = self.hub.account_display_name(account_id);
-        let media = self.hub.call_media_surface();
+        let toggle_cam_id = account_id.clone();
+        let picker_id = account_id.clone();
+        let select_cam_id = account_id.clone();
         let card = surface_rgba(surface::page_shell(surface::ShellPage::Calls).card);
         let body = Self::shell_face(surface::ShellPage::Calls, surface::ShellStep::Body);
         let meta = Self::shell_face(surface::ShellPage::Calls, surface::ShellStep::Meta);
+        let camera_toggle_label = self.hub.call_camera_toggle_label();
+        let camera_options = self.hub.call_camera_picker_options();
+        let selected_camera_label = camera_options
+            .iter()
+            .find(|opt| opt.selected)
+            .map(|opt| opt.label.clone())
+            .unwrap_or_else(|| self.hub.calls_default_camera_label().to_owned());
+
+        let controls = h_flex()
+            .items_center()
+            .justify_between()
+            .gap_2()
+            .p_2()
+            .rounded_md()
+            .bg(rgb(PANEL_BG))
+            .border_1()
+            .border_color(rgb(BORDER_HEX))
+            .child(Self::shell_text(
+                body,
+                self.hub.calls_session_window_label(&name),
+            ))
+            .child(
+                h_flex()
+                    .items_center()
+                    .gap_2()
+                    .child(Self::shell_action(
+                        "call-camera-toggle",
+                        camera_toggle_label,
+                        surface::ShellAction::PlaceCall,
+                        paints,
+                        move |this, _, cx| {
+                            let _ = this.hub.toggle_camera(&toggle_cam_id);
+                            this.sync_call_pictures(cx);
+                            cx.notify();
+                        },
+                        cx,
+                    ))
+                    .child(Self::shell_action(
+                        "call-camera-picker",
+                        selected_camera_label,
+                        surface::ShellAction::Refresh,
+                        paints,
+                        move |this, _, cx| {
+                            this.camera_picker_open = !this.camera_picker_open;
+                            if this.camera_picker_open {
+                                let _ = this.hub.refresh_call_cameras(&picker_id);
+                            }
+                            cx.notify();
+                        },
+                        cx,
+                    )),
+            );
+
+        let picker_menu = self.camera_picker_open.then(|| {
+            v_flex()
+                .gap_1()
+                .p_2()
+                .rounded_md()
+                .bg(rgb(PANEL_BG))
+                .border_1()
+                .border_color(rgb(BORDER_HEX))
+                .children(camera_options.into_iter().enumerate().map(|(idx, opt)| {
+                    let account = select_cam_id.clone();
+                    let choice = opt.choice.clone();
+                    let label = if opt.selected {
+                        format!("• {}", opt.label)
+                    } else {
+                        opt.label
+                    };
+                    div()
+                        .id(("call-camera-option", idx))
+                        .px_2()
+                        .py_1()
+                        .rounded_sm()
+                        .cursor_pointer()
+                        .when(opt.selected, |row| row.bg(rgb(BORDER_HEX)))
+                        .on_click(cx.listener(move |this, _, _, cx| {
+                            let _ = this.hub.select_call_camera(&account, choice.clone());
+                            this.camera_picker_open = false;
+                            cx.notify();
+                        }))
+                        .child(Self::shell_text(meta, label))
+                }))
+        });
+
         let mut stage = v_flex()
             .id("call-media-stage")
+            .relative()
             .flex_1()
             .min_h_0()
             .min_w_0()
             .p_4()
-            .gap_2()
+            .gap_3()
             .rounded_lg()
             .bg(card)
             .border_1()
             .border_color(rgb(BORDER_HEX));
-        if let Some(media) = media {
-            stage = stage
-                .child(Self::shell_text(body, self.hub.calls_tiles_heading()))
-                .children(media.tiles.into_iter().map(|tile| {
-                    Self::shell_text(
-                        Self::shell_face(surface::ShellPage::Calls, surface::ShellStep::Body),
-                        tile.participant.display_name,
-                    )
-                }))
-                .child(Self::shell_text(
-                    Self::shell_face(surface::ShellPage::Calls, surface::ShellStep::Body),
-                    self.hub.calls_shared_screen_heading(),
-                ))
-                .child(Self::shell_text(
-                    meta,
-                    media
-                        .shared_screen
-                        .map(|share| share.participant.display_name)
-                        .unwrap_or_else(|| self.hub.calls_hub_media_hint().to_string()),
-                ))
-                .child(Self::shell_text(
-                    Self::shell_face(surface::ShellPage::Calls, surface::ShellStep::Meta),
-                    self.hub.calls_hub_media_hint(),
-                ));
-        } else {
-            stage = stage
-                .child(Self::shell_text(
-                    body,
-                    self.hub.calls_session_window_label(&name),
-                ))
-                .child(Self::shell_text(meta, self.hub.calls_media_hint()));
+
+        if let Some(vm) = stage_vm {
+            if let Some(ref share) = vm.shared_screen {
+                let screen_image = self.call_pictures.live(&share.video_key, now);
+                stage = stage.child(
+                    v_flex()
+                        .flex_1()
+                        .min_h(px(160.))
+                        .rounded_md()
+                        .overflow_hidden()
+                        .bg(rgb(BG_NAVY))
+                        .child(Self::shell_text(
+                            meta,
+                            format!(
+                                "{}: {}",
+                                self.hub.calls_shared_screen_heading(),
+                                share.sharer_name
+                            ),
+                        ))
+                        .when_some(screen_image, |box_el, image| {
+                            box_el.child(
+                                img(ImageSource::Render(image))
+                                    .size_full()
+                                    .object_fit(ObjectFit::Contain),
+                            )
+                        }),
+                );
+            }
+
+            if !vm.remote_tiles.is_empty() {
+                stage = stage.child(
+                    h_flex()
+                        .flex_1()
+                        .flex_wrap()
+                        .gap_3()
+                        .children(vm.remote_tiles.into_iter().map(|tile| {
+                            let tile_image = self.call_pictures.live(&tile.video_key, now);
+                            div()
+                                .relative()
+                                .flex_1()
+                                .min_w(px(240.))
+                                .min_h(px(160.))
+                                .rounded_lg()
+                                .overflow_hidden()
+                                .bg(rgb(PANEL_BG))
+                                .border_1()
+                                .border_color(rgb(BORDER_HEX))
+                                .when_some(tile_image, |box_el, image| {
+                                    box_el.child(
+                                        img(ImageSource::Render(image))
+                                            .size_full()
+                                            .object_fit(ObjectFit::Cover),
+                                    )
+                                })
+                                .child(
+                                    div()
+                                        .absolute()
+                                        .left_2()
+                                        .bottom_2()
+                                        .px_2()
+                                        .py_1()
+                                        .rounded_sm()
+                                        .bg(rgba(0x091024CC))
+                                        .child(Self::shell_text(body, tile.display_name)),
+                                )
+                        })),
+                );
+            } else if vm.shared_screen.is_none() {
+                stage = stage
+                    .child(Self::shell_text(body, self.hub.calls_tiles_heading()))
+                    .child(Self::shell_text(meta, self.hub.calls_hub_media_hint()));
+            }
+
+            if let Some(pip) = vm.self_view_pip {
+                let pip_image = self.call_pictures.live(&pip.video_key, now);
+                stage = stage.child(
+                    div()
+                        .absolute()
+                        .right_4()
+                        .bottom_4()
+                        .w(px(192.))
+                        .h(px(108.))
+                        .rounded_lg()
+                        .overflow_hidden()
+                        .border_1()
+                        .border_color(rgb(GOLD))
+                        .bg(rgb(PANEL_BG))
+                        .when_some(pip_image, |box_el, image| {
+                            box_el.child(
+                                img(ImageSource::Render(image))
+                                    .size_full()
+                                    .object_fit(ObjectFit::Cover),
+                            )
+                        })
+                        .child(
+                            div()
+                                .absolute()
+                                .left_2()
+                                .bottom_2()
+                                .px_2()
+                                .py_0p5()
+                                .rounded_sm()
+                                .bg(rgba(0x091024CC))
+                                .child(Self::shell_text(meta, pip.label)),
+                        ),
+                );
+            }
         }
-        stage
+
+        v_flex()
+            .flex_1()
+            .min_h_0()
+            .min_w_0()
+            .gap_2()
+            .child(controls)
+            .when_some(picker_menu, |col, menu| col.child(menu))
+            .child(stage)
     }
 
     fn render_cockpit_widget_panel(
