@@ -723,7 +723,12 @@ impl HubController {
         else {
             return Err(ProviderError::new(missing_provider));
         };
-        let lines = provider.latest_messages(conversation_id)?;
+        let mut lines = provider.latest_messages(conversation_id)?;
+        if let Some(extra) = self.live_conversation_lines.get(conversation_id) {
+            for line in extra {
+                upsert_chat_line(&mut lines, line.clone());
+            }
+        }
         provider.mark_read(conversation_id)?;
         let mut stored = chat.clone();
         stored.unread_count = 0;
@@ -827,7 +832,10 @@ impl HubController {
         target_id: &str,
         text: &str,
     ) -> Result<(), ProviderError> {
-        if self.session_use(account_id) != SessionUse::TeamsClient {
+        if !matches!(
+            self.session_use(account_id),
+            SessionUse::TeamsClient | SessionUse::InCall
+        ) {
             return Err(ProviderError::new(
                 self.settings_session_not_on_teams_client(),
             ));
@@ -843,19 +851,225 @@ impl HubController {
             self.chat_error = Some(err.message.clone());
             return Err(err);
         }
+        let sent_line = ChatLine {
+            id: format!(
+                "local-{}",
+                self.open_thread
+                    .as_ref()
+                    .filter(|thread| thread.conversation_id == target_id)
+                    .map(|thread| thread.lines.len())
+                    .unwrap_or_else(|| {
+                        self.live_conversation_lines
+                            .get(target_id)
+                            .map_or(0, Vec::len)
+                    })
+            ),
+            body: text.to_string(),
+            parts: Vec::new(),
+            edited: false,
+            deleted: false,
+        };
         if let Some(thread) = self.open_thread.as_mut()
             && thread.conversation_id == target_id
         {
-            thread.lines.push(ChatLine {
-                id: format!("local-{}", thread.lines.len()),
-                body: text.to_string(),
-                parts: Vec::new(),
-                edited: false,
-                deleted: false,
-            });
+            thread.lines.push(sent_line.clone());
         }
+        upsert_chat_line(
+            self.live_conversation_lines
+                .entry(target_id.to_string())
+                .or_default(),
+            sent_line,
+        );
         self.chat_error = None;
         Ok(())
+    }
+
+    pub(crate) fn apply_org_realtime_message(
+        &mut self,
+        account_id: &AccountId,
+        event: &xbabel_teams::rusty_teams_libs::chatsvc::MessageEvent,
+        line: Option<ChatLine>,
+    ) {
+        use xbabel_teams::rusty_teams_libs::chatsvc::EventKind;
+        if !matches!(event.kind, EventKind::NewMessage | EventKind::MessageUpdate) {
+            return;
+        }
+        let Some(conversation_id) = event.conversation_id.as_deref() else {
+            return;
+        };
+        if let Some(line) = line {
+            upsert_chat_line(
+                self.live_conversation_lines
+                    .entry(conversation_id.to_string())
+                    .or_default(),
+                line.clone(),
+            );
+            if let Some(thread) = self.open_thread.as_mut()
+                && thread.conversation_id == conversation_id
+            {
+                upsert_chat_line(&mut thread.lines, line.clone());
+            }
+            if !line.body.is_empty()
+                && let Some(chat) = self
+                    .cached_conversations
+                    .iter_mut()
+                    .find(|chat| chat.id == conversation_id && &chat.account_id == account_id)
+            {
+                chat.latest_line = line.body;
+                let stored = chat.clone();
+                let _ = self.store.upsert_conversation(&stored);
+            }
+        }
+        if event.kind == EventKind::NewMessage {
+            let is_active_call_chat =
+                self.active_call_conversation_id.as_deref() == Some(conversation_id);
+            if is_active_call_chat {
+                if !self.call_chat_open {
+                    self.call_chat_unread_count = self.call_chat_unread_count.saturating_add(1);
+                    if let Some(chat) = self
+                        .cached_conversations
+                        .iter_mut()
+                        .find(|chat| chat.id == conversation_id && &chat.account_id == account_id)
+                    {
+                        chat.unread_count = chat.unread_count.saturating_add(1);
+                        let stored = chat.clone();
+                        let _ = self.store.upsert_conversation(&stored);
+                    }
+                }
+            } else if self
+                .open_thread
+                .as_ref()
+                .is_none_or(|thread| thread.conversation_id != conversation_id)
+                && let Some(chat) = self
+                    .cached_conversations
+                    .iter_mut()
+                    .find(|chat| chat.id == conversation_id && &chat.account_id == account_id)
+            {
+                chat.unread_count = chat.unread_count.saturating_add(1);
+                let stored = chat.clone();
+                let _ = self.store.upsert_conversation(&stored);
+            }
+        }
+    }
+
+    pub(crate) fn apply_org_typing(&mut self, hint: xbabel_core::TypingHint, active: bool) {
+        let hints = self
+            .live_typing_hints
+            .entry(hint.conversation_or_channel_id.clone())
+            .or_default();
+        hints.retain(|existing| existing.participant_id != hint.participant_id);
+        if active {
+            hints.push(hint);
+        }
+    }
+
+    pub(crate) fn apply_org_presence(
+        &mut self,
+        account_id: &AccountId,
+        updates: Vec<xbabel_teams::org_realtime::OrgPresenceUpdate>,
+    ) {
+        for update in updates {
+            self.live_participant_presence
+                .insert((account_id.clone(), update.participant_id), update.status);
+        }
+    }
+
+    #[cfg_attr(not(test), allow(dead_code))]
+    pub fn participant_presence(
+        &self,
+        account_id: &AccountId,
+        participant_id: &str,
+    ) -> Option<PresenceStatus> {
+        if let Some(status) = self
+            .live_participant_presence
+            .get(&(account_id.clone(), participant_id.to_string()))
+        {
+            return Some(*status);
+        }
+        self.presence_providers
+            .iter()
+            .find(|provider| provider.account_id() == account_id)
+            .and_then(|provider| provider.presence_for_participant(participant_id).ok())
+    }
+
+    #[cfg_attr(not(test), allow(dead_code))]
+    pub fn is_call_chat_open(&self) -> bool {
+        self.call_chat_open
+    }
+
+    #[cfg_attr(not(test), allow(dead_code))]
+    pub fn call_chat_unread_count(&self) -> u32 {
+        self.call_chat_unread_count
+    }
+
+    #[allow(dead_code)]
+    pub fn active_call_conversation_id(&self) -> Option<&str> {
+        self.active_call_conversation_id.as_deref()
+    }
+
+    #[allow(dead_code)]
+    pub fn set_active_call_conversation(&mut self, conversation_id: Option<String>) {
+        self.active_call_conversation_id = conversation_id;
+        self.call_chat_unread_count = 0;
+    }
+
+    pub fn collapse_call_chat(&mut self) {
+        self.call_chat_open = false;
+    }
+
+    pub fn expand_call_chat(&mut self) {
+        self.call_chat_open = true;
+        self.call_chat_unread_count = 0;
+        if let Some(conversation_id) = self.active_call_conversation_id.as_deref()
+            && let Some(chat) = self
+                .cached_conversations
+                .iter_mut()
+                .find(|chat| chat.id == conversation_id)
+        {
+            chat.unread_count = 0;
+            let stored = chat.clone();
+            let _ = self.store.upsert_conversation(&stored);
+        }
+    }
+
+    #[allow(dead_code)]
+    pub fn toggle_call_chat(&mut self) {
+        if self.call_chat_open {
+            self.collapse_call_chat();
+        } else {
+            self.expand_call_chat();
+        }
+    }
+
+    #[cfg_attr(not(test), allow(dead_code))]
+    pub fn call_chat_lines(&self) -> Vec<ChatLine> {
+        let Some(conversation_id) = self.active_call_conversation_id.as_deref() else {
+            return Vec::new();
+        };
+        let mut lines = self
+            .cached_conversations
+            .iter()
+            .find(|chat| chat.id == conversation_id)
+            .and_then(|chat| {
+                self.chat_providers
+                    .iter()
+                    .find(|provider| provider.account_id() == &chat.account_id)
+            })
+            .and_then(|provider| provider.latest_messages(conversation_id).ok())
+            .unwrap_or_default();
+        if let Some(extra) = self.live_conversation_lines.get(conversation_id) {
+            for line in extra {
+                upsert_chat_line(&mut lines, line.clone());
+            }
+        }
+        if let Some(thread) = self.open_thread.as_ref()
+            && thread.conversation_id == conversation_id
+        {
+            for line in &thread.lines {
+                upsert_chat_line(&mut lines, line.clone());
+            }
+        }
+        lines
     }
 
     fn open_target_account_id(&self, target_id: &str) -> Result<AccountId, ProviderError> {
@@ -976,7 +1190,18 @@ impl HubController {
         else {
             return Err(ProviderError::new("Kein Chat-Provider für dieses Konto"));
         };
-        provider.typing_hints(target_id)
+        let mut hints = provider.typing_hints(target_id)?;
+        if let Some(live) = self.live_typing_hints.get(target_id) {
+            for hint in live {
+                if !hints
+                    .iter()
+                    .any(|existing| existing.participant_id == hint.participant_id)
+                {
+                    hints.push(hint.clone());
+                }
+            }
+        }
+        Ok(hints)
     }
 
     /// Read receipts for the open Conversation or Channel.
@@ -1146,6 +1371,8 @@ impl HubController {
             .iter()
             .find(|provider| provider.account_id() == &account_id)
             .and_then(|provider| provider.call_state());
+        self.active_call_conversation_id = Some(conversation_id.to_string());
+        self.call_chat_unread_count = 0;
         self.apply_reported_call(account_id, state);
         self.chat_error = None;
         Ok(())
@@ -1322,6 +1549,8 @@ impl HubController {
         self.call_provider_mut(account_id)?.hangup()?;
         self.call_banner = None;
         self.call_video_account = None;
+        self.active_call_conversation_id = None;
+        self.call_chat_unread_count = 0;
         self.incoming_on_stage = false;
         if self.session_use(account_id) == SessionUse::BorrowedByMeeting {
             return Ok(());
@@ -1519,5 +1748,471 @@ impl HubController {
             active_end_hour: config.active_end_hour,
         }
         .allows(local_hour)
+    }
+}
+
+fn upsert_chat_line(lines: &mut Vec<ChatLine>, line: ChatLine) {
+    if let Some(existing) = lines.iter_mut().find(|existing| existing.id == line.id) {
+        *existing = line;
+    } else {
+        lines.push(line);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::cell::RefCell;
+    use std::rc::Rc;
+
+    use xbabel_core::{
+        AccountId, ChatLine, ContextKind, ConversationKind, ConversationSummary, ProviderKind,
+    };
+    use xbabel_store::{AccountConfig, HubConfig, SqliteHubStore};
+    use xbabel_teams::org_call::{FakeOrgCallTransport, TeamsOrgLibraryCall};
+    use xbabel_teams::org_chat::TeamsOrgLibraryChat;
+
+    use super::*;
+
+    fn hub_with_org_call_and_chats() -> (HubController, AccountId) {
+        let org = AccountId("teams-org".into());
+        let config = HubConfig {
+            accounts: vec![AccountConfig {
+                id: org.clone(),
+                display_name: "Arbeit".into(),
+                provider: ProviderKind::TeamsOrg,
+                context: ContextKind::Work,
+            }],
+            ..HubConfig::default()
+        };
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(config, Box::new(store)).expect("boot");
+        hub.attach_org_library_chat(
+            TeamsOrgLibraryChat::connected(
+                org.clone(),
+                vec![
+                    ConversationSummary {
+                        id: "19:ada_me@unq.gbl.spaces".into(),
+                        account_id: org.clone(),
+                        context: ContextKind::Work,
+                        kind: ConversationKind::Direct,
+                        title: "Ada".into(),
+                        unread_count: 0,
+                        latest_line: "hi".into(),
+                        presence: None,
+                    },
+                    ConversationSummary {
+                        id: "19:bob_me@unq.gbl.spaces".into(),
+                        account_id: org.clone(),
+                        context: ContextKind::Work,
+                        kind: ConversationKind::Direct,
+                        title: "Bob".into(),
+                        unread_count: 0,
+                        latest_line: "hey".into(),
+                        presence: None,
+                    },
+                ],
+            )
+            .with_conversation_messages(
+                "19:ada_me@unq.gbl.spaces",
+                vec![ChatLine::plain("1000", "hi")],
+                1000,
+            ),
+        );
+        hub.attach_org_library_call(TeamsOrgLibraryCall::connected(
+            org.clone(),
+            FakeOrgCallTransport::recording(Rc::new(RefCell::new(Vec::new()))),
+        ));
+        hub.refresh_live_inbox();
+        (hub, org)
+    }
+
+    #[test]
+    fn sending_in_active_call_conversation_succeeds_while_in_call() {
+        let (mut hub, org) = hub_with_org_call_and_chats();
+        hub.place_call("19:ada_me@unq.gbl.spaces").expect("call");
+        assert_eq!(hub.session_use(&org), SessionUse::InCall);
+
+        hub.open_conversation("19:ada_me@unq.gbl.spaces")
+            .expect("open in-call conversation");
+        hub.send_conversation_text("19:ada_me@unq.gbl.spaces", "on my way")
+            .expect("sending in active Call Conversation must succeed while InCall");
+
+        let lines = &hub.open_thread().expect("open").lines;
+        assert_eq!(lines.last().map(|l| l.body.as_str()), Some("on my way"));
+    }
+
+    #[test]
+    fn sending_in_other_conversation_succeeds_while_in_call() {
+        let (mut hub, org) = hub_with_org_call_and_chats();
+        hub.place_call("19:ada_me@unq.gbl.spaces").expect("call");
+        assert_eq!(hub.session_use(&org), SessionUse::InCall);
+
+        hub.send_conversation_text("19:bob_me@unq.gbl.spaces", "ping bob")
+            .expect("sending in another Conversation must succeed while InCall");
+    }
+
+    #[test]
+    fn incoming_live_message_event_appends_to_matching_conversation() {
+        use chrono::Utc;
+        use xbabel_teams::rusty_teams_libs::chatsvc::{EventKind, MessageEvent};
+
+        let (mut hub, org) = hub_with_org_call_and_chats();
+        hub.open_conversation("19:ada_me@unq.gbl.spaces")
+            .expect("open");
+
+        let event = MessageEvent {
+            resource_type: "NewMessage".into(),
+            kind: EventKind::NewMessage,
+            conversation_id: Some("19:ada_me@unq.gbl.spaces".into()),
+            message_id: Some("1700000002000".into()),
+            received_at: Utc::now(),
+        };
+        let incoming = ChatLine::plain("1700000002000", "incoming ping");
+        hub.apply_live_teams_event(LiveTeamsEvent::OrgRealtimeMessage {
+            account_id: org.clone(),
+            event: event.clone(),
+            line: Some(incoming.clone()),
+        });
+        hub.apply_live_teams_event(LiveTeamsEvent::OrgRealtimeMessage {
+            account_id: org,
+            event,
+            line: Some(incoming),
+        });
+
+        let lines = &hub.open_thread().expect("open").lines;
+        assert_eq!(lines.len(), 2, "duplicate MessageEvent id must not duplicate");
+        assert_eq!(lines[1].body, "incoming ping");
+
+        let ada = hub
+            .visible_conversations()
+            .into_iter()
+            .find(|c| c.id == "19:ada_me@unq.gbl.spaces")
+            .expect("ada summary");
+        assert_eq!(ada.latest_line, "incoming ping");
+    }
+
+    #[test]
+    fn incoming_call_chat_message_increments_unread_when_collapsed_and_clears_on_expand() {
+        use chrono::Utc;
+        use xbabel_teams::rusty_teams_libs::chatsvc::{EventKind, MessageEvent};
+
+        let (mut hub, org) = hub_with_org_call_and_chats();
+        hub.place_call("19:ada_me@unq.gbl.spaces").expect("call");
+        assert!(hub.is_call_chat_open());
+        assert_eq!(hub.call_chat_unread_count(), 0);
+
+        hub.collapse_call_chat();
+        assert!(!hub.is_call_chat_open());
+
+        for (id, text) in [("m-live-1", "first"), ("m-live-2", "second")] {
+            hub.apply_live_teams_event(LiveTeamsEvent::OrgRealtimeMessage {
+                account_id: org.clone(),
+                event: MessageEvent {
+                    resource_type: "NewMessage".into(),
+                    kind: EventKind::NewMessage,
+                    conversation_id: Some("19:ada_me@unq.gbl.spaces".into()),
+                    message_id: Some(id.into()),
+                    received_at: Utc::now(),
+                },
+                line: Some(ChatLine::plain(id, text)),
+            });
+        }
+        assert_eq!(hub.call_chat_unread_count(), 2);
+
+        hub.expand_call_chat();
+        assert!(hub.is_call_chat_open());
+        assert_eq!(hub.call_chat_unread_count(), 0);
+        assert_eq!(
+            hub.call_chat_lines().last().map(|l| l.body.as_str()),
+            Some("second")
+        );
+    }
+
+    #[test]
+    fn incoming_call_chat_message_does_not_increment_toggle_unread_when_expanded() {
+        use chrono::Utc;
+        use xbabel_teams::rusty_teams_libs::chatsvc::{EventKind, MessageEvent};
+
+        let (mut hub, org) = hub_with_org_call_and_chats();
+        hub.place_call("19:ada_me@unq.gbl.spaces").expect("call");
+        assert!(hub.is_call_chat_open());
+
+        hub.apply_live_teams_event(LiveTeamsEvent::OrgRealtimeMessage {
+            account_id: org.clone(),
+            event: MessageEvent {
+                resource_type: "NewMessage".into(),
+                kind: EventKind::NewMessage,
+                conversation_id: Some("19:ada_me@unq.gbl.spaces".into()),
+                message_id: Some("m-live-open".into()),
+                received_at: Utc::now(),
+            },
+            line: Some(ChatLine::plain("m-live-open", "seen live")),
+        });
+        assert_eq!(hub.call_chat_unread_count(), 0);
+
+        // Unrelated conversation message also does not increment the Call Chat toggle unread count.
+        hub.collapse_call_chat();
+        hub.apply_live_teams_event(LiveTeamsEvent::OrgRealtimeMessage {
+            account_id: org,
+            event: MessageEvent {
+                resource_type: "NewMessage".into(),
+                kind: EventKind::NewMessage,
+                conversation_id: Some("19:bob_me@unq.gbl.spaces".into()),
+                message_id: Some("m-bob-1".into()),
+                received_at: Utc::now(),
+            },
+            line: Some(ChatLine::plain("m-bob-1", "other chat")),
+        });
+        assert_eq!(hub.call_chat_unread_count(), 0);
+    }
+
+    #[test]
+    fn incoming_live_typing_event_updates_open_typing_hints() {
+        use xbabel_core::TypingHint;
+
+        let (mut hub, org) = hub_with_org_call_and_chats();
+        let hint = TypingHint {
+            conversation_or_channel_id: "19:ada_me@unq.gbl.spaces".into(),
+            participant_id: "ada-guid".into(),
+            display_name: "Ada".into(),
+        };
+
+        hub.apply_live_teams_event(LiveTeamsEvent::OrgTyping {
+            account_id: org.clone(),
+            hint: hint.clone(),
+            active: true,
+        });
+        assert_eq!(
+            hub.open_typing_hints("19:ada_me@unq.gbl.spaces")
+                .expect("typing hints"),
+            vec![hint.clone()]
+        );
+
+        hub.apply_live_teams_event(LiveTeamsEvent::OrgTyping {
+            account_id: org,
+            hint,
+            active: false,
+        });
+        assert!(
+            hub.open_typing_hints("19:ada_me@unq.gbl.spaces")
+                .expect("typing hints")
+                .is_empty()
+        );
+    }
+
+    #[test]
+    fn incoming_live_presence_update_updates_participant_presence() {
+        use xbabel_teams::org_realtime::OrgPresenceUpdate;
+
+        let (mut hub, org) = hub_with_org_call_and_chats();
+        hub.apply_live_teams_event(LiveTeamsEvent::OrgPresence {
+            account_id: org.clone(),
+            updates: vec![OrgPresenceUpdate {
+                participant_id: "ada-guid".into(),
+                status: PresenceStatus::InCall,
+            }],
+        });
+
+        assert_eq!(
+            hub.participant_presence(&org, "ada-guid"),
+            Some(PresenceStatus::InCall)
+        );
+    }
+
+    #[test]
+    fn tokio_live_teams_bridge_forwards_org_realtime_events_to_hub_controller() {
+        use std::sync::Arc;
+        use std::time::Duration;
+        use serde_json::{Value, json};
+        use xbabel_core::{ChromiumProfileLock, RecordingProcessSpawner};
+        use xbabel_teams::org_realtime::org_chat_realtime_config;
+        use xbabel_teams::rusty_teams_libs::chatsvc::RealtimeConfig;
+        use xbabel_teams::rusty_teams_libs::session::{
+            App, BoxFuture, Diagnosis, OpenedTab, Result as SessionResult, TabChannel, TabEvent,
+            Transport,
+        };
+        use xbabel_teams::session::TeamsSessionManager;
+
+        struct RealtimeHubFakeTransport;
+
+        impl Transport for RealtimeHubFakeTransport {
+            fn check(&self) -> BoxFuture<'_, SessionResult<()>> {
+                Box::pin(async { Ok(()) })
+            }
+
+            fn open(
+                &self,
+                _app: App,
+                with_events: bool,
+            ) -> BoxFuture<'_, SessionResult<Option<OpenedTab>>> {
+                Box::pin(async move {
+                    let mut channel = TabChannel::new(with_events);
+                    let sink = channel.event_sink.clone();
+                    tokio::spawn(async move {
+                        while let Some(cmd) = channel.commands.recv().await {
+                            let answer = match cmd.method.as_str() {
+                                "Runtime.evaluate" => {
+                                    let expr = cmd
+                                        .params
+                                        .get("expression")
+                                        .and_then(Value::as_str)
+                                        .unwrap_or("");
+                                    if expr.contains("__xbabelChatTrouter") {
+                                        json!({"result": {"type": "string", "value": "ready"}})
+                                    } else {
+                                        json!({
+                                            "result": {
+                                                "type": "object",
+                                                "value": {
+                                                    "results": [{
+                                                        "status": 200,
+                                                        "body": {
+                                                            "id": "m-rt-1",
+                                                            "content": "live from bridge",
+                                                            "messagetype": "RichText/Html"
+                                                        }
+                                                    }]
+                                                }
+                                            }
+                                        })
+                                    }
+                                }
+                                "Page.addScriptToEvaluateOnNewDocument" => {
+                                    json!({"identifier": "1"})
+                                }
+                                "Runtime.addBinding" => {
+                                    if let (Some(name), Some(sink)) = (
+                                        cmd.params.get("name").and_then(Value::as_str),
+                                        &sink,
+                                    ) {
+                                        let payloads = [
+                                            json!({
+                                                "channel": "event",
+                                                "resourceType": "NewMessage",
+                                                "eventKind": "new_message",
+                                                "conversationId": "19:ada_me@unq.gbl.spaces",
+                                                "messageId": "m-rt-1",
+                                                "receivedAt": 1700000005000i64
+                                            }),
+                                            json!({
+                                                "channel": "event",
+                                                "resourceType": "NewMessage",
+                                                "eventKind": "typing",
+                                                "conversationId": "19:ada_me@unq.gbl.spaces",
+                                                "messageId": null,
+                                                "receivedAt": 1700000005100i64,
+                                                "typing": "start",
+                                                "senderId": "ada-guid",
+                                                "senderName": "Ada"
+                                            }),
+                                            json!({
+                                                "channel": "presence",
+                                                "entries": [{
+                                                    "mri": "8:orgid:ada-guid",
+                                                    "availability": "Busy",
+                                                    "activity": "InACall"
+                                                }]
+                                            }),
+                                        ];
+                                        for payload in payloads {
+                                            let _ = sink.send(TabEvent {
+                                                method: "Runtime.bindingCalled".into(),
+                                                params: json!({
+                                                    "name": name,
+                                                    "payload": payload.to_string(),
+                                                }),
+                                            });
+                                        }
+                                    }
+                                    json!({})
+                                }
+                                _ => json!({}),
+                            };
+                            cmd.respond(Ok(answer));
+                        }
+                    });
+                    Ok(Some((channel.control, channel.events)))
+                })
+            }
+
+            fn wake(&self, _app: App) -> BoxFuture<'_, SessionResult<()>> {
+                Box::pin(async { Ok(()) })
+            }
+
+            fn diagnose(&self) -> BoxFuture<'_, SessionResult<Diagnosis>> {
+                Box::pin(async { Ok(Diagnosis::default()) })
+            }
+        }
+
+        let (mut hub, org) = hub_with_org_call_and_chats();
+        let dir = tempfile::tempdir().expect("tempdir");
+        let runtime_mgr = TeamsSessionManager::with_runtime(
+            dir.path().to_path_buf(),
+            Arc::new(std::sync::Mutex::new(ChromiumProfileLock::default())),
+            Box::new(RecordingProcessSpawner::with_binary("chromium-test")),
+            Duration::from_secs(5),
+        );
+        hub.attach_teams_runtime(runtime_mgr);
+
+        let rt = Arc::new(
+            tokio::runtime::Builder::new_multi_thread()
+                .enable_all()
+                .build()
+                .expect("tokio"),
+        );
+        let (tx, rx) = tokio::sync::mpsc::unbounded_channel();
+        let bridge = session_lifecycle::TokioLiveTeamsBridge::with_connector(
+            rt.handle().clone(),
+            tx,
+            Arc::new(|spec, _port| {
+                Box::pin(async move {
+                    let t: Arc<dyn Transport> = Arc::new(RealtimeHubFakeTransport);
+                    xbabel_teams::library_sessions::TeamsLibrarySession::connect_org_with_transports(
+                        spec.account_id,
+                        Arc::clone(&t),
+                        t,
+                    )
+                    .await
+                })
+            }),
+        )
+        .with_realtime_config(RealtimeConfig {
+            ensure_interval: Duration::from_secs(3600),
+            native: false,
+            discover_host: false,
+            ..org_chat_realtime_config()
+        });
+        hub.attach_live_teams_bridge(Box::new(bridge), rx);
+
+        hub.open_hub(session_lifecycle::HubOpenMode::Interactive);
+        hub.place_call("19:ada_me@unq.gbl.spaces").expect("call");
+        hub.collapse_call_chat();
+
+        let deadline = std::time::Instant::now() + Duration::from_secs(3);
+        while std::time::Instant::now() < deadline {
+            hub.pump_live_teams_events();
+            if hub.participant_presence(&org, "ada-guid") == Some(PresenceStatus::InCall)
+                && hub.call_chat_unread_count() >= 1
+            {
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(5));
+        }
+
+        assert_eq!(
+            hub.participant_presence(&org, "ada-guid"),
+            Some(PresenceStatus::InCall)
+        );
+        assert_eq!(hub.call_chat_unread_count(), 1);
+        assert_eq!(
+            hub.call_chat_lines().last().map(|l| l.body.as_str()),
+            Some("live from bridge")
+        );
+        assert_eq!(
+            hub.open_typing_hints("19:ada_me@unq.gbl.spaces")
+                .expect("hints")
+                .len(),
+            1
+        );
     }
 }

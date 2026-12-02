@@ -90,6 +90,20 @@ pub enum LiveTeamsEvent {
         account_id: AccountId,
         message: String,
     },
+    OrgRealtimeMessage {
+        account_id: AccountId,
+        event: xbabel_teams::rusty_teams_libs::chatsvc::MessageEvent,
+        line: Option<ChatLine>,
+    },
+    OrgTyping {
+        account_id: AccountId,
+        hint: xbabel_core::TypingHint,
+        active: bool,
+    },
+    OrgPresence {
+        account_id: AccountId,
+        updates: Vec<xbabel_teams::org_realtime::OrgPresenceUpdate>,
+    },
 }
 
 pub(crate) trait LiveTeamsBridge: Send {
@@ -119,7 +133,10 @@ pub(crate) struct TokioLiveTeamsBridge {
     handle: tokio::runtime::Handle,
     sender: tokio::sync::mpsc::UnboundedSender<LiveTeamsEvent>,
     connector: SessionConnector,
+    realtime_config: Option<xbabel_teams::rusty_teams_libs::chatsvc::RealtimeConfig>,
     tasks: HashMap<AccountId, tokio::task::JoinHandle<()>>,
+    realtime_tasks:
+        std::sync::Arc<std::sync::Mutex<HashMap<AccountId, tokio::task::JoinHandle<()>>>>,
     sessions: std::sync::Arc<
         tokio::sync::Mutex<HashMap<AccountId, xbabel_teams::library_sessions::TeamsLibrarySession>>,
     >,
@@ -142,6 +159,7 @@ impl TokioLiveTeamsBridge {
                 ))
             }),
         )
+        .with_realtime_config(xbabel_teams::org_realtime::org_chat_realtime_config())
     }
 
     pub(crate) fn with_connector(
@@ -153,15 +171,33 @@ impl TokioLiveTeamsBridge {
             handle,
             sender,
             connector,
+            realtime_config: None,
             tasks: HashMap::new(),
+            realtime_tasks: std::sync::Arc::new(std::sync::Mutex::new(HashMap::new())),
             sessions: std::sync::Arc::new(tokio::sync::Mutex::new(HashMap::new())),
         }
+    }
+
+    pub(crate) fn with_realtime_config(
+        mut self,
+        config: xbabel_teams::rusty_teams_libs::chatsvc::RealtimeConfig,
+    ) -> Self {
+        self.realtime_config = Some(config);
+        self
     }
 }
 
 impl LiveTeamsBridge for TokioLiveTeamsBridge {
     fn attach_session(&mut self, spec: &TeamsSessionSpec, port: u16) {
         if let Some(existing) = self.tasks.remove(&spec.account_id) {
+            existing.abort();
+        }
+        if let Some(existing) = self
+            .realtime_tasks
+            .lock()
+            .unwrap_or_else(|err| err.into_inner())
+            .remove(&spec.account_id)
+        {
             existing.abort();
         }
         let spec = spec.clone();
@@ -171,6 +207,9 @@ impl LiveTeamsBridge for TokioLiveTeamsBridge {
         let sender = self.sender.clone();
         let connector = std::sync::Arc::clone(&self.connector);
         let sessions = std::sync::Arc::clone(&self.sessions);
+        let realtime_config = self.realtime_config.clone();
+        let realtime_tasks = std::sync::Arc::clone(&self.realtime_tasks);
+        let handle = self.handle.clone();
         let task = self.handle.spawn(async move {
             match connector(spec, port).await {
                 Ok(lib_session) => {
@@ -184,16 +223,39 @@ impl LiveTeamsBridge for TokioLiveTeamsBridge {
                             return;
                         }
                     };
+                    let session_for_realtime = lib_session.session().clone();
                     sessions
                         .lock()
                         .await
                         .insert(account_id.clone(), lib_session);
                     let _ = sender.send(LiveTeamsEvent::SessionConnected {
-                        account_id,
+                        account_id: account_id.clone(),
                         kind,
                         port,
                         msal_persisted,
                     });
+                    if kind == TeamsAccountKind::Org
+                        && let Some(rt_config) = realtime_config
+                    {
+                        let rt_account_id = account_id.clone();
+                        let rt_sender = sender.clone();
+                        let rt_handle = handle.spawn(async move {
+                            run_org_chat_realtime(
+                                rt_account_id,
+                                session_for_realtime,
+                                rt_config,
+                                rt_sender,
+                            )
+                            .await;
+                        });
+                        if let Some(previous) = realtime_tasks
+                            .lock()
+                            .unwrap_or_else(|err| err.into_inner())
+                            .insert(account_id, rt_handle)
+                        {
+                            previous.abort();
+                        }
+                    }
                 }
                 Err(err) => {
                     let _ = sender.send(LiveTeamsEvent::SessionFailed {
@@ -235,12 +297,89 @@ impl LiveTeamsBridge for TokioLiveTeamsBridge {
         if let Some(task) = self.tasks.remove(account_id) {
             task.abort();
         }
+        if let Some(task) = self
+            .realtime_tasks
+            .lock()
+            .unwrap_or_else(|err| err.into_inner())
+            .remove(account_id)
+        {
+            task.abort();
+        }
         let account_id = account_id.clone();
         let sessions = std::sync::Arc::clone(&self.sessions);
         self.handle.spawn(async move {
             sessions.lock().await.remove(&account_id);
         });
     }
+}
+
+async fn run_org_chat_realtime(
+    account_id: AccountId,
+    session: xbabel_teams::rusty_teams_libs::session::Session,
+    config: xbabel_teams::rusty_teams_libs::chatsvc::RealtimeConfig,
+    sender: tokio::sync::mpsc::UnboundedSender<LiveTeamsEvent>,
+) {
+    use xbabel_teams::org_chat::fetch_org_message_for_session;
+    use xbabel_teams::org_realtime::{OrgChatRealtime, OrgRealtimeEvent};
+    use xbabel_teams::rusty_teams_libs::chatsvc::EventKind;
+
+    let Ok(mut realtime) = OrgChatRealtime::start_with_config(&session, config).await else {
+        return;
+    };
+    while let Some(event) = realtime.recv().await {
+        match event {
+            OrgRealtimeEvent::Message(message) => {
+                let msg_session = session.clone();
+                let msg_account_id = account_id.clone();
+                let msg_sender = sender.clone();
+                tokio::spawn(async move {
+                    let line = if matches!(
+                        message.kind,
+                        EventKind::NewMessage | EventKind::MessageUpdate
+                    ) && let Some(conversation_id) = message.conversation_id.as_deref()
+                        && let Some(message_id) = message.message_id.as_deref()
+                    {
+                        fetch_org_message_for_session(&msg_session, conversation_id, message_id)
+                            .await
+                            .ok()
+                            .flatten()
+                    } else {
+                        None
+                    };
+                    let _ = msg_sender.send(LiveTeamsEvent::OrgRealtimeMessage {
+                        account_id: msg_account_id,
+                        event: message,
+                        line,
+                    });
+                });
+            }
+            OrgRealtimeEvent::Typing { hint, active } => {
+                if sender
+                    .send(LiveTeamsEvent::OrgTyping {
+                        account_id: account_id.clone(),
+                        hint,
+                        active,
+                    })
+                    .is_err()
+                {
+                    break;
+                }
+            }
+            OrgRealtimeEvent::Presence(updates) => {
+                if sender
+                    .send(LiveTeamsEvent::OrgPresence {
+                        account_id: account_id.clone(),
+                        updates,
+                    })
+                    .is_err()
+                {
+                    break;
+                }
+            }
+            OrgRealtimeEvent::Status(_) | OrgRealtimeEvent::Endpoint(_) => {}
+        }
+    }
+    realtime.stop().await;
 }
 
 impl HubController {
@@ -306,6 +445,26 @@ impl HubController {
                     .insert(account_id.clone(), SessionHealth::Offline);
                 self.teams_start_errors.insert(account_id, message.clone());
                 self.chat_error = Some(message);
+            }
+            LiveTeamsEvent::OrgRealtimeMessage {
+                account_id,
+                event,
+                line,
+            } => {
+                self.apply_org_realtime_message(&account_id, &event, line);
+            }
+            LiveTeamsEvent::OrgTyping {
+                account_id: _,
+                hint,
+                active,
+            } => {
+                self.apply_org_typing(hint, active);
+            }
+            LiveTeamsEvent::OrgPresence {
+                account_id,
+                updates,
+            } => {
+                self.apply_org_presence(&account_id, updates);
             }
         }
     }

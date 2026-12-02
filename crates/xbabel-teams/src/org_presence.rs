@@ -68,6 +68,12 @@ impl TeamsOrgLibraryPresence {
     pub fn mark_session_down(&mut self) {
         self.health = SessionHealth::Offline;
     }
+
+    /// Apply a live `PresenceUpdate` pushed from Org realtime.
+    pub fn apply_presence_update(&mut self, participant_id: &str, status: PresenceStatus) {
+        self.participant_presence
+            .insert(participant_id.to_string(), status);
+    }
 }
 
 impl PresenceProvider for TeamsOrgLibraryPresence {
@@ -91,7 +97,10 @@ impl PresenceProvider for TeamsOrgLibraryPresence {
     }
 }
 
-fn map_service_presence(availability: &str, activity: Option<&str>) -> Option<PresenceStatus> {
+pub(crate) fn map_service_presence(
+    availability: &str,
+    activity: Option<&str>,
+) -> Option<PresenceStatus> {
     if activity.is_some_and(|a| matches!(a, "InACall" | "InAConferenceCall")) {
         return Some(PresenceStatus::InCall);
     }

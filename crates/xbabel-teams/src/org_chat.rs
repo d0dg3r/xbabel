@@ -155,6 +155,27 @@ impl TeamsOrgLibraryChat {
             .retain(|row| !(row.conversation_or_channel_id == conversation_or_channel_id && row.participant_id == participant_id));
     }
 
+    /// Append a live incoming `ChatLine` to a cached Conversation (deduped by message id).
+    pub fn apply_live_message(&mut self, conversation_id: &str, line: ChatLine) {
+        let lines = self
+            .histories
+            .entry(conversation_id.to_string())
+            .or_default();
+        if let Some(existing) = lines.iter_mut().find(|existing| existing.id == line.id) {
+            *existing = line.clone();
+        } else {
+            lines.push(line.clone());
+        }
+        if !line.body.is_empty()
+            && let Some(summary) = self
+                .conversations
+                .iter_mut()
+                .find(|row| row.id == conversation_id)
+        {
+            summary.latest_line = line.body;
+        }
+    }
+
     /// Replace read receipts observed for Org threads (Hub / tests).
     pub fn with_read_receipts(mut self, receipts: Vec<ReadReceipt>) -> Self {
         self.read_receipts = receipts;
@@ -685,6 +706,35 @@ pub async fn latest_org_messages<T: MessageTransport>(
         .await
         .map_err(|err| ProviderError::new(err.to_string()))?;
     Ok(chat_lines_from_messages(&page.messages))
+}
+
+/// Fetch one Org message by id and convert it into a `ChatLine`.
+pub async fn fetch_org_message<T: MessageTransport>(
+    transport: T,
+    conversation_id: &str,
+    message_id: &str,
+    region: &str,
+) -> Result<Option<ChatLine>, ProviderError> {
+    let listing = ChatListing::with_transport(transport, region);
+    let message = listing
+        .message(conversation_id, message_id)
+        .await
+        .map_err(|err| ProviderError::new(err.to_string()))?;
+    Ok(chat_line_from_message(&message))
+}
+
+/// Fetch one Org message by id using a live `session::Session`.
+pub async fn fetch_org_message_for_session(
+    session: &session::Session,
+    conversation_id: &str,
+    message_id: &str,
+) -> Result<Option<ChatLine>, ProviderError> {
+    let listing = ChatListing::new(session);
+    let message = listing
+        .message(conversation_id, message_id)
+        .await
+        .map_err(|err| ProviderError::new(err.to_string()))?;
+    Ok(chat_line_from_message(&message))
 }
 
 fn chat_lines_from_messages(messages: &[Value]) -> Vec<ChatLine> {
