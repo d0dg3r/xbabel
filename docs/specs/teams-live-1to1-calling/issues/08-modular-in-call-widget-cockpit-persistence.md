@@ -14,10 +14,10 @@ struct WidgetPlacement { slot: CockpitSlot, open: bool }
 
 **Blocked by:** 03: Live Org Realtime Chat & Unblocked In-Call Messaging, 04: Async Calling Seam, Live Org 1:1 Audio Call & Incoming Ring Banner
 
-**Status:** claimed
+**Status:** done
 
-- [ ] Hub (`HubController` / Hub UI): Default cockpit layout mounts `Chat` in `Unten`, `Mails` in `Rechts ↑`, and `Kalender` in `Rechts ↓`, with live In-Call `Chat` usable immediately beside active **Call** media.
-- [ ] Hub (`HubController` / Hub UI): Toolbar widget toggle pills (`Chat` with unread badge, `Mails`, `Kalender`, `Reset`) and per-widget collapse (`–`) hide/show widgets and dynamically reclaim 100% height (when `Unten` is collapsed), 100% width (when both right slots are collapsed), or 100% media stage (when all three are collapsed).
-- [ ] Hub (`HubController` / Hub UI): Moving a widget via header drag-and-drop or slot buttons (`Unten`, `Rechts ↑`, `Rechts ↓`) swaps with any existing occupant; `Reset` restores defaults.
-- [ ] Hub & Store (`HubController` + `xbabel-store`): Widget open and slot placements persist to **Hub** configuration and reload cleanly on startup.
-- [ ] Headless test at the `HubController` / Hub UI seam and configuration round-trip seam.
+- [x] Hub (`HubController` / Hub UI): Default cockpit layout mounts `Chat` in `Unten`, `Mails` in `Rechts ↑`, and `Kalender` in `Rechts ↓`, with live In-Call `Chat` usable immediately beside active **Call** media.
+- [x] Hub (`HubController` / Hub UI): Toolbar widget toggle pills (`Chat` with unread badge, `Mails`, `Kalender`, `Reset`) and per-widget collapse (`–`) hide/show widgets and dynamically reclaim 100% height (when `Unten` is collapsed), 100% width (when both right slots are collapsed), or 100% media stage (when all three are collapsed).
+- [x] Hub (`HubController` / Hub UI): Moving a widget via header drag-and-drop or slot buttons (`Unten`, `Rechts ↑`, `Rechts ↓`) swaps with any existing occupant; `Reset` restores defaults.
+- [x] Hub & Store (`HubController` + `xbabel-store`): Widget open and slot placements persist to **Hub** configuration and reload cleanly on startup.
+- [x] Headless test at the `HubController` / Hub UI seam and configuration round-trip seam.
