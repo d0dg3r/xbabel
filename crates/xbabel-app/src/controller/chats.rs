@@ -378,25 +378,32 @@ impl HubController {
     }
 
     pub fn refresh_live_inbox_at(&mut self, local_hour: u8) {
-        let snapshots: Vec<(
-            AccountId,
-            SessionHealth,
-            Result<Vec<ConversationSummary>, String>,
-            Result<Vec<ChannelSummary>, String>,
-        )> = self
+        struct InboxSnapshot {
+            account_id: AccountId,
+            health: SessionHealth,
+            listed: Result<Vec<ConversationSummary>, String>,
+            channels: Result<Vec<ChannelSummary>, String>,
+        }
+
+        let snapshots: Vec<InboxSnapshot> = self
             .chat_providers
             .iter()
-            .map(|provider| {
-                let account_id = provider.account_id().clone();
-                let health = provider.session_health();
-                let listed = provider.list_conversations().map_err(|err| err.message);
-                let channels = provider.list_channels().map_err(|err| err.message);
-                (account_id, health, listed, channels)
+            .map(|provider| InboxSnapshot {
+                account_id: provider.account_id().clone(),
+                health: provider.session_health(),
+                listed: provider.list_conversations().map_err(|err| err.message),
+                channels: provider.list_channels().map_err(|err| err.message),
             })
             .collect();
 
         let mut errors = Vec::new();
-        for (account_id, health, listed, channels) in snapshots {
+        for InboxSnapshot {
+            account_id,
+            health,
+            listed,
+            channels,
+        } in snapshots
+        {
             if self.chat_account_disabled(&account_id) {
                 continue;
             }
