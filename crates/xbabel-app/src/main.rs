@@ -356,13 +356,13 @@ impl XbabelHubView {
         view
     }
 
-    fn shell_face(page: surface::ShellPage, step: surface::TypeStep) -> surface::TypeFace {
+    fn shell_face(page: surface::ShellPage, step: surface::ShellStep) -> surface::TypeFace {
         let shell = surface::page_shell(page);
         let listed = shell.steps.into_iter().any(|candidate| candidate == step);
-        if shell.header_count == 1 && step == surface::TypeStep::Title && listed {
+        if shell.header_count == 1 && step == surface::ShellStep::Title && listed {
             shell.header
         } else {
-            surface::type_step(step)
+            surface::shell_type(step)
         }
     }
 
@@ -377,7 +377,7 @@ impl XbabelHubView {
             .into_any_element()
     }
 
-    fn chats_and_calls_paints(&self) -> Vec<surface::ActionPaint> {
+    fn chats_and_calls_paints(&self) -> Vec<surface::ShellActionPaint> {
         let mut actions = Vec::new();
         let calls = self.hub.call_actions();
         if calls.answer {
@@ -419,7 +419,7 @@ impl XbabelHubView {
         id: T,
         label: U,
         action: surface::ShellAction,
-        paints: &[surface::ActionPaint],
+        paints: &[surface::ShellActionPaint],
         on_click: V,
         cx: &mut Context<Self>,
     ) -> impl IntoElement + use<T, U, V> {
@@ -427,7 +427,7 @@ impl XbabelHubView {
             .iter()
             .copied()
             .find(|item| item.action == action)
-            .unwrap_or(surface::ActionPaint {
+            .unwrap_or(surface::ShellActionPaint {
                 action,
                 background: None,
                 text: surface::SurfaceColor::Opaque(0xF8_FA_FC),

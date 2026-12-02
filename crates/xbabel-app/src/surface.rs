@@ -100,7 +100,7 @@ pub enum ShellPage {
 
 /// Inter steps the shell paints. Title is Semibold.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum TypeStep {
+pub enum ShellStep {
     Title,
     Body,
     Meta,
@@ -116,24 +116,24 @@ pub struct TypeFace {
     pub color: SurfaceColor,
 }
 
-pub fn type_step(step: TypeStep) -> TypeFace {
+pub fn shell_type(step: ShellStep) -> TypeFace {
     let ink = SurfaceColor::Opaque(0xF8_FA_FC);
     match step {
-        TypeStep::Title => TypeFace {
+        ShellStep::Title => TypeFace {
             family: "Inter",
             weight: 600,
             size_px: 20,
             muted: false,
             color: ink,
         },
-        TypeStep::Body => TypeFace {
+        ShellStep::Body => TypeFace {
             family: "Inter",
             weight: 400,
             size_px: 14,
             muted: false,
             color: ink,
         },
-        TypeStep::Meta => TypeFace {
+        ShellStep::Meta => TypeFace {
             family: "Inter",
             weight: 400,
             size_px: 12,
@@ -148,15 +148,15 @@ pub fn type_step(step: TypeStep) -> TypeFace {
 pub struct PageShell {
     pub header_count: u8,
     pub header: TypeFace,
-    pub steps: [TypeStep; 3],
+    pub steps: [ShellStep; 3],
     pub card: SurfaceColor,
 }
 
 pub fn page_shell(_page: ShellPage) -> PageShell {
     PageShell {
         header_count: 1,
-        header: type_step(TypeStep::Title),
-        steps: [TypeStep::Title, TypeStep::Body, TypeStep::Meta],
+        header: shell_type(ShellStep::Title),
+        steps: [ShellStep::Title, ShellStep::Body, ShellStep::Meta],
         card: SurfaceColor::Opaque(0x16_24_4C),
     }
 }
@@ -180,13 +180,13 @@ pub enum ShellAction {
 
 /// How one of those actions is painted.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct ActionPaint {
+pub struct ShellActionPaint {
     pub action: ShellAction,
     pub background: Option<SurfaceColor>,
     pub text: SurfaceColor,
 }
 
-pub fn paint_actions(actions: &[ShellAction]) -> Vec<ActionPaint> {
+pub fn paint_actions(actions: &[ShellAction]) -> Vec<ShellActionPaint> {
     let gold = SurfaceColor::Opaque(0xF5_C5_42);
     let on_gold = SurfaceColor::Opaque(0x0B_13_2B);
     let text = SurfaceColor::Opaque(0xF8_FA_FC);
@@ -198,13 +198,13 @@ pub fn paint_actions(actions: &[ShellAction]) -> Vec<ActionPaint> {
             let commit = matches!(action, ShellAction::Send | ShellAction::Answer);
             if commit && !filled {
                 filled = true;
-                ActionPaint {
+                ShellActionPaint {
                     action,
                     background: Some(gold),
                     text: on_gold,
                 }
             } else {
-                ActionPaint {
+                ShellActionPaint {
                     action,
                     background: None,
                     text,
@@ -251,6 +251,109 @@ pub fn status(role: StatusRole) -> StatusPaint {
             color: SurfaceColor::Opaque(0x7F_1D_1D),
             button_background: None,
         },
+    }
+}
+
+/// One Inter step. The page header is the title step.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct TypePaint {
+    pub family: &'static str,
+    pub weight: u16,
+    pub size_px: u16,
+    pub color: SurfaceColor,
+}
+
+/// Body and meta. The page header stays `today_page_header`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum TypeStep {
+    Body,
+    Meta,
+}
+
+pub fn type_step(step: TypeStep) -> TypePaint {
+    match step {
+        TypeStep::Body => TypePaint {
+            family: "Inter",
+            weight: 400,
+            size_px: 14,
+            color: SurfaceColor::Opaque(0xF8_FA_FC),
+        },
+        TypeStep::Meta => TypePaint {
+            family: "Inter",
+            weight: 400,
+            size_px: 12,
+            color: SurfaceColor::Opaque(0x94_A3_B8),
+        },
+    }
+}
+
+/// The single page header on Today.
+pub fn today_page_header() -> TypePaint {
+    TypePaint {
+        family: "Inter",
+        weight: 600,
+        size_px: 20,
+        color: SurfaceColor::Opaque(0xF8_FA_FC),
+    }
+}
+
+/// One card surface, a step above the rail navy. Not a second brand color.
+pub fn today_card() -> SurfaceColor {
+    SurfaceColor::Opaque(0x11_1C_3D)
+}
+
+/// An action on Today. Only a commit or enter may take the filled gold role.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum TodayAction {
+    CommitOrEnter,
+    Other,
+}
+
+/// How one Today action is painted. No fill means text.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ActionPaint {
+    pub fill: Option<SurfaceColor>,
+    pub text: SurfaceColor,
+}
+
+pub fn today_action_paints(actions: &[TodayAction]) -> Vec<ActionPaint> {
+    let mut filled = false;
+    actions
+        .iter()
+        .map(|action| match action {
+            TodayAction::CommitOrEnter if !filled => {
+                filled = true;
+                ActionPaint {
+                    fill: Some(SurfaceColor::Opaque(0xF5_C5_42)),
+                    text: SurfaceColor::Opaque(0x09_10_24),
+                }
+            }
+            TodayAction::CommitOrEnter | TodayAction::Other => ActionPaint {
+                fill: None,
+                text: SurfaceColor::Opaque(0xF8_FA_FC),
+            },
+        })
+        .collect()
+}
+
+/// Slot, then agenda, in the main column. Unread stays beside them.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum TodayRegion {
+    Slot,
+    Agenda,
+    Unread,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct TodayArrangement {
+    pub main: [TodayRegion; 2],
+    pub beside: TodayRegion,
+}
+
+pub fn today_arrangement() -> TodayArrangement {
+    TodayArrangement {
+        main: [TodayRegion::Slot, TodayRegion::Agenda],
+        beside: TodayRegion::Unread,
     }
 }
 
@@ -399,7 +502,7 @@ mod tests {
 
     #[test]
     fn page_header_is_the_inter_semibold_title_step() {
-        let title = type_step(TypeStep::Title);
+        let title = shell_type(ShellStep::Title);
         assert_eq!(title.family, "Inter");
         assert_eq!(title.weight, 600);
         for page in [ShellPage::Chats, ShellPage::PersonSheet, ShellPage::Calls] {
@@ -416,6 +519,13 @@ mod tests {
             magic == [0x00, 0x01, 0x00, 0x00] || magic == *b"OTTO",
             "bundled face is an OpenType font"
         );
+        let inter_utf16_be = [0x00, b'I', 0x00, b'n', 0x00, b't', 0x00, b'e', 0x00, b'r'];
+        assert!(
+            bytes
+                .windows(inter_utf16_be.len())
+                .any(|window| window == inter_utf16_be),
+            "bundled face names Inter"
+        );
         let semibold_utf16_be = [
             0x00, b'S', 0x00, b'e', 0x00, b'm', 0x00, b'i', 0x00, b'B', 0x00, b'o', 0x00, b'l',
             0x00, b'd',
@@ -426,12 +536,13 @@ mod tests {
                 .any(|window| window == semibold_utf16_be),
             "bundled face names SemiBold"
         );
+        assert_ne!(bytes, inter_regular());
         assert!(inter_license().contains("SIL Open Font License"));
     }
 
     #[test]
     fn body_step_is_inter_regular() {
-        let body = type_step(TypeStep::Body);
+        let body = shell_type(ShellStep::Body);
         assert_eq!(body.family, "Inter");
         assert_eq!(body.weight, 400);
         assert!(!body.muted);
@@ -439,8 +550,8 @@ mod tests {
 
     #[test]
     fn meta_step_is_inter_regular_smaller_and_muted() {
-        let body = type_step(TypeStep::Body);
-        let meta = type_step(TypeStep::Meta);
+        let body = shell_type(ShellStep::Body);
+        let meta = shell_type(ShellStep::Meta);
         assert_eq!(meta.family, "Inter");
         assert_eq!(meta.weight, 400);
         assert_eq!(body.size_px, 14);
@@ -451,7 +562,7 @@ mod tests {
 
     #[test]
     fn chats_person_sheet_and_calls_use_the_three_inter_steps() {
-        let steps = [TypeStep::Title, TypeStep::Body, TypeStep::Meta];
+        let steps = [ShellStep::Title, ShellStep::Body, ShellStep::Meta];
         for page in [ShellPage::Chats, ShellPage::PersonSheet, ShellPage::Calls] {
             assert_eq!(page_shell(page).steps, steps);
         }
@@ -623,6 +734,113 @@ mod tests {
             "bundled face names SemiBold"
         );
         assert!(inter_license().contains("SIL Open Font License"));
+    }
+
+    #[test]
+    fn today_page_header_is_inter_semibold() {
+        let header = today_page_header();
+        assert_eq!(header.family, "Inter");
+        assert_eq!(header.weight, 600);
+    }
+
+    #[test]
+    fn today_body_is_inter_regular() {
+        let body = type_step(TypeStep::Body);
+        assert_eq!(body.family, "Inter");
+        assert_eq!(body.weight, 400);
+    }
+
+    #[test]
+    fn today_meta_is_inter_regular_smaller_and_muted() {
+        let meta = type_step(TypeStep::Meta);
+        assert_eq!(meta.family, "Inter");
+        assert_eq!(meta.weight, 400);
+        assert_eq!(meta.size_px, 12);
+        assert_eq!(meta.color, SurfaceColor::Opaque(0x94_A3_B8));
+        assert!(meta.size_px < type_step(TypeStep::Body).size_px);
+    }
+
+    #[test]
+    fn today_cards_are_one_navy_surface_step() {
+        assert_eq!(today_card(), SurfaceColor::Opaque(0x11_1C_3D));
+        assert_ne!(today_card(), SurfaceColor::Opaque(0xF5_C5_42));
+        assert_ne!(today_card(), SurfaceColor::Opaque(0x2D_D4_BF));
+        assert_ne!(today_card(), ChromeRole::Navy.color());
+    }
+
+    #[test]
+    fn today_commit_action_is_a_filled_gold_button() {
+        let paints = today_action_paints(&[TodayAction::CommitOrEnter]);
+        assert_eq!(
+            paints,
+            vec![ActionPaint {
+                fill: Some(SurfaceColor::Opaque(0xF5_C5_42)),
+                text: SurfaceColor::Opaque(0x09_10_24),
+            }]
+        );
+    }
+
+    #[test]
+    fn today_other_actions_are_text() {
+        let paints = today_action_paints(&[TodayAction::Other]);
+        assert_eq!(
+            paints,
+            vec![ActionPaint {
+                fill: None,
+                text: SurfaceColor::Opaque(0xF8_FA_FC),
+            }]
+        );
+    }
+
+    #[test]
+    fn today_without_a_commit_action_has_no_filled_gold() {
+        let paints = today_action_paints(&[TodayAction::Other, TodayAction::Other]);
+        assert_eq!(
+            paints,
+            vec![
+                ActionPaint {
+                    fill: None,
+                    text: SurfaceColor::Opaque(0xF8_FA_FC),
+                },
+                ActionPaint {
+                    fill: None,
+                    text: SurfaceColor::Opaque(0xF8_FA_FC),
+                },
+            ]
+        );
+    }
+
+    #[test]
+    fn today_shows_at_most_one_filled_gold_button() {
+        let paints = today_action_paints(&[
+            TodayAction::CommitOrEnter,
+            TodayAction::Other,
+            TodayAction::CommitOrEnter,
+        ]);
+        assert_eq!(
+            paints,
+            vec![
+                ActionPaint {
+                    fill: Some(SurfaceColor::Opaque(0xF5_C5_42)),
+                    text: SurfaceColor::Opaque(0x09_10_24),
+                },
+                ActionPaint {
+                    fill: None,
+                    text: SurfaceColor::Opaque(0xF8_FA_FC),
+                },
+                ActionPaint {
+                    fill: None,
+                    text: SurfaceColor::Opaque(0xF8_FA_FC),
+                },
+            ]
+        );
+    }
+
+    #[test]
+    fn today_keeps_the_slot_agenda_and_unread_column() {
+        let arrangement = today_arrangement();
+        assert_eq!(arrangement.main, [TodayRegion::Slot, TodayRegion::Agenda]);
+        assert_eq!(arrangement.beside, TodayRegion::Unread);
     }
 
     #[test]
