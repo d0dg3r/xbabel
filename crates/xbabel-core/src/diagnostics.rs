@@ -1,7 +1,11 @@
 //! Secret-free **DiagnosticEvent** lines for the Hub process.
 
 use std::cell::RefCell;
+use std::fs::OpenOptions;
+use std::io::{IsTerminal, Write};
+use std::path::{Path, PathBuf};
 use std::rc::Rc;
+use std::sync::Mutex;
 
 /// Severity of a **DiagnosticEvent**. `warn` is the floor when `RUST_LOG` is unset.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -95,8 +99,40 @@ struct CaptureState {
     filter: Filter,
 }
 
+struct InstalledFile {
+    path: PathBuf,
+    filter: Filter,
+    mirror_stderr: bool,
+    file_unavailable: bool,
+}
+
 thread_local! {
     static CAPTURE: RefCell<Option<CaptureState>> = const { RefCell::new(None) };
+}
+
+static INSTALLED_FILE: Mutex<Option<InstalledFile>> = Mutex::new(None);
+
+/// Install `diagnostics.log` in `directory` for this process.
+///
+/// A missing directory is created. A later install in the same directory appends.
+/// Kept lines go to the file and, when stderr is a terminal, to stderr as well.
+/// If the file cannot be created, installation still completes: one notice goes to
+/// stderr, and later kept lines of this run go there too.
+pub fn install_in(directory: &Path) {
+    let path = directory.join("diagnostics.log");
+    let create_error = match std::fs::create_dir_all(directory) {
+        Ok(()) => open_log(&path).err(),
+        Err(err) => Some(err),
+    };
+    if let Some(err) = &create_error {
+        let _ = writeln!(std::io::stderr(), "could not create diagnostics.log: {err}");
+    }
+    *INSTALLED_FILE.lock().expect("diagnostics file") = Some(InstalledFile {
+        path,
+        filter: filter_from_env(),
+        mirror_stderr: std::io::stderr().is_terminal(),
+        file_unavailable: create_error.is_some(),
+    });
 }
 
 /// Install an in-memory capture for the current thread. Nothing is written to the data directory.
@@ -158,17 +194,98 @@ pub fn record_failure(
 }
 
 /// Record one **DiagnosticEvent** into the capture installed on this thread.
+/// With no capture, a kept line is appended to the installed file.
 pub fn record(event: DiagnosticEvent) {
-    CAPTURE.with(|slot| {
+    let captured = CAPTURE.with(|slot| {
         let state = slot.borrow();
         let Some(state) = state.as_ref() else {
-            return;
+            return false;
         };
-        if !state.filter.floor_for(event.subsystem).keeps(event.level) {
-            return;
+        if state.filter.floor_for(event.subsystem).keeps(event.level) {
+            state.lines.borrow_mut().push(format_line(&event));
         }
-        state.lines.borrow_mut().push(format_line(&event));
+        true
     });
+    if !captured {
+        write_installed(&event);
+    }
+}
+
+const MAX_LOG_BYTES: u64 = 1024 * 1024;
+const MAX_LOG_FILES: u8 = 5;
+
+fn restrict_to_owner(path: &Path) {
+    use std::os::unix::fs::PermissionsExt;
+    let _ = std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o600));
+}
+
+fn open_log(path: &Path) -> std::io::Result<std::fs::File> {
+    let file = OpenOptions::new().create(true).append(true).open(path)?;
+    restrict_to_owner(path);
+    Ok(file)
+}
+
+fn write_installed(event: &DiagnosticEvent) {
+    let installed = INSTALLED_FILE.lock().expect("diagnostics file");
+    let Some(installed) = installed.as_ref() else {
+        return;
+    };
+    if !installed
+        .filter
+        .floor_for(event.subsystem)
+        .keeps(event.level)
+    {
+        return;
+    }
+    let mirror_stderr = installed.mirror_stderr;
+    let file_unavailable = installed.file_unavailable;
+    let line = format_line(event);
+    if file_unavailable {
+        let _ = writeln!(std::io::stderr(), "{line}");
+        return;
+    }
+    let mut file = match open_log(&installed.path) {
+        Ok(file) => file,
+        Err(_) => return,
+    };
+    let len = file.metadata().map(|meta| meta.len()).unwrap_or(0);
+    let incoming = (line.len() + 1) as u64;
+    if len > 0 && len.saturating_add(incoming) > MAX_LOG_BYTES {
+        drop(file);
+        file = match rotate_log(&installed.path) {
+            Ok(file) => file,
+            Err(_) => match open_log(&installed.path) {
+                Ok(file) => file,
+                Err(_) => return,
+            },
+        };
+    }
+    let _ = writeln!(file, "{line}");
+    if mirror_stderr {
+        let _ = writeln!(std::io::stderr(), "{line}");
+    }
+}
+
+fn rotate_log(path: &Path) -> std::io::Result<std::fs::File> {
+    let oldest_index = MAX_LOG_FILES - 1;
+    let oldest = rotated_path(path, oldest_index);
+    if oldest.exists() {
+        std::fs::remove_file(&oldest)?;
+    }
+    for index in (1..oldest_index).rev() {
+        let from = rotated_path(path, index);
+        if from.exists() {
+            std::fs::rename(from, rotated_path(path, index + 1))?;
+        }
+    }
+    std::fs::rename(path, rotated_path(path, 1))?;
+    open_log(path)
+}
+
+fn rotated_path(path: &Path, index: u8) -> PathBuf {
+    let mut name = path.file_name().unwrap_or_default().to_os_string();
+    name.push(format!(".{index}"));
+    path.with_file_name(name)
 }
 
 /// Unset or empty `RUST_LOG` is `warn`. A bare level is the floor for every subsystem.
@@ -267,9 +384,20 @@ fn host_and_port(raw: &str) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::ffi::CStr;
+    use std::fs::OpenOptions;
+    use std::io::Read;
+    use std::os::fd::AsRawFd;
+    use std::os::unix::fs::PermissionsExt;
+    use std::os::unix::net::UnixStream;
     use std::sync::Mutex;
 
     static RUST_LOG_LOCK: Mutex<()> = Mutex::new(());
+    static FILE_INSTALL_LOCK: Mutex<()> = Mutex::new(());
+
+    fn lock_file_install() -> std::sync::MutexGuard<'static, ()> {
+        FILE_INSTALL_LOCK.lock().expect("file install lock")
+    }
 
     struct RustLogGuard {
         previous: Option<String>,
@@ -699,6 +827,238 @@ mod tests {
         std::fs::remove_dir_all(&temp).ok();
     }
 
+    #[test]
+    fn install_in_an_existing_directory_creates_diagnostics_log() {
+        let _lock = lock_file_install();
+        let dir = unique_temp_dir("install-existing");
+        std::fs::create_dir_all(&dir).expect("temp dir");
+        install_in(&dir);
+        assert!(
+            dir.join("diagnostics.log").is_file(),
+            "missing {}",
+            dir.join("diagnostics.log").display()
+        );
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[test]
+    fn install_creates_a_missing_directory() {
+        let _lock = lock_file_install();
+        let dir = unique_temp_dir("install-missing");
+        assert!(!dir.exists(), "temp dir already existed");
+        install_in(&dir);
+        assert!(dir.is_dir(), "missing directory {}", dir.display());
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[test]
+    fn second_install_in_the_same_directory_keeps_the_earlier_line() {
+        let _lock = lock_file_install();
+        let _log = RustLogGuard::set(None);
+        let dir = unique_temp_dir("install-again");
+        std::fs::create_dir_all(&dir).expect("temp dir");
+        install_in(&dir);
+        record(DiagnosticEvent {
+            level: DiagnosticLevel::Warn,
+            subsystem: "xbabel_core",
+            message: "earlier sync broke".to_string(),
+            code: Some("sync_break".to_string()),
+            provider: None,
+            account: None,
+            host: None,
+        });
+        install_in(&dir);
+        let text = std::fs::read_to_string(dir.join("diagnostics.log")).expect("read log");
+        assert!(text.contains("\"earlier sync broke\""), "{text}");
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[test]
+    fn created_diagnostics_files_are_owner_read_write_only() {
+        let _lock = lock_file_install();
+        let dir = unique_temp_dir("install-mode");
+        std::fs::create_dir_all(&dir).expect("temp dir");
+        install_in(&dir);
+        let mode = std::fs::metadata(dir.join("diagnostics.log"))
+            .expect("metadata")
+            .permissions()
+            .mode()
+            & 0o777;
+        assert_eq!(mode, 0o600, "mode {mode:o}");
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[test]
+    fn rotation_keeps_at_most_five_one_megabyte_files_with_newest_line_current() {
+        let _lock = lock_file_install();
+        let _log = RustLogGuard::set(None);
+        let dir = unique_temp_dir("install-rotate");
+        std::fs::create_dir_all(&dir).expect("temp dir");
+        install_in(&dir);
+        record(DiagnosticEvent {
+            level: DiagnosticLevel::Warn,
+            subsystem: "xbabel_core",
+            message: padded_marker("oldest-rotation-marker"),
+            code: None,
+            provider: None,
+            account: None,
+            host: None,
+        });
+        for index in 1..13 {
+            record(DiagnosticEvent {
+                level: DiagnosticLevel::Warn,
+                subsystem: "xbabel_core",
+                message: padded_marker(&format!("rotation-body-{index}")),
+                code: None,
+                provider: None,
+                account: None,
+                host: None,
+            });
+        }
+        record(DiagnosticEvent {
+            level: DiagnosticLevel::Warn,
+            subsystem: "xbabel_core",
+            message: padded_marker("newest-rotation-marker"),
+            code: None,
+            provider: None,
+            account: None,
+            host: None,
+        });
+        let files = std::fs::read_dir(&dir)
+            .expect("read dir")
+            .map(|entry| entry.expect("entry").path())
+            .filter(|path| path.is_file())
+            .collect::<Vec<_>>();
+        assert!(
+            files.len() <= 5,
+            "expected at most five log files, found {}",
+            files.len()
+        );
+        let mut saw_large = false;
+        for path in &files {
+            let len = std::fs::metadata(path).expect("metadata").len();
+            assert!(len <= 1024 * 1024, "{} is {len} bytes", path.display());
+            if len > 512 * 1024 {
+                saw_large = true;
+            }
+        }
+        assert!(saw_large, "rotation cut files far below 1 MB");
+        let current = std::fs::read_to_string(dir.join("diagnostics.log")).expect("current log");
+        assert!(
+            current.contains("newest-rotation-marker"),
+            "newest line missing from diagnostics.log: {current}"
+        );
+        for path in &files {
+            let text = std::fs::read_to_string(path).expect("read rotated log");
+            assert!(
+                !text.contains("oldest-rotation-marker"),
+                "oldest line still in {}",
+                path.display()
+            );
+        }
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[test]
+    fn kept_line_is_also_written_to_stderr_when_a_terminal_is_attached() {
+        let _lock = lock_file_install();
+        let _log = RustLogGuard::set(None);
+        let mut stderr = CapturedStderr::terminal();
+        let dir = unique_temp_dir("install-tty");
+        std::fs::create_dir_all(&dir).expect("temp dir");
+        install_in(&dir);
+        record(warn_event("terminal sync broke"));
+        let file = std::fs::read_to_string(dir.join("diagnostics.log")).expect("log");
+        let line = file.lines().next().expect("file line");
+        let mirrored = stderr.contents().replace('\r', "");
+        assert!(
+            mirrored.contains(line),
+            "stderr {mirrored:?} does not contain {line}"
+        );
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[test]
+    fn kept_line_stays_in_the_file_when_no_terminal_is_attached() {
+        let _lock = lock_file_install();
+        let _log = RustLogGuard::set(None);
+        let mut stderr = CapturedStderr::detached();
+        let dir = unique_temp_dir("install-notty");
+        std::fs::create_dir_all(&dir).expect("temp dir");
+        install_in(&dir);
+        record(warn_event("quiet sync broke"));
+        let file = std::fs::read_to_string(dir.join("diagnostics.log")).expect("log");
+        assert!(file.contains("\"quiet sync broke\""), "{file}");
+        let mirrored = stderr.contents();
+        assert!(
+            !mirrored.contains("quiet sync broke"),
+            "stderr also had the line: {mirrored:?}"
+        );
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[test]
+    fn install_still_succeeds_when_the_log_cannot_be_created() {
+        let _lock = lock_file_install();
+        let _log = RustLogGuard::set(None);
+        let mut stderr = CapturedStderr::detached();
+        let dir = unique_temp_dir("install-blocked");
+        std::fs::create_dir_all(&dir).expect("temp dir");
+        let blocked = dir.join("not-a-directory");
+        std::fs::write(&blocked, "blocked").expect("blocker");
+        install_in(&blocked);
+        record(warn_event("kept-after-create-failure-one"));
+        record(warn_event("kept-after-create-failure-two"));
+        let mirrored = stderr.contents().replace('\r', "");
+        assert_eq!(
+            mirrored.matches("could not create diagnostics.log").count(),
+            1,
+            "{mirrored}"
+        );
+        assert!(
+            mirrored.contains("kept-after-create-failure-one"),
+            "{mirrored}"
+        );
+        assert!(
+            mirrored.contains("kept-after-create-failure-two"),
+            "{mirrored}"
+        );
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    fn warn_event(message: &str) -> DiagnosticEvent {
+        DiagnosticEvent {
+            level: DiagnosticLevel::Warn,
+            subsystem: "xbabel_core",
+            message: message.to_string(),
+            code: Some("sync_break".to_string()),
+            provider: None,
+            account: None,
+            host: None,
+        }
+    }
+
+    fn padded_marker(marker: &str) -> String {
+        let mut message = String::with_capacity(400_000);
+        message.push_str(marker);
+        message.push(' ');
+        while message.len() < 400_000 {
+            message.push('m');
+        }
+        message
+    }
+
+    fn unique_temp_dir(label: &str) -> std::path::PathBuf {
+        std::env::temp_dir().join(format!(
+            "xbabel-diag-{label}-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .expect("clock")
+                .as_nanos()
+        ))
+    }
+
     fn capture_marker(marker: &str) -> Vec<String> {
         let capture = install_capture();
         record(DiagnosticEvent {
@@ -752,6 +1112,107 @@ mod tests {
         match value {
             Some(value) => unsafe { std::env::set_var(key, value) },
             None => unsafe { std::env::remove_var(key) },
+        }
+    }
+
+    unsafe extern "C" {
+        fn grantpt(fd: i32) -> i32;
+        fn unlockpt(fd: i32) -> i32;
+        fn ptsname_r(fd: i32, buf: *mut i8, buflen: usize) -> i32;
+        #[link_name = "dup"]
+        fn c_dup(fd: i32) -> i32;
+        #[link_name = "dup2"]
+        fn c_dup2(oldfd: i32, newfd: i32) -> i32;
+        #[link_name = "close"]
+        fn c_close(fd: i32) -> i32;
+        #[link_name = "fcntl"]
+        fn c_fcntl(fd: i32, cmd: i32, ...) -> i32;
+    }
+
+    struct CapturedStderr {
+        saved: i32,
+        reader: Box<dyn Read>,
+    }
+
+    impl CapturedStderr {
+        fn terminal() -> Self {
+            let master = OpenOptions::new()
+                .read(true)
+                .write(true)
+                .open("/dev/ptmx")
+                .expect("ptmx");
+            // SAFETY: `master` is an open PTY master. These calls stay on this thread,
+            // which holds the file-install lock, and `ptsname_r` writes into `name_buf`.
+            unsafe {
+                assert_eq!(grantpt(master.as_raw_fd()), 0, "grantpt");
+                assert_eq!(unlockpt(master.as_raw_fd()), 0, "unlockpt");
+                let mut name_buf = [0i8; 64];
+                assert_eq!(
+                    ptsname_r(master.as_raw_fd(), name_buf.as_mut_ptr(), name_buf.len()),
+                    0,
+                    "ptsname_r"
+                );
+                let name = CStr::from_ptr(name_buf.as_ptr())
+                    .to_str()
+                    .expect("pts name")
+                    .to_string();
+                let slave = OpenOptions::new()
+                    .read(true)
+                    .write(true)
+                    .open(name)
+                    .expect("pts");
+                set_nonblock(master.as_raw_fd());
+                Self::swap_stderr(slave.as_raw_fd(), Box::new(master))
+            }
+        }
+
+        fn detached() -> Self {
+            let (reader, writer) = UnixStream::pair().expect("socketpair");
+            reader.set_nonblocking(true).expect("nonblock");
+            // SAFETY: `writer` is one end of a private socketpair, not a terminal.
+            unsafe { Self::swap_stderr(writer.as_raw_fd(), Box::new(reader)) }
+        }
+
+        /// Replace stderr with `fd` until this value is dropped.
+        unsafe fn swap_stderr(fd: i32, reader: Box<dyn Read>) -> Self {
+            // SAFETY: caller holds the file-install lock and passes a live fd.
+            let saved = unsafe { c_dup(2) };
+            assert!(saved >= 0, "dup stderr");
+            assert_eq!(unsafe { c_dup2(fd, 2) }, 2, "dup2 stderr");
+            Self { saved, reader }
+        }
+
+        fn contents(&mut self) -> String {
+            let mut buf = Vec::new();
+            let mut chunk = [0u8; 4096];
+            loop {
+                match self.reader.read(&mut chunk) {
+                    Ok(0) => break,
+                    Ok(n) => buf.extend_from_slice(&chunk[..n]),
+                    Err(err) if err.kind() == std::io::ErrorKind::WouldBlock => break,
+                    Err(err) => panic!("read stderr: {err}"),
+                }
+            }
+            String::from_utf8_lossy(&buf).into_owned()
+        }
+    }
+
+    impl Drop for CapturedStderr {
+        fn drop(&mut self) {
+            // SAFETY: `saved` is the stderr fd saved by `swap_stderr` on this thread.
+            unsafe {
+                c_dup2(self.saved, 2);
+                c_close(self.saved);
+            }
+        }
+    }
+
+    fn set_nonblock(fd: i32) {
+        // SAFETY: `fd` is the PTY master opened in this test. Linux F_GETFL=3, F_SETFL=4, O_NONBLOCK=0o4000.
+        unsafe {
+            let flags = c_fcntl(fd, 3);
+            assert!(flags >= 0, "F_GETFL");
+            assert!(c_fcntl(fd, 4, flags | 0o4000) >= 0, "F_SETFL");
         }
     }
 }
