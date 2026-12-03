@@ -32,3 +32,5 @@ Throwaway technical spikes created with `/prototype` before locking down Milesto
    Personal 1:1 uses Skype flightproxy conv/cc, Trouter, and `edge.skype.com/trap/tokens`. Org `epconv` URLs are not a drop-in. See [teams-personal-calling-capture README](teams-personal-calling-capture/README.md).
 14. **Spike — `spikes/teams-personal-call-attach` (TURN via SkypeToken, 2026-12-03)**
    Page-fetch with an in-page SkypeToken gets a trap/tokens grant. `CallEngine` was not started; Org `epconv` + IC3 stay the wrong signalling path. See [teams-personal-call-attach README](teams-personal-call-attach/README.md).
+15. **Spike — `spikes/column-scroll-contract` (throwaway HTML, Variant A chosen)**
+   Three scroll contracts for Settings master-detail when the window is smaller than the content. **Variant A (independent pane scrolls)** chosen — master and detail each own a scrollbar; rail/area nav never scroll. See [column-scroll-contract README](column-scroll-contract/README.md) and [ADR-0021](../docs/adr/0021-column-scroll-contract.md).

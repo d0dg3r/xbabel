@@ -1,0 +1,862 @@
+<!DOCTYPE html>
+<!--
+  PROTOTYPE. Not production. Verdict: Variant A (independent pane scrolls).
+  Question: Which column scrolls when the window is smaller than the content?
+  Host: Settings Teams-Studio master-detail (settings-shell Variant A).
+  Three scroll contracts A|B|C + height/density/detail presets.
+  Switchable via ?variant=&height=&density=&detail=, keyboard ← →, or bottom bar.
+  Open: xdg-open spikes/column-scroll-contract/index.html
+  ADR: docs/adr/0021-column-scroll-contract.md
+-->
+<html lang="de-CH">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>xbabel · Column Scroll Contract · Prototyp</title>
+<style>
+  :root {
+    --bg-deep: #060B19;
+    --bg-rail: #080F22;
+    --bg-base: #0B132B;
+    --bg-surface: #111C3A;
+    --bg-card: #152246;
+    --bg-elevated: #1B2B56;
+    --border-subtle: rgba(148, 163, 184, 0.12);
+    --border-mid: rgba(148, 163, 184, 0.22);
+    --border-gold: rgba(245, 197, 66, 0.42);
+    --gold: #F5C542;
+    --gold-hover: #FAD365;
+    --gold-tint: rgba(245, 197, 66, 0.13);
+    --gold-tint-strong: rgba(245, 197, 66, 0.22);
+    --text: #F8FAFC;
+    --text-sec: #CBD5E1;
+    --text-muted: #8A9BB5;
+    --ok: #34D399;
+    --ok-tint: rgba(52, 211, 153, 0.14);
+    --warn: #FBBF24;
+    --warn-tint: rgba(251, 191, 36, 0.14);
+    --err: #F87171;
+    --err-tint: rgba(248, 113, 113, 0.14);
+    --rail-w: 220px;
+    --area-w: 200px;
+    --master-w: 300px;
+    --shadow-float: 0 24px 64px rgba(2, 6, 23, 0.65);
+  }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0; height: 100%; overflow: hidden;
+    background: #020617; color: var(--text);
+    font: 13.5px/1.45 "Inter", "Segoe UI", system-ui, -apple-system, sans-serif;
+    -webkit-font-smoothing: antialiased;
+  }
+  button, input { font: inherit; color: inherit; }
+  button { cursor: pointer; }
+  ::-webkit-scrollbar { width: 8px; height: 8px; }
+  ::-webkit-scrollbar-track { background: transparent; }
+  ::-webkit-scrollbar-thumb {
+    background: rgba(245, 197, 66, 0.35);
+    border-radius: 99px;
+    border: 2px solid transparent;
+    background-clip: padding-box;
+  }
+  ::-webkit-scrollbar-thumb:hover { background: rgba(245, 197, 66, 0.55); background-clip: padding-box; }
+
+  /* Gold outline on live scroll owners so the contract is visible */
+  .scroll-owner {
+    outline: 1px dashed rgba(245, 197, 66, 0.55);
+    outline-offset: -1px;
+    position: relative;
+  }
+  .scroll-owner::after {
+    content: attr(data-scroll-label);
+    position: absolute; top: 6px; right: 8px; z-index: 5;
+    font-size: 10px; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase;
+    color: #080F22; background: var(--gold); padding: 2px 7px; border-radius: 99px;
+    pointer-events: none; box-shadow: 0 4px 12px rgba(0,0,0,0.35);
+  }
+
+  #host {
+    height: 100vh; width: 100vw;
+    display: grid; place-items: center;
+    padding: 16px 16px 96px;
+    background:
+      radial-gradient(ellipse at 30% 18%, rgba(245, 197, 66, 0.06), transparent 48%),
+      #020617;
+  }
+  #frame {
+    width: var(--frame-w);
+    height: var(--frame-h);
+    max-width: 100%;
+    max-height: 100%;
+    display: flex; flex-direction: column;
+    background: var(--bg-base);
+    border: 1px solid var(--border-mid);
+    border-radius: 12px;
+    overflow: hidden;
+    box-shadow: var(--shadow-float);
+    transition: width .16s ease, height .16s ease;
+  }
+  #frame.height-short  { --frame-w: 1180px; --frame-h: 520px; }
+  #frame.height-normal { --frame-w: 1280px; --frame-h: 780px; }
+  #frame.height-tall   { --frame-w: 1440px; --frame-h: 920px; }
+
+  .titlebar {
+    height: 44px; flex: none;
+    background: var(--bg-deep);
+    border-bottom: 1px solid var(--border-subtle);
+    display: grid; grid-template-columns: var(--rail-w) 1fr auto;
+    align-items: center; padding: 0 14px; gap: 12px;
+  }
+  .brand { display: flex; align-items: center; gap: 9px; font-weight: 700; font-size: 14.5px; }
+  .brand-mark {
+    width: 22px; height: 22px; border-radius: 6px; background: var(--gold);
+    color: #080F22; display: grid; place-items: center; font-weight: 900; font-size: 12px;
+  }
+  .brand-sub {
+    font-size: 10.5px; font-weight: 600; color: var(--text-muted);
+    padding: 2px 6px; border-radius: 6px; background: rgba(255,255,255,0.05);
+  }
+  .cmd-bar {
+    max-width: 420px; width: 100%; justify-self: center;
+    display: flex; align-items: center; gap: 8px;
+    background: var(--bg-surface); border: 1px solid var(--border-subtle);
+    border-radius: 8px; padding: 5px 11px; color: var(--text-muted); font-size: 12px;
+  }
+  .cmd-bar kbd {
+    margin-left: auto; font-size: 10.5px; padding: 1px 6px; border-radius: 5px;
+    background: rgba(255,255,255,0.06); border: 1px solid var(--border-subtle); color: var(--text-sec);
+  }
+  .top-meta { display: flex; align-items: center; gap: 8px; color: var(--text-muted); font-size: 11.5px; }
+  .geo-chip {
+    font-size: 10.5px; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase;
+    padding: 3px 8px; border-radius: 99px; border: 1px solid var(--border-gold);
+    color: var(--gold); background: var(--gold-tint);
+  }
+
+  .workspace { flex: 1; min-height: 0; min-width: 0; display: flex; }
+
+  .rail {
+    width: var(--rail-w); flex: none;
+    background: var(--bg-rail);
+    border-right: 1px solid var(--border-subtle);
+    padding: 12px 8px;
+    display: flex; flex-direction: column; gap: 2px;
+  }
+  .rail-kicker {
+    font-size: 10px; text-transform: uppercase; letter-spacing: 0.08em;
+    color: var(--text-muted); font-weight: 700; padding: 8px 10px 4px;
+  }
+  .rail-btn {
+    display: flex; align-items: center; gap: 9px; width: 100%;
+    border: 0; background: transparent; color: var(--text-sec);
+    padding: 7px 10px; border-radius: 8px; text-align: left; font-weight: 500;
+  }
+  .rail-btn.on { background: var(--gold-tint); color: var(--gold); font-weight: 650; }
+  .rail-spacer { flex: 1; }
+  .rail-note {
+    margin: 6px 4px; padding: 9px; border-radius: 9px;
+    background: rgba(255,255,255,0.03); border: 1px solid var(--border-subtle);
+    font-size: 11px; color: var(--text-muted); line-height: 1.35;
+  }
+
+  .center {
+    flex: 1; min-width: 0; min-height: 0;
+    display: flex; flex-direction: column;
+    overflow: hidden;
+  }
+
+  /* Settings shell shared chrome */
+  .settings {
+    flex: 1; min-height: 0; min-width: 0;
+    display: flex;
+    overflow: hidden;
+  }
+  .area-nav {
+    width: var(--area-w); flex: none;
+    background: rgba(8, 15, 34, 0.65);
+    border-right: 1px solid var(--border-subtle);
+    padding: 16px 12px;
+    display: flex; flex-direction: column; gap: 4px;
+  }
+  .area-nav h1 { margin: 0 4px 10px; font-size: 17px; font-weight: 700; letter-spacing: -0.015em; }
+  .area-btn {
+    display: block; width: 100%; text-align: left;
+    border: 0; background: transparent; color: var(--text-sec);
+    padding: 9px 11px; border-radius: 9px; font-weight: 500;
+  }
+  .area-btn.on { background: var(--gold-tint); color: var(--gold); font-weight: 600; }
+  .area-sub { display: block; font-size: 11px; color: var(--text-muted); font-weight: 400; margin-top: 1px; }
+
+  .stage {
+    flex: 1; min-width: 0; min-height: 0;
+    display: flex; flex-direction: column;
+    overflow: hidden;
+  }
+  .stage-head {
+    flex: none;
+    padding: 14px 20px 12px;
+    border-bottom: 1px solid var(--border-subtle);
+    display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  }
+  .stage-head h2 { margin: 0; font-size: 18px; font-weight: 700; letter-spacing: -0.015em; }
+  .stage-head p { margin: 3px 0 0; font-size: 12px; color: var(--text-muted); }
+
+  .split {
+    flex: 1; min-height: 0; min-width: 0;
+    display: flex;
+  }
+  .master {
+    width: var(--master-w); flex: none;
+    border-right: 1px solid var(--border-subtle);
+    background: rgba(255,255,255,0.01);
+    display: flex; flex-direction: column;
+    min-height: 0;
+  }
+  .master-tools {
+    flex: none;
+    padding: 10px 12px;
+    border-bottom: 1px solid var(--border-subtle);
+    display: flex; flex-direction: column; gap: 8px;
+  }
+  .search {
+    width: 100%; background: var(--bg-deep); border: 1px solid var(--border-mid);
+    border-radius: 8px; padding: 7px 10px; color: var(--text); font-size: 12.5px;
+  }
+  .search:focus { outline: none; border-color: var(--gold); box-shadow: 0 0 0 2px var(--gold-tint); }
+  .master-body {
+    flex: 1; min-height: 0;
+    display: flex; flex-direction: column; gap: 6px;
+    padding: 10px 12px 20px;
+  }
+  .group-lbl {
+    font-size: 10.5px; text-transform: uppercase; letter-spacing: 0.07em;
+    color: var(--text-muted); font-weight: 700; margin: 6px 2px 2px;
+  }
+  .acc-item {
+    display: flex; align-items: flex-start; gap: 10px; width: 100%; text-align: left;
+    padding: 10px 11px; border-radius: 10px;
+    background: var(--bg-surface); border: 1px solid var(--border-subtle);
+  }
+  .acc-item:hover { background: var(--bg-card); border-color: var(--border-mid); }
+  .acc-item.on { background: var(--bg-card); border-color: var(--border-gold); }
+  .acc-avatar {
+    width: 28px; height: 28px; border-radius: 8px; flex: none;
+    display: grid; place-items: center; font-size: 10px; font-weight: 800; color: #fff;
+  }
+  .acc-title { font-weight: 650; font-size: 13px; }
+  .acc-id { font-size: 11.5px; color: var(--text-muted); margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .acc-caps { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 6px; }
+  .pill {
+    display: inline-flex; align-items: center; gap: 4px;
+    font-size: 10.5px; font-weight: 600; padding: 2px 7px; border-radius: 99px;
+    border: 1px solid transparent; white-space: nowrap;
+  }
+  .pill.ok { background: var(--ok-tint); color: var(--ok); }
+  .pill.warn { background: var(--warn-tint); color: var(--warn); }
+  .pill.err { background: var(--err-tint); color: var(--err); }
+  .pill.ctx { background: rgba(96,165,250,0.13); color: #93C5FD; }
+  .pill.cap { background: rgba(255,255,255,0.055); color: var(--text-sec); font-weight: 500; border-color: var(--border-subtle); }
+
+  .detail {
+    flex: 1; min-width: 0; min-height: 0;
+    display: flex; flex-direction: column;
+  }
+  .detail-inner {
+    padding: 18px 22px 28px;
+    display: flex; flex-direction: column; gap: 14px;
+  }
+  .panel {
+    background: var(--bg-card); border: 1px solid var(--border-subtle);
+    border-radius: 12px; padding: 16px 18px;
+  }
+  .panel h3 { margin: 0 0 6px; font-size: 14.5px; font-weight: 650; }
+  .panel p, .panel li { font-size: 12.5px; color: var(--text-sec); }
+  .panel ul { margin: 8px 0 0; padding-left: 18px; }
+  .banner {
+    border-radius: 10px; padding: 11px 13px; font-size: 12.5px; line-height: 1.4;
+    border: 1px solid transparent;
+  }
+  .banner.err { background: var(--err-tint); border-color: rgba(248,113,113,0.35); color: #FECACA; }
+  .kv { display: flex; justify-content: space-between; gap: 12px; padding: 9px 0; border-bottom: 1px solid var(--border-subtle); font-size: 12.5px; }
+  .kv:last-child { border-bottom: 0; }
+  .kv span { color: var(--text-muted); }
+  .clip-hint {
+    margin-top: auto; padding: 10px 12px; border-top: 1px dashed var(--border-mid);
+    font-size: 11.5px; color: var(--warn); background: rgba(251, 191, 36, 0.08);
+  }
+  .btn-gold {
+    border: 0; background: linear-gradient(180deg, var(--gold-hover), var(--gold));
+    color: #080F22; font-weight: 700; padding: 7px 12px; border-radius: 8px;
+  }
+  .btn-ghost {
+    border: 1px solid var(--border-mid); background: rgba(255,255,255,0.03);
+    color: var(--text-sec); font-weight: 500; padding: 6px 11px; border-radius: 8px;
+  }
+
+  /* ========== VARIANT A — independent pane scrolls ========== */
+  .variant-A .area-nav { overflow: hidden; }
+  .variant-A .master-body { overflow-y: auto; }
+  .variant-A .detail { overflow-y: auto; }
+  .variant-A .split { overflow: hidden; }
+
+  /* ========== VARIANT B — one stage scroll ========== */
+  .variant-B .stage { overflow: hidden; }
+  .variant-B .stage-scroll {
+    flex: 1; min-height: 0; overflow-y: auto;
+  }
+  .variant-B .split {
+    /* columns grow with content; no inner scroll */
+    min-height: min-content;
+    align-items: stretch;
+    overflow: visible;
+  }
+  .variant-B .master {
+    min-height: min-content;
+    height: auto;
+    overflow: visible;
+  }
+  .variant-B .master-body {
+    overflow: visible;
+    flex: none;
+  }
+  .variant-B .detail {
+    overflow: visible;
+    height: auto;
+  }
+  .variant-B .detail-inner { padding-bottom: 48px; }
+
+  /* ========== VARIANT C — detail-only; master clips ========== */
+  .variant-C .area-nav { overflow: hidden; }
+  .variant-C .master-body {
+    overflow: hidden; /* no scrollbar — clip + search */
+  }
+  .variant-C .detail { overflow-y: auto; }
+  .variant-C .split { overflow: hidden; }
+
+  /* Prototype chrome */
+  #proto-bar {
+    position: fixed; left: 50%; bottom: 16px; transform: translateX(-50%);
+    z-index: 40;
+    display: flex; align-items: center; gap: 10px;
+    padding: 8px 10px;
+    background: rgba(8, 15, 34, 0.94);
+    border: 1px solid var(--border-mid);
+    border-radius: 999px;
+    box-shadow: var(--shadow-float);
+    backdrop-filter: blur(10px);
+    max-width: calc(100vw - 24px);
+  }
+  #proto-bar .nav {
+    width: 34px; height: 34px; border-radius: 999px;
+    border: 1px solid var(--border-mid); background: rgba(255,255,255,0.04);
+    color: var(--text); font-size: 16px; display: grid; place-items: center;
+  }
+  #proto-bar .nav:hover { background: var(--gold-tint); border-color: var(--border-gold); color: var(--gold); }
+  #proto-meta { min-width: 220px; max-width: 320px; }
+  #proto-label { font-weight: 700; font-size: 12.5px; color: var(--gold); }
+  #proto-desc { font-size: 11px; color: var(--text-muted); line-height: 1.3; margin-top: 1px; }
+  .seg {
+    display: inline-flex; background: rgba(255,255,255,0.04);
+    padding: 3px; border-radius: 999px; border: 1px solid var(--border-subtle); gap: 2px;
+  }
+  .seg button {
+    border: 0; background: transparent; color: var(--text-muted);
+    padding: 5px 9px; border-radius: 999px; font-size: 11px; font-weight: 600;
+  }
+  .seg button.on { background: var(--gold-tint-strong); color: var(--gold); }
+  #proto-state-btn {
+    border: 1px solid var(--border-mid); background: rgba(255,255,255,0.04);
+    color: var(--text-sec); border-radius: 999px; padding: 7px 11px; font-size: 11px; font-weight: 650;
+  }
+  #proto-inspector {
+    display: none; position: fixed; right: 16px; bottom: 78px; z-index: 39;
+    width: min(420px, calc(100vw - 32px)); max-height: 42vh; overflow: auto;
+    background: rgba(8, 15, 34, 0.96); border: 1px solid var(--border-mid);
+    border-radius: 12px; padding: 12px 14px; color: var(--text-sec);
+    font: 11.5px/1.4 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    white-space: pre-wrap; box-shadow: var(--shadow-float);
+  }
+  #proto-inspector.open { display: block; }
+</style>
+</head>
+<body>
+<div id="host"><div id="frame"></div></div>
+
+<div id="proto-bar" role="toolbar" aria-label="Prototype switcher">
+  <button type="button" class="nav" id="prev" aria-label="Vorherige Variante">←</button>
+  <div id="proto-meta">
+    <div id="proto-label">A · …</div>
+    <div id="proto-desc">…</div>
+  </div>
+  <button type="button" class="nav" id="next" aria-label="Nächste Variante">→</button>
+  <div class="seg" id="height-seg" title="Fensterhöhe"></div>
+  <div class="seg" id="density-seg" title="Kontodichte"></div>
+  <div class="seg" id="detail-seg" title="Detail-Länge"></div>
+  <button type="button" id="proto-state-btn">State</button>
+</div>
+<pre id="proto-inspector"></pre>
+
+<script>
+const PROVIDERS = {
+  "teams-org": { short: "TO", bg: "#2563EB" },
+  "teams-pers": { short: "TP", bg: "#7C3AED" },
+  google: { short: "G", bg: "#DC2626" },
+  icloud: { short: "iC", bg: "#64748B" },
+  slack: { short: "SL", bg: "#6D28D9" },
+  matrix: { short: "MX", bg: "#047857" },
+  talk: { short: "TK", bg: "#0E7490" },
+  sip: { short: "SIP", bg: "#B45309" },
+  zoom: { short: "Z", bg: "#0F766E" },
+  jitsi: { short: "J", bg: "#1D4ED8" },
+  caldav: { short: "CD", bg: "#0369A1" },
+  ics: { short: "ICS", bg: "#475569" },
+  imap: { short: "IM", bg: "#334155" },
+  carddav: { short: "AB", bg: "#4338CA" },
+};
+
+const ACCOUNTS_BASE = [
+  { id: "acc-teams-org", providerId: "teams-org", title: "Example AG", identity: "joe@example.com", context: "Work", status: "ok", statusText: "Library-Session aktiv", caps: ["Chat", "Org-Calls", "Graph-Kalender"] },
+  { id: "acc-teams-pers", providerId: "teams-pers", title: "Microsoft Privat", identity: "joe.personal@outlook.example.com", context: "Personal", status: "ok", statusText: "Headless verbunden", caps: ["1:1 Chat", "MeetingStage"] },
+  { id: "acc-google", providerId: "google", title: "Google Privat", identity: "jo.android@example.com", context: "Personal", status: "ok", statusText: "Sync vor 2 Min.", caps: ["Kalender", "Meet", "Gmail"] },
+  { id: "acc-icloud", providerId: "icloud", title: "iCloud Familie", identity: "joe@icloud.example.com", context: "Personal", status: "err", statusText: "App-Passwort abgelaufen", errorBanner: "iCloud 401 — Cache bleibt sichtbar, bis ein neues App-Passwort hinterlegt ist.", caps: ["6 Kalender"] },
+  { id: "acc-slack", providerId: "slack", title: "KMU-Hub Workspace", identity: "kmu-hub.slack.com · @joe", context: "Work", status: "ok", statusText: "14 Kanäle / DMs", caps: ["Chat"] },
+  { id: "acc-matrix", providerId: "matrix", title: "Chaos & Ops", identity: "@joe:matrix.org", context: "Work", status: "ok", statusText: "E2EE Sync", caps: ["Chat"] },
+  { id: "acc-talk", providerId: "talk", title: "UCC Pro Cloud", identity: "cloud.ucc-pro.ch · joe", context: "Work", status: "ok", statusText: "Bereit", caps: ["Talk", "MeetingStage"] },
+  { id: "acc-sip", providerId: "sip", title: "Büro +41 44 580 12 90", identity: "sip.peoplefone.ch", context: "Work", status: "warn", statusText: "Registrierung läuft…", caps: ["Telefonie"] },
+];
+
+const ACCOUNTS_EXTRA = [
+  { id: "acc-zoom", providerId: "zoom", title: "Zoom Work", identity: "joe@example.com", context: "Work", status: "ok", statusText: "OAuth ok", caps: ["MeetingStage"] },
+  { id: "acc-jitsi", providerId: "jitsi", title: "Jitsi Self-Host", identity: "meet.firma.ch", context: "Work", status: "ok", statusText: "Bereit", caps: ["MeetingStage"] },
+  { id: "acc-caldav", providerId: "caldav", title: "Firma CalDAV", identity: "cal.firma.ch · joe", context: "Work", status: "ok", statusText: "Sync ok", caps: ["Kalender"] },
+  { id: "acc-ics", providerId: "ics", title: "Feiertage ZH", identity: "feiertage.ch/zh.ics", context: "Work", status: "ok", statusText: "Nur Lesen", caps: ["ICS"] },
+  { id: "acc-imap", providerId: "imap", title: "IMAP Proton", identity: "imap.protonmail.ch", context: "Personal", status: "ok", statusText: "Index aktuell", caps: ["Mail-Kontext"] },
+  { id: "acc-carddav", providerId: "carddav", title: "CardDAV Home", identity: "contacts.example.ch", context: "Personal", status: "warn", statusText: "Langsamer Sync", caps: ["Kontakte"] },
+];
+
+const AREAS = [
+  { id: "accounts", label: "Konten & Dienste", sub: "Provider & Sessions" },
+  { id: "hub", label: "Hub & Ruhezeiten", sub: "Sprache, Defaults" },
+  { id: "babelfish", label: "Babelfish & MCP", sub: "Entwürfe, Ollama" },
+  { id: "backup", label: "Sicherung", sub: "HubBackup" },
+  { id: "devices", label: "Geräte & Audio", sub: "Mikro, Kamera, Hotkeys" },
+  { id: "privacy", label: "Privatsphäre", sub: "Telemetrie aus" },
+  { id: "advanced", label: "Erweitert", sub: "Debug, CDP, Logs" },
+];
+
+const VARIANTS = [
+  ["A", "Unabhängige Pane-Scrolls", "Master und Detail je eigener Scrollbalken. Area-Nav und Rail scrollen nie."],
+  ["B", "Ein Stage-Scroll", "Liste + Detail wachsen mit Inhalt; ein Scrollbalken am Settings-Body. Spalten bleiben nebeneinander."],
+  ["C", "Detail-only (Master clippt)", "Nur Detail scrollt. Master ohne Scrollbalken — Suche + Clip. Versteckte Konten nur über Suche."],
+];
+const HEIGHTS = [
+  ["short", "Kurz"],
+  ["normal", "Normal"],
+  ["tall", "Hoch"],
+];
+const DENSITIES = [
+  ["many", "Viele Konten"],
+  ["few", "Wenige"],
+];
+const DETAILS = [
+  ["long", "Langes Detail"],
+  ["short", "Kurzes Detail"],
+];
+
+const state = {
+  variant: "A",
+  height: "short",
+  density: "many",
+  detail: "long",
+  selectedAccountId: "acc-icloud",
+  search: "",
+  showInspector: false,
+};
+
+function esc(s) {
+  return String(s)
+    .replaceAll("&", "&amp;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;")
+    .replaceAll('"', "&quot;");
+}
+
+function accounts() {
+  const list = state.density === "many"
+    ? ACCOUNTS_BASE.concat(ACCOUNTS_EXTRA)
+    : ACCOUNTS_BASE.slice(0, 3);
+  const q = state.search.trim().toLowerCase();
+  if (!q) return list;
+  return list.filter((a) =>
+    (a.title + a.identity + a.context + a.providerId).toLowerCase().includes(q)
+  );
+}
+
+function selected() {
+  const list = accounts();
+  return list.find((a) => a.id === state.selectedAccountId) || list[0] || ACCOUNTS_BASE[0];
+}
+
+function statusPill(a) {
+  if (a.status === "err") return `<span class="pill err">${esc(a.statusText)}</span>`;
+  if (a.status === "warn") return `<span class="pill warn">${esc(a.statusText)}</span>`;
+  return `<span class="pill ok">${esc(a.statusText)}</span>`;
+}
+
+function renderMasterList(opts) {
+  const list = accounts();
+  const allCount = (state.density === "many" ? ACCOUNTS_BASE.concat(ACCOUNTS_EXTRA) : ACCOUNTS_BASE.slice(0, 3)).length;
+  const groups = [
+    ["Work", list.filter((a) => a.context === "Work")],
+    ["Personal", list.filter((a) => a.context === "Personal")],
+  ];
+  const sel = selected();
+  let html = "";
+  for (const [name, rows] of groups) {
+    if (!rows.length) continue;
+    html += `<div class="group-lbl">${esc(name)} (${rows.length})</div>`;
+    for (const a of rows) {
+      const p = PROVIDERS[a.providerId] || { short: "?", bg: "#475569" };
+      const on = a.id === sel.id ? " on" : "";
+      html += `
+        <button type="button" class="acc-item${on}" data-acc="${esc(a.id)}">
+          <span class="acc-avatar" style="background:${p.bg}">${esc(p.short)}</span>
+          <span style="min-width:0;flex:1">
+            <div class="acc-title">${esc(a.title)}</div>
+            <div class="acc-id">${esc(a.identity)}</div>
+            <div class="acc-caps">
+              <span class="pill ctx">${esc(a.context)}</span>
+              ${statusPill(a)}
+              ${a.caps.slice(0, 2).map((c) => `<span class="pill cap">${esc(c)}</span>`).join("")}
+            </div>
+          </span>
+        </button>`;
+    }
+  }
+  if (!list.length) {
+    html = `<div style="padding:12px;color:var(--text-muted);font-size:12.5px">Keine Konten für «${esc(state.search)}».</div>`;
+  }
+  const clipped = opts && opts.clipHint && list.length < allCount && !state.search
+    ? `<div class="clip-hint">Master clippt · ${allCount - list.length === 0 ? "unterer Teil verdeckt" : `${allCount} Konten`} — suche statt scrollen</div>`
+    : (opts && opts.clipHint
+      ? `<div class="clip-hint">Kein Scrollbalken hier · überstehende Zeilen sind abgeschnitten · Suche öffnet versteckte Konten</div>`
+      : "");
+  return html + clipped;
+}
+
+function detailBlocks(acc) {
+  const blocks = [];
+  if (acc.errorBanner) {
+    blocks.push(`<div class="banner err">${esc(acc.errorBanner)}</div>`);
+  }
+  blocks.push(`
+    <div class="panel">
+      <h3>${esc(acc.title)}</h3>
+      <p>${esc(acc.identity)} · ${esc(acc.context)}</p>
+      <div class="kv"><span>Status</span><strong>${esc(acc.statusText)}</strong></div>
+      <div class="kv"><span>Provider</span><strong>${esc(acc.providerId)}</strong></div>
+      <div class="kv"><span>Capabilities</span><strong>${esc(acc.caps.join(", "))}</strong></div>
+    </div>`);
+  blocks.push(`
+    <div class="panel">
+      <h3>Session & Sicherheit</h3>
+      <ul>
+        <li>Zero-Token-Regel: keine Teams-/MSAL-Tokens auf Disk</li>
+        <li>Secrets nur im OS-Keyring</li>
+        <li>Partition / Account-Id bleibt in config.toml</li>
+      </ul>
+    </div>`);
+  if (state.detail === "long") {
+    for (let i = 1; i <= 8; i++) {
+      blocks.push(`
+        <div class="panel">
+          <h3>Detail-Block ${i}</h3>
+          <p>Absichtlich langer Inhalt, damit Overflow erzwungen wird. In Variante A/C scrollt nur diese Spalte; in B wandert der gemeinsame Stage-Scroll.</p>
+          <ul>
+            <li>Kalender-Ressource ${i}a — Schreibbar</li>
+            <li>Kalender-Ressource ${i}b — Nur Lesen</li>
+            <li>Webhook / Sync-Hinweis ${i}c</li>
+          </ul>
+        </div>`);
+    }
+  } else {
+    blocks.push(`
+      <div class="panel">
+        <h3>Kurzes Detail</h3>
+        <p>Wenige Zeilen — Overflow kommt vor allem von der Kontoliste bzw. der kurzen Fensterhöhe.</p>
+      </div>`);
+  }
+  blocks.push(`
+    <div class="panel" style="display:flex;gap:8px;flex-wrap:wrap">
+      <button type="button" class="btn-gold">Änderungen speichern</button>
+      <button type="button" class="btn-ghost">Konto trennen</button>
+    </div>`);
+  return blocks.join("");
+}
+
+function renderTitlebar() {
+  return `
+    <div class="titlebar">
+      <div class="brand">
+        <span class="brand-mark">x</span>
+        xbabel
+        <span class="brand-sub">PROTOTYPE</span>
+      </div>
+      <div class="cmd-bar">Befehlspalette <kbd>Ctrl+K</kbd></div>
+      <div class="top-meta">
+        <span class="geo-chip">${esc(state.variant)} · ${esc(state.height)}</span>
+        Scroll-Vertrag
+      </div>
+    </div>`;
+}
+
+function renderRail() {
+  return `
+    <aside class="rail">
+      <div class="rail-kicker">Bereiche</div>
+      <button type="button" class="rail-btn">Today</button>
+      <button type="button" class="rail-btn">Chat</button>
+      <button type="button" class="rail-btn">Calls</button>
+      <button type="button" class="rail-btn">Kalender</button>
+      <button type="button" class="rail-btn on">Einstellungen</button>
+      <div class="rail-spacer"></div>
+      <div class="rail-note">Rail scrollt <strong>nie</strong> — in allen Varianten. Goldene Markierung = aktiver Scroll-Owner.</div>
+    </aside>`;
+}
+
+function renderAreaNav() {
+  return `
+    <nav class="area-nav">
+      <h1>Einstellungen</h1>
+      ${AREAS.map((a, i) => `
+        <button type="button" class="area-btn${i === 0 ? " on" : ""}">
+          ${esc(a.label)}
+          <span class="area-sub">${esc(a.sub)}</span>
+        </button>`).join("")}
+    </nav>`;
+}
+
+function renderVariantA() {
+  const acc = selected();
+  return `
+    <div class="settings">
+      ${renderAreaNav()}
+      <div class="stage">
+        <div class="stage-head">
+          <div>
+            <h2>Konten & Dienste</h2>
+            <p>A · Master und Detail scrollen unabhängig</p>
+          </div>
+          <button type="button" class="btn-gold">Konto hinzufügen</button>
+        </div>
+        <div class="split">
+          <div class="master">
+            <div class="master-tools">
+              <input class="search" data-search placeholder="Konto suchen…" value="${esc(state.search)}" />
+            </div>
+            <div class="master-body scroll-owner" data-scroll-label="Master scrollt">${renderMasterList()}</div>
+          </div>
+          <div class="detail scroll-owner" data-scroll-label="Detail scrollt">
+            <div class="detail-inner">${detailBlocks(acc)}</div>
+          </div>
+        </div>
+      </div>
+    </div>`;
+}
+
+function renderVariantB() {
+  const acc = selected();
+  return `
+    <div class="settings">
+      ${renderAreaNav()}
+      <div class="stage">
+        <div class="stage-head">
+          <div>
+            <h2>Konten & Dienste</h2>
+            <p>B · Ein Scroll für den ganzen Settings-Body</p>
+          </div>
+          <button type="button" class="btn-gold">Konto hinzufügen</button>
+        </div>
+        <div class="stage-scroll scroll-owner" data-scroll-label="Stage scrollt">
+          <div class="split">
+            <div class="master">
+              <div class="master-tools">
+                <input class="search" data-search placeholder="Konto suchen…" value="${esc(state.search)}" />
+              </div>
+              <div class="master-body">${renderMasterList()}</div>
+            </div>
+            <div class="detail">
+              <div class="detail-inner">${detailBlocks(acc)}</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>`;
+}
+
+function renderVariantC() {
+  const acc = selected();
+  const all = state.density === "many" ? ACCOUNTS_BASE.concat(ACCOUNTS_EXTRA) : ACCOUNTS_BASE.slice(0, 3);
+  const visible = accounts();
+  return `
+    <div class="settings">
+      ${renderAreaNav()}
+      <div class="stage">
+        <div class="stage-head">
+          <div>
+            <h2>Konten & Dienste</h2>
+            <p>C · Nur Detail scrollt · Master clippt (${visible.length}/${all.length} sichtbar ohne Suche)</p>
+          </div>
+          <button type="button" class="btn-gold">Konto hinzufügen</button>
+        </div>
+        <div class="split">
+          <div class="master">
+            <div class="master-tools">
+              <input class="search" data-search placeholder="Suche ersetzt Master-Scroll…" value="${esc(state.search)}" />
+            </div>
+            <div class="master-body">${renderMasterList({ clipHint: true })}</div>
+          </div>
+          <div class="detail scroll-owner" data-scroll-label="Nur Detail">
+            <div class="detail-inner">${detailBlocks(acc)}</div>
+          </div>
+        </div>
+      </div>
+    </div>`;
+}
+
+function syncSeg(el, items, key, stateKey) {
+  el.innerHTML = items.map(([id, label]) =>
+    `<button type="button" class="${state[stateKey] === id ? "on" : ""}" data-${key}="${id}">${esc(label)}</button>`
+  ).join("");
+}
+
+function measureOverflow() {
+  const owners = [...document.querySelectorAll(".scroll-owner")].map((el) => ({
+    label: el.getAttribute("data-scroll-label"),
+    scrollHeight: el.scrollHeight,
+    clientHeight: el.clientHeight,
+    overflows: el.scrollHeight > el.clientHeight + 1,
+  }));
+  const masterBody = document.querySelector(".master-body");
+  const master = masterBody ? {
+    scrollHeight: masterBody.scrollHeight,
+    clientHeight: masterBody.clientHeight,
+    overflows: masterBody.scrollHeight > masterBody.clientHeight + 1,
+    hasScrollbar: getComputedStyle(masterBody).overflowY === "auto" || getComputedStyle(masterBody).overflowY === "scroll",
+  } : null;
+  return { owners, master };
+}
+
+function render() {
+  const frame = document.getElementById("frame");
+  frame.className = `variant-${state.variant} height-${state.height}`;
+  const body =
+    state.variant === "A" ? renderVariantA() :
+    state.variant === "B" ? renderVariantB() :
+    renderVariantC();
+  frame.innerHTML = `
+    ${renderTitlebar()}
+    <div class="workspace">
+      ${renderRail()}
+      <div class="center">${body}</div>
+    </div>`;
+
+  const found = VARIANTS.find((v) => v[0] === state.variant);
+  document.getElementById("proto-label").textContent = `${found[0]} · ${found[1]}`;
+  document.getElementById("proto-desc").textContent = found[2];
+  syncSeg(document.getElementById("height-seg"), HEIGHTS, "height", "height");
+  syncSeg(document.getElementById("density-seg"), DENSITIES, "density", "density");
+  syncSeg(document.getElementById("detail-seg"), DETAILS, "detail", "detail");
+
+  // Ensure selection still exists after density change
+  const list = accounts();
+  if (!list.some((a) => a.id === state.selectedAccountId) && list[0]) {
+    state.selectedAccountId = list[0].id;
+    return render();
+  }
+
+  const overflow = measureOverflow();
+  const insp = document.getElementById("proto-inspector");
+  insp.classList.toggle("open", state.showInspector);
+  insp.textContent = JSON.stringify({
+    question: "Welche Spalte scrollt, wenn das Fenster kleiner wird als der Inhalt?",
+    variant: state.variant,
+    height: state.height,
+    density: state.density,
+    detail: state.detail,
+    selectedAccountId: state.selectedAccountId,
+    search: state.search,
+    contract: {
+      A: { rail: "never", areaNav: "never", master: "own scrollbar", detail: "own scrollbar", stage: "no" },
+      B: { rail: "never", areaNav: "never", master: "grows with content", detail: "grows with content", stage: "one scrollbar" },
+      C: { rail: "never", areaNav: "never", master: "clip + search, no scrollbar", detail: "only scrollbar", stage: "no" },
+    }[state.variant],
+    measured: overflow,
+    tip: "Kurz + Viele Konten + Langes Detail erzwingt Overflow. Goldene Markierung = Scroll-Owner.",
+  }, null, 2);
+
+  const params = new URLSearchParams(location.search);
+  params.set("variant", state.variant);
+  params.set("height", state.height);
+  params.set("density", state.density);
+  params.set("detail", state.detail);
+  history.replaceState(null, "", `${location.pathname}?${params}`);
+}
+
+function cycleVariant(step) {
+  const i = VARIANTS.findIndex((v) => v[0] === state.variant);
+  state.variant = VARIANTS[(i + step + VARIANTS.length) % VARIANTS.length][0];
+  render();
+}
+
+document.getElementById("prev").addEventListener("click", () => cycleVariant(-1));
+document.getElementById("next").addEventListener("click", () => cycleVariant(1));
+document.getElementById("proto-state-btn").addEventListener("click", () => {
+  state.showInspector = !state.showInspector;
+  render();
+});
+
+document.getElementById("proto-bar").addEventListener("click", (e) => {
+  const h = e.target.closest("[data-height]");
+  const d = e.target.closest("[data-density]");
+  const det = e.target.closest("[data-detail]");
+  if (h) { state.height = h.dataset.height; render(); }
+  if (d) { state.density = d.dataset.density; render(); }
+  if (det) { state.detail = det.dataset.detail; render(); }
+});
+
+document.getElementById("host").addEventListener("click", (e) => {
+  const acc = e.target.closest("[data-acc]");
+  if (acc) { state.selectedAccountId = acc.dataset.acc; render(); }
+});
+
+document.getElementById("host").addEventListener("input", (e) => {
+  if (e.target.matches("[data-search]")) {
+    state.search = e.target.value;
+    const pos = e.target.selectionStart;
+    render();
+    const next = document.querySelector("[data-search]");
+    if (next) { next.focus(); next.setSelectionRange(pos, pos); }
+  }
+});
+
+document.addEventListener("keydown", (e) => {
+  const tag = document.activeElement && document.activeElement.tagName;
+  if (tag === "INPUT" || tag === "TEXTAREA") return;
+  if (e.key === "ArrowLeft") cycleVariant(-1);
+  if (e.key === "ArrowRight") cycleVariant(1);
+});
+
+const params = new URLSearchParams(location.search);
+const v = params.get("variant");
+const h = params.get("height");
+const d = params.get("density");
+const det = params.get("detail");
+if (VARIANTS.some((x) => x[0] === v)) state.variant = v;
+if (HEIGHTS.some((x) => x[0] === h)) state.height = h;
+if (DENSITIES.some((x) => x[0] === d)) state.density = d;
+if (DETAILS.some((x) => x[0] === det)) state.detail = det;
+render();
+</script>
+</body>
+</html>
