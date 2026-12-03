@@ -6,7 +6,7 @@
 
 **Touches:** `crates/xbabel-app/src/controller/settings_accounts.rs`, `crates/xbabel-app/src/ui_settings.rs`
 
-**Status:** ready-for-agent
+**Status:** claimed
 
 - [ ] The **Hub** list and detail card show the new **Account** label after Enter or leaving the field.
 - [ ] The **Provider** identity line is unchanged.
