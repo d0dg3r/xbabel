@@ -813,6 +813,77 @@ pub fn shell_chrome(piece: ShellChrome) -> ChromeFace {
     }
 }
 
+/// Variant B shell column widths and shared insets (ADR-0020; `spikes/hub-shell-layout`).
+#[allow(dead_code)] // Shell renderers consume in hub-shell-layout follow-up tickets.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ShellGeometry {
+    pub rail_width_px: u16,
+    pub inspector_width_px: u16,
+    pub drafts_list_width_px: u16,
+    pub calls_side_width_px: u16,
+    pub content_max_measure_px: u16,
+    pub pad_px: u16,
+    pub gap_px: u16,
+}
+
+#[allow(dead_code)]
+pub fn shell_geometry() -> &'static ShellGeometry {
+    static GEOMETRY: ShellGeometry = ShellGeometry {
+        rail_width_px: 220,
+        inspector_width_px: 300,
+        drafts_list_width_px: 300,
+        calls_side_width_px: 340,
+        content_max_measure_px: 920,
+        pad_px: 18,
+        gap_px: 14,
+    };
+    &GEOMETRY
+}
+
+/// Whether a Hub stage interior fills the workspace or honours content max-measure.
+#[allow(dead_code)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum StageLayoutMode {
+    Fill,
+    MaxMeasure,
+}
+
+/// Hub stage surfaces named in the fill-vs-measure policy (ADR-0020).
+#[allow(dead_code)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum HubStageSurface {
+    Shell,
+    DraftProposalDrafts,
+    CallsIdle,
+    ChatLikeReading,
+}
+
+#[allow(dead_code)]
+pub fn stage_layout_mode(surface: HubStageSurface) -> StageLayoutMode {
+    match surface {
+        HubStageSurface::Shell | HubStageSurface::DraftProposalDrafts | HubStageSurface::CallsIdle => {
+            StageLayoutMode::Fill
+        }
+        HubStageSurface::ChatLikeReading => StageLayoutMode::MaxMeasure,
+    }
+}
+
+/// Hard minimum Hub window size (v1; no icon-rail collapse).
+#[allow(dead_code)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct MinWindowSize {
+    pub width_px: u16,
+    pub height_px: u16,
+}
+
+#[allow(dead_code)]
+pub fn min_window_size() -> MinWindowSize {
+    MinWindowSize {
+        width_px: 1024,
+        height_px: 640,
+    }
+}
+
 pub fn navigation(state: NavigationState) -> NavigationPaint {
     let text = chrome_color(ChromeRole::Text);
     match state {
@@ -830,6 +901,77 @@ pub fn navigation(state: NavigationState) -> NavigationPaint {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn shell_geometry_rail_width_matches_variant_b_spike() {
+        assert_eq!(shell_geometry().rail_width_px, 220);
+    }
+
+    #[test]
+    fn shell_geometry_inspector_width_matches_variant_b_spike() {
+        assert_eq!(shell_geometry().inspector_width_px, 300);
+    }
+
+    #[test]
+    fn shell_geometry_drafts_list_width_matches_variant_b_spike() {
+        assert_eq!(shell_geometry().drafts_list_width_px, 300);
+    }
+
+    #[test]
+    fn shell_geometry_calls_side_width_matches_variant_b_spike() {
+        assert_eq!(shell_geometry().calls_side_width_px, 340);
+    }
+
+    #[test]
+    fn shell_geometry_content_max_measure_matches_variant_b_spike() {
+        assert_eq!(shell_geometry().content_max_measure_px, 920);
+    }
+
+    #[test]
+    fn shell_geometry_pad_and_gap_match_variant_b_spike() {
+        let geometry = shell_geometry();
+        assert_eq!(geometry.pad_px, 18);
+        assert_eq!(geometry.gap_px, 14);
+    }
+
+    #[test]
+    fn shell_stage_uses_fill_layout_mode() {
+        assert_eq!(
+            stage_layout_mode(HubStageSurface::Shell),
+            StageLayoutMode::Fill
+        );
+    }
+
+    #[test]
+    fn draft_proposal_drafts_stage_uses_fill_layout_mode() {
+        assert_eq!(
+            stage_layout_mode(HubStageSurface::DraftProposalDrafts),
+            StageLayoutMode::Fill
+        );
+    }
+
+    #[test]
+    fn calls_idle_stage_uses_fill_layout_mode() {
+        assert_eq!(
+            stage_layout_mode(HubStageSurface::CallsIdle),
+            StageLayoutMode::Fill
+        );
+    }
+
+    #[test]
+    fn chat_like_reading_uses_max_measure_layout_mode() {
+        assert_eq!(
+            stage_layout_mode(HubStageSurface::ChatLikeReading),
+            StageLayoutMode::MaxMeasure
+        );
+    }
+
+    #[test]
+    fn min_window_size_matches_v1_narrow_proof_class() {
+        let min = min_window_size();
+        assert_eq!(min.width_px, 1024);
+        assert_eq!(min.height_px, 640);
+    }
 
     #[test]
     fn active_navigation_is_a_quiet_gold_tint() {

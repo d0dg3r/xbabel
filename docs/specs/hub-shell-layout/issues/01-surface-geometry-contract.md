@@ -4,12 +4,12 @@
 
 **Blocked by:** None (can start immediately)
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] `surface` exposes rail, inspector, Drafts-list, Calls-side, and content max-measure tokens in the Variant B band (spike: 220 / 300 / 300 / 340 / ~920).
-- [ ] `surface` marks Drafts and Calls idle as **fill**, and chat-like reading as **max-measure**.
-- [ ] `surface` exposes a minimum window size constant suitable for the narrow v1 proof (no icon-rail collapse).
-- [ ] Headless tests at the `surface` seam cover the tokens and policies above; the shell is not a second automated seam.
+- [x] `surface` exposes rail, inspector, Drafts-list, Calls-side, and content max-measure tokens in the Variant B band (spike: 220 / 300 / 300 / 340 / ~920).
+- [x] `surface` marks Drafts and Calls idle as **fill**, and chat-like reading as **max-measure**.
+- [x] `surface` exposes a minimum window size constant suitable for the narrow v1 proof (no icon-rail collapse).
+- [x] Headless tests at the `surface` seam cover the tokens and policies above; the shell is not a second automated seam.
 
 ```css
 /* Decision-rich trim from spikes/hub-shell-layout Variant B */
