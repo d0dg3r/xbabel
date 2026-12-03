@@ -4,7 +4,7 @@
 
 **Blocked by:** 01: Live Teams Sessions, Tokio Runtime Bridge & Persistent Sign-In
 
-**Status:** ready-for-agent
+**Status:** claimed
 
 - [ ] Provider (`xbabel-teams`): Org **DirectoryPerson** search uses live `SubstrateSearch` and opening a **DirectoryPerson** resolves or creates the canonical 1:1 **Conversation** via `ThreadMembers::create_one_to_one` (never fabricating an offline identifier when connected).
 - [ ] Provider (`xbabel-teams`): Personal live page-fetch executes **DirectoryPerson** search, **Conversation** list, message history, and message send on `teams.live.com`, while unresearched Personal operations (calling, realtime, **Presence**, reactions, edit, delete, typing, read receipts, **ScheduledMessage**s, **Channel**s) return clear provider errors.
