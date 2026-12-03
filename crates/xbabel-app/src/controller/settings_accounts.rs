@@ -232,6 +232,21 @@ impl HubController {
         }
         for source in &mut self.config.calendar_sources {
             if &source.account_id == account_id {
+                let departed = source.context;
+                if departed != context {
+                    let clears_work = departed == ContextKind::Work
+                        && self.config.work_default_calendar_id.as_deref()
+                            == Some(source.id.as_str());
+                    let clears_personal = departed == ContextKind::Personal
+                        && self.config.personal_default_calendar_id.as_deref()
+                            == Some(source.id.as_str());
+                    if clears_work {
+                        self.config.work_default_calendar_id = None;
+                    }
+                    if clears_personal {
+                        self.config.personal_default_calendar_id = None;
+                    }
+                }
                 source.context = context;
                 found = true;
             }
@@ -2698,8 +2713,8 @@ mod tests {
         use std::time::Duration;
 
         use xbabel_core::{ChromiumProfileLock, RecordingProcessSpawner};
-        use xbabel_teams::session::{TeamsLaunchMode, TeamsSessionManager};
         use xbabel_teams::TeamsAccountKind;
+        use xbabel_teams::session::{TeamsLaunchMode, TeamsSessionManager};
 
         let spawn = RecordingProcessSpawner::with_binary("chromium-test");
         let store = SqliteHubStore::open_in_memory().expect("store");
@@ -2743,5 +2758,71 @@ mod tests {
             .expect("session still wanted");
         assert_eq!(spec.partition_name, "teams-org-1");
         assert_eq!(spec.context, ContextKind::Personal);
+    }
+
+    #[test]
+    fn switching_account_context_clears_a_departed_default_calendar() {
+        use xbabel_core::{
+            AccountId, CalendarSourceConfig, CalendarSourceKind, ContextKind, ProviderKind,
+        };
+        use xbabel_store::AccountConfig;
+
+        let moved = AccountId("teams:org:1".into());
+        let staying = AccountId("google:1".into());
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let config = HubConfig {
+            accounts: vec![
+                AccountConfig {
+                    id: moved.clone(),
+                    display_name: "Example AG".into(),
+                    provider: ProviderKind::TeamsOrg,
+                    context: ContextKind::Work,
+                },
+                AccountConfig {
+                    id: staying.clone(),
+                    display_name: "Google Privat".into(),
+                    provider: ProviderKind::TeamsPersonal,
+                    context: ContextKind::Personal,
+                },
+            ],
+            calendar_sources: vec![
+                CalendarSourceConfig {
+                    id: "cal-moved".into(),
+                    account_id: moved.clone(),
+                    kind: CalendarSourceKind::OutlookTeams,
+                    context: ContextKind::Work,
+                    name: "Arbeit".into(),
+                    color_hex: "#60A5FA".into(),
+                    enabled: true,
+                    writable: true,
+                    url: "https://graph.microsoft.com/v1.0/me/calendar".into(),
+                    username: Some("joe@example.com".into()),
+                },
+                CalendarSourceConfig {
+                    id: "cal-stay".into(),
+                    account_id: staying,
+                    kind: CalendarSourceKind::GoogleCalendar,
+                    context: ContextKind::Personal,
+                    name: "Privat".into(),
+                    color_hex: "#4285F4".into(),
+                    enabled: true,
+                    writable: true,
+                    url: "https://www.googleapis.com/calendar/v3/calendars/primary".into(),
+                    username: Some("joe@gmail.example.com".into()),
+                },
+            ],
+            work_default_calendar_id: Some("cal-moved".into()),
+            personal_default_calendar_id: Some("cal-stay".into()),
+            ..HubConfig::default()
+        };
+        let mut hub = HubController::boot(config, Box::new(store)).expect("boot");
+        hub.set_settings_account_context(&moved, ContextKind::Personal)
+            .expect("switch context");
+
+        assert_eq!(hub.config().work_default_calendar_id, None);
+        assert_eq!(
+            hub.config().personal_default_calendar_id.as_deref(),
+            Some("cal-stay")
+        );
     }
 }
