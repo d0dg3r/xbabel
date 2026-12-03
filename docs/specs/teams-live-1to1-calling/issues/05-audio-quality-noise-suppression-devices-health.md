@@ -4,9 +4,9 @@
 
 **Blocked by:** 04: Async Calling Seam, Live Org 1:1 Audio Call & Incoming Ring Banner
 
-**Status:** claimed
+**Status:** done
 
-- [ ] Provider (`xbabel-teams`): Maps `MicSettings` (`NoiseSuppression::Auto` DeepFilterNet3 default with automatic fallback, `Low`, `Off`/music mode), audio input/output `DeviceLists`, `SelectInput`/`SelectOutput`/`RefreshDevices`, and `CallHealth` updates across the `xbabel-core` seam.
-- [ ] Hub (`HubController` / Hub UI): Call controls expose an audio popover with `Auto` (DeepFilterNet3) / `Low` / `Off` selector, microphone and speaker pickers, and an explicit **Geräte aktualisieren** trigger (also fired on call start and menu open for Linux hotplug).
-- [ ] Hub (`HubController` / Hub UI): Call bar displays live `CallHealth` quality level, latency (RTT), and packet loss updates.
-- [ ] Headless test at the `xbabel-teams` Provider seam and the `HubController` / Hub UI seam.
+- [x] Provider (`xbabel-teams`): Maps `MicSettings` (`NoiseSuppression::Auto` DeepFilterNet3 default with automatic fallback, `Low`, `Off`/music mode), audio input/output `DeviceLists`, `SelectInput`/`SelectOutput`/`RefreshDevices`, and `CallHealth` updates across the `xbabel-core` seam.
+- [x] Hub (`HubController` / Hub UI): Call controls expose an audio popover with `Auto` (DeepFilterNet3) / `Low` / `Off` selector, microphone and speaker pickers, and an explicit **Geräte aktualisieren** trigger (also fired on call start and menu open for Linux hotplug).
+- [x] Hub (`HubController` / Hub UI): Call bar displays live `CallHealth` quality level, latency (RTT), and packet loss updates.
+- [x] Headless test at the `xbabel-teams` Provider seam and the `HubController` / Hub UI seam.
