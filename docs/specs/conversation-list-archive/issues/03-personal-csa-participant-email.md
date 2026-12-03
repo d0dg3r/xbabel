@@ -6,9 +6,9 @@
 
 **Touches:** `crates/xbabel-teams/src/personal_chat.rs`
 
-**Status:** claimed
+**Status:** done
 
-- [ ] Der Personal-Teams-**Provider** setzt die Direct-**Participant**-E-Mail aus der CSA-Member-E-Mail des Gegenübers.
-- [ ] Fehlt die E-Mail, bleibt das Feld leer. Es wird kein MRI und kein Platzhalter erfunden.
-- [ ] Die Personal-Liste bleibt ein einzelner CSA-Snapshot ohne nächste Seite.
-- [ ] Headless-Tests am Personal-**Provider** mit einem Fake-Transport decken Mapping und leeres Feld ab, ohne Browser und ohne Token auf der Platte.
+- [x] Der Personal-Teams-**Provider** setzt die Direct-**Participant**-E-Mail aus der CSA-Member-E-Mail des Gegenübers.
+- [x] Fehlt die E-Mail, bleibt das Feld leer. Es wird kein MRI und kein Platzhalter erfunden.
+- [x] Die Personal-Liste bleibt ein einzelner CSA-Snapshot ohne nächste Seite.
+- [x] Headless-Tests am Personal-**Provider** mit einem Fake-Transport decken Mapping und leeres Feld ab, ohne Browser und ohne Token auf der Platte.
