@@ -259,9 +259,9 @@ impl XbabelHubView {
                                 .rounded_sm()
                                 .bg(rgb(BG_NAVY))
                                 .border_1()
-                                .border_color(color.unwrap_or_else(|| rgb(BORDER_HEX).into()))
+                                .border_color(color.unwrap_or_else(|| rgb(BORDER_HEX)))
                                 .text_xs()
-                                .text_color(color.unwrap_or_else(|| rgb(TEXT_MAIN).into()))
+                                .text_color(color.unwrap_or_else(|| rgb(TEXT_MAIN)))
                                 .child(health.summary),
                         )
                     }),
