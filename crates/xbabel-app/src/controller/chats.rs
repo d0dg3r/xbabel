@@ -195,6 +195,15 @@ impl HubController {
         visible
     }
 
+    /// Direct **Participant** email under a Chats row title, when the summary carries it.
+    pub fn direct_participant_email_line(&self, conversation_id: &str) -> Option<String> {
+        self.visible_conversations()
+            .into_iter()
+            .find(|chat| chat.id == conversation_id)
+            .filter(|chat| chat.kind == ConversationKind::Direct)
+            .and_then(|chat| chat.direct_participant_email.clone())
+    }
+
     /// Org **Channel** list beside Conversations. Empty in Personal Context.
     pub fn visible_channels(&self) -> Vec<&ChannelSummary> {
         if self.context_filter == ContextFilter::Personal {

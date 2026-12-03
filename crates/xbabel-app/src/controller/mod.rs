@@ -870,6 +870,269 @@ mod tests {
     }
 
     #[test]
+    fn today_unread_shows_direct_participant_email_from_the_provider() {
+        use xbabel_core::{ConversationKind, SessionHealth};
+
+        let config = two_teams_config();
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(config, Box::new(store)).expect("boot");
+        let mut ada = chat_summary(
+            "ada",
+            "teams:org:1",
+            ContextKind::Work,
+            ConversationKind::Direct,
+            "Ada",
+            2,
+            "Ship the hub",
+        );
+        ada.direct_participant_email = Some("ada@example.com".into());
+        hub.attach_chat_provider(Box::new(FakeChat {
+            account_id: AccountId("teams:org:1".into()),
+            health: SessionHealth::Connected,
+            conversations: Ok(vec![ada]),
+            messages: Ok(Vec::new()),
+            send_error: None,
+        }));
+        hub.refresh_live_inbox();
+
+        let row = hub
+            .today_unread_column()
+            .rows
+            .into_iter()
+            .next()
+            .expect("unread row");
+        assert_eq!(
+            row.direct_participant_email.as_deref(),
+            Some("ada@example.com")
+        );
+    }
+
+    #[test]
+    fn chats_row_shows_direct_participant_email_from_the_provider() {
+        use xbabel_core::{ConversationKind, SessionHealth};
+
+        let config = two_teams_config();
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(config, Box::new(store)).expect("boot");
+        let mut ada = chat_summary(
+            "ada",
+            "teams:org:1",
+            ContextKind::Work,
+            ConversationKind::Direct,
+            "Ada",
+            2,
+            "Ship the hub",
+        );
+        ada.direct_participant_email = Some("ada@example.com".into());
+        hub.attach_chat_provider(Box::new(FakeChat {
+            account_id: AccountId("teams:org:1".into()),
+            health: SessionHealth::Connected,
+            conversations: Ok(vec![ada]),
+            messages: Ok(Vec::new()),
+            send_error: None,
+        }));
+        hub.refresh_live_inbox();
+
+        assert_eq!(
+            hub.direct_participant_email_line("ada").as_deref(),
+            Some("ada@example.com")
+        );
+    }
+
+    #[test]
+    fn chats_group_row_omits_the_address_line() {
+        use xbabel_core::{ConversationKind, SessionHealth};
+
+        let config = two_teams_config();
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(config, Box::new(store)).expect("boot");
+        let mut team = chat_summary(
+            "team",
+            "teams:org:1",
+            ContextKind::Work,
+            ConversationKind::Group,
+            "Team",
+            1,
+            "standup",
+        );
+        team.direct_participant_email = Some("group@example.com".into());
+        hub.attach_chat_provider(Box::new(FakeChat {
+            account_id: AccountId("teams:org:1".into()),
+            health: SessionHealth::Connected,
+            conversations: Ok(vec![team]),
+            messages: Ok(Vec::new()),
+            send_error: None,
+        }));
+        hub.refresh_live_inbox();
+
+        assert_eq!(hub.direct_participant_email_line("team"), None);
+    }
+
+    #[test]
+    fn chats_direct_without_email_omits_the_address_line() {
+        use xbabel_core::{ConversationKind, SessionHealth};
+
+        let config = two_teams_config();
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(config, Box::new(store)).expect("boot");
+        hub.attach_chat_provider(Box::new(FakeChat {
+            account_id: AccountId("teams:org:1".into()),
+            health: SessionHealth::Connected,
+            conversations: Ok(vec![chat_summary(
+                "ada",
+                "teams:org:1",
+                ContextKind::Work,
+                ConversationKind::Direct,
+                "Ada",
+                1,
+                "ping",
+            )]),
+            messages: Ok(Vec::new()),
+            send_error: None,
+        }));
+        hub.refresh_live_inbox();
+
+        assert_eq!(hub.direct_participant_email_line("ada"), None);
+    }
+
+    #[test]
+    fn today_unread_group_omits_the_address_line() {
+        use xbabel_core::{ConversationKind, SessionHealth};
+
+        let config = two_teams_config();
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(config, Box::new(store)).expect("boot");
+        let mut team = chat_summary(
+            "team",
+            "teams:org:1",
+            ContextKind::Work,
+            ConversationKind::Group,
+            "Team",
+            3,
+            "standup",
+        );
+        team.direct_participant_email = Some("group@example.com".into());
+        hub.attach_chat_provider(Box::new(FakeChat {
+            account_id: AccountId("teams:org:1".into()),
+            health: SessionHealth::Connected,
+            conversations: Ok(vec![team]),
+            messages: Ok(Vec::new()),
+            send_error: None,
+        }));
+        hub.refresh_live_inbox();
+
+        let row = hub
+            .today_unread_column()
+            .rows
+            .into_iter()
+            .next()
+            .expect("unread row");
+        assert_eq!(row.direct_participant_email, None);
+    }
+
+    #[test]
+    fn today_unread_direct_without_email_omits_the_address_line() {
+        use xbabel_core::{ConversationKind, SessionHealth};
+
+        let config = two_teams_config();
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(config, Box::new(store)).expect("boot");
+        hub.attach_chat_provider(Box::new(FakeChat {
+            account_id: AccountId("teams:org:1".into()),
+            health: SessionHealth::Connected,
+            conversations: Ok(vec![chat_summary(
+                "ada",
+                "teams:org:1",
+                ContextKind::Work,
+                ConversationKind::Direct,
+                "Ada",
+                1,
+                "ping",
+            )]),
+            messages: Ok(Vec::new()),
+            send_error: None,
+        }));
+        hub.refresh_live_inbox();
+
+        let row = hub
+            .today_unread_column()
+            .rows
+            .into_iter()
+            .next()
+            .expect("unread row");
+        assert_eq!(row.direct_participant_email, None);
+    }
+
+    #[test]
+    fn today_unread_account_badge_stays_the_own_account_name() {
+        use xbabel_core::{ConversationKind, SessionHealth};
+
+        let config = two_teams_config();
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(config, Box::new(store)).expect("boot");
+        let mut ada = chat_summary(
+            "ada",
+            "teams:org:1",
+            ContextKind::Work,
+            ConversationKind::Direct,
+            "Ada",
+            2,
+            "Ship the hub",
+        );
+        ada.direct_participant_email = Some("ada@example.com".into());
+        hub.attach_chat_provider(Box::new(FakeChat {
+            account_id: AccountId("teams:org:1".into()),
+            health: SessionHealth::Connected,
+            conversations: Ok(vec![ada]),
+            messages: Ok(Vec::new()),
+            send_error: None,
+        }));
+        hub.refresh_live_inbox();
+
+        let row = hub
+            .today_unread_column()
+            .rows
+            .into_iter()
+            .next()
+            .expect("unread row");
+        assert_eq!(row.account_badge, "Work");
+    }
+
+    #[test]
+    fn chats_account_badge_stays_the_own_account_name() {
+        use xbabel_core::{ConversationKind, SessionHealth};
+
+        let config = two_teams_config();
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(config, Box::new(store)).expect("boot");
+        let mut ada = chat_summary(
+            "ada",
+            "teams:org:1",
+            ContextKind::Work,
+            ConversationKind::Direct,
+            "Ada",
+            2,
+            "Ship the hub",
+        );
+        ada.direct_participant_email = Some("ada@example.com".into());
+        hub.attach_chat_provider(Box::new(FakeChat {
+            account_id: AccountId("teams:org:1".into()),
+            health: SessionHealth::Connected,
+            conversations: Ok(vec![ada]),
+            messages: Ok(Vec::new()),
+            send_error: None,
+        }));
+        hub.refresh_live_inbox();
+
+        let chat = hub
+            .visible_conversations()
+            .into_iter()
+            .find(|chat| chat.id == "ada")
+            .expect("ada");
+        assert_eq!(hub.account_display_name(&chat.account_id), "Work");
+    }
+
+    #[test]
     fn sixth_unread_conversation_adds_an_action_that_opens_chats() {
         use xbabel_core::{ConversationKind, SessionHealth};
 

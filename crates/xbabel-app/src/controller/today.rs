@@ -52,6 +52,8 @@ pub struct TodayUnreadRow {
     pub account_badge: String,
     pub unread_count: u32,
     pub latest_line: String,
+    /// Direct **Participant** email under the title, when the summary carries one.
+    pub direct_participant_email: Option<String>,
 }
 
 impl HubController {
@@ -217,6 +219,7 @@ impl HubController {
                 account_badge: self.account_display_name(&chat.account_id),
                 unread_count: chat.unread_count,
                 latest_line: chat.latest_line.clone(),
+                direct_participant_email: self.direct_participant_email_line(&chat.id),
             })
             .collect();
         TodayUnreadColumn {

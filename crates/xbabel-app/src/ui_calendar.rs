@@ -751,7 +751,24 @@ impl XbabelHubView {
                                             .items_center()
                                             .justify_between()
                                             .gap_2()
-                                            .child(Self::shell_text(body, chat.title.clone()))
+                                            .child(
+                                                v_flex()
+                                                    .gap_1()
+                                                    .child(Self::shell_text(
+                                                        body,
+                                                        chat.title.clone(),
+                                                    ))
+                                                    .when_some(
+                                                        self.hub.direct_participant_email_line(
+                                                            &chat.id,
+                                                        ),
+                                                        |title, email| {
+                                                            title.child(Self::shell_text(
+                                                                meta, email,
+                                                            ))
+                                                        },
+                                                    ),
+                                            )
                                             .child(
                                                 h_flex()
                                                     .gap_2()
@@ -2180,7 +2197,23 @@ impl XbabelHubView {
                                 .items_center()
                                 .justify_between()
                                 .gap_2()
-                                .child(inter_line(surface::TypeStep::Body, row.title.clone()))
+                                .child(
+                                    v_flex()
+                                        .gap_1()
+                                        .child(inter_line(
+                                            surface::TypeStep::Body,
+                                            row.title.clone(),
+                                        ))
+                                        .when_some(
+                                            row.direct_participant_email.clone(),
+                                            |title, email| {
+                                                title.child(inter_line(
+                                                    surface::TypeStep::Meta,
+                                                    email,
+                                                ))
+                                            },
+                                        ),
+                                )
                                 .child(
                                     h_flex()
                                         .gap_2()
