@@ -170,9 +170,10 @@ impl XbabelHubView {
                     .py_2()
                     .rounded_md()
                     .cursor_pointer()
-                    .on_click(cx.listener(move |this, _, _, cx| {
-                        this.hub
-                            .select_settings_account(account_id.clone());
+                    .on_click(cx.listener(move |this, _, window, cx| {
+                        this.commit_account_label_field(window, cx);
+                        this.hub.select_settings_account(account_id.clone());
+                        this.sync_account_label_field(window, cx);
                         cx.notify();
                     }));
                 if is_selected {
@@ -252,6 +253,70 @@ impl XbabelHubView {
         list
     }
 
+    pub(crate) fn commit_account_label_field(
+        &mut self,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(account_id) = self.account_label_bound.clone() else {
+            return;
+        };
+        let typed = self.account_label_input.read(cx).value().to_string();
+        if self
+            .hub
+            .commit_settings_account_label(&account_id, &typed)
+            .is_err()
+        {
+            return;
+        }
+        let Some(stored) = self
+            .hub
+            .settings_account_detail()
+            .filter(|detail| detail.account_id == account_id)
+            .map(|detail| detail.title)
+        else {
+            return;
+        };
+        if self.account_label_input.read(cx).value() != stored {
+            self.account_label_input.update(cx, |input, cx| {
+                input.set_value(stored, window, cx);
+            });
+        }
+        cx.notify();
+    }
+
+    pub(crate) fn schedule_account_label_sync(
+        &mut self,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let needs_sync = self.hub.settings_account_detail().is_some_and(|detail| {
+            self.account_label_bound.as_ref() != Some(&detail.account_id)
+        });
+        if needs_sync {
+            cx.on_next_frame(window, |this: &mut Self, window, cx| {
+                this.sync_account_label_field(window, cx);
+                cx.notify();
+            });
+        }
+    }
+
+    pub(crate) fn sync_account_label_field(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(detail) = self.hub.settings_account_detail() else {
+            return;
+        };
+        if self.account_label_bound.as_ref() == Some(&detail.account_id) {
+            return;
+        }
+        let title = detail.title.clone();
+        self.account_label_bound = Some(detail.account_id);
+        if self.account_label_input.read(cx).value() != title {
+            self.account_label_input.update(cx, |input, cx| {
+                input.set_value(title, window, cx);
+            });
+        }
+    }
+
     fn render_settings_account_detail(
         &self,
         filled_gold: &Cell<bool>,
@@ -308,12 +373,20 @@ impl XbabelHubView {
                                             .items_center()
                                             .gap_2()
                                             .child(
-                                                div()
-                                                    .font_family(body.family)
-                                                    .font_weight(FontWeight(600.))
-                                                    .text_size(px(f32::from(body.size_px) + 2.))
-                                                    .text_color(Self::settings_rgba(body.color))
-                                                    .child(detail.title.clone()),
+                                                v_flex().gap_1().w(px(240.)).child(
+                                                    div()
+                                                        .font_family(meta.family)
+                                                        .font_weight(FontWeight(f32::from(
+                                                            meta.weight,
+                                                        )))
+                                                        .text_size(px(f32::from(meta.size_px)))
+                                                        .text_color(Self::settings_rgba(meta.color))
+                                                        .child(self.hub.settings_name_label()),
+                                                )
+                                                .child(
+                                                    Input::new(&self.account_label_input)
+                                                        .id("settings-account-label"),
+                                                ),
                                             )
                                             .child(
                                                 div()

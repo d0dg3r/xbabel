@@ -6,11 +6,11 @@
 
 **Touches:** `crates/xbabel-app/src/controller/settings_accounts.rs`, `crates/xbabel-app/src/ui_settings.rs`
 
-**Status:** claimed
+**Status:** done
 
-- [ ] The **Hub** list and detail card show the new **Account** label after Enter or leaving the field.
-- [ ] The **Provider** identity line is unchanged.
-- [ ] A configuration row leaves **CalendarSource**, **MailSource**, and **AddressBookSource** names unchanged.
-- [ ] A source-only row changes the listed name and leaves sibling source names unchanged.
-- [ ] An empty or whitespace-only name leaves the previous label in place.
-- [ ] Headless test on `HubController` for each checkbox above.
+- [x] The **Hub** list and detail card show the new **Account** label after Enter or leaving the field.
+- [x] The **Provider** identity line is unchanged.
+- [x] A configuration row leaves **CalendarSource**, **MailSource**, and **AddressBookSource** names unchanged.
+- [x] A source-only row changes the listed name and leaves sibling source names unchanged.
+- [x] An empty or whitespace-only name leaves the previous label in place.
+- [x] Headless test on `HubController` for each checkbox above.

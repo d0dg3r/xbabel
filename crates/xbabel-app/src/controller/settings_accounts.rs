@@ -188,6 +188,111 @@ impl HubController {
         })
     }
 
+    /// Store the name the **Hub** shows for this **Account**.
+    /// Enter and leaving the field both call this.
+    pub fn commit_settings_account_label(
+        &mut self,
+        account_id: &AccountId,
+        name: &str,
+    ) -> Result<(), StoreError> {
+        let name = name.trim();
+        if name.is_empty() {
+            return Ok(());
+        }
+        if let Some(account) = self
+            .config
+            .accounts
+            .iter_mut()
+            .find(|account| &account.id == account_id)
+        {
+            account.display_name = name.to_string();
+            return self.persist_config();
+        }
+        if self.rename_listed_source_only_label(account_id, name) {
+            return self.persist_config();
+        }
+        Ok(())
+    }
+
+    /// The **Settings** list title for a source-only **Account** is the first backing
+    /// record in the same order as `collect_settings_account_summaries`.
+    fn rename_listed_source_only_label(&mut self, account_id: &AccountId, name: &str) -> bool {
+        let name = name.to_string();
+        if let Some(source) = self
+            .config
+            .calendar_sources
+            .iter_mut()
+            .find(|source| &source.account_id == account_id)
+        {
+            source.name = name;
+            return true;
+        }
+        if let Some(source) = self
+            .config
+            .mail_sources
+            .iter_mut()
+            .find(|source| &source.account_id == account_id)
+        {
+            source.name = name;
+            return true;
+        }
+        if let Some(source) = self
+            .config
+            .address_book_sources
+            .iter_mut()
+            .find(|source| &source.account_id == account_id)
+        {
+            source.name = name;
+            return true;
+        }
+        if let Some(endpoint) = self
+            .config
+            .sip_endpoints
+            .iter_mut()
+            .find(|endpoint| &endpoint.account_id == account_id)
+        {
+            endpoint.name = name;
+            return true;
+        }
+        if let Some(account) = self
+            .config
+            .matrix_accounts
+            .iter_mut()
+            .find(|account| &account.account_id == account_id)
+        {
+            account.name = name;
+            return true;
+        }
+        if let Some(account) = self
+            .config
+            .slack_accounts
+            .iter_mut()
+            .find(|account| &account.account_id == account_id)
+        {
+            account.name = name;
+            return true;
+        }
+        if let Some(account) = self
+            .config
+            .talk_accounts
+            .iter_mut()
+            .find(|account| &account.account_id == account_id)
+        {
+            account.name = name;
+            return true;
+        }
+        if let Some(account) = self
+            .config
+            .plugin_accounts
+            .iter_mut()
+            .find(|account| &account.account_id == account_id)
+        {
+            account.name = name;
+            return true;
+        }
+        false
+    }
+
     /// Whether the **Account** (or its chat/SIP/source backing) is enabled.
     pub fn settings_account_enabled(&self, account_id: &AccountId) -> bool {
         if let Some(account) = self
@@ -1833,5 +1938,255 @@ mod tests {
         assert_eq!(detail.address_book_sources[0].source_id, "src-ab-1");
         assert_eq!(detail.address_book_sources[0].name, "People");
         assert!(!detail.address_book_sources[0].enabled);
+    }
+
+    #[test]
+    fn committing_a_settings_account_label_shows_it_on_the_list_and_detail() {
+        use xbabel_core::{AccountId, ContextKind, ProviderKind};
+        use xbabel_store::AccountConfig;
+
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let config = HubConfig {
+            accounts: vec![AccountConfig {
+                id: AccountId("teams:org:1".into()),
+                display_name: "Example AG".into(),
+                provider: ProviderKind::TeamsOrg,
+                context: ContextKind::Work,
+            }],
+            ..HubConfig::default()
+        };
+        let mut hub = HubController::boot(config, Box::new(store)).expect("boot");
+        hub.select_settings_account(AccountId("teams:org:1".into()));
+        hub.commit_settings_account_label(&AccountId("teams:org:1".into()), "UCC Pro")
+            .expect("commit label");
+
+        let listed = hub
+            .settings_account_groups()
+            .into_iter()
+            .flat_map(|group| group.accounts)
+            .find(|row| row.account_id == AccountId("teams:org:1".into()))
+            .expect("list row");
+        assert_eq!(listed.title, "UCC Pro");
+        let detail = hub.settings_account_detail().expect("detail");
+        assert_eq!(detail.title, "UCC Pro");
+    }
+
+    #[test]
+    fn committing_a_settings_account_label_leaves_the_provider_identity() {
+        use xbabel_core::{
+            AccountId, CalendarSourceConfig, CalendarSourceKind, ContextKind, ProviderKind,
+        };
+        use xbabel_store::AccountConfig;
+
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let config = HubConfig {
+            accounts: vec![AccountConfig {
+                id: AccountId("teams:org:1".into()),
+                display_name: "Example AG".into(),
+                provider: ProviderKind::TeamsOrg,
+                context: ContextKind::Work,
+            }],
+            calendar_sources: vec![CalendarSourceConfig {
+                id: "src-main".into(),
+                account_id: AccountId("teams:org:1".into()),
+                kind: CalendarSourceKind::OutlookTeams,
+                context: ContextKind::Work,
+                name: "Kalender".into(),
+                color_hex: "#60A5FA".into(),
+                enabled: true,
+                writable: true,
+                url: "https://graph.microsoft.com/v1.0/me/calendar".into(),
+                username: Some("joe@example.com".into()),
+            }],
+            ..HubConfig::default()
+        };
+        let mut hub = HubController::boot(config, Box::new(store)).expect("boot");
+        hub.select_settings_account(AccountId("teams:org:1".into()));
+        hub.commit_settings_account_label(&AccountId("teams:org:1".into()), "UCC Pro")
+            .expect("commit label");
+
+        let listed = hub
+            .settings_account_groups()
+            .into_iter()
+            .flat_map(|group| group.accounts)
+            .find(|row| row.account_id == AccountId("teams:org:1".into()))
+            .expect("list row");
+        assert_eq!(listed.identity, "joe@example.com");
+        let detail = hub.settings_account_detail().expect("detail");
+        assert_eq!(detail.identity, "joe@example.com");
+    }
+
+    #[test]
+    fn committing_a_configuration_row_label_leaves_source_names() {
+        use xbabel_core::{
+            AccountId, AddressBookSourceConfig, AddressBookSourceKind, CalendarSourceConfig,
+            CalendarSourceKind, ContextKind, MailSourceConfig, MailSourceKind, ProviderKind,
+        };
+        use xbabel_store::AccountConfig;
+
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let config = HubConfig {
+            accounts: vec![AccountConfig {
+                id: AccountId("teams:org:1".into()),
+                display_name: "Example AG".into(),
+                provider: ProviderKind::TeamsOrg,
+                context: ContextKind::Work,
+            }],
+            calendar_sources: vec![CalendarSourceConfig {
+                id: "src-cal".into(),
+                account_id: AccountId("teams:org:1".into()),
+                kind: CalendarSourceKind::OutlookTeams,
+                context: ContextKind::Work,
+                name: "Kalender".into(),
+                color_hex: "#60A5FA".into(),
+                enabled: true,
+                writable: true,
+                url: "https://graph.microsoft.com/v1.0/me/calendar".into(),
+                username: Some("joe@example.com".into()),
+            }],
+            mail_sources: vec![MailSourceConfig {
+                id: "src-mail".into(),
+                account_id: AccountId("teams:org:1".into()),
+                kind: MailSourceKind::GraphMail,
+                context: ContextKind::Work,
+                name: "Posteingang".into(),
+                enabled: true,
+                url: "https://graph.microsoft.com/v1.0/me/messages".into(),
+                username: Some("joe@example.com".into()),
+                imap_port: None,
+            }],
+            address_book_sources: vec![AddressBookSourceConfig {
+                id: "src-ab".into(),
+                account_id: AccountId("teams:org:1".into()),
+                kind: AddressBookSourceKind::GraphContacts,
+                context: ContextKind::Work,
+                name: "Kontakte".into(),
+                enabled: true,
+                url: "https://graph.microsoft.com/v1.0/me/contacts".into(),
+                username: Some("joe@example.com".into()),
+            }],
+            ..HubConfig::default()
+        };
+        let mut hub = HubController::boot(config, Box::new(store)).expect("boot");
+        hub.select_settings_account(AccountId("teams:org:1".into()));
+        hub.commit_settings_account_label(&AccountId("teams:org:1".into()), "UCC Pro")
+            .expect("commit label");
+
+        let detail = hub.settings_account_detail().expect("detail");
+        assert_eq!(detail.calendar_sources[0].name, "Kalender");
+        assert_eq!(detail.mail_sources[0].name, "Posteingang");
+        assert_eq!(detail.address_book_sources[0].name, "Kontakte");
+    }
+
+    #[test]
+    fn committing_a_source_only_row_label_changes_the_listed_name_only() {
+        use xbabel_core::{
+            AccountId, AddressBookSourceConfig, AddressBookSourceKind, CalendarSourceConfig,
+            CalendarSourceKind, ContextKind, MailSourceConfig, MailSourceKind,
+        };
+
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let account_id = AccountId("ics-orphan".into());
+        let config = HubConfig {
+            calendar_sources: vec![
+                CalendarSourceConfig {
+                    id: "src-listed".into(),
+                    account_id: account_id.clone(),
+                    kind: CalendarSourceKind::IcsFeed,
+                    context: ContextKind::Personal,
+                    name: "Feiertage ZH".into(),
+                    color_hex: "#475569".into(),
+                    enabled: true,
+                    writable: false,
+                    url: "https://feiertage.ch/zh.ics".into(),
+                    username: None,
+                },
+                CalendarSourceConfig {
+                    id: "src-sibling".into(),
+                    account_id: account_id.clone(),
+                    kind: CalendarSourceKind::IcsFeed,
+                    context: ContextKind::Personal,
+                    name: "Schulferien".into(),
+                    color_hex: "#64748B".into(),
+                    enabled: true,
+                    writable: false,
+                    url: "https://feiertage.ch/ferien.ics".into(),
+                    username: None,
+                },
+            ],
+            mail_sources: vec![MailSourceConfig {
+                id: "src-mail".into(),
+                account_id: account_id.clone(),
+                kind: MailSourceKind::Imap,
+                context: ContextKind::Personal,
+                name: "Postfach".into(),
+                enabled: true,
+                url: "imap.example.ch".into(),
+                username: Some("joe".into()),
+                imap_port: Some(993),
+            }],
+            address_book_sources: vec![AddressBookSourceConfig {
+                id: "src-ab".into(),
+                account_id: account_id.clone(),
+                kind: AddressBookSourceKind::CardDav,
+                context: ContextKind::Personal,
+                name: "Kontakte".into(),
+                enabled: true,
+                url: "https://contacts.example.ch".into(),
+                username: Some("joe".into()),
+            }],
+            ..HubConfig::default()
+        };
+        let mut hub = HubController::boot(config, Box::new(store)).expect("boot");
+        hub.select_settings_account(account_id.clone());
+        hub.commit_settings_account_label(&account_id, "Kanton ZH")
+            .expect("commit label");
+
+        let listed = hub
+            .settings_account_groups()
+            .into_iter()
+            .flat_map(|group| group.accounts)
+            .find(|row| row.account_id == account_id)
+            .expect("list row");
+        assert_eq!(listed.title, "Kanton ZH");
+        let detail = hub.settings_account_detail().expect("detail");
+        assert_eq!(detail.title, "Kanton ZH");
+        assert_eq!(detail.calendar_sources[0].name, "Kanton ZH");
+        assert_eq!(detail.calendar_sources[1].name, "Schulferien");
+        assert_eq!(detail.mail_sources[0].name, "Postfach");
+        assert_eq!(detail.address_book_sources[0].name, "Kontakte");
+    }
+
+    #[test]
+    fn committing_a_blank_settings_account_label_keeps_the_previous_name() {
+        use xbabel_core::{AccountId, ContextKind, ProviderKind};
+        use xbabel_store::AccountConfig;
+
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let config = HubConfig {
+            accounts: vec![AccountConfig {
+                id: AccountId("teams:org:1".into()),
+                display_name: "Example AG".into(),
+                provider: ProviderKind::TeamsOrg,
+                context: ContextKind::Work,
+            }],
+            ..HubConfig::default()
+        };
+        let mut hub = HubController::boot(config, Box::new(store)).expect("boot");
+        hub.select_settings_account(AccountId("teams:org:1".into()));
+        hub.commit_settings_account_label(&AccountId("teams:org:1".into()), "")
+            .expect("refuse empty");
+        hub.commit_settings_account_label(&AccountId("teams:org:1".into()), "  \t")
+            .expect("refuse whitespace");
+
+        let detail = hub.settings_account_detail().expect("detail");
+        assert_eq!(detail.title, "Example AG");
+        let listed = hub
+            .settings_account_groups()
+            .into_iter()
+            .flat_map(|group| group.accounts)
+            .find(|row| row.account_id == AccountId("teams:org:1".into()))
+            .expect("list row");
+        assert_eq!(listed.title, "Example AG");
     }
 }
