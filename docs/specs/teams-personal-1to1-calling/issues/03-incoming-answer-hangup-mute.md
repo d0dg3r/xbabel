@@ -6,11 +6,11 @@
 
 **Touches:** `crates/xbabel-app` (Hub-Call-Aktionen und Call-Oberfläche), `crates/xbabel-teams` (Personal-Call-Transport)
 
-**Status:** claimed
+**Status:** done
 
-- [ ] Hub: ein eingehender Personal-**Call** zeigt das Banner mit Identität und Audio- oder Video-Hinweis.
-- [ ] Hub: Annehmen mit Audio und Annehmen mit Video verbinden den **Call**.
-- [ ] Hub: Ablehnen beendet den Klingelton, und es entsteht kein verbundener **Call**.
-- [ ] Hub: Auflegen und Stumm/Laut folgen dem verbundenen Personal-**Call**.
-- [ ] Provider: der Personal-Call-Transport meldet Klingeln, Annehmen, Ablehnen, Auflegen und Stumm.
-- [ ] Headless-Test an der Hub-Naht für Banner, Annehmen, Ablehnen, Auflegen und Stumm, und an der Provider-Naht für dieselben Befehle.
+- [x] Hub: ein eingehender Personal-**Call** zeigt das Banner mit Identität und Audio- oder Video-Hinweis.
+- [x] Hub: Annehmen mit Audio und Annehmen mit Video verbinden den **Call**.
+- [x] Hub: Ablehnen beendet den Klingelton, und es entsteht kein verbundener **Call**.
+- [x] Hub: Auflegen und Stumm/Laut folgen dem verbundenen Personal-**Call**.
+- [x] Provider: der Personal-Call-Transport meldet Klingeln, Annehmen, Ablehnen, Auflegen und Stumm.
+- [x] Headless-Test an der Hub-Naht für Banner, Annehmen, Ablehnen, Auflegen und Stumm, und an der Provider-Naht für dieselben Befehle.
