@@ -27,6 +27,39 @@ pub trait PersonalCallTransport {
     fn remote_connected(&self) -> bool {
         false
     }
+
+    /// Accept a ringing Personal Call.
+    fn answer(&mut self) -> Result<(), ProviderError> {
+        Err(call_signalling_gate())
+    }
+
+    /// Accept with audio or with the camera on.
+    fn answer_with_media(&mut self, media: CallStartMedia) -> Result<(), ProviderError> {
+        match media {
+            CallStartMedia::Audio => self.answer(),
+            CallStartMedia::Video => Err(call_signalling_gate()),
+        }
+    }
+
+    /// Decline a ringing Personal Call.
+    fn reject(&mut self) -> Result<(), ProviderError> {
+        Err(call_signalling_gate())
+    }
+
+    /// Leave a connected Personal Call.
+    fn hangup(&mut self) -> Result<(), ProviderError> {
+        Err(call_signalling_gate())
+    }
+
+    /// Mute or unmute the local microphone.
+    fn set_muted(&mut self, _muted: bool) -> Result<(), ProviderError> {
+        Err(call_signalling_gate())
+    }
+
+    /// Report an inbound ring. The log is the ring id only.
+    fn ring(&mut self, _offer: &xbabel_core::IncomingCallOffer) -> Result<(), ProviderError> {
+        Err(call_signalling_gate())
+    }
 }
 
 /// Gate transport: audio place stays unresearched until a real transport is attached.
@@ -87,6 +120,43 @@ impl PersonalCallTransport for FakePersonalCallTransport {
             }
         }
     }
+
+    fn answer(&mut self) -> Result<(), ProviderError> {
+        self.log.borrow_mut().push("answer".into());
+        Ok(())
+    }
+
+    fn answer_with_media(&mut self, media: CallStartMedia) -> Result<(), ProviderError> {
+        match media {
+            CallStartMedia::Audio => self.answer(),
+            CallStartMedia::Video => {
+                self.log.borrow_mut().push("answer:video".into());
+                Ok(())
+            }
+        }
+    }
+
+    fn reject(&mut self) -> Result<(), ProviderError> {
+        self.log.borrow_mut().push("reject".into());
+        Ok(())
+    }
+
+    fn hangup(&mut self) -> Result<(), ProviderError> {
+        self.log.borrow_mut().push("hangup".into());
+        Ok(())
+    }
+
+    fn set_muted(&mut self, muted: bool) -> Result<(), ProviderError> {
+        self.log.borrow_mut().push(format!("mute:{muted}"));
+        Ok(())
+    }
+
+    fn ring(&mut self, offer: &xbabel_core::IncomingCallOffer) -> Result<(), ProviderError> {
+        self.log
+            .borrow_mut()
+            .push(format!("ring:{}", offer.ring_id));
+        Ok(())
+    }
 }
 
 /// Personal CallProvider. `new` stays on the CallSignalling gate; `connected` places audio.
@@ -120,6 +190,31 @@ impl<T> TeamsPersonalLibraryCall<T> {
             audio_ready: true,
             state: None,
             events: Vec::new(),
+        }
+    }
+}
+
+impl<T: PersonalCallTransport> TeamsPersonalLibraryCall<T> {
+    /// Queue an inbound Personal Call so the Hub banner can show the caller.
+    pub fn ring_incoming(&mut self, offer: xbabel_core::IncomingCallOffer) {
+        if !self.audio_ready || self.transport.ring(&offer).is_err() {
+            return;
+        }
+        self.state = Some(CallState::RingingIncoming);
+        self.events.push(CallEvent::IncomingRing(offer));
+    }
+
+    fn take_incoming_offer(&mut self) -> Option<xbabel_core::IncomingCallOffer> {
+        let idx = self
+            .events
+            .iter()
+            .position(|event| matches!(event, CallEvent::IncomingRing(_)))?;
+        match self.events.remove(idx) {
+            CallEvent::IncomingRing(offer) => Some(offer),
+            other => {
+                self.events.insert(idx, other);
+                None
+            }
         }
     }
 }
@@ -161,19 +256,46 @@ impl<T: PersonalCallTransport> CallProvider for TeamsPersonalLibraryCall<T> {
     }
 
     fn answer(&mut self) -> Result<(), ProviderError> {
-        Err(call_signalling_gate())
+        if !self.audio_ready {
+            return Err(call_signalling_gate());
+        }
+        self.transport.answer()?;
+        self.state = Some(CallState::Connected);
+        Ok(())
+    }
+
+    fn answer_with_media(&mut self, media: CallStartMedia) -> Result<(), ProviderError> {
+        if !self.audio_ready {
+            return Err(call_signalling_gate());
+        }
+        self.transport.answer_with_media(media)?;
+        self.state = Some(CallState::Connected);
+        Ok(())
     }
 
     fn reject(&mut self) -> Result<(), ProviderError> {
-        Err(call_signalling_gate())
+        if !self.audio_ready {
+            return Err(call_signalling_gate());
+        }
+        self.transport.reject()?;
+        self.state = Some(CallState::Ended);
+        Ok(())
     }
 
     fn hangup(&mut self) -> Result<(), ProviderError> {
-        Err(call_signalling_gate())
+        if !self.audio_ready {
+            return Err(call_signalling_gate());
+        }
+        self.transport.hangup()?;
+        self.state = Some(CallState::Ended);
+        Ok(())
     }
 
-    fn set_muted(&mut self, _muted: bool) -> Result<(), ProviderError> {
-        Err(call_signalling_gate())
+    fn set_muted(&mut self, muted: bool) -> Result<(), ProviderError> {
+        if !self.audio_ready {
+            return Err(call_signalling_gate());
+        }
+        self.transport.set_muted(muted)
     }
 
     fn join_meeting(&mut self, _meeting_url: &str) -> Result<(), ProviderError> {
@@ -186,6 +308,10 @@ impl<T: PersonalCallTransport> CallProvider for TeamsPersonalLibraryCall<T> {
             self.events.push(CallEvent::State(CallState::Connected));
         }
         std::mem::take(&mut self.events)
+    }
+
+    fn take_incoming_offer(&mut self) -> Option<xbabel_core::IncomingCallOffer> {
+        TeamsPersonalLibraryCall::take_incoming_offer(self)
     }
 }
 
