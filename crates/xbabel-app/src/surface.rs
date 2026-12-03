@@ -933,6 +933,7 @@ pub fn min_window_size() -> MinWindowSize {
 }
 
 /// Vertical overflow ownership for a Hub shell region (ADR-0021).
+#[allow(dead_code)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum VerticalScrollOwnership {
     Never,
@@ -940,6 +941,7 @@ pub enum VerticalScrollOwnership {
 }
 
 /// Fixed chrome that must not scroll with stage content.
+#[allow(dead_code)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ShellChromeScrollRegion {
     HubRail,
@@ -949,6 +951,7 @@ pub enum ShellChromeScrollRegion {
 }
 
 /// Multi-column content panes that each own vertical overflow.
+#[allow(dead_code)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ContentPaneScrollRegion {
     SettingsMaster,
@@ -960,12 +963,14 @@ pub enum ContentPaneScrollRegion {
 }
 
 /// Rejected scroll policies (spike Variants B and C).
+#[allow(dead_code)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum RejectedScrollPolicy {
     StageUnityScroll,
     MasterClipWithoutScrollbar,
 }
 
+#[allow(dead_code)]
 pub fn shell_chrome_scroll_ownership(region: ShellChromeScrollRegion) -> VerticalScrollOwnership {
     match region {
         ShellChromeScrollRegion::HubRail
@@ -975,6 +980,7 @@ pub fn shell_chrome_scroll_ownership(region: ShellChromeScrollRegion) -> Vertica
     }
 }
 
+#[allow(dead_code)]
 pub fn content_pane_scroll_ownership(region: ContentPaneScrollRegion) -> VerticalScrollOwnership {
     match region {
         ContentPaneScrollRegion::SettingsMaster
@@ -987,6 +993,7 @@ pub fn content_pane_scroll_ownership(region: ContentPaneScrollRegion) -> Vertica
 }
 
 /// Whether a rejected scroll policy is the product default (always false for Variant A).
+#[allow(dead_code)]
 pub fn rejected_scroll_policy_is_product_default(_policy: RejectedScrollPolicy) -> bool {
     false
 }
