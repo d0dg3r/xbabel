@@ -6,7 +6,7 @@
 
 **Touches:** `crates/xbabel-teams/src/personal_chat.rs`
 
-**Status:** ready-for-agent
+**Status:** claimed
 
 - [ ] Der Personal-Teams-**Provider** setzt die Direct-**Participant**-E-Mail aus der CSA-Member-E-Mail des Gegenübers.
 - [ ] Fehlt die E-Mail, bleibt das Feld leer. Es wird kein MRI und kein Platzhalter erfunden.
