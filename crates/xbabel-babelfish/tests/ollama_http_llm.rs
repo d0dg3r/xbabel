@@ -3,7 +3,7 @@ use std::net::TcpListener;
 use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::Duration;
-use xbabel_babelfish::{create_summary_draft, BabelfishLlm, DraftTarget, OllamaHttpLlm};
+use xbabel_babelfish::{BabelfishLlm, DraftTarget, OllamaHttpLlm, create_summary_draft};
 use xbabel_core::{AccountId, ContextKind};
 use xbabel_store::{DraftStore, SqliteHubStore};
 
@@ -31,9 +31,8 @@ fn serve_once_capture(response_body: &str) -> (String, Arc<Mutex<String>>) {
 
 #[test]
 fn ollama_http_llm_summarize_returns_message_content() {
-    let (base, _) = serve_once_capture(
-        r#"{"message":{"role":"assistant","content":"Ship Friday; Bob ack."}}"#,
-    );
+    let (base, _) =
+        serve_once_capture(r#"{"message":{"role":"assistant","content":"Ship Friday; Bob ack."}}"#);
     let llm = OllamaHttpLlm::new(&base, "llama3.2");
     let body = llm
         .summarize("Alice: ship Friday\nBob: ack")
@@ -43,9 +42,7 @@ fn ollama_http_llm_summarize_returns_message_content() {
 
 #[test]
 fn ollama_http_llm_posts_configured_model_to_api_chat() {
-    let (base, captured) = serve_once_capture(
-        r#"{"message":{"role":"assistant","content":"ok"}}"#,
-    );
+    let (base, captured) = serve_once_capture(r#"{"message":{"role":"assistant","content":"ok"}}"#);
     let llm = OllamaHttpLlm::new(&base, "xbabel-test-model");
     llm.summarize("whitelist only").expect("summarize");
 
@@ -106,9 +103,8 @@ fn ollama_unreachable_create_summary_draft_writes_nothing() {
 
 #[test]
 fn ollama_http_llm_translate_returns_message_content() {
-    let (base, captured) = serve_once_capture(
-        r#"{"message":{"role":"assistant","content":"Schiff am Freitag"}}"#,
-    );
+    let (base, captured) =
+        serve_once_capture(r#"{"message":{"role":"assistant","content":"Schiff am Freitag"}}"#);
     let llm = OllamaHttpLlm::new(&base, "llama3.2");
     let body = llm
         .translate("Ship on Friday", "de-CH")

@@ -8,9 +8,9 @@ use xbabel_core::{
     ContextKind, InMemorySecretStore, MAIL_HISTORY_WINDOW_SECS, MailMessage, MailSourceConfig,
     MailSourceKind, Person, PersonMailCache, PersonMailIndex, ProviderError, SecretStore,
 };
-use xbabel_mail::graph::graph_mail_secret_key;
-use xbabel_mail::google::gmail_secret_key;
 use xbabel_mail::carddav::{FakeCardDavDirectory, carddav_secret_key};
+use xbabel_mail::google::gmail_secret_key;
+use xbabel_mail::graph::graph_mail_secret_key;
 use xbabel_mail::imap_mail::{FakeImapMailbox, imap_secret_key};
 use xbabel_mail::sync::{
     sync_address_book_sources, sync_carddav_with_fake, sync_imap_with_fake, sync_mail_sources,

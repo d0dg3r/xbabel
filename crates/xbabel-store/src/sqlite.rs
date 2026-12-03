@@ -286,8 +286,9 @@ impl HubStore for SqliteHubStore {
             .map_err(|err| StoreError::new(format!("query channels failed: {err}")))?;
         let mut channels = Vec::new();
         for row in rows {
-            channels
-                .push(row.map_err(|err| StoreError::new(format!("channel row decode failed: {err}")))?);
+            channels.push(
+                row.map_err(|err| StoreError::new(format!("channel row decode failed: {err}")))?,
+            );
         }
         Ok(channels)
     }

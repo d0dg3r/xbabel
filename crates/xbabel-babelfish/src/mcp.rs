@@ -178,10 +178,7 @@ impl McpServer {
             "tools/list" => json!({ "tools": tool_defs() }),
             "tools/call" => {
                 let params = request.get("params").cloned().unwrap_or(json!({}));
-                let name = params
-                    .get("name")
-                    .and_then(|v| v.as_str())
-                    .unwrap_or("");
+                let name = params.get("name").and_then(|v| v.as_str()).unwrap_or("");
                 let args = params.get("arguments").cloned().unwrap_or(json!({}));
                 match self.call_tool(name, &args) {
                     Ok(value) => json!({
@@ -521,7 +518,9 @@ pub fn read_message(reader: &mut impl BufRead) -> Result<Option<String>, McpErro
     let len = content_length.ok_or_else(|| McpError::new("missing Content-Length"))?;
     let mut buf = vec![0u8; len];
     Read::read_exact(reader, &mut buf).map_err(|err| McpError::new(err.to_string()))?;
-    String::from_utf8(buf).map(Some).map_err(|err| McpError::new(err.to_string()))
+    String::from_utf8(buf)
+        .map(Some)
+        .map_err(|err| McpError::new(err.to_string()))
 }
 
 /// Serve MCP over the given reader/writer until EOF (headless; no GPUI).
@@ -534,8 +533,8 @@ pub fn serve_stdio(
 ) -> Result<(), McpError> {
     let mut server = McpServer::with_selected_context(config, store, selected_context);
     while let Some(msg) = read_message(reader)? {
-        let request: Value =
-            serde_json::from_str(&msg).map_err(|err| McpError::new(format!("parse json-rpc: {err}")))?;
+        let request: Value = serde_json::from_str(&msg)
+            .map_err(|err| McpError::new(format!("parse json-rpc: {err}")))?;
         if let Some(response) = server.handle_rpc(&request)? {
             write_framed(writer, &response)?;
         }

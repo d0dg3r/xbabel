@@ -1,9 +1,11 @@
 //! Desktop Hub entrypoint (GPUI 3-zone shell backed by `HubController`).
 
 mod babelfish;
+mod call_pictures;
 mod controller;
 mod surface;
 mod ui_calendar;
+mod ui_call_cockpit;
 mod ui_drafts;
 mod ui_palette;
 mod ui_people;
@@ -109,6 +111,7 @@ enum EditorLinkMode {
 
 struct XbabelHubView {
     hub: HubController,
+    _tokio_runtime: std::sync::Arc<tokio::runtime::Runtime>,
     paths: XdgPaths,
     logo_path: PathBuf,
     focus_handle: FocusHandle,
@@ -146,18 +149,27 @@ struct XbabelHubView {
     ed_start_input: Entity<InputState>,
     ed_end_input: Entity<InputState>,
     ed_location_input: Entity<InputState>,
+    ed_attendee_input: Entity<InputState>,
     ed_custom_link_input: Entity<InputState>,
     chat_draft: Entity<InputState>,
+    call_chat_draft: Entity<InputState>,
+    directory_search_input: Entity<InputState>,
+    _directory_search_sub: Subscription,
     ed_repeat: SimpleRepeat,
     ed_link_mode: EditorLinkMode,
     ed_extra_sources: Vec<String>,
     editor_status: Option<String>,
     noted_local_day: NaiveDate,
+    call_pictures: call_pictures::CallPictures,
+    camera_picker_open: bool,
+    share_picker_open: bool,
+    audio_popover_open: bool,
 }
 
 impl XbabelHubView {
     fn new(
         mut hub: HubController,
+        tokio_runtime: std::sync::Arc<tokio::runtime::Runtime>,
         paths: XdgPaths,
         profile_lock: std::sync::Arc<std::sync::Mutex<ChromiumProfileLock>>,
         window: &mut Window,
@@ -188,10 +200,31 @@ impl XbabelHubView {
         let ed_end_input = cx.new(|cx| InputState::new(window, cx).default_value("11:00"));
         let ed_location_input = cx
             .new(|cx| InputState::new(window, cx).placeholder(hub.calendar_location_placeholder()));
+        let ed_attendee_input = cx
+            .new(|cx| InputState::new(window, cx).placeholder(hub.calendar_attendee_placeholder()));
         let ed_custom_link_input =
             cx.new(|cx| InputState::new(window, cx).placeholder("https://zoom.us/j/..."));
         let chat_draft =
             cx.new(|cx| InputState::new(window, cx).placeholder(hub.chats_draft_placeholder()));
+        let call_chat_draft =
+            cx.new(|cx| InputState::new(window, cx).placeholder(hub.chats_draft_placeholder()));
+        let directory_search_input = cx
+            .new(|cx| InputState::new(window, cx).placeholder(hub.directory_search_placeholder()));
+        let _directory_search_sub = cx.subscribe(
+            &directory_search_input,
+            |this: &mut Self, input, event: &InputEvent, cx| match event {
+                InputEvent::Focus => {
+                    this.hub.open_directory_dropdown();
+                    cx.notify();
+                }
+                InputEvent::Change | InputEvent::PressEnter { .. } => {
+                    let query = input.read(cx).value().to_string();
+                    let _ = this.hub.search_directory_in_context(&query);
+                    cx.notify();
+                }
+                InputEvent::Blur => {}
+            },
+        );
         let palette_input =
             cx.new(|cx| InputState::new(window, cx).placeholder(hub.palette_placeholder()));
         let _palette_sub = cx.subscribe(
@@ -211,6 +244,11 @@ impl XbabelHubView {
             std::time::Duration::from_secs(5),
         );
         hub.attach_teams_runtime(teams_sessions);
+        let (live_tx, mut live_rx) =
+            tokio::sync::mpsc::unbounded_channel::<controller::LiveTeamsEvent>();
+        let live_bridge =
+            controller::TokioLiveTeamsBridge::new(tokio_runtime.handle().clone(), live_tx);
+        hub.set_live_teams_bridge(Box::new(live_bridge));
         hub.set_teams_graph_probe(Box::new(CdpGraphProbe));
         hub.open_hub(HubOpenMode::Interactive);
         let jitsi_default = hub.config().default_jitsi_base_url.clone();
@@ -257,6 +295,7 @@ impl XbabelHubView {
         );
         let mut view = Self {
             hub,
+            _tokio_runtime: tokio_runtime,
             paths,
             logo_path,
             focus_handle,
@@ -292,18 +331,44 @@ impl XbabelHubView {
             ed_start_input,
             ed_end_input,
             ed_location_input,
+            ed_attendee_input,
             ed_custom_link_input,
             chat_draft,
+            call_chat_draft,
+            directory_search_input,
+            _directory_search_sub,
             ed_repeat: SimpleRepeat::None,
             ed_link_mode: EditorLinkMode::None,
             ed_extra_sources: Vec::new(),
             editor_status: None,
             noted_local_day: Local::now().date_naive(),
+            call_pictures: call_pictures::CallPictures::default(),
+            camera_picker_open: false,
+            share_picker_open: false,
+            audio_popover_open: false,
         };
 
         if !view.hub.config().calendar_sources.is_empty() {
             view.trigger_sync(cx);
         }
+        cx.spawn(async move |this, cx| {
+            while let Some(first) = live_rx.recv().await {
+                let keep_going = this
+                    .update(cx, |view, cx| {
+                        view.hub.apply_live_teams_event(first);
+                        while let Ok(next) = live_rx.try_recv() {
+                            view.hub.apply_live_teams_event(next);
+                        }
+                        view.sync_call_pictures(cx);
+                        cx.notify();
+                    })
+                    .is_ok();
+                if !keep_going {
+                    break;
+                }
+            }
+        })
+        .detach();
         view.poll_and_notify_reminders(cx);
         cx.spawn(async move |this, cx| {
             loop {
@@ -337,7 +402,10 @@ impl XbabelHubView {
                         if day_changed {
                             view.noted_local_day = now.date_naive();
                         }
-                        if view.hub.active_stage().is_some() || day_changed {
+                        if view.hub.active_stage().is_some()
+                            || view.hub.call_video_account().is_some()
+                            || day_changed
+                        {
                             cx.notify();
                         }
                         if ticks.is_multiple_of(15) {
@@ -353,6 +421,15 @@ impl XbabelHubView {
         .detach();
 
         view
+    }
+
+    pub(crate) fn sync_call_pictures(&mut self, cx: &mut Context<Self>) {
+        let mut drop_hook = call_pictures::GpuiAppImageDrop(cx);
+        self.hub.flush_call_pictures(
+            &mut self.call_pictures,
+            std::time::Instant::now(),
+            &mut drop_hook,
+        );
     }
 
     fn shell_face(page: surface::ShellPage, step: surface::ShellStep) -> surface::TypeFace {
@@ -382,7 +459,11 @@ impl XbabelHubView {
         if calls.answer {
             actions.push(surface::ShellAction::Answer);
         }
-        if self.hub.section() == HubSection::Chats && self.hub.open_thread().is_some() {
+        if (self.hub.section() == HubSection::Chats && self.hub.open_thread().is_some())
+            || (self.hub.section() == HubSection::Calls
+                && self.hub.active_call_conversation_id().is_some()
+                && self.hub.is_call_chat_open())
+        {
             actions.push(surface::ShellAction::Send);
         }
         if self.hub.person_sheet().is_some() {
@@ -396,6 +477,9 @@ impl XbabelHubView {
         }
         if calls.hangup {
             actions.push(surface::ShellAction::Hangup);
+        }
+        if self.hub.compact_active_call_bar().is_some() {
+            actions.push(surface::ShellAction::Back);
         }
         if self.hub.section() == HubSection::Chats {
             actions.extend([
@@ -791,31 +875,28 @@ impl XbabelHubView {
                     ),
             )
             .child(
-                h_flex()
-                    .flex_1()
-                    .justify_center()
-                    .child(
-                        div()
-                            .id("titlebar-palette")
-                            .w(px(420.))
-                            .px_3()
-                            .py_1p5()
-                            .rounded_md()
-                            .bg(rgb(PANEL_BG))
-                            .border_1()
-                            .border_color(rgb(BORDER_HEX))
-                            .text_color(rgb(TEXT_MUTED))
-                            .cursor_pointer()
-                            .on_click(cx.listener(|this, _, window, cx| {
-                                if this.palette_open {
-                                    this.close_palette(window, cx);
-                                } else {
-                                    this.open_palette(window, cx);
-                                }
-                                cx.notify();
-                            }))
-                            .child(self.hub.palette_rail_label()),
-                    ),
+                h_flex().flex_1().justify_center().child(
+                    div()
+                        .id("titlebar-palette")
+                        .w(px(420.))
+                        .px_3()
+                        .py_1p5()
+                        .rounded_md()
+                        .bg(rgb(PANEL_BG))
+                        .border_1()
+                        .border_color(rgb(BORDER_HEX))
+                        .text_color(rgb(TEXT_MUTED))
+                        .cursor_pointer()
+                        .on_click(cx.listener(|this, _, window, cx| {
+                            if this.palette_open {
+                                this.close_palette(window, cx);
+                            } else {
+                                this.open_palette(window, cx);
+                            }
+                            cx.notify();
+                        }))
+                        .child(self.hub.palette_rail_label()),
+                ),
             )
             .child(
                 h_flex()
@@ -1153,6 +1234,14 @@ fn main() {
     .expect("boot hub controller");
     hub.resolve_interface_language(&system_language_code());
 
+    let tokio_runtime = std::sync::Arc::new(
+        tokio::runtime::Builder::new_multi_thread()
+            .enable_all()
+            .thread_name("xbabel-tokio")
+            .build()
+            .expect("build tokio runtime"),
+    );
+
     gpui_kit::application()
         .with_assets(gpui_kit::assets::Assets)
         .run(move |cx| {
@@ -1165,6 +1254,7 @@ fn main() {
                 .expect("load bundled Inter");
             gpui_kit::component::Theme::change(gpui_kit::component::ThemeMode::Dark, None, cx);
             let mut hub_opt = Some(hub);
+            let tokio_runtime = tokio_runtime.clone();
             let paths_clone = paths.clone();
             let profile_lock = profile_lock.clone();
             let min = surface::min_window_size();
@@ -1179,9 +1269,12 @@ fn main() {
                 cx,
                 move |window, cx| {
                 let hub = hub_opt.take().expect("hub initialized once");
+                let tokio_runtime = tokio_runtime.clone();
                 let paths = paths_clone.clone();
                 let profile_lock = profile_lock.clone();
-                    cx.new(|cx| XbabelHubView::new(hub, paths, profile_lock, window, cx))
+                    cx.new(|cx| {
+                        XbabelHubView::new(hub, tokio_runtime, paths, profile_lock, window, cx)
+                    })
                 },
             )
             .expect("failed to open xbabel window");

@@ -13,8 +13,14 @@ fn keep_spreed_room_type_accepts_one_to_one_and_group_only() {
 fn map_spreed_conversation_kind_maps_types_one_and_two() {
     use xbabel_core::ConversationKind;
 
-    assert_eq!(map_spreed_conversation_kind(1), Some(ConversationKind::Direct));
-    assert_eq!(map_spreed_conversation_kind(2), Some(ConversationKind::Group));
+    assert_eq!(
+        map_spreed_conversation_kind(1),
+        Some(ConversationKind::Direct)
+    );
+    assert_eq!(
+        map_spreed_conversation_kind(2),
+        Some(ConversationKind::Group)
+    );
     assert_eq!(map_spreed_conversation_kind(3), None);
     assert_eq!(map_spreed_conversation_kind(4), None);
 }

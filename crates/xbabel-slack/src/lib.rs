@@ -136,7 +136,8 @@ pub fn exchange_slack_oauth_code(
         .map_err(|err| ProviderError::new(format!("slack oauth json: {err}")))?;
     if !wire.ok {
         return Err(ProviderError::new(
-            wire.error.unwrap_or_else(|| "oauth.v2.access failed".into()),
+            wire.error
+                .unwrap_or_else(|| "oauth.v2.access failed".into()),
         ));
     }
     let user = wire
@@ -434,8 +435,7 @@ impl ChatProvider for SlackHttpChatProvider {
         }
         let mut out = Vec::new();
         for ch in listed.channels {
-            let Some(kind) =
-                map_slack_conversation_kind(ch.is_im, ch.is_mpim, ch.is_private)
+            let Some(kind) = map_slack_conversation_kind(ch.is_im, ch.is_mpim, ch.is_private)
             else {
                 continue;
             };
@@ -493,10 +493,10 @@ impl ChatProvider for SlackHttpChatProvider {
             .map(|m| ChatLine {
                 id: m.ts,
                 body: m.text,
-            parts: Vec::new(),
-            edited: false,
+                parts: Vec::new(),
+                edited: false,
                 deleted: false,
-        })
+            })
             .collect())
     }
 

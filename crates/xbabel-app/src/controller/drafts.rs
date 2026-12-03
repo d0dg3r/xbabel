@@ -212,6 +212,7 @@ impl HubController {
                     end_epoch_secs: end,
                     description: draft.description.clone(),
                     location: draft.location.clone(),
+                    attendee_email: None,
                 });
                 self.composer_prefill = None;
                 self.set_section(HubSection::Calendar);
@@ -643,10 +644,10 @@ mod tests {
             messages: vec![ChatLine {
                 id: "m1".into(),
                 body: body.into(),
-            parts: Vec::new(),
-            edited: false,
+                parts: Vec::new(),
+                edited: false,
                 deleted: false,
-        }],
+            }],
         }));
         hub.refresh_live_inbox();
         hub.open_conversation("ada").expect("open");
@@ -708,10 +709,10 @@ mod tests {
             messages: vec![ChatLine {
                 id: "m1".into(),
                 body: "hi".into(),
-            parts: Vec::new(),
-            edited: false,
+                parts: Vec::new(),
+                edited: false,
                 deleted: false,
-        }],
+            }],
         }));
         hub.refresh_live_inbox();
         hub.open_conversation("ada").expect("open");

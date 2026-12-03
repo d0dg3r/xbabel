@@ -4,8 +4,8 @@
 use std::collections::VecDeque;
 use std::sync::Mutex;
 
-use chatsvc::messages::MessageTransport;
 use chatsvc::Result as ChatResult;
+use chatsvc::messages::MessageTransport;
 use serde_json::{Value, json};
 use session::{ApiResponse, Method, Request};
 use xbabel_teams::org_chat::{latest_org_messages, mark_org_read, send_org_text};
@@ -20,12 +20,7 @@ impl MessageTransport for &Canned {
         self.requests.lock().unwrap().push(request.clone());
         Ok(ApiResponse {
             status: 200,
-            body: self
-                .answers
-                .lock()
-                .unwrap()
-                .pop_front()
-                .unwrap_or_default(),
+            body: self.answers.lock().unwrap().pop_front().unwrap_or_default(),
             retry_after: None,
         })
     }
@@ -69,9 +64,7 @@ async fn loads_latest_org_messages_from_chatsvc_without_browser() {
 #[tokio::test]
 async fn sends_plain_text_on_org_conversation_via_chatsvc() {
     let transport = Canned {
-        answers: Mutex::new(
-            vec![json!({ "OriginalArrivalTime": "3000" })].into(),
-        ),
+        answers: Mutex::new(vec![json!({ "OriginalArrivalTime": "3000" })].into()),
         requests: Mutex::new(Vec::new()),
     };
 
@@ -150,7 +143,9 @@ async fn load_conversation_with_transport_fills_chat_provider_latest_page() {
     assert_eq!(lines[0].body, "older line");
     assert_eq!(lines[1].body, "newest line");
     assert_eq!(
-        provider.latest_messages("19:ada_me@unq.gbl.spaces").unwrap(),
+        provider
+            .latest_messages("19:ada_me@unq.gbl.spaces")
+            .unwrap(),
         lines
     );
     assert_eq!(
@@ -161,8 +156,8 @@ async fn load_conversation_with_transport_fills_chat_provider_latest_page() {
 
 #[tokio::test]
 async fn org_library_chat_provider_opens_thread_send_and_mark_read() {
-    use xbabel_core::{ChatLine, ChatProvider, ConversationKind, ConversationSummary};
     use xbabel_core::{AccountId, ContextKind};
+    use xbabel_core::{ChatLine, ChatProvider, ConversationKind, ConversationSummary};
     use xbabel_teams::org_chat::TeamsOrgLibraryChat;
 
     let mut provider = TeamsOrgLibraryChat::connected(
@@ -186,7 +181,7 @@ async fn org_library_chat_provider_opens_thread_send_and_mark_read() {
             body: "Ship the hub".into(),
             parts: Vec::new(),
             edited: false,
-                deleted: false,
+            deleted: false,
         }],
         1000,
     );
@@ -216,18 +211,12 @@ async fn org_library_chat_provider_opens_thread_send_and_mark_read() {
 
 #[tokio::test]
 async fn org_library_chat_send_and_mark_read_with_transport_use_chatsvc() {
-    use xbabel_core::{AccountId, ChatLine, ConversationKind, ConversationSummary};
     use xbabel_core::ContextKind;
+    use xbabel_core::{AccountId, ChatLine, ConversationKind, ConversationSummary};
     use xbabel_teams::org_chat::TeamsOrgLibraryChat;
 
     let transport = Canned {
-        answers: Mutex::new(
-            vec![
-                json!({ "OriginalArrivalTime": "3000" }),
-                json!({}),
-            ]
-            .into(),
-        ),
+        answers: Mutex::new(vec![json!({ "OriginalArrivalTime": "3000" }), json!({})].into()),
         requests: Mutex::new(Vec::new()),
     };
     let mut provider = TeamsOrgLibraryChat::connected(
@@ -251,7 +240,7 @@ async fn org_library_chat_send_and_mark_read_with_transport_use_chatsvc() {
             body: "hi".into(),
             parts: Vec::new(),
             edited: false,
-                deleted: false,
+            deleted: false,
         }],
         2000,
     );

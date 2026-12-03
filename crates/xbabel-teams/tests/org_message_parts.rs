@@ -4,15 +4,15 @@
 use std::collections::VecDeque;
 use std::sync::Mutex;
 
+use chatsvc::Result as ChatResult;
 use chatsvc::cards::CardTransport;
 use chatsvc::messages::MessageTransport;
-use chatsvc::Result as ChatResult;
 use serde_json::{Value, json};
 use session::{ApiResponse, Method, Request, Scope};
 use xbabel_core::MessagePart;
 use xbabel_teams::org_chat::{
-    add_org_reaction, invoke_org_card_action, latest_org_messages,
-    remove_org_reaction, send_org_gif,
+    add_org_reaction, invoke_org_card_action, latest_org_messages, remove_org_reaction,
+    send_org_gif,
 };
 
 struct Canned {
@@ -25,12 +25,7 @@ impl MessageTransport for &Canned {
         self.requests.lock().unwrap().push(request.clone());
         Ok(ApiResponse {
             status: 200,
-            body: self
-                .answers
-                .lock()
-                .unwrap()
-                .pop_front()
-                .unwrap_or_default(),
+            body: self.answers.lock().unwrap().pop_front().unwrap_or_default(),
             retry_after: None,
         })
     }
@@ -109,10 +104,12 @@ async fn adaptive_card_on_org_conversation_message_appears_as_part() {
 
     assert_eq!(lines.len(), 1);
     match &lines[0].parts[..] {
-        [MessagePart::AdaptiveCard {
-            card_id,
-            content_json,
-        }] => {
+        [
+            MessagePart::AdaptiveCard {
+                card_id,
+                content_json,
+            },
+        ] => {
             assert_eq!(card_id, "card-1");
             let content: Value =
                 serde_json::from_str(content_json).expect("card content must be JSON");
@@ -200,15 +197,9 @@ async fn adds_reaction_on_org_conversation_via_chatsvc() {
         requests: Mutex::new(Vec::new()),
     };
 
-    add_org_reaction(
-        &transport,
-        "19:ada_me@unq.gbl.spaces",
-        "5000",
-        "👍",
-        "emea",
-    )
-    .await
-    .expect("add reaction should succeed on a fake MessageTransport");
+    add_org_reaction(&transport, "19:ada_me@unq.gbl.spaces", "5000", "👍", "emea")
+        .await
+        .expect("add reaction should succeed on a fake MessageTransport");
 
     let requests = transport.requests.lock().unwrap().clone();
     assert_eq!(requests.len(), 1);
@@ -231,15 +222,9 @@ async fn removes_reaction_on_org_conversation_via_chatsvc() {
         requests: Mutex::new(Vec::new()),
     };
 
-    remove_org_reaction(
-        &transport,
-        "19:ada_me@unq.gbl.spaces",
-        "5000",
-        "👍",
-        "emea",
-    )
-    .await
-    .expect("remove reaction should succeed on a fake MessageTransport");
+    remove_org_reaction(&transport, "19:ada_me@unq.gbl.spaces", "5000", "👍", "emea")
+        .await
+        .expect("remove reaction should succeed on a fake MessageTransport");
 
     let requests = transport.requests.lock().unwrap().clone();
     assert!(!requests.is_empty());
@@ -284,7 +269,10 @@ async fn inserts_gif_into_org_conversation_message_via_chatsvc() {
         content.contains("itemtype=\"http://schema.skype.com/Giphy\""),
         "missing giphy itemtype in {content}"
     );
-    assert!(content.contains("alt=\"Wave\""), "missing title in {content}");
+    assert!(
+        content.contains("alt=\"Wave\""),
+        "missing title in {content}"
+    );
 }
 
 struct CardCanned {
@@ -408,10 +396,9 @@ async fn file_on_org_channel_message_appears_as_part() {
         requests: Mutex::new(Vec::new()),
     };
 
-    let lines =
-        latest_org_messages(&transport, "19:channel-general@thread.tacv2", "emea")
-            .await
-            .expect("Channel messages should succeed on a fake MessageTransport");
+    let lines = latest_org_messages(&transport, "19:channel-general@thread.tacv2", "emea")
+        .await
+        .expect("Channel messages should succeed on a fake MessageTransport");
 
     assert_eq!(
         lines[0].parts,
@@ -467,7 +454,9 @@ fn org_library_chat_provider_removes_own_reaction_on_loaded_history() {
 
 #[test]
 fn org_library_chat_provider_sends_gif_into_open_conversation() {
-    use xbabel_core::{AccountId, ChatProvider, ConversationKind, ConversationSummary, MessagePart};
+    use xbabel_core::{
+        AccountId, ChatProvider, ConversationKind, ConversationSummary, MessagePart,
+    };
     use xbabel_teams::org_chat::TeamsOrgLibraryChat;
 
     let mut chat = TeamsOrgLibraryChat::connected(
@@ -533,7 +522,9 @@ async fn adds_reaction_on_org_channel_via_chatsvc() {
     let requests = transport.requests.lock().unwrap().clone();
     assert_eq!(requests.len(), 1);
     assert!(
-        requests[0].url.contains("19%3Achannel-general%40thread.tacv2"),
+        requests[0]
+            .url
+            .contains("19%3Achannel-general%40thread.tacv2"),
         "reaction must target the Channel: {}",
         requests[0].url
     );
@@ -561,7 +552,9 @@ async fn sends_gif_on_org_channel_via_chatsvc() {
     let requests = transport.requests.lock().unwrap().clone();
     assert_eq!(requests.len(), 1);
     assert!(
-        requests[0].url.contains("19%3Achannel-general%40thread.tacv2"),
+        requests[0]
+            .url
+            .contains("19%3Achannel-general%40thread.tacv2"),
         "gif must target the Channel: {}",
         requests[0].url
     );

@@ -1,6 +1,7 @@
 //! Core domain model, provider capability contracts, and Smart-Join URL detection for xbabel.
 
 pub mod browser;
+pub mod call_messages;
 pub mod cdp;
 pub mod contracts;
 pub mod domain;
@@ -16,17 +17,21 @@ pub use browser::{
 };
 pub use contracts::{
     AddressBookProvider, CalendarProvider, CallProvider, ChatProvider, EventCache, MailProvider,
-    PersonMailCache, PresenceProvider, ProviderError,
+    PersonMailCache, PresenceProvider, ProviderError, ProviderErrorKind,
 };
 pub use domain::{
-    AccountId, AddressBookSourceConfig, AddressBookSourceKind, CalendarSourceConfig,
-    CalendarSourceKind, CallMediaSurface, CallScreenShare, CallState, CallTile, ChannelSummary,
-    ChatLine, ContextFilter, ContextKind, ConversationKind, ConversationSummary, DirectoryPerson,
-    DraftProposal, DraftProposalKind,
-    InterfaceLanguage, MailSourceConfig, MailSourceKind, MatrixAccountConfig, MeetingLink,
-    MeetingPlatform, MessagePart, Participant, PluginAccountConfig, PresenceStatus, ProviderKind,
-    ReadReceipt, RsvpStatus, ScheduledMessage, SessionHealth, SipEndpointConfig, SipTransport,
-    SlackAccountConfig, TalkAccountConfig, TypingHint, UnifiedEvent,
+    AccountId, AddressBookSourceConfig, AddressBookSourceKind, AudioDevice, CalendarSourceConfig,
+    CalendarSourceKind, CallCockpitLayout, CallCommand, CallEndKind, CallEvent, CallHealth,
+    CallHealthLimitation, CallMediaSurface, CallProgress, CallRenegotiationKind, CallScreenShare,
+    CallStartMedia, CallState, CallTarget, CallTile, CameraDevice, ChannelSummary, ChatLine,
+    CockpitSlot, CompanionWidget, ContextFilter, ContextKind, ConversationKind,
+    ConversationSummary, DeviceChoice, DeviceLists, DirectoryPerson, DraftProposal,
+    DraftProposalKind, IncomingCallOffer, InterfaceLanguage, MailSourceConfig, MailSourceKind,
+    MatrixAccountConfig, MeetingLink, MeetingPlatform, MessagePart, MicSettings, NetworkLevel,
+    NoiseSuppression, Participant, PluginAccountConfig, PresenceStatus, ProviderKind, ReadReceipt,
+    RsvpStatus, ScheduledMessage, SessionHealth, ShareKind, SharePicker, ShareSource,
+    SipEndpointConfig, SipTransport, SlackAccountConfig, TalkAccountConfig, TypingHint,
+    UnifiedEvent, VideoKey, VideoPicture, WidgetPlacement,
 };
 pub use meeting_link::{detect_meeting_platform, host_from_http_url, normalize_join_url};
 pub use person_mail::{

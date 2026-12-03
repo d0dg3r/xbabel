@@ -3,14 +3,12 @@
 use std::collections::VecDeque;
 use std::sync::Mutex;
 
-use chatsvc::messages::MessageTransport;
 use chatsvc::Result as ChatResult;
+use chatsvc::messages::MessageTransport;
 use serde_json::{Value, json};
 use session::{ApiResponse, Request};
 use xbabel_core::AccountId;
-use xbabel_teams::org_chat::{
-    latest_org_messages, list_org_channels, send_org_channel_text,
-};
+use xbabel_teams::org_chat::{latest_org_messages, list_org_channels, send_org_channel_text};
 
 struct Canned {
     answers: Mutex<VecDeque<Value>>,
@@ -22,12 +20,7 @@ impl MessageTransport for &Canned {
         self.requests.lock().unwrap().push(request.url.clone());
         Ok(ApiResponse {
             status: 200,
-            body: self
-                .answers
-                .lock()
-                .unwrap()
-                .pop_front()
-                .unwrap_or_default(),
+            body: self.answers.lock().unwrap().pop_front().unwrap_or_default(),
             retry_after: None,
         })
     }

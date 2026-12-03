@@ -171,7 +171,11 @@ impl ChatProvider for IpcChatProvider {
     }
 
     fn session_health(&self) -> SessionHealth {
-        match self.transport.borrow_mut().call("session.health", json!({})) {
+        match self
+            .transport
+            .borrow_mut()
+            .call("session.health", json!({}))
+        {
             Ok(value) => parse_health(&value),
             Err(_) => SessionHealth::Offline,
         }
@@ -289,7 +293,7 @@ fn parse_messages(value: Value) -> Result<Vec<ChatLine>, ProviderError> {
             body: row.body,
             parts: Vec::new(),
             edited: false,
-                deleted: false,
+            deleted: false,
         })
         .collect())
 }

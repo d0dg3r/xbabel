@@ -1,6 +1,6 @@
 use xbabel_core::{AccountId, ChatProvider, ContextKind, ConversationKind, SessionHealth};
 use xbabel_matrix::{
-    FakeMatrixSessionBackend, MatrixLiveChatProvider, MatrixRoomSnapshot, MATRIX_ELEMENT_FALLBACK,
+    FakeMatrixSessionBackend, MATRIX_ELEMENT_FALLBACK, MatrixLiveChatProvider, MatrixRoomSnapshot,
 };
 
 #[test]
@@ -80,7 +80,7 @@ fn live_provider_latest_messages_returns_element_fallback_when_undecryptable() {
             body: "cipher".into(),
             parts: Vec::new(),
             edited: false,
-                deleted: false,
+            deleted: false,
         }],
     );
     let provider = MatrixLiveChatProvider::with_backend(

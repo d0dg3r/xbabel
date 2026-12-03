@@ -2,7 +2,7 @@
 
 use std::sync::Arc;
 
-use session::{Session, SessionConfig, Transport};
+use session::{CdpTransport, Session, SessionConfig, Transport};
 use xbabel_core::AccountId;
 
 use crate::TeamsAccountKind;
@@ -13,9 +13,67 @@ pub struct TeamsLibrarySession {
     account_id: AccountId,
     kind: TeamsAccountKind,
     session: Session,
+    poll_session: Option<Session>,
 }
 
 impl TeamsLibrarySession {
+    /// Open an Org Session with two `Transport` handles (`session` + `poll_session`).
+    pub async fn connect_org_with_transports(
+        account_id: AccountId,
+        session_transport: Arc<dyn Transport>,
+        poll_transport: Arc<dyn Transport>,
+    ) -> session::Result<Self> {
+        let session = Session::with_transport(session_transport, SessionConfig::for_app()).await?;
+        let poll_session =
+            Session::with_transport(poll_transport, SessionConfig::for_app()).await?;
+        Ok(Self {
+            account_id,
+            kind: TeamsAccountKind::Org,
+            session,
+            poll_session: Some(poll_session),
+        })
+    }
+
+    /// Open a Personal Session with one page-fetch `SessionConfig::for_personal()` handle.
+    pub async fn connect_personal_with_transport(
+        account_id: AccountId,
+        transport: Arc<dyn Transport>,
+    ) -> session::Result<Self> {
+        let session = Session::with_transport(transport, SessionConfig::for_personal()).await?;
+        Ok(Self {
+            account_id,
+            kind: TeamsAccountKind::Personal,
+            session,
+            poll_session: None,
+        })
+    }
+
+    /// Connect an Org or Personal Session over Chromium CDP at `http://127.0.0.1:{port}`.
+    pub async fn connect_cdp(
+        account_id: AccountId,
+        kind: TeamsAccountKind,
+        port: u16,
+    ) -> session::Result<Self> {
+        let endpoint = format!("http://127.0.0.1:{port}");
+        match kind {
+            TeamsAccountKind::Org => {
+                Self::connect_org_with_transports(
+                    account_id,
+                    Arc::new(CdpTransport::new(&endpoint)),
+                    Arc::new(CdpTransport::new(&endpoint)),
+                )
+                .await
+            }
+            TeamsAccountKind::Personal => {
+                Self::connect_personal_with_transport(
+                    account_id,
+                    Arc::new(CdpTransport::new(&endpoint)),
+                )
+                .await
+            }
+        }
+    }
+
     pub fn account_id(&self) -> &AccountId {
         &self.account_id
     }
@@ -26,6 +84,18 @@ impl TeamsLibrarySession {
 
     pub fn session(&self) -> &Session {
         &self.session
+    }
+
+    pub fn poll_session(&self) -> Option<&Session> {
+        self.poll_session.as_ref()
+    }
+
+    /// Persist the browser's MSAL cache key cookie post-sign-in without writing tokens to disk.
+    pub async fn persist_msal_key(&self) -> session::Result<bool> {
+        if self.kind != TeamsAccountKind::Org || !self.session.can_persist_msal_key() {
+            return Ok(false);
+        }
+        self.session.persist_msal_key().await
     }
 }
 
@@ -44,22 +114,18 @@ impl TeamsLibrarySessions {
         personal_account_id: AccountId,
         personal_transport: Arc<dyn Transport>,
     ) -> session::Result<Self> {
-        let org_session =
-            Session::with_transport(org_transport, SessionConfig::for_app()).await?;
-        let personal_session =
-            Session::with_transport(personal_transport, SessionConfig::for_personal()).await?;
-        Ok(Self {
-            org: TeamsLibrarySession {
-                account_id: org_account_id,
-                kind: TeamsAccountKind::Org,
-                session: org_session,
-            },
-            personal: TeamsLibrarySession {
-                account_id: personal_account_id,
-                kind: TeamsAccountKind::Personal,
-                session: personal_session,
-            },
-        })
+        let org = TeamsLibrarySession::connect_org_with_transports(
+            org_account_id,
+            Arc::clone(&org_transport),
+            org_transport,
+        )
+        .await?;
+        let personal = TeamsLibrarySession::connect_personal_with_transport(
+            personal_account_id,
+            personal_transport,
+        )
+        .await?;
+        Ok(Self { org, personal })
     }
 
     pub fn org(&self) -> &TeamsLibrarySession {

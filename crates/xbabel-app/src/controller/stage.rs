@@ -55,7 +55,7 @@ impl HubController {
                         .retain(|rem| rem.event_id != event.id);
                     return Ok(());
                 }
-                Err(err) if err.message.starts_with("nicht unterstützt:") => {}
+                Err(err) if err.kind == xbabel_core::ProviderErrorKind::Unsupported => {}
                 Err(err) => return Err(err),
             }
         }
@@ -119,7 +119,10 @@ impl HubController {
                 InterfaceLanguage::English => "An active Call blocks joining the MeetingStage",
             }));
         }
-        if let Err(err) = self.call_provider_mut(account_id)?.join_meeting(meeting_url) {
+        if let Err(err) = self
+            .call_provider_mut(account_id)?
+            .join_meeting(meeting_url)
+        {
             self.chat_error = Some(err.message.clone());
             return Err(err);
         }
@@ -128,7 +131,9 @@ impl HubController {
             .iter()
             .find(|provider| provider.account_id() == account_id)
             .and_then(|provider| provider.call_state());
+        self.active_call_health = None;
         self.apply_reported_call(account_id.clone(), state);
+        self.refresh_call_audio_devices_best_effort(account_id);
         self.chat_error = None;
         Ok(())
     }

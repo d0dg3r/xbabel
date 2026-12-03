@@ -348,9 +348,11 @@ impl HubController {
                     .mail_sources
                     .iter()
                     .any(|source| source.id == source_id && &source.account_id == account_id)
-                || self.config.address_book_sources.iter().any(|source| {
-                    source.id == source_id && &source.account_id == account_id
-                })
+                || self
+                    .config
+                    .address_book_sources
+                    .iter()
+                    .any(|source| source.id == source_id && &source.account_id == account_id)
         };
         if let Some(message) = self
             .last_sync_errors
@@ -547,30 +549,34 @@ impl HubController {
         }
         for source in &self.config.mail_sources {
             if seen.insert(source.account_id.clone()) {
-                summaries.push(self.summary_from_parts(
-                    source.account_id.clone(),
-                    source.name.clone(),
-                    source.context,
-                    StudioProvider::Imap,
-                    source
-                        .username
-                        .clone()
-                        .unwrap_or_else(|| source.url.clone()),
-                ));
+                summaries.push(
+                    self.summary_from_parts(
+                        source.account_id.clone(),
+                        source.name.clone(),
+                        source.context,
+                        StudioProvider::Imap,
+                        source
+                            .username
+                            .clone()
+                            .unwrap_or_else(|| source.url.clone()),
+                    ),
+                );
             }
         }
         for source in &self.config.address_book_sources {
             if seen.insert(source.account_id.clone()) {
-                summaries.push(self.summary_from_parts(
-                    source.account_id.clone(),
-                    source.name.clone(),
-                    source.context,
-                    StudioProvider::CardDav,
-                    source
-                        .username
-                        .clone()
-                        .unwrap_or_else(|| source.url.clone()),
-                ));
+                summaries.push(
+                    self.summary_from_parts(
+                        source.account_id.clone(),
+                        source.name.clone(),
+                        source.context,
+                        StudioProvider::CardDav,
+                        source
+                            .username
+                            .clone()
+                            .unwrap_or_else(|| source.url.clone()),
+                    ),
+                );
             }
         }
         for endpoint in &self.config.sip_endpoints {
@@ -726,9 +732,11 @@ impl HubController {
                     .mail_sources
                     .iter()
                     .any(|source| source.id == source_id && &source.account_id == account_id)
-                || self.config.address_book_sources.iter().any(|source| {
-                    source.id == source_id && &source.account_id == account_id
-                })
+                || self
+                    .config
+                    .address_book_sources
+                    .iter()
+                    .any(|source| source.id == source_id && &source.account_id == account_id)
         };
         if self
             .last_sync_errors
@@ -850,12 +858,10 @@ impl HubController {
     fn studio_provider_for_calendar(&self, source: &CalendarSourceConfig) -> StudioProvider {
         match source.kind {
             CalendarSourceKind::OutlookTeams => {
-                if self
-                    .config
-                    .accounts
-                    .iter()
-                    .any(|account| account.id == source.account_id && account.provider == ProviderKind::TeamsPersonal)
-                {
+                if self.config.accounts.iter().any(|account| {
+                    account.id == source.account_id
+                        && account.provider == ProviderKind::TeamsPersonal
+                }) {
                     StudioProvider::TeamsPersonal
                 } else {
                     StudioProvider::TeamsOrg
@@ -1168,9 +1174,7 @@ mod tests {
 
     #[test]
     fn settings_account_list_includes_orphan_calendar_sources() {
-        use xbabel_core::{
-            AccountId, CalendarSourceConfig, CalendarSourceKind, ContextKind,
-        };
+        use xbabel_core::{AccountId, CalendarSourceConfig, CalendarSourceKind, ContextKind};
 
         let store = SqliteHubStore::open_in_memory().expect("store");
         let config = HubConfig {
@@ -1204,8 +1208,8 @@ mod tests {
     fn settings_account_list_includes_orphan_mail_address_book_sip_and_chat() {
         use xbabel_core::{
             AccountId, AddressBookSourceConfig, AddressBookSourceKind, ContextKind,
-            MailSourceConfig, MailSourceKind, MatrixAccountConfig, SipEndpointConfig,
-            SipTransport, SlackAccountConfig,
+            MailSourceConfig, MailSourceKind, MatrixAccountConfig, SipEndpointConfig, SipTransport,
+            SlackAccountConfig,
         };
 
         let store = SqliteHubStore::open_in_memory().expect("store");
@@ -1492,10 +1496,7 @@ mod tests {
         hub.resolve_interface_language("en");
         hub.select_settings_account(AccountId("teams:org:1".into()));
         let detail = hub.settings_account_detail().expect("detail");
-        assert_eq!(
-            detail.security_session_line,
-            hub.settings_teams_org_hint()
-        );
+        assert_eq!(detail.security_session_line, hub.settings_teams_org_hint());
     }
 
     #[test]

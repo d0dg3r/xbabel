@@ -2802,8 +2802,30 @@ impl HubController {
         }
     }
 
+    /// Catalog sentence for a transport Call failure code (`xbabel_core::call_messages`).
+    fn call_failure_sentence(&self, code: &str) -> Option<&'static str> {
+        use xbabel_core::call_messages as codes;
+        let german = self.interface_language == InterfaceLanguage::German;
+        Some(match code {
+            codes::RING_INACTIVE if german => "Eingehender Call ist nicht mehr aktiv",
+            codes::RING_INACTIVE => "Incoming call is no longer active",
+            codes::ALREADY_ACTIVE if german => "Auf diesem Konto läuft bereits ein Call",
+            codes::ALREADY_ACTIVE => "A call is already active on this account",
+            codes::NO_INCOMING_TO_ANSWER if german => "Kein eingehender Call zum Annehmen",
+            codes::NO_INCOMING_TO_ANSWER => "No incoming call to answer",
+            codes::NO_INCOMING_TO_DECLINE if german => "Kein eingehender Call zum Ablehnen",
+            codes::NO_INCOMING_TO_DECLINE => "No incoming call to decline",
+            codes::TRANSPORT_NOT_CONNECTED if german => "Calling-Transport nicht verbunden",
+            codes::TRANSPORT_NOT_CONNECTED => "Calling transport not connected",
+            _ => return None,
+        })
+    }
+
     /// Provider text the shell shows. Known sentences come from the catalog.
     pub fn settings_shown_message(&self, message: &str) -> String {
+        if let Some(sentence) = self.call_failure_sentence(message) {
+            return sentence.to_string();
+        }
         if message == TEAMS_BROWSER_TARGET_MISSING_DE {
             return self.settings_teams_browser_target_missing().to_string();
         }
@@ -3760,7 +3782,9 @@ impl HubController {
             return self.settings_teams_profile_dir_create_failed(path, error);
         }
         if looks_like_raw_json_or_http_body(message) {
-            return self.settings_account_sync_failed_cache_available().to_string();
+            return self
+                .settings_account_sync_failed_cache_available()
+                .to_string();
         }
         message.to_string()
     }
@@ -3771,9 +3795,7 @@ impl HubController {
             InterfaceLanguage::German => {
                 "Anmeldung oder Sync fehlgeschlagen. Zwischengespeicherte Daten bleiben verfügbar."
             }
-            InterfaceLanguage::English => {
-                "Sign-in or sync failed. Cached data stays available."
-            }
+            InterfaceLanguage::English => "Sign-in or sync failed. Cached data stays available.",
         }
     }
 
@@ -4507,6 +4529,35 @@ mod tests {
         let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
         hub.resolve_interface_language("en");
         hub
+    }
+
+    #[test]
+    fn english_hub_shows_call_failure_codes_as_english_sentences() {
+        use xbabel_core::call_messages as codes;
+
+        let mut hub = english_hub();
+        for (code, english) in [
+            (codes::RING_INACTIVE, "Incoming call is no longer active"),
+            (
+                codes::ALREADY_ACTIVE,
+                "A call is already active on this account",
+            ),
+            (codes::NO_INCOMING_TO_ANSWER, "No incoming call to answer"),
+            (codes::NO_INCOMING_TO_DECLINE, "No incoming call to decline"),
+            (
+                codes::TRANSPORT_NOT_CONNECTED,
+                "Calling transport not connected",
+            ),
+        ] {
+            assert_eq!(hub.settings_shown_message(code), english);
+        }
+        // Failed-call path: the transport event carries the code, the shell shows the sentence.
+        hub.apply_call_event(
+            xbabel_core::AccountId("a".into()),
+            xbabel_core::CallEvent::Failed(codes::RING_INACTIVE.into()),
+        );
+        let shown = hub.settings_shown_message(hub.chat_error().expect("failed call visible"));
+        assert_eq!(shown, "Incoming call is no longer active");
     }
 
     #[test]

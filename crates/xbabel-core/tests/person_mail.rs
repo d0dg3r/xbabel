@@ -62,7 +62,12 @@ fn address_book_entry_phones_attach_to_merged_person() {
 fn shared_email_merges_address_book_entries_into_one_person() {
     let mut index = PersonMailIndex::default();
     index.ingest_address_book(vec![
-        entry("ab-work", "Ada Lovelace", &["Ada@Example.com"], ContextKind::Work),
+        entry(
+            "ab-work",
+            "Ada Lovelace",
+            &["Ada@Example.com"],
+            ContextKind::Work,
+        ),
         entry(
             "ab-personal",
             "A. Lovelace",
@@ -85,7 +90,12 @@ fn shared_email_merges_address_book_entries_into_one_person() {
 fn same_display_name_without_shared_email_does_not_merge() {
     let mut index = PersonMailIndex::default();
     index.ingest_address_book(vec![
-        entry("ab-1", "Alex", &["alex.work@example.com"], ContextKind::Work),
+        entry(
+            "ab-1",
+            "Alex",
+            &["alex.work@example.com"],
+            ContextKind::Work,
+        ),
         entry(
             "ab-2",
             "Alex",

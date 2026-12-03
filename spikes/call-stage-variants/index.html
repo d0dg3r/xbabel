@@ -1,0 +1,1891 @@
+<!DOCTYPE html>
+<!--
+  PROTOTYPE. Not production. Throw away after a variant wins.
+  Question: Three structural layouts of the Hub active 1:1 Call surface + Chat/Mails/Kalender companion + DirectoryPerson search -> 1:1 Call, switchable via ?variant=A|B|C.
+  Open: xdg-open spikes/call-stage-variants/index.html
+-->
+<html lang="de-CH">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>xbabel · Call Stage · Prototyp</title>
+<style>
+  :root {
+    --bg: #0B132B;
+    --rail: #091024;
+    --card: #16244C;
+    --card-deep: #101B3B;
+    --border: #24366B;
+    --gold: #F5C542;
+    --gold-wash: rgba(245, 197, 66, 0.14);
+    --text: #F8FAFC;
+    --muted: #94A3B8;
+    --warn: #FBBF24;
+    --danger: #DC2626;
+    --ok: #22C55E;
+  }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0;
+    height: 100%;
+    background: var(--bg);
+    color: var(--text);
+    font: 13.5px/1.45 "Inter", "Segoe UI", system-ui, sans-serif;
+  }
+  button, input, select, textarea {
+    font: inherit;
+    color: inherit;
+  }
+  button { cursor: pointer; }
+  #app {
+    display: flex;
+    height: 100vh;
+    min-width: 1020px;
+    padding-bottom: 66px; /* room for floating prototype bar */
+  }
+
+  /* Outer Hub Rail (shared shell across variants) */
+  .rail {
+    width: 214px;
+    flex: none;
+    background: var(--rail);
+    border-right: 1px solid var(--border);
+    padding: 14px;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    gap: 12px;
+  }
+  .brand {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-weight: 800;
+    font-size: 16px;
+    color: var(--gold);
+    letter-spacing: -0.02em;
+  }
+  .brand-dot {
+    width: 24px;
+    height: 24px;
+    border-radius: 7px;
+    background: var(--gold);
+    color: var(--bg);
+    display: grid;
+    place-items: center;
+    font-weight: 900;
+    font-size: 13px;
+  }
+  .kicker {
+    font-size: 10.5px;
+    letter-spacing: .08em;
+    text-transform: uppercase;
+    color: var(--muted);
+    font-weight: 700;
+    margin: 14px 0 6px;
+  }
+  .row { display: flex; gap: 4px; flex-wrap: wrap; }
+  .pill {
+    border: 1px solid transparent;
+    background: var(--card);
+    color: var(--text);
+    border-radius: 8px;
+    padding: 6px 9px;
+    text-align: left;
+    font-size: 12.5px;
+  }
+  .pill:hover { border-color: var(--gold); }
+  .pill.on { background: var(--gold); color: var(--bg); font-weight: 700; }
+  .pill.block {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    width: 100%;
+    margin-top: 4px;
+  }
+  .acct-card {
+    background: var(--card-deep);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 8px 10px;
+    font-size: 11.5px;
+    margin-top: 6px;
+  }
+  .acct-card .acct-name { font-weight: 700; display: flex; align-items: center; gap: 6px; }
+  .dot {
+    width: 8px; height: 8px; border-radius: 99px; display: inline-block; flex: none;
+  }
+  .dot.ok { background: var(--ok); }
+  .dot.warn { background: var(--warn); }
+  .dot.danger { background: var(--danger); }
+
+  /* Main Stage */
+  .main {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    position: relative;
+    overflow: hidden;
+  }
+
+  /* Compact Active Call Top Bar (when user switched away from Calls) */
+  .active-call-strip {
+    background: #102A22;
+    border-bottom: 1px solid #1E5643;
+    padding: 7px 14px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    font-size: 12.5px;
+  }
+  .active-call-strip strong { color: #86EFAC; }
+
+  /* Incoming Ring Banner (Quiet-Hours aware) */
+  .ring-banner {
+    background: #1C274F;
+    border-bottom: 2px solid var(--gold);
+    padding: 9px 14px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+  }
+  .ring-info { display: flex; flex-direction: column; gap: 2px; }
+  .ring-sub { font-size: 11.5px; color: var(--warn); }
+
+  /* Buttons & Badges */
+  .btn {
+    border: 1px solid var(--border);
+    background: var(--card);
+    color: var(--text);
+    border-radius: 8px;
+    padding: 5px 10px;
+    font-size: 12px;
+    font-weight: 600;
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+  }
+  .btn:hover { border-color: var(--gold); }
+  .btn.primary { background: var(--gold); color: var(--bg); border-color: var(--gold); font-weight: 700; }
+  .btn.ok { background: #15803D; border-color: #22C55E; color: #fff; }
+  .btn.danger { background: #991B1B; border-color: #DC2626; color: #fff; }
+  .btn.active-toggle { background: var(--gold-wash); border-color: var(--gold); color: var(--gold); }
+  .btn.muted-warn { background: #7C2D12; border-color: #EA580C; color: #FFEDD5; }
+  .btn.sm { padding: 3px 8px; font-size: 11.5px; }
+
+  .badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 2px 7px;
+    border-radius: 99px;
+    font-size: 11px;
+    font-weight: 600;
+    background: var(--card-deep);
+    border: 1px solid var(--border);
+    color: var(--muted);
+  }
+  .badge.gold { color: var(--gold); border-color: rgba(245, 197, 66, 0.45); background: var(--gold-wash); }
+  .badge.ok { color: #86EFAC; border-color: rgba(34, 197, 94, 0.45); background: rgba(34, 197, 94, 0.12); }
+  .badge.warn { color: var(--warn); border-color: rgba(251, 191, 36, 0.45); background: rgba(251, 191, 36, 0.12); }
+
+  .input {
+    background: var(--card-deep);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 6px 10px;
+    color: var(--text);
+    outline: none;
+  }
+  .input:focus { border-color: var(--gold); }
+
+  /* Shared Media Stage visuals */
+  .media-stage {
+    position: relative;
+    background: #070D1D;
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+  }
+  .stage-topbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 8px 12px;
+    background: rgba(9, 16, 36, 0.85);
+    border-bottom: 1px solid var(--border);
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+  .stage-canvas {
+    flex: 1;
+    min-height: 0;
+    position: relative;
+    padding: 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+  .camera-strip {
+    display: flex;
+    gap: 8px;
+    height: 92px;
+    flex: none;
+  }
+  .video-grid {
+    flex: 1;
+    min-height: 0;
+    display: grid;
+    gap: 10px;
+    grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  }
+  .tile {
+    position: relative;
+    border-radius: 10px;
+    border: 1px solid var(--border);
+    background: radial-gradient(circle at 35% 25%, #233875, #0E1733 70%);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    padding: 10px;
+    overflow: hidden;
+  }
+  .tile.speaking { border-color: var(--gold); box-shadow: inset 0 0 0 1px rgba(245,197,66,0.35); }
+  .avatar {
+    width: 58px;
+    height: 58px;
+    border-radius: 99px;
+    background: var(--gold);
+    color: var(--bg);
+    font-weight: 800;
+    font-size: 20px;
+    display: grid;
+    place-items: center;
+  }
+  .tile.compact .avatar { width: 34px; height: 34px; font-size: 13px; }
+  .tile-label {
+    position: absolute;
+    left: 8px;
+    bottom: 8px;
+    background: rgba(9, 16, 36, 0.82);
+    border: 1px solid var(--border);
+    padding: 2px 7px;
+    border-radius: 6px;
+    font-size: 11px;
+    display: flex;
+    align-items: center;
+    gap: 5px;
+  }
+  .share-screen-box {
+    flex: 1;
+    min-height: 0;
+    border-radius: 10px;
+    border: 1px solid rgba(245, 197, 66, 0.55);
+    background: #0F172A;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+  .share-banner {
+    background: rgba(245, 197, 66, 0.14);
+    border-bottom: 1px solid rgba(245, 197, 66, 0.35);
+    padding: 5px 10px;
+    font-size: 11.5px;
+    color: var(--gold);
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+  }
+  .share-mock {
+    flex: 1;
+    padding: 14px;
+    display: grid;
+    grid-template-columns: 180px 1fr;
+    gap: 12px;
+    font-family: ui-monospace, monospace;
+    font-size: 11.5px;
+    color: #CBD5E1;
+  }
+  .share-mock-box {
+    background: #1E293B;
+    border: 1px solid #334155;
+    border-radius: 8px;
+    padding: 10px;
+  }
+  .pip-self {
+    position: absolute;
+    right: 16px;
+    bottom: 16px;
+    width: 152px;
+    height: 92px;
+    border-radius: 9px;
+    border: 1.5px solid var(--gold);
+    background: linear-gradient(135deg, #1E3269, #0D1631);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5);
+  }
+  .pip-self .avatar { width: 32px; height: 32px; font-size: 12px; }
+
+  .dock-floating {
+    position: absolute;
+    left: 50%;
+    bottom: 14px;
+    transform: translateX(-50%);
+    background: rgba(9, 16, 36, 0.94);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 7px 10px;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    box-shadow: 0 10px 28px rgba(0,0,0,0.45);
+    z-index: 5;
+    max-width: calc(100% - 24px);
+    flex-wrap: wrap;
+  }
+
+  /* Audio / Noise Popover */
+  .audio-popover {
+    position: absolute;
+    left: 14px;
+    bottom: 62px;
+    width: 310px;
+    background: var(--rail);
+    border: 1px solid var(--gold);
+    border-radius: 12px;
+    padding: 12px;
+    z-index: 15;
+    box-shadow: 0 14px 36px rgba(0,0,0,0.6);
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    font-size: 12px;
+  }
+  .audio-popover label { font-size: 11px; color: var(--muted); font-weight: 600; display: block; margin-bottom: 3px; }
+  .audio-popover select {
+    width: 100%;
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 7px;
+    padding: 5px 7px;
+  }
+
+  /* Search Dropdown / Panel */
+  .search-box { position: relative; }
+  .search-results {
+    background: var(--rail);
+    border: 1px solid var(--gold);
+    border-radius: 10px;
+    padding: 6px;
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+    max-height: 290px;
+    overflow: auto;
+  }
+  .search-results.dropdown {
+    position: absolute;
+    top: calc(100% + 6px);
+    left: 0;
+    right: 0;
+    z-index: 18;
+    box-shadow: 0 12px 32px rgba(0,0,0,0.6);
+  }
+  .dir-row {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 7px 9px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+  .dir-row:hover { border-color: var(--gold); }
+  .dir-meta { min-width: 0; }
+  .dir-meta .name { font-weight: 700; font-size: 12.5px; }
+  .dir-meta .sub { font-size: 11px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .dir-actions { display: flex; gap: 4px; flex: none; }
+
+  /* Companion Panels: Chat / Mails / Kalender */
+  .panel {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+    overflow: hidden;
+  }
+  .panel-head {
+    padding: 9px 11px;
+    border-bottom: 1px solid var(--border);
+    background: var(--card-deep);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    font-size: 12px;
+    font-weight: 700;
+  }
+  .tabs { display: flex; gap: 4px; padding: 7px 9px; border-bottom: 1px solid var(--border); background: var(--card-deep); }
+  .tab {
+    flex: 1;
+    border: 1px solid var(--border);
+    background: transparent;
+    border-radius: 7px;
+    padding: 5px 8px;
+    font-size: 12px;
+    font-weight: 600;
+    text-align: center;
+  }
+  .tab.on { background: var(--gold); color: var(--bg); border-color: var(--gold); font-weight: 700; }
+  .scroll-body {
+    flex: 1;
+    min-height: 0;
+    overflow: auto;
+    padding: 10px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+  .participant-chips {
+    display: flex;
+    gap: 5px;
+    padding: 7px 10px;
+    border-bottom: 1px solid var(--border);
+    flex-wrap: wrap;
+    background: rgba(9, 16, 36, 0.35);
+  }
+  .msg {
+    background: var(--card-deep);
+    border: 1px solid var(--border);
+    border-radius: 9px;
+    padding: 7px 9px;
+    font-size: 12.5px;
+  }
+  .msg.mine { border-color: rgba(245, 197, 66, 0.45); background: rgba(245, 197, 66, 0.08); }
+  .msg .mhead { display: flex; justify-content: space-between; font-size: 11px; color: var(--muted); margin-bottom: 3px; }
+  .composer {
+    padding: 8px 10px;
+    border-top: 1px solid var(--border);
+    display: flex;
+    gap: 6px;
+    background: var(--card-deep);
+  }
+  .composer input { flex: 1; min-width: 0; }
+
+  .mail-item, .cal-item {
+    background: var(--card-deep);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 8px 9px;
+    text-align: left;
+    width: 100%;
+  }
+  .mail-item:hover, .cal-item:hover { border-color: var(--gold); }
+  .mail-item.open { border-color: var(--gold); }
+  .mail-subj { font-weight: 700; font-size: 12.5px; }
+  .mail-meta { font-size: 11px; color: var(--muted); margin-top: 2px; }
+  .mail-body {
+    margin-top: 7px;
+    padding-top: 7px;
+    border-top: 1px solid var(--border);
+    font-size: 12px;
+    color: #E2E8F0;
+  }
+  .cal-composer {
+    background: #101E42;
+    border: 1px solid var(--gold);
+    border-radius: 9px;
+    padding: 9px;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    font-size: 12px;
+  }
+
+  /* Variant A: 65/35 Split + 3-Tab-Panel */
+  .var-a {
+    flex: 1;
+    min-height: 0;
+    padding: 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+  .var-a-header {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+  .var-a-body {
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    gap: 12px;
+  }
+  .var-a-stage { flex: 65; min-width: 0; }
+  .var-a-side { flex: 35; min-width: 300px; max-width: 440px; }
+
+  /* Variant B: Modular collapsible & repositionable Widget Cockpit */
+  .var-b {
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+  }
+  .var-b-toolbar {
+    padding: 8px 12px;
+    background: var(--rail);
+    border-bottom: 1px solid var(--border);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    flex-wrap: wrap;
+    position: relative;
+    z-index: 12;
+  }
+  .var-b-toolbar-left {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+  .var-b-widget-pills {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    padding: 3px 6px;
+    background: var(--card-deep);
+    border: 1px solid var(--border);
+    border-radius: 9px;
+  }
+  .var-b-workspace {
+    flex: 1;
+    min-height: 0;
+    padding: 10px;
+    display: grid;
+    gap: 10px;
+  }
+  .var-b-left, .var-b-right {
+    display: grid;
+    gap: 10px;
+    min-height: 0;
+    min-width: 0;
+  }
+  .widget-head {
+    cursor: grab;
+    user-select: none;
+  }
+  .widget-head:active { cursor: grabbing; }
+  .widget-controls {
+    display: flex;
+    align-items: center;
+    gap: 3px;
+    flex-wrap: nowrap;
+  }
+  .slot-btn {
+    border: 1px solid var(--border);
+    background: transparent;
+    color: var(--muted);
+    border-radius: 5px;
+    padding: 1px 5px;
+    font-size: 10.5px;
+    font-weight: 600;
+  }
+  .slot-btn:hover { border-color: var(--gold); color: var(--text); }
+  .slot-btn.on { background: var(--gold-wash); border-color: var(--gold); color: var(--gold); }
+  .panel.drop-target {
+    outline: 2px dashed var(--gold);
+    outline-offset: -2px;
+  }
+
+  /* Variant C: Cinema-Stage + Context Drawer */
+  .var-c {
+    flex: 1;
+    min-height: 0;
+    position: relative;
+    padding: 10px;
+    display: flex;
+    flex-direction: column;
+  }
+  .var-c-drawer {
+    position: absolute;
+    top: 18px;
+    right: 18px;
+    bottom: 74px;
+    width: 375px;
+    z-index: 10;
+    box-shadow: -10px 0 32px rgba(0,0,0,0.55);
+  }
+  .var-c-search-modal {
+    position: absolute;
+    top: 56px;
+    left: 50%;
+    transform: translateX(-50%);
+    width: 480px;
+    z-index: 16;
+    background: var(--rail);
+    border: 1px solid var(--gold);
+    border-radius: 12px;
+    padding: 10px;
+    box-shadow: 0 18px 44px rgba(0,0,0,0.65);
+  }
+
+  /* Secondary Hub views (when clicking rail items away from Calls) */
+  .secondary-view {
+    flex: 1;
+    min-height: 0;
+    padding: 18px;
+    overflow: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+  .empty-box {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 16px;
+  }
+
+  /* Floating Prototype Switcher Bar (required by UI.md) */
+  #proto-bar {
+    position: fixed;
+    left: 50%;
+    bottom: 10px;
+    transform: translateX(-50%);
+    z-index: 50;
+    width: min(860px, calc(100% - 24px));
+    background: #020617;
+    color: #fff;
+    border: 2px solid var(--gold);
+    border-radius: 14px;
+    padding: 8px 12px;
+    box-shadow: 0 14px 40px rgba(0,0,0,0.6);
+  }
+  #proto-bar .bar-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+  #proto-bar .arrow {
+    background: var(--gold);
+    color: #020617;
+    border: 0;
+    border-radius: 7px;
+    padding: 4px 10px;
+    font-weight: 800;
+  }
+  #proto-label { flex: 1; font-weight: 700; font-size: 12.5px; min-width: 210px; }
+  #proto-state {
+    margin: 7px 0 0;
+    padding-top: 6px;
+    border-top: 1px solid #1E293B;
+    font: 11px/1.35 ui-monospace, monospace;
+    color: #CBD5E1;
+    white-space: pre-wrap;
+  }
+</style>
+</head>
+<body>
+<div id="app"></div>
+<div id="proto-bar"></div>
+
+<script>
+// PROTOTYPE. Not production. Throw away after a variant wins.
+(() => {
+  const VARIANTS = [
+    { key: "A", name: "65/35 Split · 3-Tab-Panel" },
+    { key: "B", name: "Modulares Widget-Cockpit · Default" },
+    { key: "C", name: "Cinema-Stage · Kontext-Drawer" }
+  ];
+
+  const DIRECTORY = [
+    {
+      id: "dir-ada",
+      displayName: "Ada Lovelace",
+      email: "ada@acme.example.com",
+      accountId: "teams-org",
+      accountLabel: "Work · acme.ch",
+      context: "Work",
+      presence: "Verfügbar",
+      callable: true,
+      convId: "19:me_ada@unq.gbl.spaces"
+    },
+    {
+      id: "dir-linus",
+      displayName: "Linus Torvalds",
+      email: "linus@acme.example.com",
+      accountId: "teams-org",
+      accountLabel: "Work · acme.ch",
+      context: "Work",
+      presence: "Beschäftigt",
+      callable: true,
+      convId: "19:me_linus@unq.gbl.spaces"
+    },
+    {
+      id: "dir-mia",
+      displayName: "Mia Keller",
+      email: "mia.keller@outlook.example.com",
+      accountId: "teams-personal",
+      accountLabel: "Personal · teams.live.com",
+      context: "Personal",
+      presence: "Unbekannt",
+      callable: false,
+      convId: "19:me_mia@unq.gbl.spaces"
+    }
+  ];
+
+  const PARTICIPANT_DATA = {
+    "ada@acme.example.com": {
+      displayName: "Ada Lovelace",
+      initials: "AL",
+      role: "Engineering Lead · acme.ch",
+      mails: [
+        {
+          id: "m1",
+          subject: "Re: Wayland PipeWire Audio & Testplan",
+          date: "Heute · 14:12",
+          snippet: "Ich habe die DeepFilterNet3-Messwerte angehängt …",
+          body: "Hoi Joe,\n\nich habe die DeepFilterNet3-Messwerte (4.1 ms pro 10 ms Frame) angehängt. Bei meinem Headset klingt Auto deutlich sauberer als WebRTC-NS allein. Lass uns das um 16:00 kurz im 1:1 testen.",
+          attachment: "dfn3-latenz-2026-12.csv (42 KB)"
+        },
+        {
+          id: "m2",
+          subject: "Q1 Architektur-Review Agenda",
+          date: "Gestern · 17:40",
+          snippet: "Können wir die drei offenen Punkte vor Freitag …",
+          body: "Können wir die drei offenen Punkte vor Freitag kurz abstimmen? Besonders den Split zwischen Org und Personal.",
+          attachment: ""
+        }
+      ],
+      events: [
+        { id: "e1", title: "1:1 Ada / Joe — Teams Audio-Check", time: "Heute · 16:00–16:30", shared: true, source: "Outlook Work" },
+        { id: "e2", title: "Architektur-Sync", time: "Morgen · 10:00–10:45", shared: true, source: "Outlook Work" }
+      ]
+    },
+    "linus@acme.example.com": {
+      displayName: "Linus Torvalds",
+      initials: "LT",
+      role: "Kernel & Linux Desktop · acme.ch",
+      mails: [
+        {
+          id: "m3",
+          subject: "PipeWire Portal Capture Regression Fix",
+          date: "Heute · 11:05",
+          snippet: "Mit xdg-desktop-portal-hyprland 1.3.9 läuft der Stream …",
+          body: "Mit xdg-desktop-portal-hyprland 1.3.9 läuft der Screen-Share-Stream stabil mit 15 fps ohne Freeze.",
+          attachment: "portal-trace.txt (18 KB)"
+        }
+      ],
+      events: [
+        { id: "e3", title: "Linux Wayland Desk Review", time: "Donnerstag · 14:00–14:30", shared: true, source: "Outlook Work" }
+      ]
+    },
+    "mia.keller@outlook.example.com": {
+      displayName: "Mia Keller",
+      initials: "MK",
+      role: "Personal · teams.live.com",
+      mails: [
+        {
+          id: "m4",
+          subject: "Wochenendplanung & Hüttenschlüssel",
+          date: "Gestern · 20:15",
+          snippet: "Schlüssel liegt wie abgemacht im Kästli …",
+          body: "Hoi Joe, Schlüssel liegt wie abgemacht im Kästli. Ruf mich sonst kurz über Teams Personal an, sobald Welle 2 steht!",
+          attachment: ""
+        }
+      ],
+      events: [
+        { id: "e4", title: "Bergtour Abfahrt", time: "Samstag · 08:00–18:00", shared: true, source: "Google Personal" }
+      ]
+    }
+  };
+
+  const OWN_SLOTS = [
+    { id: "s1", label: "Heute · 17:00–17:30 (frei)", start: "Heute 17:00" },
+    { id: "s2", label: "Morgen · 11:00–11:30 (frei)", start: "Morgen 11:00" },
+    { id: "s3", label: "Morgen · 15:30–16:00 (frei)", start: "Morgen 15:30" }
+  ];
+
+  function readInitialVariant() {
+    const raw = new URLSearchParams(window.location.search).get("variant");
+    return VARIANTS.some(v => v.key === raw) ? raw : "B";
+  }
+
+  function defaultWidgetsB() {
+    return {
+      Chat: { slot: "bottom", open: true },
+      Mails: { slot: "right-top", open: true },
+      Kalender: { slot: "right-bottom", open: true }
+    };
+  }
+
+  const state = {
+    variant: readInitialVariant(),
+    railPage: "Calls", // Today | Kalender | Chats | Calls | Settings
+    contextFilter: "Alle", // Alle | Work | Personal
+    showStateDebug: false,
+
+    // Active Call
+    callActive: true,
+    callIsGroup: false,
+    callAccount: "Work · acme.ch",
+    callConversationId: "19:me_ada@unq.gbl.spaces",
+    callPeerName: "Ada Lovelace",
+    callPeerEmail: "ada@acme.example.com",
+    selectedParticipantEmail: "ada@acme.example.com",
+    muted: false,
+    cameraOn: true,
+    shareMode: "remote", // off | remote | local
+    audioMenuOpen: false,
+    noiseSuppression: "Auto · DeepFilterNet3",
+    micDevice: "Shure MV7 USB",
+    speakerDevice: "Sony WH-1000XM5",
+    deviceRefreshCount: 0,
+    callHealth: "Gut · 24 ms · 0.0% Loss",
+
+    // Incoming Call Banner
+    incomingRing: null, // null | { caller, account, video }
+
+    // Companion (A tabs / B modular widgets / C drawer)
+    companionOpenA: true,
+    companionTabA: "Chat", // Chat | Mails | Kalender
+    widgetsB: defaultWidgetsB(),
+    dragWidgetB: null,
+    searchFocusedB: false,
+    drawerTabC: null, // null | Chat | Mails | Kalender
+    searchOpenC: false,
+
+    // DirectoryPerson search & Chats
+    searchQuery: "",
+    activeChatId: "19:me_ada@unq.gbl.spaces",
+    chatDraft: "",
+    messagesByConv: {
+      "19:me_ada@unq.gbl.spaces": [
+        { id: "c1", sender: "Ada Lovelace", mine: false, time: "15:58", text: "Bist du bereit für den 1:1 Audio- & Screen-Share-Check?" },
+        { id: "c2", sender: "Ich", mine: true, time: "15:59", text: "Ja, DeepFilterNet3 ist aktiv — ich starte gleich den Call." },
+        { id: "c3", sender: "Ada Lovelace", mine: false, time: "16:01", text: "Super! Ich teile dir kurz das Latenz-Diagramm und schicke dir die Mail dazu." }
+      ],
+      "19:me_linus@unq.gbl.spaces": [
+        { id: "c4", sender: "Linus Torvalds", mine: false, time: "11:12", text: "Portal Screen-Share läuft sauber mit PipeWire." }
+      ],
+      "19:me_mia@unq.gbl.spaces": [
+        { id: "c5", sender: "Mia Keller", mine: false, time: "19:40", text: "Hoi! Schreibst du mir hier über Personal?" }
+      ]
+    },
+    unreadByConv: {
+      "19:me_ada@unq.gbl.spaces": 0,
+      "19:me_linus@unq.gbl.spaces": 1,
+      "19:me_mia@unq.gbl.spaces": 2
+    },
+
+    // Mails & Kalender composer
+    openedMailId: "m1",
+    calComposerOpen: false,
+    calTitleDraft: "",
+    calSlotDraft: "Heute 17:00",
+    createdEvents: [],
+
+    lastNotice: "Bereit · 1:1 Org Call aktiv"
+  };
+
+  function setVariant(nextKey) {
+    state.variant = nextKey;
+    const url = new URL(window.location.href);
+    url.searchParams.set("variant", nextKey);
+    window.history.replaceState({}, "", url);
+    state.lastNotice = `Variante ${nextKey} aktiv`;
+    render();
+  }
+
+  function stepVariant(delta) {
+    const idx = VARIANTS.findIndex(v => v.key === state.variant);
+    const next = VARIANTS[(idx + delta + VARIANTS.length) % VARIANTS.length];
+    setVariant(next.key);
+  }
+
+  function filteredDirectory() {
+    const q = state.searchQuery.trim().toLowerCase();
+    return DIRECTORY.filter(entry => {
+      if (state.contextFilter !== "Alle" && entry.context !== state.contextFilter) return false;
+      if (!q) return true;
+      return entry.displayName.toLowerCase().includes(q) || entry.email.toLowerCase().includes(q);
+    });
+  }
+
+  function currentParticipants() {
+    if (!state.callIsGroup) {
+      return [PARTICIPANT_DATA[state.callPeerEmail] ? state.callPeerEmail : "ada@acme.example.com"];
+    }
+    return ["ada@acme.example.com", "linus@acme.example.com"];
+  }
+
+  function startCallWithPerson(person, withVideo) {
+    if (!person.callable) {
+      state.lastNotice = `Personal-Call für ${person.displayName} erst in Welle 2 (teams.live.com-Capture offen)`;
+      render();
+      return;
+    }
+    state.callActive = true;
+    state.callIsGroup = false;
+    state.callAccount = person.accountLabel;
+    state.callConversationId = person.convId;
+    state.activeChatId = person.convId;
+    state.callPeerName = person.displayName;
+    state.callPeerEmail = person.email;
+    state.selectedParticipantEmail = person.email;
+    state.cameraOn = withVideo;
+    state.muted = false;
+    state.railPage = "Calls";
+    state.searchOpenC = false;
+    state.searchFocusedB = false;
+    state.searchQuery = "";
+    state.unreadByConv[person.convId] = 0;
+    state.lastNotice = `${withVideo ? "Videoanruf" : "Audio-Call"} mit ${person.displayName} gestartet (${person.convId})`;
+    render();
+  }
+
+  function openConversationForPerson(person) {
+    state.activeChatId = person.convId;
+    state.unreadByConv[person.convId] = 0;
+    state.selectedParticipantEmail = person.email;
+    state.searchOpenC = false;
+    state.searchFocusedB = false;
+    state.searchQuery = "";
+    if (state.callActive && person.convId === state.callConversationId) {
+      state.railPage = "Calls";
+      state.companionTabA = "Chat";
+      state.widgetsB.Chat.open = true;
+      state.drawerTabC = "Chat";
+    } else {
+      state.railPage = "Chats";
+    }
+    state.lastNotice = `Conversation mit ${person.displayName} geöffnet`;
+    render();
+  }
+
+  function sendChatMessage() {
+    const text = state.chatDraft.trim();
+    if (!text) return;
+    const convId = state.railPage === "Calls" ? state.callConversationId : state.activeChatId;
+    if (!state.messagesByConv[convId]) state.messagesByConv[convId] = [];
+    state.messagesByConv[convId].push({
+      id: "m-" + Date.now(),
+      sender: "Ich",
+      mine: true,
+      time: "16:04",
+      text
+    });
+    state.chatDraft = "";
+    state.lastNotice = `Nachricht in ${convId} gesendet (während aktivem Call erlaubt)`;
+    render();
+  }
+
+  function simulateIncomingMessage() {
+    const convId = state.callConversationId;
+    state.messagesByConv[convId].push({
+      id: "m-" + Date.now(),
+      sender: state.callPeerName,
+      mine: false,
+      time: "16:05",
+      text: "Kannst du die Mail mit den Messwerten im Tab Mails sehen?"
+    });
+    if (state.variant === "A" && state.companionTabA !== "Chat") {
+      state.unreadByConv[convId] = (state.unreadByConv[convId] || 0) + 1;
+    }
+    if (state.variant === "C" && state.drawerTabC !== "Chat") {
+      state.unreadByConv[convId] = (state.unreadByConv[convId] || 0) + 1;
+    }
+    state.lastNotice = `Realtime MessageEvent von ${state.callPeerName} empfangen`;
+    render();
+  }
+
+  function createEventWithParticipant() {
+    const title = state.calTitleDraft.trim() || `Follow-up mit ${PARTICIPANT_DATA[state.selectedParticipantEmail].displayName}`;
+    state.createdEvents.unshift({
+      id: "ev-new-" + Date.now(),
+      title,
+      time: state.calSlotDraft,
+      shared: true,
+      source: `Einladung an ${state.selectedParticipantEmail}`
+    });
+    state.calTitleDraft = "";
+    state.calComposerOpen = false;
+    state.lastNotice = `UnifiedEvent «${title}» für ${state.selectedParticipantEmail} erstellt`;
+    render();
+  }
+
+  function esc(str) {
+    return String(str)
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;");
+  }
+
+  function renderRail() {
+    const totalUnread = Object.values(state.unreadByConv).reduce((a, b) => a + b, 0);
+    const navItems = [
+      { id: "Today", label: "Today" },
+      { id: "Kalender", label: "Kalender" },
+      { id: "Chats", label: `Chats${totalUnread ? ` (${totalUnread})` : ""}` },
+      { id: "Calls", label: state.callActive ? "Calls · Aktiv" : "Calls" },
+      { id: "Settings", label: "Settings" }
+    ];
+    return `
+      <aside class="rail">
+        <div>
+          <div class="brand"><span class="brand-dot">x</span> xbabel</div>
+          <div class="kicker">Context</div>
+          <div class="row">
+            ${["Alle", "Work", "Personal"].map(ctx => `
+              <button class="pill ${state.contextFilter === ctx ? "on" : ""}" data-action="set-context" data-ctx="${ctx}">${ctx}</button>
+            `).join("")}
+          </div>
+          <div class="kicker">Navigation</div>
+          <div>
+            ${navItems.map(item => `
+              <button class="pill block ${state.railPage === item.id ? "on" : ""}" data-action="set-rail" data-page="${item.id}">
+                <span>${esc(item.label)}</span>
+                ${item.id === "Calls" && state.callActive ? `<span class="dot ok"></span>` : ""}
+              </button>
+            `).join("")}
+          </div>
+        </div>
+        <div>
+          <div class="kicker">Teams Sessions</div>
+          <div class="acct-card">
+            <div class="acct-name"><span class="dot ok"></span> Work · acme.ch</div>
+            <div class="mail-meta">Session live · CallEngine bereit</div>
+          </div>
+          <div class="acct-card">
+            <div class="acct-name"><span class="dot warn"></span> Personal · teams.live.com</div>
+            <div class="mail-meta">Suche & Chat live · Calls in Welle 2</div>
+          </div>
+        </div>
+      </aside>
+    `;
+  }
+
+  function renderSearchResults(isDropdown) {
+    const hits = filteredDirectory();
+    return `
+      <div class="search-results ${isDropdown ? "dropdown" : ""}">
+        ${hits.length === 0 ? `<div class="mail-meta" style="padding:6px">Keine DirectoryPerson gefunden.</div>` : hits.map(p => `
+          <div class="dir-row">
+            <div class="dir-meta" data-action="open-dir-chat" data-dir="${p.id}" style="cursor:pointer;flex:1">
+              <div class="name">${esc(p.displayName)} <span class="badge ${p.callable ? "ok" : "warn"}">${esc(p.context)}</span></div>
+              <div class="sub">${esc(p.email)} · ${esc(p.presence)}</div>
+            </div>
+            <div class="dir-actions">
+              <button class="btn sm" data-action="open-dir-chat" data-dir="${p.id}">Chat</button>
+              <button class="btn sm ${p.callable ? "primary" : ""}" data-action="call-dir" data-dir="${p.id}" data-video="0" title="${p.callable ? "1:1 Audio-Call starten" : "Welle 2: Personal-Call noch nicht verbunden"}">Anrufen</button>
+              <button class="btn sm ${p.callable ? "" : ""}" data-action="call-dir" data-dir="${p.id}" data-video="1" title="${p.callable ? "1:1 Videoanruf starten" : "Welle 2: Personal-Call noch nicht verbunden"}">Video</button>
+            </div>
+          </div>
+        `).join("")}
+      </div>
+    `;
+  }
+
+  function renderMediaStage({ showFloatingDock, topSearchBar }) {
+    const shareActive = state.shareMode !== "off";
+    const participants = currentParticipants().map(e => PARTICIPANT_DATA[e]);
+    return `
+      <div class="media-stage" style="height:100%">
+        <div class="stage-topbar">
+          <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+            <span class="badge ok">● Verbunden · 04:18</span>
+            <strong>${state.callIsGroup ? "Gruppen-Call (Ada, Linus)" : `1:1 Call · ${esc(state.callPeerName)}`}</strong>
+            <span class="badge gold">${esc(state.callAccount)}</span>
+            <span class="badge">${esc(state.callHealth)}</span>
+          </div>
+          ${topSearchBar ? topSearchBar : ""}
+        </div>
+
+        <div class="stage-canvas">
+          ${!state.callActive ? `
+            <div style="margin:auto;text-align:center;max-width:380px">
+              <div style="font-size:18px;font-weight:700;margin-bottom:6px">Kein aktiver Call</div>
+              <div class="mail-meta" style="margin-bottom:12px">Suche oben nach einer DirectoryPerson für einen 1:1-Call oder starte den Demo-Call erneut.</div>
+              <button class="btn primary" data-action="restart-call">1:1 Call mit Ada wieder starten</button>
+            </div>
+          ` : `
+            ${shareActive ? `
+              <div class="camera-strip">
+                ${participants.map(p => `
+                  <div class="tile compact speaking" style="flex:1;max-width:220px">
+                    <div class="avatar">${esc(p.initials)}</div>
+                    <div class="tile-label"><span class="dot ok"></span> ${esc(p.displayName)}</div>
+                  </div>
+                `).join("")}
+                ${state.cameraOn ? `
+                  <div class="tile compact" style="flex:1;max-width:190px">
+                    <div class="avatar">JO</div>
+                    <div class="tile-label">Ich (gespiegelt)</div>
+                  </div>
+                ` : ""}
+              </div>
+              <div class="share-screen-box">
+                <div class="share-banner">
+                  <span>🖥 ${state.shareMode === "remote" ? `${esc(state.callPeerName)} teilt Bildschirm · 15 fps` : "Du teilst: Wayland Portal / PipeWire (15 fps · ohne System-Audio)"}</span>
+                  ${state.shareMode === "local" ? `<button class="btn sm danger" data-action="set-share" data-mode="off">Teilen beenden</button>` : ""}
+                </div>
+                <div class="share-mock">
+                  <div class="share-mock-box">
+                    <div style="color:var(--gold);font-weight:700;margin-bottom:6px">Audio-Pipeline</div>
+                    <div>• Noise: ${esc(state.noiseSuppression)}</div>
+                    <div>• AEC: aktiv (48 kHz)</div>
+                    <div>• Frame: 4.1 ms / 6.0 ms</div>
+                    <div>• Capture: PipeWire</div>
+                  </div>
+                  <div class="share-mock-box">
+                    <div style="color:var(--gold);font-weight:700;margin-bottom:6px">1:1 Call Signaling & Media</div>
+                    <div>Path: Direct → Mixer ready</div>
+                    <div>VideoKey::Screen → ShareStage (2560px)</div>
+                    <div>VideoKey::Participant → Camera Strip</div>
+                    <div>In-Call Chat → chatsvc::Realtime</div>
+                  </div>
+                </div>
+              </div>
+            ` : `
+              <div class="video-grid">
+                ${participants.map((p, idx) => `
+                  <div class="tile ${idx === 0 ? "speaking" : ""}">
+                    <div class="avatar">${esc(p.initials)}</div>
+                    <div style="margin-top:8px;font-weight:700">${esc(p.displayName)}</div>
+                    <div class="mail-meta">${esc(p.role)}</div>
+                    <div class="tile-label"><span class="dot ok"></span> HD-Video · ${esc(p.displayName)}</div>
+                  </div>
+                `).join("")}
+              </div>
+              ${state.cameraOn ? `
+                <div class="pip-self">
+                  <div class="avatar">JO</div>
+                  <div class="tile-label" style="left:6px;bottom:6px">Ich (Vorschau)</div>
+                </div>
+              ` : ""}
+            `}
+          `}
+        </div>
+
+        ${state.audioMenuOpen ? `
+          <div class="audio-popover">
+            <div style="display:flex;justify-content:space-between;align-items:center">
+              <strong>Audio & Teams-Qualität</strong>
+              <button class="btn sm" data-action="toggle-audio-menu">Schliessen</button>
+            </div>
+            <div>
+              <label>Rauschunterdrückung (calling)</label>
+              <select data-action="set-ns">
+                ${["Auto · DeepFilterNet3", "Low · WebRTC NS", "Off · Musikmodus"].map(opt => `
+                  <option value="${esc(opt)}" ${state.noiseSuppression === opt ? "selected" : ""}>${esc(opt)}</option>
+                `).join("")}
+              </select>
+            </div>
+            <div>
+              <label>Mikrofon</label>
+              <select data-action="set-mic">
+                ${["Shure MV7 USB", "ThinkPad Array Mic", "Sony WH-1000XM5 Hands-Free"].map(opt => `
+                  <option value="${esc(opt)}" ${state.micDevice === opt ? "selected" : ""}>${esc(opt)}</option>
+                `).join("")}
+              </select>
+            </div>
+            <div>
+              <label>Lautsprecher</label>
+              <select data-action="set-spk">
+                ${["Sony WH-1000XM5", "CalDigit TS4 Line Out", "Laptop Speaker"].map(opt => `
+                  <option value="${esc(opt)}" ${state.speakerDevice === opt ? "selected" : ""}>${esc(opt)}</option>
+                `).join("")}
+              </select>
+            </div>
+            <div style="display:flex;justify-content:space-between;align-items:center;padding-top:4px">
+              <button class="btn sm" data-action="refresh-devices">Geräte aktualisieren (${state.deviceRefreshCount})</button>
+              <span class="mail-meta">Linux: manuell</span>
+            </div>
+          </div>
+        ` : ""}
+
+        ${showFloatingDock && state.callActive ? renderCallControls({ isFloating: true, includeDrawerPills: state.variant === "C" }) : ""}
+      </div>
+    `;
+  }
+
+  function renderCallControls({ isFloating, includeDrawerPills }) {
+    const convUnread = state.unreadByConv[state.callConversationId] || 0;
+    const cls = isFloating ? "dock-floating" : "";
+    return `
+      <div class="${cls}" style="${isFloating ? "" : "display:flex;align-items:center;gap:6px;flex-wrap:wrap"}">
+        <button class="btn ${state.muted ? "muted-warn" : ""}" data-action="toggle-mute">
+          ${state.muted ? "Mikrofon aus" : "Mikrofon an"}
+        </button>
+        <button class="btn ${state.cameraOn ? "active-toggle" : ""}" data-action="toggle-cam">
+          ${state.cameraOn ? "Kamera an" : "Kamera aus"}
+        </button>
+        <button class="btn ${state.shareMode === "local" ? "active-toggle" : ""}" data-action="cycle-share">
+          ${state.shareMode === "local" ? "Teilen stoppen" : state.shareMode === "remote" ? "Selbst teilen (Portal)" : "Bildschirm teilen"}
+        </button>
+        <button class="btn ${state.audioMenuOpen ? "active-toggle" : ""}" data-action="toggle-audio-menu">
+          Audio · ${state.noiseSuppression.startsWith("Auto") ? "DFN3" : state.noiseSuppression.split(" ")[0]}
+        </button>
+        ${includeDrawerPills ? `
+          <span style="width:1px;height:20px;background:var(--border);margin:0 2px"></span>
+          ${["Chat", "Mails", "Kalender"].map(tab => `
+            <button class="btn ${state.drawerTabC === tab ? "primary" : ""}" data-action="toggle-drawer-c" data-tab="${tab}">
+              ${tab}${tab === "Chat" && convUnread ? ` (${convUnread})` : ""}
+            </button>
+          `).join("")}
+        ` : ""}
+        <button class="btn danger" data-action="hangup">Auflegen</button>
+      </div>
+    `;
+  }
+
+  function renderChatContent() {
+    const msgs = state.messagesByConv[state.callConversationId] || [];
+    return `
+      <div class="scroll-body">
+        ${msgs.map(m => `
+          <div class="msg ${m.mine ? "mine" : ""}">
+            <div class="mhead"><strong>${esc(m.sender)}</strong><span>${esc(m.time)}</span></div>
+            <div>${esc(m.text)}</div>
+          </div>
+        `).join("")}
+      </div>
+      <div class="composer">
+        <input class="input" id="in-call-chat-input" placeholder="Nachricht im Call senden …" value="${esc(state.chatDraft)}" data-action="draft-chat" />
+        <button class="btn primary" data-action="send-chat">Senden</button>
+      </div>
+    `;
+  }
+
+  function renderParticipantSelector() {
+    const list = currentParticipants();
+    if (list.length <= 1) return "";
+    return `
+      <div class="participant-chips">
+        <span class="mail-meta" style="align-self:center">Participant:</span>
+        ${list.map(email => {
+          const p = PARTICIPANT_DATA[email];
+          return `<button class="btn sm ${state.selectedParticipantEmail === email ? "primary" : ""}" data-action="select-participant" data-email="${esc(email)}">${esc(p.displayName)}</button>`;
+        }).join("")}
+      </div>
+    `;
+  }
+
+  function renderMailsContent() {
+    const email = currentParticipants().includes(state.selectedParticipantEmail)
+      ? state.selectedParticipantEmail
+      : currentParticipants()[0];
+    const p = PARTICIPANT_DATA[email];
+    return `
+      ${renderParticipantSelector()}
+      <div class="scroll-body">
+        <div class="mail-meta">Verknüpfte <strong>Person</strong>: ${esc(p.displayName)} (${esc(email)})</div>
+        ${p.mails.map(m => {
+          const isOpen = state.openedMailId === m.id;
+          return `
+            <button class="mail-item ${isOpen ? "open" : ""}" data-action="open-mail" data-mail="${m.id}">
+              <div class="mail-subj">${esc(m.subject)}</div>
+              <div class="mail-meta">${esc(m.date)} · ${esc(m.snippet)}</div>
+              ${isOpen ? `
+                <div class="mail-body">${esc(m.body).replace(/\n/g, "<br>")}
+                  ${m.attachment ? `<div class="mail-meta" style="margin-top:6px;color:var(--gold)">Anhang: ${esc(m.attachment)}</div>` : ""}
+                </div>
+              ` : ""}
+            </button>
+          `;
+        }).join("")}
+      </div>
+    `;
+  }
+
+  function renderKalenderContent() {
+    const email = currentParticipants().includes(state.selectedParticipantEmail)
+      ? state.selectedParticipantEmail
+      : currentParticipants()[0];
+    const p = PARTICIPANT_DATA[email];
+    const shared = [...state.createdEvents.filter(e => e.source.includes(email)), ...p.events];
+    return `
+      ${renderParticipantSelector()}
+      <div class="scroll-body">
+        <div style="display:flex;justify-content:space-between;align-items:center">
+          <span class="mail-meta">Gemeinsame UnifiedEvents</span>
+          <button class="btn sm primary" data-action="toggle-cal-composer">${state.calComposerOpen ? "Abbrechen" : "+ Termin mit Person"}</button>
+        </div>
+        ${state.calComposerOpen ? `
+          <div class="cal-composer">
+            <strong>Neuer Termin mit ${esc(p.displayName)}</strong>
+            <div class="mail-meta">Teilnehmer: ${esc(email)}</div>
+            <input class="input" id="cal-title-input" placeholder="Titel (z. B. Follow-up)" value="${esc(state.calTitleDraft)}" data-action="draft-cal-title" />
+            <select data-action="set-cal-slot">
+              ${OWN_SLOTS.map(s => `<option value="${esc(s.start)}" ${state.calSlotDraft === s.start ? "selected" : ""}>${esc(s.label)}</option>`).join("")}
+            </select>
+            <button class="btn sm primary" data-action="create-cal-event">Termin erstellen</button>
+          </div>
+        ` : ""}
+        ${shared.map(ev => `
+          <div class="cal-item">
+            <div class="mail-subj">${esc(ev.title)}</div>
+            <div class="mail-meta">${esc(ev.time)} · ${esc(ev.source)}</div>
+          </div>
+        `).join("")}
+        <div class="kicker" style="margin:6px 0 2px">Eigene freie Slots</div>
+        ${OWN_SLOTS.map(s => `
+          <div class="cal-item" style="display:flex;justify-content:space-between;align-items:center">
+            <span style="font-size:12px">${esc(s.label)}</span>
+            <button class="btn sm" data-action="pick-slot" data-slot="${esc(s.start)}">Wählen</button>
+          </div>
+        `).join("")}
+      </div>
+    `;
+  }
+
+  function renderVariantA() {
+    const convUnread = state.unreadByConv[state.callConversationId] || 0;
+    const searchEl = `
+      <div class="search-box" style="width:320px;margin-left:auto">
+        <input class="input" style="width:100%" placeholder="DirectoryPerson suchen (Name oder E-Mail) …" value="${esc(state.searchQuery)}" data-action="search-input" />
+        ${state.searchQuery.trim() ? renderSearchResults(true) : ""}
+      </div>
+    `;
+    return `
+      <div class="var-a">
+        <div class="var-a-header">
+          <div style="font-weight:800;font-size:15px">Calls · 1:1 & Begleitpanel</div>
+          ${searchEl}
+          <button class="btn" data-action="toggle-companion-a">
+            ${state.companionOpenA ? "Panel einklappen" : "Panel öffnen"}
+          </button>
+        </div>
+        <div class="var-a-body">
+          <div class="var-a-stage">
+            ${renderMediaStage({ showFloatingDock: true, topSearchBar: "" })}
+          </div>
+          ${state.companionOpenA ? `
+            <div class="panel var-a-side">
+              <div class="tabs">
+                ${["Chat", "Mails", "Kalender"].map(tab => `
+                  <button class="tab ${state.companionTabA === tab ? "on" : ""}" data-action="set-tab-a" data-tab="${tab}">
+                    ${tab}${tab === "Chat" && convUnread ? ` (${convUnread})` : ""}
+                  </button>
+                `).join("")}
+              </div>
+              ${state.companionTabA === "Chat" ? renderChatContent() : state.companionTabA === "Mails" ? renderMailsContent() : renderKalenderContent()}
+            </div>
+          ` : ""}
+        </div>
+      </div>
+    `;
+  }
+
+  function moveWidgetToSlot(widgetName, targetSlot) {
+    const moving = state.widgetsB[widgetName];
+    if (!moving) return;
+    const oldSlot = moving.slot;
+    const occupantName = Object.keys(state.widgetsB).find(
+      name => name !== widgetName && state.widgetsB[name].slot === targetSlot
+    );
+    if (occupantName) {
+      state.widgetsB[occupantName].slot = oldSlot;
+    }
+    moving.slot = targetSlot;
+    moving.open = true;
+    state.lastNotice = occupantName
+      ? `Widget «${widgetName}» ↔ «${occupantName}» getauscht (${targetSlot})`
+      : `Widget «${widgetName}» nach ${targetSlot} verschoben`;
+    render();
+  }
+
+  function renderWidgetB(widgetName) {
+    const cfg = state.widgetsB[widgetName];
+    if (!cfg || !cfg.open) return "";
+    const slotLabels = [
+      { id: "bottom", label: "Unten" },
+      { id: "right-top", label: "Rechts ↑" },
+      { id: "right-bottom", label: "Rechts ↓" }
+    ];
+    const title = widgetName === "Chat"
+      ? `In-Call-Chat · ${esc(state.callPeerName)}`
+      : widgetName === "Mails"
+      ? "Mails zur Person"
+      : "Kalender zur Person";
+    const body = widgetName === "Chat"
+      ? renderChatContent()
+      : widgetName === "Mails"
+      ? renderMailsContent()
+      : renderKalenderContent();
+
+    return `
+      <div class="panel" data-drop-slot="${cfg.slot}" data-drop-widget="${widgetName}">
+        <div class="panel-head widget-head" draggable="true" data-drag-widget="${widgetName}" title="Ziehen zum Umpositionieren">
+          <span>⋮⋮ ${title}</span>
+          <div class="widget-controls">
+            ${widgetName === "Chat" ? `<button class="slot-btn" data-action="sim-msg" title="Neue Nachricht simulieren">+Msg</button>` : ""}
+            ${slotLabels.map(s => `
+              <button class="slot-btn ${cfg.slot === s.id ? "on" : ""}" data-action="move-widget-b" data-widget="${widgetName}" data-slot="${s.id}" title="Nach ${s.label} verschieben">${s.label}</button>
+            `).join("")}
+            <button class="slot-btn" data-action="toggle-widget-b" data-widget="${widgetName}" title="Widget zuklappen (gibt Platz frei)">–</button>
+          </div>
+        </div>
+        ${body}
+      </div>
+    `;
+  }
+
+  function renderVariantB() {
+    const convUnread = state.unreadByConv[state.callConversationId] || 0;
+    const findOpenInSlot = slot => Object.keys(state.widgetsB).find(
+      name => state.widgetsB[name].slot === slot && state.widgetsB[name].open
+    );
+    const bottomWidget = findOpenInSlot("bottom");
+    const rightTopWidget = findOpenInSlot("right-top");
+    const rightBottomWidget = findOpenInSlot("right-bottom");
+    const hasRight = Boolean(rightTopWidget || rightBottomWidget);
+    const leftRows = bottomWidget ? "56% 44%" : "1fr";
+    const workspaceCols = hasRight ? "1fr 330px" : "1fr";
+    const rightRows = rightTopWidget && rightBottomWidget ? "1fr 1fr" : "1fr";
+    const showDropdown = state.searchFocusedB || state.searchQuery.trim().length > 0;
+
+    return `
+      <div class="var-b">
+        <div class="var-b-toolbar">
+          <div class="var-b-toolbar-left">
+            <div class="search-box" id="b-search-box" style="width:255px">
+              <div style="display:flex;gap:4px">
+                <input class="input" id="b-search-input" style="flex:1;min-width:0" placeholder="DirectoryPerson suchen → Anrufen …" value="${esc(state.searchQuery)}" data-action="search-input-b" />
+                ${showDropdown ? `<button class="btn sm" data-action="close-search-b" title="Suche schliessen">×</button>` : ""}
+              </div>
+              ${showDropdown ? `<div style="position:relative">${renderSearchResults(true).replace('class="search-results dropdown"', 'class="search-results dropdown" style="width:410px"')}</div>` : ""}
+            </div>
+            <div class="var-b-widget-pills">
+              <span class="mail-meta" style="margin:0 4px 0 2px">Widgets:</span>
+              ${["Chat", "Mails", "Kalender"].map(name => {
+                const isOpen = state.widgetsB[name].open;
+                const badge = name === "Chat" && convUnread ? ` (${convUnread})` : "";
+                return `<button class="btn sm ${isOpen ? "primary" : ""}" data-action="toggle-widget-b" data-widget="${name}" title="${isOpen ? "Zuklappen" : "Aufklappen"}">${name}${badge}</button>`;
+              }).join("")}
+              <button class="btn sm" data-action="reset-widgets-b" title="Standard-Positionen wiederherstellen">Reset</button>
+            </div>
+          </div>
+          ${state.callActive ? renderCallControls({ isFloating: false, includeDrawerPills: false }) : ""}
+        </div>
+
+        <div class="var-b-workspace" style="grid-template-columns:${workspaceCols}">
+          <div class="var-b-left" style="grid-template-rows:${leftRows}">
+            <div style="min-height:0">${renderMediaStage({ showFloatingDock: false, topSearchBar: "" })}</div>
+            ${bottomWidget ? renderWidgetB(bottomWidget) : ""}
+          </div>
+          ${hasRight ? `
+            <div class="var-b-right" style="grid-template-rows:${rightRows}">
+              ${rightTopWidget ? renderWidgetB(rightTopWidget) : ""}
+              ${rightBottomWidget ? renderWidgetB(rightBottomWidget) : ""}
+            </div>
+          ` : ""}
+        </div>
+      </div>
+    `;
+  }
+
+  function renderVariantC() {
+    const topSearchBtn = `
+      <button class="btn sm primary" data-action="toggle-search-c">DirectoryPerson suchen / anrufen</button>
+    `;
+    return `
+      <div class="var-c">
+        ${renderMediaStage({ showFloatingDock: true, topSearchBar: topSearchBtn })}
+        ${state.searchOpenC ? `
+          <div class="var-c-search-modal">
+            <div style="display:flex;gap:6px;margin-bottom:8px">
+              <input class="input" style="flex:1" placeholder="DirectoryPerson suchen (Work & Personal) …" value="${esc(state.searchQuery)}" data-action="search-input" />
+              <button class="btn sm" data-action="toggle-search-c">Schliessen</button>
+            </div>
+            ${renderSearchResults(false)}
+          </div>
+        ` : ""}
+        ${state.drawerTabC ? `
+          <div class="panel var-c-drawer">
+            <div class="panel-head">
+              <span>${esc(state.drawerTabC)} · ${esc(state.callPeerName)}</span>
+              <div style="display:flex;gap:4px">
+                ${["Chat", "Mails", "Kalender"].map(tab => `
+                  <button class="btn sm ${state.drawerTabC === tab ? "primary" : ""}" data-action="toggle-drawer-c" data-tab="${tab}">${tab}</button>
+                `).join("")}
+                <button class="btn sm" data-action="close-drawer-c">×</button>
+              </div>
+            </div>
+            ${state.drawerTabC === "Chat" ? renderChatContent() : state.drawerTabC === "Mails" ? renderMailsContent() : renderKalenderContent()}
+          </div>
+        ` : ""}
+      </div>
+    `;
+  }
+
+  function renderSecondaryPage() {
+    const activeConv = state.messagesByConv[state.activeChatId] || [];
+    return `
+      <div class="secondary-view">
+        <div class="empty-box">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap">
+            <div>
+              <h2 style="margin:0 0 4px">${esc(state.railPage)}</h2>
+              <div class="mail-meta">Andere Hub-Bereiche bleiben neben dem laufenden Call voll nutzbar (ADR-0018).</div>
+            </div>
+            <div class="search-box" style="width:320px">
+              <input class="input" style="width:100%" placeholder="DirectoryPerson suchen → Chat / 1:1 Call …" value="${esc(state.searchQuery)}" data-action="search-input" />
+              ${state.searchQuery.trim() ? renderSearchResults(true) : ""}
+            </div>
+          </div>
+        </div>
+        ${state.railPage === "Chats" ? `
+          <div class="panel" style="flex:1">
+            <div class="panel-head">
+              <span>Conversation · ${esc(state.activeChatId)}</span>
+              <button class="btn sm primary" data-action="set-rail" data-page="Calls">Zum Call wechseln</button>
+            </div>
+            <div class="scroll-body">
+              ${activeConv.map(m => `
+                <div class="msg ${m.mine ? "mine" : ""}">
+                  <div class="mhead"><strong>${esc(m.sender)}</strong><span>${esc(m.time)}</span></div>
+                  <div>${esc(m.text)}</div>
+                </div>
+              `).join("")}
+            </div>
+            <div class="composer">
+              <input class="input" placeholder="Nachricht senden …" value="${esc(state.chatDraft)}" data-action="draft-chat" />
+              <button class="btn primary" data-action="send-chat">Senden</button>
+            </div>
+          </div>
+        ` : `
+          <div class="empty-box">
+            <div class="mail-meta">Simulierte Hub-Seite «${esc(state.railPage)}». Klicke oben auf <strong>Zurück zum Call</strong> oder links auf <strong>Calls</strong>, um wieder ins Call-Layout (${esc(state.variant)}) zu springen.</div>
+          </div>
+        `}
+      </div>
+    `;
+  }
+
+  function renderProtoBar() {
+    const current = VARIANTS.find(v => v.key === state.variant);
+    const stateSummary = JSON.stringify({
+      variant: `${current.key} (${current.name})`,
+      railPage: state.railPage,
+      callActive: state.callActive,
+      callIsGroup: state.callIsGroup,
+      muted: state.muted,
+      cameraOn: state.cameraOn,
+      shareMode: state.shareMode,
+      noiseSuppression: state.noiseSuppression,
+      companionTabA: state.companionTabA,
+      widgetsB: state.widgetsB,
+      drawerTabC: state.drawerTabC,
+      selectedParticipant: state.selectedParticipantEmail,
+      lastNotice: state.lastNotice
+    }, null, 2);
+
+    document.getElementById("proto-bar").innerHTML = `
+      <div class="bar-row">
+        <button class="arrow" data-action="prev-variant" title="Vorherige Variante (←)">←</button>
+        <div id="proto-label">${esc(current.key)} (${esc(current.name)})</div>
+        <button class="arrow" data-action="next-variant" title="Nächste Variante (→)">→</button>
+        <button class="btn sm" data-action="sim-ring">Eingehender Call</button>
+        <button class="btn sm" data-action="toggle-group">${state.callIsGroup ? "1:1 Call" : "Gruppen-Call"}</button>
+        <button class="btn sm" data-action="sim-msg">+ Chat-Msg</button>
+        <button class="btn sm" data-action="toggle-debug">${state.showStateDebug ? "State aus" : "State"}</button>
+      </div>
+      ${state.showStateDebug ? `<pre id="proto-state">${esc(stateSummary)}</pre>` : ""}
+    `;
+  }
+
+  function render() {
+    const activeEl = document.activeElement;
+    const focusId = activeEl && activeEl.id ? activeEl.id : null;
+    const focusAction = activeEl && activeEl.dataset ? activeEl.dataset.action : null;
+    const selStart = activeEl && typeof activeEl.selectionStart === "number" ? activeEl.selectionStart : null;
+
+    const ringBanner = state.incomingRing ? `
+      <div class="ring-banner">
+        <div class="ring-info">
+          <strong>Eingehender ${state.incomingRing.video ? "Videoanruf" : "Call"}: ${esc(state.incomingRing.caller)} (${esc(state.incomingRing.account)})</strong>
+          <div class="ring-sub">Quiet-Hours-Hinweis: Banner bleibt sichtbar, Klingelton & Desktop-Notification werden stummgeschaltet.</div>
+        </div>
+        <div style="display:flex;gap:6px">
+          <button class="btn ok" data-action="accept-ring" data-video="0">Annehmen (Audio)</button>
+          <button class="btn ok" data-action="accept-ring" data-video="1">Annehmen (Video)</button>
+          <button class="btn danger" data-action="decline-ring">Ablehnen</button>
+        </div>
+      </div>
+    ` : "";
+
+    const activeStrip = state.callActive && state.railPage !== "Calls" ? `
+      <div class="active-call-strip">
+        <div><strong>● Aktiver Call:</strong> ${esc(state.callPeerName)} (${esc(state.callAccount)}) · ${state.muted ? "Stumm" : "Mikrofon an"}</div>
+        <div style="display:flex;gap:6px">
+          <button class="btn sm primary" data-action="set-rail" data-page="Calls">Zurück zum Call</button>
+          <button class="btn sm ${state.muted ? "muted-warn" : ""}" data-action="toggle-mute">${state.muted ? "Entstummen" : "Stumm"}</button>
+          <button class="btn sm danger" data-action="hangup">Auflegen</button>
+        </div>
+      </div>
+    ` : "";
+
+    let body = "";
+    if (state.railPage !== "Calls") {
+      body = renderSecondaryPage();
+    } else if (state.variant === "A") {
+      body = renderVariantA();
+    } else if (state.variant === "B") {
+      body = renderVariantB();
+    } else {
+      body = renderVariantC();
+    }
+
+    document.getElementById("app").innerHTML = `
+      ${renderRail()}
+      <main class="main">
+        ${ringBanner}
+        ${activeStrip}
+        ${body}
+      </main>
+    `;
+    renderProtoBar();
+
+    if (focusId || focusAction) {
+      const target = focusId
+        ? document.getElementById(focusId)
+        : document.querySelector(`[data-action="${focusAction}"]`);
+      if (target) {
+        target.focus();
+        if (selStart !== null && typeof target.setSelectionRange === "function") {
+          target.setSelectionRange(selStart, selStart);
+        }
+      }
+    }
+  }
+
+  document.addEventListener("click", e => {
+    const el = e.target.closest("[data-action]");
+    if (!el) {
+      if (state.searchFocusedB && !e.target.closest("#b-search-box")) {
+        state.searchFocusedB = false;
+        render();
+      }
+      return;
+    }
+    const action = el.dataset.action;
+
+    if (action === "prev-variant") return stepVariant(-1);
+    if (action === "next-variant") return stepVariant(1);
+    if (action === "toggle-debug") { state.showStateDebug = !state.showStateDebug; return render(); }
+    if (action === "set-context") { state.contextFilter = el.dataset.ctx; return render(); }
+    if (action === "set-rail") { state.railPage = el.dataset.page; return render(); }
+    if (action === "toggle-mute") { state.muted = !state.muted; state.lastNotice = state.muted ? "Stummgeschaltet" : "Mikrofon aktiv"; return render(); }
+    if (action === "toggle-cam") { state.cameraOn = !state.cameraOn; state.lastNotice = state.cameraOn ? "Kamera aktiviert" : "Kamera deaktiviert"; return render(); }
+    if (action === "cycle-share") {
+      state.shareMode = state.shareMode === "local" ? "off" : "local";
+      state.lastNotice = state.shareMode === "local" ? "Wayland Portal / PipeWire Screen-Share gestartet" : "Screen-Share gestoppt";
+      return render();
+    }
+    if (action === "set-share") { state.shareMode = el.dataset.mode; return render(); }
+    if (action === "toggle-audio-menu") { state.audioMenuOpen = !state.audioMenuOpen; return render(); }
+    if (action === "refresh-devices") { state.deviceRefreshCount += 1; state.lastNotice = "Audio-/Video-Geräte aktualisieren"; return render(); }
+    if (action === "hangup") { state.callActive = false; state.audioMenuOpen = false; state.lastNotice = "Call beendet"; return render(); }
+    if (action === "restart-call") { state.callActive = true; state.lastNotice = "1:1 Call wieder gestartet"; return render(); }
+    if (action === "toggle-companion-a") { state.companionOpenA = !state.companionOpenA; return render(); }
+    if (action === "set-tab-a") {
+      state.companionTabA = el.dataset.tab;
+      if (state.companionTabA === "Chat") state.unreadByConv[state.callConversationId] = 0;
+      return render();
+    }
+    if (action === "toggle-widget-b") {
+      const name = el.dataset.widget;
+      if (state.widgetsB[name]) {
+        state.widgetsB[name].open = !state.widgetsB[name].open;
+        if (name === "Chat" && state.widgetsB[name].open) {
+          state.unreadByConv[state.callConversationId] = 0;
+        }
+        state.lastNotice = `Widget «${name}» ${state.widgetsB[name].open ? "aufgeklappt" : "zugeklappt"}`;
+        return render();
+      }
+    }
+    if (action === "move-widget-b") {
+      return moveWidgetToSlot(el.dataset.widget, el.dataset.slot);
+    }
+    if (action === "reset-widgets-b") {
+      state.widgetsB = defaultWidgetsB();
+      state.lastNotice = "Widget-Layout auf Standard zurückgesetzt";
+      return render();
+    }
+    if (action === "close-search-b") {
+      state.searchFocusedB = false;
+      state.searchQuery = "";
+      return render();
+    }
+    if (action === "toggle-drawer-c") {
+      const tab = el.dataset.tab;
+      state.drawerTabC = state.drawerTabC === tab ? null : tab;
+      if (state.drawerTabC === "Chat") state.unreadByConv[state.callConversationId] = 0;
+      return render();
+    }
+    if (action === "close-drawer-c") { state.drawerTabC = null; return render(); }
+    if (action === "toggle-search-c") { state.searchOpenC = !state.searchOpenC; return render(); }
+    if (action === "open-dir-chat") {
+      const person = DIRECTORY.find(d => d.id === el.dataset.dir);
+      if (person) openConversationForPerson(person);
+      return;
+    }
+    if (action === "call-dir") {
+      const person = DIRECTORY.find(d => d.id === el.dataset.dir);
+      if (person) startCallWithPerson(person, el.dataset.video === "1");
+      return;
+    }
+    if (action === "send-chat") return sendChatMessage();
+    if (action === "sim-msg") return simulateIncomingMessage();
+    if (action === "select-participant") {
+      state.selectedParticipantEmail = el.dataset.email;
+      const p = PARTICIPANT_DATA[state.selectedParticipantEmail];
+      state.openedMailId = p && p.mails[0] ? p.mails[0].id : null;
+      return render();
+    }
+    if (action === "open-mail") {
+      state.openedMailId = state.openedMailId === el.dataset.mail ? null : el.dataset.mail;
+      return render();
+    }
+    if (action === "toggle-cal-composer") { state.calComposerOpen = !state.calComposerOpen; return render(); }
+    if (action === "pick-slot") { state.calSlotDraft = el.dataset.slot; state.calComposerOpen = true; return render(); }
+    if (action === "create-cal-event") return createEventWithParticipant();
+    if (action === "sim-ring") {
+      state.incomingRing = { caller: "Linus Torvalds", account: "Work · acme.ch", video: true };
+      state.lastNotice = "Eingehender Call simuliert";
+      return render();
+    }
+    if (action === "accept-ring") {
+      const ring = state.incomingRing;
+      state.incomingRing = null;
+      state.callActive = true;
+      state.callIsGroup = false;
+      state.callPeerName = ring.caller;
+      state.callPeerEmail = "linus@acme.example.com";
+      state.selectedParticipantEmail = "linus@acme.example.com";
+      state.callConversationId = "19:me_linus@unq.gbl.spaces";
+      state.cameraOn = el.dataset.video === "1";
+      state.railPage = "Calls";
+      state.lastNotice = `Eingehender Call von ${ring.caller} angenommen (vorheriger Call beendet)`;
+      return render();
+    }
+    if (action === "decline-ring") {
+      state.incomingRing = null;
+      state.lastNotice = "Eingehender Call abgelehnt (aktiver Call läuft weiter)";
+      return render();
+    }
+    if (action === "toggle-group") {
+      state.callIsGroup = !state.callIsGroup;
+      state.lastNotice = state.callIsGroup ? "Gruppen-Call aktiv (Participant-Auswahl sichtbar)" : "1:1 Call aktiv";
+      return render();
+    }
+  });
+
+  document.addEventListener("focusin", e => {
+    if (e.target && e.target.dataset && e.target.dataset.action === "search-input-b" && !state.searchFocusedB) {
+      state.searchFocusedB = true;
+      render();
+    }
+  });
+
+  document.addEventListener("dragstart", e => {
+    const head = e.target.closest("[data-drag-widget]");
+    if (!head) return;
+    state.dragWidgetB = head.dataset.dragWidget;
+    if (e.dataTransfer) {
+      e.dataTransfer.effectAllowed = "move";
+      e.dataTransfer.setData("text/plain", state.dragWidgetB);
+    }
+  });
+
+  document.addEventListener("dragover", e => {
+    if (!state.dragWidgetB) return;
+    const panel = e.target.closest("[data-drop-slot]");
+    if (!panel) return;
+    e.preventDefault();
+    panel.classList.add("drop-target");
+  });
+
+  document.addEventListener("dragleave", e => {
+    const panel = e.target.closest("[data-drop-slot]");
+    if (panel) panel.classList.remove("drop-target");
+  });
+
+  document.addEventListener("drop", e => {
+    const panel = e.target.closest("[data-drop-slot]");
+    if (!panel || !state.dragWidgetB) return;
+    e.preventDefault();
+    panel.classList.remove("drop-target");
+    const dragged = state.dragWidgetB;
+    state.dragWidgetB = null;
+    if (panel.dataset.dropWidget !== dragged) {
+      moveWidgetToSlot(dragged, panel.dataset.dropSlot);
+    }
+  });
+
+  document.addEventListener("dragend", () => {
+    state.dragWidgetB = null;
+    document.querySelectorAll(".drop-target").forEach(el => el.classList.remove("drop-target"));
+  });
+
+  document.addEventListener("input", e => {
+    const el = e.target;
+    const action = el.dataset ? el.dataset.action : null;
+    if (action === "search-input" || action === "search-input-b") {
+      state.searchQuery = el.value;
+      if (action === "search-input-b") state.searchFocusedB = true;
+      return render();
+    }
+    if (action === "draft-chat") { state.chatDraft = el.value; return; }
+    if (action === "draft-cal-title") { state.calTitleDraft = el.value; return; }
+  });
+
+  document.addEventListener("change", e => {
+    const el = e.target;
+    const action = el.dataset ? el.dataset.action : null;
+    if (action === "set-ns") { state.noiseSuppression = el.value; state.lastNotice = `Rauschunterdrückung: ${el.value}`; return render(); }
+    if (action === "set-mic") { state.micDevice = el.value; state.lastNotice = `Mikrofon: ${el.value}`; return render(); }
+    if (action === "set-spk") { state.speakerDevice = el.value; state.lastNotice = `Lautsprecher: ${el.value}`; return render(); }
+    if (action === "set-cal-slot") { state.calSlotDraft = el.value; return; }
+  });
+
+  document.addEventListener("keydown", e => {
+    const active = document.activeElement;
+    const isEditing = active && (
+      active.tagName === "INPUT" ||
+      active.tagName === "TEXTAREA" ||
+      active.tagName === "SELECT" ||
+      active.isContentEditable
+    );
+    if (e.key === "Enter" && active && active.dataset && active.dataset.action === "draft-chat") {
+      e.preventDefault();
+      return sendChatMessage();
+    }
+    if (isEditing) return;
+    if (e.key === "ArrowLeft") { e.preventDefault(); stepVariant(-1); }
+    if (e.key === "ArrowRight") { e.preventDefault(); stepVariant(1); }
+  });
+
+  render();
+})();
+</script>
+</body>
+</html>

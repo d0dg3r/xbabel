@@ -1,7 +1,7 @@
 //! Org Account and Participant Presence from chatsvc — no browser, no tokens on disk.
 
-use chatsvc::cards::CardTransport;
 use chatsvc::Result as ChatResult;
+use chatsvc::cards::CardTransport;
 use serde_json::{Value, json};
 use session::{ApiResponse, Request, Scope};
 use xbabel_core::{AccountId, PresenceProvider, PresenceStatus, SessionHealth};
@@ -94,7 +94,9 @@ async fn keeps_last_cached_account_presence_when_session_is_down() {
 
     assert_eq!(provider.session_health(), SessionHealth::Offline);
     assert_eq!(
-        provider.current_presence().expect("cached Account Presence"),
+        provider
+            .current_presence()
+            .expect("cached Account Presence"),
         PresenceStatus::Away
     );
 }

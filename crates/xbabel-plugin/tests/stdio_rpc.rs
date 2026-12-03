@@ -48,9 +48,7 @@ fn stdio_transport_call_round_trips_over_duplex() {
     });
 
     let mut transport = StdioPluginTransport::new(client_read, client_write);
-    let value = transport
-        .call("session.health", json!({}))
-        .expect("call");
+    let value = transport.call("session.health", json!({})).expect("call");
     assert_eq!(value, json!({ "status": "connected" }));
 }
 
@@ -66,11 +64,8 @@ req = json.loads(line)
 sys.stdout.write(json.dumps({"jsonrpc":"2.0","id":req["id"],"result":{"echo":req["method"]}})+"\n")
 sys.stdout.flush()
 "#;
-    let mut transport = spawn_stdio_transport(
-        "python3",
-        &["-c".to_string(), script.to_string()],
-    )
-    .expect("spawn");
+    let mut transport =
+        spawn_stdio_transport("python3", &["-c".to_string(), script.to_string()]).expect("spawn");
     let value = transport
         .call("chat.list_conversations", json!({}))
         .expect("call");

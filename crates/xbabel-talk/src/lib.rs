@@ -208,9 +208,7 @@ impl TalkHttpChatProvider {
         if let Some(json_body) = body {
             let payload = serde_json::to_string(&json_body)
                 .map_err(|err| ProviderError::new(format!("talk POST {path} encode: {err}")))?;
-            req = req
-                .header("Content-Type", "application/json")
-                .body(payload);
+            req = req.header("Content-Type", "application/json").body(payload);
         }
         let resp = req
             .send()
@@ -305,10 +303,7 @@ impl ChatProvider for TalkHttpChatProvider {
             } else {
                 room.name
             };
-            let latest_line = room
-                .last_message
-                .map(|m| m.message)
-                .unwrap_or_default();
+            let latest_line = room.last_message.map(|m| m.message).unwrap_or_default();
             out.push(ConversationSummary {
                 id: room.token,
                 account_id: self.account_id.clone(),
@@ -349,23 +344,19 @@ impl ChatProvider for TalkHttpChatProvider {
             .map(|m| ChatLine {
                 id: m.id.to_string(),
                 body: m.message,
-            parts: Vec::new(),
-            edited: false,
+                parts: Vec::new(),
+                edited: false,
                 deleted: false,
-        })
+            })
             .collect();
         lines.reverse();
         Ok(lines)
     }
 
     fn send_text(&mut self, conversation_id: &str, text: &str) -> Result<(), ProviderError> {
-        let path = format!(
-            "/ocs/v2.php/apps/spreed/api/v1/chat/{conversation_id}?format=json"
-        );
-        let envelope: OcsEnvelope<serde_json::Value> = self.post_ocs(
-            &path,
-            Some(serde_json::json!({ "message": text })),
-        )?;
+        let path = format!("/ocs/v2.php/apps/spreed/api/v1/chat/{conversation_id}?format=json");
+        let envelope: OcsEnvelope<serde_json::Value> =
+            self.post_ocs(&path, Some(serde_json::json!({ "message": text })))?;
         if !ocs_ok(&envelope.ocs.meta) {
             return Err(ProviderError::new(format!(
                 "talk send OCS status {}",
@@ -376,9 +367,8 @@ impl ChatProvider for TalkHttpChatProvider {
     }
 
     fn mark_read(&mut self, conversation_id: &str) -> Result<(), ProviderError> {
-        let path = format!(
-            "/ocs/v2.php/apps/spreed/api/v1/chat/{conversation_id}/read?format=json"
-        );
+        let path =
+            format!("/ocs/v2.php/apps/spreed/api/v1/chat/{conversation_id}/read?format=json");
         let envelope: OcsEnvelope<Vec<serde_json::Value>> = self.post_ocs(&path, None)?;
         if !ocs_ok(&envelope.ocs.meta) {
             return Err(ProviderError::new(format!(

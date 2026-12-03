@@ -1,17 +1,17 @@
 //! Matrix chat adapter seam (ADR-0009): fake Hub provider + live `ChatProvider` over an
 //! injectable session backend (CI) or `matrix-sdk` (production restore).
 
-use std::collections::{HashMap, HashSet};
-use std::sync::Mutex;
-use std::time::Duration;
 use matrix_sdk::authentication::matrix::MatrixSession;
 use matrix_sdk::config::SyncSettings;
+use matrix_sdk::room::MessagesOptions;
 use matrix_sdk::ruma::api::client::receipt::create_receipt::v3::ReceiptType;
 use matrix_sdk::ruma::events::receipt::ReceiptThread;
 use matrix_sdk::ruma::events::room::message::RoomMessageEventContent;
 use matrix_sdk::ruma::{OwnedDeviceId, OwnedRoomId, OwnedUserId};
 use matrix_sdk::{Client, RoomState, SessionMeta, SessionTokens};
-use matrix_sdk::room::MessagesOptions;
+use std::collections::{HashMap, HashSet};
+use std::sync::Mutex;
+use std::time::Duration;
 use xbabel_core::{
     AccountId, ChatLine, ChatProvider, ContextKind, ConversationKind, ConversationSummary,
     ProviderError, SessionHealth,
@@ -61,11 +61,7 @@ impl MatrixSessionBackend for FakeMatrixSessionBackend {
     }
 
     fn latest_messages(&self, room_id: &str) -> Result<Vec<ChatLine>, ProviderError> {
-        Ok(self
-            .messages
-            .get(room_id)
-            .cloned()
-            .unwrap_or_default())
+        Ok(self.messages.get(room_id).cloned().unwrap_or_default())
     }
 
     fn send_text(&mut self, room_id: &str, text: &str) -> Result<(), ProviderError> {
@@ -149,37 +145,35 @@ impl MatrixSdkBackend {
             }
         }
         let session = self.session.clone();
-        let client = self
-            .runtime
-            .block_on(async move {
-                let url = url::Url::parse(&session.homeserver_url)
-                    .map_err(|err| ProviderError::new(format!("matrix homeserver URL: {err}")))?;
-                let client = Client::builder()
-                    .homeserver_url(url)
-                    .build()
-                    .await
-                    .map_err(|err| ProviderError::new(format!("matrix client: {err}")))?;
-                let matrix_session = MatrixSession {
-                    meta: SessionMeta {
-                        user_id: session
-                            .user_id
-                            .parse::<OwnedUserId>()
-                            .map_err(|err| ProviderError::new(format!("matrix MXID: {err}")))?,
-                        device_id: OwnedDeviceId::from(session.device_id.as_str()),
-                    },
-                    tokens: SessionTokens {
-                        access_token: session.access_token,
-                        refresh_token: None,
-                    },
-                };
-                client
-                    .restore_session(matrix_session)
-                    .await
-                    .map_err(|err| ProviderError::new(format!("matrix restore_session: {err}")))?;
-                let settings = SyncSettings::default().timeout(Duration::from_secs(10));
-                let _ = client.sync_once(settings).await;
-                Ok::<Client, ProviderError>(client)
-            })?;
+        let client = self.runtime.block_on(async move {
+            let url = url::Url::parse(&session.homeserver_url)
+                .map_err(|err| ProviderError::new(format!("matrix homeserver URL: {err}")))?;
+            let client = Client::builder()
+                .homeserver_url(url)
+                .build()
+                .await
+                .map_err(|err| ProviderError::new(format!("matrix client: {err}")))?;
+            let matrix_session = MatrixSession {
+                meta: SessionMeta {
+                    user_id: session
+                        .user_id
+                        .parse::<OwnedUserId>()
+                        .map_err(|err| ProviderError::new(format!("matrix MXID: {err}")))?,
+                    device_id: OwnedDeviceId::from(session.device_id.as_str()),
+                },
+                tokens: SessionTokens {
+                    access_token: session.access_token,
+                    refresh_token: None,
+                },
+            };
+            client
+                .restore_session(matrix_session)
+                .await
+                .map_err(|err| ProviderError::new(format!("matrix restore_session: {err}")))?;
+            let settings = SyncSettings::default().timeout(Duration::from_secs(10));
+            let _ = client.sync_once(settings).await;
+            Ok::<Client, ProviderError>(client)
+        })?;
         let mut guard = self
             .client
             .lock()
@@ -253,16 +247,14 @@ impl MatrixSessionBackend for MatrixSdkBackend {
                 use matrix_sdk::ruma::events::{
                     AnySyncMessageLikeEvent, AnySyncTimelineEvent, SyncMessageLikeEvent,
                 };
-                let Ok(AnySyncTimelineEvent::MessageLike(
-                    AnySyncMessageLikeEvent::RoomMessage(SyncMessageLikeEvent::Original(msg)),
-                )) = ev.raw().deserialize()
+                let Ok(AnySyncTimelineEvent::MessageLike(AnySyncMessageLikeEvent::RoomMessage(
+                    SyncMessageLikeEvent::Original(msg),
+                ))) = ev.raw().deserialize()
                 else {
                     continue;
                 };
                 let body = match &msg.content.msgtype {
-                    matrix_sdk::ruma::events::room::message::MessageType::Text(t) => {
-                        t.body.clone()
-                    }
+                    matrix_sdk::ruma::events::room::message::MessageType::Text(t) => t.body.clone(),
                     other => other.body().to_string(),
                 };
                 lines.push(ChatLine::plain(msg.event_id.to_string(), body));

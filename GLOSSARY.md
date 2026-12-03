@@ -67,7 +67,7 @@ A merged real-world identity assembled from one or more **AddressBookSource** en
 _Avoid_: Contact, correspondent, buddy, address-book entry (when meaning the merged identity)
 
 **DirectoryPerson**:
-A live directory hit belonging to one **Account**, from that **Account**'s people search. It stays a **DirectoryPerson** when its email matches a **Person**. Opening one starts a **Conversation** with a **Participant**.
+A live directory hit belonging to one **Account**, from that **Account**'s people search. It stays a **DirectoryPerson** when its email matches a **Person**. Opening one starts a **Conversation** with a **Participant** and, on call-capable **Account**s, can place a 1:1 **Call** against that **Conversation**.
 _Avoid_: Person, contact, search result (when meaning the merged identity)
 
 **AddressBookSource**:

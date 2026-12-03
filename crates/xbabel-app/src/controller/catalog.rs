@@ -99,10 +99,46 @@ impl HubController {
         }
     }
 
+    #[cfg_attr(not(test), allow(dead_code))]
     pub fn calls_answer_label(&self) -> &'static str {
         match self.interface_language {
             InterfaceLanguage::German => "Annehmen",
             InterfaceLanguage::English => "Answer",
+        }
+    }
+
+    pub fn calls_accept_audio_label(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => "Annehmen (Audio)",
+            InterfaceLanguage::English => "Answer (Audio)",
+        }
+    }
+
+    pub fn calls_accept_video_label(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => "Annehmen (Video)",
+            InterfaceLanguage::English => "Answer (Video)",
+        }
+    }
+
+    pub fn calls_media_indicator_label(&self, video: bool) -> &'static str {
+        if video { "Video" } else { "Audio" }
+    }
+
+    pub fn incoming_call_banner_title(
+        &self,
+        caller_name: &str,
+        video: bool,
+        account_name: &str,
+    ) -> String {
+        let indicator = self.calls_media_indicator_label(video);
+        match self.interface_language {
+            InterfaceLanguage::German => {
+                format!("Eingehender {indicator}-Call · {caller_name} · {account_name}")
+            }
+            InterfaceLanguage::English => {
+                format!("Incoming {indicator} Call · {caller_name} · {account_name}")
+            }
         }
     }
 
@@ -120,10 +156,190 @@ impl HubController {
         }
     }
 
+    pub fn calls_unmute_label(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => "Stumm aufheben",
+            InterfaceLanguage::English => "Unmute",
+        }
+    }
+
+    pub fn call_mute_toggle_label(&self) -> &'static str {
+        if self.is_call_muted() {
+            self.calls_unmute_label()
+        } else {
+            self.calls_mute_label()
+        }
+    }
+
+    pub fn calls_camera_on_label(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => "Kamera ein",
+            InterfaceLanguage::English => "Camera on",
+        }
+    }
+
+    pub fn calls_camera_off_label(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => "Kamera aus",
+            InterfaceLanguage::English => "Camera off",
+        }
+    }
+
+    pub fn call_camera_toggle_label(&self) -> &'static str {
+        if self.active_call_camera() {
+            self.calls_camera_off_label()
+        } else {
+            self.calls_camera_on_label()
+        }
+    }
+
+    pub fn calls_default_camera_label(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => "Systemstandard-Kamera",
+            InterfaceLanguage::English => "System default camera",
+        }
+    }
+
+    pub fn calls_audio_button_label(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German | InterfaceLanguage::English => "Audio",
+        }
+    }
+
+    pub fn calls_noise_suppression_heading(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => "Rauschunterdrückung",
+            InterfaceLanguage::English => "Noise suppression",
+        }
+    }
+
+    pub fn calls_noise_suppression_label(
+        &self,
+        mode: xbabel_core::NoiseSuppression,
+    ) -> &'static str {
+        match (self.interface_language, mode) {
+            (_, xbabel_core::NoiseSuppression::Auto) => "Auto (DeepFilterNet3)",
+            (_, xbabel_core::NoiseSuppression::Low) => "Low (WebRTC NS)",
+            (InterfaceLanguage::German, xbabel_core::NoiseSuppression::Off) => "Off (Musikmodus)",
+            (InterfaceLanguage::English, xbabel_core::NoiseSuppression::Off) => "Off (Music mode)",
+        }
+    }
+
+    pub fn calls_microphone_heading(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => "Mikrofon",
+            InterfaceLanguage::English => "Microphone",
+        }
+    }
+
+    pub fn calls_speaker_heading(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => "Lautsprecher",
+            InterfaceLanguage::English => "Speaker",
+        }
+    }
+
+    pub fn calls_default_audio_device_label(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => "Systemstandard",
+            InterfaceLanguage::English => "System default",
+        }
+    }
+
+    pub fn calls_refresh_devices_label(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => "Geräte aktualisieren",
+            InterfaceLanguage::English => "Refresh devices",
+        }
+    }
+
+    pub fn calls_health_level_label(&self, level: xbabel_core::NetworkLevel) -> &'static str {
+        match (self.interface_language, level) {
+            (InterfaceLanguage::German, xbabel_core::NetworkLevel::Good) => "Gut",
+            (InterfaceLanguage::German, xbabel_core::NetworkLevel::Poor) => "Schwach",
+            (InterfaceLanguage::German, xbabel_core::NetworkLevel::Bad) => "Schlecht",
+            (InterfaceLanguage::English, xbabel_core::NetworkLevel::Good) => "Good",
+            (InterfaceLanguage::English, xbabel_core::NetworkLevel::Poor) => "Poor",
+            (InterfaceLanguage::English, xbabel_core::NetworkLevel::Bad) => "Bad",
+        }
+    }
+
+    pub fn calls_health_summary(&self, health: &xbabel_core::CallHealth) -> String {
+        let level_label = self.calls_health_level_label(health.level);
+        let loss_whole = health.packet_loss_tenths_percent / 10;
+        let loss_tenths = health.packet_loss_tenths_percent % 10;
+        let limitation_suffix =
+            if health.cpu_limited || health.limitation == xbabel_core::CallHealthLimitation::Cpu {
+                " · CPU"
+            } else if health.limitation == xbabel_core::CallHealthLimitation::Bandwidth {
+                match self.interface_language {
+                    InterfaceLanguage::German => " · Bandbreite",
+                    InterfaceLanguage::English => " · Bandwidth",
+                }
+            } else {
+                ""
+            };
+        match self.interface_language {
+            InterfaceLanguage::German => format!(
+                "Qualität: {level_label} · RTT {} ms · Verlust {loss_whole}.{loss_tenths}%{limitation_suffix}",
+                health.round_trip_ms
+            ),
+            InterfaceLanguage::English => format!(
+                "Quality: {level_label} · RTT {} ms · Loss {loss_whole}.{loss_tenths}%{limitation_suffix}",
+                health.round_trip_ms
+            ),
+        }
+    }
+
+    pub fn calls_self_view_label(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => "Eigene Kamera",
+            InterfaceLanguage::English => "You",
+        }
+    }
+
     pub fn calls_hangup_label(&self) -> &'static str {
         match self.interface_language {
             InterfaceLanguage::German => "Auflegen",
             InterfaceLanguage::English => "Hang up",
+        }
+    }
+
+    pub fn calls_video_label(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German | InterfaceLanguage::English => "Video",
+        }
+    }
+
+    pub fn personal_call_wave2_unavailable(&self, name: &str) -> String {
+        match self.interface_language {
+            InterfaceLanguage::German => format!(
+                "Personal-Anruf für {name} ist erst in Welle 2 verfügbar (teams.live.com noch nicht erfasst)"
+            ),
+            InterfaceLanguage::English => format!(
+                "Personal call for {name} is available in Wave 2 (teams.live.com not captured yet)"
+            ),
+        }
+    }
+
+    pub fn directory_search_placeholder(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => "DirectoryPerson suchen → Anrufen …",
+            InterfaceLanguage::English => "Search DirectoryPerson → Call …",
+        }
+    }
+
+    pub fn directory_search_empty_label(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => "Keine DirectoryPerson gefunden.",
+            InterfaceLanguage::English => "No DirectoryPerson found.",
+        }
+    }
+
+    pub fn calls_back_to_call_label(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => "Zurück zum Call",
+            InterfaceLanguage::English => "Back to Call",
         }
     }
 
@@ -134,6 +350,7 @@ impl HubController {
         }
     }
 
+    #[cfg_attr(not(test), allow(dead_code))]
     pub fn calls_media_hint(&self) -> &'static str {
         match self.interface_language {
             InterfaceLanguage::German => {
@@ -159,6 +376,41 @@ impl HubController {
         }
     }
 
+    pub fn calls_share_screen_label(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => "Bildschirm teilen",
+            InterfaceLanguage::English => "Share screen",
+        }
+    }
+
+    pub fn calls_stop_share_label(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => "Freigabe beenden",
+            InterfaceLanguage::English => "Stop sharing",
+        }
+    }
+
+    pub fn calls_share_entire_screen_label(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => "Gesamten Bildschirm teilen",
+            InterfaceLanguage::English => "Share entire screen",
+        }
+    }
+
+    pub fn calls_share_window_label(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => "Fenster teilen",
+            InterfaceLanguage::English => "Share a window",
+        }
+    }
+
+    pub fn calls_local_share_label(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => "Eigener Bildschirm",
+            InterfaceLanguage::English => "Your screen",
+        }
+    }
+
     pub fn calls_hub_media_hint(&self) -> &'static str {
         match self.interface_language {
             InterfaceLanguage::German => {
@@ -171,7 +423,11 @@ impl HubController {
     }
 
     pub fn call_banner_label(&self, state: CallState, name: &str) -> String {
+        let outgoing_ringing = state == CallState::Dialing
+            && self.outgoing_call_progress == Some(xbabel_core::CallProgress::Ringing);
         let state_label = match (self.interface_language, state) {
+            (InterfaceLanguage::German, CallState::Dialing) if outgoing_ringing => "klingelt",
+            (InterfaceLanguage::English, CallState::Dialing) if outgoing_ringing => "ringing",
             (InterfaceLanguage::German, CallState::RingingIncoming) => "eingehend",
             (InterfaceLanguage::German, CallState::Dialing) => "wählt",
             (InterfaceLanguage::German, CallState::Connected) => "verbunden",
@@ -182,6 +438,17 @@ impl HubController {
             (InterfaceLanguage::English, CallState::Ended) => "ended",
         };
         format!("Call {state_label} · {name}")
+    }
+
+    /// Banner text for the current outgoing **Call** (dialing vs ringing).
+    #[cfg_attr(not(test), allow(dead_code))]
+    pub fn outgoing_call_progress_label(&self) -> String {
+        match self.call_banner.as_ref() {
+            Some(banner) => {
+                self.call_banner_label(banner.state, &self.account_display_name(&banner.account_id))
+            }
+            None => String::new(),
+        }
     }
 
     pub fn presence_label(&self, status: PresenceStatus) -> &'static str {
@@ -379,6 +646,15 @@ mod tests {
     }
 
     #[test]
+    fn english_call_banner_and_top_bar_labels_match_english_hub() {
+        let hub = hub_with_language("en");
+        assert_eq!(hub.calls_accept_audio_label(), "Answer (Audio)");
+        assert_eq!(hub.calls_accept_video_label(), "Answer (Video)");
+        assert_eq!(hub.calls_unmute_label(), "Unmute");
+        assert_eq!(hub.calls_back_to_call_label(), "Back to Call");
+    }
+
+    #[test]
     fn german_calls_answer_label_is_annehmen() {
         let hub = hub_with_language("de");
         assert_eq!(hub.calls_answer_label(), "Annehmen");
@@ -507,6 +783,31 @@ mod tests {
             hub.call_banner_label(CallState::Dialing, "Ada"),
             "Call dialing · Ada"
         );
+    }
+
+    #[test]
+    fn outgoing_ringing_progress_shows_in_german_and_english_banner() {
+        let account = AccountId("teams-org".into());
+        for (lang, dialing, ringing) in [
+            ("de", "Call wählt · teams-org", "Call klingelt · teams-org"),
+            ("en", "Call dialing · teams-org", "Call ringing · teams-org"),
+        ] {
+            let mut hub = hub_with_language(lang);
+            hub.apply_call_event(
+                account.clone(),
+                xbabel_core::CallEvent::State(CallState::Dialing),
+            );
+            hub.apply_call_event(
+                account.clone(),
+                xbabel_core::CallEvent::Progress(xbabel_core::CallProgress::Calling),
+            );
+            assert_eq!(hub.outgoing_call_progress_label(), dialing);
+            hub.apply_call_event(
+                account.clone(),
+                xbabel_core::CallEvent::Progress(xbabel_core::CallProgress::Ringing),
+            );
+            assert_eq!(hub.outgoing_call_progress_label(), ringing);
+        }
     }
 
     #[test]
