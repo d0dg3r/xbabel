@@ -24,3 +24,7 @@ Throwaway technical spikes created with `/prototype` before locking down Milesto
    Three layouts of the **Today** landing section (ADR-0014), same rules, switchable with `?variant=`. See [today-variants README](today-variants/README.md).
 10. **Spike — `spikes/settings-shell` (throwaway HTML, Variant A chosen)**
    Three Teams-grade layouts of **Settings** across all 14 providers. **Variant A (Teams Studio Master-Detail)** chosen. See [settings-shell README](settings-shell/README.md).
+11. **Spike — `spikes/call-stage-variants` (throwaway HTML, Variant B chosen)**
+   Three structural layouts of the active 1:1 **Call** surface, **Chat** / **Mails** / **Kalender** companion, and **DirectoryPerson** search → 1:1 **Call**, switchable via `?variant=A|B|C`. **Variant B (Modulares Widget-Cockpit)** chosen. See [call-stage-variants README](call-stage-variants/README.md).
+12. **Spike — `spikes/hub-shell-layout` (throwaway HTML, Variant B chosen)**
+   Three shell geometries (Flex-fill / Max-measure / Dense studio) at narrow/normal/wide for **Drafts** height fill + **Calls** non-overlap; switchable via `?variant=` + width/scene. **Variant B (Fill + Max-Measure)** chosen. See [hub-shell-layout README](hub-shell-layout/README.md) and [ADR-0020](../docs/adr/0020-hub-shell-layout-geometry.md).
