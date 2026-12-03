@@ -249,21 +249,6 @@ impl XbabelHubView {
                 );
             }
         }
-        list = list.child(
-            Self::settings_choice_button(
-                "settings-open-provider-catalog",
-                self.hub.settings_connect_account_or_service(),
-                matches!(
-                    self.hub.settings_studio_pane_mode(),
-                    SettingsStudioPaneMode::AddProviderCatalog(_)
-                ),
-                |this, _, cx| {
-                    this.hub.open_settings_provider_catalog();
-                    cx.notify();
-                },
-                cx,
-            ),
-        );
         list
     }
 
@@ -1629,10 +1614,11 @@ impl XbabelHubView {
         let detail_scroll = surface::content_pane_scroll_ownership(
             surface::ContentPaneScrollRegion::SettingsDetail,
         );
-        let _ = surface::shell_chrome_scroll_ownership(
+        let area_nav_hidden = surface::shell_chrome_overflow_hidden(
             surface::ShellChromeScrollRegion::SettingsAreaNavigation,
         );
-        let _ = surface::shell_chrome_scroll_ownership(surface::ShellChromeScrollRegion::StageHeader);
+        let stage_header_hidden =
+            surface::shell_chrome_overflow_hidden(surface::ShellChromeScrollRegion::StageHeader);
         let mode = self.onboarding_mode;
         let onboarding_form = self.hub.settings_onboarding_form();
         let required = onboarding_form.required_fields;
@@ -1739,11 +1725,13 @@ impl XbabelHubView {
         let search_empty = self.hub.settings_search_empty_result();
         let filled_gold = std::cell::Cell::new(false);
         let mut areas = v_flex()
+            .id("settings-area-navigation")
             .w(px(200.))
             .min_h_0()
             .h_full()
             .gap_2()
             .p_4()
+            .when(area_nav_hidden, |col| col.overflow_hidden())
             .bg(Self::settings_rgba(surface::ChromeRole::Navy.color()))
             .border_r_1()
             .border_color(rgb(BORDER_HEX))
@@ -1789,6 +1777,46 @@ impl XbabelHubView {
             .h_full()
             .min_w_0()
             .child(areas)
+            .child(
+            v_flex()
+            .id("settings-stage")
+            .flex_1()
+            .min_h_0()
+            .min_w_0()
+            .h_full()
+            .child(
+                h_flex()
+                    .id("settings-stage-header")
+                    .when(stage_header_hidden, |row| row.overflow_hidden())
+                    .items_center()
+                    .justify_between()
+                    .gap_4()
+                    .px_4()
+                    .pt_4()
+                    .child(Self::settings_page_header(selected_name))
+                    .when(selected == SettingsArea::Accounts, |row| {
+                        row.child(Self::settings_choice_button(
+                            "settings-open-provider-catalog",
+                            self.hub.settings_connect_account_or_service(),
+                            matches!(
+                                self.hub.settings_studio_pane_mode(),
+                                SettingsStudioPaneMode::AddProviderCatalog(_)
+                            ),
+                            |this, _, cx| {
+                                this.hub.open_settings_provider_catalog();
+                                cx.notify();
+                            },
+                            cx,
+                        ))
+                    }),
+            )
+            .child(
+            h_flex()
+            .id("settings-master-detail-split")
+            .flex_1()
+            .min_h_0()
+            .min_w_0()
+            .h_full()
             .when(selected == SettingsArea::Accounts, |row| {
                 row.child(self.render_settings_account_master(cx))
             })
@@ -1799,7 +1827,6 @@ impl XbabelHubView {
             .min_h_0()
             .min_w_0()
             .h_full()
-            .child(Self::settings_page_header(selected_name))
             .child(
             v_flex()
             .id("settings-detail-scroll")
@@ -3301,6 +3328,8 @@ impl XbabelHubView {
                 self.paths.config_file.display(),
                 self.paths.sqlite_db.display()
             ))),
+            ),
+            ),
             ),
         )
     }

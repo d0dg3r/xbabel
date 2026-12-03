@@ -996,6 +996,11 @@ pub fn vertical_scrollbar_owned(ownership: VerticalScrollOwnership) -> bool {
     matches!(ownership, VerticalScrollOwnership::OwnScrollbar)
 }
 
+/// Fixed shell chrome should clip overflow instead of owning a vertical scrollbar.
+pub fn shell_chrome_overflow_hidden(region: ShellChromeScrollRegion) -> bool {
+    !vertical_scrollbar_owned(shell_chrome_scroll_ownership(region))
+}
+
 /// Whether a rejected scroll policy is the product default (always false for Variant A).
 #[allow(dead_code)]
 pub fn rejected_scroll_policy_is_product_default(_policy: RejectedScrollPolicy) -> bool {
@@ -1188,6 +1193,13 @@ mod tests {
             shell_chrome_scroll_ownership(ShellChromeScrollRegion::StageHeader),
             VerticalScrollOwnership::Never,
         );
+    }
+
+    #[test]
+    fn settings_area_navigation_uses_overflow_hidden_not_scroll_owner() {
+        assert!(shell_chrome_overflow_hidden(
+            ShellChromeScrollRegion::SettingsAreaNavigation
+        ));
     }
 
     #[test]

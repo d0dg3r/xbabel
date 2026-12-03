@@ -158,6 +158,9 @@ impl XbabelHubView {
                     )
                     .when(view.geometry.has_right_column, |row| {
                         let fills = view.geometry.right_widget_fills;
+                        let side_scroll = surface::content_pane_scroll_ownership(
+                            surface::ContentPaneScrollRegion::CallsSide,
+                        );
                         row.child(
                             v_flex()
                                 .id("calls-side-column")
@@ -165,30 +168,40 @@ impl XbabelHubView {
                                 .min_h_0()
                                 .h_full()
                                 .gap_2()
-                                .when_some(view.right_top, |col, panel| {
-                                    col.child(
-                                        div()
-                                            .when(fills, |slot| slot.flex_1())
-                                            .min_h_0()
-                                            .flex()
-                                            .flex_col()
-                                            .child(self.render_cockpit_widget_panel(
-                                                panel, &paints, cx,
-                                            )),
-                                    )
-                                })
-                                .when_some(view.right_bottom, |col, panel| {
-                                    col.child(
-                                        div()
-                                            .when(fills, |slot| slot.flex_1())
-                                            .min_h_0()
-                                            .flex()
-                                            .flex_col()
-                                            .child(self.render_cockpit_widget_panel(
-                                                panel, &paints, cx,
-                                            )),
-                                    )
-                                }),
+                                .child(
+                                    v_flex()
+                                        .id("calls-side-scroll")
+                                        .flex_1()
+                                        .min_h_0()
+                                        .gap_2()
+                                        .when(surface::vertical_scrollbar_owned(side_scroll), |col| {
+                                            col.overflow_y_scroll()
+                                        })
+                                        .when_some(view.right_top, |col, panel| {
+                                            col.child(
+                                                div()
+                                                    .when(fills, |slot| slot.flex_1())
+                                                    .min_h_0()
+                                                    .flex()
+                                                    .flex_col()
+                                                    .child(self.render_cockpit_widget_panel(
+                                                        panel, &paints, cx,
+                                                    )),
+                                            )
+                                        })
+                                        .when_some(view.right_bottom, |col, panel| {
+                                            col.child(
+                                                div()
+                                                    .when(fills, |slot| slot.flex_1())
+                                                    .min_h_0()
+                                                    .flex()
+                                                    .flex_col()
+                                                    .child(self.render_cockpit_widget_panel(
+                                                        panel, &paints, cx,
+                                                    )),
+                                            )
+                                        }),
+                                ),
                         )
                     }),
             )
