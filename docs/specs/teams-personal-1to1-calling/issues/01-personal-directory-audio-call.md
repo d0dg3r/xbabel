@@ -6,7 +6,7 @@
 
 **Touches:** `crates/xbabel-teams` (Personal-Call-Transport), `crates/xbabel-app` (Hub-Call-Aktionen)
 
-**Status:** ready-for-agent
+**Status:** claimed
 
 - [ ] Hub: **Anrufen** auf einem Personal-**DirectoryPerson**-Treffer mit hängendem Call-Transport zeigt den Audio-**Call** als wählend und dann verbunden.
 - [ ] Hub: ohne Personal-Call-Transport bleibt der Wave-2-Hinweis, und es öffnet sich keine **MeetingStage**.
