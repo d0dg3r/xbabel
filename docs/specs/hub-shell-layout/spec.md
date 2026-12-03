@@ -1,6 +1,6 @@
 # Feature Spec: Hub Shell Layout Geometry
 
-**Status:** ready-for-agent
+**Status:** done
 
 ## Problem Statement
 
