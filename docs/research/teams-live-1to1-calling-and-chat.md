@@ -1,7 +1,7 @@
 # Teams Live 1:1 Calling, Chat, Video, and Screen Sharing — Primary Source Research
 
 - **Target repository:** `xbabel` (this **Hub** workspace)
-- **Teams Engine vendor tree:** `vendor/teams-engine/` inside xbabel (ADR-0019; import SHA in `vendor/teams-engine/IMPORT_SHA`)
+- **Teams Engine vendor tree:** `vendor/teams-engine/` inside xbabel (ADR-0021; import SHA in `vendor/teams-engine/IMPORT_SHA`)
 - **Commit verification note:** This audit cites `vendor/teams-engine` at import SHA `cbff89ccedd59fa69f120bfdbc9adbce3e5750d1` (`IMPORT_SHA`), not the older ADR-0018 pin `58f5aec` on branch `feat/personal-teams-path`. Line citations below use paths under `vendor/teams-engine/` in this repository (47 files differ from that personal branch under `crates/` / `vendor/libwebrtc/Cargo.lock`, notably `crates/calling/src/{blur.rs,call/mod.rs,screen.rs,video_send.rs}` and `crates/app*`, while `crates/session`, `chatsvc` core modules, and `crates/calling/src/{engine,signaling,audio_io,noise_stage,screen}` signatures match the Org calling seam).
 - **Terminology baseline:** Canonical `GLOSSARY.md` terms (`Hub`, `Account`, `Context`, `Session`, `Provider`, `Conversation`, `Channel`, `Call`, `DirectoryPerson`, `Person`, `MeetingStage`, `Participant`, `Presence`, etc.)
 
@@ -43,7 +43,7 @@
   - Accepts `(account_id: &AccountId, _port: u16)` and **ignores `_port`**.
   - Installs `TeamsOrgLibraryChat::awaiting_listings(account_id.clone())` (reports `SessionHealth::Offline`) and `TeamsOrgLibraryPresence::connected(account_id.clone(), PresenceStatus::Offline)`.
   - Does **not** construct `session::CdpTransport::new(&format!("http://127.0.0.1:{port}"))`, does **not** install any Org `CallProvider` (`TeamsOrgLibraryCall`), and does **not** trigger async `fetch_with_transport` / `Realtime::start` / `CallEngine::start` because `xbabel-app` has no Tokio runtime (`crates/xbabel-app/Cargo.toml:1-31`, `crates/xbabel-app/src/main.rs:1-160`).
-- **Quarantined legacy path (`crates/xbabel-teams/src/chats.rs:1-295`):** Old `TeamsCdpEndpoint` + `PAGE_BRIDGE` is quarantined to tests; ownership of the Teams library seam is ADR-0019 (ADR-0018 is the historical Provider record).
+- **Quarantined legacy path (`crates/xbabel-teams/src/chats.rs:1-295`):** Old `TeamsCdpEndpoint` + `PAGE_BRIDGE` is quarantined to tests; ownership of the Teams library seam is ADR-0021 (ADR-0018 is the historical Provider record).
 
 ---
 

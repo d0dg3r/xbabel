@@ -24,6 +24,14 @@ The catalog key is a stable code (`settings_shown_message` matches a code, then 
 
 An OAuth browser page uses the product name of the **Account** that opened it. A Slack connect page says Slack. A Google Calendar connect page says Google Calendar.
 
+A method that takes **InterfaceLanguage** and returns user-visible text must use that language. Ignoring the parameter (`let _ = language`) while always emitting English is a Spec fail on the review axis, even when a German Hub still "works" by accident.
+
+## Hub shell geometry
+
+A chrome or **Settings** pass that changes how the **Hub** is laid out names the geometry as Hub behaviour: which sections show the Calendar Inspector, which columns exist, and that headings are not truncated by a leftover pane. Colour and type roles alone do not close that story. When the geometry stays put, the Spec says so under Out of Scope. Prefer a `HubController` flag test (e.g. inspector visibility per section) over pixel snapshots **when the story is controller state**.
+
+When the Spec/ADR names the Hub `surface` module as the geometry seam (tokens, fill-vs-measure policy, min window — ADR-0020), headless tests on that seam close the geometry checkboxes; do not demand a second `HubController` geometry seam. Content max-measure means fill-available width **capped** by the token (`w_full` + `max_w`), not a fixed forced width. Tickets already on the same effort map (including labelled phase-2 slices) are in-scope for Spec review, not creep.
+
 ## Fake transports
 
 Headless fakes are the agreed seam for Teams library work (ADR-0018). Silent `Ok(())` on sync trait methods that claim to mutate observable Hub state is a Spec fail — either drive a transport or fail visibly.

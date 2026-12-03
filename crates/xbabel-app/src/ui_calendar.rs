@@ -41,6 +41,10 @@ fn today_card_bg() -> Rgba {
     surface_rgba(surface::today_card())
 }
 
+fn calendar_grid_column_min_w() -> gpui::Pixels {
+    surface::shell_geometry_px(surface::shell_geometry().calendar_column_min_width_px)
+}
+
 impl XbabelHubView {
     pub(crate) fn render_session_starts(
         &self,
@@ -429,7 +433,19 @@ impl XbabelHubView {
                                     )),
                             ),
                     )
-                    .children({
+                    .child(
+                        h_flex()
+                            .w_full()
+                            .justify_center()
+                            .child(
+                                v_flex()
+                                    .w_full()
+                                    .max_w(surface::shell_geometry_px(
+                                        transcript.content_max_measure_px,
+                                    ))
+                                    .min_w_0()
+                                    .gap_2()
+                                    .children({
                         let typing = self
                             .hub
                             .open_typing_hints(&conversation_id)
@@ -496,11 +512,11 @@ impl XbabelHubView {
                         }
                         rows
                     })
-                    .child(Input::new(&self.chat_draft))
-                    .child(
-                        h_flex()
-                            .gap_2()
-                            .child(Self::shell_action(
+                                    .child(Input::new(&self.chat_draft))
+                                    .child(
+                                        h_flex()
+                                            .gap_2()
+                                            .child(Self::shell_action(
                                 "chat-send",
                                 self.hub.chats_send_label(),
                                 surface::ShellAction::Send,
@@ -690,6 +706,8 @@ impl XbabelHubView {
                                 },
                                 cx,
                             )),
+                                    ),
+                            ),
                     )
                     .into_any_element()
             } else if conversations.is_empty() && channels.is_empty() {
@@ -976,6 +994,8 @@ impl XbabelHubView {
 
     pub(crate) fn render_calls(&mut self, cx: &mut Context<Self>) -> impl IntoElement {
         let active_call = self.hub.active_call_account().cloned();
+        let arrangement = surface::calls_idle_arrangement();
+        let shell_gap = surface::shell_geometry_px(surface::shell_geometry().gap_px);
         let paints = self.chats_and_calls_paints();
         let meta = Self::shell_face(surface::ShellPage::Calls, surface::ShellStep::Meta);
         let error = surface::status(surface::StatusRole::Error);
@@ -983,7 +1003,6 @@ impl XbabelHubView {
             .flex_1()
             .min_h_0()
             .gap_2()
-            .child(self.render_session_starts("call-session", cx))
             .children(self.hub.chat_error().map(|err| {
                 div()
                     .text_xs()
@@ -993,26 +1012,52 @@ impl XbabelHubView {
             .child(if let Some(account_id) = active_call {
                 self.render_call_cockpit(account_id, cx).into_any_element()
             } else {
-                v_flex()
-                    .gap_2()
+                h_flex()
+                    .flex_1()
+                    .min_h_0()
+                    .w_full()
+                    .gap(shell_gap)
+                    .child(
+                        v_flex()
+                            .w(surface::shell_geometry_px(arrangement.side_width_px))
+                            .min_h_0()
+                            .h_full()
+                            .gap_2()
+                            .child(self.render_session_starts("call-session", cx)),
+                    )
                     .child(
                         h_flex()
-                            .id("call-idle-toolbar")
-                            .items_center()
-                            .gap_2()
-                            .p_2()
-                            .rounded_md()
-                            .bg(rgb(RAIL_BG))
-                            .border_1()
-                            .border_color(rgb(BORDER_HEX))
-                            .child(self.render_compact_directory_search(
-                                "call-idle",
-                                meta,
-                                &paints,
-                                cx,
-                            )),
+                            .flex_1()
+                            .min_h_0()
+                            .min_w_0()
+                            .justify_center()
+                            .child(
+                                v_flex()
+                                    .w_full()
+                                    .max_w(surface::shell_geometry_px(
+                                        arrangement.main_max_measure_px,
+                                    ))
+                                    .flex_1()
+                                    .min_h_0()
+                                    .gap_2()
+                                    .child(self.render_compact_directory_search(
+                                        "call-idle",
+                                        meta,
+                                        &paints,
+                                        cx,
+                                    ))
+                                    .child(
+                                        v_flex()
+                                            .flex_1()
+                                            .min_h_0()
+                                            .justify_center()
+                                            .child(Self::shell_text(
+                                                meta,
+                                                self.hub.calls_empty_label(),
+                                            )),
+                                    ),
+                            ),
                     )
-                    .child(Self::shell_text(meta, self.hub.calls_empty_label()))
                     .into_any_element()
             })
     }
@@ -1572,7 +1617,7 @@ impl XbabelHubView {
 
                 v_flex()
                     .flex_1()
-                    .min_w_0()
+                    .min_w(calendar_grid_column_min_w())
                     .h_full()
                     .p_2()
                     .rounded_md()
@@ -1647,7 +1692,7 @@ impl XbabelHubView {
 
                 v_flex()
                     .flex_1()
-                    .min_w_0()
+                    .min_w(calendar_grid_column_min_w())
                     .p_2()
                     .rounded_sm()
                     .bg(rgb(if in_month { PANEL_BG } else { RAIL_BG }))
@@ -2612,6 +2657,7 @@ impl XbabelHubView {
         v_flex()
             .flex_1()
             .h_full()
+            .min_h_0()
             .min_w_0()
             .p_5()
             .gap_4()
@@ -2914,7 +2960,13 @@ impl XbabelHubView {
                         .child(self.hub.calendar_sync_notice(&msg)),
                 )
             })
-            .child(body)
+            .child(
+                div()
+                    .flex_1()
+                    .min_h_0()
+                    .min_w_0()
+                    .child(body),
+            )
     }
     fn render_today_inspector(
         &self,
@@ -3288,8 +3340,11 @@ impl XbabelHubView {
         }
     }
     pub(crate) fn render_inspector(&self, cx: &mut Context<Self>) -> impl IntoElement {
+        let inspector_w =
+            surface::shell_geometry_px(surface::shell_geometry().inspector_width_px);
         v_flex()
-            .w(px(300.))
+            .w(inspector_w)
+            .flex_none()
             .h_full()
             .bg(rgb(RAIL_BG))
             .border_l_1()

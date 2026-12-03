@@ -869,6 +869,38 @@ impl HubController {
         src.enabled = enabled;
         self.persist_config()
     }
+
+    pub fn toggle_mail_source(
+        &mut self,
+        source_id: &str,
+        enabled: bool,
+    ) -> Result<(), StoreError> {
+        let missing = self.settings_unknown_source(source_id);
+        let src = self
+            .config
+            .mail_sources
+            .iter_mut()
+            .find(|s| s.id == source_id)
+            .ok_or_else(|| StoreError::new(missing))?;
+        src.enabled = enabled;
+        self.persist_config()
+    }
+
+    pub fn toggle_address_book_source(
+        &mut self,
+        source_id: &str,
+        enabled: bool,
+    ) -> Result<(), StoreError> {
+        let missing = self.settings_unknown_source(source_id);
+        let src = self
+            .config
+            .address_book_sources
+            .iter_mut()
+            .find(|s| s.id == source_id)
+            .ok_or_else(|| StoreError::new(missing))?;
+        src.enabled = enabled;
+        self.persist_config()
+    }
     pub fn set_source_color(&mut self, source_id: &str, color_hex: &str) -> Result<(), StoreError> {
         let missing = self.settings_unknown_source(source_id);
         let src = self

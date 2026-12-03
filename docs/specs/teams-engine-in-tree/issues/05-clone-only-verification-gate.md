@@ -1,6 +1,6 @@
 # 05: Clone-only verification gate
 
-**What to build:** End-to-end DoD for self-containment: on a tree with no sibling checkout, Guardrails and the quality gate are green; CI or scripts no longer assume a neighbour repo for the Teams **Provider**. This closes ADR-0019’s clone-only promise after wiring (02) and scrub (04).
+**What to build:** End-to-end DoD for self-containment: on a tree with no sibling checkout, Guardrails and the quality gate are green; CI or scripts no longer assume a neighbour repo for the Teams **Provider**. This closes ADR-0021’s clone-only promise after wiring (02) and scrub (04).
 
 **Blocked by:** 02 (Workspace resolves in-tree only), 04 (Scrub living tree and guardrail ban)
 

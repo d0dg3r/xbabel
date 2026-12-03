@@ -68,7 +68,7 @@ The **Hub** remains the only window. One Teams **Provider**, compiled from the i
 
 ## Implementation Decisions
 
-- **One Provider.** The Teams crate compiles in `session`, `chatsvc`, and `calling` from `vendor/teams-engine` (import SHA in `IMPORT_SHA`; ADR-0019). Org and Personal share that in-tree revision, including the vendored WebRTC patches `calling` needs. The upstream Teams application shell is not linked.
+- **One Provider.** The Teams crate compiles in `session`, `chatsvc`, and `calling` from `vendor/teams-engine` (import SHA in `IMPORT_SHA`; ADR-0021). Org and Personal share that in-tree revision, including the vendored WebRTC patches `calling` needs. The upstream Teams application shell is not linked.
 - **Contracts.** `ChatProvider`, `CallProvider`, and `PresenceProvider` grow to cover the stories above: **Channel** list, message parts (file, adaptive card, reaction, GIF), edit, soft-delete and undo, typing, read receipts, **ScheduledMessage** create and cancel, **DirectoryPerson** search, participant **Presence**, group **Call**, and meeting join as a **Call**. `place_call` on a conversation id is no longer the only way into a **Call**. IPC plugins keep compiling against the same contracts. A method a plugin does not implement fails with a clear unsupported error.
 - **Personal gate.** The Personal **Session** uses page-fetch on `teams.live.com`. Rust does not hold consumer tokens. Only list, history, send, and people search succeed. Every other Personal operation returns the provider error for an uncaptured route.
 - **Org path.** Org chat and calling use the work libraries. Tokens stay in the browser **Session**, never in config, logs, or SQLite.
@@ -100,6 +100,6 @@ A good test fails when the observable result is wrong. It does not assert privat
 
 ## Further Notes
 
-- ADR-0018 is the product-behaviour record; **ADR-0019** owns in-tree Teams Engine wiring. ADR-0003 still sends non-Teams meetings to the **MeetingStage**. ADR-0004 still forbids Teams tokens on plain disk. ADR-0015 still owns headless sign-in.
+- ADR-0018 is the product-behaviour record; **ADR-0021** owns in-tree Teams Engine wiring. ADR-0003 still sends non-Teams meetings to the **MeetingStage**. ADR-0004 still forbids Teams tokens on plain disk. ADR-0015 still owns headless sign-in.
 - The specs `teams-chat-calls` and `teams-page-bridge` describe that bridge era. They stay as history. This spec replaces them for new work.
 - Glossary terms added for this cut: **Channel**, **ScheduledMessage**, **DirectoryPerson**, **Presence**. **Call** now includes the group **Conversation** call and the scheduled Teams meeting.

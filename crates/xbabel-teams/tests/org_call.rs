@@ -370,6 +370,16 @@ fn local_share_update_maps_share_source_to_hub_label() {
             },
         ]
     );
+    assert_eq!(
+        map_call_update(CallUpdate::LocalShare(None)),
+        vec![
+            CallEvent::LocalShare(None),
+            CallEvent::Renegotiating {
+                kind: CallRenegotiationKind::ScreenShare,
+                active: false,
+            },
+        ]
+    );
 }
 
 #[tokio::test]

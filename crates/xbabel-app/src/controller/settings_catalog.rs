@@ -79,16 +79,6 @@ impl HubController {
         }
     }
 
-    /// Selects an **Account** for the detail pane (shared with Account-detail studio).
-    pub fn select_settings_account_for_pane(&mut self, account_id: AccountId) {
-        self.select_settings_account(account_id);
-    }
-
-    /// After a successful connect, leave catalog and show the newest / preferred **Account**.
-    pub fn complete_settings_provider_connect(&mut self) {
-        self.back_to_settings_account();
-    }
-
     /// `Back to account` when **Account**s exist and the catalog is open; otherwise hidden.
     pub fn settings_back_to_account_label(&self) -> Option<&'static str> {
         if self.settings_account_count() == 0 {
@@ -221,7 +211,7 @@ impl OnboardingProviderKind {
         Self::IpcPlugin,
     ];
 
-    fn badge(self) -> (&'static str, &'static str) {
+    pub(crate) fn badge(self) -> (&'static str, &'static str) {
         match self {
             Self::TeamsOrg => ("TO", "#3B49DF"),
             Self::TeamsPersonal => ("TP", "#4F46E5"),
@@ -241,45 +231,67 @@ impl OnboardingProviderKind {
     }
 
     fn title(self, language: InterfaceLanguage) -> &'static str {
-        let _ = language;
-        match self {
-            Self::TeamsOrg => "Teams Org",
-            Self::TeamsPersonal => "Teams Personal",
-            Self::GoogleWorkspace => "Google Workspace",
-            Self::AppleIcloud => "Apple iCloud",
-            Self::Nextcloud => "Nextcloud",
-            Self::CustomCaldav => "Custom CalDAV",
-            Self::Ics => "ICS",
-            Self::Slack => "Slack",
-            Self::Matrix => "Matrix",
-            Self::NextcloudTalk => "Nextcloud Talk / BBB",
-            Self::SipVoip => "SIP / VoIP",
-            Self::Imap => "IMAP",
-            Self::CardDav => "CardDAV",
-            Self::IpcPlugin => "IPC Plugin",
+        match (self, language) {
+            (Self::TeamsOrg, InterfaceLanguage::German) => "Teams Organisation",
+            (Self::TeamsOrg, InterfaceLanguage::English) => "Teams Org",
+            (Self::TeamsPersonal, InterfaceLanguage::German) => "Teams Privat",
+            (Self::TeamsPersonal, InterfaceLanguage::English) => "Teams Personal",
+            (Self::GoogleWorkspace, _) => "Google Workspace",
+            (Self::AppleIcloud, _) => "Apple iCloud",
+            (Self::Nextcloud, _) => "Nextcloud",
+            (Self::CustomCaldav, InterfaceLanguage::German) => "Benutzerdefiniertes CalDAV",
+            (Self::CustomCaldav, InterfaceLanguage::English) => "Custom CalDAV",
+            (Self::Ics, _) => "ICS",
+            (Self::Slack, _) => "Slack",
+            (Self::Matrix, _) => "Matrix",
+            (Self::NextcloudTalk, _) => "Nextcloud Talk / BBB",
+            (Self::SipVoip, _) => "SIP / VoIP",
+            (Self::Imap, _) => "IMAP",
+            (Self::CardDav, _) => "CardDAV",
+            (Self::IpcPlugin, InterfaceLanguage::German) => "IPC-Plugin",
+            (Self::IpcPlugin, InterfaceLanguage::English) => "IPC Plugin",
         }
     }
 
     fn capability_summary(self, language: InterfaceLanguage) -> &'static str {
-        let _ = language;
-        match self {
-            Self::TeamsOrg => {
+        match (self, language) {
+            (Self::TeamsOrg, InterfaceLanguage::German) => {
+                "Chat · Kanal · Anruf · Präsenz · Kalenderquelle · Mailquelle · MeetingStage"
+            }
+            (Self::TeamsOrg, InterfaceLanguage::English) => {
                 "Chat · Channel · Call · Presence · CalendarSource · MailSource · MeetingStage"
             }
-            Self::TeamsPersonal => "Chat · MeetingStage · CalendarSource",
-            Self::GoogleWorkspace => {
+            (Self::TeamsPersonal, InterfaceLanguage::German) => {
+                "Chat · MeetingStage · Kalenderquelle"
+            }
+            (Self::TeamsPersonal, InterfaceLanguage::English) => {
+                "Chat · MeetingStage · CalendarSource"
+            }
+            (Self::GoogleWorkspace, InterfaceLanguage::German) => {
+                "Kalenderquelle · MeetingStage · Adressbuchquelle · Mailquelle"
+            }
+            (Self::GoogleWorkspace, InterfaceLanguage::English) => {
                 "CalendarSource · MeetingStage · AddressBookSource · MailSource"
             }
-            Self::AppleIcloud | Self::Nextcloud | Self::CustomCaldav | Self::Ics => {
-                "CalendarSource"
-            }
-            Self::Slack => "Chat · Channel",
-            Self::Matrix => "Chat",
-            Self::NextcloudTalk => "Chat · MeetingStage",
-            Self::SipVoip => "Call",
-            Self::Imap => "MailSource",
-            Self::CardDav => "AddressBookSource",
-            Self::IpcPlugin => "Chat",
+            (
+                Self::AppleIcloud | Self::Nextcloud | Self::CustomCaldav | Self::Ics,
+                InterfaceLanguage::German,
+            ) => "Kalenderquelle",
+            (
+                Self::AppleIcloud | Self::Nextcloud | Self::CustomCaldav | Self::Ics,
+                InterfaceLanguage::English,
+            ) => "CalendarSource",
+            (Self::Slack, InterfaceLanguage::German) => "Chat · Kanal",
+            (Self::Slack, InterfaceLanguage::English) => "Chat · Channel",
+            (Self::Matrix, _) => "Chat",
+            (Self::NextcloudTalk, _) => "Chat · MeetingStage",
+            (Self::SipVoip, InterfaceLanguage::German) => "Anruf",
+            (Self::SipVoip, InterfaceLanguage::English) => "Call",
+            (Self::Imap, InterfaceLanguage::German) => "Mailquelle",
+            (Self::Imap, InterfaceLanguage::English) => "MailSource",
+            (Self::CardDav, InterfaceLanguage::German) => "Adressbuchquelle",
+            (Self::CardDav, InterfaceLanguage::English) => "AddressBookSource",
+            (Self::IpcPlugin, _) => "Chat",
         }
     }
 
@@ -611,7 +623,7 @@ mod tests {
     }
 
     #[test]
-    fn complete_settings_provider_connect_returns_to_account_detail() {
+    fn back_to_settings_account_returns_to_account_detail_after_connect() {
         use xbabel_core::{AccountId, ContextKind, ProviderKind};
         use xbabel_store::AccountConfig;
 
@@ -628,13 +640,13 @@ mod tests {
             provider: ProviderKind::Matrix,
             context: ContextKind::Personal,
         });
-        hub.complete_settings_provider_connect();
+        hub.back_to_settings_account();
 
         assert_eq!(
             hub.settings_studio_pane_mode(),
             SettingsStudioPaneMode::AccountDetail(AccountId("new".into()))
         );
-        hub.select_settings_account_for_pane(AccountId("new".into()));
+        hub.select_settings_account(AccountId("new".into()));
         assert_eq!(
             hub.settings_studio_pane_mode(),
             SettingsStudioPaneMode::AccountDetail(AccountId("new".into()))

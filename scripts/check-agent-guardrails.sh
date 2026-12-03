@@ -61,6 +61,23 @@ if [[ -f "$CATALOG" ]]; then
   fi
 fi
 
+echo "[guardrails] Settings UI uses Hub catalog (no discarded InterfaceLanguage, no prose literals)"
+# Ignoring InterfaceLanguage while claiming bilingual copy ships English-only chrome.
+if rg -n --glob '*.rs' -e 'let _ = language\b' crates/xbabel-app/src >/tmp/xbabel-guard-lang-discard.txt 2>/dev/null; then
+  echo "Discarded InterfaceLanguage parameter (use it or drop the param):" >&2
+  cat /tmp/xbabel-guard-lang-discard.txt >&2
+  fail=1
+fi
+# Spaced string literals in .child("…") are user prose; product-name tokens without spaces stay.
+UI_SETTINGS="crates/xbabel-app/src/ui_settings.rs"
+if [[ -f "$UI_SETTINGS" ]]; then
+  if rg -n '\.child\("[^"]* [^"]*"\)' "$UI_SETTINGS" >/tmp/xbabel-guard-ui-literal.txt 2>/dev/null; then
+    echo "Spaced .child(\"…\") prose in ui_settings.rs (route through HubController catalog):" >&2
+    cat /tmp/xbabel-guard-ui-literal.txt >&2
+    fail=1
+  fi
+fi
+
 echo "[guardrails] fat multi-behavior test names (TDD hard-stop patterns)"
 # Patterns called out in .agents/skills/tdd/SKILL.md and the library-provider review.
 FAT_PATTERNS=(
@@ -82,10 +99,10 @@ for pat in "${FAT_PATTERNS[@]}"; do
   fi
 done
 
-echo "[guardrails] banned upstream Teams project name (ADR-0019 allowlist)"
+echo "[guardrails] banned upstream Teams project name (ADR-0021 allowlist)"
 teams_engine_name_ban_hits "$ROOT" >/tmp/xbabel-guard-teams-name.txt
 if [[ -s /tmp/xbabel-guard-teams-name.txt ]]; then
-  echo "Banned upstream Teams project name strings outside ADR-0019 allowlist:" >&2
+  echo "Banned upstream Teams project name strings outside ADR-0021 allowlist:" >&2
   cat /tmp/xbabel-guard-teams-name.txt >&2
   fail=1
 fi

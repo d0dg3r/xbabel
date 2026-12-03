@@ -1,6 +1,6 @@
 # Feature Spec: Live Teams 1:1 Calling, In-Call Companion & People Search (Wave 1)
 
-**Status:** ready-for-agent
+**Status:** done
 
 ## Problem Statement
 
@@ -8,7 +8,7 @@
 
 ## Solution
 
-Wire live `session`, `chatsvc`, and `calling` from the in-tree Teams Engine (`vendor/teams-engine`, ADR-0019) into **xbabel** on a parity architecture shared by Org and Personal **Account**s. **Wave 1** brings live Org 1:1 (and compatible group and scheduled meeting) **Call**s, Teams-grade audio (DeepFilterNet3 noise suppression, device pickers, health telemetry), HD camera and remote video rendering in GPUI, Linux Wayland/PipeWire and X11 screen sharing, live **DirectoryPerson** search → 1:1 **Conversation** or direct Audio/Video **Call**, live realtime chat, and the modular collapsible/repositionable 3-slot In-Call Widget Cockpit (`Chat`, `Mails`, `Kalender`) inside the single **Hub** window — while bringing Personal (`teams.live.com`) live search, **Conversation** list, history, and send online on the same parity UI and holding Personal calling/realtime for Wave 2 once captured.
+Wire live `session`, `chatsvc`, and `calling` from the in-tree Teams Engine (`vendor/teams-engine`, ADR-0021) into **xbabel** on a parity architecture shared by Org and Personal **Account**s. **Wave 1** brings live Org 1:1 (and compatible group and scheduled meeting) **Call**s, Teams-grade audio (DeepFilterNet3 noise suppression, device pickers, health telemetry), HD camera and remote video rendering in GPUI, Linux Wayland/PipeWire and X11 screen sharing, live **DirectoryPerson** search → 1:1 **Conversation** or direct Audio/Video **Call**, live realtime chat, and the modular collapsible/repositionable 3-slot In-Call Widget Cockpit (`Chat`, `Mails`, `Kalender`) inside the single **Hub** window — while bringing Personal (`teams.live.com`) live search, **Conversation** list, history, and send online on the same parity UI and holding Personal calling/realtime for Wave 2 once captured.
 
 ## User Stories
 
@@ -79,7 +79,7 @@ Wire live `session`, `chatsvc`, and `calling` from the in-tree Teams Engine (`ve
 ## Implementation Decisions
 
 - **Affected Crates:** Changes span `xbabel-core` (framework-free calling/media/device/video-buffer commands, events, and widget-layout config), `xbabel-store` (config persistence for the modular widget cockpit), `xbabel-teams` (live `session::CdpTransport`, `persist_msal_key()`, live `chatsvc` directory/1:1-creation/realtime, `CallEngine` transport + audio/video/screen-share bridge, Personal live page-fetch wiring), and `xbabel-app` (Tokio background runtime + GPUI event pump, `CallPictures` GPU image lifecycle, `HubController` state & unblocked `InCall` send, fixed mute toggle, toolbar `DirectoryPerson` search dropdown, modular Variant-B widget cockpit UI, and `Mails`/`Kalender` companion wiring).
-- **In-tree Teams Engine (ADR-0019):** Build against `vendor/teams-engine` workspace members (`session`, `chatsvc`, `calling`) without forking `calling` for Hub-only seams.
+- **In-tree Teams Engine (ADR-0021):** Build against `vendor/teams-engine` workspace members (`session`, `chatsvc`, `calling`) without forking `calling` for Hub-only seams.
 - **Runtime & Media Seam (ADR-0019):** `xbabel-app` owns a background Tokio runtime and pumps `EngineEvent`, `CallUpdate`, and `RealtimeEvent` into `HubController` + `cx.notify()`. `xbabel-core` stays synchronous and free of Tokio, GPUI, and `calling` types, exchanging plain commands, state/health updates, device descriptors, `MicSettings`, and raw BGRA `VideoPicture` frames. `xbabel-app` owns `CallPictures` (converting BGRA frames into `RenderImage` and calling `cx.drop_image` on every replacement, `VideoStopped`, or hangup, expiring stale camera frames after 2.5 s while keeping `VideoKey::Screen` persistent).
 - **Live Browser & Dual-Session Wiring:** Keep `TeamsSessionManager` (preserving `ProcessSpawner` testability). When a live Teams **Session** starts on its CDP port, construct `session::CdpTransport` handles — two (`session` + `poll_session`) for an Org **Account** driving `CallEngine::start`, and one for Personal page-fetch — and invoke `Session::persist_msal_key()` after sign-in so persistence stays inside the Chromium profile with zero plaintext token files on disk (ADR-0004 / ADR-0015).
 - **Separate Trouter Realtime Instances:** Org chat realtime (`MessageEvent`, `TypingEvent`, `PresenceUpdate`) and `CallEngine` run on two independent `chatsvc::Realtime` instances distinguished by `InstanceNames`, keeping `calling` unmodified.
@@ -118,7 +118,7 @@ Prior art: existing headless `HubController` tests in `xbabel-app` and `FakeOrgC
 
 ## Further Notes
 
-- Grounded in [ADR-0003](../../adr/0003-hybrid-calling-and-meeting-stage.md), [ADR-0004](../../adr/0004-multi-account-contexts-and-auth.md), [ADR-0007](../../adr/0007-person-centric-mail-history.md), [ADR-0015](../../adr/0015-teams-session-without-a-window.md), ADR-0018 (product record under `docs/adr/`), [ADR-0019 in-tree Teams Engine](../../adr/0019-in-tree-teams-engine.md), and [ADR-0019 live calling runtime](../../adr/0019-live-teams-calling-runtime-and-media-seam.md).
+- Grounded in [ADR-0003](../../adr/0003-hybrid-calling-and-meeting-stage.md), [ADR-0004](../../adr/0004-multi-account-contexts-and-auth.md), [ADR-0007](../../adr/0007-person-centric-mail-history.md), [ADR-0015](../../adr/0015-teams-session-without-a-window.md), ADR-0018 (product record under `docs/adr/`), [ADR-0021 in-tree Teams Engine](../../adr/0021-in-tree-teams-engine.md), and [ADR-0019 live calling runtime](../../adr/0019-live-teams-calling-runtime-and-media-seam.md).
 - Primary-source API audit: [teams-live-1to1-calling-and-chat.md](../../research/teams-live-1to1-calling-and-chat.md).
 - Validated UI prototype (Variant B chosen): [call-stage-variants](../../../spikes/call-stage-variants/README.md).
 - Wave 2 follow-up: run the two-account Personal `teams.live.com` capture spike and publish Spec 2 to bring Personal calling and realtime onto the same native pipeline.

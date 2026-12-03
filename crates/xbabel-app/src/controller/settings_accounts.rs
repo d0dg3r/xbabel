@@ -30,8 +30,11 @@ pub struct SettingsAccountDetail {
     pub capability_tags: Vec<String>,
     pub security_session_line: String,
     pub error_banner: Option<String>,
+    pub enabled: bool,
     pub actions: Vec<SettingsAccountAction>,
     pub calendar_sources: Vec<SettingsAccountCalendarRow>,
+    pub mail_sources: Vec<SettingsAccountOwnedSourceRow>,
+    pub address_book_sources: Vec<SettingsAccountOwnedSourceRow>,
 }
 
 /// One owned **CalendarSource** row on an **Account** detail card.
@@ -46,6 +49,14 @@ pub struct SettingsAccountCalendarRow {
     pub default_for_personal: bool,
 }
 
+/// One owned **MailSource** or **AddressBookSource** row on an **Account** detail card.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SettingsAccountOwnedSourceRow {
+    pub source_id: String,
+    pub name: String,
+    pub enabled: bool,
+}
+
 /// **Provider**-appropriate action on an **Account** detail card.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SettingsAccountAction {
@@ -54,6 +65,7 @@ pub enum SettingsAccountAction {
     ProbeSession,
     Stop,
     SyncNow,
+    ToggleEnable,
     Remove,
 }
 
@@ -151,7 +163,10 @@ impl HubController {
             .find(|summary| summary.account_id == account_id)?;
         let provider = self.studio_provider_for_summary(&summary);
         let calendar_sources = self.calendar_rows_for_account(&summary.account_id);
+        let mail_sources = self.mail_rows_for_account(&summary.account_id);
+        let address_book_sources = self.address_book_rows_for_account(&summary.account_id);
         let error_banner = self.error_banner_for_account(&summary.account_id);
+        let enabled = self.settings_account_enabled(&summary.account_id);
         Some(SettingsAccountDetail {
             account_id: summary.account_id,
             title: summary.title,
@@ -165,9 +180,161 @@ impl HubController {
             capability_tags: summary.capability_tags,
             security_session_line: provider.security_session_line(self).into(),
             error_banner,
+            enabled,
             actions: provider.detail_actions(),
             calendar_sources,
+            mail_sources,
+            address_book_sources,
         })
+    }
+
+    /// Whether the **Account** (or its chat/SIP/source backing) is enabled.
+    pub fn settings_account_enabled(&self, account_id: &AccountId) -> bool {
+        if let Some(account) = self
+            .config
+            .matrix_accounts
+            .iter()
+            .find(|account| &account.account_id == account_id)
+        {
+            return account.enabled;
+        }
+        if let Some(account) = self
+            .config
+            .slack_accounts
+            .iter()
+            .find(|account| &account.account_id == account_id)
+        {
+            return account.enabled;
+        }
+        if let Some(account) = self
+            .config
+            .talk_accounts
+            .iter()
+            .find(|account| &account.account_id == account_id)
+        {
+            return account.enabled;
+        }
+        if let Some(account) = self
+            .config
+            .plugin_accounts
+            .iter()
+            .find(|account| &account.account_id == account_id)
+        {
+            return account.enabled;
+        }
+        if let Some(endpoint) = self
+            .config
+            .sip_endpoints
+            .iter()
+            .find(|endpoint| &endpoint.account_id == account_id)
+        {
+            return endpoint.enabled;
+        }
+        let owned_enabled = self
+            .config
+            .calendar_sources
+            .iter()
+            .filter(|source| &source.account_id == account_id)
+            .map(|source| source.enabled)
+            .chain(
+                self.config
+                    .mail_sources
+                    .iter()
+                    .filter(|source| &source.account_id == account_id)
+                    .map(|source| source.enabled),
+            )
+            .chain(
+                self.config
+                    .address_book_sources
+                    .iter()
+                    .filter(|source| &source.account_id == account_id)
+                    .map(|source| source.enabled),
+            )
+            .collect::<Vec<_>>();
+        if owned_enabled.is_empty() {
+            true
+        } else {
+            owned_enabled.iter().any(|enabled| *enabled)
+        }
+    }
+
+    /// Enable or disable the **Account** via its chat/SIP row or owned sources.
+    pub fn set_settings_account_enabled(
+        &mut self,
+        account_id: &AccountId,
+        enabled: bool,
+    ) -> Result<(), StoreError> {
+        if let Some(account) = self
+            .config
+            .matrix_accounts
+            .iter()
+            .find(|account| &account.account_id == account_id)
+        {
+            return self.set_matrix_account_enabled(&account.id.clone(), enabled);
+        }
+        if let Some(account) = self
+            .config
+            .slack_accounts
+            .iter()
+            .find(|account| &account.account_id == account_id)
+        {
+            return self.set_slack_account_enabled(&account.id.clone(), enabled);
+        }
+        if let Some(account) = self
+            .config
+            .talk_accounts
+            .iter()
+            .find(|account| &account.account_id == account_id)
+        {
+            return self.set_talk_account_enabled(&account.id.clone(), enabled);
+        }
+        if let Some(account) = self
+            .config
+            .plugin_accounts
+            .iter()
+            .find(|account| &account.account_id == account_id)
+        {
+            return self.set_plugin_account_enabled(&account.id.clone(), enabled);
+        }
+        if let Some(endpoint) = self
+            .config
+            .sip_endpoints
+            .iter()
+            .find(|endpoint| &endpoint.account_id == account_id)
+        {
+            return self.set_sip_endpoint_enabled(&endpoint.id.clone(), enabled);
+        }
+        let calendar_ids: Vec<String> = self
+            .config
+            .calendar_sources
+            .iter()
+            .filter(|source| &source.account_id == account_id)
+            .map(|source| source.id.clone())
+            .collect();
+        for source_id in calendar_ids {
+            self.toggle_calendar_source(&source_id, enabled)?;
+        }
+        let mail_ids: Vec<String> = self
+            .config
+            .mail_sources
+            .iter()
+            .filter(|source| &source.account_id == account_id)
+            .map(|source| source.id.clone())
+            .collect();
+        for source_id in mail_ids {
+            self.toggle_mail_source(&source_id, enabled)?;
+        }
+        let address_book_ids: Vec<String> = self
+            .config
+            .address_book_sources
+            .iter()
+            .filter(|source| &source.account_id == account_id)
+            .map(|source| source.id.clone())
+            .collect();
+        for source_id in address_book_ids {
+            self.toggle_address_book_source(&source_id, enabled)?;
+        }
+        Ok(())
     }
 
     fn error_banner_for_account(&self, account_id: &AccountId) -> Option<String> {
@@ -187,12 +354,30 @@ impl HubController {
                     .iter()
                     .any(|source| source.id == source_id && &source.account_id == account_id)
         };
-        let message = self
+        if let Some(message) = self
             .last_sync_errors
             .iter()
             .find(|error| owns_source(&error.source_id))
-            .map(|error| error.message.as_str())?;
-        Some(self.settings_shown_message(message))
+            .map(|error| error.message.as_str())
+        {
+            return Some(self.settings_shown_message(message));
+        }
+        if let Some(message) = self.teams_start_errors.get(account_id) {
+            return Some(self.settings_shown_message(message));
+        }
+        let teams_needs_auth = matches!(
+            self.observed_health.get(account_id),
+            Some(SessionHealth::NeedsSignIn)
+        ) || matches!(
+            self.teams_probe_status.get(account_id),
+            Some(session_lifecycle::TeamsProbeStatus::NeedsSignIn)
+        );
+        if teams_needs_auth {
+            return Some(
+                self.settings_shown_message(self.settings_account_sync_failed_cache_available()),
+            );
+        }
+        None
     }
 
     fn calendar_rows_for_account(&self, account_id: &AccountId) -> Vec<SettingsAccountCalendarRow> {
@@ -210,6 +395,35 @@ impl HubController {
                 enabled: source.enabled,
                 default_for_work: work_default == Some(source.id.as_str()),
                 default_for_personal: personal_default == Some(source.id.as_str()),
+            })
+            .collect()
+    }
+
+    fn mail_rows_for_account(&self, account_id: &AccountId) -> Vec<SettingsAccountOwnedSourceRow> {
+        self.config
+            .mail_sources
+            .iter()
+            .filter(|source| &source.account_id == account_id)
+            .map(|source| SettingsAccountOwnedSourceRow {
+                source_id: source.id.clone(),
+                name: source.name.clone(),
+                enabled: source.enabled,
+            })
+            .collect()
+    }
+
+    fn address_book_rows_for_account(
+        &self,
+        account_id: &AccountId,
+    ) -> Vec<SettingsAccountOwnedSourceRow> {
+        self.config
+            .address_book_sources
+            .iter()
+            .filter(|source| &source.account_id == account_id)
+            .map(|source| SettingsAccountOwnedSourceRow {
+                source_id: source.id.clone(),
+                name: source.name.clone(),
+                enabled: source.enabled,
             })
             .collect()
     }
@@ -489,6 +703,10 @@ impl HubController {
                 InterfaceLanguage::German => "Jetzt synchronisieren".into(),
                 InterfaceLanguage::English => "Sync now".into(),
             },
+            SettingsAccountAction::ToggleEnable => match self.interface_language {
+                InterfaceLanguage::German => "Aktivieren / Deaktivieren".into(),
+                InterfaceLanguage::English => "Toggle enable".into(),
+            },
             SettingsAccountAction::Remove => self.settings_delete_account().into(),
         }
     }
@@ -560,6 +778,38 @@ impl HubController {
                     }
                     .into(),
                 );
+            }
+        }
+        let teams_health = self.observed_health.get(account_id).copied().or_else(|| {
+            self.teams_probe_status.get(account_id).map(|probe| match probe {
+                session_lifecycle::TeamsProbeStatus::Connected => SessionHealth::Connected,
+                session_lifecycle::TeamsProbeStatus::NeedsSignIn => SessionHealth::NeedsSignIn,
+                session_lifecycle::TeamsProbeStatus::Loading => SessionHealth::Offline,
+            })
+        });
+        if let Some(health) = teams_health {
+            match health {
+                SessionHealth::NeedsSignIn => {
+                    return (
+                        SettingsAccountStatus::Warning,
+                        match self.interface_language {
+                            InterfaceLanguage::German => "Anmeldung nötig",
+                            InterfaceLanguage::English => "Needs sign-in",
+                        }
+                        .into(),
+                    );
+                }
+                SessionHealth::Offline => {
+                    return (
+                        SettingsAccountStatus::Warning,
+                        match self.interface_language {
+                            InterfaceLanguage::German => "Offline",
+                            InterfaceLanguage::English => "Offline",
+                        }
+                        .into(),
+                    );
+                }
+                SessionHealth::Connected => {}
             }
         }
         (
@@ -726,32 +976,40 @@ impl HubController {
 
 impl StudioProvider {
     fn badge(self) -> (&'static str, &'static str) {
+        // Single source with the onboarding catalog badge map.
+        self.as_onboarding_kind().badge()
+    }
+
+    fn as_onboarding_kind(self) -> OnboardingProviderKind {
         match self {
-            Self::TeamsOrg => ("TO", "#3B49DF"),
-            Self::TeamsPersonal => ("TP", "#4F46E5"),
-            Self::Google => ("G", "#1D4ED8"),
-            Self::AppleIcloud => ("iC", "#0284C7"),
-            Self::Nextcloud => ("NC", "#0369A1"),
-            Self::CustomCaldav => ("CD", "#0F766E"),
-            Self::Ics => ("ICS", "#475569"),
-            Self::Slack => ("SL", "#6D28D9"),
-            Self::Matrix => ("MX", "#047857"),
-            Self::Talk => ("TK", "#0E7490"),
-            Self::Sip => ("SIP", "#B45309"),
-            Self::Imap => ("IM", "#334155"),
-            Self::CardDav => ("AB", "#4338CA"),
-            Self::Plugin => ("PL", "#52525B"),
+            Self::TeamsOrg => OnboardingProviderKind::TeamsOrg,
+            Self::TeamsPersonal => OnboardingProviderKind::TeamsPersonal,
+            Self::Google => OnboardingProviderKind::GoogleWorkspace,
+            Self::AppleIcloud => OnboardingProviderKind::AppleIcloud,
+            Self::Nextcloud => OnboardingProviderKind::Nextcloud,
+            Self::CustomCaldav => OnboardingProviderKind::CustomCaldav,
+            Self::Ics => OnboardingProviderKind::Ics,
+            Self::Slack => OnboardingProviderKind::Slack,
+            Self::Matrix => OnboardingProviderKind::Matrix,
+            Self::Talk => OnboardingProviderKind::NextcloudTalk,
+            Self::Sip => OnboardingProviderKind::SipVoip,
+            Self::Imap => OnboardingProviderKind::Imap,
+            Self::CardDav => OnboardingProviderKind::CardDav,
+            Self::Plugin => OnboardingProviderKind::IpcPlugin,
         }
     }
 
     fn kind_label(self, language: InterfaceLanguage) -> &'static str {
         match (self, language) {
-            (Self::TeamsOrg, _) => "Microsoft Teams · Org",
-            (Self::TeamsPersonal, _) => "Microsoft Teams · Personal",
+            (Self::TeamsOrg, InterfaceLanguage::German) => "Microsoft Teams · Organisation",
+            (Self::TeamsOrg, InterfaceLanguage::English) => "Microsoft Teams · Org",
+            (Self::TeamsPersonal, InterfaceLanguage::German) => "Microsoft Teams · Privat",
+            (Self::TeamsPersonal, InterfaceLanguage::English) => "Microsoft Teams · Personal",
             (Self::Google, _) => "Google Workspace · OAuth PKCE",
             (Self::AppleIcloud, _) => "Apple iCloud · CalDAV",
             (Self::Nextcloud, _) => "Nextcloud · CalDAV",
-            (Self::CustomCaldav, _) => "Custom CalDAV",
+            (Self::CustomCaldav, InterfaceLanguage::German) => "Benutzerdefiniertes CalDAV",
+            (Self::CustomCaldav, InterfaceLanguage::English) => "Custom CalDAV",
             (Self::Ics, _) => "ICS",
             (Self::Slack, _) => "Slack · Web API",
             (Self::Matrix, _) => "Matrix · E2EE",
@@ -759,14 +1017,23 @@ impl StudioProvider {
             (Self::Sip, _) => "SIP / VoIP · Softphone",
             (Self::Imap, _) => "IMAP",
             (Self::CardDav, _) => "CardDAV",
-            (Self::Plugin, _) => "IPC Plugin",
+            (Self::Plugin, InterfaceLanguage::German) => "IPC-Plugin",
+            (Self::Plugin, InterfaceLanguage::English) => "IPC Plugin",
         }
     }
 
     fn capability_tags(self, language: InterfaceLanguage) -> &'static [&'static str] {
-        let _ = language;
-        match self {
-            Self::TeamsOrg => &[
+        match (self, language) {
+            (Self::TeamsOrg, InterfaceLanguage::German) => &[
+                "Chat",
+                "Kanal",
+                "Anruf",
+                "Präsenz",
+                "Kalenderquelle",
+                "Mailquelle",
+                "MeetingStage",
+            ],
+            (Self::TeamsOrg, InterfaceLanguage::English) => &[
                 "Chat",
                 "Channel",
                 "Call",
@@ -775,23 +1042,43 @@ impl StudioProvider {
                 "MailSource",
                 "MeetingStage",
             ],
-            Self::TeamsPersonal => &["Chat", "MeetingStage", "CalendarSource"],
-            Self::Google => &[
+            (Self::TeamsPersonal, InterfaceLanguage::German) => {
+                &["Chat", "MeetingStage", "Kalenderquelle"]
+            }
+            (Self::TeamsPersonal, InterfaceLanguage::English) => {
+                &["Chat", "MeetingStage", "CalendarSource"]
+            }
+            (Self::Google, InterfaceLanguage::German) => &[
+                "Kalenderquelle",
+                "MeetingStage",
+                "Adressbuchquelle",
+                "Mailquelle",
+            ],
+            (Self::Google, InterfaceLanguage::English) => &[
                 "CalendarSource",
                 "MeetingStage",
                 "AddressBookSource",
                 "MailSource",
             ],
-            Self::AppleIcloud | Self::Nextcloud | Self::CustomCaldav | Self::Ics => {
-                &["CalendarSource"]
-            }
-            Self::Slack => &["Chat", "Channel"],
-            Self::Matrix => &["Chat"],
-            Self::Talk => &["Chat", "MeetingStage"],
-            Self::Sip => &["Call"],
-            Self::Imap => &["MailSource"],
-            Self::CardDav => &["AddressBookSource"],
-            Self::Plugin => &["Chat"],
+            (
+                Self::AppleIcloud | Self::Nextcloud | Self::CustomCaldav | Self::Ics,
+                InterfaceLanguage::German,
+            ) => &["Kalenderquelle"],
+            (
+                Self::AppleIcloud | Self::Nextcloud | Self::CustomCaldav | Self::Ics,
+                InterfaceLanguage::English,
+            ) => &["CalendarSource"],
+            (Self::Slack, InterfaceLanguage::German) => &["Chat", "Kanal"],
+            (Self::Slack, InterfaceLanguage::English) => &["Chat", "Channel"],
+            (Self::Matrix, _) => &["Chat"],
+            (Self::Talk, _) => &["Chat", "MeetingStage"],
+            (Self::Sip, InterfaceLanguage::German) => &["Anruf"],
+            (Self::Sip, InterfaceLanguage::English) => &["Call"],
+            (Self::Imap, InterfaceLanguage::German) => &["Mailquelle"],
+            (Self::Imap, InterfaceLanguage::English) => &["MailSource"],
+            (Self::CardDav, InterfaceLanguage::German) => &["Adressbuchquelle"],
+            (Self::CardDav, InterfaceLanguage::English) => &["AddressBookSource"],
+            (Self::Plugin, _) => &["Chat"],
         }
     }
 
@@ -822,10 +1109,12 @@ impl StudioProvider {
                 SettingsAccountAction::ProbeSession,
                 SettingsAccountAction::Stop,
                 SettingsAccountAction::SyncNow,
+                SettingsAccountAction::ToggleEnable,
                 SettingsAccountAction::Remove,
             ],
             _ => vec![
                 SettingsAccountAction::SyncNow,
+                SettingsAccountAction::ToggleEnable,
                 SettingsAccountAction::Remove,
             ],
         }
@@ -990,6 +1279,44 @@ mod tests {
         assert!(ids.contains(&"sip-orphan"));
         assert!(ids.contains(&"matrix-orphan"));
         assert!(ids.contains(&"slack-orphan"));
+    }
+
+    #[test]
+    fn german_teams_org_row_localises_kind_label_and_capability_pills() {
+        use xbabel_core::{AccountId, ContextKind, ProviderKind};
+        use xbabel_store::AccountConfig;
+
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let config = HubConfig {
+            accounts: vec![AccountConfig {
+                id: AccountId("teams:org:1".into()),
+                display_name: "Example AG".into(),
+                provider: ProviderKind::TeamsOrg,
+                context: ContextKind::Work,
+            }],
+            ..HubConfig::default()
+        };
+        let mut hub = HubController::boot(config, Box::new(store)).expect("boot");
+        hub.resolve_interface_language("de");
+        let row = hub
+            .settings_account_groups()
+            .into_iter()
+            .flat_map(|group| group.accounts)
+            .find(|row| row.account_id == AccountId("teams:org:1".into()))
+            .expect("teams org row");
+        assert_eq!(row.provider_kind_label, "Microsoft Teams · Organisation");
+        assert_eq!(
+            row.capability_tags,
+            vec![
+                "Chat".to_string(),
+                "Kanal".to_string(),
+                "Anruf".to_string(),
+                "Präsenz".to_string(),
+                "Kalenderquelle".to_string(),
+                "Mailquelle".to_string(),
+                "MeetingStage".to_string(),
+            ]
+        );
     }
 
     #[test]
@@ -1249,6 +1576,36 @@ mod tests {
     }
 
     #[test]
+    fn teams_auth_failure_surfaces_on_account_error_banner() {
+        use xbabel_core::{AccountId, ContextKind, ProviderKind, SessionHealth};
+        use xbabel_store::AccountConfig;
+
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let config = HubConfig {
+            accounts: vec![AccountConfig {
+                id: AccountId("teams:org:1".into()),
+                display_name: "Example AG".into(),
+                provider: ProviderKind::TeamsOrg,
+                context: ContextKind::Work,
+            }],
+            ..HubConfig::default()
+        };
+        let mut hub = HubController::boot(config, Box::new(store)).expect("boot");
+        hub.resolve_interface_language("en");
+        let raw = r#"{"error":"invalid_grant","error_description":"AADSTS70000"}"#;
+        hub.teams_start_errors
+            .insert(AccountId("teams:org:1".into()), raw.into());
+        hub.observe_session_health(&AccountId("teams:org:1".into()), SessionHealth::NeedsSignIn);
+        hub.select_settings_account(AccountId("teams:org:1".into()));
+        let detail = hub.settings_account_detail().expect("detail");
+        let banner = detail.error_banner.expect("error banner");
+        assert!(!banner.contains('{'));
+        assert!(!banner.contains("invalid_grant"));
+        assert!(!banner.contains("AADSTS70000"));
+        assert_eq!(banner, hub.settings_shown_message(raw));
+    }
+
+    #[test]
     fn settings_account_detail_error_banner_uses_shown_message_never_raw_json() {
         use xbabel_core::{
             AccountId, CalendarSourceConfig, CalendarSourceKind, ContextKind, ProviderKind,
@@ -1334,6 +1691,7 @@ mod tests {
                 SettingsAccountAction::ProbeSession,
                 SettingsAccountAction::Stop,
                 SettingsAccountAction::SyncNow,
+                SettingsAccountAction::ToggleEnable,
                 SettingsAccountAction::Remove,
             ]
         );
@@ -1343,8 +1701,137 @@ mod tests {
             slack.actions,
             vec![
                 SettingsAccountAction::SyncNow,
-                SettingsAccountAction::Remove
+                SettingsAccountAction::ToggleEnable,
+                SettingsAccountAction::Remove,
             ]
         );
+    }
+
+    #[test]
+    fn teams_account_live_status_reflects_observed_session_health() {
+        use xbabel_core::{AccountId, ContextKind, ProviderKind, SessionHealth};
+        use xbabel_store::AccountConfig;
+
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let config = HubConfig {
+            accounts: vec![AccountConfig {
+                id: AccountId("teams:org:1".into()),
+                display_name: "Example AG".into(),
+                provider: ProviderKind::TeamsOrg,
+                context: ContextKind::Work,
+            }],
+            ..HubConfig::default()
+        };
+        let mut hub = HubController::boot(config, Box::new(store)).expect("boot");
+        hub.resolve_interface_language("en");
+        hub.observe_session_health(&AccountId("teams:org:1".into()), SessionHealth::NeedsSignIn);
+        hub.select_settings_account(AccountId("teams:org:1".into()));
+        let detail = hub.settings_account_detail().expect("detail");
+        assert_eq!(detail.status, SettingsAccountStatus::Warning);
+        assert_eq!(detail.status_text, "Needs sign-in");
+    }
+
+    #[test]
+    fn settings_account_detail_exposes_toggle_enable_for_chat_account() {
+        use xbabel_core::{AccountId, ContextKind, ProviderKind, SlackAccountConfig};
+        use xbabel_store::AccountConfig;
+
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let config = HubConfig {
+            accounts: vec![AccountConfig {
+                id: AccountId("slack:1".into()),
+                display_name: "KMU-Hub".into(),
+                provider: ProviderKind::Slack,
+                context: ContextKind::Work,
+            }],
+            slack_accounts: vec![SlackAccountConfig {
+                id: "src-slack-1".into(),
+                account_id: AccountId("slack:1".into()),
+                context: ContextKind::Work,
+                name: "KMU-Hub".into(),
+                enabled: true,
+                team_id: "T123".into(),
+                team_name: "KMU-Hub".into(),
+                user_id: "U123".into(),
+            }],
+            ..HubConfig::default()
+        };
+        let mut hub = HubController::boot(config, Box::new(store)).expect("boot");
+        hub.resolve_interface_language("en");
+        hub.select_settings_account(AccountId("slack:1".into()));
+        let detail = hub.settings_account_detail().expect("detail");
+        assert!(detail.enabled);
+        assert!(detail.actions.contains(&SettingsAccountAction::ToggleEnable));
+        hub.set_settings_account_enabled(&AccountId("slack:1".into()), false)
+            .expect("disable");
+        let detail = hub.settings_account_detail().expect("detail");
+        assert!(!detail.enabled);
+        assert!(!hub.config.slack_accounts[0].enabled);
+    }
+
+    #[test]
+    fn settings_account_detail_lists_owned_mail_and_address_book_sources() {
+        use xbabel_core::{
+            AccountId, AddressBookSourceConfig, AddressBookSourceKind, ContextKind,
+            MailSourceConfig, MailSourceKind, ProviderKind,
+        };
+        use xbabel_store::AccountConfig;
+
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let config = HubConfig {
+            accounts: vec![AccountConfig {
+                id: AccountId("google:1".into()),
+                display_name: "Google Workspace".into(),
+                provider: ProviderKind::ExternalPlugin("google-calendar".into()),
+                context: ContextKind::Personal,
+            }],
+            mail_sources: vec![
+                MailSourceConfig {
+                    id: "src-mail-1".into(),
+                    account_id: AccountId("google:1".into()),
+                    kind: MailSourceKind::Gmail,
+                    context: ContextKind::Personal,
+                    name: "Gmail".into(),
+                    enabled: true,
+                    url: "https://gmail.googleapis.com/".into(),
+                    username: Some("joe@gmail.example.com".into()),
+                    imap_port: None,
+                },
+                MailSourceConfig {
+                    id: "src-mail-other".into(),
+                    account_id: AccountId("other".into()),
+                    kind: MailSourceKind::Imap,
+                    context: ContextKind::Work,
+                    name: "Other mailbox".into(),
+                    enabled: true,
+                    url: "imap.example.ch".into(),
+                    username: Some("other".into()),
+                    imap_port: Some(993),
+                },
+            ],
+            address_book_sources: vec![AddressBookSourceConfig {
+                id: "src-ab-1".into(),
+                account_id: AccountId("google:1".into()),
+                kind: AddressBookSourceKind::GooglePeople,
+                context: ContextKind::Personal,
+                name: "People".into(),
+                enabled: false,
+                url: "https://people.googleapis.com/".into(),
+                username: Some("joe@gmail.example.com".into()),
+            }],
+            ..HubConfig::default()
+        };
+        let mut hub = HubController::boot(config, Box::new(store)).expect("boot");
+        hub.resolve_interface_language("en");
+        hub.select_settings_account(AccountId("google:1".into()));
+        let detail = hub.settings_account_detail().expect("detail");
+        assert_eq!(detail.mail_sources.len(), 1);
+        assert_eq!(detail.mail_sources[0].source_id, "src-mail-1");
+        assert_eq!(detail.mail_sources[0].name, "Gmail");
+        assert!(detail.mail_sources[0].enabled);
+        assert_eq!(detail.address_book_sources.len(), 1);
+        assert_eq!(detail.address_book_sources[0].source_id, "src-ab-1");
+        assert_eq!(detail.address_book_sources[0].name, "People");
+        assert!(!detail.address_book_sources[0].enabled);
     }
 }

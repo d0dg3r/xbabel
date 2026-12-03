@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Living-tree scan: no onboarding doc or Hub Cargo.toml may require a sibling Teams library checkout (ADR-0019).
+# Living-tree scan: no onboarding doc or Hub Cargo.toml may require a sibling Teams library checkout (ADR-0021).
 # Allowlist: docs/adr/** (historical ownership), vendor/teams-engine/**, this lib, and the clone-only test fixture.
 teams_engine_clone_only_hits() {
   local root="${1:?root required}"

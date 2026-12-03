@@ -35,4 +35,4 @@ You are working on **xbabel** (`/home/joe/Development/example-org/xbabel`), a fo
 ./scripts/quality-gate.sh
 ```
 
-(Equivalent cargo form: `cargo test --workspace`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo run -p xbabel-app -- --check`.)
+(Equivalent cargo form: `cargo test --workspace --locked`, `cargo clippy --workspace --all-targets --locked -- -D warnings`, `cargo run -p xbabel-app --locked -- --check`.)

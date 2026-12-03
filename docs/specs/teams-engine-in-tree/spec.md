@@ -24,7 +24,7 @@ Bring the Teams library crates the **Provider** already uses (`session`, `chatsv
 10. As a developer, I want MIT/Apache license and copyright notices copied into the vendor NOTICE area, so that redistribution stays compliant without claiming false authorship.
 11. As a developer, I want a short Teams Engine vendor README that explains what is vendored and that upstream fixes are applied by manual cherry-pick (no automirror), so that future sync work has a single entry point.
 12. As a developer, I want occasional cherry-picks from upstream library history when a **Call** or chat fix is needed, so that the Hub can absorb media/signaling fixes without living on a permanent sibling path.
-13. As a maintainer, I want ADR-0019 to record that in-tree ownership supersedes ADR-0018’s sibling-path ownership, so that the architectural «why» matches the tree.
+13. As a maintainer, I want ADR-0021 to record that in-tree ownership supersedes ADR-0018’s sibling-path ownership, so that the architectural «why» matches the tree.
 14. As a maintainer, I want living specs and agent steering that still describe sibling path pins rewritten to in-tree Teams Engine language, so that agents do not reintroduce external checkouts.
 15. As a maintainer, I want the working tree (code, comments, living docs) free of the old external project name strings, so that the Hub presents as one owned codebase.
 16. As a maintainer, I want provenance of that former upstream to remain only in allowlisted ADR and vendor NOTICE (and the vendor README used for cherry-pick notes), so that compliance and sync remain possible.
@@ -43,7 +43,7 @@ Bring the Teams library crates the **Provider** already uses (`session`, `chatsv
 
 ## Implementation Decisions
 
-- **ADR-0019** governs this cut: in-tree Teams Engine ownership supersedes ADR-0018’s sibling-path ownership; Hub-only window, dual **Account**s, capability contracts, and «no application shell» remain.
+- **ADR-0021** governs this cut: in-tree Teams Engine ownership supersedes ADR-0018’s sibling-path ownership; Hub-only window, dual **Account**s, capability contracts, and «no application shell» remain.
 - **Vendor layout:** One in-tree vendor area named for the Teams Engine holds the library crates and the WebRTC / DeepFilter vendor trees (plus required model assets). It is not mixed into `xbabel-*` Hub crates.
 - **Workspace wiring:** Those library crates become workspace members; required `[workspace.dependencies]` entries are merged into the Hub workspace; crates.io patches for WebRTC crates point only in-tree; DeepFilter path deps are rewritten to the new vendor location.
 - **Package names** `session`, `chatsvc`, `calling` stay unchanged to keep cherry-picks cheap.
@@ -77,6 +77,6 @@ Bring the Teams library crates the **Provider** already uses (`session`, `chatsv
 
 ## Further Notes
 
-- Domain vocabulary: **Hub**, **Provider**, **Account**, **Session**, **Conversation**, **Channel**, **Call**, **MeetingStage**, **DirectoryPerson**, **InterfaceLanguage** (ADR-0002, ADR-0003, ADR-0004, ADR-0015, ADR-0018 product behaviour, **ADR-0019** ownership).
+- Domain vocabulary: **Hub**, **Provider**, **Account**, **Session**, **Conversation**, **Channel**, **Call**, **MeetingStage**, **DirectoryPerson**, **InterfaceLanguage** (ADR-0002, ADR-0003, ADR-0004, ADR-0015, ADR-0018 product behaviour, **ADR-0021** ownership).
 - Test seams agreed for this spec: (1) workspace/build clone-only gate, (2) `teams_engine` **Provider** facade + existing behaviour tests, (3) guardrail scrub ban.
 - Follow-up doc pass may fold still-valid ADR-0018 product bullets into living specs once ownership text is obsolete; deleting or fully replacing ADR-0018 content is tracked with the scrub tickets, not as a silent drive-by.

@@ -848,6 +848,7 @@ impl XbabelHubView {
 
     fn render_titlebar(&self, cx: &mut Context<Self>) -> impl IntoElement {
         let filter = self.hub.context_filter();
+        let rail_w = surface::shell_geometry_px(surface::shell_geometry().rail_width_px);
         h_flex()
             .w_full()
             .h(px(46.))
@@ -860,7 +861,8 @@ impl XbabelHubView {
             .border_color(rgb(BORDER_HEX))
             .child(
                 h_flex()
-                    .w(px(220.))
+                    .w(rail_w)
+                    .flex_none()
                     .items_center()
                     .gap_2()
                     .child(img(self.logo_path.clone()).w(px(26.)).h(px(26.)))
@@ -927,9 +929,11 @@ impl XbabelHubView {
 
     fn render_rail(&self, cx: &mut Context<Self>) -> impl IntoElement {
         let section = self.hub.section();
+        let rail_w = surface::shell_geometry_px(surface::shell_geometry().rail_width_px);
 
         v_flex()
-            .w(px(220.))
+            .w(rail_w)
+            .flex_none()
             .h_full()
             .bg(surface_rgba(surface::ChromeRole::Navy.color()))
             .border_r_1()
@@ -1253,13 +1257,26 @@ fn main() {
             let tokio_runtime = tokio_runtime.clone();
             let paths_clone = paths.clone();
             let profile_lock = profile_lock.clone();
-            gpui_kit::open_window(WindowOptions::default(), cx, move |window, cx| {
+            let min = surface::min_window_size();
+            gpui_kit::open_window(
+                WindowOptions {
+                    window_min_size: Some(size(
+                        surface::shell_geometry_px(min.width_px),
+                        surface::shell_geometry_px(min.height_px),
+                    )),
+                    ..Default::default()
+                },
+                cx,
+                move |window, cx| {
                 let hub = hub_opt.take().expect("hub initialized once");
                 let tokio_runtime = tokio_runtime.clone();
                 let paths = paths_clone.clone();
                 let profile_lock = profile_lock.clone();
-                cx.new(|cx| XbabelHubView::new(hub, tokio_runtime, paths, profile_lock, window, cx))
-            })
+                    cx.new(|cx| {
+                        XbabelHubView::new(hub, tokio_runtime, paths, profile_lock, window, cx)
+                    })
+                },
+            )
             .expect("failed to open xbabel window");
             cx.activate(true);
         });
