@@ -6,7 +6,7 @@
 
 **Touches:** `vendor/teams-engine` (Personal-Page-Fetch und Calling), `crates/xbabel-teams` (Personal-Call-Transport)
 
-**Status:** ready-for-agent
+**Status:** claimed
 
 - [ ] Provider: ausgehendes Signalling geht an den Skype-flightproxy für `conv` und `cc`, nicht an die Org-`epconv`-Route.
 - [ ] Provider: der TURN-Grant kommt per Page-Fetch mit SkypeToken. Die Antwortform ist realm, username und password. Rust speichert und loggt keines davon.
