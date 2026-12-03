@@ -296,11 +296,13 @@ impl HubController {
         self.attach_presence_provider(Box::new(provider));
     }
 
-    /// Personal Call gate from the library Provider (fails open; no page-bridge substitute).
+    /// Personal Call from the library Provider (gate without a transport, fake transport in Hub tests).
     #[cfg_attr(not(test), allow(dead_code))]
-    pub fn attach_personal_library_call(
+    pub fn attach_personal_library_call<
+        T: xbabel_teams::personal_call::PersonalCallTransport + 'static,
+    >(
         &mut self,
-        provider: xbabel_teams::personal_chat::TeamsPersonalLibraryCall,
+        provider: xbabel_teams::personal_call::TeamsPersonalLibraryCall<T>,
     ) {
         let account_id = provider.account_id().clone();
         self.library_call_accounts.insert(account_id);
@@ -1660,19 +1662,38 @@ impl HubController {
         else {
             return false;
         };
-        if !matches!(
-            chat.kind,
-            ConversationKind::Direct | ConversationKind::Group
-        ) {
-            return false;
-        }
         if self.account_call_busy(&chat.account_id) {
             return false;
         }
-        let org = self.config.accounts.iter().any(|account| {
-            account.id == chat.account_id && account.provider == ProviderKind::TeamsOrg
-        });
-        org && self.session_use(&chat.account_id) == SessionUse::TeamsClient
+        if self.session_use(&chat.account_id) != SessionUse::TeamsClient {
+            return false;
+        }
+        let Some(provider) = self
+            .config
+            .accounts
+            .iter()
+            .find(|account| account.id == chat.account_id)
+            .map(|account| &account.provider)
+        else {
+            return false;
+        };
+        match provider {
+            ProviderKind::TeamsOrg => matches!(
+                chat.kind,
+                ConversationKind::Direct | ConversationKind::Group
+            ),
+            ProviderKind::TeamsPersonal => {
+                chat.kind == ConversationKind::Direct
+                    && self.personal_audio_call_ready(&chat.account_id)
+            }
+            _ => false,
+        }
+    }
+
+    fn personal_audio_call_ready(&self, account_id: &AccountId) -> bool {
+        self.call_providers
+            .iter()
+            .any(|provider| provider.account_id() == account_id && provider.audio_call_ready())
     }
 
     pub fn place_call(&mut self, conversation_id: &str) -> Result<(), ProviderError> {
@@ -1751,7 +1772,10 @@ impl HubController {
         let is_personal = self.config.accounts.iter().any(|account| {
             account.id == person.account_id && account.provider == ProviderKind::TeamsPersonal
         });
-        if is_personal {
+        let personal_audio = is_personal
+            && matches!(media, xbabel_core::CallStartMedia::Audio)
+            && self.personal_audio_call_ready(&person.account_id);
+        if is_personal && !personal_audio {
             let message = self.personal_call_wave2_unavailable(&person.display_name);
             self.chat_error = Some(message.clone());
             return Err(ProviderError::new(message));
@@ -1789,12 +1813,18 @@ impl HubController {
                     video_label: self.calls_video_label(),
                 })
             }
-            ProviderKind::TeamsPersonal => Some(DirectCallActions {
-                can_dial: false,
-                wave2_unavailable: true,
-                audio_label: self.chats_place_call_label(),
-                video_label: self.calls_video_label(),
-            }),
+            ProviderKind::TeamsPersonal => {
+                let ready = self.personal_audio_call_ready(&person.account_id);
+                let can_dial = ready
+                    && self.session_use(&person.account_id) == SessionUse::TeamsClient
+                    && !self.account_call_busy(&person.account_id);
+                Some(DirectCallActions {
+                    can_dial,
+                    wave2_unavailable: !ready,
+                    audio_label: self.chats_place_call_label(),
+                    video_label: self.calls_video_label(),
+                })
+            }
             _ => None,
         }
     }
@@ -3789,6 +3819,7 @@ mod tests {
         );
         assert_eq!(hub.chat_error(), Some(err.message.as_str()));
         assert!(hub.active_call_account().is_none());
+        assert!(hub.active_stage().is_none());
 
         hub.set_interface_language(InterfaceLanguage::English)
             .expect("switch to English");
@@ -3801,6 +3832,55 @@ mod tests {
             "English shell Wave-2 message expected, got {shown}"
         );
         assert!(hub.active_call_account().is_none());
+        assert!(hub.active_stage().is_none());
+    }
+
+    #[test]
+    fn directory_dropdown_personal_anrufen_places_audio_call_dialing_then_connected() {
+        use std::cell::RefCell;
+        use std::rc::Rc;
+        use xbabel_core::{CallStartMedia, CallState};
+        use xbabel_teams::personal_call::{FakePersonalCallTransport, TeamsPersonalLibraryCall};
+
+        let (mut hub, _org, personal) = hub_with_org_and_personal_directory();
+        let log = Rc::new(RefCell::new(Vec::new()));
+        let transport = FakePersonalCallTransport::recording(Rc::clone(&log));
+        let remote_answered = transport.remote_answered();
+        hub.attach_personal_library_call(TeamsPersonalLibraryCall::connected(
+            personal.clone(),
+            transport,
+        ));
+        hub.set_context_filter(ContextFilter::Personal);
+
+        let rows = hub
+            .search_directory_in_context("Mia")
+            .expect("Personal directory search");
+        assert_eq!(rows.len(), 1);
+        let actions = rows[0].call_actions.expect("Personal row exposes Anrufen");
+        assert!(actions.can_dial);
+        assert!(!actions.wave2_unavailable);
+
+        hub.call_directory_person(&rows[0].directory_person, CallStartMedia::Audio)
+            .expect("Personal Anrufen places an audio Call");
+
+        assert_eq!(
+            hub.call_banner().map(|banner| banner.state),
+            Some(CallState::Dialing)
+        );
+        assert!(hub.active_stage().is_none());
+        assert_eq!(
+            log.borrow().as_slice(),
+            ["place:19:me-personal_mia-personal@unq.gbl.spaces".to_string()]
+        );
+
+        remote_answered.set(true);
+        hub.follow_call_state();
+        assert_eq!(
+            hub.call_banner().map(|banner| banner.state),
+            Some(CallState::Connected)
+        );
+        assert!(hub.active_stage().is_none());
+        assert!(!hub.active_call_camera());
     }
 
     #[test]

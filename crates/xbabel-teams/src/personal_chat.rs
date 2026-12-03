@@ -11,10 +11,9 @@ use chatsvc::personal::{
 use serde_json::{Value, json};
 use session::{Method, Request};
 use xbabel_core::{
-    AccountId, CallProvider, CallStartMedia, CallState, ChannelSummary, ChatLine, ChatProvider,
-    ContextKind, ConversationKind, ConversationSummary, DirectoryPerson, Participant,
-    PresenceProvider, PresenceStatus, ProviderError, ProviderErrorKind, ReadReceipt,
-    ScheduledMessage, SessionHealth, TypingHint,
+    AccountId, ChannelSummary, ChatLine, ChatProvider, ContextKind, ConversationKind,
+    ConversationSummary, DirectoryPerson, Participant, PresenceProvider, PresenceStatus,
+    ProviderError, ProviderErrorKind, ReadReceipt, ScheduledMessage, SessionHealth, TypingHint,
 };
 
 use crate::org_chat::run_on_runtime;
@@ -824,59 +823,7 @@ impl PresenceProvider for TeamsPersonalLibraryPresence {
     }
 }
 
-/// Personal Call always fails until calling is captured on `teams.live.com`.
-#[derive(Debug, Clone)]
-pub struct TeamsPersonalLibraryCall {
-    account_id: AccountId,
-}
-
-impl TeamsPersonalLibraryCall {
-    pub fn new(account_id: AccountId) -> Self {
-        Self { account_id }
-    }
-}
-
-impl CallProvider for TeamsPersonalLibraryCall {
-    fn account_id(&self) -> &AccountId {
-        &self.account_id
-    }
-
-    fn call_state(&self) -> Option<CallState> {
-        None
-    }
-
-    fn place_call(&mut self, _conversation_id: &str) -> Result<(), ProviderError> {
-        Err(personal_not_researched(PersonalOperation::CallSignalling))
-    }
-
-    fn place_call_with_media(
-        &mut self,
-        _conversation_id: &str,
-        _media: CallStartMedia,
-    ) -> Result<(), ProviderError> {
-        Err(personal_not_researched(PersonalOperation::CallSignalling))
-    }
-
-    fn answer(&mut self) -> Result<(), ProviderError> {
-        Err(personal_not_researched(PersonalOperation::CallSignalling))
-    }
-
-    fn reject(&mut self) -> Result<(), ProviderError> {
-        Err(personal_not_researched(PersonalOperation::CallSignalling))
-    }
-
-    fn hangup(&mut self) -> Result<(), ProviderError> {
-        Err(personal_not_researched(PersonalOperation::CallSignalling))
-    }
-
-    fn set_muted(&mut self, _muted: bool) -> Result<(), ProviderError> {
-        Err(personal_not_researched(PersonalOperation::CallSignalling))
-    }
-
-    fn join_meeting(&mut self, _meeting_url: &str) -> Result<(), ProviderError> {
-        Err(personal_not_researched(PersonalOperation::CallSignalling))
-    }
-}
+pub use crate::personal_call::TeamsPersonalLibraryCall;
 
 fn conversation_kind(row: &Value) -> Option<ConversationKind> {
     let id = row["id"].as_str().unwrap_or("");

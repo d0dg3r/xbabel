@@ -214,6 +214,12 @@ pub trait ChatProvider {
 pub trait CallProvider {
     fn account_id(&self) -> &AccountId;
     fn call_state(&self) -> Option<CallState>;
+
+    /// Audio place is available for this Account. Defaults to false so a gate Provider stays closed.
+    fn audio_call_ready(&self) -> bool {
+        false
+    }
+
     fn place_call(&mut self, conversation_id: &str) -> Result<(), ProviderError>;
     fn answer(&mut self) -> Result<(), ProviderError>;
     fn reject(&mut self) -> Result<(), ProviderError>;
