@@ -581,6 +581,9 @@ pub struct ConversationSummary {
     pub unread_count: u32,
     pub latest_line: String,
     pub presence: Option<PresenceStatus>,
+    /// Email of the other **Participant** on a Direct, when known.
+    /// Groups and unresolved Directs leave this empty.
+    pub direct_participant_email: Option<String>,
 }
 
 /// Lightweight summary of a Teams Org **Channel** for the separate channel list.

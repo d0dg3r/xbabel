@@ -3098,6 +3098,7 @@ mod tests {
                         unread_count: 0,
                         latest_line: "hi".into(),
                         presence: None,
+                        direct_participant_email: None,
                     },
                     ConversationSummary {
                         id: "19:bob_me@unq.gbl.spaces".into(),
@@ -3108,6 +3109,7 @@ mod tests {
                         unread_count: 0,
                         latest_line: "hey".into(),
                         presence: None,
+                        direct_participant_email: None,
                     },
                 ],
             )
@@ -4139,6 +4141,7 @@ mod tests {
                     unread_count: 0,
                     latest_line: "hi".into(),
                     presence: None,
+                    direct_participant_email: None,
                 }],
             )
             .with_my_user_id("me-personal"),
@@ -4190,6 +4193,7 @@ mod tests {
                     unread_count: 0,
                     latest_line: "hi".into(),
                     presence: None,
+                    direct_participant_email: None,
                 }],
             )
             .with_my_user_id("me-personal"),
@@ -4235,6 +4239,7 @@ mod tests {
                     unread_count: 0,
                     latest_line: "hi".into(),
                     presence: None,
+                    direct_participant_email: None,
                 }],
             )
             .with_my_user_id("me-personal"),

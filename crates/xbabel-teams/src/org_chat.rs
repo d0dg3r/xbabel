@@ -634,6 +634,7 @@ impl ChatProvider for TeamsOrgLibraryChat {
                 unread_count: 0,
                 latest_line: String::new(),
                 presence: None,
+                direct_participant_email: None,
             };
             (conversation, participant)
         };
@@ -848,6 +849,7 @@ fn direct_org_conversation(
         unread_count: 0,
         latest_line: String::new(),
         presence: None,
+        direct_participant_email: None,
     };
     (conversation, participant)
 }
@@ -1488,6 +1490,7 @@ fn summary_from_conversation(
         unread_count,
         latest_line,
         presence: None,
+        direct_participant_email: None,
     })
 }
 

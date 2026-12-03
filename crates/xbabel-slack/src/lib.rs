@@ -455,6 +455,7 @@ impl ChatProvider for SlackHttpChatProvider {
                 unread_count: ch.unread_count_display,
                 latest_line: String::new(),
                 presence: None,
+                direct_participant_email: None,
             });
         }
         Ok(filter_inbox_conversations(&out))

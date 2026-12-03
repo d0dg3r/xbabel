@@ -1130,6 +1130,7 @@ mod tests {
                     unread_count: 2,
                     latest_line: "Ship the hub".into(),
                     presence: None,
+                    direct_participant_email: None,
                 })
                 .expect("upsert direct");
             store
@@ -1142,6 +1143,7 @@ mod tests {
                     unread_count: 0,
                     latest_line: "Dinner?".into(),
                     presence: None,
+                    direct_participant_email: None,
                 })
                 .expect("upsert group");
             store
@@ -1154,6 +1156,7 @@ mod tests {
                     unread_count: 1,
                     latest_line: "Build finished".into(),
                     presence: None,
+                    direct_participant_email: None,
                 })
                 .expect("upsert bot");
             let channel = store.upsert_conversation(&ConversationSummary {
@@ -1165,6 +1168,7 @@ mod tests {
                 unread_count: 4,
                 latest_line: "stand-up".into(),
                 presence: None,
+                direct_participant_email: None,
             });
             assert!(channel.is_err(), "channels are not stored");
             let meeting = store.upsert_conversation(&ConversationSummary {
@@ -1176,6 +1180,7 @@ mod tests {
                 unread_count: 1,
                 latest_line: "notes".into(),
                 presence: None,
+                direct_participant_email: None,
             });
             assert!(meeting.is_err(), "meeting chats are not stored");
         }
@@ -1262,6 +1267,7 @@ mod tests {
                 unread_count: 1,
                 latest_line: "hi".into(),
                 presence: None,
+                direct_participant_email: None,
             }],
             vec![ChannelSummary {
                 id: "19:channel-general@thread.tacv2".into(),
@@ -1355,6 +1361,7 @@ mod tests {
                 unread_count: 2,
                 latest_line: "Ship the hub".into(),
                 presence: None,
+                direct_participant_email: None,
             }],
         ));
         hub.attach_chat_provider(Box::new(FakeChat {
@@ -1369,6 +1376,7 @@ mod tests {
                 unread_count: 0,
                 latest_line: "Dinner?".into(),
                 presence: None,
+                direct_participant_email: None,
             }]),
             messages: Ok(Vec::new()),
             send_error: None,
@@ -1413,6 +1421,7 @@ mod tests {
                 unread_count: 2,
                 latest_line: "Ship the hub".into(),
                 presence: None,
+                direct_participant_email: None,
             }],
         ));
         hub.attach_chat_provider(Box::new(FakeChat {
@@ -1427,6 +1436,7 @@ mod tests {
                 unread_count: 0,
                 latest_line: "Dinner?".into(),
                 presence: None,
+                direct_participant_email: None,
             }]),
             messages: Ok(Vec::new()),
             send_error: None,
@@ -1469,6 +1479,7 @@ mod tests {
                 unread_count: 2,
                 latest_line: "Ship the hub".into(),
                 presence: None,
+                direct_participant_email: None,
             }],
         ));
         hub.refresh_live_inbox();
@@ -1504,6 +1515,7 @@ mod tests {
                 unread_count: 2,
                 latest_line: "Ship the hub".into(),
                 presence: None,
+                direct_participant_email: None,
             }],
         ));
         hub.attach_chat_provider(Box::new(FakeChat {
@@ -1518,6 +1530,7 @@ mod tests {
                 unread_count: 0,
                 latest_line: "Dinner?".into(),
                 presence: None,
+                direct_participant_email: None,
             }]),
             messages: Ok(Vec::new()),
             send_error: None,
@@ -1565,6 +1578,7 @@ mod tests {
                     unread_count: 0,
                     latest_line: "hi".into(),
                     presence: None,
+                    direct_participant_email: None,
                 }],
             )
             .with_conversation_messages(
@@ -1681,6 +1695,7 @@ mod tests {
                 unread_count: 0,
                 latest_line: "Dinner?".into(),
                 presence: None,
+                direct_participant_email: None,
             }],
         ));
         hub.refresh_live_inbox();
@@ -1721,6 +1736,7 @@ mod tests {
                     unread_count: 0,
                     latest_line: "hi".into(),
                     presence: None,
+                    direct_participant_email: None,
                 }],
                 vec![ChannelSummary {
                     id: "19:channel-general@thread.tacv2".into(),
@@ -1789,6 +1805,7 @@ mod tests {
                 unread_count: 1,
                 latest_line: "hi".into(),
                 presence: None,
+                direct_participant_email: None,
             }],
         ));
         hub.refresh_live_inbox();
@@ -1833,6 +1850,7 @@ mod tests {
                     unread_count: 2,
                     latest_line: "Ship the hub".into(),
                     presence: None,
+                    direct_participant_email: None,
                 }],
             )
             .with_conversation_messages(
@@ -1901,6 +1919,7 @@ mod tests {
                     unread_count: 0,
                     latest_line: "hi".into(),
                     presence: None,
+                    direct_participant_email: None,
                 }],
             )
             .with_directory_hits(vec![DirectoryPerson {
@@ -1957,6 +1976,7 @@ mod tests {
                     unread_count: 1,
                     latest_line: "Ship the hub".into(),
                     presence: None,
+                    direct_participant_email: None,
                 }],
             )
             .with_directory_search_error("substrate people down"),
@@ -2125,6 +2145,7 @@ mod tests {
                     unread_count: 0,
                     latest_line: "hi".into(),
                     presence: None,
+                    direct_participant_email: None,
                 }],
             )
             .with_conversation_messages("19:ada_me@unq.gbl.spaces", Vec::new(), 0),
@@ -2175,6 +2196,7 @@ mod tests {
                 unread_count: 0,
                 latest_line: "hi".into(),
                 presence: None,
+                direct_participant_email: None,
             }],
         ));
         let log = Rc::new(RefCell::new(Vec::new()));
@@ -2304,6 +2326,7 @@ mod tests {
                 unread_count: 0,
                 latest_line: "hi".into(),
                 presence: None,
+                direct_participant_email: None,
             }],
         ));
         hub.attach_org_library_call(TeamsOrgLibraryCall::connected(
@@ -2360,6 +2383,7 @@ mod tests {
                 unread_count: 0,
                 latest_line: "hi".into(),
                 presence: None,
+                direct_participant_email: None,
             }],
         ));
         let log = Rc::new(RefCell::new(Vec::new()));
@@ -2422,6 +2446,7 @@ mod tests {
                 unread_count: 0,
                 latest_line: "hi".into(),
                 presence: None,
+                direct_participant_email: None,
             }],
         ));
         let log = Rc::new(RefCell::new(Vec::new()));
@@ -2510,6 +2535,7 @@ mod tests {
                 unread_count: 0,
                 latest_line: "hi".into(),
                 presence: None,
+                direct_participant_email: None,
             }],
         ));
         hub.attach_org_library_call(TeamsOrgLibraryCall::connected(
@@ -2603,6 +2629,7 @@ mod tests {
                 unread_count: 0,
                 latest_line: "hi".into(),
                 presence: None,
+                direct_participant_email: None,
             }],
         ));
         hub.attach_org_library_call(TeamsOrgLibraryCall::connected(
@@ -2699,6 +2726,7 @@ mod tests {
                     unread_count: 1,
                     latest_line: "Ship the hub".into(),
                     presence: None,
+                    direct_participant_email: None,
                 }],
             )
             .with_conversation_messages(
@@ -2729,6 +2757,7 @@ mod tests {
                     unread_count: 0,
                     latest_line: "Ship the hub".into(),
                     presence: None,
+                    direct_participant_email: None,
                 }],
             )
             .with_conversation_messages(
@@ -2769,6 +2798,7 @@ mod tests {
                     unread_count: 0,
                     latest_line: "Ship the hub".into(),
                     presence: None,
+                    direct_participant_email: None,
                 }],
             )
             .with_history_error("chatsvc history down"),
@@ -2809,6 +2839,7 @@ mod tests {
                     unread_count: 0,
                     latest_line: "Ship the hub".into(),
                     presence: None,
+                    direct_participant_email: None,
                 }],
             )
             .with_display_name("Arbeit")
@@ -2933,6 +2964,7 @@ mod tests {
             unread_count: unread,
             latest_line: line.into(),
             presence: Some(PresenceStatus::Away),
+            direct_participant_email: None,
         }
     }
 
@@ -3605,6 +3637,7 @@ mod tests {
                     unread_count: 0,
                     latest_line: "hi".into(),
                     presence: None,
+                    direct_participant_email: None,
                 }],
                 vec![ChannelSummary {
                     id: "general".into(),
@@ -4292,6 +4325,7 @@ mod tests {
                 unread_count: 1,
                 latest_line: "cached".into(),
                 presence: Some(PresenceStatus::Busy),
+                direct_participant_email: None,
             })
             .unwrap();
         let mut hub = HubController::boot(config, Box::new(store)).expect("boot");
@@ -4337,6 +4371,7 @@ mod tests {
                     unread_count: 4,
                     latest_line: "live".into(),
                     presence: Some(PresenceStatus::Busy),
+                    direct_participant_email: None,
                 },
                 ConversationSummary {
                     id: "bob".into(),
@@ -4347,6 +4382,7 @@ mod tests {
                     unread_count: 0,
                     latest_line: "there".into(),
                     presence: Some(PresenceStatus::Available),
+                    direct_participant_email: None,
                 },
             ]),
             messages: Ok(Vec::new()),
@@ -6473,6 +6509,7 @@ while True:
             unread_count: 0,
             latest_line: "hi".into(),
             presence: None,
+            direct_participant_email: None,
         }];
         matrix.messages.insert(
             "!dm:example.test".into(),
@@ -6506,6 +6543,7 @@ while True:
             unread_count: 0,
             latest_line: "hi".into(),
             presence: None,
+            direct_participant_email: None,
         }];
         failing.send_error = Some(ProviderError::new("homeserver down"));
         hub.attach_chat_provider(Box::new(failing));
@@ -6533,6 +6571,7 @@ while True:
             unread_count: 2,
             latest_line: "hi".into(),
             presence: None,
+            direct_participant_email: None,
         }];
         matrix.messages.insert(
             "!plain:example.test".into(),
@@ -6579,6 +6618,7 @@ while True:
             unread_count: 0,
             latest_line: "hi".into(),
             presence: None,
+            direct_participant_email: None,
         }];
         hub.attach_chat_provider(Box::new(matrix));
         // Seed cache while "connected" path already ran via add; push row manually via refresh with Connected first.
@@ -6592,6 +6632,7 @@ while True:
             unread_count: 0,
             latest_line: "hi".into(),
             presence: None,
+            direct_participant_email: None,
         }];
         hub.attach_chat_provider(Box::new(connected));
         hub.refresh_live_inbox();
@@ -6616,6 +6657,7 @@ while True:
             unread_count: 1,
             latest_line: "??".into(),
             presence: None,
+            direct_participant_email: None,
         }];
         matrix.undecryptable.insert("!e2ee:example.test".into());
         hub.attach_chat_provider(Box::new(matrix));
@@ -6681,6 +6723,7 @@ while True:
                 unread_count: 1,
                 latest_line: "hey".into(),
                 presence: None,
+                direct_participant_email: None,
             },
             ConversationSummary {
                 id: "!lobby:example.test".into(),
@@ -6691,6 +6734,7 @@ while True:
                 unread_count: 9,
                 latest_line: "noise".into(),
                 presence: None,
+                direct_participant_email: None,
             },
         ];
         hub.attach_chat_provider(Box::new(matrix));
@@ -7017,6 +7061,7 @@ while True:
             unread_count: 2,
             latest_line: "ping".into(),
             presence: None,
+            direct_participant_email: None,
         }];
         hub.attach_chat_provider(Box::new(talk));
         hub.set_talk_account_enabled(&talk_id, false)
@@ -7042,6 +7087,7 @@ while True:
                 unread_count: 2,
                 latest_line: "ping".into(),
                 presence: None,
+                direct_participant_email: None,
             },
             ConversationSummary {
                 id: "group-token".into(),
@@ -7052,6 +7098,7 @@ while True:
                 unread_count: 1,
                 latest_line: "agenda".into(),
                 presence: None,
+                direct_participant_email: None,
             },
         ];
         hub.attach_chat_provider(Box::new(talk));
@@ -7128,6 +7175,7 @@ while True:
             unread_count: 1,
             latest_line: "familie".into(),
             presence: None,
+            direct_participant_email: None,
         }];
         hub.attach_chat_provider(Box::new(talk));
 
@@ -7141,6 +7189,7 @@ while True:
             unread_count: 3,
             latest_line: "standup".into(),
             presence: None,
+            direct_participant_email: None,
         }];
         hub.attach_chat_provider(Box::new(slack));
 
@@ -7186,6 +7235,7 @@ while True:
                 unread_count: 0,
                 latest_line: "hi".into(),
                 presence: None,
+                direct_participant_email: None,
             },
             ConversationSummary {
                 id: "public-lobby".into(),
@@ -7196,6 +7246,7 @@ while True:
                 unread_count: 99,
                 latest_line: "spam".into(),
                 presence: None,
+                direct_participant_email: None,
             },
             ConversationSummary {
                 id: "changelog".into(),
@@ -7206,6 +7257,7 @@ while True:
                 unread_count: 1,
                 latest_line: "release".into(),
                 presence: None,
+                direct_participant_email: None,
             },
         ];
         hub.attach_chat_provider(Box::new(talk));
@@ -7265,6 +7317,7 @@ while True:
             unread_count: 2,
             latest_line: "hi".into(),
             presence: None,
+            direct_participant_email: None,
         }];
         talk.messages.insert(
             "room-token-ada".into(),
@@ -7299,6 +7352,7 @@ while True:
             unread_count: 2,
             latest_line: "hi".into(),
             presence: None,
+            direct_participant_email: None,
         }];
         talk.messages.insert(
             "room-token-ada".into(),
@@ -7348,6 +7402,7 @@ while True:
             unread_count: 0,
             latest_line: "hi".into(),
             presence: None,
+            direct_participant_email: None,
         }];
         talk.messages.insert(
             "room-token-ada".into(),
@@ -7386,6 +7441,7 @@ while True:
             unread_count: 0,
             latest_line: "hi".into(),
             presence: None,
+            direct_participant_email: None,
         }];
         talk.messages.insert(
             "room-token-ada".into(),
@@ -7412,6 +7468,7 @@ while True:
             unread_count: 0,
             latest_line: "hi".into(),
             presence: None,
+            direct_participant_email: None,
         }];
         failing.send_error = Some(ProviderError::new("talk send down"));
         hub.attach_chat_provider(Box::new(failing));
@@ -7440,6 +7497,7 @@ while True:
             unread_count: 0,
             latest_line: "hi".into(),
             presence: None,
+            direct_participant_email: None,
         }];
         hub.attach_chat_provider(Box::new(talk));
         hub.refresh_live_inbox();
@@ -7464,6 +7522,7 @@ while True:
             unread_count: 3,
             latest_line: "hi".into(),
             presence: None,
+            direct_participant_email: None,
         }];
         talk.history_error = Some(ProviderError::new("talk history down"));
         hub.attach_chat_provider(Box::new(talk));
@@ -7502,6 +7561,7 @@ while True:
             unread_count: 1,
             latest_line: "ok".into(),
             presence: None,
+            direct_participant_email: None,
         }];
         hub.attach_chat_provider(Box::new(talk));
         hub.refresh_live_inbox();
@@ -7532,6 +7592,7 @@ while True:
             unread_count: 2,
             latest_line: "ping".into(),
             presence: None,
+            direct_participant_email: None,
         }];
         hub.attach_chat_provider(Box::new(slack));
         hub.set_slack_account_enabled(&slack_id, false)
@@ -7590,6 +7651,7 @@ while True:
                 unread_count: 2,
                 latest_line: "ping".into(),
                 presence: None,
+                direct_participant_email: None,
             },
             ConversationSummary {
                 id: "G001".into(),
@@ -7600,6 +7662,7 @@ while True:
                 unread_count: 1,
                 latest_line: "private".into(),
                 presence: None,
+                direct_participant_email: None,
             },
         ];
         hub.attach_chat_provider(Box::new(slack));
@@ -7629,6 +7692,7 @@ while True:
             unread_count: 1,
             latest_line: "hey".into(),
             presence: None,
+            direct_participant_email: None,
         }];
         hub.attach_chat_provider(Box::new(slack));
 
@@ -7690,6 +7754,7 @@ while True:
             unread_count: 1,
             latest_line: "ok".into(),
             presence: None,
+            direct_participant_email: None,
         }];
         hub.attach_chat_provider(Box::new(slack));
         hub.refresh_live_inbox();
@@ -7719,6 +7784,7 @@ while True:
             unread_count: 2,
             latest_line: "hi".into(),
             presence: None,
+            direct_participant_email: None,
         }];
         slack.messages.insert(
             "D001".into(),
@@ -7753,6 +7819,7 @@ while True:
             unread_count: 2,
             latest_line: "hi".into(),
             presence: None,
+            direct_participant_email: None,
         }];
         slack.messages.insert(
             "D001".into(),
@@ -7802,6 +7869,7 @@ while True:
             unread_count: 0,
             latest_line: "hi".into(),
             presence: None,
+            direct_participant_email: None,
         }];
         slack.messages.insert(
             "D001".into(),
@@ -7839,6 +7907,7 @@ while True:
             unread_count: 0,
             latest_line: "hi".into(),
             presence: None,
+            direct_participant_email: None,
         }];
         slack.messages.insert(
             "D001".into(),
@@ -7865,6 +7934,7 @@ while True:
             unread_count: 0,
             latest_line: "hi".into(),
             presence: None,
+            direct_participant_email: None,
         }];
         failing.send_error = Some(ProviderError::new("slack send down"));
         hub.attach_chat_provider(Box::new(failing));

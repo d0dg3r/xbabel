@@ -397,6 +397,7 @@ mod tests {
             unread_count: 2,
             latest_line: "ping".into(),
             presence: None,
+            direct_participant_email: None,
         });
         hub.select_event("planung");
 
@@ -407,6 +408,45 @@ mod tests {
             .map(|row| row.title)
             .collect();
         assert_eq!(titles, vec!["Ungelesen".to_string()]);
+    }
+
+    #[test]
+    fn today_unread_row_omits_direct_participant_email() {
+        let store = SqliteHubStore::open_in_memory().expect("open store");
+        let config = HubConfig {
+            accounts: vec![AccountConfig {
+                id: AccountId("work".into()),
+                display_name: "Work".into(),
+                provider: ProviderKind::TeamsOrg,
+                context: ContextKind::Work,
+            }],
+            ..HubConfig::default()
+        };
+        let mut hub = HubController::boot(config, Box::new(store)).expect("boot");
+        hub.cached_conversations.push(ConversationSummary {
+            id: "chat-ada".into(),
+            account_id: AccountId("work".into()),
+            context: ContextKind::Work,
+            kind: ConversationKind::Direct,
+            title: "Ada".into(),
+            unread_count: 1,
+            latest_line: "Ship the hub".into(),
+            presence: None,
+            direct_participant_email: Some("ada@example.com".into()),
+        });
+
+        let row = hub
+            .today_unread_column()
+            .rows
+            .into_iter()
+            .next()
+            .expect("unread row");
+        assert_eq!(row.title, "Ada");
+        assert_eq!(row.latest_line, "Ship the hub");
+        assert_eq!(row.account_badge, "Work");
+        assert!(!row.title.contains("ada@example.com"));
+        assert!(!row.latest_line.contains("ada@example.com"));
+        assert!(!row.account_badge.contains("ada@example.com"));
     }
 
     #[test]
@@ -2075,6 +2115,7 @@ mod tests {
             unread_count: 0,
             latest_line: String::new(),
             presence: None,
+            direct_participant_email: None,
         }
     }
 

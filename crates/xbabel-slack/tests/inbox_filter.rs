@@ -32,6 +32,7 @@ fn summary(id: &str, kind: ConversationKind, title: &str) -> ConversationSummary
         unread_count: 0,
         latest_line: String::new(),
         presence: None::<PresenceStatus>,
+        direct_participant_email: None,
     }
 }
 

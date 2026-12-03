@@ -470,6 +470,7 @@ fn org_library_chat_provider_sends_gif_into_open_conversation() {
             unread_count: 0,
             latest_line: String::new(),
             presence: None,
+            direct_participant_email: None,
         }],
     );
     chat.send_gif(

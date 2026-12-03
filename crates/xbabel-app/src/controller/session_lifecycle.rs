@@ -1288,6 +1288,7 @@ mod tests {
                 unread_count: 2,
                 latest_line: "Ship the hub".into(),
                 presence: None,
+                direct_participant_email: None,
             }],
         ));
         hub.attach_org_library_presence(TeamsOrgLibraryPresence::connected(
@@ -1310,6 +1311,7 @@ mod tests {
                 unread_count: 0,
                 latest_line: "hi".into(),
                 presence: None,
+                direct_participant_email: None,
             }],
         ));
         hub.attach_personal_library_presence(TeamsPersonalLibraryPresence::new(
@@ -1386,6 +1388,7 @@ mod tests {
                     unread_count: 0,
                     latest_line: "Ship the hub".into(),
                     presence: None,
+                    direct_participant_email: None,
                 }],
             )
             .with_conversation_messages(
@@ -2421,6 +2424,7 @@ mod tests {
             unread_count: 0,
             latest_line: "hi".into(),
             presence: None,
+            direct_participant_email: None,
         }
     }
 
@@ -3065,6 +3069,7 @@ mod tests {
                 unread_count: 0,
                 latest_line: "hi".into(),
                 presence: None,
+                direct_participant_email: None,
             }],
         ));
         hub.apply_personal_library_chat(TeamsPersonalLibraryChat::connected(
@@ -3078,6 +3083,7 @@ mod tests {
                 unread_count: 0,
                 latest_line: "hey".into(),
                 presence: None,
+                direct_participant_email: None,
             }],
         ));
         hub.refresh_live_inbox();
@@ -3183,6 +3189,7 @@ mod tests {
             unread_count: 1,
             latest_line: "prior message".into(),
             presence: None,
+            direct_participant_email: None,
         });
         hub.cached_conversations.push(ConversationSummary {
             id: "19:cached_personal@unq.gbl.spaces".into(),
@@ -3193,6 +3200,7 @@ mod tests {
             unread_count: 0,
             latest_line: "hi".into(),
             presence: None,
+            direct_participant_email: None,
         });
 
         let runtime = Arc::new(
@@ -3306,6 +3314,7 @@ mod tests {
             unread_count: 0,
             latest_line: "hi".into(),
             presence: None,
+            direct_participant_email: None,
         });
 
         let runtime = Arc::new(

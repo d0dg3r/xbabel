@@ -230,6 +230,7 @@ pub fn open_personal_directory_person(
         unread_count: 0,
         latest_line: String::new(),
         presence: None,
+        direct_participant_email: None,
     };
     Ok((conversation, participant))
 }
@@ -427,6 +428,7 @@ fn summary_from_csa_chat(row: &Value, account_id: &AccountId) -> Option<Conversa
         unread_count,
         latest_line,
         presence: None,
+        direct_participant_email: None,
     })
 }
 
