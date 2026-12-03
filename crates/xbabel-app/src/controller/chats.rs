@@ -5409,4 +5409,124 @@ mod tests {
         hub.hangup_call(&org).expect("hangup");
         assert!(hub.call_health_indicator().is_none());
     }
+
+    #[derive(Clone)]
+    struct OrgPageScript(std::sync::Arc<OrgPageAnswers>);
+
+    struct OrgPageAnswers {
+        answers: std::sync::Mutex<std::collections::VecDeque<(u16, serde_json::Value)>>,
+    }
+
+    impl xbabel_teams::teams_engine::chatsvc::messages::MessageTransport for OrgPageScript {
+        async fn send(
+            &self,
+            _request: xbabel_teams::teams_engine::session::Request,
+        ) -> xbabel_teams::teams_engine::chatsvc::Result<
+            xbabel_teams::teams_engine::session::ApiResponse,
+        > {
+            let (status, body) = self
+                .0
+                .answers
+                .lock()
+                .expect("answers")
+                .pop_front()
+                .unwrap_or((500, serde_json::json!({"error": "no scripted answer"})));
+            Ok(xbabel_teams::teams_engine::session::ApiResponse {
+                status,
+                body,
+                retry_after: None,
+            })
+        }
+    }
+
+    #[test]
+    fn hub_load_more_appends_the_org_providers_older_direct() {
+        let runtime = tokio::runtime::Builder::new_multi_thread()
+            .enable_all()
+            .build()
+            .expect("tokio runtime");
+        let transport = OrgPageScript(std::sync::Arc::new(OrgPageAnswers {
+            answers: std::sync::Mutex::new(
+                vec![
+                    (
+                        200,
+                        serde_json::json!({
+                            "conversations": [{
+                                "id": "19:ada_me@unq.gbl.spaces",
+                                "threadProperties": {
+                                    "productThreadType": "OneToOneChat",
+                                    "topic": "Ada Lovelace"
+                                },
+                                "properties": { "alerts": "0" },
+                                "lastMessage": { "content": "hello", "imdisplayname": "Ada Lovelace" }
+                            }],
+                            "_metadata": { "backwardLink": "https://chatsvc.test/older" }
+                        }),
+                    ),
+                    (
+                        200,
+                        serde_json::json!({
+                            "conversations": [{
+                                "id": "19:grace_me@unq.gbl.spaces",
+                                "threadProperties": {
+                                    "productThreadType": "OneToOneChat",
+                                    "topic": "Grace Hopper"
+                                },
+                                "properties": { "alerts": "0" },
+                                "lastMessage": { "content": "older", "imdisplayname": "Grace Hopper" },
+                                "members": [{ "id": "8:orgid:grace-guid" }]
+                            }],
+                            "_metadata": {}
+                        }),
+                    ),
+                    (
+                        200,
+                        serde_json::json!({"value": [{
+                            "mri": "8:orgid:grace-guid",
+                            "objectId": "grace-guid",
+                            "email": "grace@example.com"
+                        }]}),
+                    ),
+                ]
+                .into(),
+            ),
+        }));
+        let provider = runtime
+            .block_on(TeamsOrgLibraryChat::fetch_with_transport(
+                transport,
+                AccountId("teams-org".into()),
+                "emea",
+            ))
+            .expect("Org provider");
+        let org = AccountId("teams-org".into());
+        let config = HubConfig {
+            accounts: vec![AccountConfig {
+                id: org.clone(),
+                display_name: "Arbeit".into(),
+                provider: ProviderKind::TeamsOrg,
+                context: ContextKind::Work,
+            }],
+            ..HubConfig::default()
+        };
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(config, Box::new(store)).expect("boot");
+        hub.attach_org_library_chat(provider);
+        hub.refresh_live_inbox();
+
+        assert_eq!(hub.load_more_conversations_label(), Some("Weitere laden…"));
+        hub.load_more_conversations();
+
+        assert_eq!(
+            hub.visible_conversations()
+                .iter()
+                .map(|chat| chat.title.as_str())
+                .collect::<Vec<_>>(),
+            vec!["Ada Lovelace", "Grace Hopper"]
+        );
+        assert_eq!(
+            hub.direct_participant_email_line("19:grace_me@unq.gbl.spaces")
+                .as_deref(),
+            Some("grace@example.com")
+        );
+    }
 }
