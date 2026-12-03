@@ -33,8 +33,8 @@ _Avoid_: Token, cookie jar, login state, browser window
 ### Chat, Calls & Meetings
 
 **Conversation**:
-A 1:1 or group chat belonging to a specific **Account**, displayed with its account badge inside either a filtered **Context** view or a unified inbox.
-_Avoid_: Room, DM, channel, thread (when referring to the top-level entity)
+A 1:1 or group chat belonging to a specific **Account**, shown with that **Account**'s badge and — for a Direct — the other **Participant**'s email when known, inside a filtered **Context** view or a unified inbox.
+_Avoid_: Room, DM, channel, thread (when referring to the top-level entity); peer account (the other party is a **Participant**, not an **Account**)
 
 **Channel**:
 A posts-and-replies space inside a team on a Teams Org **Account**. It is listed beside **Conversation**s, not as a **Conversation** row. A file, an adaptive card, a reaction, or a GIF belongs to a message in a **Channel** or a **Conversation**.
