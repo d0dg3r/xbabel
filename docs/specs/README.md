@@ -24,5 +24,6 @@ Current specs:
 - [Teams Library Provider](teams-library-provider/spec.md)
 - [Live Teams 1:1 Calling, In-Call Companion & People Search (Wave 1)](teams-live-1to1-calling/spec.md)
 - [Settings Studio & App Frame](settings-studio/spec.md)
+- [In-Tree Teams Engine (Self-Contained Codebase)](teams-engine-in-tree/spec.md)
 
 See [docs/agents/issue-tracker.md](../agents/issue-tracker.md) for status conventions.

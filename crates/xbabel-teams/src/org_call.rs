@@ -662,13 +662,16 @@ pub fn map_call_update(update: calling::CallUpdate) -> Vec<CallEvent> {
                 active: peer.is_some(),
             },
         ],
-        calling::CallUpdate::LocalShare(label) => vec![
-            CallEvent::LocalShare(label.clone()),
-            CallEvent::Renegotiating {
-                kind: CallRenegotiationKind::ScreenShare,
-                active: label.is_some(),
-            },
-        ],
+        calling::CallUpdate::LocalShare(source) => {
+            let label = source.as_ref().map(|s| s.label());
+            vec![
+                CallEvent::LocalShare(label),
+                CallEvent::Renegotiating {
+                    kind: CallRenegotiationKind::ScreenShare,
+                    active: source.is_some(),
+                },
+            ]
+        }
         calling::CallUpdate::Roster(entries) => {
             let tiles = entries
                 .iter()

@@ -350,6 +350,28 @@ fn maps_calling_engine_events_updates_and_server_mute() {
     );
 }
 
+#[test]
+fn local_share_update_maps_share_source_to_hub_label() {
+    use xbabel_core::{CallEvent, CallRenegotiationKind};
+    use xbabel_teams::org_call::map_call_update;
+    use xbabel_teams::rusty_teams_libs::calling::{self, CallUpdate};
+
+    assert_eq!(
+        map_call_update(CallUpdate::LocalShare(Some(calling::ShareSource {
+            id: 7,
+            kind: calling::ShareKind::Screen,
+            title: String::new(),
+        }))),
+        vec![
+            CallEvent::LocalShare(Some("Entire screen".into())),
+            CallEvent::Renegotiating {
+                kind: CallRenegotiationKind::ScreenShare,
+                active: true,
+            },
+        ]
+    );
+}
+
 #[tokio::test]
 async fn calling_engine_bridge_places_answers_declines_and_forwards_events() {
     use std::sync::{Arc, Mutex};
@@ -1323,7 +1345,11 @@ async fn mid_call_screen_share_start_stop_renegotiates_and_separates_screen_vide
             title: "Entire screen".into(),
         }))
     );
-    control.send(CallUpdate::LocalShare(Some("Entire screen".into())));
+    control.send(CallUpdate::LocalShare(Some(calling::ShareSource {
+        id: 1,
+        kind: calling::ShareKind::Screen,
+        title: "Entire screen".into(),
+    })));
     assert_eq!(
         event_rx.recv().await,
         Some(CallEvent::LocalShare(Some("Entire screen".into())))
