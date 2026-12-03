@@ -874,6 +874,37 @@ pub fn drafts_preview_content_max_measure_px() -> u16 {
     shell_geometry().content_max_measure_px
 }
 
+/// Main-column regions on idle Calls (directory search above empty state).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum CallsIdleMainRegion {
+    DirectorySearch,
+    EmptyState,
+}
+
+/// Idle Calls cockpit geometry: side column token, centred main max-measure stack.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct CallsIdleArrangement {
+    pub side_width_px: u16,
+    pub main_max_measure_px: u16,
+    pub main_stack: [CallsIdleMainRegion; 2],
+    pub stage_layout: StageLayoutMode,
+    pub main_column_layout: StageLayoutMode,
+}
+
+pub fn calls_idle_arrangement() -> CallsIdleArrangement {
+    let geometry = shell_geometry();
+    CallsIdleArrangement {
+        side_width_px: geometry.calls_side_width_px,
+        main_max_measure_px: geometry.content_max_measure_px,
+        main_stack: [
+            CallsIdleMainRegion::DirectorySearch,
+            CallsIdleMainRegion::EmptyState,
+        ],
+        stage_layout: stage_layout_mode(HubStageSurface::CallsIdle),
+        main_column_layout: StageLayoutMode::MaxMeasure,
+    }
+}
+
 /// Hard minimum Hub window size (v1; no icon-rail collapse).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct MinWindowSize {
@@ -968,6 +999,45 @@ mod tests {
     fn calls_idle_stage_uses_fill_layout_mode() {
         assert_eq!(
             stage_layout_mode(HubStageSurface::CallsIdle),
+            StageLayoutMode::Fill
+        );
+    }
+
+    #[test]
+    fn calls_idle_arrangement_stacks_directory_search_above_empty_state() {
+        let arrangement = calls_idle_arrangement();
+        assert_eq!(
+            arrangement.main_stack,
+            [
+                CallsIdleMainRegion::DirectorySearch,
+                CallsIdleMainRegion::EmptyState,
+            ]
+        );
+    }
+
+    #[test]
+    fn calls_idle_arrangement_side_width_matches_calls_side_token() {
+        let arrangement = calls_idle_arrangement();
+        assert_eq!(
+            arrangement.side_width_px,
+            shell_geometry().calls_side_width_px
+        );
+    }
+
+    #[test]
+    fn calls_idle_arrangement_main_column_uses_max_measure() {
+        let arrangement = calls_idle_arrangement();
+        assert_eq!(arrangement.main_column_layout, StageLayoutMode::MaxMeasure);
+        assert_eq!(
+            arrangement.main_max_measure_px,
+            shell_geometry().content_max_measure_px
+        );
+    }
+
+    #[test]
+    fn calls_idle_arrangement_stage_uses_fill_layout_mode() {
+        assert_eq!(
+            calls_idle_arrangement().stage_layout,
             StageLayoutMode::Fill
         );
     }
