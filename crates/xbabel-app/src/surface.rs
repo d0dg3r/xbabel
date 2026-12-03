@@ -326,12 +326,15 @@ pub fn paint_actions(actions: &[ShellAction]) -> Vec<ShellActionPaint> {
 pub struct TranscriptLayout {
     pub stacked_lines: bool,
     pub line_background: Option<SurfaceColor>,
+    /// Readable transcript column width (Variant B content max-measure).
+    pub content_max_measure_px: u16,
 }
 
 pub fn conversation_transcript() -> TranscriptLayout {
     TranscriptLayout {
         stacked_lines: true,
         line_background: None,
+        content_max_measure_px: shell_geometry().content_max_measure_px,
     }
 }
 
@@ -813,6 +816,122 @@ pub fn shell_chrome(piece: ShellChrome) -> ChromeFace {
     }
 }
 
+/// Variant B shell column widths and shared insets (ADR-0020; `spikes/hub-shell-layout`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ShellGeometry {
+    pub rail_width_px: u16,
+    pub inspector_width_px: u16,
+    pub drafts_list_width_px: u16,
+    pub calls_side_width_px: u16,
+    pub content_max_measure_px: u16,
+    /// Week/month grid day column readability floor (logical px).
+    pub calendar_column_min_width_px: u16,
+    pub pad_px: u16,
+    pub gap_px: u16,
+}
+
+pub fn shell_geometry() -> &'static ShellGeometry {
+    static GEOMETRY: ShellGeometry = ShellGeometry {
+        rail_width_px: 220,
+        inspector_width_px: 300,
+        drafts_list_width_px: 300,
+        calls_side_width_px: 340,
+        content_max_measure_px: 920,
+        calendar_column_min_width_px: 96,
+        pad_px: 18,
+        gap_px: 14,
+    };
+    &GEOMETRY
+}
+
+/// Logical px cap for max-measure columns (`w_full` + `max_w`): min(available, 920).
+pub fn content_max_measure_column_cap_px() -> u16 {
+    shell_geometry().content_max_measure_px
+}
+
+/// Single GPUI length conversion for shell geometry tokens (ADR-0020).
+pub fn shell_geometry_px(length_px: u16) -> gpui_kit::Pixels {
+    gpui_kit::px(f32::from(length_px))
+}
+
+/// Whether a Hub stage interior fills the workspace or honours content max-measure.
+#[allow(dead_code)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum StageLayoutMode {
+    Fill,
+    MaxMeasure,
+}
+
+/// Hub stage surfaces named in the fill-vs-measure policy (ADR-0020).
+#[allow(dead_code)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum HubStageSurface {
+    Shell,
+    DraftProposalDrafts,
+    CallsIdle,
+    ChatLikeReading,
+}
+
+#[allow(dead_code)]
+pub fn stage_layout_mode(surface: HubStageSurface) -> StageLayoutMode {
+    match surface {
+        HubStageSurface::Shell | HubStageSurface::DraftProposalDrafts | HubStageSurface::CallsIdle => {
+            StageLayoutMode::Fill
+        }
+        HubStageSurface::ChatLikeReading => StageLayoutMode::MaxMeasure,
+    }
+}
+
+/// Readable width cap for **DraftProposal** preview body (Variant B stage fill + measure).
+pub fn drafts_preview_content_max_measure_px() -> u16 {
+    content_max_measure_column_cap_px()
+}
+
+/// Main-column regions on idle Calls (directory search above empty state).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum CallsIdleMainRegion {
+    DirectorySearch,
+    EmptyState,
+}
+
+/// Idle Calls cockpit geometry: side column token, centred main max-measure stack.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct CallsIdleArrangement {
+    pub side_width_px: u16,
+    pub main_max_measure_px: u16,
+    pub main_stack: [CallsIdleMainRegion; 2],
+    pub stage_layout: StageLayoutMode,
+    pub main_column_layout: StageLayoutMode,
+}
+
+pub fn calls_idle_arrangement() -> CallsIdleArrangement {
+    let geometry = shell_geometry();
+    CallsIdleArrangement {
+        side_width_px: geometry.calls_side_width_px,
+        main_max_measure_px: geometry.content_max_measure_px,
+        main_stack: [
+            CallsIdleMainRegion::DirectorySearch,
+            CallsIdleMainRegion::EmptyState,
+        ],
+        stage_layout: stage_layout_mode(HubStageSurface::CallsIdle),
+        main_column_layout: StageLayoutMode::MaxMeasure,
+    }
+}
+
+/// Hard minimum Hub window size (v1; no icon-rail collapse).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct MinWindowSize {
+    pub width_px: u16,
+    pub height_px: u16,
+}
+
+pub fn min_window_size() -> MinWindowSize {
+    MinWindowSize {
+        width_px: 1024,
+        height_px: 640,
+    }
+}
+
 pub fn navigation(state: NavigationState) -> NavigationPaint {
     let text = chrome_color(ChromeRole::Text);
     match state {
@@ -830,6 +949,144 @@ pub fn navigation(state: NavigationState) -> NavigationPaint {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn shell_geometry_rail_width_matches_variant_b_spike() {
+        assert_eq!(shell_geometry().rail_width_px, 220);
+    }
+
+    #[test]
+    fn shell_geometry_inspector_width_matches_variant_b_spike() {
+        assert_eq!(shell_geometry().inspector_width_px, 300);
+    }
+
+    #[test]
+    fn shell_geometry_drafts_list_width_matches_variant_b_spike() {
+        assert_eq!(shell_geometry().drafts_list_width_px, 300);
+    }
+
+    #[test]
+    fn shell_geometry_calls_side_width_matches_variant_b_spike() {
+        assert_eq!(shell_geometry().calls_side_width_px, 340);
+    }
+
+    #[test]
+    fn shell_geometry_content_max_measure_matches_variant_b_spike() {
+        assert_eq!(shell_geometry().content_max_measure_px, 920);
+    }
+
+    #[test]
+    fn shell_geometry_pad_and_gap_match_variant_b_spike() {
+        let geometry = shell_geometry();
+        assert_eq!(geometry.pad_px, 18);
+        assert_eq!(geometry.gap_px, 14);
+    }
+
+    #[test]
+    fn shell_geometry_calendar_column_min_width_matches_readability_floor() {
+        assert_eq!(shell_geometry().calendar_column_min_width_px, 96);
+    }
+
+    #[test]
+    fn content_max_measure_cap_is_shared_across_reading_surfaces() {
+        let cap = content_max_measure_column_cap_px();
+        assert_eq!(cap, 920);
+        assert_eq!(drafts_preview_content_max_measure_px(), cap);
+        assert_eq!(conversation_transcript().content_max_measure_px, cap);
+        assert_eq!(calls_idle_arrangement().main_max_measure_px, cap);
+    }
+
+    #[test]
+    fn shell_geometry_px_matches_direct_gpui_conversion() {
+        let gap = shell_geometry().gap_px;
+        assert_eq!(
+            format!("{:?}", shell_geometry_px(gap)),
+            format!("{:?}", gpui_kit::px(f32::from(gap))),
+        );
+    }
+
+    #[test]
+    fn shell_stage_uses_fill_layout_mode() {
+        assert_eq!(
+            stage_layout_mode(HubStageSurface::Shell),
+            StageLayoutMode::Fill
+        );
+    }
+
+    #[test]
+    fn draft_proposal_drafts_stage_uses_fill_layout_mode() {
+        assert_eq!(
+            stage_layout_mode(HubStageSurface::DraftProposalDrafts),
+            StageLayoutMode::Fill
+        );
+    }
+
+    #[test]
+    fn draft_proposal_drafts_preview_honours_variant_b_content_max_measure() {
+        assert_eq!(drafts_preview_content_max_measure_px(), 920);
+    }
+
+    #[test]
+    fn calls_idle_stage_uses_fill_layout_mode() {
+        assert_eq!(
+            stage_layout_mode(HubStageSurface::CallsIdle),
+            StageLayoutMode::Fill
+        );
+    }
+
+    #[test]
+    fn calls_idle_arrangement_stacks_directory_search_above_empty_state() {
+        let arrangement = calls_idle_arrangement();
+        assert_eq!(
+            arrangement.main_stack,
+            [
+                CallsIdleMainRegion::DirectorySearch,
+                CallsIdleMainRegion::EmptyState,
+            ]
+        );
+    }
+
+    #[test]
+    fn calls_idle_arrangement_side_width_matches_calls_side_token() {
+        let arrangement = calls_idle_arrangement();
+        assert_eq!(
+            arrangement.side_width_px,
+            shell_geometry().calls_side_width_px
+        );
+    }
+
+    #[test]
+    fn calls_idle_arrangement_main_column_uses_max_measure() {
+        let arrangement = calls_idle_arrangement();
+        assert_eq!(arrangement.main_column_layout, StageLayoutMode::MaxMeasure);
+        assert_eq!(
+            arrangement.main_max_measure_px,
+            shell_geometry().content_max_measure_px
+        );
+    }
+
+    #[test]
+    fn calls_idle_arrangement_stage_uses_fill_layout_mode() {
+        assert_eq!(
+            calls_idle_arrangement().stage_layout,
+            StageLayoutMode::Fill
+        );
+    }
+
+    #[test]
+    fn chat_like_reading_uses_max_measure_layout_mode() {
+        assert_eq!(
+            stage_layout_mode(HubStageSurface::ChatLikeReading),
+            StageLayoutMode::MaxMeasure
+        );
+    }
+
+    #[test]
+    fn min_window_size_matches_v1_narrow_proof_class() {
+        let min = min_window_size();
+        assert_eq!(min.width_px, 1024);
+        assert_eq!(min.height_px, 640);
+    }
 
     #[test]
     fn active_navigation_is_a_quiet_gold_tint() {
@@ -1046,6 +1303,20 @@ mod tests {
         let transcript = conversation_transcript();
         assert!(transcript.stacked_lines);
         assert_eq!(transcript.line_background, None);
+    }
+
+    #[test]
+    fn conversation_transcript_honours_variant_b_content_max_measure() {
+        let transcript = conversation_transcript();
+        assert_eq!(
+            stage_layout_mode(HubStageSurface::ChatLikeReading),
+            StageLayoutMode::MaxMeasure
+        );
+        assert_eq!(
+            transcript.content_max_measure_px,
+            shell_geometry().content_max_measure_px
+        );
+        assert_eq!(transcript.content_max_measure_px, 920);
     }
 
     #[test]

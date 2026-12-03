@@ -32,15 +32,15 @@
 ./scripts/check-agent-guardrails.sh
 ./scripts/quality-gate.sh
 # or:
-cargo test --workspace
-cargo clippy --workspace --all-targets -- -D warnings
-cargo run -p xbabel-app -- --check
+cargo test --workspace --locked
+cargo clippy --workspace --all-targets --locked -- -D warnings
+cargo run -p xbabel-app --locked -- --check
 cargo run -p xbabel-app
 ```
 
 Optional local hook: `git config core.hooksPath .githooks` (runs guardrails only).
 
-Parallel implement-spec worktrees: export `CARGO_TARGET_DIR` to repo `target-shared/`.
+Parallel implement-spec worktrees: `./scripts/worktree-prep.sh` (sets `CARGO_TARGET_DIR` to repo `target-shared/`, links sibling `rusty-teams` under `.worktrees/`). Discard `Cargo.lock` path-dep noise; never commit it from a ticket worktree.
 
 Local runtime state (outside git):
 - Config: `~/.config/xbabel/config.toml`

@@ -41,6 +41,10 @@ fn today_card_bg() -> Rgba {
     surface_rgba(surface::today_card())
 }
 
+fn calendar_grid_column_min_w() -> gpui::Pixels {
+    surface::shell_geometry_px(surface::shell_geometry().calendar_column_min_width_px)
+}
+
 impl XbabelHubView {
     pub(crate) fn render_session_starts(
         &self,
@@ -282,7 +286,19 @@ impl XbabelHubView {
                                     )),
                             ),
                     )
-                    .children({
+                    .child(
+                        h_flex()
+                            .w_full()
+                            .justify_center()
+                            .child(
+                                v_flex()
+                                    .w_full()
+                                    .max_w(surface::shell_geometry_px(
+                                        transcript.content_max_measure_px,
+                                    ))
+                                    .min_w_0()
+                                    .gap_2()
+                                    .children({
                         let typing = self
                             .hub
                             .open_typing_hints(&conversation_id)
@@ -349,11 +365,11 @@ impl XbabelHubView {
                         }
                         rows
                     })
-                    .child(Input::new(&self.chat_draft))
-                    .child(
-                        h_flex()
-                            .gap_2()
-                            .child(Self::shell_action(
+                                    .child(Input::new(&self.chat_draft))
+                                    .child(
+                                        h_flex()
+                                            .gap_2()
+                                            .child(Self::shell_action(
                                 "chat-send",
                                 self.hub.chats_send_label(),
                                 surface::ShellAction::Send,
@@ -543,6 +559,8 @@ impl XbabelHubView {
                                 },
                                 cx,
                             )),
+                                    ),
+                            ),
                     )
                     .into_any_element()
             } else if conversations.is_empty() && channels.is_empty() {
@@ -753,63 +771,111 @@ impl XbabelHubView {
     pub(crate) fn render_calls(&self, cx: &mut Context<Self>) -> impl IntoElement {
         let video = self.hub.call_video_account().cloned();
         let media = self.hub.call_media_surface();
+        let arrangement = surface::calls_idle_arrangement();
+        let shell_gap = surface::shell_geometry_px(surface::shell_geometry().gap_px);
+        let paints = self.chats_and_calls_paints();
+        let meta = Self::shell_face(surface::ShellPage::Calls, surface::ShellStep::Meta);
+        let body = Self::shell_face(surface::ShellPage::Calls, surface::ShellStep::Body);
         v_flex()
             .flex_1()
+            .min_h_0()
             .gap_2()
-            .child(self.render_session_starts("call-session", cx))
             .child(if let Some(account_id) = video {
                 let name = self.hub.account_display_name(&account_id);
                 let card = surface_rgba(surface::page_shell(surface::ShellPage::Calls).card);
-                let body = Self::shell_face(surface::ShellPage::Calls, surface::ShellStep::Body);
-                let meta = Self::shell_face(surface::ShellPage::Calls, surface::ShellStep::Meta);
-                let mut surface = div()
+                let surface = div()
                     .flex_1()
                     .p_4()
                     .rounded_lg()
                     .bg(card)
                     .border_1()
                     .border_color(rgb(BORDER_HEX));
-                if let Some(media) = media {
-                    surface = surface
-                        .child(Self::shell_text(body, self.hub.calls_tiles_heading()))
-                        .children(media.tiles.into_iter().map(|tile| {
-                            Self::shell_text(
-                                Self::shell_face(
-                                    surface::ShellPage::Calls,
-                                    surface::ShellStep::Body,
-                                ),
-                                tile.participant.display_name,
-                            )
-                        }))
-                        .child(Self::shell_text(
-                            Self::shell_face(surface::ShellPage::Calls, surface::ShellStep::Body),
-                            self.hub.calls_shared_screen_heading(),
-                        ))
-                        .child(Self::shell_text(
-                            meta,
-                            media
-                                .shared_screen
-                                .map(|share| share.participant.display_name)
-                                .unwrap_or_else(|| self.hub.calls_hub_media_hint().to_string()),
-                        ))
-                        .child(Self::shell_text(
-                            Self::shell_face(surface::ShellPage::Calls, surface::ShellStep::Meta),
-                            self.hub.calls_hub_media_hint(),
-                        ));
-                } else {
-                    surface = surface
-                        .child(Self::shell_text(
-                            body,
-                            self.hub.calls_session_window_label(&name),
-                        ))
-                        .child(Self::shell_text(meta, self.hub.calls_media_hint()));
-                }
-                surface.into_any_element()
+                v_flex()
+                    .flex_1()
+                    .min_h_0()
+                    .gap_2()
+                    .child(self.render_session_starts("call-session", cx))
+                    .child(if let Some(media) = media {
+                        surface
+                            .child(Self::shell_text(body, self.hub.calls_tiles_heading()))
+                            .children(media.tiles.into_iter().map(|tile| {
+                                Self::shell_text(
+                                    Self::shell_face(
+                                        surface::ShellPage::Calls,
+                                        surface::ShellStep::Body,
+                                    ),
+                                    tile.participant.display_name,
+                                )
+                            }))
+                            .child(Self::shell_text(
+                                Self::shell_face(surface::ShellPage::Calls, surface::ShellStep::Body),
+                                self.hub.calls_shared_screen_heading(),
+                            ))
+                            .child(Self::shell_text(
+                                meta,
+                                media
+                                    .shared_screen
+                                    .map(|share| share.participant.display_name)
+                                    .unwrap_or_else(|| self.hub.calls_hub_media_hint().to_string()),
+                            ))
+                            .child(Self::shell_text(
+                                Self::shell_face(surface::ShellPage::Calls, surface::ShellStep::Meta),
+                                self.hub.calls_hub_media_hint(),
+                            ))
+                            .into_any_element()
+                    } else {
+                        surface
+                            .child(Self::shell_text(
+                                body,
+                                self.hub.calls_session_window_label(&name),
+                            ))
+                            .child(Self::shell_text(meta, self.hub.calls_media_hint()))
+                            .into_any_element()
+                    })
+                    .into_any_element()
             } else {
-                Self::shell_text(
-                    Self::shell_face(surface::ShellPage::Calls, surface::ShellStep::Meta),
-                    self.hub.calls_empty_label(),
-                )
+                h_flex()
+                    .flex_1()
+                    .min_h_0()
+                    .w_full()
+                    .gap(shell_gap)
+                    .child(
+                        v_flex()
+                            .w(surface::shell_geometry_px(arrangement.side_width_px))
+                            .min_h_0()
+                            .h_full()
+                            .gap_2()
+                            .child(self.render_session_starts("call-session", cx)),
+                    )
+                    .child(
+                        h_flex()
+                            .flex_1()
+                            .min_h_0()
+                            .min_w_0()
+                            .justify_center()
+                            .child(
+                                v_flex()
+                                    .w_full()
+                                    .max_w(surface::shell_geometry_px(
+                                        arrangement.main_max_measure_px,
+                                    ))
+                                    .flex_1()
+                                    .min_h_0()
+                                    .gap_2()
+                                    .child(self.render_directory_search(meta, &paints, cx))
+                                    .child(
+                                        v_flex()
+                                            .flex_1()
+                                            .min_h_0()
+                                            .justify_center()
+                                            .child(Self::shell_text(
+                                                meta,
+                                                self.hub.calls_empty_label(),
+                                            )),
+                                    ),
+                            ),
+                    )
+                    .into_any_element()
             })
     }
 
@@ -1356,7 +1422,7 @@ impl XbabelHubView {
 
                 v_flex()
                     .flex_1()
-                    .min_w_0()
+                    .min_w(calendar_grid_column_min_w())
                     .h_full()
                     .p_2()
                     .rounded_md()
@@ -1431,7 +1497,7 @@ impl XbabelHubView {
 
                 v_flex()
                     .flex_1()
-                    .min_w_0()
+                    .min_w(calendar_grid_column_min_w())
                     .p_2()
                     .rounded_sm()
                     .bg(rgb(if in_month { PANEL_BG } else { RAIL_BG }))
@@ -2342,6 +2408,7 @@ impl XbabelHubView {
         v_flex()
             .flex_1()
             .h_full()
+            .min_h_0()
             .min_w_0()
             .p_5()
             .gap_4()
@@ -2644,7 +2711,13 @@ impl XbabelHubView {
                         .child(self.hub.calendar_sync_notice(&msg)),
                 )
             })
-            .child(body)
+            .child(
+                div()
+                    .flex_1()
+                    .min_h_0()
+                    .min_w_0()
+                    .child(body),
+            )
     }
     fn render_today_inspector(
         &self,
@@ -3018,8 +3091,11 @@ impl XbabelHubView {
         }
     }
     pub(crate) fn render_inspector(&self, cx: &mut Context<Self>) -> impl IntoElement {
+        let inspector_w =
+            surface::shell_geometry_px(surface::shell_geometry().inspector_width_px);
         v_flex()
-            .w(px(300.))
+            .w(inspector_w)
+            .flex_none()
             .h_full()
             .bg(rgb(RAIL_BG))
             .border_l_1()

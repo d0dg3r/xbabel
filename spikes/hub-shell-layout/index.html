@@ -1,0 +1,882 @@
+<!DOCTYPE html>
+<!--
+  PROTOTYPE. Not production. Throw away after a variant wins.
+  Question: Which shell geometry should the Hub use at narrow / normal / wide
+  so Drafts fills stage height and Calls never stacks directory search over
+  «Kein verbundener Call…»?
+  Three variants A|B|C + width presets narrow|normal|wide + scenes drafts|calls|chat.
+  Switchable via ?variant=&width=&scene=, keyboard ← →, or bottom bar.
+  Open: xdg-open spikes/hub-shell-layout/index.html
+  ADR: docs/adr/0020-hub-shell-layout-geometry.md
+-->
+<html lang="de-CH">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>xbabel · Hub Shell Layout · Prototyp</title>
+<style>
+  :root {
+    --bg-deep: #060B19;
+    --bg-rail: #080F22;
+    --bg-base: #0B132B;
+    --bg-surface: #111C3A;
+    --bg-card: #152246;
+    --bg-elevated: #1B2B56;
+    --border-subtle: rgba(148, 163, 184, 0.12);
+    --border-mid: rgba(148, 163, 184, 0.22);
+    --border-gold: rgba(245, 197, 66, 0.42);
+    --gold: #F5C542;
+    --gold-hover: #FAD365;
+    --gold-tint: rgba(245, 197, 66, 0.13);
+    --gold-tint-strong: rgba(245, 197, 66, 0.22);
+    --text: #F8FAFC;
+    --text-sec: #CBD5E1;
+    --text-muted: #8A9BB5;
+    --ok: #34D399;
+    --ok-tint: rgba(52, 211, 153, 0.14);
+    --warn: #FBBF24;
+    --err: #F87171;
+    --shadow-float: 0 24px 64px rgba(2, 6, 23, 0.65);
+    --rail-w: 220px;
+    --inspector-w: 300px;
+    --drafts-list-w: 280px;
+    --calls-side-w: 330px;
+    --pad: 16px;
+    --gap: 12px;
+    --measure: 100%;
+  }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0; height: 100%; overflow: hidden;
+    background: #020617; color: var(--text);
+    font: 13.5px/1.45 "Inter", "Segoe UI", system-ui, -apple-system, sans-serif;
+    -webkit-font-smoothing: antialiased;
+  }
+  button, input { font: inherit; color: inherit; }
+  button { cursor: pointer; }
+  ::-webkit-scrollbar { width: 7px; height: 7px; }
+  ::-webkit-scrollbar-track { background: transparent; }
+  ::-webkit-scrollbar-thumb { background: rgba(148, 163, 184, 0.22); border-radius: 99px; }
+
+  /* Viewport host: centres the simulated Hub window */
+  #host {
+    height: 100vh; width: 100vw;
+    display: grid; place-items: center;
+    padding: 18px 18px 88px;
+    background:
+      radial-gradient(ellipse at 30% 20%, rgba(245, 197, 66, 0.06), transparent 50%),
+      #020617;
+  }
+  #frame {
+    width: var(--frame-w);
+    height: var(--frame-h);
+    max-width: 100%;
+    max-height: 100%;
+    display: flex; flex-direction: column;
+    background: var(--bg-base);
+    border: 1px solid var(--border-mid);
+    border-radius: 12px;
+    overflow: hidden;
+    box-shadow: var(--shadow-float);
+    transition: width .18s ease, height .18s ease;
+  }
+  #frame.width-narrow { --frame-w: 1024px; --frame-h: 640px; }
+  #frame.width-normal { --frame-w: 1280px; --frame-h: 800px; }
+  #frame.width-wide   { --frame-w: 1600px; --frame-h: 900px; }
+
+  /* Variant token overrides */
+  #frame.variant-A {
+    --rail-w: 220px;
+    --inspector-w: 300px;
+    --drafts-list-w: 280px;
+    --calls-side-w: 330px;
+    --pad: 16px;
+    --gap: 12px;
+    --measure: 100%;
+  }
+  #frame.variant-B {
+    --rail-w: 220px;
+    --inspector-w: 300px;
+    --drafts-list-w: 300px;
+    --calls-side-w: 340px;
+    --pad: 18px;
+    --gap: 14px;
+    --measure: min(920px, 100%);
+  }
+  #frame.variant-C {
+    --rail-w: 176px;
+    --inspector-w: 248px;
+    --drafts-list-w: 220px;
+    --calls-side-w: 260px;
+    --pad: 10px;
+    --gap: 8px;
+    --measure: 100%;
+  }
+
+  .titlebar {
+    height: 44px; flex: none;
+    background: var(--bg-deep);
+    border-bottom: 1px solid var(--border-subtle);
+    display: grid; grid-template-columns: var(--rail-w) 1fr auto;
+    align-items: center; padding: 0 14px; gap: 12px;
+  }
+  .brand { display: flex; align-items: center; gap: 9px; font-weight: 700; font-size: 14.5px; }
+  .brand-mark {
+    width: 22px; height: 22px; border-radius: 6px; background: var(--gold);
+    color: #080F22; display: grid; place-items: center; font-weight: 900; font-size: 12px;
+  }
+  .brand-sub {
+    font-size: 10.5px; font-weight: 600; color: var(--text-muted);
+    padding: 2px 6px; border-radius: 6px; background: rgba(255,255,255,0.05);
+  }
+  .cmd-bar {
+    max-width: 420px; width: 100%; justify-self: center;
+    display: flex; align-items: center; gap: 8px;
+    background: var(--bg-surface); border: 1px solid var(--border-subtle);
+    border-radius: 8px; padding: 5px 11px; color: var(--text-muted); font-size: 12px;
+  }
+  .cmd-bar kbd {
+    margin-left: auto; font-size: 10.5px; padding: 1px 6px; border-radius: 5px;
+    background: rgba(255,255,255,0.06); border: 1px solid var(--border-subtle); color: var(--text-sec);
+  }
+  .top-meta { display: flex; align-items: center; gap: 8px; color: var(--text-muted); font-size: 11.5px; }
+  .geo-chip {
+    font-size: 10.5px; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase;
+    padding: 3px 8px; border-radius: 99px; border: 1px solid var(--border-gold);
+    color: var(--gold); background: var(--gold-tint);
+  }
+
+  .workspace {
+    flex: 1; min-height: 0; min-width: 0;
+    display: flex;
+  }
+
+  .rail {
+    width: var(--rail-w); flex: none;
+    background: var(--bg-rail);
+    border-right: 1px solid var(--border-subtle);
+    padding: calc(var(--pad) - 4px) 8px;
+    display: flex; flex-direction: column; gap: 2px;
+  }
+  .rail-kicker {
+    font-size: 10px; text-transform: uppercase; letter-spacing: 0.08em;
+    color: var(--text-muted); font-weight: 700; padding: 8px 10px 4px;
+  }
+  .rail-btn {
+    display: flex; align-items: center; gap: 9px; width: 100%;
+    border: 0; background: transparent; color: var(--text-sec);
+    padding: 7px 10px; border-radius: 8px; text-align: left; font-weight: 500;
+    position: relative;
+  }
+  .rail-btn:hover { background: rgba(255,255,255,0.04); color: var(--text); }
+  .rail-btn.on { background: var(--gold-tint); color: var(--gold); font-weight: 650; }
+  .rail-btn.on::before {
+    content: ""; position: absolute; left: 0; top: 6px; bottom: 6px; width: 3px;
+    border-radius: 0 3px 3px 0; background: var(--gold);
+  }
+  .rail-badge {
+    margin-left: auto; font-size: 10.5px; font-weight: 650;
+    padding: 1px 7px; border-radius: 99px; background: rgba(255,255,255,0.08); color: var(--text-sec);
+  }
+  .rail-btn.on .rail-badge { background: var(--gold-tint-strong); color: var(--gold); }
+  .rail-spacer { flex: 1; }
+  .rail-note {
+    margin: 6px 4px; padding: 9px; border-radius: 9px;
+    background: rgba(255,255,255,0.03); border: 1px solid var(--border-subtle);
+    font-size: 11px; color: var(--text-muted); line-height: 1.35;
+  }
+
+  .center {
+    flex: 1; min-width: 0; min-height: 0;
+    display: flex; flex-direction: column;
+  }
+  .stage-head {
+    flex: none;
+    display: flex; align-items: center; justify-content: space-between; gap: 12px;
+    padding: 10px var(--pad);
+    border-bottom: 1px solid var(--border-subtle);
+    background: rgba(255,255,255,0.015);
+  }
+  .stage-head h1 {
+    margin: 0; font-size: 16px; font-weight: 700; letter-spacing: -0.01em;
+  }
+  .stage-head p {
+    margin: 2px 0 0; font-size: 11.5px; color: var(--text-muted);
+  }
+  .stage-body {
+    flex: 1; min-height: 0; min-width: 0;
+    display: flex;
+    overflow: hidden;
+  }
+
+  .inspector {
+    width: var(--inspector-w); flex: none;
+    background: var(--bg-rail);
+    border-left: 1px solid var(--border-subtle);
+    padding: var(--pad);
+    display: flex; flex-direction: column; gap: var(--gap);
+    overflow: auto;
+  }
+  .inspector h3 {
+    margin: 0; font-size: 11px; text-transform: uppercase; letter-spacing: 0.07em;
+    color: var(--text-muted); font-weight: 700;
+  }
+  .insp-card {
+    padding: 10px; border-radius: 10px;
+    background: var(--bg-card); border: 1px solid var(--border-subtle);
+    font-size: 12px; color: var(--text-sec);
+  }
+
+  .pill {
+    display: inline-flex; align-items: center; gap: 5px;
+    font-size: 11px; font-weight: 600; padding: 2px 8px; border-radius: 99px;
+    border: 1px solid transparent; white-space: nowrap;
+  }
+  .pill.ok { background: var(--ok-tint); color: var(--ok); }
+  .pill.work { background: rgba(96,165,250,0.13); color: #93C5FD; border-color: rgba(96,165,250,0.25); }
+  .pill.cap { background: rgba(255,255,255,0.055); color: var(--text-sec); font-weight: 500; border-color: var(--border-subtle); }
+
+  .btn-gold {
+    border: 0; background: linear-gradient(180deg, var(--gold-hover), var(--gold));
+    color: #080F22; font-weight: 700; padding: 7px 12px; border-radius: 8px;
+    display: inline-flex; align-items: center; gap: 6px; white-space: nowrap;
+  }
+  .btn-ghost {
+    border: 1px solid var(--border-mid); background: rgba(255,255,255,0.03);
+    color: var(--text-sec); font-weight: 500; padding: 6px 11px; border-radius: 8px;
+  }
+  .btn-ghost:hover { background: rgba(255,255,255,0.07); color: var(--text); }
+  .inp {
+    width: 100%; background: var(--bg-deep); border: 1px solid var(--border-mid);
+    border-radius: 8px; padding: 8px 11px; color: var(--text); font-size: 13px;
+  }
+  .inp:focus { outline: none; border-color: var(--gold); box-shadow: 0 0 0 2px var(--gold-tint); }
+
+  /* ---------- DRAFTS ---------- */
+  .drafts {
+    flex: 1; min-width: 0; min-height: 0;
+    display: flex;
+  }
+  .drafts-list {
+    width: var(--drafts-list-w); flex: none;
+    border-right: 1px solid var(--border-subtle);
+    display: flex; flex-direction: column; min-height: 0;
+    background: rgba(255,255,255,0.01);
+  }
+  .drafts-list-head {
+    flex: none; padding: 10px 12px; border-bottom: 1px solid var(--border-subtle);
+    font-size: 11.5px; font-weight: 650; color: var(--text-sec);
+  }
+  .drafts-scroll {
+    flex: 1; min-height: 0; overflow: auto;
+    display: flex; flex-direction: column;
+  }
+  .draft-row {
+    display: flex; flex-direction: column; gap: 3px; text-align: left;
+    border: 0; border-bottom: 1px solid var(--border-subtle);
+    background: transparent; color: var(--text); padding: 10px 12px;
+  }
+  .draft-row:hover { background: rgba(255,255,255,0.03); }
+  .draft-row.on { background: var(--gold-tint); }
+  .draft-row strong { font-size: 12.5px; font-weight: 650; }
+  .draft-row span { font-size: 11.5px; color: var(--text-muted); }
+
+  .drafts-preview {
+    flex: 1; min-width: 0; min-height: 0;
+    display: flex; flex-direction: column;
+  }
+  .drafts-preview-inner {
+    flex: 1; min-height: 0; min-width: 0;
+    display: flex; flex-direction: column;
+    width: var(--measure);
+    margin: 0 auto;
+    padding: var(--pad);
+    gap: var(--gap);
+  }
+  .draft-meta {
+    flex: none;
+    display: flex; flex-wrap: wrap; gap: 8px; align-items: center;
+  }
+  .draft-body {
+    flex: 1; min-height: 0;
+    overflow: auto;
+    padding: 14px;
+    border-radius: 10px;
+    background: var(--bg-card);
+    border: 1px solid var(--border-subtle);
+    color: var(--text-sec); font-size: 13px; line-height: 1.55;
+  }
+  .draft-actions {
+    flex: none;
+    display: flex; gap: 8px; justify-content: flex-end;
+  }
+  /* Fill proof stripe — shows remaining height is claimed */
+  .fill-proof {
+    flex: none;
+    font-size: 10.5px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase;
+    color: var(--ok); padding: 4px 0 0;
+  }
+
+  /* ---------- CALLS ---------- */
+  .calls {
+    flex: 1; min-width: 0; min-height: 0;
+    display: flex;
+  }
+  .calls-main {
+    flex: 1; min-width: 0; min-height: 0;
+    display: flex; flex-direction: column;
+  }
+  .calls-main-inner {
+    flex: 1; min-height: 0; min-width: 0;
+    width: var(--measure);
+    margin: 0 auto;
+    display: flex; flex-direction: column;
+    padding: var(--pad);
+    gap: var(--gap);
+  }
+  .calls-search {
+    flex: none;
+    display: flex; flex-direction: column; gap: 6px;
+  }
+  .calls-search label {
+    font-size: 11px; font-weight: 700; text-transform: uppercase;
+    letter-spacing: 0.06em; color: var(--text-muted);
+  }
+  .calls-empty {
+    flex: 1; min-height: 0;
+    display: grid; place-items: center;
+    border-radius: 12px;
+    border: 1px dashed var(--border-mid);
+    background: rgba(255,255,255,0.02);
+    padding: 24px;
+    text-align: center;
+  }
+  .calls-empty h2 {
+    margin: 0 0 8px; font-size: 17px; font-weight: 700;
+  }
+  .calls-empty p {
+    margin: 0; max-width: 360px; color: var(--text-muted); font-size: 13px;
+  }
+  .calls-side {
+    width: var(--calls-side-w); flex: none;
+    border-left: 1px solid var(--border-subtle);
+    background: rgba(255,255,255,0.015);
+    display: flex; flex-direction: column; min-height: 0;
+    padding: var(--pad); gap: var(--gap);
+  }
+  .calls-side h3 {
+    margin: 0; font-size: 11px; text-transform: uppercase; letter-spacing: 0.07em;
+    color: var(--text-muted); font-weight: 700;
+  }
+  .dir-row {
+    display: flex; align-items: center; gap: 10px;
+    padding: 8px; border-radius: 8px;
+    background: var(--bg-card); border: 1px solid var(--border-subtle);
+  }
+  .avatar {
+    width: 32px; height: 32px; border-radius: 99px; flex: none;
+    display: grid; place-items: center; font-weight: 700; font-size: 12px;
+    background: var(--gold-tint-strong); color: var(--gold);
+  }
+  .dir-row strong { display: block; font-size: 12.5px; }
+  .dir-row span { font-size: 11px; color: var(--text-muted); }
+
+  /* ---------- CHAT (phase-2 preview) ---------- */
+  .chat {
+    flex: 1; min-width: 0; min-height: 0;
+    display: flex; flex-direction: column;
+  }
+  .chat-inner {
+    flex: 1; min-height: 0; width: var(--measure); margin: 0 auto;
+    display: flex; flex-direction: column;
+    padding: var(--pad); gap: var(--gap);
+  }
+  .chat-thread {
+    flex: 1; min-height: 0; overflow: auto;
+    display: flex; flex-direction: column; gap: 10px;
+  }
+  .bubble {
+    max-width: 78%; padding: 10px 12px; border-radius: 12px;
+    background: var(--bg-card); border: 1px solid var(--border-subtle);
+    font-size: 13px; color: var(--text-sec);
+  }
+  .bubble.me {
+    align-self: flex-end;
+    background: var(--gold-tint); border-color: var(--border-gold); color: var(--text);
+  }
+  .chat-compose {
+    flex: none; display: flex; gap: 8px;
+  }
+  .chat-compose .inp { flex: 1; }
+  .measure-hint {
+    flex: none; font-size: 11px; color: var(--text-muted);
+    padding: 6px 10px; border-radius: 8px;
+    background: rgba(255,255,255,0.03); border: 1px dashed var(--border-mid);
+  }
+
+  /* Variant C denser list rows */
+  #frame.variant-C .draft-row { padding: 7px 9px; }
+  #frame.variant-C .stage-head { padding: 7px 10px; }
+  #frame.variant-C .rail-btn { padding: 6px 8px; }
+
+  /* Prototype chrome */
+  #proto-bar {
+    position: fixed; left: 50%; bottom: 12px; transform: translateX(-50%); z-index: 50;
+    display: flex; align-items: center; gap: 8px; flex-wrap: wrap; justify-content: center;
+    background: #020617; color: #F8FAFC;
+    border: 1.5px solid var(--gold); border-radius: 99px;
+    padding: 6px 10px 6px 14px;
+    box-shadow: 0 16px 42px rgba(0, 0, 0, 0.72);
+    max-width: calc(100vw - 24px);
+  }
+  .proto-pill {
+    font-size: 10px; font-weight: 800; letter-spacing: 0.1em;
+    color: var(--gold); text-transform: uppercase;
+  }
+  #proto-bar .nav-arr {
+    width: 28px; height: 28px; border-radius: 99px; border: 0;
+    background: var(--gold); color: #050B18; font-weight: 800;
+  }
+  #proto-label { font-weight: 650; font-size: 12.5px; white-space: nowrap; }
+  #proto-desc {
+    font-size: 11.5px; color: var(--text-muted);
+    max-width: 280px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .seg {
+    display: inline-flex; background: rgba(255,255,255,0.05);
+    border: 1px solid var(--border-subtle); border-radius: 99px; padding: 2px;
+  }
+  .seg button {
+    border: 0; background: transparent; color: var(--text-muted);
+    padding: 4px 9px; border-radius: 99px; font-size: 11.5px; font-weight: 600;
+  }
+  .seg button.on { background: var(--gold-tint-strong); color: var(--gold); }
+  #proto-state-btn {
+    border: 1px solid var(--border-mid); background: rgba(255,255,255,0.05);
+    color: var(--text-sec); border-radius: 99px; padding: 4px 10px; font-size: 11px;
+  }
+  #proto-inspector {
+    position: fixed; right: 16px; bottom: 70px; z-index: 50;
+    width: 360px; max-height: 42vh; overflow: auto;
+    background: #020617; border: 1px solid var(--border-gold);
+    border-radius: 12px; padding: 10px 12px; font: 11px/1.4 ui-monospace, monospace;
+    color: #CBD5E1; box-shadow: var(--shadow-float); display: none; white-space: pre-wrap;
+  }
+  #proto-inspector.open { display: block; }
+
+  .verdict {
+    position: fixed; left: 16px; top: 16px; z-index: 40;
+    max-width: 320px; padding: 10px 12px; border-radius: 10px;
+    background: rgba(2, 6, 23, 0.92); border: 1px solid var(--border-gold);
+    font-size: 11.5px; color: var(--text-sec); line-height: 1.4;
+  }
+  .verdict strong { color: var(--gold); }
+</style>
+</head>
+<body>
+<div class="verdict">
+  <strong>Verdict:</strong> B · Fill + Max-Measure gewählt.
+  Chrome randvoll · Inhalt ~920px Mass · Drafts füllt Höhe · Calls ohne Overlap.
+</div>
+<div id="host"><div id="frame"></div></div>
+
+<div id="proto-bar">
+  <span class="proto-pill">Prototyp</span>
+  <button type="button" class="nav-arr" id="prev" title="Vorherige Variante (←)">←</button>
+  <span id="proto-label"></span>
+  <button type="button" class="nav-arr" id="next" title="Nächste Variante (→)">→</button>
+  <span id="proto-desc"></span>
+  <div class="seg" id="width-seg" title="Fensterbreite"></div>
+  <div class="seg" id="scene-seg" title="Szene"></div>
+  <button type="button" id="proto-state-btn">State</button>
+</div>
+<pre id="proto-inspector"></pre>
+
+<script>
+const VARIANTS = [
+  ["A", "Strict Flex-Fill", "Jede Spalte flex/min_w_0; Stage-Kinder strecken die Resthöhe."],
+  ["B", "Fill + Max-Measure", "Chrome randvoll; Drafts/Calls/Chat Inhalt in lesbarer Mass-Spalte."],
+  ["C", "Dense Studio", "Engere Token-Breiten, weniger Luft — trotzdem Fill + kein Overlap."],
+];
+const WIDTHS = [
+  ["narrow", "Eng", "1024×640"],
+  ["normal", "Normal", "1280×800"],
+  ["wide", "Breit", "1600×900"],
+];
+const SCENES = [
+  ["drafts", "Drafts"],
+  ["calls", "Calls"],
+  ["chat", "Chat"],
+];
+
+const DRAFTS = [
+  { id: "d1", to: "Maya Keller", subject: "Kickoff Freitag", preview: "Kurze Bestätigung für 14:00 Uhr – Raum B2 und Hybrid-Link." },
+  { id: "d2", to: "Ops Sync", subject: "Wartungsfenster", preview: "Bitte Feedback bis morgen 10:00 Uhr zu Slot 22:00–23:00 Uhr." },
+  { id: "d3", to: "Luca Brunner", subject: "Angebot angepasst", preview: "CHF 1'250.– netto, Zahlungsziel 30 Tage, Beilage PDF." },
+  { id: "d4", to: "Projekt Babel", subject: "Layout-Tokens", preview: "Rail / Stage / Inspector als Named Tokens statt px-Stacks." },
+  { id: "d5", to: "Support", subject: "Re: Login Org", preview: "Session bleibt isoliert; keine Tokens auf der Festplatte." },
+];
+
+const state = {
+  variant: "B",
+  width: "normal",
+  scene: "drafts",
+  draftId: "d1",
+  showInspector: false,
+  search: "",
+};
+
+function esc(s) {
+  return String(s).replace(/[&<>"']/g, (c) => ({
+    "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;",
+  }[c]));
+}
+
+function selectedDraft() {
+  return DRAFTS.find((d) => d.id === state.draftId) || DRAFTS[0];
+}
+
+function showInspectorCol() {
+  // A: inspector only on drafts (context). B: never (measure focus). C: always (studio).
+  if (state.variant === "C") return true;
+  if (state.variant === "B") return false;
+  return state.scene === "drafts";
+}
+
+function renderTitlebar() {
+  const w = WIDTHS.find((x) => x[0] === state.width);
+  return `
+    <div class="titlebar">
+      <div class="brand">
+        <span class="brand-mark">x</span>
+        <span>xbabel</span>
+        <span class="brand-sub">Hub</span>
+      </div>
+      <div class="cmd-bar">Suche in Hub… <kbd>⌘K</kbd></div>
+      <div class="top-meta">
+        <span class="geo-chip">${esc(state.variant)} · ${esc(w[1])}</span>
+        <span>${esc(w[2])}</span>
+      </div>
+    </div>`;
+}
+
+function renderRail() {
+  const items = [
+    ["today", "Heute", null],
+    ["chat", "Chat", "12"],
+    ["calls", "Calls", null],
+    ["drafts", "Drafts", "5"],
+    ["cal", "Kalender", null],
+    ["mail", "Mails", "3"],
+    ["settings", "Einstellungen", null],
+  ];
+  return `
+    <nav class="rail" aria-label="Hub Rail">
+      <div class="rail-kicker">Hub</div>
+      ${items.map(([id, label, badge]) => `
+        <button type="button" class="rail-btn ${state.scene === id || (id === "chat" && state.scene === "chat") ? "on" : ""}" data-scene-nav="${id === "cal" || id === "mail" || id === "today" || id === "settings" ? "drafts" : id}">
+          <span>${esc(label)}</span>
+          ${badge ? `<span class="rail-badge">${esc(badge)}</span>` : ""}
+        </button>
+      `).join("")}
+      <div class="rail-spacer"></div>
+      <div class="rail-note">
+        Token: Rail <code>${getComputedStyle(document.documentElement).getPropertyValue("--rail-w") || "…"}</code>
+        · Labelled rail bleibt (ADR-0017).
+      </div>
+    </nav>`;
+}
+
+function renderInspector() {
+  if (!showInspectorCol()) return "";
+  const d = selectedDraft();
+  return `
+    <aside class="inspector">
+      <h3>Inspector</h3>
+      <div class="insp-card">
+        <div style="font-weight:650;margin-bottom:6px">${esc(d.subject)}</div>
+        <div style="color:var(--text-muted);font-size:11.5px;margin-bottom:8px">Empfänger · ${esc(d.to)}</div>
+        <span class="pill work">Org</span>
+        <span class="pill ok" style="margin-left:6px">Bereit</span>
+      </div>
+      <div class="insp-card">
+        Layout-Hinweis: Inspector-Breite ist Token
+        <code style="color:var(--gold)">--inspector-w</code>, nicht hardcoded px im Renderer.
+      </div>
+      <div class="insp-card" style="color:var(--text-muted)">
+        Variante ${esc(state.variant)}:
+        ${state.variant === "A" ? "Flex-Fill, Inspector kontextuell." : ""}
+        ${state.variant === "B" ? "ausgeblendet zugunsten Mass-Spalte." : ""}
+        ${state.variant === "C" ? "immer an — Studio-Dichte." : ""}
+      </div>
+    </aside>`;
+}
+
+function renderDrafts() {
+  const d = selectedDraft();
+  return `
+    <div class="drafts">
+      <div class="drafts-list">
+        <div class="drafts-list-head">5 Entwürfe · füllt Resthöhe</div>
+        <div class="drafts-scroll">
+          ${DRAFTS.map((row) => `
+            <button type="button" class="draft-row ${row.id === state.draftId ? "on" : ""}" data-draft="${row.id}">
+              <strong>${esc(row.subject)}</strong>
+              <span>${esc(row.to)} · ${esc(row.preview.slice(0, 42))}…</span>
+            </button>
+          `).join("")}
+        </div>
+      </div>
+      <div class="drafts-preview">
+        <div class="drafts-preview-inner">
+          <div class="draft-meta">
+            <strong style="font-size:15px">${esc(d.subject)}</strong>
+            <span class="pill work">An: ${esc(d.to)}</span>
+            <span class="pill cap">Teams Org</span>
+          </div>
+          <div class="draft-body">
+            <p style="margin:0 0 10px">Hallo ${esc(d.to.split(" ")[0])},</p>
+            <p style="margin:0 0 10px">${esc(d.preview)}</p>
+            <p style="margin:0 0 10px">
+              Dieser Preview-Block nutzt <code>flex: 1; min-height: 0</code> und scrollt
+              innerhalb der Stage — kein leeres Band über dem Inhalt, auch bei «Breit».
+            </p>
+            <p style="margin:0;color:var(--text-muted)">
+              Variante ${esc(state.variant)} · Mass =
+              ${state.variant === "B" ? "max 920px zentriert" : "volle Stage-Breite"}.
+            </p>
+          </div>
+          <div class="draft-actions">
+            <button type="button" class="btn-ghost">Verwerfen</button>
+            <button type="button" class="btn-gold">Senden</button>
+          </div>
+          <div class="fill-proof">✓ Stage-Höhe beansprucht (Fill-Proof)</div>
+        </div>
+      </div>
+    </div>`;
+}
+
+function renderCalls() {
+  return `
+    <div class="calls">
+      <div class="calls-main">
+        <div class="calls-main-inner">
+          <div class="calls-search">
+            <label for="dir-search">Verzeichnis suchen</label>
+            <input id="dir-search" class="inp" type="search" placeholder="Name, Nummer oder E-Mail…"
+              value="${esc(state.search)}" data-search="1" />
+          </div>
+          <div class="calls-empty" role="status">
+            <div>
+              <h2>Kein verbundener Call</h2>
+              <p>
+                Wähle eine Person im Verzeichnis oder starte einen neuen 1:1 Call.
+                Suche und Leerzustand teilen sich die Höhe — kein Overlap.
+              </p>
+              <div class="fill-proof" style="margin-top:14px">✓ Search + Empty gestapelt (kein Overlap)</div>
+            </div>
+          </div>
+        </div>
+      </div>
+      <aside class="calls-side">
+        <h3>Zuletzt</h3>
+        <div class="dir-row">
+          <div class="avatar">MK</div>
+          <div><strong>Maya Keller</strong><span>Org · verfügbar</span></div>
+        </div>
+        <div class="dir-row">
+          <div class="avatar">LB</div>
+          <div><strong>Luca Brunner</strong><span>Persönlich</span></div>
+        </div>
+        <div class="dir-row">
+          <div class="avatar">OS</div>
+          <div><strong>Ops Sync</strong><span>Gruppe</span></div>
+        </div>
+        <h3 style="margin-top:8px">Tokens</h3>
+        <div class="insp-card" style="font-size:11px;color:var(--text-muted)">
+          calls-side = <code style="color:var(--gold)">--calls-side-w</code><br/>
+          Kein absolute stacking der Search über dem Empty-State.
+        </div>
+      </aside>
+    </div>`;
+}
+
+function renderChat() {
+  return `
+    <div class="chat">
+      <div class="chat-inner">
+        <div class="measure-hint">
+          Phase-2 Preview: Chat-Transcript nutzt
+          ${state.variant === "B" ? "lesbare Max-Mass (920px)" : "volle Stage-Breite (Fill)"}.
+          Nicht das v1-Entscheidungskriterium.
+        </div>
+        <div class="chat-thread">
+          <div class="bubble">Können wir die Rail-Breite als Token ziehen?</div>
+          <div class="bubble me">Ja — HubController + surface, nicht px in jedem Renderer.</div>
+          <div class="bubble">Und Drafts soll die Höhe füllen, ohne Lücke oben.</div>
+          <div class="bubble me">Genau das prüft dieser Spike bei Narrow / Normal / Wide.</div>
+        </div>
+        <div class="chat-compose">
+          <input class="inp" placeholder="Nachricht schreiben…" />
+          <button type="button" class="btn-gold">Senden</button>
+        </div>
+      </div>
+    </div>`;
+}
+
+function renderStage() {
+  const titles = {
+    drafts: ["Drafts", "Liste + Preview müssen die Resthöhe füllen"],
+    calls: ["Calls", "Verzeichnis-Suche darf den Leerzustand nicht überdecken"],
+    chat: ["Chat", "Optional: Max-Measure-Hinweis (Phase 2)"],
+  };
+  const [title, sub] = titles[state.scene];
+  const body =
+    state.scene === "drafts" ? renderDrafts() :
+    state.scene === "calls" ? renderCalls() :
+    renderChat();
+
+  return `
+    <div class="center">
+      <div class="stage-head">
+        <div>
+          <h1>${esc(title)}</h1>
+          <p>${esc(sub)}</p>
+        </div>
+        <div style="display:flex;gap:8px;align-items:center">
+          <span class="pill ok">Fill OK</span>
+          <button type="button" class="btn-ghost" data-cycle-scene="1">Szene →</button>
+        </div>
+      </div>
+      <div class="stage-body">${body}</div>
+    </div>`;
+}
+
+function syncSeg(el, items, key, stateKey) {
+  el.innerHTML = items.map(([id, label]) =>
+    `<button type="button" class="${state[stateKey] === id ? "on" : ""}" data-${key}="${id}">${esc(label)}</button>`
+  ).join("");
+}
+
+function render() {
+  const frame = document.getElementById("frame");
+  frame.className = `variant-${state.variant} width-${state.width}`;
+  frame.innerHTML = `
+    ${renderTitlebar()}
+    <div class="workspace">
+      ${renderRail()}
+      ${renderStage()}
+      ${renderInspector()}
+    </div>`;
+
+  // Fix rail note token after paint
+  const note = frame.querySelector(".rail-note");
+  if (note) {
+    const cs = getComputedStyle(frame);
+    note.innerHTML = `Token: Rail <code style="color:var(--gold)">${cs.getPropertyValue("--rail-w").trim()}</code>
+      · Inspector ${cs.getPropertyValue("--inspector-w").trim()}
+      · Labelled rail bleibt (ADR-0017).`;
+  }
+
+  const found = VARIANTS.find((v) => v[0] === state.variant);
+  document.getElementById("proto-label").textContent = `${found[0]} · ${found[1]}`;
+  document.getElementById("proto-desc").textContent = found[2];
+
+  syncSeg(document.getElementById("width-seg"), WIDTHS, "width", "width");
+  syncSeg(document.getElementById("scene-seg"), SCENES, "scene", "scene");
+
+  const insp = document.getElementById("proto-inspector");
+  insp.classList.toggle("open", state.showInspector);
+  insp.textContent = JSON.stringify({
+    question: "shell geometry @ narrow/normal/wide: Drafts fill + Calls no overlap",
+    variant: state.variant,
+    width: state.width,
+    scene: state.scene,
+    draftId: state.draftId,
+    tokens: {
+      rail: getComputedStyle(frame).getPropertyValue("--rail-w").trim(),
+      inspector: getComputedStyle(frame).getPropertyValue("--inspector-w").trim(),
+      draftsList: getComputedStyle(frame).getPropertyValue("--drafts-list-w").trim(),
+      callsSide: getComputedStyle(frame).getPropertyValue("--calls-side-w").trim(),
+      measure: getComputedStyle(frame).getPropertyValue("--measure").trim(),
+      pad: getComputedStyle(frame).getPropertyValue("--pad").trim(),
+    },
+    inspectorColumn: showInspectorCol(),
+    pickCriteria: ["drafts fills stage height", "calls search never overlaps empty state"],
+    outOfScope: ["calendar column floors", "chat XML bug", "MeetingStage chrome"],
+  }, null, 2);
+
+  const params = new URLSearchParams(location.search);
+  params.set("variant", state.variant);
+  params.set("width", state.width);
+  params.set("scene", state.scene);
+  history.replaceState(null, "", `${location.pathname}?${params}`);
+}
+
+function cycleVariant(step) {
+  const i = VARIANTS.findIndex((v) => v[0] === state.variant);
+  state.variant = VARIANTS[(i + step + VARIANTS.length) % VARIANTS.length][0];
+  render();
+}
+
+function cycleScene() {
+  const i = SCENES.findIndex((s) => s[0] === state.scene);
+  state.scene = SCENES[(i + 1) % SCENES.length][0];
+  render();
+}
+
+document.getElementById("prev").addEventListener("click", () => cycleVariant(-1));
+document.getElementById("next").addEventListener("click", () => cycleVariant(1));
+document.getElementById("proto-state-btn").addEventListener("click", () => {
+  state.showInspector = !state.showInspector;
+  render();
+});
+
+document.getElementById("proto-bar").addEventListener("click", (e) => {
+  const w = e.target.closest("[data-width]");
+  const s = e.target.closest("[data-scene]");
+  if (w) { state.width = w.dataset.width; render(); }
+  if (s) { state.scene = s.dataset.scene; render(); }
+});
+
+document.getElementById("host").addEventListener("click", (e) => {
+  const draft = e.target.closest("[data-draft]");
+  const sceneNav = e.target.closest("[data-scene-nav]");
+  const cycle = e.target.closest("[data-cycle-scene]");
+  if (draft) { state.draftId = draft.dataset.draft; render(); }
+  else if (sceneNav) {
+    const id = sceneNav.dataset.sceneNav;
+    if (SCENES.some((s) => s[0] === id)) { state.scene = id; render(); }
+  } else if (cycle) {
+    cycleScene();
+  }
+});
+
+document.getElementById("host").addEventListener("input", (e) => {
+  if (e.target.matches("[data-search]")) {
+    state.search = e.target.value;
+    const pos = e.target.selectionStart;
+    render();
+    const next = document.querySelector("[data-search]");
+    if (next) { next.focus(); next.setSelectionRange(pos, pos); }
+  }
+});
+
+document.addEventListener("keydown", (e) => {
+  const tag = document.activeElement && document.activeElement.tagName;
+  if (tag === "INPUT" || tag === "TEXTAREA") return;
+  if (e.key === "ArrowLeft") cycleVariant(-1);
+  if (e.key === "ArrowRight") cycleVariant(1);
+});
+
+const params = new URLSearchParams(location.search);
+const v = params.get("variant");
+const w = params.get("width");
+const s = params.get("scene");
+if (VARIANTS.some((x) => x[0] === v)) state.variant = v;
+if (WIDTHS.some((x) => x[0] === w)) state.width = w;
+if (SCENES.some((x) => x[0] === s)) state.scene = s;
+render();
+</script>
+</body>
+</html>
