@@ -6,7 +6,7 @@
 
 **Touches:** `crates/xbabel-teams/src/org_chat.rs`, `crates/xbabel-app/src/controller/chats.rs`
 
-**Status:** ready-for-agent
+**Status:** claimed
 
 - [ ] Der Org-Teams-**Provider** holt beim Sync nur die erste chatsvc-Seite.
 - [ ] «Weitere laden…» folgt `backwardLink` und stoppt nach fünf Seiten oder ohne weiteren Link.
