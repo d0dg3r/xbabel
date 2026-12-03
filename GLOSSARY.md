@@ -115,3 +115,9 @@ _Avoid_: Locale, bilingual labels
 **HubBackup**:
 A named, passphrase-sealed copy of the **Hub** configuration, its secrets, and each Teams **Account**'s **Session** profile. Calendar, mail, chat, and **DraftProposal** history sit outside it. The live **Session** still keeps secrets in the OS keyring.
 _Avoid_: Settings export, plain config file, token dump, full data dump
+
+### Diagnosis
+
+**DiagnosticEvent**:
+A structured, secret-free developer record from the **Hub** process, distinct from a **HubBackup** and from a **Session**.
+_Avoid_: Log line, debug dump, telemetry, HubBackup
