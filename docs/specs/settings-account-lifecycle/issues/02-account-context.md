@@ -6,7 +6,7 @@
 
 **Touches:** `crates/xbabel-app/src/controller/settings_accounts.rs`, `crates/xbabel-app/src/controller/settings.rs`, `crates/xbabel-app/src/ui_settings.rs`, `crates/xbabel-store/src/sqlite.rs`
 
-**Status:** ready-for-agent
+**Status:** claimed
 
 - [ ] The **Hub** applies a **Context** switch on the **Account** detail card immediately.
 - [ ] Every backing row for that **Account** id, including chat, SIP, and plugin rows, shows the new **Context**.
