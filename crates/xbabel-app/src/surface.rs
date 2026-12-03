@@ -869,6 +869,11 @@ pub fn stage_layout_mode(surface: HubStageSurface) -> StageLayoutMode {
     }
 }
 
+/// Readable width cap for **DraftProposal** preview body (Variant B stage fill + measure).
+pub fn drafts_preview_content_max_measure_px() -> u16 {
+    shell_geometry().content_max_measure_px
+}
+
 /// Hard minimum Hub window size (v1; no icon-rail collapse).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct MinWindowSize {
@@ -952,6 +957,11 @@ mod tests {
             stage_layout_mode(HubStageSurface::DraftProposalDrafts),
             StageLayoutMode::Fill
         );
+    }
+
+    #[test]
+    fn draft_proposal_drafts_preview_honours_variant_b_content_max_measure() {
+        assert_eq!(drafts_preview_content_max_measure_px(), 920);
     }
 
     #[test]

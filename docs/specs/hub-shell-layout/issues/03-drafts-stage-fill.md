@@ -4,9 +4,9 @@
 
 **Blocked by:** 02 · Shell verdrahten — Fill + Min-Fenster
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] Hub Drafts list column width comes from the `surface` Drafts-list token (no one-off hardcoded list width for that role).
-- [ ] `surface` keeps Drafts marked **fill**, and Drafts preview content is under the **max-measure** content policy for Variant B.
-- [ ] Hub Drafts list + preview claim the remaining stage height (fill proof); scrolling stays inside those columns.
-- [ ] Headless tests at the `surface` seam cover Drafts fill policy, list token, and measure policy; shell/Drafts wiring consumes them and is not a second geometry seam.
+- [x] Hub Drafts list column width comes from the `surface` Drafts-list token (no one-off hardcoded list width for that role).
+- [x] `surface` keeps Drafts marked **fill**, and Drafts preview content is under the **max-measure** content policy for Variant B.
+- [x] Hub Drafts list + preview claim the remaining stage height (fill proof); scrolling stays inside those columns.
+- [x] Headless tests at the `surface` seam cover Drafts fill policy, list token, and measure policy; shell/Drafts wiring consumes them and is not a second geometry seam.

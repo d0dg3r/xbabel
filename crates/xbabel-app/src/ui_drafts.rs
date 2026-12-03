@@ -30,92 +30,133 @@ impl XbabelHubView {
             enter.text = text;
         }
 
+        let geometry = surface::shell_geometry();
+        let preview_measure = surface::drafts_preview_content_max_measure_px();
+
+        let list_rows = if drafts.is_empty() {
+            vec![drafts_type(shell.meta, self.hub.drafts_empty()).into_any_element()]
+        } else {
+            drafts
+                .into_iter()
+                .map(|draft| {
+                    let id = draft.id.clone();
+                    let id_for_select = id.clone();
+                    let row_id = format!("draft-row-{id}");
+                    let active = selected_id.as_deref() == Some(id.as_str());
+                    let title = draft_list_title(
+                        &draft.body,
+                        self.hub.draft_kind_label(draft.kind),
+                    );
+                    Self::navigation_control(
+                        row_id,
+                        title,
+                        active,
+                        move |this, _, cx| {
+                            this.hub.select_draft(Some(&id_for_select));
+                            cx.notify();
+                        },
+                        cx,
+                    )
+                    .into_any_element()
+                })
+                .collect()
+        };
+
         h_flex()
             .flex_1()
+            .min_h_0()
+            .h_full()
+            .min_w_0()
             .gap_4()
             .child(
                 v_flex()
-                    .w(px(280.))
+                    .w(px(f32::from(geometry.drafts_list_width_px)))
+                    .min_h_0()
+                    .h_full()
                     .gap_2()
                     .child(drafts_type(shell.page_header, self.hub.drafts_heading()))
                     .child(drafts_type(shell.meta, self.hub.drafts_context_filter()))
-                    .children(if drafts.is_empty() {
-                        vec![drafts_type(shell.meta, self.hub.drafts_empty()).into_any_element()]
-                    } else {
-                        drafts
-                            .into_iter()
-                            .map(|draft| {
-                                let id = draft.id.clone();
-                                let id_for_select = id.clone();
-                                let row_id = format!("draft-row-{id}");
-                                let active = selected_id.as_deref() == Some(id.as_str());
-                                let title = draft_list_title(
-                                    &draft.body,
-                                    self.hub.draft_kind_label(draft.kind),
-                                );
-                                Self::navigation_control(
-                                    row_id,
-                                    title,
-                                    active,
-                                    move |this, _, cx| {
-                                        this.hub.select_draft(Some(&id_for_select));
-                                        cx.notify();
-                                    },
-                                    cx,
-                                )
-                                .into_any_element()
-                            })
-                            .collect()
-                    }),
+                    .child(
+                        v_flex()
+                            .id("drafts-list-scroll")
+                            .flex_1()
+                            .min_h_0()
+                            .overflow_y_scroll()
+                            .gap_2()
+                            .children(list_rows),
+                    ),
             )
             .child(
                 v_flex()
                     .flex_1()
-                    .gap_3()
-                    .p_4()
-                    .rounded_lg()
-                    .bg(surface_rgba(shell.card))
-                    .border_1()
-                    .border_color(rgb(BORDER_HEX))
-                    .child(drafts_type(
-                        shell.body,
-                        selected_kind.unwrap_or(self.hub.drafts_preview_title()),
-                    ))
-                    .child(if preview_body.is_empty() {
-                        drafts_type(shell.meta, self.hub.drafts_preview_prompt()).into_any_element()
-                    } else {
-                        drafts_type(shell.body, preview_body).into_any_element()
-                    })
-                    .when_some(shell.filled_gold, |el, enter| {
-                        let accept_id = selected_id.clone().unwrap_or_default();
-                        let discard_id = selected_id.clone().unwrap_or_default();
-                        el.child(
-                            h_flex()
-                                .gap_2()
-                                .child(drafts_action(
-                                    "draft-accept",
-                                    self.hub.drafts_accept(),
-                                    enter,
-                                    move |this, window, cx| {
-                                        if this.hub.accept_draft(&accept_id).is_ok() {
-                                            this.apply_accepted_draft_prefill(window, cx);
-                                        }
-                                        cx.notify();
-                                    },
-                                    cx,
-                                ))
-                                .child(drafts_action(
-                                    "draft-discard",
-                                    self.hub.drafts_discard(),
-                                    shell.secondary,
-                                    move |this, _, cx| {
-                                        let _ = this.hub.discard_draft(&discard_id);
-                                        cx.notify();
-                                    },
-                                    cx,
-                                )),
-                        )
-                    }),
+                    .min_h_0()
+                    .min_w_0()
+                    .h_full()
+                    .items_center()
+                    .child(
+                        v_flex()
+                            .w(px(f32::from(preview_measure)))
+                            .min_w_0()
+                            .flex_1()
+                            .min_h_0()
+                            .h_full()
+                            .gap_3()
+                            .p_4()
+                            .rounded_lg()
+                            .bg(surface_rgba(shell.card))
+                            .border_1()
+                            .border_color(rgb(BORDER_HEX))
+                            .child(drafts_type(
+                                shell.body,
+                                selected_kind.unwrap_or(self.hub.drafts_preview_title()),
+                            ))
+                            .child(
+                                v_flex()
+                                    .id("drafts-preview-scroll")
+                                    .flex_1()
+                                    .min_h_0()
+                                    .overflow_y_scroll()
+                                    .child(if preview_body.is_empty() {
+                                        drafts_type(
+                                            shell.meta,
+                                            self.hub.drafts_preview_prompt(),
+                                        )
+                                        .into_any_element()
+                                    } else {
+                                        drafts_type(shell.body, preview_body).into_any_element()
+                                    }),
+                            )
+                            .when_some(shell.filled_gold, |el, enter| {
+                                let accept_id = selected_id.clone().unwrap_or_default();
+                                let discard_id = selected_id.clone().unwrap_or_default();
+                                el.child(
+                                    h_flex()
+                                        .gap_2()
+                                        .child(drafts_action(
+                                            "draft-accept",
+                                            self.hub.drafts_accept(),
+                                            enter,
+                                            move |this, window, cx| {
+                                                if this.hub.accept_draft(&accept_id).is_ok() {
+                                                    this.apply_accepted_draft_prefill(window, cx);
+                                                }
+                                                cx.notify();
+                                            },
+                                            cx,
+                                        ))
+                                        .child(drafts_action(
+                                            "draft-discard",
+                                            self.hub.drafts_discard(),
+                                            shell.secondary,
+                                            move |this, _, cx| {
+                                                let _ = this.hub.discard_draft(&discard_id);
+                                                cx.notify();
+                                            },
+                                            cx,
+                                        )),
+                                )
+                            }),
+                    ),
             )
     }
 

@@ -2650,7 +2650,13 @@ impl XbabelHubView {
                         .child(self.hub.calendar_sync_notice(&msg)),
                 )
             })
-            .child(body)
+            .child(
+                div()
+                    .flex_1()
+                    .min_h_0()
+                    .min_w_0()
+                    .child(body),
+            )
     }
     fn render_today_inspector(
         &self,
