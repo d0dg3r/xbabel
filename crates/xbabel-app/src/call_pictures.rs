@@ -170,7 +170,12 @@ mod tests {
         assert!(pictures.live(&screen_key, t0).is_none());
         assert_eq!(drops.dropped.len(), 3);
         assert!(drops.dropped.iter().any(|img| Arc::ptr_eq(img, &local_img)));
-        assert!(drops.dropped.iter().any(|img| Arc::ptr_eq(img, &screen_img)));
+        assert!(
+            drops
+                .dropped
+                .iter()
+                .any(|img| Arc::ptr_eq(img, &screen_img))
+        );
     }
 
     #[test]

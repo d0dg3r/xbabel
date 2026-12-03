@@ -26,14 +26,10 @@ fn serve_once(body: &str) -> String {
 
 #[test]
 fn http_provider_session_health_uses_auth_test() {
-    let base = serve_once(
-        r#"{"ok":true,"team":"Example","user":"joe","team_id":"T1","user_id":"U1"}"#,
-    );
-    let provider = SlackHttpChatProvider::new(
-        AccountId("slack-1".into()),
-        "xoxp-test".into(),
-        base,
-    );
+    let base =
+        serve_once(r#"{"ok":true,"team":"Example","user":"joe","team_id":"T1","user_id":"U1"}"#);
+    let provider =
+        SlackHttpChatProvider::new(AccountId("slack-1".into()), "xoxp-test".into(), base);
     assert_eq!(provider.session_health(), SessionHealth::Connected);
 }
 
@@ -47,11 +43,8 @@ fn http_provider_list_keeps_im_and_private_drops_public() {
           {"id":"C9","name":"general","is_im":false,"is_mpim":false,"is_private":false}
         ]}"#,
     );
-    let provider = SlackHttpChatProvider::new(
-        AccountId("slack-1".into()),
-        "xoxp-test".into(),
-        base,
-    );
+    let provider =
+        SlackHttpChatProvider::new(AccountId("slack-1".into()), "xoxp-test".into(), base);
     let list = provider.list_conversations().expect("list");
     assert_eq!(list.len(), 2);
     assert_eq!(list[0].kind, ConversationKind::Direct);

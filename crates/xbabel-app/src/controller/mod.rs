@@ -289,9 +289,9 @@ mod stage;
 mod today;
 
 pub use call_cockpit::{CockpitParticipantChip, CockpitWidgetPanel, CockpitWidgetPill};
-pub use chats::{CallActions, CallAudioPopoverState, CallStageLayout, CallStageViewModel};
 #[cfg(test)]
 pub use chats::CallNoiseOption;
+pub use chats::{CallActions, CallAudioPopoverState, CallStageLayout, CallStageViewModel};
 #[cfg(test)]
 pub use chats::{CallRemoteTile, CallSharedScreenStage};
 pub use drafts::drafts_rail_label;
@@ -966,10 +966,10 @@ mod tests {
             messages: Ok(vec![ChatLine {
                 id: "m1".into(),
                 body: "latest page".into(),
-            parts: Vec::new(),
-            edited: false,
+                parts: Vec::new(),
+                edited: false,
                 deleted: false,
-        }]),
+            }]),
             send_error: None,
         }));
         hub.refresh_live_inbox();
@@ -1379,7 +1379,11 @@ mod tests {
         let all = hub.visible_conversations();
         assert_eq!(
             all.iter()
-                .map(|chat| (chat.title.as_str(), chat.unread_count, chat.latest_line.as_str()))
+                .map(|chat| (
+                    chat.title.as_str(),
+                    chat.unread_count,
+                    chat.latest_line.as_str()
+                ))
                 .collect::<Vec<_>>(),
             vec![
                 ("Ada Lovelace", 2, "Ship the hub"),
@@ -1660,9 +1664,9 @@ mod tests {
         };
         let store = SqliteHubStore::open_in_memory().expect("store");
         let mut hub = HubController::boot(config, Box::new(store)).expect("boot");
-        hub.attach_personal_library_chat(TeamsPersonalLibraryChat::awaiting_listings(
-            AccountId("teams-personal".into()),
-        ));
+        hub.attach_personal_library_chat(TeamsPersonalLibraryChat::awaiting_listings(AccountId(
+            "teams-personal".into(),
+        )));
         hub.apply_personal_library_chat(TeamsPersonalLibraryChat::connected(
             AccountId("teams-personal".into()),
             vec![ConversationSummary {
@@ -1833,10 +1837,10 @@ mod tests {
                 vec![ChatLine {
                     id: "1000".into(),
                     body: "Ship the hub".into(),
-            parts: Vec::new(),
-            edited: false,
-                deleted: false,
-        }],
+                    parts: Vec::new(),
+                    edited: false,
+                    deleted: false,
+                }],
                 1000,
             ),
         );
@@ -1844,10 +1848,7 @@ mod tests {
 
         hub.open_conversation("19:ada_me@unq.gbl.spaces")
             .expect("open Org library Conversation");
-        assert_eq!(
-            hub.open_thread().unwrap().lines[0].body,
-            "Ship the hub"
-        );
+        assert_eq!(hub.open_thread().unwrap().lines[0].body, "Ship the hub");
         assert_eq!(hub.visible_conversations()[0].unread_count, 0);
         assert!(hub.chat_error().is_none());
 
@@ -1876,13 +1877,14 @@ mod tests {
         };
         let store = SqliteHubStore::open_in_memory().expect("store");
         let mut hub = HubController::boot(config, Box::new(store)).expect("boot");
-        hub.person_mail_index_mut().ingest_address_book(vec![AddressBookEntry {
-            source_id: "carddav-1".into(),
-            display_name: "Ada Lovelace".into(),
-            emails: vec!["ada@contoso.example".into()],
-            phones: Vec::new(),
-            context: ContextKind::Work,
-        }]);
+        hub.person_mail_index_mut()
+            .ingest_address_book(vec![AddressBookEntry {
+                source_id: "carddav-1".into(),
+                display_name: "Ada Lovelace".into(),
+                emails: vec!["ada@contoso.example".into()],
+                phones: Vec::new(),
+                context: ContextKind::Work,
+            }]);
         let address_book_before = hub.config.address_book_sources.len();
         hub.attach_org_library_chat(
             TeamsOrgLibraryChat::connected(
@@ -2005,7 +2007,8 @@ mod tests {
         assert_eq!(conversation.title, "Ada Lovelace");
         assert_eq!(participant.id, "ada-id");
         assert_eq!(
-            hub.open_thread().map(|thread| thread.conversation_id.as_str()),
+            hub.open_thread()
+                .map(|thread| thread.conversation_id.as_str()),
             Some(conversation.id.as_str())
         );
         assert!(
@@ -2195,7 +2198,10 @@ mod tests {
         hub.apply_call_event(account_id.clone(), CallEvent::Muted(true));
         assert!(hub.is_call_muted());
         assert_eq!(hub.call_mute_toggle_label(), "Stumm aufheben");
-        assert!(!hub.toggle_mute(&account_id).expect("unmute after server mute"));
+        assert!(
+            !hub.toggle_mute(&account_id)
+                .expect("unmute after server mute")
+        );
         assert!(!hub.is_call_muted());
 
         assert_eq!(
@@ -2435,7 +2441,9 @@ mod tests {
         hub.refresh_live_inbox();
         hub.place_call("ada").expect("place");
 
-        let listed = hub.refresh_call_cameras(&account_id).expect("refresh cameras");
+        let listed = hub
+            .refresh_call_cameras(&account_id)
+            .expect("refresh cameras");
         assert_eq!(listed.len(), 2);
         assert_eq!(hub.call_cameras(), listed.as_slice());
 
@@ -2561,7 +2569,9 @@ mod tests {
         use std::rc::Rc;
         use std::sync::Arc;
         use std::time::{Duration, Instant};
-        use xbabel_core::{CallEvent, ConversationKind, ConversationSummary, VideoKey, VideoPicture};
+        use xbabel_core::{
+            CallEvent, ConversationKind, ConversationSummary, VideoKey, VideoPicture,
+        };
         use xbabel_teams::org_call::{FakeOrgCallTransport, TeamsOrgLibraryCall};
         use xbabel_teams::org_chat::TeamsOrgLibraryChat;
 
@@ -2640,7 +2650,10 @@ mod tests {
         assert_eq!(drops.0.len(), 0);
 
         // VideoStopped forgets the peer stream and drops its RenderImage.
-        hub.apply_call_event(account_id.clone(), CallEvent::VideoStopped(peer_key.clone()));
+        hub.apply_call_event(
+            account_id.clone(),
+            CallEvent::VideoStopped(peer_key.clone()),
+        );
         let t1 = t0 + Duration::from_millis(50);
         hub.flush_call_pictures(&mut pictures, t1, &mut drops);
         assert!(pictures.live(&peer_key, t1).is_none());
@@ -2690,10 +2703,10 @@ mod tests {
                 vec![ChatLine {
                     id: "1000".into(),
                     body: "Ship the hub".into(),
-            parts: Vec::new(),
-            edited: false,
-                deleted: false,
-        }],
+                    parts: Vec::new(),
+                    edited: false,
+                    deleted: false,
+                }],
                 1000,
             ),
         );
@@ -2720,10 +2733,10 @@ mod tests {
                 vec![ChatLine {
                     id: "1000".into(),
                     body: "Ship the hub".into(),
-            parts: Vec::new(),
-            edited: false,
-                deleted: false,
-        }],
+                    parts: Vec::new(),
+                    edited: false,
+                    deleted: false,
+                }],
                 1000,
             )
             .with_send_error("chatsvc send down"),
@@ -2801,10 +2814,10 @@ mod tests {
                 vec![ChatLine {
                     id: "1000".into(),
                     body: "Ship the hub".into(),
-            parts: Vec::new(),
-            edited: false,
-                deleted: false,
-        }],
+                    parts: Vec::new(),
+                    edited: false,
+                    deleted: false,
+                }],
                 1000,
             ),
         );
@@ -3007,10 +3020,10 @@ mod tests {
             messages: Ok(vec![ChatLine {
                 id: "m1".into(),
                 body: "latest page".into(),
-            parts: Vec::new(),
-            edited: false,
+                parts: Vec::new(),
+                edited: false,
                 deleted: false,
-        }]),
+            }]),
             send_error: None,
         }));
         hub.attach_presence_provider(Box::new(FakePresence {
@@ -3082,10 +3095,10 @@ mod tests {
             messages: Ok(vec![ChatLine {
                 id: "m1".into(),
                 body: "latest page".into(),
-            parts: Vec::new(),
-            edited: false,
+                parts: Vec::new(),
+                edited: false,
                 deleted: false,
-        }]),
+            }]),
             send_error: None,
         }));
         hub.refresh_live_inbox();
@@ -3220,9 +3233,7 @@ mod tests {
                 vec![CallTile {
                     participant: ada.clone(),
                 }],
-                Some(CallScreenShare {
-                    participant: ada,
-                }),
+                Some(CallScreenShare { participant: ada }),
             ),
         );
         hub.refresh_live_inbox();
@@ -3294,8 +3305,7 @@ mod tests {
             Some(CallState::Connected)
         );
         assert_eq!(
-            hub.call_banner()
-                .map(|banner| banner.account_id.0.as_str()),
+            hub.call_banner().map(|banner| banner.account_id.0.as_str()),
             Some("teams:org:1")
         );
         assert_eq!(hub.section(), HubSection::Calls);
@@ -3350,7 +3360,10 @@ mod tests {
             .expect("Personal Teams meeting joins MeetingStage");
 
         assert!(hub.call_banner().is_none(), "must not open a Call");
-        assert!(log.borrow().is_empty(), "Org Call transport must stay quiet");
+        assert!(
+            log.borrow().is_empty(),
+            "Org Call transport must stay quiet"
+        );
         assert_eq!(
             hub.active_stage().map(|stage| stage.account_id.0.as_str()),
             Some("teams:personal:2")
@@ -3452,8 +3465,7 @@ mod tests {
         hub.join_event_meeting("work-cal-meet", 11)
             .expect("Work UnifiedEvent → Org Call");
         assert_eq!(
-            hub.call_banner()
-                .map(|banner| banner.account_id.0.as_str()),
+            hub.call_banner().map(|banner| banner.account_id.0.as_str()),
             Some("teams:org:1")
         );
         assert!(hub.active_stage().is_none());
@@ -3551,10 +3563,7 @@ mod tests {
             });
             hub.join_event_meeting(id, 11)
                 .unwrap_or_else(|err| panic!("{id} should open MeetingStage: {err}"));
-            assert!(
-                hub.call_banner().is_none(),
-                "{id} must not become a Call"
-            );
+            assert!(hub.call_banner().is_none(), "{id} must not become a Call");
             assert_eq!(
                 hub.active_stage().map(|stage| stage.link.platform),
                 Some(platform),
@@ -3563,7 +3572,10 @@ mod tests {
             hub.leave_stage()
                 .unwrap_or_else(|err| panic!("leave {id}: {err}"));
         }
-        assert!(log.borrow().is_empty(), "Org Call transport must stay quiet");
+        assert!(
+            log.borrow().is_empty(),
+            "Org Call transport must stay quiet"
+        );
         assert_eq!(opened.borrow().len(), 5);
     }
 
@@ -3924,10 +3936,10 @@ mod tests {
             messages: Ok(vec![ChatLine {
                 id: "m".into(),
                 body: "page".into(),
-            parts: Vec::new(),
-            edited: false,
+                parts: Vec::new(),
+                edited: false,
                 deleted: false,
-        }]),
+            }]),
             send_error: None,
         }));
         hub.attach_chat_provider(Box::new(FakeChat {
@@ -3945,10 +3957,10 @@ mod tests {
             messages: Ok(vec![ChatLine {
                 id: "p".into(),
                 body: "personal page".into(),
-            parts: Vec::new(),
-            edited: false,
+                parts: Vec::new(),
+                edited: false,
                 deleted: false,
-        }]),
+            }]),
             send_error: None,
         }));
         hub.attach_call_provider(Box::new(FakeCall {
@@ -4038,10 +4050,10 @@ mod tests {
             messages: Ok(vec![ChatLine {
                 id: "m".into(),
                 body: "page".into(),
-            parts: Vec::new(),
-            edited: false,
+                parts: Vec::new(),
+                edited: false,
                 deleted: false,
-        }]),
+            }]),
             send_error: None,
         }));
         hub.refresh_live_inbox();
@@ -6346,10 +6358,10 @@ while True:
             vec![ChatLine {
                 id: "m1".into(),
                 body: "hi".into(),
-            parts: Vec::new(),
-            edited: false,
+                parts: Vec::new(),
+                edited: false,
                 deleted: false,
-        }],
+            }],
         );
         hub.attach_chat_provider(Box::new(matrix));
         hub.refresh_live_inbox();
@@ -6406,10 +6418,10 @@ while True:
             vec![ChatLine {
                 id: "m1".into(),
                 body: "hello from matrix".into(),
-            parts: Vec::new(),
-            edited: false,
+                parts: Vec::new(),
+                edited: false,
                 deleted: false,
-        }],
+            }],
         );
         hub.attach_chat_provider(Box::new(matrix));
         hub.refresh_live_inbox();
@@ -7138,10 +7150,10 @@ while True:
             vec![ChatLine {
                 id: "msg-42".into(),
                 body: "hello from talk".into(),
-            parts: Vec::new(),
-            edited: false,
+                parts: Vec::new(),
+                edited: false,
                 deleted: false,
-        }],
+            }],
         );
         hub.attach_chat_provider(Box::new(talk));
         hub.refresh_live_inbox();
@@ -7172,10 +7184,10 @@ while True:
             vec![ChatLine {
                 id: "msg-42".into(),
                 body: "hello from talk".into(),
-            parts: Vec::new(),
-            edited: false,
+                parts: Vec::new(),
+                edited: false,
                 deleted: false,
-        }],
+            }],
         );
         hub.attach_chat_provider(Box::new(talk));
         hub.refresh_live_inbox();
@@ -7221,10 +7233,10 @@ while True:
             vec![ChatLine {
                 id: "msg-1".into(),
                 body: "hi".into(),
-            parts: Vec::new(),
-            edited: false,
+                parts: Vec::new(),
+                edited: false,
                 deleted: false,
-        }],
+            }],
         );
         hub.attach_chat_provider(Box::new(talk));
         hub.refresh_live_inbox();
@@ -7259,10 +7271,10 @@ while True:
             vec![ChatLine {
                 id: "msg-1".into(),
                 body: "hi".into(),
-            parts: Vec::new(),
-            edited: false,
+                parts: Vec::new(),
+                edited: false,
                 deleted: false,
-        }],
+            }],
         );
         hub.attach_chat_provider(Box::new(talk));
         hub.refresh_live_inbox();
@@ -7592,10 +7604,10 @@ while True:
             vec![ChatLine {
                 id: "1710000000.000100".into(),
                 body: "hello from slack".into(),
-            parts: Vec::new(),
-            edited: false,
+                parts: Vec::new(),
+                edited: false,
                 deleted: false,
-        }],
+            }],
         );
         hub.attach_chat_provider(Box::new(slack));
         hub.refresh_live_inbox();
@@ -7626,10 +7638,10 @@ while True:
             vec![ChatLine {
                 id: "1710000000.000100".into(),
                 body: "hello from slack".into(),
-            parts: Vec::new(),
-            edited: false,
+                parts: Vec::new(),
+                edited: false,
                 deleted: false,
-        }],
+            }],
         );
         hub.attach_chat_provider(Box::new(slack));
         hub.refresh_live_inbox();
@@ -7675,10 +7687,10 @@ while True:
             vec![ChatLine {
                 id: "1710000000.000100".into(),
                 body: "hi".into(),
-            parts: Vec::new(),
-            edited: false,
+                parts: Vec::new(),
+                edited: false,
                 deleted: false,
-        }],
+            }],
         );
         hub.attach_chat_provider(Box::new(slack));
         hub.refresh_live_inbox();
@@ -7712,10 +7724,10 @@ while True:
             vec![ChatLine {
                 id: "1710000000.000100".into(),
                 body: "hi".into(),
-            parts: Vec::new(),
-            edited: false,
+                parts: Vec::new(),
+                edited: false,
                 deleted: false,
-        }],
+            }],
         );
         hub.attach_chat_provider(Box::new(slack));
         hub.refresh_live_inbox();

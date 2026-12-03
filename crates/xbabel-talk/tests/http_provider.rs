@@ -26,15 +26,9 @@ fn serve_once(body: &str) -> String {
 
 #[test]
 fn http_provider_session_health_uses_room_list() {
-    let base = serve_once(
-        r#"{"ocs":{"meta":{"status":"ok","statuscode":200},"data":[]}}"#,
-    );
-    let provider = TalkHttpChatProvider::new(
-        AccountId("talk-1".into()),
-        base,
-        "joe",
-        "app-password",
-    );
+    let base = serve_once(r#"{"ocs":{"meta":{"status":"ok","statuscode":200},"data":[]}}"#);
+    let provider =
+        TalkHttpChatProvider::new(AccountId("talk-1".into()), base, "joe", "app-password");
     assert_eq!(provider.session_health(), SessionHealth::Connected);
 }
 
@@ -48,12 +42,8 @@ fn http_provider_list_keeps_type_1_and_2_drops_public() {
           {"token":"tok4","name":"Changelog","type":4,"unreadMessages":0}
         ]}}"#,
     );
-    let provider = TalkHttpChatProvider::new(
-        AccountId("talk-1".into()),
-        base,
-        "joe",
-        "app-password",
-    );
+    let provider =
+        TalkHttpChatProvider::new(AccountId("talk-1".into()), base, "joe", "app-password");
     let list = provider.list_conversations().expect("list");
     assert_eq!(list.len(), 2);
     assert_eq!(list[0].kind, ConversationKind::Direct);
@@ -70,15 +60,9 @@ fn http_provider_latest_messages_maps_chat_history() {
           {"id":41,"message":"older","actorDisplayName":"Bob"}
         ]}}"#,
     );
-    let provider = TalkHttpChatProvider::new(
-        AccountId("talk-1".into()),
-        base,
-        "joe",
-        "app-password",
-    );
-    let lines = provider
-        .latest_messages("tok1")
-        .expect("history");
+    let provider =
+        TalkHttpChatProvider::new(AccountId("talk-1".into()), base, "joe", "app-password");
+    let lines = provider.latest_messages("tok1").expect("history");
     assert_eq!(lines.len(), 2);
     assert_eq!(lines[0].body, "older");
     assert_eq!(lines[0].id, "41");
@@ -88,25 +72,15 @@ fn http_provider_latest_messages_maps_chat_history() {
 #[test]
 fn http_provider_send_text_posts_message() {
     let base = serve_once(r#"{"ocs":{"meta":{"status":"ok","statuscode":201},"data":{}}}"#);
-    let mut provider = TalkHttpChatProvider::new(
-        AccountId("talk-1".into()),
-        base,
-        "joe",
-        "app-password",
-    );
-    provider
-        .send_text("tok1", "hello hub")
-        .expect("send");
+    let mut provider =
+        TalkHttpChatProvider::new(AccountId("talk-1".into()), base, "joe", "app-password");
+    provider.send_text("tok1", "hello hub").expect("send");
 }
 
 #[test]
 fn http_provider_mark_read_posts_read_marker() {
     let base = serve_once(r#"{"ocs":{"meta":{"status":"ok","statuscode":200},"data":[]}}"#);
-    let mut provider = TalkHttpChatProvider::new(
-        AccountId("talk-1".into()),
-        base,
-        "joe",
-        "app-password",
-    );
+    let mut provider =
+        TalkHttpChatProvider::new(AccountId("talk-1".into()), base, "joe", "app-password");
     provider.mark_read("tok1").expect("mark read");
 }

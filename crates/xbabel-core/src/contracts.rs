@@ -1,29 +1,68 @@
 //! Capability contracts implemented by built-in providers and IPC plugin bridges.
 
 use crate::domain::{
-    AccountId, CallCommand, CallEvent, CallMediaSurface, CallStartMedia, CallState,
-    ChannelSummary, ChatLine, ConversationSummary, DirectoryPerson, Participant, PresenceStatus,
-    ReadReceipt, ScheduledMessage, SessionHealth, TypingHint, UnifiedEvent,
+    AccountId, CallCommand, CallEvent, CallMediaSurface, CallStartMedia, CallState, ChannelSummary,
+    ChatLine, ConversationSummary, DirectoryPerson, Participant, PresenceStatus, ReadReceipt,
+    ScheduledMessage, SessionHealth, TypingHint, UnifiedEvent,
 };
 use crate::person_mail::{AddressBookEntry, MailMessage, Person};
 use std::fmt;
 
+/// Machine-readable class of a `ProviderError`; callers match this, never the message text.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ProviderErrorKind {
+    /// Capability the `Provider` does not implement.
+    Unsupported,
+    /// Surface not yet captured/researched (visible gate, e.g. Personal Wave 2).
+    NotResearched,
+    Other,
+}
+
 /// Uniform error returned by `Provider` capability calls.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ProviderError {
+    pub kind: ProviderErrorKind,
+    /// Output only (diagnostics); never match on it.
     pub message: String,
 }
 
 impl ProviderError {
     pub fn new(message: impl Into<String>) -> Self {
         Self {
+            kind: ProviderErrorKind::Other,
+            message: message.into(),
+        }
+    }
+
+    pub fn with_kind(kind: ProviderErrorKind, message: impl Into<String>) -> Self {
+        Self {
+            kind,
             message: message.into(),
         }
     }
 
     /// Clear Unsupported reply for a capability the `Provider` does not implement.
     pub fn unsupported(operation: &str) -> Self {
-        Self::new(format!("nicht unterstützt: {operation}"))
+        Self::with_kind(
+            ProviderErrorKind::Unsupported,
+            format!("nicht unterstützt: {operation}"),
+        )
+    }
+
+    /// Visible gate for a surface that is not researched yet.
+    pub fn not_researched(surface: &str) -> Self {
+        Self::with_kind(
+            ProviderErrorKind::NotResearched,
+            format!("`{surface}` is not researched yet"),
+        )
+    }
+
+    /// Unsupported or not-researched: a gate the Hub treats as "capability absent".
+    pub fn is_gated(&self) -> bool {
+        matches!(
+            self.kind,
+            ProviderErrorKind::Unsupported | ProviderErrorKind::NotResearched
+        )
     }
 }
 
@@ -92,10 +131,7 @@ pub trait ChatProvider {
     }
 
     /// People search → **DirectoryPerson** hits. Defaults to Unsupported.
-    fn search_directory_people(
-        &self,
-        _query: &str,
-    ) -> Result<Vec<DirectoryPerson>, ProviderError> {
+    fn search_directory_people(&self, _query: &str) -> Result<Vec<DirectoryPerson>, ProviderError> {
         Err(ProviderError::unsupported("search_directory_people"))
     }
 
@@ -138,11 +174,7 @@ pub trait ChatProvider {
 
     /// Publish or clear a typing signal on a **Conversation** or **Channel**.
     /// Defaults to Unsupported.
-    fn set_typing(
-        &mut self,
-        _conversation_id: &str,
-        _active: bool,
-    ) -> Result<(), ProviderError> {
+    fn set_typing(&mut self, _conversation_id: &str, _active: bool) -> Result<(), ProviderError> {
         Err(ProviderError::unsupported("set_typing"))
     }
 
@@ -206,7 +238,9 @@ pub trait CallProvider {
     ) -> Result<(), ProviderError> {
         match media {
             CallStartMedia::Audio => self.place_call(conversation_id),
-            CallStartMedia::Video => Err(ProviderError::unsupported("place_call_with_media(Video)")),
+            CallStartMedia::Video => {
+                Err(ProviderError::unsupported("place_call_with_media(Video)"))
+            }
         }
     }
 

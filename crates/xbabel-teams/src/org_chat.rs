@@ -144,7 +144,8 @@ struct OrgLiveDirectoryHandle {
 
 impl std::fmt::Debug for OrgLiveDirectoryHandle {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("OrgLiveDirectoryHandle").finish_non_exhaustive()
+        f.debug_struct("OrgLiveDirectoryHandle")
+            .finish_non_exhaustive()
     }
 }
 
@@ -302,15 +303,19 @@ impl TeamsOrgLibraryChat {
 
     /// Record a typing hint on an open Org Conversation or Channel.
     pub fn apply_typing_hint(&mut self, hint: TypingHint) {
-        self.typing_hints
-            .retain(|row| !(row.conversation_or_channel_id == hint.conversation_or_channel_id && row.participant_id == hint.participant_id));
+        self.typing_hints.retain(|row| {
+            !(row.conversation_or_channel_id == hint.conversation_or_channel_id
+                && row.participant_id == hint.participant_id)
+        });
         self.typing_hints.push(hint);
     }
 
     /// Clear a typing hint for one participant on a Conversation or Channel.
     pub fn clear_typing_hint(&mut self, conversation_or_channel_id: &str, participant_id: &str) {
-        self.typing_hints
-            .retain(|row| !(row.conversation_or_channel_id == conversation_or_channel_id && row.participant_id == participant_id));
+        self.typing_hints.retain(|row| {
+            !(row.conversation_or_channel_id == conversation_or_channel_id
+                && row.participant_id == participant_id)
+        });
     }
 
     /// Append a live incoming `ChatLine` to a cached Conversation (deduped by message id).
@@ -367,8 +372,7 @@ impl TeamsOrgLibraryChat {
 
     /// Remember a **ScheduledMessage** returned by chatsvc (Hub does not invent the clock).
     pub fn remember_scheduled_message(&mut self, message: ScheduledMessage) {
-        self.scheduled_messages
-            .retain(|row| row.id != message.id);
+        self.scheduled_messages.retain(|row| row.id != message.id);
         self.scheduled_messages.push(message);
     }
 
@@ -420,14 +424,7 @@ impl TeamsOrgLibraryChat {
         text: &str,
         region: &str,
     ) -> Result<(), ProviderError> {
-        send_org_text(
-            transport,
-            conversation_id,
-            text,
-            &self.display_name,
-            region,
-        )
-        .await?;
+        send_org_text(transport, conversation_id, text, &self.display_name, region).await?;
         self.sent_texts
             .push((conversation_id.to_string(), text.to_string()));
         Ok(())
@@ -573,14 +570,20 @@ impl ChatProvider for TeamsOrgLibraryChat {
         title: &str,
     ) -> Result<(), ProviderError> {
         if !self.histories.contains_key(conversation_id)
-            && !self.conversations.iter().any(|row| row.id == conversation_id)
+            && !self
+                .conversations
+                .iter()
+                .any(|row| row.id == conversation_id)
             && !self.channels.iter().any(|row| row.id == conversation_id)
         {
             return Err(ProviderError::new(
                 "Org-GIF braucht offene Conversation/Channel; Hub nutzt send_org_gif",
             ));
         }
-        let lines = self.histories.entry(conversation_id.to_string()).or_default();
+        let lines = self
+            .histories
+            .entry(conversation_id.to_string())
+            .or_default();
         lines.push(ChatLine {
             id: format!("gif-{}", lines.len() + 1),
             body: title.to_string(),
@@ -594,10 +597,7 @@ impl ChatProvider for TeamsOrgLibraryChat {
         Ok(())
     }
 
-    fn search_directory_people(
-        &self,
-        query: &str,
-    ) -> Result<Vec<DirectoryPerson>, ProviderError> {
+    fn search_directory_people(&self, query: &str) -> Result<Vec<DirectoryPerson>, ProviderError> {
         if let Some(message) = &self.directory_search_error {
             return Err(ProviderError::new(message.clone()));
         }
@@ -614,7 +614,8 @@ impl ChatProvider for TeamsOrgLibraryChat {
         person: &DirectoryPerson,
     ) -> Result<(ConversationSummary, Participant), ProviderError> {
         let (conversation, participant) = if let Some(live) = &self.live_directory {
-            live.transport.open_directory_person(&live.runtime, person)?
+            live.transport
+                .open_directory_person(&live.runtime, person)?
         } else {
             let mut pair = [self.my_user_id.as_str(), person.id.as_str()];
             pair.sort();
@@ -712,11 +713,7 @@ impl ChatProvider for TeamsOrgLibraryChat {
         Ok(())
     }
 
-    fn set_typing(
-        &mut self,
-        conversation_id: &str,
-        active: bool,
-    ) -> Result<(), ProviderError> {
+    fn set_typing(&mut self, conversation_id: &str, active: bool) -> Result<(), ProviderError> {
         let my_user_id = self.my_user_id.clone();
         if active {
             self.apply_typing_hint(TypingHint {
@@ -1177,11 +1174,7 @@ pub async fn edit_org_message<T: MessageTransport>(
     let messages = Messages::with_transport(transport, region);
     let html = escape_plain_text(text);
     messages
-        .edit_message(
-            &ConversationRef::chat(conversation_id),
-            message_id,
-            &html,
-        )
+        .edit_message(&ConversationRef::chat(conversation_id), message_id, &html)
         .await
         .map_err(|err| ProviderError::new(err.to_string()))
 }
@@ -1271,11 +1264,7 @@ pub async fn add_org_reaction<T: MessageTransport>(
         .ok_or_else(|| ProviderError::new(format!("unbekannte Reaktion: {reaction}")))?;
     let messages = Messages::with_transport(transport, region);
     messages
-        .set_emotion(
-            &ConversationRef::chat(conversation_id),
-            message_id,
-            &key,
-        )
+        .set_emotion(&ConversationRef::chat(conversation_id), message_id, &key)
         .await
         .map_err(|err| ProviderError::new(err.to_string()))
 }

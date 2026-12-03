@@ -1,5 +1,5 @@
 use xbabel_babelfish::{
-    create_summary_draft, create_translate_draft, DraftTarget, FakeBabelfishLlm,
+    DraftTarget, FakeBabelfishLlm, create_summary_draft, create_translate_draft,
 };
 use xbabel_core::{AccountId, ContextKind, DraftProposalKind};
 use xbabel_store::{DraftStore, SqliteHubStore};
@@ -15,13 +15,8 @@ fn summary_helper_writes_chat_reply_draft_via_store() {
         conversation_id: Some("conv-1".into()),
     };
 
-    let draft = create_summary_draft(
-        &llm,
-        &mut store,
-        &target,
-        "Alice: ship Friday\nBob: ack",
-    )
-    .expect("create summary draft");
+    let draft = create_summary_draft(&llm, &mut store, &target, "Alice: ship Friday\nBob: ack")
+        .expect("create summary draft");
 
     assert_eq!(draft.id, "draft-summary-1");
     assert_eq!(draft.kind, DraftProposalKind::ChatReply);
@@ -47,14 +42,8 @@ fn translate_helper_writes_chat_reply_draft_via_store() {
         conversation_id: Some("conv-dm".into()),
     };
 
-    let draft = create_translate_draft(
-        &llm,
-        &mut store,
-        &target,
-        "Ship on Friday",
-        "de-CH",
-    )
-    .expect("create translate draft");
+    let draft = create_translate_draft(&llm, &mut store, &target, "Ship on Friday", "de-CH")
+        .expect("create translate draft");
 
     assert_eq!(draft.id, "draft-translate-1");
     assert_eq!(draft.kind, DraftProposalKind::ChatReply);

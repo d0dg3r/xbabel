@@ -229,10 +229,7 @@ mod tests {
         assert!(list_fields.contains(&SettingsField::HubBackupImport));
         assert!(list_fields.contains(&SettingsField::HubBackupSaveAside));
         assert!(list_fields.contains(&SettingsField::HubBackupDelete));
-        let subtitle = cards[0]
-            .subtitle
-            .as_deref()
-            .expect("crypto explanation");
+        let subtitle = cards[0].subtitle.as_deref().expect("crypto explanation");
         assert!(subtitle.contains("Argon2id"));
         assert!(subtitle.contains("AES-256-GCM"));
     }
@@ -261,8 +258,7 @@ mod tests {
         assert_eq!(hub.hub_backup_seal_label(), "HubBackup jetzt versiegeln");
         assert!(!hub.settings_babelfish_studio_card().title.contains('ß'));
         assert!(
-            !hub
-                .settings_babelfish_studio_card()
+            !hub.settings_babelfish_studio_card()
                 .subtitle
                 .as_deref()
                 .unwrap_or("")

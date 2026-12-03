@@ -3760,7 +3760,9 @@ impl HubController {
             return self.settings_teams_profile_dir_create_failed(path, error);
         }
         if looks_like_raw_json_or_http_body(message) {
-            return self.settings_account_sync_failed_cache_available().to_string();
+            return self
+                .settings_account_sync_failed_cache_available()
+                .to_string();
         }
         message.to_string()
     }
@@ -3771,9 +3773,7 @@ impl HubController {
             InterfaceLanguage::German => {
                 "Anmeldung oder Sync fehlgeschlagen. Zwischengespeicherte Daten bleiben verfügbar."
             }
-            InterfaceLanguage::English => {
-                "Sign-in or sync failed. Cached data stays available."
-            }
+            InterfaceLanguage::English => "Sign-in or sync failed. Cached data stays available.",
         }
     }
 

@@ -117,7 +117,10 @@ impl ImapMailbox for LiveImapMailbox {
             .collect::<Vec<_>>()
             .join(",");
         let fetches = session
-            .uid_fetch(uid_set, "(UID ENVELOPE BODY.PEEK[HEADER.FIELDS (SUBJECT FROM TO CC DATE)])")
+            .uid_fetch(
+                uid_set,
+                "(UID ENVELOPE BODY.PEEK[HEADER.FIELDS (SUBJECT FROM TO CC DATE)])",
+            )
             .map_err(|err| format!("IMAP FETCH failed: {err}"))?;
         let mut messages = Vec::new();
         for fetch in fetches.iter() {

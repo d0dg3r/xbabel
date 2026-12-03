@@ -268,18 +268,17 @@ impl HubController {
         let level_label = self.calls_health_level_label(health.level);
         let loss_whole = health.packet_loss_tenths_percent / 10;
         let loss_tenths = health.packet_loss_tenths_percent % 10;
-        let limitation_suffix = if health.cpu_limited
-            || health.limitation == xbabel_core::CallHealthLimitation::Cpu
-        {
-            " · CPU"
-        } else if health.limitation == xbabel_core::CallHealthLimitation::Bandwidth {
-            match self.interface_language {
-                InterfaceLanguage::German => " · Bandbreite",
-                InterfaceLanguage::English => " · Bandwidth",
-            }
-        } else {
-            ""
-        };
+        let limitation_suffix =
+            if health.cpu_limited || health.limitation == xbabel_core::CallHealthLimitation::Cpu {
+                " · CPU"
+            } else if health.limitation == xbabel_core::CallHealthLimitation::Bandwidth {
+                match self.interface_language {
+                    InterfaceLanguage::German => " · Bandbreite",
+                    InterfaceLanguage::English => " · Bandwidth",
+                }
+            } else {
+                ""
+            };
         match self.interface_language {
             InterfaceLanguage::German => format!(
                 "Qualität: {level_label} · RTT {} ms · Verlust {loss_whole}.{loss_tenths}%{limitation_suffix}",

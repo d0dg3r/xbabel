@@ -132,9 +132,7 @@ impl OrgCallTransport for FakeOrgCallTransport {
         if let Some(message) = &self.fail_with {
             return Err(ProviderError::new(message.clone()));
         }
-        self.log
-            .borrow_mut()
-            .push(format!("join:{meeting_url}"));
+        self.log.borrow_mut().push(format!("join:{meeting_url}"));
         Ok(())
     }
 
@@ -233,9 +231,7 @@ impl OrgCallTransport for FakeOrgCallTransport {
             DeviceChoice::SystemDefault => "default",
             DeviceChoice::Device(key) => key.as_str(),
         };
-        self.log
-            .borrow_mut()
-            .push(format!("select_camera:{label}"));
+        self.log.borrow_mut().push(format!("select_camera:{label}"));
         Ok(())
     }
 
@@ -330,7 +326,11 @@ pub fn to_calling_spec(target: &CallTarget) -> Result<calling::CallSpec, Provide
             let meeting_data = meeting_data_json
                 .as_deref()
                 .and_then(|raw| serde_json::from_str::<serde_json::Value>(raw).ok())
-                .or_else(|| parsed.as_ref().and_then(|target| target.meeting_data.clone()));
+                .or_else(|| {
+                    parsed
+                        .as_ref()
+                        .and_then(|target| target.meeting_data.clone())
+                });
             let thread_id = conversation_id
                 .clone()
                 .or_else(|| parsed.as_ref().map(|target| target.thread_id.clone()))
@@ -668,15 +668,17 @@ pub fn map_call_update(update: calling::CallUpdate) -> Vec<CallEvent> {
                     },
                 })
                 .collect();
-            let shared_screen = entries.iter().find(|entry| entry.sharing).map(|entry| {
-                CallScreenShare {
-                    participant: Participant {
-                        id: entry.mri.clone(),
-                        display_name: entry.display_name.clone(),
-                        email: None,
-                    },
-                }
-            });
+            let shared_screen =
+                entries
+                    .iter()
+                    .find(|entry| entry.sharing)
+                    .map(|entry| CallScreenShare {
+                        participant: Participant {
+                            id: entry.mri.clone(),
+                            display_name: entry.display_name.clone(),
+                            email: None,
+                        },
+                    });
             vec![CallEvent::Media(CallMediaSurface {
                 tiles,
                 shared_screen,
@@ -743,7 +745,9 @@ pub trait OrgCallEnginePort: Send + Sync + 'static {
     ) -> Pin<Box<dyn Future<Output = Option<calling::CallHandle>> + Send + '_>>;
     fn decline_ring(&self, ring_id: u64);
     fn stop(&self) -> Pin<Box<dyn Future<Output = ()> + Send + '_>>;
-    fn list_cameras(&self) -> Pin<Box<dyn Future<Output = Vec<calling::CameraDevice>> + Send + '_>> {
+    fn list_cameras(
+        &self,
+    ) -> Pin<Box<dyn Future<Output = Vec<calling::CameraDevice>> + Send + '_>> {
         Box::pin(async { Vec::new() })
     }
     fn set_default_camera(&self, _camera: calling::DeviceChoice) {}
@@ -788,7 +792,9 @@ impl OrgCallEnginePort for calling::CallEngine {
         })
     }
 
-    fn list_cameras(&self) -> Pin<Box<dyn Future<Output = Vec<calling::CameraDevice>> + Send + '_>> {
+    fn list_cameras(
+        &self,
+    ) -> Pin<Box<dyn Future<Output = Vec<calling::CameraDevice>> + Send + '_>> {
         Box::pin(async move {
             tokio::task::spawn_blocking(calling::camera::list_cameras)
                 .await
@@ -1424,10 +1430,8 @@ impl<T: OrgCallTransport> CallProvider for TeamsOrgLibraryCall<T> {
         self.state = Some(CallState::Connected);
         self.muted = false;
         self.camera = camera;
-        self.events
-            .push(CallEvent::Progress(CallProgress::Calling));
-        self.events
-            .push(CallEvent::Progress(CallProgress::Ringing));
+        self.events.push(CallEvent::Progress(CallProgress::Calling));
+        self.events.push(CallEvent::Progress(CallProgress::Ringing));
         self.events.push(CallEvent::Camera(camera));
         self.events.push(CallEvent::Muted(false));
         self.events.push(CallEvent::State(CallState::Connected));
@@ -1459,8 +1463,7 @@ impl<T: OrgCallTransport> CallProvider for TeamsOrgLibraryCall<T> {
                     self.state = Some(CallState::Connected);
                     self.muted = false;
                     self.camera = camera;
-                    self.events
-                        .push(CallEvent::Progress(CallProgress::Calling));
+                    self.events.push(CallEvent::Progress(CallProgress::Calling));
                     self.events.push(CallEvent::Camera(camera));
                     self.events.push(CallEvent::State(CallState::Connected));
                     Ok(())

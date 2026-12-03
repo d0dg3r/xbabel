@@ -173,11 +173,21 @@ fn talk_and_bbb_stage_profiles_use_meeting_host_partitions() {
         url: "https://bbb.example.org/rooms/x/join".into(),
     };
     assert_eq!(
-        meeting_stage_partition(&AccountId("talk-1".into()), ContextKind::Work, &talk_link, None),
+        meeting_stage_partition(
+            &AccountId("talk-1".into()),
+            ContextKind::Work,
+            &talk_link,
+            None
+        ),
         "talk-cloud-work-lan"
     );
     assert_eq!(
-        meeting_stage_partition(&AccountId("stage:work".into()), ContextKind::Work, &bbb_link, None),
+        meeting_stage_partition(
+            &AccountId("stage:work".into()),
+            ContextKind::Work,
+            &bbb_link,
+            None
+        ),
         "bbb-bbb-example-org"
     );
     assert_eq!(
@@ -240,7 +250,10 @@ fn chromium_stage_spawn_failure_surfaces_error() {
             Some("chromium-test".into())
         }
 
-        fn spawn(&self, _command: &ProcessCommand) -> Result<Box<dyn ManagedProcess>, ProviderError> {
+        fn spawn(
+            &self,
+            _command: &ProcessCommand,
+        ) -> Result<Box<dyn ManagedProcess>, ProviderError> {
             Err(ProviderError::new("Stage spawn failed"))
         }
     }

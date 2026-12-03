@@ -13,8 +13,8 @@ use session::{Method, Request};
 use xbabel_core::{
     AccountId, CallProvider, CallStartMedia, CallState, ChannelSummary, ChatLine, ChatProvider,
     ContextKind, ConversationKind, ConversationSummary, DirectoryPerson, Participant,
-    PresenceProvider, PresenceStatus, ProviderError, ReadReceipt, ScheduledMessage, SessionHealth,
-    TypingHint,
+    PresenceProvider, PresenceStatus, ProviderError, ProviderErrorKind, ReadReceipt,
+    ScheduledMessage, SessionHealth, TypingHint,
 };
 
 use crate::org_chat::run_on_runtime;
@@ -370,10 +370,7 @@ pub async fn list_personal_conversations<T: MessageTransport>(
     ))
 }
 
-fn summaries_from_csa_chats(
-    rows: &[Value],
-    account_id: &AccountId,
-) -> Vec<ConversationSummary> {
+fn summaries_from_csa_chats(rows: &[Value], account_id: &AccountId) -> Vec<ConversationSummary> {
     rows.iter()
         .filter_map(|row| summary_from_csa_chat(row, account_id))
         .collect()
@@ -491,7 +488,7 @@ pub fn personal_not_researched(operation: PersonalOperation) -> ProviderError {
             "personal Teams operation `{}` unexpectedly open",
             operation.as_str()
         )),
-        Err(err) => ProviderError::new(err.to_string()),
+        Err(err) => ProviderError::with_kind(ProviderErrorKind::NotResearched, err.to_string()),
     }
 }
 
@@ -503,9 +500,12 @@ pub fn start_personal_realtime() -> Result<(), ProviderError> {
 /// Visible gate for Personal surfaces that are not a chatsvc `PersonalOperation` yet
 /// (Channel list, cards, GIFs, ScheduledMessage).
 pub fn personal_surface_not_researched(surface: &str) -> ProviderError {
-    ProviderError::new(format!(
-        "personal Teams operation `{surface}` is not researched yet; capture teams.live.com first"
-    ))
+    ProviderError::with_kind(
+        ProviderErrorKind::NotResearched,
+        format!(
+            "personal Teams operation `{surface}` is not researched yet; capture teams.live.com first"
+        ),
+    )
 }
 
 /// Personal ChatProvider holding CSA-mapped summaries (Hub cache / tests).
@@ -571,8 +571,10 @@ impl TeamsPersonalLibraryChat {
         runtime: tokio::runtime::Handle,
         session: session::Session,
     ) -> Self {
-        Self::connected(account_id, Vec::new())
-            .with_live_page_fetch(runtime, Arc::new(PersonalSessionPageFetchTransport::new(session)))
+        Self::connected(account_id, Vec::new()).with_live_page_fetch(
+            runtime,
+            Arc::new(PersonalSessionPageFetchTransport::new(session)),
+        )
     }
 
     /// Display name used when posting plain text on Personal `teams.live.com`.
@@ -712,10 +714,7 @@ impl ChatProvider for TeamsPersonalLibraryChat {
         Err(personal_surface_not_researched("gif"))
     }
 
-    fn search_directory_people(
-        &self,
-        query: &str,
-    ) -> Result<Vec<DirectoryPerson>, ProviderError> {
+    fn search_directory_people(&self, query: &str) -> Result<Vec<DirectoryPerson>, ProviderError> {
         if let Some(message) = &self.directory_search_error {
             return Err(ProviderError::new(message.clone()));
         }
@@ -731,8 +730,7 @@ impl ChatProvider for TeamsPersonalLibraryChat {
         &mut self,
         person: &DirectoryPerson,
     ) -> Result<(ConversationSummary, Participant), ProviderError> {
-        let (conversation, participant) =
-            open_personal_directory_person(person, &self.my_user_id)?;
+        let (conversation, participant) = open_personal_directory_person(person, &self.my_user_id)?;
         if !self
             .conversations
             .iter()
@@ -768,11 +766,7 @@ impl ChatProvider for TeamsPersonalLibraryChat {
         Err(personal_not_researched(PersonalOperation::DeleteMessage))
     }
 
-    fn set_typing(
-        &mut self,
-        _conversation_id: &str,
-        _active: bool,
-    ) -> Result<(), ProviderError> {
+    fn set_typing(&mut self, _conversation_id: &str, _active: bool) -> Result<(), ProviderError> {
         Err(personal_not_researched(PersonalOperation::Typing))
     }
 

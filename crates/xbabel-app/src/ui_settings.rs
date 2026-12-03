@@ -244,21 +244,19 @@ impl XbabelHubView {
                 );
             }
         }
-        list = list.child(
-            Self::settings_choice_button(
-                "settings-open-provider-catalog",
-                "+ Connect account or service",
-                matches!(
-                    self.hub.settings_studio_pane_mode(),
-                    SettingsStudioPaneMode::AddProviderCatalog(_)
-                ),
-                |this, _, cx| {
-                    this.hub.open_settings_provider_catalog();
-                    cx.notify();
-                },
-                cx,
+        list = list.child(Self::settings_choice_button(
+            "settings-open-provider-catalog",
+            "+ Connect account or service",
+            matches!(
+                self.hub.settings_studio_pane_mode(),
+                SettingsStudioPaneMode::AddProviderCatalog(_)
             ),
-        );
+            |this, _, cx| {
+                this.hub.open_settings_provider_catalog();
+                cx.notify();
+            },
+            cx,
+        ));
         list
     }
 
@@ -399,18 +397,20 @@ impl XbabelHubView {
                                             match this.hub.remove_account(&account_id) {
                                                 Ok(()) => {
                                                     this.hub.clear_settings_account_selection();
-                                                    this.onboarding_status = Some(onboarding_notice(
-                                                        this.hub.settings_account_deleted(),
-                                                        false,
-                                                    ));
+                                                    this.onboarding_status =
+                                                        Some(onboarding_notice(
+                                                            this.hub.settings_account_deleted(),
+                                                            false,
+                                                        ));
                                                 }
                                                 Err(err) => {
-                                                    this.onboarding_status = Some(onboarding_notice(
-                                                        this.hub.settings_delete_failed(
-                                                            &err.to_string(),
-                                                        ),
-                                                        false,
-                                                    ));
+                                                    this.onboarding_status =
+                                                        Some(onboarding_notice(
+                                                            this.hub.settings_delete_failed(
+                                                                &err.to_string(),
+                                                            ),
+                                                            false,
+                                                        ));
                                                 }
                                             }
                                         }
@@ -455,20 +455,17 @@ impl XbabelHubView {
                     .child(detail.security_session_line.clone()),
             );
         if !detail.calendar_sources.is_empty() {
-            let mut calendars = v_flex()
-                .id("settings-account-calendars")
-                .gap_2()
-                .child(
-                    div()
-                        .font_family(body.family)
-                        .font_weight(FontWeight(f32::from(body.weight)))
-                        .text_size(px(f32::from(body.size_px)))
-                        .text_color(Self::settings_rgba(body.color))
-                        .child(format!(
-                            "CalendarSources ({})",
-                            detail.calendar_sources.len()
-                        )),
-                );
+            let mut calendars = v_flex().id("settings-account-calendars").gap_2().child(
+                div()
+                    .font_family(body.family)
+                    .font_weight(FontWeight(f32::from(body.weight)))
+                    .text_size(px(f32::from(body.size_px)))
+                    .text_color(Self::settings_rgba(body.color))
+                    .child(format!(
+                        "CalendarSources ({})",
+                        detail.calendar_sources.len()
+                    )),
+            );
             for (idx, source) in detail.calendar_sources.iter().enumerate() {
                 let id_toggle = source.source_id.clone();
                 let id_color = source.source_id.clone();
@@ -522,10 +519,7 @@ impl XbabelHubView {
                             .font_weight(FontWeight(f32::from(meta.weight)))
                             .text_size(px(f32::from(meta.size_px)))
                             .text_color(Self::settings_rgba(meta.color))
-                            .child(
-                                self.hub
-                                    .settings_default_calendar_badge(ContextKind::Work),
-                            ),
+                            .child(self.hub.settings_default_calendar_badge(ContextKind::Work)),
                     );
                 }
                 if source.default_for_personal {
@@ -546,9 +540,7 @@ impl XbabelHubView {
                     self.hub.settings_switch_label(source.enabled),
                     source.enabled,
                     move |this, _, _| {
-                        let _ = this
-                            .hub
-                            .toggle_calendar_source(&id_toggle, next_enabled);
+                        let _ = this.hub.toggle_calendar_source(&id_toggle, next_enabled);
                     },
                     cx,
                 )));
@@ -817,8 +809,10 @@ impl XbabelHubView {
             let mut listener = match OAuthLoopbackListener::bind() {
                 Ok(l) => l,
                 Err(err) => {
-                    self.onboarding_status =
-                        Some(onboarding_notice(self.hub.settings_shown_message(&err), false));
+                    self.onboarding_status = Some(onboarding_notice(
+                        self.hub.settings_shown_message(&err),
+                        false,
+                    ));
                     return;
                 }
             };
@@ -1116,8 +1110,10 @@ impl XbabelHubView {
                 let mut listener = match OAuthLoopbackListener::bind() {
                     Ok(l) => l,
                     Err(err) => {
-                        self.onboarding_status =
-                            Some(onboarding_notice(self.hub.settings_shown_message(&err), false));
+                        self.onboarding_status = Some(onboarding_notice(
+                            self.hub.settings_shown_message(&err),
+                            false,
+                        ));
                         return;
                     }
                 };
@@ -1462,9 +1458,8 @@ impl XbabelHubView {
                     }
                     Err(err) => {
                         view.onboarding_status = Some(onboarding_notice(
-                            view.hub.settings_caldav_failed(
-                                &view.hub.settings_shown_message(&err),
-                            ),
+                            view.hub
+                                .settings_caldav_failed(&view.hub.settings_shown_message(&err)),
                             false,
                         ));
                     }
@@ -1588,8 +1583,7 @@ impl XbabelHubView {
 
         let selected = self.hub.selected_settings_area();
         let fields = self.hub.settings_fields(selected);
-        let show_connect =
-            fields.contains(&SettingsField::AccountConnect) && show_catalog_pane;
+        let show_connect = fields.contains(&SettingsField::AccountConnect) && show_catalog_pane;
         let show_remove = fields.contains(&SettingsField::AccountRemove);
         let show_jitsi = fields.contains(&SettingsField::JitsiBaseUrl);
         let show_quiet_hours = fields.contains(&SettingsField::WorkQuietHours)

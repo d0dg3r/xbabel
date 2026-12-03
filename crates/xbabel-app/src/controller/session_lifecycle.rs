@@ -200,11 +200,13 @@ impl TokioLiveTeamsBridge {
             handle,
             sender,
             std::sync::Arc::new(|spec, port| {
-                Box::pin(xbabel_teams::library_sessions::TeamsLibrarySession::connect_cdp(
-                    spec.account_id,
-                    spec.kind,
-                    port,
-                ))
+                Box::pin(
+                    xbabel_teams::library_sessions::TeamsLibrarySession::connect_cdp(
+                        spec.account_id,
+                        spec.kind,
+                        port,
+                    ),
+                )
             }),
         )
         .with_realtime_config(xbabel_teams::org_realtime::org_chat_realtime_config())
@@ -539,7 +541,8 @@ async fn run_org_chat_realtime(
                     let line = if matches!(
                         message.kind,
                         EventKind::NewMessage | EventKind::MessageUpdate
-                    ) && let Some(conversation_id) = message.conversation_id.as_deref()
+                    ) && let Some(conversation_id) =
+                        message.conversation_id.as_deref()
                         && let Some(message_id) = message.message_id.as_deref()
                     {
                         fetch_org_message_for_session(&msg_session, conversation_id, message_id)
@@ -687,9 +690,7 @@ impl HubController {
                     self.library_call_accounts.insert(account_id.clone());
                     self.attach_call_provider(Box::new(
                         xbabel_teams::org_call::TeamsOrgLiveCallProvider::new(
-                            account_id,
-                            cmd_tx,
-                            ev_rx,
+                            account_id, cmd_tx, ev_rx,
                         ),
                     ));
                 }
@@ -1154,8 +1155,9 @@ mod tests {
             .presence_from_provider(&personal.account_id)
             .expect_err("Personal Presence stays the library gate, not the page bridge");
         assert!(
-            personal_presence.contains("not researched"),
-            "windowless start must not install the page bridge: {personal_presence}"
+            personal_presence.kind == xbabel_core::ProviderErrorKind::NotResearched,
+            "windowless start must not install the page bridge: {}",
+            personal_presence.message
         );
 
         let org = hub
@@ -1164,7 +1166,8 @@ mod tests {
             .find(|spec| spec.kind == TeamsAccountKind::Org)
             .expect("org");
         assert_eq!(
-            hub.list_from_chat_provider(&org.account_id).expect("org list"),
+            hub.list_from_chat_provider(&org.account_id)
+                .expect("org list"),
             Vec::new(),
             "Org library Chat answers without scraping the Teams page"
         );
@@ -1270,18 +1273,19 @@ mod tests {
             .presence_from_provider(&personal.account_id)
             .expect_err("Personal Presence fails open; page bridge is not a substitute");
         assert!(
-            personal_presence.contains("not researched"),
-            "unexpected Personal Presence path: {personal_presence}"
+            personal_presence.kind == xbabel_core::ProviderErrorKind::NotResearched,
+            "unexpected Personal Presence path: {}",
+            personal_presence.message
         );
     }
 
     #[test]
     fn library_chatsvc_and_calling_errors_surface_in_hub_without_page_bridge_fallback() {
         use xbabel_core::{ConversationKind, ConversationSummary, PresenceStatus};
+        use xbabel_teams::TeamsAccountKind;
         use xbabel_teams::org_call::{FakeOrgCallTransport, TeamsOrgLibraryCall};
         use xbabel_teams::org_chat::TeamsOrgLibraryChat;
         use xbabel_teams::org_presence::TeamsOrgLibraryPresence;
-        use xbabel_teams::TeamsAccountKind;
 
         let spawn = RecordingProcessSpawner::with_binary("chromium-test");
         let mut hub = hub_with_org_and_personal();
@@ -1318,12 +1322,10 @@ mod tests {
             org.account_id.clone(),
             PresenceStatus::Available,
         ));
-        hub.attach_org_library_call(
-            TeamsOrgLibraryCall::connected(
-                org.account_id.clone(),
-                FakeOrgCallTransport::failing("calling signalling down"),
-            ),
-        );
+        hub.attach_org_library_call(TeamsOrgLibraryCall::connected(
+            org.account_id.clone(),
+            FakeOrgCallTransport::failing("calling signalling down"),
+        ));
 
         hub.note_live_session(org.account_id.clone(), 9444);
         hub.refresh_live_inbox();
@@ -2400,9 +2402,7 @@ mod tests {
                 vec![CallTile {
                     participant: ada.clone(),
                 }],
-                Some(CallScreenShare {
-                    participant: ada,
-                }),
+                Some(CallScreenShare { participant: ada }),
             ),
         );
 
@@ -2418,10 +2418,7 @@ mod tests {
             before,
             "Hub-owned Call media must not open a second Teams window"
         );
-        assert!(!matches!(
-            hub.teams_window_mode(&org),
-            TeamsWindow::Call(_)
-        ));
+        assert!(!matches!(hub.teams_window_mode(&org), TeamsWindow::Call(_)));
     }
 
     #[test]
@@ -2927,17 +2924,27 @@ mod tests {
             applied += hub.pump_live_teams_events();
             std::thread::sleep(Duration::from_millis(5));
         }
-        assert_eq!(applied, 2, "both Org and Personal attach events should arrive");
+        assert_eq!(
+            applied, 2,
+            "both Org and Personal attach events should arrive"
+        );
 
         let org = org_account_id(&hub);
         let personal = personal_account_id(&hub);
-        assert_eq!(hub.chat_provider_health(&org), Some(SessionHealth::Connected));
+        assert_eq!(
+            hub.chat_provider_health(&org),
+            Some(SessionHealth::Connected)
+        );
         assert_eq!(
             hub.chat_provider_health(&personal),
             Some(SessionHealth::Connected)
         );
         assert!(hub.teams_msal_persisted(&org));
-        assert_eq!(checks.load(Ordering::SeqCst), 3, "2 Org + 1 Personal handles");
+        assert_eq!(
+            checks.load(Ordering::SeqCst),
+            3,
+            "2 Org + 1 Personal handles"
+        );
         assert_eq!(spawn.commands().len(), 2, "neither Account restarted");
     }
 
@@ -3005,7 +3012,10 @@ mod tests {
             .map(|c| c.title.as_str())
             .collect();
         assert_eq!(work_titles, vec!["Work Ada"]);
-        assert_eq!(hub.chat_provider_health(&org), Some(SessionHealth::Connected));
+        assert_eq!(
+            hub.chat_provider_health(&org),
+            Some(SessionHealth::Connected)
+        );
         assert_eq!(
             hub.chat_provider_health(&personal),
             Some(SessionHealth::Connected)
@@ -3018,7 +3028,10 @@ mod tests {
             .map(|c| c.title.as_str())
             .collect();
         assert_eq!(personal_titles, vec!["Personal Grace"]);
-        assert_eq!(hub.chat_provider_health(&org), Some(SessionHealth::Connected));
+        assert_eq!(
+            hub.chat_provider_health(&org),
+            Some(SessionHealth::Connected)
+        );
         assert_eq!(
             hub.chat_provider_health(&personal),
             Some(SessionHealth::Connected)
@@ -3188,7 +3201,11 @@ mod tests {
             fn check(&self) -> BoxFuture<'_, SessionResult<()>> {
                 Box::pin(async { Ok(()) })
             }
-            fn open(&self, _app: App, _with_events: bool) -> BoxFuture<'_, SessionResult<Option<OpenedTab>>> {
+            fn open(
+                &self,
+                _app: App,
+                _with_events: bool,
+            ) -> BoxFuture<'_, SessionResult<Option<OpenedTab>>> {
                 Box::pin(async { Ok(None) })
             }
             fn wake(&self, _app: App) -> BoxFuture<'_, SessionResult<()>> {
@@ -3280,7 +3297,9 @@ mod tests {
             CallCommand::Dial { .. }
         ));
 
-        call_ev_tx.send(CallEvent::State(CallState::Connected)).unwrap();
+        call_ev_tx
+            .send(CallEvent::State(CallState::Connected))
+            .unwrap();
         call_ev_tx.send(CallEvent::Muted(true)).unwrap();
         let deadline = std::time::Instant::now() + Duration::from_secs(2);
         while !hub.is_call_muted() && std::time::Instant::now() < deadline {
@@ -3288,7 +3307,10 @@ mod tests {
             std::thread::sleep(Duration::from_millis(5));
         }
         assert!(hub.is_call_muted());
-        assert_eq!(hub.call_banner().map(|b| b.state), Some(CallState::Connected));
+        assert_eq!(
+            hub.call_banner().map(|b| b.state),
+            Some(CallState::Connected)
+        );
     }
 
     struct PersonalPageFetchFakeTransport {
@@ -3542,8 +3564,9 @@ mod tests {
         assert_eq!(applied, 2);
 
         hub.refresh_live_inbox();
-        hub.open_conversation("19:mia_me@unq.gbl.spaces")
-            .expect("opening Personal Conversation must load history despite unresearched read_receipts");
+        hub.open_conversation("19:mia_me@unq.gbl.spaces").expect(
+            "opening Personal Conversation must load history despite unresearched read_receipts",
+        );
         let thread = hub.open_thread().expect("open Personal thread");
         assert_eq!(thread.lines.len(), 1);
         assert_eq!(thread.lines[0].body, "<p>Hoi Joe!</p>");

@@ -27,12 +27,7 @@ impl MessageTransport for &Canned {
         self.requests.lock().unwrap().push(request.clone());
         Ok(ApiResponse {
             status: 200,
-            body: self
-                .answers
-                .lock()
-                .unwrap()
-                .pop_front()
-                .unwrap_or_default(),
+            body: self.answers.lock().unwrap().pop_front().unwrap_or_default(),
             retry_after: None,
         })
     }
@@ -81,9 +76,8 @@ async fn personal_search_returns_directory_person_from_teams_live() {
 
     let urls = transport.requests.lock().unwrap();
     assert!(
-        urls.iter().any(|req| {
-            req.url == "https://teams.live.com/api/mt/beta/users/searchUsers"
-        }),
+        urls.iter()
+            .any(|req| { req.url == "https://teams.live.com/api/mt/beta/users/searchUsers" }),
         "Personal search must hit teams.live.com searchUsers, got {urls:?}"
     );
 }
@@ -113,14 +107,10 @@ async fn org_search_returns_directory_person_from_substrate() {
         tenant_id: "tenant".into(),
     };
 
-    let hits = search_org_directory_people(
-        &transport,
-        &AccountId("teams-org".into()),
-        identity,
-        "Ada",
-    )
-    .await
-    .expect("Org DirectoryPerson search should succeed on a fake transport");
+    let hits =
+        search_org_directory_people(&transport, &AccountId("teams-org".into()), identity, "Ada")
+            .await
+            .expect("Org DirectoryPerson search should succeed on a fake transport");
 
     assert_eq!(hits.len(), 1);
     let hit = &hits[0];
@@ -156,10 +146,9 @@ async fn opening_org_directory_person_starts_conversation_with_participant() {
         email: Some("ada@contoso.example".into()),
     };
 
-    let (conversation, participant) =
-        open_org_directory_person(&transport, &person, "me", "emea")
-            .await
-            .expect("open Org DirectoryPerson");
+    let (conversation, participant) = open_org_directory_person(&transport, &person, "me", "emea")
+        .await
+        .expect("open Org DirectoryPerson");
 
     assert_eq!(conversation.id, "19:me_ada-id@unq.gbl.spaces");
     assert_eq!(conversation.account_id, AccountId("teams-org".into()));
@@ -283,8 +272,9 @@ fn org_library_chat_searches_live_substrate_when_connected() {
     assert_eq!(hits[0].email.as_deref(), Some("grace@contoso.example"));
     let urls = requests.lock().unwrap();
     assert!(
-        urls.iter()
-            .any(|req| req.url.contains("substrate.office.com/search/api/v1/suggestions")),
+        urls.iter().any(|req| req
+            .url
+            .contains("substrate.office.com/search/api/v1/suggestions")),
         "expected SubstrateSearch request, got {urls:?}"
     );
 }
@@ -325,7 +315,8 @@ fn org_library_chat_opens_directory_person_via_create_one_to_one() {
     let urls = requests.lock().unwrap();
     assert!(
         urls.iter().any(|req| {
-            req.url.contains("teams.cloud.microsoft/api/chatsvc/emea/v1/threads")
+            req.url
+                .contains("teams.cloud.microsoft/api/chatsvc/emea/v1/threads")
         }),
         "expected ThreadMembers::create_one_to_one POST, got {urls:?}"
     );

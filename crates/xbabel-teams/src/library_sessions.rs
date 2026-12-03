@@ -23,8 +23,7 @@ impl TeamsLibrarySession {
         session_transport: Arc<dyn Transport>,
         poll_transport: Arc<dyn Transport>,
     ) -> session::Result<Self> {
-        let session =
-            Session::with_transport(session_transport, SessionConfig::for_app()).await?;
+        let session = Session::with_transport(session_transport, SessionConfig::for_app()).await?;
         let poll_session =
             Session::with_transport(poll_transport, SessionConfig::for_app()).await?;
         Ok(Self {

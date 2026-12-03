@@ -4,8 +4,8 @@
 use std::collections::VecDeque;
 use std::sync::Mutex;
 
-use chatsvc::messages::MessageTransport;
 use chatsvc::Result as ChatResult;
+use chatsvc::messages::MessageTransport;
 use serde_json::{Value, json};
 use session::{ApiResponse, Method, Request};
 use xbabel_teams::org_chat::{
@@ -23,12 +23,7 @@ impl MessageTransport for &Canned {
         self.requests.lock().unwrap().push(request.clone());
         Ok(ApiResponse {
             status: 200,
-            body: self
-                .answers
-                .lock()
-                .unwrap()
-                .pop_front()
-                .unwrap_or_default(),
+            body: self.answers.lock().unwrap().pop_front().unwrap_or_default(),
             retry_after: None,
         })
     }
@@ -169,10 +164,7 @@ async fn undoes_soft_delete_on_org_conversation_via_chatsvc() {
         "unexpected url {}",
         requests[0].url
     );
-    assert_eq!(
-        requests[0].body,
-        Some(json!({"deletetime": null}))
-    );
+    assert_eq!(requests[0].body, Some(json!({"deletetime": null})));
 }
 
 #[tokio::test]
@@ -265,11 +257,7 @@ fn soft_deletes_own_message_on_org_provider() {
         );
     chat.soft_delete_message("19:ada_me@unq.gbl.spaces", "1000")
         .expect("soft-delete");
-    assert!(
-        chat.latest_messages("19:ada_me@unq.gbl.spaces")
-            .unwrap()[0]
-            .deleted
-    );
+    assert!(chat.latest_messages("19:ada_me@unq.gbl.spaces").unwrap()[0].deleted);
 }
 
 #[test]
@@ -287,11 +275,7 @@ fn undoes_soft_delete_on_org_provider() {
         .expect("soft-delete");
     chat.undo_delete_message("19:ada_me@unq.gbl.spaces", "1000")
         .expect("undo");
-    assert!(
-        !chat.latest_messages("19:ada_me@unq.gbl.spaces")
-            .unwrap()[0]
-            .deleted
-    );
+    assert!(!chat.latest_messages("19:ada_me@unq.gbl.spaces").unwrap()[0].deleted);
 }
 
 #[tokio::test]
@@ -494,7 +478,10 @@ fn personal_edit_message_fails_with_visible_gate() {
         .edit_message("19:a@thread.v2", "1", "x")
         .expect_err("Personal edit must fail openly");
     assert!(err.message.contains("not researched"));
-    assert!(err.message.contains(PersonalOperation::EditMessage.as_str()));
+    assert!(
+        err.message
+            .contains(PersonalOperation::EditMessage.as_str())
+    );
 }
 
 #[test]
@@ -509,7 +496,10 @@ fn personal_soft_delete_fails_with_visible_gate() {
         .soft_delete_message("19:a@thread.v2", "1")
         .expect_err("Personal soft-delete must fail openly");
     assert!(err.message.contains("not researched"));
-    assert!(err.message.contains(PersonalOperation::DeleteMessage.as_str()));
+    assert!(
+        err.message
+            .contains(PersonalOperation::DeleteMessage.as_str())
+    );
 }
 
 #[test]
@@ -524,7 +514,10 @@ fn personal_undo_delete_fails_with_visible_gate() {
         .undo_delete_message("19:a@thread.v2", "1")
         .expect_err("Personal undo must fail openly");
     assert!(err.message.contains("not researched"));
-    assert!(err.message.contains(PersonalOperation::DeleteMessage.as_str()));
+    assert!(
+        err.message
+            .contains(PersonalOperation::DeleteMessage.as_str())
+    );
 }
 
 #[test]
@@ -567,5 +560,8 @@ fn personal_read_receipts_fail_with_visible_gate() {
         .read_receipts("19:a@thread.v2")
         .expect_err("Personal read receipts must fail openly");
     assert!(err.message.contains("not researched"));
-    assert!(err.message.contains(PersonalOperation::ReadReceipts.as_str()));
+    assert!(
+        err.message
+            .contains(PersonalOperation::ReadReceipts.as_str())
+    );
 }

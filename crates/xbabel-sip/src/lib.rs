@@ -12,7 +12,11 @@ pub fn sip_secret_key(account_id: &AccountId, endpoint_id: &str) -> String {
 
 /// Minimal registrar seam so Hub tests never need a live PBX.
 pub trait SipRegistrar {
-    fn register(&mut self, endpoint: &SipEndpointConfig, password: &str) -> Result<(), ProviderError>;
+    fn register(
+        &mut self,
+        endpoint: &SipEndpointConfig,
+        password: &str,
+    ) -> Result<(), ProviderError>;
     fn unregister(&mut self, endpoint_id: &str) -> Result<(), ProviderError>;
     fn health(&self, endpoint_id: &str) -> Option<SessionHealth>;
 }
@@ -30,7 +34,9 @@ impl SipRegistrar for FakeSipRegistrar {
         password: &str,
     ) -> Result<(), ProviderError> {
         if endpoint.registrar.trim().is_empty() || endpoint.username.trim().is_empty() {
-            return Err(ProviderError::new("SIP registrar und username sind Pflicht"));
+            return Err(ProviderError::new(
+                "SIP registrar und username sind Pflicht",
+            ));
         }
         if password.is_empty() {
             return Err(ProviderError::new("SIP password fehlt"));

@@ -2,11 +2,9 @@
 
 use std::collections::HashMap;
 
-use chatsvc::cards::CardTransport;
 use chatsvc::PresenceService;
-use xbabel_core::{
-    AccountId, PresenceProvider, PresenceStatus, ProviderError, SessionHealth,
-};
+use chatsvc::cards::CardTransport;
+use xbabel_core::{AccountId, PresenceProvider, PresenceStatus, ProviderError, SessionHealth};
 
 /// Org PresenceProvider backed by a chatsvc presence snapshot (no Chromium).
 #[derive(Debug, Clone)]

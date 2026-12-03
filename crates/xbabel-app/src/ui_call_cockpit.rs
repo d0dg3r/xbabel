@@ -346,12 +346,12 @@ impl XbabelHubView {
             );
 
         let audio_popover_menu = self.audio_popover_open.then(|| {
-            let noise_row = h_flex()
-                .items_center()
-                .flex_wrap()
-                .gap_1()
-                .children(audio_popover_state.noise_options.into_iter().enumerate().map(
-                    |(idx, opt)| {
+            let noise_row = h_flex().items_center().flex_wrap().gap_1().children(
+                audio_popover_state
+                    .noise_options
+                    .into_iter()
+                    .enumerate()
+                    .map(|(idx, opt)| {
                         let account = audio_noise_id.clone();
                         let mode = opt.mode;
                         Self::pill_button(
@@ -364,62 +364,62 @@ impl XbabelHubView {
                             },
                             cx,
                         )
-                    },
-                ));
-            let mic_list = v_flex().gap_1().children(
-                audio_popover_state
-                    .inputs
-                    .into_iter()
-                    .enumerate()
-                    .map(|(idx, opt)| {
-                        let account = audio_input_id.clone();
-                        let choice = opt.choice.clone();
-                        let label = if opt.selected {
-                            format!("• {}", opt.label)
-                        } else {
-                            opt.label
-                        };
-                        div()
-                            .id(("call-audio-input-option", idx))
-                            .px_2()
-                            .py_1()
-                            .rounded_sm()
-                            .cursor_pointer()
-                            .when(opt.selected, |row| row.bg(rgb(BORDER_HEX)))
-                            .on_click(cx.listener(move |this, _, _, cx| {
-                                let _ = this.hub.select_call_audio_input(&account, choice.clone());
-                                cx.notify();
-                            }))
-                            .child(Self::shell_text(meta, label))
                     }),
             );
-            let speaker_list = v_flex().gap_1().children(
-                audio_popover_state
-                    .outputs
-                    .into_iter()
-                    .enumerate()
-                    .map(|(idx, opt)| {
-                        let account = audio_output_id.clone();
-                        let choice = opt.choice.clone();
-                        let label = if opt.selected {
-                            format!("• {}", opt.label)
-                        } else {
-                            opt.label
-                        };
-                        div()
-                            .id(("call-audio-output-option", idx))
-                            .px_2()
-                            .py_1()
-                            .rounded_sm()
-                            .cursor_pointer()
-                            .when(opt.selected, |row| row.bg(rgb(BORDER_HEX)))
-                            .on_click(cx.listener(move |this, _, _, cx| {
-                                let _ = this.hub.select_call_audio_output(&account, choice.clone());
-                                cx.notify();
-                            }))
-                            .child(Self::shell_text(meta, label))
-                    }),
-            );
+            let mic_list =
+                v_flex()
+                    .gap_1()
+                    .children(audio_popover_state.inputs.into_iter().enumerate().map(
+                        |(idx, opt)| {
+                            let account = audio_input_id.clone();
+                            let choice = opt.choice.clone();
+                            let label = if opt.selected {
+                                format!("• {}", opt.label)
+                            } else {
+                                opt.label
+                            };
+                            div()
+                                .id(("call-audio-input-option", idx))
+                                .px_2()
+                                .py_1()
+                                .rounded_sm()
+                                .cursor_pointer()
+                                .when(opt.selected, |row| row.bg(rgb(BORDER_HEX)))
+                                .on_click(cx.listener(move |this, _, _, cx| {
+                                    let _ =
+                                        this.hub.select_call_audio_input(&account, choice.clone());
+                                    cx.notify();
+                                }))
+                                .child(Self::shell_text(meta, label))
+                        },
+                    ));
+            let speaker_list =
+                v_flex()
+                    .gap_1()
+                    .children(audio_popover_state.outputs.into_iter().enumerate().map(
+                        |(idx, opt)| {
+                            let account = audio_output_id.clone();
+                            let choice = opt.choice.clone();
+                            let label = if opt.selected {
+                                format!("• {}", opt.label)
+                            } else {
+                                opt.label
+                            };
+                            div()
+                                .id(("call-audio-output-option", idx))
+                                .px_2()
+                                .py_1()
+                                .rounded_sm()
+                                .cursor_pointer()
+                                .when(opt.selected, |row| row.bg(rgb(BORDER_HEX)))
+                                .on_click(cx.listener(move |this, _, _, cx| {
+                                    let _ =
+                                        this.hub.select_call_audio_output(&account, choice.clone());
+                                    cx.notify();
+                                }))
+                                .child(Self::shell_text(meta, label))
+                        },
+                    ));
             v_flex()
                 .id("call-audio-popover-menu")
                 .gap_2()
@@ -430,23 +430,24 @@ impl XbabelHubView {
                 .border_color(rgb(BORDER_HEX))
                 .child(Self::shell_text(body, audio_popover_state.noise_heading))
                 .child(noise_row)
-                .child(Self::shell_text(body, audio_popover_state.microphone_heading))
+                .child(Self::shell_text(
+                    body,
+                    audio_popover_state.microphone_heading,
+                ))
                 .child(mic_list)
                 .child(Self::shell_text(body, audio_popover_state.speaker_heading))
                 .child(speaker_list)
-                .child(
-                    h_flex().justify_end().child(Self::shell_action(
-                        "call-audio-refresh-devices",
-                        audio_popover_state.refresh_label,
-                        surface::ShellAction::Refresh,
-                        paints,
-                        move |this, _, cx| {
-                            let _ = this.hub.refresh_call_audio_devices(&audio_refresh_id);
-                            cx.notify();
-                        },
-                        cx,
-                    )),
-                )
+                .child(h_flex().justify_end().child(Self::shell_action(
+                    "call-audio-refresh-devices",
+                    audio_popover_state.refresh_label,
+                    surface::ShellAction::Refresh,
+                    paints,
+                    move |this, _, cx| {
+                        let _ = this.hub.refresh_call_audio_devices(&audio_refresh_id);
+                        cx.notify();
+                    },
+                    cx,
+                )))
         });
 
         let picker_menu = self.camera_picker_open.then(|| {
@@ -542,8 +543,9 @@ impl XbabelHubView {
                                 .rounded_sm()
                                 .cursor_pointer()
                                 .on_click(cx.listener(move |this, _, _, cx| {
-                                    let _ =
-                                        this.hub.start_screen_share_source(&account, source.clone());
+                                    let _ = this
+                                        .hub
+                                        .start_screen_share_source(&account, source.clone());
                                     this.share_picker_open = false;
                                     this.sync_call_pictures(cx);
                                     cx.notify();
@@ -639,7 +641,9 @@ impl XbabelHubView {
                                     .bg(rgb(BG_NAVY))
                                     .border_1()
                                     .border_color(rgb(BORDER_HEX))
-                                    .child(div().px_2().py_1().child(Self::shell_text(meta, heading)))
+                                    .child(
+                                        div().px_2().py_1().child(Self::shell_text(meta, heading)),
+                                    )
                                     .when_some(screen_image, |box_el, image| {
                                         box_el.child(
                                             img(ImageSource::Render(image))

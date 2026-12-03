@@ -56,11 +56,7 @@ impl HubController {
 
     /// Boot default: catalog when no **Account**s, otherwise detail for the first **Account**.
     pub(crate) fn initial_settings_studio_pane(&self) -> SettingsStudioPaneMode {
-        if let Some(first) = self
-            .collect_settings_account_summaries()
-            .into_iter()
-            .next()
-        {
+        if let Some(first) = self.collect_settings_account_summaries().into_iter().next() {
             SettingsStudioPaneMode::AccountDetail(first.account_id)
         } else {
             SettingsStudioPaneMode::AddProviderCatalog(OnboardingProviderKind::TeamsOrg)
@@ -395,7 +391,10 @@ mod tests {
                 secret: false,
             }
         );
-        assert_eq!(teams.primary_commit_label, hub.settings_open_teams_sign_in());
+        assert_eq!(
+            teams.primary_commit_label,
+            hub.settings_open_teams_sign_in()
+        );
 
         let google = catalog
             .iter()
@@ -509,7 +508,10 @@ mod tests {
             hub.settings_studio_pane_mode(),
             SettingsStudioPaneMode::AddProviderCatalog(OnboardingProviderKind::TeamsOrg)
         );
-        assert_eq!(hub.settings_back_to_account_label(), Some("Back to account"));
+        assert_eq!(
+            hub.settings_back_to_account_label(),
+            Some("Back to account")
+        );
 
         hub.back_to_settings_account();
         assert_eq!(
@@ -547,15 +549,12 @@ mod tests {
         let form = hub.settings_onboarding_form();
         assert_eq!(form.kind, OnboardingProviderKind::Matrix);
         assert!(form.required_fields.secret);
-        assert_eq!(
-            form.primary_commit_label,
-            hub.settings_discover_calendars()
-        );
+        assert_eq!(form.primary_commit_label, hub.settings_discover_calendars());
     }
 
     #[test]
     fn onboarding_front_surface_keeps_one_filled_gold_commit_button() {
-        use crate::surface::{settings_front_actions, SurfaceColor};
+        use crate::surface::{SurfaceColor, settings_front_actions};
 
         let store = SqliteHubStore::open_in_memory().expect("store");
         let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
@@ -598,10 +597,7 @@ mod tests {
         ));
 
         hub.set_settings_search_query("Remove account");
-        hub.choose_settings_search_hit(
-            SettingsArea::Accounts,
-            Some(SettingsField::AccountRemove),
-        );
+        hub.choose_settings_search_hit(SettingsArea::Accounts, Some(SettingsField::AccountRemove));
 
         assert_eq!(hub.selected_settings_area(), SettingsArea::Accounts);
         assert_eq!(

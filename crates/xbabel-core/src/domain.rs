@@ -614,10 +614,22 @@ pub struct DirectoryPerson {
 /// **Conversation** or **Channel**.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum MessagePart {
-    File { name: String, url: String },
-    AdaptiveCard { card_id: String, content_json: String },
-    Reaction { key: String, user_id: Option<String> },
-    Gif { url: String, title: String },
+    File {
+        name: String,
+        url: String,
+    },
+    AdaptiveCard {
+        card_id: String,
+        content_json: String,
+    },
+    Reaction {
+        key: String,
+        user_id: Option<String>,
+    },
+    Gif {
+        url: String,
+        title: String,
+    },
 }
 
 /// One line on the latest page of a `Conversation` or **Channel**.

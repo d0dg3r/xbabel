@@ -235,7 +235,9 @@ mod tests {
 
     #[test]
     fn chats_rail_unread_count_follows_the_active_context() {
-        use xbabel_core::{AccountId, ContextFilter, ContextKind, ConversationKind, ConversationSummary};
+        use xbabel_core::{
+            AccountId, ContextFilter, ContextKind, ConversationKind, ConversationSummary,
+        };
 
         let store = SqliteHubStore::open_in_memory().expect("store");
         let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");

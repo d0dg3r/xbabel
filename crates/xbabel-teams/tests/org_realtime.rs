@@ -3,8 +3,8 @@
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use chatsvc::messages::MessageTransport;
 use chatsvc::Result as ChatResult;
+use chatsvc::messages::MessageTransport;
 use serde_json::{Value, json};
 use session::{
     ApiResponse, App, BoxFuture, Diagnosis, OpenedTab, Request, Result as SessionResult, Session,
@@ -47,7 +47,11 @@ impl Transport for RealtimeFakeTransport {
         Box::pin(async { Ok(()) })
     }
 
-    fn open(&self, _app: App, with_events: bool) -> BoxFuture<'_, SessionResult<Option<OpenedTab>>> {
+    fn open(
+        &self,
+        _app: App,
+        with_events: bool,
+    ) -> BoxFuture<'_, SessionResult<Option<OpenedTab>>> {
         let bindings = Arc::clone(&self.bindings);
         let events_tx_slot = Arc::clone(&self.events_tx);
         let payloads = self.initial_payloads.clone();
@@ -60,7 +64,9 @@ impl Transport for RealtimeFakeTransport {
             tokio::spawn(async move {
                 while let Some(cmd) = channel.commands.recv().await {
                     let answer = match cmd.method.as_str() {
-                        "Runtime.evaluate" => json!({"result": {"type": "string", "value": "ready"}}),
+                        "Runtime.evaluate" => {
+                            json!({"result": {"type": "string", "value": "ready"}})
+                        }
                         "Page.addScriptToEvaluateOnNewDocument" => json!({"identifier": "1"}),
                         "Runtime.addBinding" => {
                             if let Some(name) = cmd.params.get("name").and_then(Value::as_str) {
@@ -249,13 +255,17 @@ async fn org_realtime_forwards_presence_update_into_library_presence() {
         }]
     );
 
-    let mut presence =
-        TeamsOrgLibraryPresence::connected(AccountId("teams-org".into()), PresenceStatus::Available);
+    let mut presence = TeamsOrgLibraryPresence::connected(
+        AccountId("teams-org".into()),
+        PresenceStatus::Available,
+    );
     for update in &updates {
         presence.apply_presence_update(&update.participant_id, update.status);
     }
     assert_eq!(
-        presence.presence_for_participant("ada-guid").expect("cached"),
+        presence
+            .presence_for_participant("ada-guid")
+            .expect("cached"),
         PresenceStatus::InCall
     );
 

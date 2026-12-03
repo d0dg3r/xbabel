@@ -61,7 +61,11 @@ pub fn fetch_google_people(
     let parsed: Value =
         serde_json::from_str(&body).map_err(|err| format!("People JSON invalid: {err}"))?;
     let mut entries = Vec::new();
-    for person in parsed["connections"].as_array().cloned().unwrap_or_default() {
+    for person in parsed["connections"]
+        .as_array()
+        .cloned()
+        .unwrap_or_default()
+    {
         let display_name = person["names"]
             .as_array()
             .and_then(|names| names.first())
@@ -94,7 +98,11 @@ fn gmail_header_values(payload: &Value, name: &str) -> Vec<String> {
         .as_array()
         .into_iter()
         .flatten()
-        .filter(|h| h["name"].as_str().is_some_and(|n| n.eq_ignore_ascii_case(name)))
+        .filter(|h| {
+            h["name"]
+                .as_str()
+                .is_some_and(|n| n.eq_ignore_ascii_case(name))
+        })
         .filter_map(|h| h["value"].as_str().map(str::to_string))
         .collect()
 }

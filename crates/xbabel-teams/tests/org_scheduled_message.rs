@@ -3,8 +3,8 @@
 
 use std::sync::Mutex;
 
-use chatsvc::messages::MessageTransport;
 use chatsvc::Result as ChatResult;
+use chatsvc::messages::MessageTransport;
 use serde_json::json;
 use session::{ApiResponse, Method, Request};
 use xbabel_core::AccountId;
@@ -96,7 +96,10 @@ async fn creates_scheduled_message_on_org_conversation_via_chatsvc() {
 
     assert_eq!(created.id, "d1");
     assert_eq!(created.account_id, AccountId("teams-org".into()));
-    assert_eq!(created.conversation_or_channel_id, "19:ada_me@unq.gbl.spaces");
+    assert_eq!(
+        created.conversation_or_channel_id,
+        "19:ada_me@unq.gbl.spaces"
+    );
     assert_eq!(created.body, "hello later");
     assert_eq!(created.send_at_epoch_secs, SEND_AT_EPOCH_SECS);
 
@@ -130,7 +133,10 @@ async fn creates_scheduled_message_on_org_channel_via_chatsvc() {
     .expect("create ScheduledMessage on Channel should succeed");
 
     assert_eq!(created.id, "d1");
-    assert_eq!(created.conversation_or_channel_id, "19:channel-general@thread.tacv2");
+    assert_eq!(
+        created.conversation_or_channel_id,
+        "19:channel-general@thread.tacv2"
+    );
     assert_eq!(created.body, "channel later");
 
     let requests = transport.requests.lock().unwrap().clone();

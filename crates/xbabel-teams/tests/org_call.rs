@@ -122,7 +122,6 @@ fn place_while_connected_refuses_second_call_on_same_account() {
     );
 }
 
-
 #[test]
 fn joins_scheduled_org_teams_meeting_as_call_via_fake_transport() {
     let log = Rc::new(RefCell::new(Vec::new()));
@@ -134,15 +133,12 @@ fn joins_scheduled_org_teams_meeting_as_call_via_fake_transport() {
         .expect("Org scheduled meeting joins as a Call");
 
     assert_eq!(call.call_state(), Some(CallState::Connected));
-    assert_eq!(
-        log.borrow().as_slice(),
-        &[format!("join:{url}")]
-    );
+    assert_eq!(log.borrow().as_slice(), &[format!("join:{url}")]);
 }
 
 #[test]
 fn connected_org_call_exposes_tiles_and_shared_screen_without_real_media() {
-    use xbabel_core::{CallTile, CallScreenShare, Participant};
+    use xbabel_core::{CallScreenShare, CallTile, Participant};
 
     let log = Rc::new(RefCell::new(Vec::new()));
     let transport = FakeOrgCallTransport::recording(Rc::clone(&log));
@@ -164,8 +160,7 @@ fn connected_org_call_exposes_tiles_and_shared_screen_without_real_media() {
             }),
         );
 
-    call.place_call("19:ada_me@unq.gbl.spaces")
-        .expect("place");
+    call.place_call("19:ada_me@unq.gbl.spaces").expect("place");
 
     let media = call
         .call_media()
@@ -260,12 +255,10 @@ fn command_dial_audio_and_video_emit_progress_and_calling_specs() {
 
 #[test]
 fn maps_calling_engine_events_updates_and_server_mute() {
-    use xbabel_core::{
-        CallCommand, CallEndKind, CallEvent, CallProgress, CallRenegotiationKind,
-    };
+    use xbabel_core::{CallCommand, CallEndKind, CallEvent, CallProgress, CallRenegotiationKind};
     use xbabel_teams::org_call::{map_call_update, map_engine_event, to_calling_command};
     use xbabel_teams::rusty_teams_libs::calling::{
-        self, Caller, CallUpdate, EndKind, EngineEvent, IncomingRing, MuteCommand, Progress,
+        self, CallUpdate, Caller, EndKind, EngineEvent, IncomingRing, MuteCommand, Progress,
     };
 
     let incoming = map_engine_event(EngineEvent::Incoming(IncomingRing {
@@ -415,7 +408,10 @@ async fn calling_engine_bridge_places_answers_declines_and_forwards_events() {
         }
 
         fn decline_ring(&self, ring_id: u64) {
-            self.log.lock().unwrap().push(format!("decline_ring:{ring_id}"));
+            self.log
+                .lock()
+                .unwrap()
+                .push(format!("decline_ring:{ring_id}"));
         }
 
         fn stop(&self) -> std::pin::Pin<Box<dyn std::future::Future<Output = ()> + Send + '_>> {
@@ -517,7 +513,11 @@ async fn calling_engine_bridge_places_answers_declines_and_forwards_events() {
     );
 
     let recorded = log.lock().unwrap().clone();
-    assert!(recorded.iter().any(|entry| entry.contains("start_call:camera=false")));
+    assert!(
+        recorded
+            .iter()
+            .any(|entry| entry.contains("start_call:camera=false"))
+    );
     assert!(recorded.iter().any(|entry| entry == "accept_ring:99:Video"));
     assert!(recorded.iter().any(|entry| entry == "decline_ring:100"));
 }
@@ -530,7 +530,8 @@ fn live_call_provider_dispatches_commands_and_tracks_state() {
 
     let (cmd_tx, mut cmd_rx) = mpsc::unbounded_channel();
     let (ev_tx, ev_rx) = mpsc::unbounded_channel();
-    let mut provider = TeamsOrgLiveCallProvider::new(AccountId("teams:org:1".into()), cmd_tx, ev_rx);
+    let mut provider =
+        TeamsOrgLiveCallProvider::new(AccountId("teams:org:1".into()), cmd_tx, ev_rx);
 
     provider
         .place_call_with_media("19:ada_me@unq.gbl.spaces", CallStartMedia::Video)
@@ -626,9 +627,9 @@ fn maps_camera_devices_and_video_stopped_across_core_seam() {
     );
 
     assert_eq!(
-        to_calling_command(&CallCommand::SelectCamera(DeviceChoice::Device(
-            "0".into(),
-        ))),
+        to_calling_command(&CallCommand::SelectCamera(
+            DeviceChoice::Device("0".into(),)
+        )),
         Some(calling::CallCommand::SelectCamera(
             calling::DeviceChoice::Device("0".into()),
         ))
@@ -705,15 +706,23 @@ async fn calling_engine_bridge_streams_bgra_video_frames_and_video_stopped() {
             media: CallStartMedia::Video,
         })
         .unwrap();
-    assert_eq!(event_rx.recv().await, Some(CallEvent::State(CallState::Connected)));
+    assert_eq!(
+        event_rx.recv().await,
+        Some(CallEvent::State(CallState::Connected))
+    );
 
-    let control = active_control.lock().unwrap().take().expect("active control");
+    let control = active_control
+        .lock()
+        .unwrap()
+        .take()
+        .expect("active control");
     let remote_pic = calling::VideoPicture::solid(4, 2, 10, 20, 30);
     let screen_pic = calling::VideoPicture::solid(2, 2, 40, 50, 60);
     let local_pic = calling::VideoPicture::solid(2, 2, 70, 80, 90);
-    control
-        .video
-        .publish(calling::VideoKey::Person("8:orgid:ada".into()), remote_pic.clone());
+    control.video.publish(
+        calling::VideoKey::Person("8:orgid:ada".into()),
+        remote_pic.clone(),
+    );
     control
         .video
         .publish(calling::VideoKey::Screen, screen_pic.clone());
@@ -1384,9 +1393,10 @@ async fn mid_call_screen_share_start_stop_renegotiates_and_separates_screen_vide
 
     let cam_pic = calling::VideoPicture::solid(2, 2, 10, 20, 30);
     let screen_pic = calling::VideoPicture::solid(4, 2, 40, 50, 60);
-    control
-        .video
-        .publish(calling::VideoKey::Person("8:orgid:ada".into()), cam_pic.clone());
+    control.video.publish(
+        calling::VideoKey::Person("8:orgid:ada".into()),
+        cam_pic.clone(),
+    );
     control
         .video
         .publish(calling::VideoKey::Screen, screen_pic.clone());
@@ -1681,13 +1691,17 @@ async fn audio_devices_refresh_and_input_output_selection_bridge_across_core_sea
     };
 
     assert_eq!(
-        to_calling_command(&CallCommand::SelectInput(DeviceChoice::Device("mic-1".into()))),
+        to_calling_command(&CallCommand::SelectInput(DeviceChoice::Device(
+            "mic-1".into()
+        ))),
         Some(calling::CallCommand::SelectInput(
             calling::DeviceChoice::Device("mic-1".into())
         ))
     );
     assert_eq!(
-        to_calling_command(&CallCommand::SelectOutput(DeviceChoice::Device("spk-2".into()))),
+        to_calling_command(&CallCommand::SelectOutput(DeviceChoice::Device(
+            "spk-2".into()
+        ))),
         Some(calling::CallCommand::SelectOutput(
             calling::DeviceChoice::Device("spk-2".into())
         ))
@@ -1797,7 +1811,10 @@ async fn audio_devices_refresh_and_input_output_selection_bridge_across_core_sea
     let mut control = active_control.lock().unwrap().take().expect("control");
 
     cmd_tx.send(CallCommand::RefreshDevices).unwrap();
-    assert_eq!(control.recv().await, Some(calling::CallCommand::RefreshDevices));
+    assert_eq!(
+        control.recv().await,
+        Some(calling::CallCommand::RefreshDevices)
+    );
 
     control.send(CallUpdate::Devices(calling::DeviceLists {
         inputs: vec![calling::AudioDevice {
@@ -1828,7 +1845,9 @@ async fn audio_devices_refresh_and_input_output_selection_bridge_across_core_sea
     );
 
     cmd_tx
-        .send(CallCommand::SelectInput(DeviceChoice::Device("bt-mic".into())))
+        .send(CallCommand::SelectInput(DeviceChoice::Device(
+            "bt-mic".into(),
+        )))
         .unwrap();
     assert_eq!(
         control.recv().await,
@@ -1838,7 +1857,9 @@ async fn audio_devices_refresh_and_input_output_selection_bridge_across_core_sea
     );
 
     cmd_tx
-        .send(CallCommand::SelectOutput(DeviceChoice::Device("bt-spk".into())))
+        .send(CallCommand::SelectOutput(DeviceChoice::Device(
+            "bt-spk".into(),
+        )))
         .unwrap();
     assert_eq!(
         control.recv().await,

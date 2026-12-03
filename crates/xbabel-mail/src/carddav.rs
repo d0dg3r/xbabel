@@ -110,9 +110,7 @@ fn parse_addressbook_multistatus(xml: &str) -> Vec<AddressBookEntry> {
         };
         // Walk back to the '<' of the closing tag.
         let close_name = content_start + close_rel;
-        let close_start = xml[..close_name]
-            .rfind(close_pat)
-            .unwrap_or(close_name);
+        let close_start = xml[..close_name].rfind(close_pat).unwrap_or(close_name);
         let mut content = xml[content_start..close_start].trim();
         if let Some(inner) = content
             .strip_prefix("<![CDATA[")
@@ -142,10 +140,7 @@ impl<D: CardDavDirectory + ?Sized> AddressBookProvider for CardDavAddressBookPro
     }
 
     fn list_entries(&self) -> Result<Vec<AddressBookEntry>, ProviderError> {
-        let mut entries = self
-            .directory
-            .list_entries()
-            .map_err(ProviderError::new)?;
+        let mut entries = self.directory.list_entries().map_err(ProviderError::new)?;
         for entry in &mut entries {
             entry.source_id = self.source.id.clone();
             entry.context = self.source.context;

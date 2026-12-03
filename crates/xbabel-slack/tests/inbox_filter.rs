@@ -1,6 +1,4 @@
-use xbabel_core::{
-    AccountId, ContextKind, ConversationKind, ConversationSummary, PresenceStatus,
-};
+use xbabel_core::{AccountId, ContextKind, ConversationKind, ConversationSummary, PresenceStatus};
 use xbabel_slack::{filter_inbox_conversations, map_slack_conversation_kind};
 
 #[test]

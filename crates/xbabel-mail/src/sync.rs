@@ -10,9 +10,11 @@ use crate::carddav::{
     CardDavAddressBookProvider, CardDavDirectory, FakeCardDavDirectory, LiveCardDavDirectory,
     load_carddav_password,
 };
-use crate::graph::{GRAPH_API_BASE, GraphContactsProvider, GraphMailProvider, graph_mail_secret_key};
 use crate::google::{
     GMAIL_API_BASE, GoogleGmailProvider, GooglePeopleProvider, PEOPLE_API_BASE, gmail_secret_key,
+};
+use crate::graph::{
+    GRAPH_API_BASE, GraphContactsProvider, GraphMailProvider, graph_mail_secret_key,
 };
 use crate::imap_mail::{
     FakeImapMailbox, ImapMailProvider, ImapMailbox, LiveImapMailbox, load_imap_password,

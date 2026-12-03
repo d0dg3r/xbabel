@@ -200,17 +200,16 @@ impl XbabelHubView {
         let ed_end_input = cx.new(|cx| InputState::new(window, cx).default_value("11:00"));
         let ed_location_input = cx
             .new(|cx| InputState::new(window, cx).placeholder(hub.calendar_location_placeholder()));
-        let ed_attendee_input =
-            cx.new(|cx| InputState::new(window, cx).placeholder(hub.calendar_attendee_placeholder()));
+        let ed_attendee_input = cx
+            .new(|cx| InputState::new(window, cx).placeholder(hub.calendar_attendee_placeholder()));
         let ed_custom_link_input =
             cx.new(|cx| InputState::new(window, cx).placeholder("https://zoom.us/j/..."));
         let chat_draft =
             cx.new(|cx| InputState::new(window, cx).placeholder(hub.chats_draft_placeholder()));
         let call_chat_draft =
             cx.new(|cx| InputState::new(window, cx).placeholder(hub.chats_draft_placeholder()));
-        let directory_search_input = cx.new(|cx| {
-            InputState::new(window, cx).placeholder(hub.directory_search_placeholder())
-        });
+        let directory_search_input = cx
+            .new(|cx| InputState::new(window, cx).placeholder(hub.directory_search_placeholder()));
         let _directory_search_sub = cx.subscribe(
             &directory_search_input,
             |this: &mut Self, input, event: &InputEvent, cx| match event {
@@ -874,31 +873,28 @@ impl XbabelHubView {
                     ),
             )
             .child(
-                h_flex()
-                    .flex_1()
-                    .justify_center()
-                    .child(
-                        div()
-                            .id("titlebar-palette")
-                            .w(px(420.))
-                            .px_3()
-                            .py_1p5()
-                            .rounded_md()
-                            .bg(rgb(PANEL_BG))
-                            .border_1()
-                            .border_color(rgb(BORDER_HEX))
-                            .text_color(rgb(TEXT_MUTED))
-                            .cursor_pointer()
-                            .on_click(cx.listener(|this, _, window, cx| {
-                                if this.palette_open {
-                                    this.close_palette(window, cx);
-                                } else {
-                                    this.open_palette(window, cx);
-                                }
-                                cx.notify();
-                            }))
-                            .child(self.hub.palette_rail_label()),
-                    ),
+                h_flex().flex_1().justify_center().child(
+                    div()
+                        .id("titlebar-palette")
+                        .w(px(420.))
+                        .px_3()
+                        .py_1p5()
+                        .rounded_md()
+                        .bg(rgb(PANEL_BG))
+                        .border_1()
+                        .border_color(rgb(BORDER_HEX))
+                        .text_color(rgb(TEXT_MUTED))
+                        .cursor_pointer()
+                        .on_click(cx.listener(|this, _, window, cx| {
+                            if this.palette_open {
+                                this.close_palette(window, cx);
+                            } else {
+                                this.open_palette(window, cx);
+                            }
+                            cx.notify();
+                        }))
+                        .child(self.hub.palette_rail_label()),
+                ),
             )
             .child(
                 h_flex()
@@ -1262,9 +1258,7 @@ fn main() {
                 let tokio_runtime = tokio_runtime.clone();
                 let paths = paths_clone.clone();
                 let profile_lock = profile_lock.clone();
-                cx.new(|cx| {
-                    XbabelHubView::new(hub, tokio_runtime, paths, profile_lock, window, cx)
-                })
+                cx.new(|cx| XbabelHubView::new(hub, tokio_runtime, paths, profile_lock, window, cx))
             })
             .expect("failed to open xbabel window");
             cx.activate(true);

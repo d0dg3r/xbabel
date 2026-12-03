@@ -54,11 +54,8 @@ pub fn fetch_graph_contacts(
     source_id: &str,
     context: ContextKind,
 ) -> Result<Vec<AddressBookEntry>, String> {
-    let mut url = Url::parse(&format!(
-        "{}/contacts",
-        api_base.trim_end_matches('/')
-    ))
-    .map_err(|err| format!("contacts URL invalid: {err}"))?;
+    let mut url = Url::parse(&format!("{}/contacts", api_base.trim_end_matches('/')))
+        .map_err(|err| format!("contacts URL invalid: {err}"))?;
     url.query_pairs_mut().append_pair("$top", "200");
 
     let resp = http_client()?
@@ -73,8 +70,8 @@ pub fn fetch_graph_contacts(
     if !status.is_success() {
         return Err(format!("Graph contacts HTTP {}: {body}", status.as_u16()));
     }
-    let parsed: Value = serde_json::from_str(&body)
-        .map_err(|err| format!("Graph contacts JSON invalid: {err}"))?;
+    let parsed: Value =
+        serde_json::from_str(&body).map_err(|err| format!("Graph contacts JSON invalid: {err}"))?;
     let mut entries = Vec::new();
     for item in parsed["value"].as_array().cloned().unwrap_or_default() {
         let display_name = item["displayName"].as_str().unwrap_or("").to_string();

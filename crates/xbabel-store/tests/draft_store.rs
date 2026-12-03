@@ -94,9 +94,7 @@ fn discard_removes_draft_from_list() {
     };
 
     store.create_draft(&draft).expect("create draft");
-    store
-        .discard_draft("draft-discard")
-        .expect("discard draft");
+    store.discard_draft("draft-discard").expect("discard draft");
 
     let listed = store
         .list_drafts_by_context(ContextKind::Work)
@@ -185,7 +183,9 @@ fn creates_calendar_update_draft_with_event_id() {
         location: None,
     };
 
-    store.create_draft(&draft).expect("create calendar update draft");
+    store
+        .create_draft(&draft)
+        .expect("create calendar update draft");
 
     let listed = store
         .list_drafts_by_context(ContextKind::Work)

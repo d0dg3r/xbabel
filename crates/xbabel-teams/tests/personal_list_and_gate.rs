@@ -3,20 +3,20 @@
 use std::collections::VecDeque;
 use std::sync::{Arc, Mutex};
 
-use chatsvc::messages::MessageTransport;
 use chatsvc::Result as ChatResult;
+use chatsvc::messages::MessageTransport;
+use chatsvc::personal::PersonalOperation;
 use serde_json::{Value, json};
 use session::{ApiResponse, Request};
-use chatsvc::personal::PersonalOperation;
 use xbabel_core::{
     AccountId, CallProvider, CallStartMedia, ChatProvider, ContextKind, ConversationKind,
     PresenceProvider, SessionHealth,
 };
 use xbabel_teams::personal_chat::{
-    PersonalChatsvcPageFetchTransport, latest_personal_messages, list_personal_conversations,
+    PersonalChatsvcPageFetchTransport, TeamsPersonalLibraryCall, TeamsPersonalLibraryChat,
+    TeamsPersonalLibraryPresence, latest_personal_messages, list_personal_conversations,
     personal_not_researched, personal_surface_not_researched, send_personal_text,
-    start_personal_realtime, TeamsPersonalLibraryCall, TeamsPersonalLibraryChat,
-    TeamsPersonalLibraryPresence,
+    start_personal_realtime,
 };
 
 struct Canned {
@@ -29,12 +29,7 @@ impl MessageTransport for &Canned {
         self.requests.lock().unwrap().push(request.url.clone());
         Ok(ApiResponse {
             status: 200,
-            body: self
-                .answers
-                .lock()
-                .unwrap()
-                .pop_front()
-                .unwrap_or_default(),
+            body: self.answers.lock().unwrap().pop_front().unwrap_or_default(),
             retry_after: None,
         })
     }
@@ -66,10 +61,9 @@ async fn lists_personal_conversation_summaries_from_csa_without_browser() {
         requests: Mutex::new(Vec::new()),
     };
 
-    let summaries =
-        list_personal_conversations(&transport, &AccountId("teams-personal".into()))
-            .await
-            .expect("Personal list should succeed on a fake MessageTransport");
+    let summaries = list_personal_conversations(&transport, &AccountId("teams-personal".into()))
+        .await
+        .expect("Personal list should succeed on a fake MessageTransport");
 
     assert_eq!(summaries.len(), 1);
     let row = &summaries[0];
@@ -83,7 +77,8 @@ async fn lists_personal_conversation_summaries_from_csa_without_browser() {
 
     let urls = transport.requests.lock().unwrap().clone();
     assert!(
-        urls.iter().any(|url| url.starts_with("https://teams.live.com/api/csa/")),
+        urls.iter()
+            .any(|url| url.starts_with("https://teams.live.com/api/csa/")),
         "list must page-fetch CSA on teams.live.com, got {urls:?}"
     );
 }
@@ -495,5 +490,20 @@ fn personal_realtime_fails_with_visible_gate_error() {
         err.message.contains("not researched") && err.message.contains("realtime_connect"),
         "unexpected Personal realtime gate: {}",
         err.message
+    );
+}
+
+#[test]
+fn personal_gates_carry_typed_not_researched_kind() {
+    use xbabel_core::ProviderErrorKind;
+    let presence = TeamsPersonalLibraryPresence::new(AccountId("teams-personal".into()));
+    assert_eq!(
+        presence.current_presence().unwrap_err().kind,
+        ProviderErrorKind::NotResearched
+    );
+    let chat = TeamsPersonalLibraryChat::connected(AccountId("teams-personal".into()), Vec::new());
+    assert_eq!(
+        chat.list_channels().unwrap_err().kind,
+        ProviderErrorKind::NotResearched
     );
 }

@@ -1,6 +1,4 @@
-use xbabel_core::{
-    AccountId, ContextKind, ConversationKind, ConversationSummary, PresenceStatus,
-};
+use xbabel_core::{AccountId, ContextKind, ConversationKind, ConversationSummary, PresenceStatus};
 use xbabel_matrix::filter_inbox_conversations;
 
 fn summary(

@@ -57,7 +57,11 @@ impl Transport for FakeTransport {
         Box::pin(async { Ok(()) })
     }
 
-    fn open(&self, app: App, _with_events: bool) -> BoxFuture<'_, SessionResult<Option<OpenedTab>>> {
+    fn open(
+        &self,
+        app: App,
+        _with_events: bool,
+    ) -> BoxFuture<'_, SessionResult<Option<OpenedTab>>> {
         self.opened_apps.lock().unwrap().push(app);
         let tab = self.tab_responder.as_ref().map(|make| make(app));
         Box::pin(async move { Ok(tab) })
@@ -219,7 +223,10 @@ async fn org_post_sign_in_persists_msal_key_via_cdp() {
         .persist_msal_key()
         .await
         .expect("persist_msal_key should succeed over CDP");
-    assert!(persisted, "msal.cache.encryption cookie should be persisted");
+    assert!(
+        persisted,
+        "msal.cache.encryption cookie should be persisted"
+    );
 
     let calls = recorded_cdp.lock().unwrap();
     assert_eq!(calls.len(), 2);
@@ -254,12 +261,10 @@ async fn connect_cdp_fails_openly_when_port_is_unreachable() {
 #[test]
 fn wires_session_chatsvc_and_calling_into_the_provider() {
     // Name a public item from each rusty-teams crate so the pin stays linked.
-    let session_name =
-        std::any::type_name::<xbabel_teams::rusty_teams_libs::session::Session>();
+    let session_name = std::any::type_name::<xbabel_teams::rusty_teams_libs::session::Session>();
     let chatsvc_name =
         std::any::type_name::<xbabel_teams::rusty_teams_libs::chatsvc::personal::PersonalPerson>();
-    let calling_name =
-        std::any::type_name::<xbabel_teams::rusty_teams_libs::calling::CallEngine>();
+    let calling_name = std::any::type_name::<xbabel_teams::rusty_teams_libs::calling::CallEngine>();
     assert!(session_name.contains("Session"));
     assert!(chatsvc_name.contains("PersonalPerson"));
     assert!(calling_name.contains("CallEngine"));

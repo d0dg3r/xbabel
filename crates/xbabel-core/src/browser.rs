@@ -2,7 +2,7 @@
 
 use std::path::{Path, PathBuf};
 
-use crate::{host_from_http_url, AccountId, ContextKind, MeetingLink, MeetingPlatform};
+use crate::{AccountId, ContextKind, MeetingLink, MeetingPlatform, host_from_http_url};
 
 /// Resolves a filesystem-safe profile partition name per Teams account or Work/Personal context.
 pub fn stage_partition_name(account_id: &AccountId, context: ContextKind) -> String {

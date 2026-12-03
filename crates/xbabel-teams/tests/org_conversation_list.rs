@@ -3,8 +3,8 @@
 use std::collections::VecDeque;
 use std::sync::Mutex;
 
-use chatsvc::messages::MessageTransport;
 use chatsvc::Result as ChatResult;
+use chatsvc::messages::MessageTransport;
 use serde_json::{Value, json};
 use session::{ApiResponse, Request};
 use xbabel_core::{AccountId, ContextKind, ConversationKind};
@@ -18,12 +18,7 @@ impl MessageTransport for &Canned {
     async fn send(&self, _request: Request) -> ChatResult<ApiResponse> {
         Ok(ApiResponse {
             status: 200,
-            body: self
-                .answers
-                .lock()
-                .unwrap()
-                .pop_front()
-                .unwrap_or_default(),
+            body: self.answers.lock().unwrap().pop_front().unwrap_or_default(),
             retry_after: None,
         })
     }
@@ -101,9 +96,7 @@ async fn org_library_chat_provider_lists_cached_summaries() {
 
     assert_eq!(provider.account_id(), &AccountId("teams-org".into()));
     assert_eq!(provider.session_health(), SessionHealth::Connected);
-    let listed = provider
-        .list_conversations()
-        .expect("ChatProvider list");
+    let listed = provider.list_conversations().expect("ChatProvider list");
     assert_eq!(listed.len(), 1);
     assert_eq!(listed[0].title, "Ada Lovelace");
     assert_eq!(listed[0].context, ContextKind::Work);
