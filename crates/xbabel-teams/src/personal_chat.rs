@@ -428,8 +428,51 @@ fn summary_from_csa_chat(row: &Value, account_id: &AccountId) -> Option<Conversa
         unread_count,
         latest_line,
         presence: None,
-        direct_participant_email: None,
+        direct_participant_email: direct_participant_email(row),
     })
+}
+
+/// Email of the other Direct **Participant** from CSA `members[].email`.
+/// The signed-in **Account** is the member who sent the latest message when
+/// `isLastMessageFromMe` is set. Missing email stays empty — no MRI stand-in.
+fn direct_participant_email(row: &Value) -> Option<String> {
+    if conversation_kind(row) != Some(ConversationKind::Direct) {
+        return None;
+    }
+    let members = row.get("members")?.as_array()?;
+    let self_mri = signed_in_member_mri(row);
+    members.iter().find_map(|member| {
+        let mri = member.get("mri").and_then(Value::as_str);
+        if self_mri.is_some() && mri == self_mri {
+            return None;
+        }
+        member
+            .get("email")
+            .and_then(Value::as_str)
+            .map(str::trim)
+            .filter(|email| !email.is_empty())
+            .map(str::to_owned)
+    })
+}
+
+fn signed_in_member_mri(row: &Value) -> Option<&str> {
+    let from = row.pointer("/lastMessage/from").and_then(Value::as_str);
+    match row.get("isLastMessageFromMe").and_then(Value::as_bool) {
+        Some(true) => from,
+        Some(false) => {
+            let from = from?;
+            let members = row.get("members")?.as_array()?;
+            let mut others = members.iter().filter_map(|member| {
+                member
+                    .get("mri")
+                    .and_then(Value::as_str)
+                    .filter(|mri| *mri != from)
+            });
+            let self_mri = others.next()?;
+            others.next().is_none().then_some(self_mri)
+        }
+        None => None,
+    }
 }
 
 /// Fetch the latest Personal messages for one Conversation via page-fetch.

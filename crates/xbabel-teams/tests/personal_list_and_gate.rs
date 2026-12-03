@@ -84,6 +84,160 @@ async fn lists_personal_conversation_summaries_from_csa_without_browser() {
 }
 
 #[tokio::test]
+async fn personal_direct_uses_the_other_csa_member_email() {
+    let transport = Canned {
+        answers: Mutex::new(
+            vec![json!({
+                "chats": [{
+                    "id": "19:ada_me@unq.gbl.spaces",
+                    "isOneOnOne": true,
+                    "title": "",
+                    "isLastMessageFromMe": true,
+                    "lastMessage": {
+                        "content": "Ship the hub",
+                        "imdisplayname": "Joe Example",
+                        "from": "8:live:me"
+                    },
+                    "members": [
+                        {
+                            "mri": "8:live:me",
+                            "friendlyName": "Joe Example",
+                            "email": "joe@example.com"
+                        },
+                        {
+                            "mri": "8:live:ada",
+                            "friendlyName": "Ada Lovelace",
+                            "email": "ada@example.com"
+                        }
+                    ]
+                }],
+                "metadata": { "syncToken": "x" }
+            })]
+            .into(),
+        ),
+        requests: Mutex::new(Vec::new()),
+    };
+
+    let summaries = list_personal_conversations(&transport, &AccountId("teams-personal".into()))
+        .await
+        .expect("Personal list should succeed on a fake MessageTransport");
+
+    assert_eq!(summaries.len(), 1);
+    assert_eq!(summaries[0].kind, ConversationKind::Direct);
+    assert_eq!(
+        summaries[0].direct_participant_email.as_deref(),
+        Some("ada@example.com")
+    );
+}
+
+#[tokio::test]
+async fn personal_direct_leaves_participant_email_empty_without_csa_member_email() {
+    let transport = Canned {
+        answers: Mutex::new(
+            vec![json!({
+                "chats": [{
+                    "id": "19:ada_me@unq.gbl.spaces",
+                    "isOneOnOne": true,
+                    "title": "Ada Lovelace",
+                    "isLastMessageFromMe": true,
+                    "lastMessage": {
+                        "content": "Ship the hub",
+                        "imdisplayname": "Joe Example",
+                        "from": "8:live:me"
+                    },
+                    "members": [
+                        {
+                            "mri": "8:live:me",
+                            "friendlyName": "Joe Example",
+                            "email": "joe@example.com"
+                        },
+                        {
+                            "mri": "8:live:ada",
+                            "friendlyName": "Ada Lovelace",
+                            "userPrincipalName": "ada@example.com"
+                        }
+                    ]
+                }],
+                "metadata": { "syncToken": "x" }
+            })]
+            .into(),
+        ),
+        requests: Mutex::new(Vec::new()),
+    };
+
+    let summaries = list_personal_conversations(&transport, &AccountId("teams-personal".into()))
+        .await
+        .expect("Personal list should succeed on a fake MessageTransport");
+
+    assert_eq!(summaries.len(), 1);
+    assert_eq!(summaries[0].direct_participant_email, None);
+}
+
+#[tokio::test]
+async fn personal_list_keeps_one_csa_snapshot_without_a_next_page() {
+    let transport = Canned {
+        answers: Mutex::new(
+            vec![
+                json!({
+                    "chats": [{
+                        "id": "19:ada_me@unq.gbl.spaces",
+                        "isOneOnOne": true,
+                        "title": "Ada Lovelace",
+                        "members": [{
+                            "mri": "8:live:ada",
+                            "friendlyName": "Ada Lovelace",
+                            "email": "ada@example.com"
+                        }]
+                    }],
+                    "metadata": {
+                        "syncToken": "page-1",
+                        "forwardSyncToken": "page-2",
+                        "hasMoreChats": true
+                    }
+                }),
+                json!({
+                    "chats": [{
+                        "id": "19:older_me@unq.gbl.spaces",
+                        "isOneOnOne": true,
+                        "title": "Older",
+                        "members": [{
+                            "mri": "8:live:older",
+                            "friendlyName": "Older",
+                            "email": "older@example.com"
+                        }]
+                    }],
+                    "metadata": { "syncToken": "page-2", "hasMoreChats": false }
+                }),
+            ]
+            .into(),
+        ),
+        requests: Mutex::new(Vec::new()),
+    };
+
+    let summaries = list_personal_conversations(&transport, &AccountId("teams-personal".into()))
+        .await
+        .expect("Personal list should succeed on a fake MessageTransport");
+
+    assert_eq!(
+        summaries
+            .iter()
+            .map(|row| row.id.as_str())
+            .collect::<Vec<_>>(),
+        vec!["19:ada_me@unq.gbl.spaces"]
+    );
+    let urls = transport.requests.lock().unwrap().clone();
+    assert_eq!(urls.len(), 1);
+    assert!(
+        urls[0].starts_with("https://teams.live.com/api/csa/"),
+        "the single fetch must be the CSA snapshot, got {urls:?}"
+    );
+    assert!(
+        !urls[0].contains("page-2"),
+        "Personal must not follow a next page, got {urls:?}"
+    );
+}
+
+#[tokio::test]
 async fn loads_personal_history_from_teams_live_page_fetch() {
     let transport = Canned {
         answers: Mutex::new(
