@@ -260,6 +260,41 @@ impl HubController {
         }
     }
 
+    pub fn calls_share_screen_label(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => "Bildschirm teilen",
+            InterfaceLanguage::English => "Share screen",
+        }
+    }
+
+    pub fn calls_stop_share_label(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => "Freigabe beenden",
+            InterfaceLanguage::English => "Stop sharing",
+        }
+    }
+
+    pub fn calls_share_entire_screen_label(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => "Gesamten Bildschirm teilen",
+            InterfaceLanguage::English => "Share entire screen",
+        }
+    }
+
+    pub fn calls_share_window_label(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => "Fenster teilen",
+            InterfaceLanguage::English => "Share a window",
+        }
+    }
+
+    pub fn calls_local_share_label(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => "Eigener Bildschirm",
+            InterfaceLanguage::English => "Your screen",
+        }
+    }
+
     pub fn calls_hub_media_hint(&self) -> &'static str {
         match self.interface_language {
             InterfaceLanguage::German => {

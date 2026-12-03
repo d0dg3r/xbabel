@@ -330,10 +330,13 @@ fn maps_calling_engine_events_updates_and_server_mute() {
     );
     assert_eq!(
         map_call_update(CallUpdate::ScreenShare(Some("8:orgid:ada".into()))),
-        vec![CallEvent::Renegotiating {
-            kind: CallRenegotiationKind::ScreenShare,
-            active: true,
-        }]
+        vec![
+            CallEvent::ScreenShare(Some("8:orgid:ada".into())),
+            CallEvent::Renegotiating {
+                kind: CallRenegotiationKind::ScreenShare,
+                active: true,
+            },
+        ]
     );
 
     assert_eq!(
@@ -968,4 +971,560 @@ fn org_library_call_lists_selects_and_toggles_camera() {
             "camera:false".to_string(),
         ]
     );
+}
+
+#[tokio::test]
+async fn wayland_share_picker_uses_portal_without_listing_sources() {
+    use std::sync::atomic::{AtomicBool, Ordering};
+    use std::sync::{Arc, Mutex};
+    use tokio::sync::mpsc;
+    use xbabel_core::{
+        CallCommand, CallEvent, CallStartMedia, CallTarget, Participant, ShareKind, SharePicker,
+    };
+    use xbabel_teams::org_call::{
+        OrgCallEnginePort, share_picker_for_wayland, spawn_org_call_bridge,
+    };
+    use xbabel_teams::rusty_teams_libs::calling::{
+        self, AcceptMode, CallControl, CallHandle, CallSpec, CallUpdate, EngineEvent, call_channel,
+    };
+
+    assert_eq!(
+        share_picker_for_wayland(Some("wayland-0")),
+        SharePicker::Portal
+    );
+
+    #[derive(Clone)]
+    struct FakePortalEngine {
+        listed_sources: Arc<AtomicBool>,
+        active_control: Arc<Mutex<Option<CallControl>>>,
+    }
+
+    impl OrgCallEnginePort for FakePortalEngine {
+        fn start_call(&self, _spec: CallSpec, _start_camera: bool) -> CallHandle {
+            let (handle, control) = call_channel();
+            control.send(CallUpdate::State(calling::CallState::Connected {
+                since: std::time::Instant::now(),
+            }));
+            *self.active_control.lock().unwrap() = Some(control);
+            handle
+        }
+
+        fn accept_ring(
+            &self,
+            _ring_id: u64,
+            _mode: AcceptMode,
+        ) -> std::pin::Pin<Box<dyn std::future::Future<Output = Option<CallHandle>> + Send + '_>>
+        {
+            Box::pin(async { None })
+        }
+
+        fn decline_ring(&self, _ring_id: u64) {}
+
+        fn stop(&self) -> std::pin::Pin<Box<dyn std::future::Future<Output = ()> + Send + '_>> {
+            Box::pin(async {})
+        }
+
+        fn share_picker(&self) -> calling::SharePicker {
+            calling::SharePicker::Portal
+        }
+
+        fn list_share_sources(&self) -> Vec<calling::ShareSource> {
+            self.listed_sources.store(true, Ordering::SeqCst);
+            Vec::new()
+        }
+    }
+
+    let listed_sources = Arc::new(AtomicBool::new(false));
+    let active_control = Arc::new(Mutex::new(None));
+    let engine = FakePortalEngine {
+        listed_sources: Arc::clone(&listed_sources),
+        active_control: Arc::clone(&active_control),
+    };
+    let (_engine_tx, engine_rx) = mpsc::unbounded_channel::<EngineEvent>();
+    let (event_tx, mut event_rx) = mpsc::unbounded_channel();
+    let cmd_tx = spawn_org_call_bridge(engine, engine_rx, event_tx);
+
+    cmd_tx
+        .send(CallCommand::Dial {
+            target: CallTarget::People {
+                conversation_id: "19:ada_me@unq.gbl.spaces".into(),
+                callees: vec![Participant {
+                    id: "ada".into(),
+                    display_name: "Ada".into(),
+                    email: None,
+                }],
+            },
+            media: CallStartMedia::Audio,
+        })
+        .unwrap();
+    assert_eq!(
+        event_rx.recv().await,
+        Some(CallEvent::State(CallState::Connected))
+    );
+    let mut control = active_control.lock().unwrap().take().expect("control");
+
+    cmd_tx.send(CallCommand::RefreshShareSources).unwrap();
+    assert_eq!(
+        event_rx.recv().await,
+        Some(CallEvent::SharePicker(SharePicker::Portal))
+    );
+    assert_eq!(event_rx.recv().await, Some(CallEvent::ShareSources(vec![])));
+    assert!(
+        !listed_sources.load(Ordering::SeqCst),
+        "Wayland Portal must not invoke list_share_sources()"
+    );
+
+    cmd_tx
+        .send(CallCommand::StartPortalShare(ShareKind::Screen))
+        .unwrap();
+    let forwarded = tokio::time::timeout(std::time::Duration::from_millis(250), control.recv())
+        .await
+        .expect("timed out waiting for StartPortalShare")
+        .expect("start portal share cmd");
+    assert_eq!(
+        forwarded,
+        calling::CallCommand::StartPortalShare(calling::ShareKind::Screen)
+    );
+}
+
+#[tokio::test]
+async fn x11_share_picker_lists_sources_and_starts_selected_share() {
+    use std::sync::{Arc, Mutex};
+    use tokio::sync::mpsc;
+    use xbabel_core::{
+        CallCommand, CallEvent, CallStartMedia, CallTarget, Participant, ShareKind, SharePicker,
+        ShareSource,
+    };
+    use xbabel_teams::org_call::{
+        OrgCallEnginePort, map_call_update, share_picker_for_wayland, spawn_org_call_bridge,
+    };
+    use xbabel_teams::rusty_teams_libs::calling::{
+        self, AcceptMode, CallControl, CallHandle, CallSpec, CallUpdate, EngineEvent, call_channel,
+    };
+
+    assert_eq!(share_picker_for_wayland(None), SharePicker::List);
+    assert_eq!(share_picker_for_wayland(Some("")), SharePicker::List);
+    assert_eq!(
+        map_call_update(CallUpdate::SharePicker(calling::SharePicker::List)),
+        vec![CallEvent::SharePicker(SharePicker::List)]
+    );
+
+    #[derive(Clone)]
+    struct FakeX11Engine {
+        active_control: Arc<Mutex<Option<CallControl>>>,
+    }
+
+    impl OrgCallEnginePort for FakeX11Engine {
+        fn start_call(&self, _spec: CallSpec, _start_camera: bool) -> CallHandle {
+            let (handle, control) = call_channel();
+            control.send(CallUpdate::State(calling::CallState::Connected {
+                since: std::time::Instant::now(),
+            }));
+            *self.active_control.lock().unwrap() = Some(control);
+            handle
+        }
+
+        fn accept_ring(
+            &self,
+            _ring_id: u64,
+            _mode: AcceptMode,
+        ) -> std::pin::Pin<Box<dyn std::future::Future<Output = Option<CallHandle>> + Send + '_>>
+        {
+            Box::pin(async { None })
+        }
+
+        fn decline_ring(&self, _ring_id: u64) {}
+
+        fn stop(&self) -> std::pin::Pin<Box<dyn std::future::Future<Output = ()> + Send + '_>> {
+            Box::pin(async {})
+        }
+
+        fn share_picker(&self) -> calling::SharePicker {
+            calling::SharePicker::List
+        }
+
+        fn list_share_sources(&self) -> Vec<calling::ShareSource> {
+            vec![
+                calling::ShareSource {
+                    id: 10,
+                    kind: calling::ShareKind::Screen,
+                    title: "Display 1".into(),
+                },
+                calling::ShareSource {
+                    id: 42,
+                    kind: calling::ShareKind::Window,
+                    title: "Terminal".into(),
+                },
+            ]
+        }
+    }
+
+    let active_control = Arc::new(Mutex::new(None));
+    let engine = FakeX11Engine {
+        active_control: Arc::clone(&active_control),
+    };
+    let (_engine_tx, engine_rx) = mpsc::unbounded_channel::<EngineEvent>();
+    let (event_tx, mut event_rx) = mpsc::unbounded_channel();
+    let cmd_tx = spawn_org_call_bridge(engine, engine_rx, event_tx);
+
+    cmd_tx
+        .send(CallCommand::Dial {
+            target: CallTarget::People {
+                conversation_id: "19:ada_me@unq.gbl.spaces".into(),
+                callees: vec![Participant {
+                    id: "ada".into(),
+                    display_name: "Ada".into(),
+                    email: None,
+                }],
+            },
+            media: CallStartMedia::Audio,
+        })
+        .unwrap();
+    assert_eq!(
+        event_rx.recv().await,
+        Some(CallEvent::State(CallState::Connected))
+    );
+    let mut control = active_control.lock().unwrap().take().expect("control");
+
+    cmd_tx.send(CallCommand::RefreshShareSources).unwrap();
+    assert_eq!(
+        event_rx.recv().await,
+        Some(CallEvent::SharePicker(SharePicker::List))
+    );
+    let expected_source = ShareSource {
+        id: 42,
+        kind: ShareKind::Window,
+        title: "Terminal".into(),
+    };
+    assert_eq!(
+        event_rx.recv().await,
+        Some(CallEvent::ShareSources(vec![
+            ShareSource {
+                id: 10,
+                kind: ShareKind::Screen,
+                title: "Display 1".into(),
+            },
+            expected_source.clone(),
+        ]))
+    );
+
+    cmd_tx
+        .send(CallCommand::StartShare(expected_source))
+        .unwrap();
+    let forwarded = tokio::time::timeout(std::time::Duration::from_millis(250), control.recv())
+        .await
+        .expect("timed out waiting for StartShare")
+        .expect("start share cmd");
+    assert_eq!(
+        forwarded,
+        calling::CallCommand::StartShare(calling::ShareSource {
+            id: 42,
+            kind: calling::ShareKind::Window,
+            title: "Terminal".into(),
+        })
+    );
+}
+
+#[tokio::test]
+async fn mid_call_screen_share_start_stop_renegotiates_and_separates_screen_video_key() {
+    use std::sync::{Arc, Mutex};
+    use tokio::sync::mpsc;
+    use xbabel_core::{
+        CallCommand, CallEvent, CallMediaSurface, CallRenegotiationKind, CallScreenShare,
+        CallStartMedia, CallTarget, CallTile, Participant, ShareKind, ShareSource, VideoKey,
+        VideoPicture,
+    };
+    use xbabel_teams::org_call::{OrgCallEnginePort, spawn_org_call_bridge};
+    use xbabel_teams::rusty_teams_libs::calling::{
+        self, AcceptMode, CallControl, CallHandle, CallSpec, CallUpdate, EngineEvent, RosterEntry,
+        call_channel,
+    };
+
+    #[derive(Clone)]
+    struct FakeShareEngine {
+        active_control: Arc<Mutex<Option<CallControl>>>,
+    }
+
+    impl OrgCallEnginePort for FakeShareEngine {
+        fn start_call(&self, _spec: CallSpec, _start_camera: bool) -> CallHandle {
+            let (handle, control) = call_channel();
+            control.send(CallUpdate::State(calling::CallState::Connected {
+                since: std::time::Instant::now(),
+            }));
+            *self.active_control.lock().unwrap() = Some(control);
+            handle
+        }
+
+        fn accept_ring(
+            &self,
+            _ring_id: u64,
+            _mode: AcceptMode,
+        ) -> std::pin::Pin<Box<dyn std::future::Future<Output = Option<CallHandle>> + Send + '_>>
+        {
+            Box::pin(async { None })
+        }
+
+        fn decline_ring(&self, _ring_id: u64) {}
+
+        fn stop(&self) -> std::pin::Pin<Box<dyn std::future::Future<Output = ()> + Send + '_>> {
+            Box::pin(async {})
+        }
+    }
+
+    let active_control = Arc::new(Mutex::new(None));
+    let engine = FakeShareEngine {
+        active_control: Arc::clone(&active_control),
+    };
+    let (_engine_tx, engine_rx) = mpsc::unbounded_channel::<EngineEvent>();
+    let (event_tx, mut event_rx) = mpsc::unbounded_channel();
+    let cmd_tx = spawn_org_call_bridge(engine, engine_rx, event_tx);
+
+    cmd_tx
+        .send(CallCommand::Dial {
+            target: CallTarget::People {
+                conversation_id: "19:ada_me@unq.gbl.spaces".into(),
+                callees: vec![Participant {
+                    id: "ada".into(),
+                    display_name: "Ada".into(),
+                    email: None,
+                }],
+            },
+            media: CallStartMedia::Audio,
+        })
+        .unwrap();
+    assert_eq!(
+        event_rx.recv().await,
+        Some(CallEvent::State(CallState::Connected))
+    );
+    let mut control = active_control.lock().unwrap().take().expect("control");
+
+    // Mid-call local share start -> renegotiation + LocalShare + LocalScreen frames.
+    cmd_tx
+        .send(CallCommand::StartShare(ShareSource {
+            id: 1,
+            kind: ShareKind::Screen,
+            title: "Entire screen".into(),
+        }))
+        .unwrap();
+    assert_eq!(
+        control.recv().await,
+        Some(calling::CallCommand::StartShare(calling::ShareSource {
+            id: 1,
+            kind: calling::ShareKind::Screen,
+            title: "Entire screen".into(),
+        }))
+    );
+    control.send(CallUpdate::LocalShare(Some("Entire screen".into())));
+    assert_eq!(
+        event_rx.recv().await,
+        Some(CallEvent::LocalShare(Some("Entire screen".into())))
+    );
+    assert_eq!(
+        event_rx.recv().await,
+        Some(CallEvent::Renegotiating {
+            kind: CallRenegotiationKind::ScreenShare,
+            active: true,
+        })
+    );
+
+    // Mid-call local share stop -> StopShare command + LocalShare(None) + Renegotiating(false).
+    cmd_tx.send(CallCommand::StopShare).unwrap();
+    assert_eq!(control.recv().await, Some(calling::CallCommand::StopShare));
+    control.send(CallUpdate::LocalShare(None));
+    assert_eq!(event_rx.recv().await, Some(CallEvent::LocalShare(None)));
+    assert_eq!(
+        event_rx.recv().await,
+        Some(CallEvent::Renegotiating {
+            kind: CallRenegotiationKind::ScreenShare,
+            active: false,
+        })
+    );
+
+    // Remote ScreenShare + VideoKey::Screen stay separate from Participant camera tiles.
+    control.send(CallUpdate::Roster(vec![RosterEntry {
+        mri: "8:orgid:ada".into(),
+        display_name: "Ada Lovelace".into(),
+        role: Some(calling::MeetingRole::Presenter),
+        sharing: true,
+        has_video: true,
+        ..Default::default()
+    }]));
+    assert_eq!(
+        event_rx.recv().await,
+        Some(CallEvent::Media(CallMediaSurface {
+            tiles: vec![CallTile {
+                participant: Participant {
+                    id: "8:orgid:ada".into(),
+                    display_name: "Ada Lovelace".into(),
+                    email: None,
+                },
+            }],
+            shared_screen: Some(CallScreenShare {
+                participant: Participant {
+                    id: "8:orgid:ada".into(),
+                    display_name: "Ada Lovelace".into(),
+                    email: None,
+                },
+            }),
+        }))
+    );
+
+    control.send(CallUpdate::ScreenShare(Some("8:orgid:ada".into())));
+    assert_eq!(
+        event_rx.recv().await,
+        Some(CallEvent::ScreenShare(Some("8:orgid:ada".into())))
+    );
+    assert_eq!(
+        event_rx.recv().await,
+        Some(CallEvent::Renegotiating {
+            kind: CallRenegotiationKind::ScreenShare,
+            active: true,
+        })
+    );
+
+    let cam_pic = calling::VideoPicture::solid(2, 2, 10, 20, 30);
+    let screen_pic = calling::VideoPicture::solid(4, 2, 40, 50, 60);
+    control
+        .video
+        .publish(calling::VideoKey::Person("8:orgid:ada".into()), cam_pic.clone());
+    control
+        .video
+        .publish(calling::VideoKey::Screen, screen_pic.clone());
+    let ready = event_rx.recv().await.expect("video ready");
+    match ready {
+        CallEvent::VideoReady(frames) => {
+            assert!(frames.contains(&(
+                VideoKey::Participant("8:orgid:ada".into()),
+                VideoPicture {
+                    width: 2,
+                    height: 2,
+                    bgra: cam_pic.bgra,
+                }
+            )));
+            assert!(frames.contains(&(
+                VideoKey::Screen,
+                VideoPicture {
+                    width: 4,
+                    height: 2,
+                    bgra: screen_pic.bgra,
+                }
+            )));
+        }
+        other => panic!("expected VideoReady, got {other:?}"),
+    }
+}
+
+#[tokio::test]
+async fn linux_set_share_sound_stays_disabled_in_v1() {
+    use std::sync::{Arc, Mutex};
+    use tokio::sync::mpsc;
+    use xbabel_core::{CallCommand, CallEvent, CallStartMedia, CallTarget, Participant};
+    use xbabel_teams::org_call::{
+        OrgCallEnginePort, TeamsOrgLiveCallProvider, spawn_org_call_bridge, to_calling_command,
+    };
+    use xbabel_teams::rusty_teams_libs::calling::{
+        self, AcceptMode, CallControl, CallHandle, CallSpec, CallUpdate, EngineEvent, call_channel,
+    };
+
+    if cfg!(target_os = "linux") {
+        assert_eq!(to_calling_command(&CallCommand::SetShareSound(true)), None);
+    }
+    assert_eq!(
+        to_calling_command(&CallCommand::SetShareSound(false)),
+        Some(calling::CallCommand::SetShareSound(false))
+    );
+
+    let log = Rc::new(RefCell::new(Vec::new()));
+    let mut lib_call = TeamsOrgLibraryCall::connected(
+        AccountId("teams-org".into()),
+        FakeOrgCallTransport::recording(Rc::clone(&log)),
+    );
+    if cfg!(target_os = "linux") {
+        assert!(
+            lib_call
+                .dispatch_call_command(CallCommand::SetShareSound(true))
+                .is_err()
+        );
+    }
+
+    let (tx, mut rx) = mpsc::unbounded_channel();
+    let (_ev_tx, ev_rx) = mpsc::unbounded_channel();
+    let mut live = TeamsOrgLiveCallProvider::new(AccountId("teams-org".into()), tx, ev_rx);
+    if cfg!(target_os = "linux") {
+        assert!(
+            live.dispatch_call_command(CallCommand::SetShareSound(true))
+                .is_err()
+        );
+        assert!(rx.try_recv().is_err());
+    }
+
+    #[derive(Clone)]
+    struct FakeAudioShareEngine {
+        active_control: Arc<Mutex<Option<CallControl>>>,
+    }
+
+    impl OrgCallEnginePort for FakeAudioShareEngine {
+        fn start_call(&self, _spec: CallSpec, _start_camera: bool) -> CallHandle {
+            let (handle, control) = call_channel();
+            control.send(CallUpdate::State(calling::CallState::Connected {
+                since: std::time::Instant::now(),
+            }));
+            *self.active_control.lock().unwrap() = Some(control);
+            handle
+        }
+
+        fn accept_ring(
+            &self,
+            _ring_id: u64,
+            _mode: AcceptMode,
+        ) -> std::pin::Pin<Box<dyn std::future::Future<Output = Option<CallHandle>> + Send + '_>>
+        {
+            Box::pin(async { None })
+        }
+
+        fn decline_ring(&self, _ring_id: u64) {}
+
+        fn stop(&self) -> std::pin::Pin<Box<dyn std::future::Future<Output = ()> + Send + '_>> {
+            Box::pin(async {})
+        }
+    }
+
+    let active_control = Arc::new(Mutex::new(None));
+    let engine = FakeAudioShareEngine {
+        active_control: Arc::clone(&active_control),
+    };
+    let (_engine_tx, engine_rx) = mpsc::unbounded_channel::<EngineEvent>();
+    let (event_tx, mut event_rx) = mpsc::unbounded_channel();
+    let cmd_tx = spawn_org_call_bridge(engine, engine_rx, event_tx);
+
+    cmd_tx
+        .send(CallCommand::Dial {
+            target: CallTarget::People {
+                conversation_id: "19:ada_me@unq.gbl.spaces".into(),
+                callees: vec![Participant {
+                    id: "ada".into(),
+                    display_name: "Ada".into(),
+                    email: None,
+                }],
+            },
+            media: CallStartMedia::Audio,
+        })
+        .unwrap();
+    assert_eq!(
+        event_rx.recv().await,
+        Some(CallEvent::State(CallState::Connected))
+    );
+    let mut control = active_control.lock().unwrap().take().expect("control");
+
+    if cfg!(target_os = "linux") {
+        cmd_tx.send(CallCommand::SetShareSound(true)).unwrap();
+        let ev = event_rx.recv().await.expect("notice event");
+        assert!(matches!(ev, CallEvent::Notice(_)));
+        assert!(
+            tokio::time::timeout(std::time::Duration::from_millis(50), control.recv())
+                .await
+                .is_err(),
+            "Linux SetShareSound(true) must never reach calling::CallControl"
+        );
+    }
 }

@@ -159,6 +159,7 @@ struct XbabelHubView {
     noted_local_day: NaiveDate,
     call_pictures: call_pictures::CallPictures,
     camera_picker_open: bool,
+    share_picker_open: bool,
 }
 
 impl XbabelHubView {
@@ -317,6 +318,7 @@ impl XbabelHubView {
             noted_local_day: Local::now().date_naive(),
             call_pictures: call_pictures::CallPictures::default(),
             camera_picker_open: false,
+            share_picker_open: false,
         };
 
         if !view.hub.config().calendar_sources.is_empty() {

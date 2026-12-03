@@ -9,8 +9,8 @@ use tokio::sync::mpsc;
 use xbabel_core::{
     AccountId, CallCommand, CallEndKind, CallEvent, CallMediaSurface, CallProgress, CallProvider,
     CallRenegotiationKind, CallScreenShare, CallStartMedia, CallState, CallTarget, CallTile,
-    CameraDevice, DeviceChoice, IncomingCallOffer, Participant, ProviderError, VideoKey,
-    VideoPicture,
+    CameraDevice, DeviceChoice, IncomingCallOffer, Participant, ProviderError, ShareKind,
+    SharePicker, ShareSource, VideoKey, VideoPicture,
 };
 
 /// Thin calling seam so Hub tests never open a browser or real media.
@@ -29,6 +29,24 @@ pub trait OrgCallTransport {
     }
     fn list_cameras(&mut self) -> Result<Vec<CameraDevice>, ProviderError> {
         Ok(Vec::new())
+    }
+    fn share_picker(&self) -> SharePicker {
+        map_share_picker(calling::screen::current_share_picker())
+    }
+    fn list_share_sources(&mut self) -> Result<Vec<ShareSource>, ProviderError> {
+        Ok(Vec::new())
+    }
+    fn start_portal_share(&mut self, _kind: ShareKind) -> Result<(), ProviderError> {
+        Ok(())
+    }
+    fn start_share(&mut self, _source: &ShareSource) -> Result<(), ProviderError> {
+        Ok(())
+    }
+    fn stop_share(&mut self) -> Result<(), ProviderError> {
+        Ok(())
+    }
+    fn set_share_sound(&mut self, _enabled: bool) -> Result<(), ProviderError> {
+        Ok(())
     }
 }
 
@@ -167,6 +185,56 @@ impl OrgCallTransport for FakeOrgCallTransport {
         }
         self.log.borrow_mut().push("list_cameras".into());
         Ok(Vec::new())
+    }
+
+    fn list_share_sources(&mut self) -> Result<Vec<ShareSource>, ProviderError> {
+        if let Some(message) = &self.fail_with {
+            return Err(ProviderError::new(message.clone()));
+        }
+        self.log.borrow_mut().push("list_share_sources".into());
+        Ok(Vec::new())
+    }
+
+    fn start_portal_share(&mut self, kind: ShareKind) -> Result<(), ProviderError> {
+        if let Some(message) = &self.fail_with {
+            return Err(ProviderError::new(message.clone()));
+        }
+        let tag = match kind {
+            ShareKind::Screen => "screen",
+            ShareKind::Window => "window",
+        };
+        self.log
+            .borrow_mut()
+            .push(format!("start_portal_share:{tag}"));
+        Ok(())
+    }
+
+    fn start_share(&mut self, source: &ShareSource) -> Result<(), ProviderError> {
+        if let Some(message) = &self.fail_with {
+            return Err(ProviderError::new(message.clone()));
+        }
+        self.log
+            .borrow_mut()
+            .push(format!("start_share:{}:{}", source.id, source.title));
+        Ok(())
+    }
+
+    fn stop_share(&mut self) -> Result<(), ProviderError> {
+        if let Some(message) = &self.fail_with {
+            return Err(ProviderError::new(message.clone()));
+        }
+        self.log.borrow_mut().push("stop_share".into());
+        Ok(())
+    }
+
+    fn set_share_sound(&mut self, enabled: bool) -> Result<(), ProviderError> {
+        if let Some(message) = &self.fail_with {
+            return Err(ProviderError::new(message.clone()));
+        }
+        self.log
+            .borrow_mut()
+            .push(format!("set_share_sound:{enabled}"));
+        Ok(())
     }
 }
 
@@ -324,6 +392,53 @@ pub fn to_calling_device_choice(choice: &DeviceChoice) -> calling::DeviceChoice 
     }
 }
 
+/// Resolve the `SharePicker` from an optional `WAYLAND_DISPLAY` environment value.
+pub fn share_picker_for_wayland(wayland_display: Option<&str>) -> SharePicker {
+    map_share_picker(calling::screen::share_picker_for(wayland_display))
+}
+
+/// Map `calling::SharePicker` into framework-free `SharePicker`.
+pub fn map_share_picker(picker: calling::SharePicker) -> SharePicker {
+    match picker {
+        calling::SharePicker::List => SharePicker::List,
+        calling::SharePicker::Portal => SharePicker::Portal,
+    }
+}
+
+/// Map framework-free `ShareKind` into `calling::ShareKind`.
+pub fn to_calling_share_kind(kind: ShareKind) -> calling::ShareKind {
+    match kind {
+        ShareKind::Screen => calling::ShareKind::Screen,
+        ShareKind::Window => calling::ShareKind::Window,
+    }
+}
+
+/// Map `calling::ShareKind` into framework-free `ShareKind`.
+pub fn map_share_kind(kind: calling::ShareKind) -> ShareKind {
+    match kind {
+        calling::ShareKind::Screen => ShareKind::Screen,
+        calling::ShareKind::Window => ShareKind::Window,
+    }
+}
+
+/// Map `calling::ShareSource` into framework-free `ShareSource`.
+pub fn map_share_source(source: calling::ShareSource) -> ShareSource {
+    ShareSource {
+        id: source.id,
+        kind: map_share_kind(source.kind),
+        title: source.title,
+    }
+}
+
+/// Map framework-free `ShareSource` into `calling::ShareSource`.
+pub fn to_calling_share_source(source: &ShareSource) -> calling::ShareSource {
+    calling::ShareSource {
+        id: source.id,
+        kind: to_calling_share_kind(source.kind),
+        title: source.title.clone(),
+    }
+}
+
 /// Map `calling::CallUpdate` into zero or more framework-free `CallEvent`s.
 pub fn map_call_update(update: calling::CallUpdate) -> Vec<CallEvent> {
     match update {
@@ -362,12 +477,28 @@ pub fn map_call_update(update: calling::CallUpdate) -> Vec<CallEvent> {
         calling::CallUpdate::VideoStopped(key) => {
             vec![CallEvent::VideoStopped(map_video_key(key))]
         }
-        calling::CallUpdate::ScreenShare(peer) | calling::CallUpdate::LocalShare(peer) => {
-            vec![CallEvent::Renegotiating {
+        calling::CallUpdate::SharePicker(picker) => {
+            vec![CallEvent::SharePicker(map_share_picker(picker))]
+        }
+        calling::CallUpdate::ShareSources(sources) => {
+            vec![CallEvent::ShareSources(
+                sources.into_iter().map(map_share_source).collect(),
+            )]
+        }
+        calling::CallUpdate::ScreenShare(peer) => vec![
+            CallEvent::ScreenShare(peer.clone()),
+            CallEvent::Renegotiating {
                 kind: CallRenegotiationKind::ScreenShare,
                 active: peer.is_some(),
-            }]
-        }
+            },
+        ],
+        calling::CallUpdate::LocalShare(label) => vec![
+            CallEvent::LocalShare(label.clone()),
+            CallEvent::Renegotiating {
+                kind: CallRenegotiationKind::ScreenShare,
+                active: label.is_some(),
+            },
+        ],
         calling::CallUpdate::Roster(entries) => {
             let tiles = entries
                 .iter()
@@ -410,12 +541,27 @@ pub fn to_calling_command(command: &CallCommand) -> Option<calling::CallCommand>
         CallCommand::SelectCamera(choice) => Some(calling::CallCommand::SelectCamera(
             to_calling_device_choice(choice),
         )),
+        CallCommand::StartPortalShare(kind) => Some(calling::CallCommand::StartPortalShare(
+            to_calling_share_kind(*kind),
+        )),
+        CallCommand::StartShare(source) => Some(calling::CallCommand::StartShare(
+            to_calling_share_source(source),
+        )),
+        CallCommand::StopShare => Some(calling::CallCommand::StopShare),
+        CallCommand::SetShareSound(enabled) => {
+            if cfg!(target_os = "linux") && *enabled {
+                None
+            } else {
+                Some(calling::CallCommand::SetShareSound(*enabled))
+            }
+        }
         CallCommand::Hangup => Some(calling::CallCommand::Hangup),
         CallCommand::EndMeeting => Some(calling::CallCommand::EndMeeting),
         CallCommand::Dial { .. }
         | CallCommand::Answer { .. }
         | CallCommand::Decline { .. }
-        | CallCommand::ListCameras => None,
+        | CallCommand::ListCameras
+        | CallCommand::RefreshShareSources => None,
     }
 }
 
@@ -433,6 +579,12 @@ pub trait OrgCallEnginePort: Send + Sync + 'static {
         Box::pin(async { Vec::new() })
     }
     fn set_default_camera(&self, _camera: calling::DeviceChoice) {}
+    fn share_picker(&self) -> calling::SharePicker {
+        calling::screen::current_share_picker()
+    }
+    fn list_share_sources(&self) -> Vec<calling::ShareSource> {
+        calling::screen::list_share_sources()
+    }
 }
 
 impl OrgCallEnginePort for calling::CallEngine {
@@ -575,6 +727,24 @@ pub fn spawn_org_call_bridge<E: OrgCallEnginePort>(
                                     .send(calling::CallCommand::SelectCamera(calling_choice));
                             }
                         }
+                        CallCommand::RefreshShareSources => {
+                            let picker = engine.share_picker();
+                            let _ = event_tx.send(CallEvent::SharePicker(map_share_picker(picker)));
+                            let sources = match picker {
+                                calling::SharePicker::Portal => Vec::new(),
+                                calling::SharePicker::List => engine
+                                    .list_share_sources()
+                                    .into_iter()
+                                    .map(map_share_source)
+                                    .collect(),
+                            };
+                            let _ = event_tx.send(CallEvent::ShareSources(sources));
+                        }
+                        CallCommand::SetShareSound(true) if cfg!(target_os = "linux") => {
+                            let _ = event_tx.send(CallEvent::Notice(
+                                "Computer-Audio-Freigabe ist unter Linux in V1 deaktiviert".into(),
+                            ));
+                        }
                         other => {
                             if let Some(calling_cmd) = to_calling_command(&other)
                                 && let Some(handle) = active_call.as_ref()
@@ -666,6 +836,10 @@ impl TeamsOrgLiveCallProvider {
             CallEvent::Media(surface) => self.media = Some(surface.clone()),
             CallEvent::Progress(_)
             | CallEvent::Cameras(_)
+            | CallEvent::SharePicker(_)
+            | CallEvent::ShareSources(_)
+            | CallEvent::LocalShare(_)
+            | CallEvent::ScreenShare(_)
             | CallEvent::VideoReady(_)
             | CallEvent::VideoStopped(_)
             | CallEvent::Renegotiating { .. }
@@ -829,7 +1003,16 @@ impl CallProvider for TeamsOrgLiveCallProvider {
                 self.camera = *camera;
                 Ok(())
             }
-            CallCommand::ListCameras | CallCommand::SelectCamera(_) => self.send_command(command),
+            CallCommand::SetShareSound(true) if cfg!(target_os = "linux") => Err(
+                ProviderError::new("Computer-Audio-Freigabe ist unter Linux in V1 deaktiviert"),
+            ),
+            CallCommand::SetShareSound(_) => self.send_command(command),
+            CallCommand::ListCameras
+            | CallCommand::SelectCamera(_)
+            | CallCommand::RefreshShareSources
+            | CallCommand::StartPortalShare(_)
+            | CallCommand::StartShare(_)
+            | CallCommand::StopShare => self.send_command(command),
             CallCommand::Hangup | CallCommand::EndMeeting => self.hangup(),
         }
     }
@@ -862,6 +1045,9 @@ pub struct TeamsOrgLibraryCall<T> {
     camera: bool,
     cameras_fixture: Vec<CameraDevice>,
     selected_camera: DeviceChoice,
+    share_picker_override: Option<SharePicker>,
+    share_sources_fixture: Vec<ShareSource>,
+    local_share: Option<String>,
     media_fixture: Option<CallMediaSurface>,
     events: Vec<CallEvent>,
 }
@@ -877,6 +1063,9 @@ impl<T> TeamsOrgLibraryCall<T> {
             camera: false,
             cameras_fixture: Vec::new(),
             selected_camera: DeviceChoice::SystemDefault,
+            share_picker_override: None,
+            share_sources_fixture: Vec::new(),
+            local_share: None,
             media_fixture: None,
             events: Vec::new(),
         }
@@ -885,6 +1074,18 @@ impl<T> TeamsOrgLibraryCall<T> {
     /// Fixture camera devices for headless Hub Call picker tests.
     pub fn with_cameras_fixture(mut self, cameras: Vec<CameraDevice>) -> Self {
         self.cameras_fixture = cameras;
+        self
+    }
+
+    /// Override `SharePicker` (`Portal` vs `List`) for headless Wayland/X11 tests.
+    pub fn with_share_picker(mut self, picker: SharePicker) -> Self {
+        self.share_picker_override = Some(picker);
+        self
+    }
+
+    /// Fixture screen/window share sources for headless X11 picker tests.
+    pub fn with_share_sources_fixture(mut self, sources: Vec<ShareSource>) -> Self {
+        self.share_sources_fixture = sources;
         self
     }
 
@@ -1057,6 +1258,65 @@ impl<T: OrgCallTransport> CallProvider for TeamsOrgLibraryCall<T> {
             CallCommand::SelectCamera(choice) => {
                 self.transport.select_camera(&choice)?;
                 self.selected_camera = choice;
+                Ok(())
+            }
+            CallCommand::SetShareSound(true) if cfg!(target_os = "linux") => Err(
+                ProviderError::new("Computer-Audio-Freigabe ist unter Linux in V1 deaktiviert"),
+            ),
+            CallCommand::SetShareSound(enabled) => self.transport.set_share_sound(enabled),
+            CallCommand::RefreshShareSources => {
+                let picker = self
+                    .share_picker_override
+                    .unwrap_or_else(|| self.transport.share_picker());
+                self.events.push(CallEvent::SharePicker(picker));
+                let sources = match picker {
+                    SharePicker::Portal => Vec::new(),
+                    SharePicker::List => {
+                        let mut listed = self.transport.list_share_sources()?;
+                        if listed.is_empty() {
+                            listed = self.share_sources_fixture.clone();
+                        }
+                        listed
+                    }
+                };
+                self.events.push(CallEvent::ShareSources(sources));
+                Ok(())
+            }
+            CallCommand::StartPortalShare(kind) => {
+                self.transport.start_portal_share(kind)?;
+                let label = match kind {
+                    ShareKind::Screen => "Entire screen".to_owned(),
+                    ShareKind::Window => "Window".to_owned(),
+                };
+                self.local_share = Some(label.clone());
+                self.events.push(CallEvent::LocalShare(Some(label)));
+                self.events.push(CallEvent::Renegotiating {
+                    kind: CallRenegotiationKind::ScreenShare,
+                    active: true,
+                });
+                Ok(())
+            }
+            CallCommand::StartShare(source) => {
+                self.transport.start_share(&source)?;
+                let label = source.title.clone();
+                self.local_share = Some(label.clone());
+                self.events.push(CallEvent::LocalShare(Some(label)));
+                self.events.push(CallEvent::Renegotiating {
+                    kind: CallRenegotiationKind::ScreenShare,
+                    active: true,
+                });
+                Ok(())
+            }
+            CallCommand::StopShare => {
+                self.transport.stop_share()?;
+                self.local_share = None;
+                self.events.push(CallEvent::LocalShare(None));
+                self.events
+                    .push(CallEvent::VideoStopped(VideoKey::LocalScreen));
+                self.events.push(CallEvent::Renegotiating {
+                    kind: CallRenegotiationKind::ScreenShare,
+                    active: false,
+                });
                 Ok(())
             }
             CallCommand::Hangup | CallCommand::EndMeeting => self.hangup(),

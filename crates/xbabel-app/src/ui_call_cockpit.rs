@@ -42,6 +42,36 @@ fn slot_element_tag(slot: CockpitSlot) -> &'static str {
     }
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum MediaStageSection {
+    CompactCameraStrip,
+    LargeSharedScreen,
+    CameraTileGrid,
+    EmptyHint,
+}
+
+fn media_stage_sections(vm: &controller::CallStageViewModel) -> Vec<MediaStageSection> {
+    match vm.layout {
+        controller::CallStageLayout::CameraStripAboveShare => {
+            let mut sections = Vec::new();
+            if !vm.remote_tiles.is_empty() {
+                sections.push(MediaStageSection::CompactCameraStrip);
+            }
+            if vm.shared_screen.is_some() {
+                sections.push(MediaStageSection::LargeSharedScreen);
+            }
+            sections
+        }
+        controller::CallStageLayout::TileGrid => {
+            if !vm.remote_tiles.is_empty() {
+                vec![MediaStageSection::CameraTileGrid]
+            } else {
+                vec![MediaStageSection::EmptyHint]
+            }
+        }
+    }
+}
+
 impl XbabelHubView {
     pub(crate) fn render_call_cockpit(
         &mut self,
@@ -151,11 +181,23 @@ impl XbabelHubView {
         let toggle_cam_id = account_id.clone();
         let picker_id = account_id.clone();
         let select_cam_id = account_id.clone();
+        let share_toggle_id = account_id.clone();
+        let share_portal_screen_id = account_id.clone();
+        let share_portal_window_id = account_id.clone();
+        let share_source_account_id = account_id.clone();
         let card = surface_rgba(surface::page_shell(surface::ShellPage::Calls).card);
         let body = Self::shell_face(surface::ShellPage::Calls, surface::ShellStep::Body);
         let meta = Self::shell_face(surface::ShellPage::Calls, surface::ShellStep::Meta);
         let camera_toggle_label = self.hub.call_camera_toggle_label();
         let camera_options = self.hub.call_camera_picker_options();
+        let share_state = self.hub.call_share_toolbar_state();
+        let is_sharing = share_state.sharing;
+        let share_toggle_label = match (&share_state.local_share_label, is_sharing) {
+            (Some(label), true) if !label.is_empty() => {
+                format!("{} ({label})", share_state.toggle_label)
+            }
+            _ => share_state.toggle_label.to_owned(),
+        };
         let selected_camera_label = camera_options
             .iter()
             .find(|opt| opt.selected)
@@ -199,7 +241,33 @@ impl XbabelHubView {
                         move |this, _, cx| {
                             this.camera_picker_open = !this.camera_picker_open;
                             if this.camera_picker_open {
+                                this.share_picker_open = false;
                                 let _ = this.hub.refresh_call_cameras(&picker_id);
+                            }
+                            cx.notify();
+                        },
+                        cx,
+                    ))
+                    .child(Self::shell_action(
+                        "call-share-toggle",
+                        share_toggle_label,
+                        if is_sharing {
+                            surface::ShellAction::Hangup
+                        } else {
+                            surface::ShellAction::PlaceCall
+                        },
+                        paints,
+                        move |this, _, cx| {
+                            if is_sharing {
+                                let _ = this.hub.stop_screen_share(&share_toggle_id);
+                                this.share_picker_open = false;
+                                this.sync_call_pictures(cx);
+                            } else {
+                                this.share_picker_open = !this.share_picker_open;
+                                if this.share_picker_open {
+                                    this.camera_picker_open = false;
+                                    let _ = this.hub.refresh_call_share_sources(&share_toggle_id);
+                                }
                             }
                             cx.notify();
                         },
@@ -239,6 +307,84 @@ impl XbabelHubView {
                 }))
         });
 
+        let share_picker_menu = (self.share_picker_open && !is_sharing).then(|| {
+            let mut menu = v_flex()
+                .id("call-share-picker-menu")
+                .gap_1()
+                .p_2()
+                .rounded_md()
+                .bg(rgb(PANEL_BG))
+                .border_1()
+                .border_color(rgb(BORDER_HEX));
+            match share_state.picker {
+                xbabel_core::SharePicker::Portal => {
+                    menu = menu
+                        .child(
+                            div()
+                                .id("call-share-portal-screen")
+                                .px_2()
+                                .py_1()
+                                .rounded_sm()
+                                .cursor_pointer()
+                                .on_click(cx.listener(move |this, _, _, cx| {
+                                    let _ = this.hub.start_portal_screen_share(
+                                        &share_portal_screen_id,
+                                        xbabel_core::ShareKind::Screen,
+                                    );
+                                    this.share_picker_open = false;
+                                    this.sync_call_pictures(cx);
+                                    cx.notify();
+                                }))
+                                .child(Self::shell_text(meta, share_state.portal_screen_label)),
+                        )
+                        .child(
+                            div()
+                                .id("call-share-portal-window")
+                                .px_2()
+                                .py_1()
+                                .rounded_sm()
+                                .cursor_pointer()
+                                .on_click(cx.listener(move |this, _, _, cx| {
+                                    let _ = this.hub.start_portal_screen_share(
+                                        &share_portal_window_id,
+                                        xbabel_core::ShareKind::Window,
+                                    );
+                                    this.share_picker_open = false;
+                                    this.sync_call_pictures(cx);
+                                    cx.notify();
+                                }))
+                                .child(Self::shell_text(meta, share_state.portal_window_label)),
+                        );
+                }
+                xbabel_core::SharePicker::List => {
+                    menu = menu.children(share_state.sources.into_iter().enumerate().map(
+                        |(idx, source)| {
+                            let account = share_source_account_id.clone();
+                            let title = source.title.clone();
+                            div()
+                                .id(("call-share-source", idx))
+                                .px_2()
+                                .py_1()
+                                .rounded_sm()
+                                .cursor_pointer()
+                                .on_click(cx.listener(move |this, _, _, cx| {
+                                    let _ =
+                                        this.hub.start_screen_share_source(&account, source.clone());
+                                    this.share_picker_open = false;
+                                    this.sync_call_pictures(cx);
+                                    cx.notify();
+                                }))
+                                .child(Self::shell_text(meta, title))
+                        },
+                    ));
+                }
+            }
+            if share_state.computer_audio_disabled {
+                // Computer-audio capture (`SetShareSound`) stays disabled on Linux in V1.
+            }
+            menu
+        });
+
         let mut stage = v_flex()
             .id("call-media-stage")
             .relative()
@@ -253,75 +399,132 @@ impl XbabelHubView {
             .border_color(rgb(BORDER_HEX));
 
         if let Some(vm) = stage_vm {
-            if let Some(ref share) = vm.shared_screen {
-                let screen_image = self.call_pictures.live(&share.video_key, now);
-                stage = stage.child(
-                    v_flex()
-                        .flex_1()
-                        .min_h(px(160.))
-                        .rounded_md()
-                        .overflow_hidden()
-                        .bg(rgb(BG_NAVY))
-                        .child(Self::shell_text(
-                            meta,
-                            format!(
-                                "{}: {}",
-                                self.hub.calls_shared_screen_heading(),
-                                share.sharer_name
-                            ),
-                        ))
-                        .when_some(screen_image, |box_el, image| {
-                            box_el.child(
-                                img(ImageSource::Render(image))
-                                    .size_full()
-                                    .object_fit(ObjectFit::Contain),
-                            )
-                        }),
-                );
-            }
-
-            if !vm.remote_tiles.is_empty() {
-                stage = stage.child(
-                    h_flex()
-                        .flex_1()
-                        .flex_wrap()
-                        .gap_3()
-                        .children(vm.remote_tiles.into_iter().map(|tile| {
-                            let tile_image = self.call_pictures.live(&tile.video_key, now);
-                            div()
-                                .relative()
-                                .flex_1()
-                                .min_w(px(240.))
-                                .min_h(px(160.))
-                                .rounded_lg()
-                                .overflow_hidden()
-                                .bg(rgb(PANEL_BG))
-                                .border_1()
-                                .border_color(rgb(BORDER_HEX))
-                                .when_some(tile_image, |box_el, image| {
-                                    box_el.child(
-                                        img(ImageSource::Render(image))
-                                            .size_full()
-                                            .object_fit(ObjectFit::Cover),
-                                    )
-                                })
-                                .child(
+            for section in media_stage_sections(&vm) {
+                match section {
+                    MediaStageSection::CompactCameraStrip => {
+                        stage = stage.child(
+                            h_flex()
+                                .id("call-camera-strip")
+                                .h(px(108.))
+                                .flex_shrink_0()
+                                .gap_2()
+                                .children(vm.remote_tiles.iter().map(|tile| {
+                                    let tile_image = self.call_pictures.live(&tile.video_key, now);
                                     div()
-                                        .absolute()
-                                        .left_2()
-                                        .bottom_2()
-                                        .px_2()
-                                        .py_1()
-                                        .rounded_sm()
-                                        .bg(rgba(0x091024CC))
-                                        .child(Self::shell_text(body, tile.display_name)),
+                                        .relative()
+                                        .w(px(176.))
+                                        .h(px(96.))
+                                        .rounded_md()
+                                        .overflow_hidden()
+                                        .bg(rgb(PANEL_BG))
+                                        .border_1()
+                                        .border_color(rgb(BORDER_HEX))
+                                        .when_some(tile_image, |box_el, image| {
+                                            box_el.child(
+                                                img(ImageSource::Render(image))
+                                                    .size_full()
+                                                    .object_fit(ObjectFit::Cover),
+                                            )
+                                        })
+                                        .child(
+                                            div()
+                                                .absolute()
+                                                .left_1()
+                                                .bottom_1()
+                                                .px_1p5()
+                                                .py_0p5()
+                                                .rounded_sm()
+                                                .bg(rgba(0x091024CC))
+                                                .child(Self::shell_text(
+                                                    meta,
+                                                    tile.display_name.clone(),
+                                                )),
+                                        )
+                                })),
+                        );
+                    }
+                    MediaStageSection::LargeSharedScreen => {
+                        if let Some(ref share) = vm.shared_screen {
+                            let screen_image = self.call_pictures.live(&share.video_key, now);
+                            let heading = if share.is_local {
+                                share.sharer_name.clone()
+                            } else {
+                                format!(
+                                    "{}: {}",
+                                    self.hub.calls_shared_screen_heading(),
+                                    share.sharer_name
                                 )
-                        })),
-                );
-            } else if vm.shared_screen.is_none() {
-                stage = stage
-                    .child(Self::shell_text(body, self.hub.calls_tiles_heading()))
-                    .child(Self::shell_text(meta, self.hub.calls_hub_media_hint()));
+                            };
+                            stage = stage.child(
+                                v_flex()
+                                    .id("call-shared-screen-stage")
+                                    .flex_1()
+                                    .min_h(px(220.))
+                                    .rounded_md()
+                                    .overflow_hidden()
+                                    .bg(rgb(BG_NAVY))
+                                    .border_1()
+                                    .border_color(rgb(BORDER_HEX))
+                                    .child(div().px_2().py_1().child(Self::shell_text(meta, heading)))
+                                    .when_some(screen_image, |box_el, image| {
+                                        box_el.child(
+                                            img(ImageSource::Render(image))
+                                                .size_full()
+                                                .object_fit(ObjectFit::Contain),
+                                        )
+                                    }),
+                            );
+                        }
+                    }
+                    MediaStageSection::CameraTileGrid => {
+                        stage = stage.child(
+                            h_flex()
+                                .id("call-tile-grid")
+                                .flex_1()
+                                .flex_wrap()
+                                .gap_3()
+                                .children(vm.remote_tiles.iter().map(|tile| {
+                                    let tile_image = self.call_pictures.live(&tile.video_key, now);
+                                    div()
+                                        .relative()
+                                        .flex_1()
+                                        .min_w(px(240.))
+                                        .min_h(px(160.))
+                                        .rounded_lg()
+                                        .overflow_hidden()
+                                        .bg(rgb(PANEL_BG))
+                                        .border_1()
+                                        .border_color(rgb(BORDER_HEX))
+                                        .when_some(tile_image, |box_el, image| {
+                                            box_el.child(
+                                                img(ImageSource::Render(image))
+                                                    .size_full()
+                                                    .object_fit(ObjectFit::Cover),
+                                            )
+                                        })
+                                        .child(
+                                            div()
+                                                .absolute()
+                                                .left_2()
+                                                .bottom_2()
+                                                .px_2()
+                                                .py_1()
+                                                .rounded_sm()
+                                                .bg(rgba(0x091024CC))
+                                                .child(Self::shell_text(
+                                                    body,
+                                                    tile.display_name.clone(),
+                                                )),
+                                        )
+                                })),
+                        );
+                    }
+                    MediaStageSection::EmptyHint => {
+                        stage = stage
+                            .child(Self::shell_text(body, self.hub.calls_tiles_heading()))
+                            .child(Self::shell_text(meta, self.hub.calls_hub_media_hint()));
+                    }
+                }
             }
 
             if let Some(pip) = vm.self_view_pip {
@@ -367,6 +570,7 @@ impl XbabelHubView {
             .gap_2()
             .child(controls)
             .when_some(picker_menu, |col, menu| col.child(menu))
+            .when_some(share_picker_menu, |col, menu| col.child(menu))
             .child(stage)
     }
 
@@ -599,5 +803,52 @@ impl XbabelHubView {
                     },
                 )
             })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{MediaStageSection, media_stage_sections};
+    use crate::controller;
+    use xbabel_core::{AccountId, VideoKey};
+
+    #[test]
+    fn media_stage_places_compact_camera_strip_above_shared_screen() {
+        let tile = controller::CallRemoteTile {
+            participant_id: "8:orgid:ada".into(),
+            display_name: "Ada Lovelace".into(),
+            video_key: VideoKey::Participant("8:orgid:ada".into()),
+            has_video: true,
+        };
+        let sharing_vm = controller::CallStageViewModel {
+            account_id: AccountId("teams-org".into()),
+            layout: controller::CallStageLayout::CameraStripAboveShare,
+            remote_tiles: vec![tile.clone()],
+            shared_screen: Some(controller::CallSharedScreenStage {
+                video_key: VideoKey::Screen,
+                sharer_name: "Ada Lovelace".into(),
+                is_local: false,
+            }),
+            self_view_pip: None,
+        };
+        assert_eq!(
+            media_stage_sections(&sharing_vm),
+            vec![
+                MediaStageSection::CompactCameraStrip,
+                MediaStageSection::LargeSharedScreen,
+            ]
+        );
+
+        let idle_vm = controller::CallStageViewModel {
+            account_id: AccountId("teams-org".into()),
+            layout: controller::CallStageLayout::TileGrid,
+            remote_tiles: vec![tile],
+            shared_screen: None,
+            self_view_pip: None,
+        };
+        assert_eq!(
+            media_stage_sections(&idle_vm),
+            vec![MediaStageSection::CameraTileGrid]
+        );
     }
 }

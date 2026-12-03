@@ -352,6 +352,28 @@ pub enum VideoKey {
     LocalScreen,
 }
 
+/// Where screen-share source selection comes from (`Portal` on Wayland/macOS, `List` on X11).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SharePicker {
+    List,
+    Portal,
+}
+
+/// Kind of desktop share target (`Screen` or `Window`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ShareKind {
+    Screen,
+    Window,
+}
+
+/// Enumerated screen or window source for `SharePicker::List` (X11).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ShareSource {
+    pub id: u64,
+    pub kind: ShareKind,
+    pub title: String,
+}
+
 /// Framework-free raw BGRA video frame (tightly packed, 4 bytes per pixel).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct VideoPicture {
@@ -379,6 +401,11 @@ pub enum CallCommand {
     SetCamera(bool),
     ListCameras,
     SelectCamera(DeviceChoice),
+    RefreshShareSources,
+    StartPortalShare(ShareKind),
+    StartShare(ShareSource),
+    StopShare,
+    SetShareSound(bool),
     Hangup,
     EndMeeting,
 }
@@ -397,6 +424,10 @@ pub enum CallEvent {
     Muted(bool),
     Camera(bool),
     Cameras(Vec<CameraDevice>),
+    SharePicker(SharePicker),
+    ShareSources(Vec<ShareSource>),
+    LocalShare(Option<String>),
+    ScreenShare(Option<String>),
     VideoReady(Vec<(VideoKey, VideoPicture)>),
     VideoStopped(VideoKey),
     Renegotiating {
