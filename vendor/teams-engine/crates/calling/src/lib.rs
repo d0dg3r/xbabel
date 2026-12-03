@@ -1,3 +1,6 @@
+// xbabel quality gate: vendored Teams Engine upstream (scrub in ticket 04).
+#![allow(clippy::all)]
+
 pub mod active_speakers;
 pub mod audio;
 pub mod audio_io;

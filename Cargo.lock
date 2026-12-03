@@ -1091,7 +1091,7 @@ dependencies = [
 
 [[package]]
 name = "calling"
-version = "0.7.0"
+version = "0.1.0"
 dependencies = [
  "base64 0.22.1",
  "chatsvc",
@@ -1111,6 +1111,7 @@ dependencies = [
  "serde",
  "serde_json",
  "session",
+ "tempfile",
  "thiserror 2.0.21",
  "tokio",
  "tract-onnx",
@@ -1275,7 +1276,7 @@ dependencies = [
 
 [[package]]
 name = "chatsvc"
-version = "0.7.0"
+version = "0.1.0"
 dependencies = [
  "base64 0.22.1",
  "chrono",
@@ -9107,7 +9108,7 @@ dependencies = [
 
 [[package]]
 name = "session"
-version = "0.7.0"
+version = "0.1.0"
 dependencies = [
  "base64 0.22.1",
  "futures-util",

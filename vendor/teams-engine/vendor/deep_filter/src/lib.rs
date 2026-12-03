@@ -1,5 +1,6 @@
 #![allow(mismatched_lifetime_syntaxes)]
 #![allow(dead_code)]
+#![allow(clippy::derivable_impls, clippy::chunks_exact_to_as_chunks)]
 
 use std::ops::MulAssign;
 use std::sync::Arc;

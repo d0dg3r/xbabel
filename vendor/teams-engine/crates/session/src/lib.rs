@@ -1,3 +1,6 @@
+// xbabel quality gate: vendored Teams Engine upstream (scrub in ticket 04).
+#![allow(clippy::all)]
+
 mod app;
 mod error;
 mod events;

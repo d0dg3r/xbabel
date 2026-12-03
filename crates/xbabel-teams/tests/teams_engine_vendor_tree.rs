@@ -64,3 +64,32 @@ fn teams_engine_vendor_tree_is_present() {
         sha
     );
 }
+
+/// Provider seam: workspace `session` / `chatsvc` / `calling` and WebRTC patches
+/// resolve only under `vendor/teams-engine` (ticket 02).
+#[test]
+fn workspace_teams_engine_paths_are_in_tree_only() {
+    let root = workspace_root();
+    let manifest = std::fs::read_to_string(root.join("Cargo.toml")).expect("read workspace Cargo.toml");
+
+    assert!(
+        !manifest.contains("../rusty-teams"),
+        "workspace Cargo.toml must not reference sibling ../rusty-teams"
+    );
+
+    for key in ["session", "chatsvc", "calling"] {
+        let needle = format!("{key} = {{ path = \"vendor/teams-engine/crates/{key}\" }}");
+        assert!(
+            manifest.contains(&needle),
+            "workspace.dependencies should define in-tree path for {key}"
+        );
+    }
+
+    for vendor_crate in ["webrtc-sys", "libwebrtc"] {
+        let needle = format!("{vendor_crate} = {{ path = \"vendor/teams-engine/vendor/{vendor_crate}\" }}");
+        assert!(
+            manifest.contains(&needle),
+            "[patch.crates-io] should patch {vendor_crate} from vendor/teams-engine"
+        );
+    }
+}

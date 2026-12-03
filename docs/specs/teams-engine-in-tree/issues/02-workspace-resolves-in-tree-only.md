@@ -4,8 +4,8 @@
 
 **Blocked by:** 01 (Import Teams Engine source tree)
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] Provider: Workspace and patches reference only in-tree Teams Engine paths for `session`, `chatsvc`, `calling`, and WebRTC / DeepFilter vendors.
-- [ ] Provider: With no sibling checkout available, the Teams **Provider** libraries resolve and the quality gate (or the documented equivalent cargo commands) succeeds.
-- [ ] Headless test / gate evidence at the workspace–Provider seam each checkbox names.
+- [x] Provider: Workspace and patches reference only in-tree Teams Engine paths for `session`, `chatsvc`, `calling`, and WebRTC / DeepFilter vendors.
+- [x] Provider: With no sibling checkout available, the Teams **Provider** libraries resolve and the quality gate (or the documented equivalent cargo commands) succeeds.
+- [x] Headless test / gate evidence at the workspace–Provider seam each checkbox names.
