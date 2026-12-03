@@ -6,9 +6,9 @@
 
 **Touches:** `crates/xbabel-app` (Hub-Call-Zustand)
 
-**Status:** claimed
+**Status:** done
 
-- [ ] Hub: ein Personal-**Call** beendet keinen Org-**Call** auf dem anderen **Account**.
-- [ ] Hub: Annehmen eines eingehenden **Call**s auf dem belegten **Account** beendet nur den aktiven **Call** dieses **Account**s.
-- [ ] Hub: Ablehnen auf dem belegten **Account** lässt den aktiven **Call** stehen.
-- [ ] Headless-Test an der Hub-Naht für die beiden **Account**s, Annehmen und Ablehnen.
+- [x] Hub: ein Personal-**Call** beendet keinen Org-**Call** auf dem anderen **Account**.
+- [x] Hub: Annehmen eines eingehenden **Call**s auf dem belegten **Account** beendet nur den aktiven **Call** dieses **Account**s.
+- [x] Hub: Ablehnen auf dem belegten **Account** lässt den aktiven **Call** stehen.
+- [x] Headless-Test an der Hub-Naht für die beiden **Account**s, Annehmen und Ablehnen.
