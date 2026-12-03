@@ -17,25 +17,60 @@ pub enum DiagnosticLevel {
     Trace,
 }
 
+struct LevelFact {
+    level: DiagnosticLevel,
+    name: &'static str,
+    rank: u8,
+    log_level: log::Level,
+}
+
+const LEVELS: &[LevelFact] = &[
+    LevelFact {
+        level: DiagnosticLevel::Error,
+        name: "error",
+        rank: 5,
+        log_level: log::Level::Error,
+    },
+    LevelFact {
+        level: DiagnosticLevel::Warn,
+        name: "warn",
+        rank: 4,
+        log_level: log::Level::Warn,
+    },
+    LevelFact {
+        level: DiagnosticLevel::Info,
+        name: "info",
+        rank: 3,
+        log_level: log::Level::Info,
+    },
+    LevelFact {
+        level: DiagnosticLevel::Debug,
+        name: "debug",
+        rank: 2,
+        log_level: log::Level::Debug,
+    },
+    LevelFact {
+        level: DiagnosticLevel::Trace,
+        name: "trace",
+        rank: 1,
+        log_level: log::Level::Trace,
+    },
+];
+
 impl DiagnosticLevel {
+    fn fact(self) -> &'static LevelFact {
+        LEVELS
+            .iter()
+            .find(|fact| fact.level == self)
+            .expect("diagnostic level")
+    }
+
     fn as_str(self) -> &'static str {
-        match self {
-            Self::Error => "error",
-            Self::Warn => "warn",
-            Self::Info => "info",
-            Self::Debug => "debug",
-            Self::Trace => "trace",
-        }
+        self.fact().name
     }
 
     fn rank(self) -> u8 {
-        match self {
-            Self::Error => 5,
-            Self::Warn => 4,
-            Self::Info => 3,
-            Self::Debug => 2,
-            Self::Trace => 1,
-        }
+        self.fact().rank
     }
 
     fn keeps(self, event: Self) -> bool {
@@ -117,6 +152,13 @@ thread_local! {
 }
 
 static INSTALLED_FILE: Mutex<Option<InstalledFile>> = Mutex::new(None);
+
+/// Drop a file sink installed earlier in this process. Tests use this so a
+/// resolve failure is observed on stderr, not in another test's log.
+#[doc(hidden)]
+pub fn clear_installed_for_test() {
+    *INSTALLED_FILE.lock().expect("diagnostics file") = None;
+}
 
 /// Install `diagnostics.log` in `directory` for this process.
 ///
@@ -237,16 +279,10 @@ impl log::Log for TeamsLog {
     }
 
     fn log(&self, logged: &log::Record<'_>) {
-        let level = match logged.level() {
-            log::Level::Error => DiagnosticLevel::Error,
-            log::Level::Warn => DiagnosticLevel::Warn,
-            log::Level::Info => DiagnosticLevel::Info,
-            log::Level::Debug => DiagnosticLevel::Debug,
-            log::Level::Trace => DiagnosticLevel::Trace,
-        };
+        let level = diagnostic_level(logged.level());
         record(DiagnosticEvent {
             level,
-            subsystem: static_target(logged.target()),
+            subsystem: static_target(crate_name(logged.target())),
             message: logged.args().to_string(),
             provider: None,
             account: None,
@@ -258,7 +294,15 @@ impl log::Log for TeamsLog {
     fn flush(&self) {}
 }
 
-/// Log targets are not `'static` in the `log` crate's type. Module paths are few and live for the process.
+/// The subsystem is the crate name: the target text before `::`.
+fn crate_name(target: &str) -> &str {
+    match target.split("::").next() {
+        Some(name) if !name.is_empty() => name,
+        _ => target,
+    }
+}
+
+/// Log targets are not `'static` in the `log` crate's type. Crate names are few and live for the process.
 fn static_target(target: &str) -> &'static str {
     use std::sync::OnceLock;
     static TARGETS: OnceLock<Mutex<Vec<&'static str>>> = OnceLock::new();
@@ -327,6 +371,9 @@ fn open_log(path: &Path) -> std::io::Result<std::fs::File> {
 fn write_installed(event: &DiagnosticEvent, honor_filter: bool) {
     let installed = INSTALLED_FILE.lock().expect("diagnostics file");
     let Some(installed) = installed.as_ref() else {
+        if !honor_filter || filter_from_env().keeps_event(event.subsystem, event.level) {
+            let _ = writeln!(std::io::stderr(), "{}", format_line(event));
+        }
         return;
     };
     if honor_filter && !installed.filter.keeps_event(event.subsystem, event.level) {
@@ -429,19 +476,23 @@ fn filter_from_env() -> Filter {
     }
 }
 
-fn parse_level(raw: &str) -> Option<DiagnosticLevel> {
-    match raw {
-        "error" => Some(DiagnosticLevel::Error),
-        "warn" => Some(DiagnosticLevel::Warn),
-        "info" => Some(DiagnosticLevel::Info),
-        "debug" => Some(DiagnosticLevel::Debug),
-        "trace" => Some(DiagnosticLevel::Trace),
-        _ => None,
-    }
+fn diagnostic_level(level: log::Level) -> DiagnosticLevel {
+    LEVELS
+        .iter()
+        .find(|fact| fact.log_level == level)
+        .expect("log level")
+        .level
 }
 
-fn fold_message(message: &str) -> String {
-    message.replace("\r\n", " ").replace(['\n', '\r'], " ")
+fn parse_level(raw: &str) -> Option<DiagnosticLevel> {
+    LEVELS
+        .iter()
+        .find(|fact| fact.name == raw)
+        .map(|fact| fact.level)
+}
+
+fn fold_text(value: &str) -> String {
+    value.replace("\r\n", " ").replace(['\n', '\r'], " ")
 }
 
 fn format_line(event: &DiagnosticEvent) -> String {
@@ -449,8 +500,8 @@ fn format_line(event: &DiagnosticEvent) -> String {
     let mut line = format!(
         "{stamp} {} {} \"{}\"",
         event.level.as_str(),
-        event.subsystem,
-        fold_message(&event.message)
+        fold_text(event.subsystem),
+        fold_text(&event.message)
     );
     if let Some(provider) = &event.provider {
         push_field(&mut line, "provider", provider);
@@ -468,10 +519,11 @@ fn format_line(event: &DiagnosticEvent) -> String {
 }
 
 fn push_field(line: &mut String, name: &str, value: &str) {
+    let value = fold_text(value);
     line.push(' ');
     line.push_str(name);
     line.push('=');
-    line.push_str(value);
+    line.push_str(&value);
 }
 
 /// Host and optional port. Userinfo, path, and query stay off the line.
@@ -492,15 +544,122 @@ fn host_and_port(raw: &str) -> Option<String> {
     }
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
+/// PTY and pipe capture for tests. Not a product seam.
+#[doc(hidden)]
+pub mod test_stderr {
     use std::ffi::CStr;
     use std::fs::OpenOptions;
     use std::io::Read;
     use std::os::fd::AsRawFd;
-    use std::os::unix::fs::PermissionsExt;
     use std::os::unix::net::UnixStream;
+
+    unsafe extern "C" {
+        fn grantpt(fd: i32) -> i32;
+        fn unlockpt(fd: i32) -> i32;
+        fn ptsname_r(fd: i32, buf: *mut i8, buflen: usize) -> i32;
+        #[link_name = "dup"]
+        fn c_dup(fd: i32) -> i32;
+        #[link_name = "dup2"]
+        fn c_dup2(oldfd: i32, newfd: i32) -> i32;
+        #[link_name = "close"]
+        fn c_close(fd: i32) -> i32;
+        #[link_name = "fcntl"]
+        fn c_fcntl(fd: i32, cmd: i32, ...) -> i32;
+    }
+
+    pub struct CapturedStderr {
+        saved: i32,
+        reader: Box<dyn Read>,
+    }
+
+    impl CapturedStderr {
+        pub fn terminal() -> Self {
+            let master = OpenOptions::new()
+                .read(true)
+                .write(true)
+                .open("/dev/ptmx")
+                .expect("ptmx");
+            // SAFETY: `master` is an open PTY master. The caller serializes stderr
+            // swaps, and `ptsname_r` writes into `name_buf`.
+            unsafe {
+                assert_eq!(grantpt(master.as_raw_fd()), 0, "grantpt");
+                assert_eq!(unlockpt(master.as_raw_fd()), 0, "unlockpt");
+                let mut name_buf = [0i8; 64];
+                assert_eq!(
+                    ptsname_r(master.as_raw_fd(), name_buf.as_mut_ptr(), name_buf.len()),
+                    0,
+                    "ptsname_r"
+                );
+                let name = CStr::from_ptr(name_buf.as_ptr())
+                    .to_str()
+                    .expect("pts name")
+                    .to_string();
+                let slave = OpenOptions::new()
+                    .read(true)
+                    .write(true)
+                    .open(name)
+                    .expect("pts");
+                set_nonblock(master.as_raw_fd());
+                Self::swap_stderr(slave.as_raw_fd(), Box::new(master))
+            }
+        }
+
+        pub fn detached() -> Self {
+            let (reader, writer) = UnixStream::pair().expect("socketpair");
+            reader.set_nonblocking(true).expect("nonblock");
+            // SAFETY: `writer` is one end of a private socketpair, not a terminal.
+            unsafe { Self::swap_stderr(writer.as_raw_fd(), Box::new(reader)) }
+        }
+
+        /// Replace stderr with `fd` until this value is dropped.
+        unsafe fn swap_stderr(fd: i32, reader: Box<dyn Read>) -> Self {
+            // SAFETY: the caller serializes stderr swaps and passes a live fd.
+            let saved = unsafe { c_dup(2) };
+            assert!(saved >= 0, "dup stderr");
+            assert_eq!(unsafe { c_dup2(fd, 2) }, 2, "dup2 stderr");
+            Self { saved, reader }
+        }
+
+        pub fn contents(&mut self) -> String {
+            let mut buf = Vec::new();
+            let mut chunk = [0u8; 4096];
+            loop {
+                match self.reader.read(&mut chunk) {
+                    Ok(0) => break,
+                    Ok(n) => buf.extend_from_slice(&chunk[..n]),
+                    Err(err) if err.kind() == std::io::ErrorKind::WouldBlock => break,
+                    Err(err) => panic!("read stderr: {err}"),
+                }
+            }
+            String::from_utf8_lossy(&buf).into_owned()
+        }
+    }
+
+    impl Drop for CapturedStderr {
+        fn drop(&mut self) {
+            // SAFETY: `saved` is the stderr fd saved by `swap_stderr` on this thread.
+            unsafe {
+                c_dup2(self.saved, 2);
+                c_close(self.saved);
+            }
+        }
+    }
+
+    fn set_nonblock(fd: i32) {
+        // SAFETY: `fd` is the PTY master opened for this capture. Linux F_GETFL=3, F_SETFL=4, O_NONBLOCK=0o4000.
+        unsafe {
+            let flags = c_fcntl(fd, 3);
+            assert!(flags >= 0, "F_GETFL");
+            assert!(c_fcntl(fd, 4, flags | 0o4000) >= 0, "F_SETFL");
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::test_stderr::CapturedStderr;
+    use super::*;
+    use std::os::unix::fs::PermissionsExt;
     use std::sync::Mutex;
 
     static RUST_LOG_LOCK: Mutex<()> = Mutex::new(());
@@ -594,6 +753,30 @@ mod tests {
         assert_eq!(
             rest,
             "warn xbabel_core \"sync broke again\" code=sync_break"
+        );
+    }
+
+    #[test]
+    fn a_break_in_any_printed_field_stays_on_one_line() {
+        let capture = install_capture();
+        record(DiagnosticEvent {
+            level: DiagnosticLevel::Warn,
+            subsystem: "xbabel\ncore",
+            message: "sync broke".to_string(),
+            provider: Some("tea\nms".to_string()),
+            account: Some("ac\rc".to_string()),
+            code: Some("co\r\nde".to_string()),
+            host: Some("https://calendar.example/a\nb".to_string()),
+        });
+        let lines = capture.lines();
+        assert_eq!(lines.len(), 1, "{lines:?}");
+        let line = &lines[0];
+        assert!(!line.contains('\n'), "{line:?}");
+        assert!(!line.contains('\r'), "{line:?}");
+        let rest = line.split_once(' ').expect("timestamp").1;
+        assert_eq!(
+            rest,
+            "warn xbabel core \"sync broke\" provider=tea ms account=ac c code=co de host=calendar.example"
         );
     }
 
@@ -934,6 +1117,65 @@ mod tests {
     }
 
     #[test]
+    fn teams_library_subsystem_is_the_target_crate_name() {
+        let _log = RustLogGuard::set(None);
+        let capture = install_capture();
+        install_teams_log();
+        log::warn!(target: "xbabel_teams::org_call", "teams ice agent warned");
+        log::warn!(target: "libwebrtc::peer_connection", "webrtc agent warned");
+        let lines = capture.lines();
+        assert_eq!(lines.len(), 2, "{lines:?}");
+        let teams = lines[0].split_once(' ').expect("timestamp").1;
+        let webrtc = lines[1].split_once(' ').expect("timestamp").1;
+        assert_eq!(teams, "warn xbabel_teams \"teams ice agent warned\"");
+        assert_eq!(webrtc, "warn libwebrtc \"webrtc agent warned\"");
+    }
+
+    #[test]
+    fn rust_log_libwebrtc_debug_raises_only_that_crate() {
+        let _log = RustLogGuard::set(Some("libwebrtc=debug"));
+        let capture = install_capture();
+        install_teams_log();
+        log::debug!(target: "libwebrtc::peer_connection", "webrtc debug detail");
+        log::debug!(target: "xbabel_teams::org_call", "teams debug detail");
+        let lines = capture.lines();
+        assert!(
+            lines
+                .iter()
+                .any(|line| line.contains("\"webrtc debug detail\"")),
+            "{lines:?}"
+        );
+        assert!(
+            lines
+                .iter()
+                .all(|line| !line.contains("teams debug detail")),
+            "{lines:?}"
+        );
+    }
+
+    #[test]
+    fn rust_log_xbabel_teams_debug_hides_libwebrtc() {
+        let _log = RustLogGuard::set(Some("xbabel_teams=debug"));
+        let capture = install_capture();
+        install_teams_log();
+        log::debug!(target: "xbabel_teams::org_call", "teams debug detail");
+        log::debug!(target: "libwebrtc::peer_connection", "webrtc debug detail");
+        let lines = capture.lines();
+        assert!(
+            lines
+                .iter()
+                .any(|line| line.contains("\"teams debug detail\"")),
+            "{lines:?}"
+        );
+        assert!(
+            lines
+                .iter()
+                .all(|line| !line.contains("webrtc debug detail")),
+            "{lines:?}"
+        );
+    }
+
+    #[test]
     fn teams_library_warn_is_a_diagnostic_event_at_the_default_floor() {
         let _log = RustLogGuard::set(None);
         let capture = install_capture();
@@ -1082,6 +1324,129 @@ mod tests {
             .mode()
             & 0o777;
         assert_eq!(mode, 0o600, "mode {mode:o}");
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[test]
+    fn short_lines_rotate_before_a_file_passes_one_megabyte() {
+        let _lock = lock_file_install();
+        let _log = RustLogGuard::set(None);
+        let dir = unique_temp_dir("install-cap");
+        std::fs::create_dir_all(&dir).expect("temp dir");
+        install_in(&dir);
+        record(DiagnosticEvent {
+            level: DiagnosticLevel::Warn,
+            subsystem: "xbabel_core",
+            message: sized_marker("cap-line-a", 700_000),
+            code: None,
+            provider: None,
+            account: None,
+            host: None,
+        });
+        record(DiagnosticEvent {
+            level: DiagnosticLevel::Warn,
+            subsystem: "xbabel_core",
+            message: sized_marker("cap-line-b", 700_000),
+            code: None,
+            provider: None,
+            account: None,
+            host: None,
+        });
+        record(DiagnosticEvent {
+            level: DiagnosticLevel::Warn,
+            subsystem: "xbabel_core",
+            message: sized_marker("cap-line-c", 700_000),
+            code: None,
+            provider: None,
+            account: None,
+            host: None,
+        });
+        let files = std::fs::read_dir(&dir)
+            .expect("read dir")
+            .map(|entry| entry.expect("entry").path())
+            .filter(|path| path.is_file())
+            .collect::<Vec<_>>();
+        for path in &files {
+            let bytes = std::fs::read(path).expect("read log");
+            assert!(
+                bytes.len() <= 1024 * 1024,
+                "{} is {} bytes",
+                path.display(),
+                bytes.len()
+            );
+            let text = String::from_utf8(bytes).expect("utf8 log");
+            let physical = text.lines().count();
+            let markers = ["cap-line-a", "cap-line-b", "cap-line-c"]
+                .into_iter()
+                .filter(|marker| text.contains(marker))
+                .count();
+            assert_eq!(
+                physical,
+                markers,
+                "an event was split across lines in {}: {text}",
+                path.display()
+            );
+        }
+        let joined = files
+            .iter()
+            .map(|path| std::fs::read_to_string(path).expect("reread"))
+            .collect::<String>();
+        for marker in ["cap-line-a", "cap-line-b", "cap-line-c"] {
+            assert_eq!(
+                joined.matches(marker).count(),
+                1,
+                "{marker} was split or dropped"
+            );
+        }
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[test]
+    fn a_line_longer_than_one_megabyte_occupies_its_file_alone() {
+        let _lock = lock_file_install();
+        let _log = RustLogGuard::set(None);
+        let dir = unique_temp_dir("install-oversize");
+        std::fs::create_dir_all(&dir).expect("temp dir");
+        install_in(&dir);
+        record(warn_event("before-oversize"));
+        record(DiagnosticEvent {
+            level: DiagnosticLevel::Warn,
+            subsystem: "xbabel_core",
+            message: sized_marker("oversize-line", 1_100_000),
+            code: None,
+            provider: None,
+            account: None,
+            host: None,
+        });
+        record(warn_event("after-oversize"));
+        let files = std::fs::read_dir(&dir)
+            .expect("read dir")
+            .map(|entry| entry.expect("entry").path())
+            .filter(|path| path.is_file())
+            .collect::<Vec<_>>();
+        let mut oversize_files = 0;
+        for path in &files {
+            let text = std::fs::read_to_string(path).expect("read log");
+            let owns_oversize = text.contains("oversize-line");
+            if owns_oversize {
+                oversize_files += 1;
+                assert_eq!(
+                    text.lines().count(),
+                    1,
+                    "oversize event shared or split in {}",
+                    path.display()
+                );
+                assert!(
+                    !text.contains("before-oversize") && !text.contains("after-oversize"),
+                    "oversize event did not occupy {} alone",
+                    path.display()
+                );
+            } else {
+                let len = std::fs::metadata(path).expect("metadata").len();
+                assert!(len <= 1024 * 1024, "{} is {len} bytes", path.display());
+            }
+        }
+        assert_eq!(oversize_files, 1, "oversize event was split across files");
         std::fs::remove_dir_all(&dir).ok();
     }
 
@@ -1235,14 +1600,18 @@ mod tests {
         }
     }
 
-    fn padded_marker(marker: &str) -> String {
-        let mut message = String::with_capacity(400_000);
+    fn sized_marker(marker: &str, len: usize) -> String {
+        let mut message = String::with_capacity(len);
         message.push_str(marker);
         message.push(' ');
-        while message.len() < 400_000 {
+        while message.len() < len {
             message.push('m');
         }
         message
+    }
+
+    fn padded_marker(marker: &str) -> String {
+        sized_marker(marker, 400_000)
     }
 
     fn unique_temp_dir(label: &str) -> std::path::PathBuf {
@@ -1309,107 +1678,6 @@ mod tests {
         match value {
             Some(value) => unsafe { std::env::set_var(key, value) },
             None => unsafe { std::env::remove_var(key) },
-        }
-    }
-
-    unsafe extern "C" {
-        fn grantpt(fd: i32) -> i32;
-        fn unlockpt(fd: i32) -> i32;
-        fn ptsname_r(fd: i32, buf: *mut i8, buflen: usize) -> i32;
-        #[link_name = "dup"]
-        fn c_dup(fd: i32) -> i32;
-        #[link_name = "dup2"]
-        fn c_dup2(oldfd: i32, newfd: i32) -> i32;
-        #[link_name = "close"]
-        fn c_close(fd: i32) -> i32;
-        #[link_name = "fcntl"]
-        fn c_fcntl(fd: i32, cmd: i32, ...) -> i32;
-    }
-
-    struct CapturedStderr {
-        saved: i32,
-        reader: Box<dyn Read>,
-    }
-
-    impl CapturedStderr {
-        fn terminal() -> Self {
-            let master = OpenOptions::new()
-                .read(true)
-                .write(true)
-                .open("/dev/ptmx")
-                .expect("ptmx");
-            // SAFETY: `master` is an open PTY master. These calls stay on this thread,
-            // which holds the file-install lock, and `ptsname_r` writes into `name_buf`.
-            unsafe {
-                assert_eq!(grantpt(master.as_raw_fd()), 0, "grantpt");
-                assert_eq!(unlockpt(master.as_raw_fd()), 0, "unlockpt");
-                let mut name_buf = [0i8; 64];
-                assert_eq!(
-                    ptsname_r(master.as_raw_fd(), name_buf.as_mut_ptr(), name_buf.len()),
-                    0,
-                    "ptsname_r"
-                );
-                let name = CStr::from_ptr(name_buf.as_ptr())
-                    .to_str()
-                    .expect("pts name")
-                    .to_string();
-                let slave = OpenOptions::new()
-                    .read(true)
-                    .write(true)
-                    .open(name)
-                    .expect("pts");
-                set_nonblock(master.as_raw_fd());
-                Self::swap_stderr(slave.as_raw_fd(), Box::new(master))
-            }
-        }
-
-        fn detached() -> Self {
-            let (reader, writer) = UnixStream::pair().expect("socketpair");
-            reader.set_nonblocking(true).expect("nonblock");
-            // SAFETY: `writer` is one end of a private socketpair, not a terminal.
-            unsafe { Self::swap_stderr(writer.as_raw_fd(), Box::new(reader)) }
-        }
-
-        /// Replace stderr with `fd` until this value is dropped.
-        unsafe fn swap_stderr(fd: i32, reader: Box<dyn Read>) -> Self {
-            // SAFETY: caller holds the file-install lock and passes a live fd.
-            let saved = unsafe { c_dup(2) };
-            assert!(saved >= 0, "dup stderr");
-            assert_eq!(unsafe { c_dup2(fd, 2) }, 2, "dup2 stderr");
-            Self { saved, reader }
-        }
-
-        fn contents(&mut self) -> String {
-            let mut buf = Vec::new();
-            let mut chunk = [0u8; 4096];
-            loop {
-                match self.reader.read(&mut chunk) {
-                    Ok(0) => break,
-                    Ok(n) => buf.extend_from_slice(&chunk[..n]),
-                    Err(err) if err.kind() == std::io::ErrorKind::WouldBlock => break,
-                    Err(err) => panic!("read stderr: {err}"),
-                }
-            }
-            String::from_utf8_lossy(&buf).into_owned()
-        }
-    }
-
-    impl Drop for CapturedStderr {
-        fn drop(&mut self) {
-            // SAFETY: `saved` is the stderr fd saved by `swap_stderr` on this thread.
-            unsafe {
-                c_dup2(self.saved, 2);
-                c_close(self.saved);
-            }
-        }
-    }
-
-    fn set_nonblock(fd: i32) {
-        // SAFETY: `fd` is the PTY master opened in this test. Linux F_GETFL=3, F_SETFL=4, O_NONBLOCK=0o4000.
-        unsafe {
-            let flags = c_fcntl(fd, 3);
-            assert!(flags >= 0, "F_GETFL");
-            assert!(c_fcntl(fd, 4, flags | 0o4000) >= 0, "F_SETFL");
         }
     }
 }
