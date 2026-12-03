@@ -41,6 +41,12 @@ fn today_card_bg() -> Rgba {
     surface_rgba(surface::today_card())
 }
 
+fn calendar_grid_column_min_w() -> gpui::Pixels {
+    px(f32::from(
+        surface::shell_geometry().calendar_column_min_width_px,
+    ))
+}
+
 impl XbabelHubView {
     pub(crate) fn render_session_starts(
         &self,
@@ -1356,7 +1362,7 @@ impl XbabelHubView {
 
                 v_flex()
                     .flex_1()
-                    .min_w_0()
+                    .min_w(calendar_grid_column_min_w())
                     .h_full()
                     .p_2()
                     .rounded_md()
@@ -1431,7 +1437,7 @@ impl XbabelHubView {
 
                 v_flex()
                     .flex_1()
-                    .min_w_0()
+                    .min_w(calendar_grid_column_min_w())
                     .p_2()
                     .rounded_sm()
                     .bg(rgb(if in_month { PANEL_BG } else { RAIL_BG }))

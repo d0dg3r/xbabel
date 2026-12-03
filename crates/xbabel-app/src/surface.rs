@@ -821,6 +821,8 @@ pub struct ShellGeometry {
     pub drafts_list_width_px: u16,
     pub calls_side_width_px: u16,
     pub content_max_measure_px: u16,
+    /// Week/month grid day column readability floor (logical px).
+    pub calendar_column_min_width_px: u16,
     pub pad_px: u16,
     pub gap_px: u16,
 }
@@ -832,6 +834,7 @@ pub fn shell_geometry() -> &'static ShellGeometry {
         drafts_list_width_px: 300,
         calls_side_width_px: 340,
         content_max_measure_px: 920,
+        calendar_column_min_width_px: 96,
         pad_px: 18,
         gap_px: 14,
     };
@@ -928,6 +931,11 @@ mod tests {
         let geometry = shell_geometry();
         assert_eq!(geometry.pad_px, 18);
         assert_eq!(geometry.gap_px, 14);
+    }
+
+    #[test]
+    fn shell_geometry_calendar_column_min_width_matches_readability_floor() {
+        assert_eq!(shell_geometry().calendar_column_min_width_px, 96);
     }
 
     #[test]

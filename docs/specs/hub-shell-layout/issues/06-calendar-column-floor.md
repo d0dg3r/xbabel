@@ -4,9 +4,9 @@
 
 **Blocked by:** 01 · Geometry-Vertrag auf surface
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] `surface` exposes a Calendar column minimum-width (readability floor) token as part of the shell geometry contract.
-- [ ] Hub Calendar grid columns honour that floor (no unreadable collapse within the minimum window).
-- [ ] Calendar event editing, **UnifiedEvent** inspector behaviour, and ADR-0017 finish roles are unchanged.
-- [ ] Headless tests at the `surface` seam cover the column-floor token; Calendar wiring consumes it and is not a second geometry seam.
+- [x] `surface` exposes a Calendar column minimum-width (readability floor) token as part of the shell geometry contract.
+- [x] Hub Calendar grid columns honour that floor (no unreadable collapse within the minimum window).
+- [x] Calendar event editing, **UnifiedEvent** inspector behaviour, and ADR-0017 finish roles are unchanged.
+- [x] Headless tests at the `surface` seam cover the column-floor token; Calendar wiring consumes it and is not a second geometry seam.
