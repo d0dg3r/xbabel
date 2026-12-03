@@ -1,6 +1,6 @@
 # Feature Spec: Teams Personal 1:1 Calling (Wave 2)
 
-**Status:** ready-for-agent
+**Status:** done
 
 ## Problem Statement
 
