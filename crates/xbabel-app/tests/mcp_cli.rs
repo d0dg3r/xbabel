@@ -150,10 +150,25 @@ fn mcp_flag_refuses_when_babelfish_disabled() {
         !output.status.success(),
         "--mcp must fail when Babelfish disabled"
     );
+    let log = std::fs::read_to_string(
+        xdg.path()
+            .join("data")
+            .join("xbabel")
+            .join("diagnostics.log"),
+    )
+    .expect("diagnostics.log");
+    let rest = log
+        .lines()
+        .next()
+        .expect("diagnostic line")
+        .split_once(' ')
+        .expect("timestamp")
+        .1;
+    assert_eq!(rest, "error xbabel_app \"mcp failed\" code=mcp");
     let err = String::from_utf8_lossy(&output.stderr);
     assert!(
-        err.contains("deaktiviert") || err.contains("mcp failed"),
-        "unexpected stderr: {err}"
+        !err.contains("deaktiviert"),
+        "raw failure was printed: {err}"
     );
 }
 

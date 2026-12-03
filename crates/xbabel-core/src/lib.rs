@@ -4,6 +4,7 @@ pub mod browser;
 pub mod call_messages;
 pub mod cdp;
 pub mod contracts;
+pub mod diagnostics;
 pub mod domain;
 pub mod meeting_link;
 pub mod person_mail;

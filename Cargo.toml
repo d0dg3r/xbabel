@@ -41,6 +41,7 @@ directories = "6"
 tempfile = "3"
 rusqlite = { version = "0.41", features = ["bundled"] }
 keyring = { version = "3", features = ["apple-native", "windows-native", "sync-secret-service", "crypto-rust"] }
+log = "0.4"
 tungstenite = "0.26"
 futures-util = { version = "0.3", default-features = false, features = ["sink", "std"] }
 percent-encoding = "2"

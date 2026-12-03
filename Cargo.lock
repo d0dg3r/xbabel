@@ -12348,6 +12348,7 @@ dependencies = [
  "chrono",
  "gpui-kit",
  "image",
+ "log",
  "notify-rust",
  "rand 0.9.5",
  "serde_json",
@@ -12400,9 +12401,12 @@ dependencies = [
 name = "xbabel-core"
 version = "0.1.0"
 dependencies = [
+ "chrono",
+ "log",
  "serde",
  "serde_json",
  "tungstenite 0.26.2",
+ "url",
 ]
 
 [[package]]
