@@ -6,7 +6,7 @@
 
 **Touches:** `crates/xbabel-app/src/ui_calendar.rs`, `crates/xbabel-app/src/controller/today.rs`
 
-**Status:** ready-for-agent
+**Status:** claimed
 
 - [ ] Der Hub zeichnet in Chats die Direct-**Participant**-E-Mail unter dem Titel, wenn die Zusammenfassung sie trägt.
 - [ ] **Today**-Ungelesen zeigt dieselbe Direct-Adresszeile.
