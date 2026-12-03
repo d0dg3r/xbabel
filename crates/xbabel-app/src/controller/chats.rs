@@ -1516,6 +1516,8 @@ impl HubController {
             .and_then(|provider| provider.call_state());
         self.active_call_conversation_id = Some(conversation_id.to_owned());
         self.call_chat_unread_count = 0;
+        self.cockpit_selected_participant_id = None;
+        self.cockpit_opened_mail_id = None;
         self.active_call_camera = matches!(media, xbabel_core::CallStartMedia::Video);
         self.call_muted = false;
         self.apply_reported_call(account_id, state);
@@ -1789,6 +1791,8 @@ impl HubController {
             .flatten();
         self.active_call_conversation_id = accepted_conversation_id;
         self.call_chat_unread_count = 0;
+        self.cockpit_selected_participant_id = None;
+        self.cockpit_opened_mail_id = None;
         self.active_call_camera = matches!(media, xbabel_core::CallStartMedia::Video);
         self.call_muted = false;
         self.incoming_on_stage = false;
@@ -1817,6 +1821,8 @@ impl HubController {
         self.call_video_account = None;
         self.active_call_conversation_id = None;
         self.call_chat_unread_count = 0;
+        self.cockpit_selected_participant_id = None;
+        self.cockpit_opened_mail_id = None;
         self.active_call_camera = false;
         self.call_muted = false;
         self.active_video_keys.clear();
@@ -2038,6 +2044,8 @@ impl HubController {
                         self.call_video_account = None;
                         self.active_call_conversation_id = None;
                         self.call_chat_unread_count = 0;
+                        self.cockpit_selected_participant_id = None;
+                        self.cockpit_opened_mail_id = None;
                         self.active_call_camera = false;
                         self.call_muted = false;
                         self.active_video_keys.clear();

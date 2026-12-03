@@ -26,9 +26,11 @@ pub struct CockpitParticipantChip {
 pub struct CockpitMailsViewModel {
     pub participant_chips: Vec<CockpitParticipantChip>,
     pub active_participant: Option<Participant>,
+    #[cfg_attr(not(test), allow(dead_code))]
     pub person_id: Option<PersonId>,
     pub email: Option<String>,
     pub missing_identity_notice: Option<String>,
+    pub empty_notice: Option<String>,
     pub items: Vec<CockpitMailItem>,
 }
 
@@ -394,6 +396,7 @@ impl HubController {
                 person_id: None,
                 email: None,
                 missing_identity_notice: Some(self.person_missing_mail_identity().to_string()),
+                empty_notice: None,
                 items: Vec::new(),
             };
         };
@@ -408,7 +411,7 @@ impl HubController {
             })
             .unwrap_or_default();
 
-        let items = messages
+        let items: Vec<CockpitMailItem> = messages
             .into_iter()
             .map(|message| {
                 let expanded = self.cockpit_opened_mail_id.as_deref() == Some(message.id.as_str());
@@ -433,12 +436,17 @@ impl HubController {
             })
             .collect();
 
+        let empty_notice = items
+            .is_empty()
+            .then(|| self.call_cockpit_no_mails_label().to_string());
+
         CockpitMailsViewModel {
             participant_chips,
             active_participant,
             person_id,
             email: Some(email),
             missing_identity_notice: None,
+            empty_notice,
             items,
         }
     }
@@ -1532,5 +1540,119 @@ mod tests {
                 .and_then(|p| p.email.as_deref()),
             Some("ada@example.com")
         );
+    }
+
+    #[test]
+    fn call_cockpit_hangup_clears_selected_participant_and_opened_mail() {
+        use xbabel_core::{
+            AddressBookEntry, CallEvent, CallMediaSurface, CallTile, MailMessage, Participant,
+        };
+
+        let (mut hub, org) = hub_with_active_org_call();
+        let tiles = vec![
+            CallTile {
+                participant: Participant {
+                    id: "ada".into(),
+                    display_name: "Ada".into(),
+                    email: Some("ada@example.com".into()),
+                },
+            },
+            CallTile {
+                participant: Participant {
+                    id: "linus".into(),
+                    display_name: "Linus".into(),
+                    email: Some("linus@example.com".into()),
+                },
+            },
+        ];
+        hub.apply_call_event(
+            org.clone(),
+            CallEvent::Media(CallMediaSurface {
+                tiles: tiles.clone(),
+                shared_screen: None,
+            }),
+        );
+        hub.person_mail_index_mut().ingest_address_book(vec![
+            AddressBookEntry {
+                source_id: "ab".into(),
+                display_name: "Ada".into(),
+                emails: vec!["ada@example.com".into()],
+                phones: Vec::new(),
+                context: ContextKind::Work,
+            },
+            AddressBookEntry {
+                source_id: "ab".into(),
+                display_name: "Linus".into(),
+                emails: vec!["linus@example.com".into()],
+                phones: Vec::new(),
+                context: ContextKind::Work,
+            },
+        ]);
+        hub.person_mail_index_mut().ingest_mail(vec![MailMessage {
+            id: "m-linus".into(),
+            source_id: "m".into(),
+            context: ContextKind::Work,
+            subject: "Linus Mail".into(),
+            snippet: "s".into(),
+            sent_at_epoch_secs: 1_700_000_000,
+            from: vec!["linus@example.com".into()],
+            to: Vec::new(),
+            cc: Vec::new(),
+            bcc: Vec::new(),
+            body: Some("Linus Body".into()),
+            attachments: Vec::new(),
+        }]);
+
+        assert!(hub.select_cockpit_participant("linus"));
+        assert!(hub.toggle_cockpit_mail_open("m-linus"));
+        hub.hangup_call(&org).expect("hangup");
+
+        hub.place_call("19:ada_me@unq.gbl.spaces")
+            .expect("second call");
+        hub.apply_call_event(
+            org,
+            CallEvent::Media(CallMediaSurface {
+                tiles,
+                shared_screen: None,
+            }),
+        );
+
+        let mails = hub.call_cockpit_mails(1_700_000_100);
+        assert_eq!(
+            mails.active_participant.as_ref().map(|p| p.id.as_str()),
+            Some("ada")
+        );
+        assert!(hub.select_cockpit_participant("linus"));
+        let linus_mails = hub.call_cockpit_mails(1_700_000_100);
+        assert!(!linus_mails.items[0].expanded);
+    }
+
+    #[test]
+    fn call_cockpit_mails_reports_empty_notice_when_email_is_known_without_cached_mails() {
+        use xbabel_core::{CallEvent, CallMediaSurface, CallTile, Participant};
+
+        let (mut hub, org) = hub_with_active_org_call();
+        hub.apply_call_event(
+            org,
+            CallEvent::Media(CallMediaSurface {
+                tiles: vec![CallTile {
+                    participant: Participant {
+                        id: "ada".into(),
+                        display_name: "Ada Lovelace".into(),
+                        email: Some("ada@example.com".into()),
+                    },
+                }],
+                shared_screen: None,
+            }),
+        );
+
+        let de = hub.call_cockpit_mails(1_700_000_100);
+        assert!(de.missing_identity_notice.is_none());
+        assert!(de.items.is_empty());
+        assert_eq!(de.empty_notice.as_deref(), Some("Keine Mails im Cache."));
+
+        hub.resolve_interface_language("en");
+        let en = hub.call_cockpit_mails(1_700_000_100);
+        assert_eq!(en.empty_notice.as_deref(), Some("No Mails in cache."));
     }
 }

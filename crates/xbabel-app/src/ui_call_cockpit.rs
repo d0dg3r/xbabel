@@ -641,11 +641,8 @@ impl XbabelHubView {
                         .child(notice),
                 )
             })
-            .when(vm.items.is_empty() && vm.person_id.is_some(), |col| {
-                col.child(Self::shell_text(
-                    meta,
-                    self.hub.call_cockpit_no_mails_label(),
-                ))
+            .when_some(vm.empty_notice, |col, notice| {
+                col.child(Self::shell_text(meta, notice))
             })
             .children(vm.items.into_iter().map(|item| {
                 let message_id = item.message.id.clone();
