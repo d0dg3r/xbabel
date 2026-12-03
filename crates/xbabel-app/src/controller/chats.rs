@@ -4160,7 +4160,10 @@ mod tests {
         );
         assert!(hub.active_call_camera());
         assert!(hub.incoming_call_banner().is_none());
-        assert_eq!(log.borrow().as_slice(), ["answer:video".to_string()]);
+        assert_eq!(
+            log.borrow().as_slice(),
+            ["ring:9".to_string(), "answer:video".to_string()]
+        );
         assert!(hub.active_stage().is_none());
     }
 
