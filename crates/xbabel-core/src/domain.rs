@@ -336,6 +336,70 @@ pub enum DeviceChoice {
     Device(String),
 }
 
+/// Noise suppression level for outgoing **Call** microphone audio.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum NoiseSuppression {
+    /// DeepFilterNet3 ML noise suppression with automatic WebRTC-NS fallback.
+    #[default]
+    Auto,
+    /// Built-in WebRTC noise suppression.
+    Low,
+    /// Noise suppression off (raw / music mode).
+    Off,
+}
+
+/// Framework-free microphone processing settings for a **Call**.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct MicSettings {
+    pub noise_suppression: NoiseSuppression,
+    pub music_mode: bool,
+}
+
+/// Framework-free audio input (microphone) or output (speaker) device descriptor.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AudioDevice {
+    pub index: u16,
+    pub key: String,
+    pub name: String,
+}
+
+/// Discovered audio input and output devices for a **Call**.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct DeviceLists {
+    pub inputs: Vec<AudioDevice>,
+    pub outputs: Vec<AudioDevice>,
+}
+
+/// Network quality level reported for an active **Call**.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Default)]
+pub enum NetworkLevel {
+    #[default]
+    Good,
+    Poor,
+    Bad,
+}
+
+/// Resource bottleneck limiting active **Call** media quality.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum CallHealthLimitation {
+    #[default]
+    None,
+    Cpu,
+    Bandwidth,
+}
+
+/// Live network and media telemetry for an active **Call**.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct CallHealth {
+    pub level: NetworkLevel,
+    pub round_trip_ms: u32,
+    /// Packet loss in tenths of a percent (e.g. `15` means `1.5%`).
+    pub packet_loss_tenths_percent: u16,
+    pub jitter_ms: u32,
+    pub cpu_limited: bool,
+    pub limitation: CallHealthLimitation,
+}
+
 /// Framework-free camera device descriptor.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CameraDevice {
@@ -398,6 +462,10 @@ pub enum CallCommand {
     },
     SetMuted(bool),
     ToggleMute,
+    SetMicSettings(MicSettings),
+    SelectInput(DeviceChoice),
+    SelectOutput(DeviceChoice),
+    RefreshDevices,
     SetCamera(bool),
     ListCameras,
     SelectCamera(DeviceChoice),
@@ -422,6 +490,13 @@ pub enum CallEvent {
         answered_by: Option<String>,
     },
     Muted(bool),
+    MicSettings(MicSettings),
+    Devices(DeviceLists),
+    SelectedAudioDevices {
+        input: DeviceChoice,
+        output: DeviceChoice,
+    },
+    Health(CallHealth),
     Camera(bool),
     Cameras(Vec<CameraDevice>),
     SharePicker(SharePicker),

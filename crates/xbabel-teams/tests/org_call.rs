@@ -1528,3 +1528,485 @@ async fn linux_set_share_sound_stays_disabled_in_v1() {
         );
     }
 }
+
+#[tokio::test]
+async fn mic_settings_default_to_auto_deepfilternet_and_map_low_and_off_music_mode() {
+    use std::sync::{Arc, Mutex};
+    use tokio::sync::mpsc;
+    use xbabel_core::{
+        CallCommand, CallEvent, CallStartMedia, CallTarget, MicSettings, NoiseSuppression,
+        Participant,
+    };
+    use xbabel_teams::org_call::{
+        OrgCallEnginePort, map_mic_settings, spawn_org_call_bridge, to_calling_command,
+        to_calling_mic_settings,
+    };
+    use xbabel_teams::rusty_teams_libs::calling::{
+        self, AcceptMode, CallControl, CallHandle, CallSpec, CallUpdate, EngineEvent, call_channel,
+    };
+
+    // Default MicSettings uses Auto (DeepFilterNet3) with device track + automatic WebRTC-NS fallback.
+    let default_mic = MicSettings::default();
+    assert_eq!(default_mic.noise_suppression, NoiseSuppression::Auto);
+    assert!(!default_mic.music_mode);
+    let calling_auto = to_calling_mic_settings(default_mic);
+    assert!(calling_auto.uses_device_track());
+    assert!(calling_auto.ml_noise_suppression());
+    assert_eq!(map_mic_settings(calling_auto), default_mic);
+
+    // Low mode keeps platform device track with built-in WebRTC NS and disables DeepFilterNet3.
+    let low_mic = MicSettings {
+        noise_suppression: NoiseSuppression::Low,
+        music_mode: false,
+    };
+    let calling_low = to_calling_mic_settings(low_mic);
+    assert!(calling_low.uses_device_track());
+    assert!(!calling_low.ml_noise_suppression());
+    assert!(calling_low.apm_config().noise_suppression);
+    assert_eq!(map_mic_settings(calling_low), low_mic);
+
+    // Off / music mode disables noise suppression and switches to the software chain.
+    let music_mic = MicSettings {
+        noise_suppression: NoiseSuppression::Off,
+        music_mode: true,
+    };
+    let calling_music = to_calling_mic_settings(music_mic);
+    assert!(!calling_music.uses_device_track());
+    assert!(!calling_music.ml_noise_suppression());
+    assert!(calling_music.music_mode);
+    assert_eq!(map_mic_settings(calling_music), music_mic);
+    assert_eq!(
+        to_calling_command(&CallCommand::SetMicSettings(music_mic)),
+        Some(calling::CallCommand::SetMicSettings(calling_music))
+    );
+
+    #[derive(Clone)]
+    struct FakeMicEngine {
+        active_control: Arc<Mutex<Option<CallControl>>>,
+        default_mics: Arc<Mutex<Vec<calling::MicSettings>>>,
+    }
+
+    impl OrgCallEnginePort for FakeMicEngine {
+        fn start_call(&self, _spec: CallSpec, _start_camera: bool) -> CallHandle {
+            let (handle, control) = call_channel();
+            control.send(CallUpdate::State(calling::CallState::Connected {
+                since: std::time::Instant::now(),
+            }));
+            *self.active_control.lock().unwrap() = Some(control);
+            handle
+        }
+
+        fn accept_ring(
+            &self,
+            _ring_id: u64,
+            _mode: AcceptMode,
+        ) -> std::pin::Pin<Box<dyn std::future::Future<Output = Option<CallHandle>> + Send + '_>>
+        {
+            Box::pin(async { None })
+        }
+
+        fn decline_ring(&self, _ring_id: u64) {}
+
+        fn stop(&self) -> std::pin::Pin<Box<dyn std::future::Future<Output = ()> + Send + '_>> {
+            Box::pin(async {})
+        }
+
+        fn set_default_mic(&self, mic: calling::MicSettings) {
+            self.default_mics.lock().unwrap().push(mic);
+        }
+    }
+
+    let active_control = Arc::new(Mutex::new(None));
+    let default_mics = Arc::new(Mutex::new(Vec::new()));
+    let engine = FakeMicEngine {
+        active_control: Arc::clone(&active_control),
+        default_mics: Arc::clone(&default_mics),
+    };
+    let (_engine_tx, engine_rx) = mpsc::unbounded_channel::<EngineEvent>();
+    let (event_tx, mut event_rx) = mpsc::unbounded_channel();
+    let cmd_tx = spawn_org_call_bridge(engine, engine_rx, event_tx);
+
+    cmd_tx
+        .send(CallCommand::Dial {
+            target: CallTarget::People {
+                conversation_id: "19:ada_me@unq.gbl.spaces".into(),
+                callees: vec![Participant {
+                    id: "ada".into(),
+                    display_name: "Ada".into(),
+                    email: None,
+                }],
+            },
+            media: CallStartMedia::Audio,
+        })
+        .unwrap();
+    assert_eq!(
+        event_rx.recv().await,
+        Some(CallEvent::State(CallState::Connected))
+    );
+    let mut control = active_control.lock().unwrap().take().expect("control");
+
+    cmd_tx.send(CallCommand::SetMicSettings(low_mic)).unwrap();
+    assert_eq!(
+        control.recv().await,
+        Some(calling::CallCommand::SetMicSettings(calling_low))
+    );
+    assert_eq!(event_rx.recv().await, Some(CallEvent::MicSettings(low_mic)));
+
+    cmd_tx.send(CallCommand::SetMicSettings(music_mic)).unwrap();
+    assert_eq!(
+        control.recv().await,
+        Some(calling::CallCommand::SetMicSettings(calling_music))
+    );
+    assert_eq!(
+        event_rx.recv().await,
+        Some(CallEvent::MicSettings(music_mic))
+    );
+    assert_eq!(
+        default_mics.lock().unwrap().as_slice(),
+        &[calling_low, calling_music]
+    );
+}
+
+#[tokio::test]
+async fn audio_devices_refresh_and_input_output_selection_bridge_across_core_seam() {
+    use std::sync::{Arc, Mutex};
+    use tokio::sync::mpsc;
+    use xbabel_core::{
+        AudioDevice, CallCommand, CallEvent, CallStartMedia, CallTarget, DeviceChoice, DeviceLists,
+        Participant,
+    };
+    use xbabel_teams::org_call::{OrgCallEnginePort, spawn_org_call_bridge, to_calling_command};
+    use xbabel_teams::rusty_teams_libs::calling::{
+        self, AcceptMode, CallControl, CallHandle, CallSpec, CallUpdate, EngineEvent, call_channel,
+    };
+
+    assert_eq!(
+        to_calling_command(&CallCommand::SelectInput(DeviceChoice::Device("mic-1".into()))),
+        Some(calling::CallCommand::SelectInput(
+            calling::DeviceChoice::Device("mic-1".into())
+        ))
+    );
+    assert_eq!(
+        to_calling_command(&CallCommand::SelectOutput(DeviceChoice::Device("spk-2".into()))),
+        Some(calling::CallCommand::SelectOutput(
+            calling::DeviceChoice::Device("spk-2".into())
+        ))
+    );
+    assert_eq!(
+        to_calling_command(&CallCommand::RefreshDevices),
+        Some(calling::CallCommand::RefreshDevices)
+    );
+
+    #[derive(Clone)]
+    struct FakeAudioDeviceEngine {
+        active_control: Arc<Mutex<Option<CallControl>>>,
+        idle_devices: calling::DeviceLists,
+    }
+
+    impl OrgCallEnginePort for FakeAudioDeviceEngine {
+        fn start_call(&self, _spec: CallSpec, _start_camera: bool) -> CallHandle {
+            let (handle, control) = call_channel();
+            control.send(CallUpdate::State(calling::CallState::Connected {
+                since: std::time::Instant::now(),
+            }));
+            *self.active_control.lock().unwrap() = Some(control);
+            handle
+        }
+
+        fn accept_ring(
+            &self,
+            _ring_id: u64,
+            _mode: AcceptMode,
+        ) -> std::pin::Pin<Box<dyn std::future::Future<Output = Option<CallHandle>> + Send + '_>>
+        {
+            Box::pin(async { None })
+        }
+
+        fn decline_ring(&self, _ring_id: u64) {}
+
+        fn stop(&self) -> std::pin::Pin<Box<dyn std::future::Future<Output = ()> + Send + '_>> {
+            Box::pin(async {})
+        }
+
+        fn list_audio_devices(
+            &self,
+        ) -> std::pin::Pin<Box<dyn std::future::Future<Output = calling::DeviceLists> + Send + '_>>
+        {
+            let lists = self.idle_devices.clone();
+            Box::pin(async move { lists })
+        }
+    }
+
+    let idle_devices = calling::DeviceLists {
+        inputs: vec![calling::AudioDevice {
+            index: 1,
+            guid: "usb-mic-1".into(),
+            name: "Shure MV7".into(),
+        }],
+        outputs: vec![calling::AudioDevice {
+            index: 2,
+            guid: "".into(),
+            name: "USB Headset".into(),
+        }],
+    };
+    let active_control = Arc::new(Mutex::new(None));
+    let engine = FakeAudioDeviceEngine {
+        active_control: Arc::clone(&active_control),
+        idle_devices,
+    };
+    let (_engine_tx, engine_rx) = mpsc::unbounded_channel::<EngineEvent>();
+    let (event_tx, mut event_rx) = mpsc::unbounded_channel();
+    let cmd_tx = spawn_org_call_bridge(engine, engine_rx, event_tx);
+
+    // RefreshDevices before an active call queries engine.list_audio_devices().
+    cmd_tx.send(CallCommand::RefreshDevices).unwrap();
+    assert_eq!(
+        event_rx.recv().await,
+        Some(CallEvent::Devices(DeviceLists {
+            inputs: vec![AudioDevice {
+                index: 1,
+                key: "usb-mic-1".into(),
+                name: "Shure MV7".into(),
+            }],
+            outputs: vec![AudioDevice {
+                index: 2,
+                key: "USB Headset".into(),
+                name: "USB Headset".into(),
+            }],
+        }))
+    );
+
+    // Dial an active call; RefreshDevices, SelectInput, SelectOutput forward to CallControl.
+    cmd_tx
+        .send(CallCommand::Dial {
+            target: CallTarget::People {
+                conversation_id: "19:ada_me@unq.gbl.spaces".into(),
+                callees: vec![Participant {
+                    id: "ada".into(),
+                    display_name: "Ada".into(),
+                    email: None,
+                }],
+            },
+            media: CallStartMedia::Audio,
+        })
+        .unwrap();
+    assert_eq!(
+        event_rx.recv().await,
+        Some(CallEvent::State(CallState::Connected))
+    );
+    let mut control = active_control.lock().unwrap().take().expect("control");
+
+    cmd_tx.send(CallCommand::RefreshDevices).unwrap();
+    assert_eq!(control.recv().await, Some(calling::CallCommand::RefreshDevices));
+
+    control.send(CallUpdate::Devices(calling::DeviceLists {
+        inputs: vec![calling::AudioDevice {
+            index: 3,
+            guid: "bt-mic".into(),
+            name: "Jabra Evolve2".into(),
+        }],
+        outputs: vec![calling::AudioDevice {
+            index: 4,
+            guid: "bt-spk".into(),
+            name: "Jabra Evolve2 Speakers".into(),
+        }],
+    }));
+    assert_eq!(
+        event_rx.recv().await,
+        Some(CallEvent::Devices(DeviceLists {
+            inputs: vec![AudioDevice {
+                index: 3,
+                key: "bt-mic".into(),
+                name: "Jabra Evolve2".into(),
+            }],
+            outputs: vec![AudioDevice {
+                index: 4,
+                key: "bt-spk".into(),
+                name: "Jabra Evolve2 Speakers".into(),
+            }],
+        }))
+    );
+
+    cmd_tx
+        .send(CallCommand::SelectInput(DeviceChoice::Device("bt-mic".into())))
+        .unwrap();
+    assert_eq!(
+        control.recv().await,
+        Some(calling::CallCommand::SelectInput(
+            calling::DeviceChoice::Device("bt-mic".into())
+        ))
+    );
+
+    cmd_tx
+        .send(CallCommand::SelectOutput(DeviceChoice::Device("bt-spk".into())))
+        .unwrap();
+    assert_eq!(
+        control.recv().await,
+        Some(calling::CallCommand::SelectOutput(
+            calling::DeviceChoice::Device("bt-spk".into())
+        ))
+    );
+
+    control.send(CallUpdate::Selected {
+        input: calling::DeviceChoice::Device("bt-mic".into()),
+        output: calling::DeviceChoice::Device("bt-spk".into()),
+    });
+    assert_eq!(
+        event_rx.recv().await,
+        Some(CallEvent::SelectedAudioDevices {
+            input: DeviceChoice::Device("bt-mic".into()),
+            output: DeviceChoice::Device("bt-spk".into()),
+        })
+    );
+}
+
+#[tokio::test]
+async fn call_health_update_maps_network_level_rtt_packet_loss_and_limitation() {
+    use std::sync::{Arc, Mutex};
+    use tokio::sync::mpsc;
+    use xbabel_core::{
+        CallCommand, CallEvent, CallHealth, CallHealthLimitation, CallStartMedia, CallTarget,
+        NetworkLevel, Participant,
+    };
+    use xbabel_teams::org_call::{OrgCallEnginePort, map_call_health, spawn_org_call_bridge};
+    use xbabel_teams::rusty_teams_libs::calling::{
+        self, AcceptMode, CallControl, CallHandle, CallSpec, CallUpdate, EngineEvent, HealthSample,
+        Limitation, MediaPath, TransportDetails, call_channel,
+    };
+
+    let good_calling = calling::CallHealth {
+        level: calling::NetworkLevel::Good,
+        cpu_limited: false,
+        sample: HealthSample {
+            loss_percent: 0.4,
+            round_trip_ms: 28.4,
+            jitter_ms: 4.2,
+            sent_kbps: 120.0,
+            received_kbps: 130.0,
+            limitation: Limitation::None,
+        },
+        transport: TransportDetails::default(),
+        path: MediaPath::Direct,
+    };
+    assert_eq!(
+        map_call_health(&good_calling),
+        CallHealth {
+            level: NetworkLevel::Good,
+            round_trip_ms: 28,
+            packet_loss_tenths_percent: 4,
+            jitter_ms: 4,
+            cpu_limited: false,
+            limitation: CallHealthLimitation::None,
+        }
+    );
+
+    #[derive(Clone)]
+    struct FakeHealthEngine {
+        active_control: Arc<Mutex<Option<CallControl>>>,
+    }
+
+    impl OrgCallEnginePort for FakeHealthEngine {
+        fn start_call(&self, _spec: CallSpec, _start_camera: bool) -> CallHandle {
+            let (handle, control) = call_channel();
+            control.send(CallUpdate::State(calling::CallState::Connected {
+                since: std::time::Instant::now(),
+            }));
+            *self.active_control.lock().unwrap() = Some(control);
+            handle
+        }
+
+        fn accept_ring(
+            &self,
+            _ring_id: u64,
+            _mode: AcceptMode,
+        ) -> std::pin::Pin<Box<dyn std::future::Future<Output = Option<CallHandle>> + Send + '_>>
+        {
+            Box::pin(async { None })
+        }
+
+        fn decline_ring(&self, _ring_id: u64) {}
+
+        fn stop(&self) -> std::pin::Pin<Box<dyn std::future::Future<Output = ()> + Send + '_>> {
+            Box::pin(async {})
+        }
+    }
+
+    let active_control = Arc::new(Mutex::new(None));
+    let engine = FakeHealthEngine {
+        active_control: Arc::clone(&active_control),
+    };
+    let (_engine_tx, engine_rx) = mpsc::unbounded_channel::<EngineEvent>();
+    let (event_tx, mut event_rx) = mpsc::unbounded_channel();
+    let cmd_tx = spawn_org_call_bridge(engine, engine_rx, event_tx);
+
+    cmd_tx
+        .send(CallCommand::Dial {
+            target: CallTarget::People {
+                conversation_id: "19:ada_me@unq.gbl.spaces".into(),
+                callees: vec![Participant {
+                    id: "ada".into(),
+                    display_name: "Ada".into(),
+                    email: None,
+                }],
+            },
+            media: CallStartMedia::Audio,
+        })
+        .unwrap();
+    assert_eq!(
+        event_rx.recv().await,
+        Some(CallEvent::State(CallState::Connected))
+    );
+    let control = active_control.lock().unwrap().take().expect("control");
+
+    control.send(CallUpdate::Health(calling::CallHealth {
+        level: calling::NetworkLevel::Poor,
+        cpu_limited: false,
+        sample: HealthSample {
+            loss_percent: 6.5,
+            round_trip_ms: 412.6,
+            jitter_ms: 35.1,
+            sent_kbps: 64.0,
+            received_kbps: 64.0,
+            limitation: Limitation::Bandwidth,
+        },
+        transport: TransportDetails::default(),
+        path: MediaPath::Mixer,
+    }));
+    assert_eq!(
+        event_rx.recv().await,
+        Some(CallEvent::Health(CallHealth {
+            level: NetworkLevel::Poor,
+            round_trip_ms: 413,
+            packet_loss_tenths_percent: 65,
+            jitter_ms: 35,
+            cpu_limited: false,
+            limitation: CallHealthLimitation::Bandwidth,
+        }))
+    );
+
+    control.send(CallUpdate::Health(calling::CallHealth {
+        level: calling::NetworkLevel::Bad,
+        cpu_limited: true,
+        sample: HealthSample {
+            loss_percent: 12.8,
+            round_trip_ms: 610.0,
+            jitter_ms: 52.0,
+            sent_kbps: 32.0,
+            received_kbps: 32.0,
+            limitation: Limitation::Cpu,
+        },
+        transport: TransportDetails::default(),
+        path: MediaPath::Direct,
+    }));
+    assert_eq!(
+        event_rx.recv().await,
+        Some(CallEvent::Health(CallHealth {
+            level: NetworkLevel::Bad,
+            round_trip_ms: 610,
+            packet_loss_tenths_percent: 128,
+            jitter_ms: 52,
+            cpu_limited: true,
+            limitation: CallHealthLimitation::Cpu,
+        }))
+    );
+}

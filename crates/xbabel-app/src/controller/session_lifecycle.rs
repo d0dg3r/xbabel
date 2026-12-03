@@ -1128,7 +1128,10 @@ mod tests {
             .expect("Org library Call must still place");
         assert_eq!(
             call_log.borrow().as_slice(),
-            &["place:19:ada_me@unq.gbl.spaces".to_string()]
+            &[
+                "place:19:ada_me@unq.gbl.spaces".to_string(),
+                "refresh_devices".to_string(),
+            ]
         );
 
         let personal_list = hub

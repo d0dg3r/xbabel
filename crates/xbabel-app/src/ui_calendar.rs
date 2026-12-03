@@ -762,6 +762,7 @@ impl XbabelHubView {
             let reject_label = self.hub.calls_reject_label();
             let mute_label = self.hub.call_mute_toggle_label();
             let hangup_label = self.hub.calls_hangup_label();
+            let call_health = self.hub.call_health_indicator();
             let warning = surface::status(surface::StatusRole::Warning);
             let paints = self.chats_and_calls_paints();
             let body = Self::shell_face(surface::ShellPage::Calls, surface::ShellStep::Body);
@@ -788,6 +789,23 @@ impl XbabelHubView {
                                 meta,
                                 format!("[{}]", offer.media_indicator_label),
                             ))
+                        })
+                        .when_some(call_health, |row, health| {
+                            let color = ui_call_cockpit::call_health_status_role(health.level)
+                                .map(|role| surface_rgba(surface::status(role).color));
+                            row.child(
+                                div()
+                                    .id("call-banner-health-badge")
+                                    .px_2()
+                                    .py_0p5()
+                                    .rounded_sm()
+                                    .bg(rgb(BG_NAVY))
+                                    .border_1()
+                                    .border_color(color.unwrap_or_else(|| rgb(BORDER_HEX).into()))
+                                    .text_xs()
+                                    .text_color(color.unwrap_or_else(|| rgb(TEXT_MAIN).into()))
+                                    .child(health.summary),
+                            )
                         }),
                 )
                 .child(
@@ -872,6 +890,7 @@ impl XbabelHubView {
                                     let _ = this.hub.hangup_call(&hangup_id);
                                     this.camera_picker_open = false;
                                     this.share_picker_open = false;
+                                    this.audio_popover_open = false;
                                     this.sync_call_pictures(cx);
                                     cx.notify();
                                 },
@@ -1713,6 +1732,8 @@ impl XbabelHubView {
                         move |this, _, cx| {
                             let _ = this.hub.hangup_call(&hangup_id);
                             this.camera_picker_open = false;
+                            this.share_picker_open = false;
+                            this.audio_popover_open = false;
                             this.sync_call_pictures(cx);
                             cx.notify();
                         },

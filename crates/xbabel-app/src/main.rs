@@ -161,6 +161,7 @@ struct XbabelHubView {
     call_pictures: call_pictures::CallPictures,
     camera_picker_open: bool,
     share_picker_open: bool,
+    audio_popover_open: bool,
 }
 
 impl XbabelHubView {
@@ -323,6 +324,7 @@ impl XbabelHubView {
             call_pictures: call_pictures::CallPictures::default(),
             camera_picker_open: false,
             share_picker_open: false,
+            audio_popover_open: false,
         };
 
         if !view.hub.config().calendar_sources.is_empty() {

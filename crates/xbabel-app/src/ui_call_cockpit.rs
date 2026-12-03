@@ -72,6 +72,30 @@ fn media_stage_sections(vm: &controller::CallStageViewModel) -> Vec<MediaStageSe
     }
 }
 
+pub(crate) fn call_health_status_role(
+    level: xbabel_core::NetworkLevel,
+) -> Option<surface::StatusRole> {
+    match level {
+        xbabel_core::NetworkLevel::Good => None,
+        xbabel_core::NetworkLevel::Poor => Some(surface::StatusRole::Warning),
+        xbabel_core::NetworkLevel::Bad => Some(surface::StatusRole::Error),
+    }
+}
+
+fn audio_button_caption(state: &controller::CallAudioPopoverState) -> String {
+    let tag = state
+        .noise_options
+        .iter()
+        .find(|opt| opt.selected)
+        .map(|opt| match opt.mode {
+            xbabel_core::NoiseSuppression::Auto => "Auto",
+            xbabel_core::NoiseSuppression::Low => "Low",
+            xbabel_core::NoiseSuppression::Off => "Off",
+        })
+        .unwrap_or("Auto");
+    format!("{} · {tag}", state.button_label)
+}
+
 impl XbabelHubView {
     pub(crate) fn render_call_cockpit(
         &mut self,
@@ -180,11 +204,19 @@ impl XbabelHubView {
         let share_portal_screen_id = account_id.clone();
         let share_portal_window_id = account_id.clone();
         let share_source_account_id = account_id.clone();
+        let audio_menu_id = account_id.clone();
+        let audio_noise_id = account_id.clone();
+        let audio_input_id = account_id.clone();
+        let audio_output_id = account_id.clone();
+        let audio_refresh_id = account_id.clone();
         let card = surface_rgba(surface::page_shell(surface::ShellPage::Calls).card);
         let body = Self::shell_face(surface::ShellPage::Calls, surface::ShellStep::Body);
         let meta = Self::shell_face(surface::ShellPage::Calls, surface::ShellStep::Meta);
         let camera_toggle_label = self.hub.call_camera_toggle_label();
         let camera_options = self.hub.call_camera_picker_options();
+        let audio_popover_state = self.hub.call_audio_popover_state();
+        let audio_btn_label = audio_button_caption(&audio_popover_state);
+        let call_health = self.hub.call_health_indicator();
         let share_state = self.hub.call_share_toolbar_state();
         let is_sharing = share_state.sharing;
         let share_toggle_label = match (&share_state.local_share_label, is_sharing) {
@@ -208,14 +240,52 @@ impl XbabelHubView {
             .bg(rgb(PANEL_BG))
             .border_1()
             .border_color(rgb(BORDER_HEX))
-            .child(Self::shell_text(
-                body,
-                self.hub.calls_session_window_label(&name),
-            ))
             .child(
                 h_flex()
                     .items_center()
                     .gap_2()
+                    .child(Self::shell_text(
+                        body,
+                        self.hub.calls_session_window_label(&name),
+                    ))
+                    .when_some(call_health, |row, health| {
+                        let color = call_health_status_role(health.level)
+                            .map(|role| surface_rgba(surface::status(role).color));
+                        row.child(
+                            div()
+                                .id("call-stage-health-badge")
+                                .px_2()
+                                .py_0p5()
+                                .rounded_sm()
+                                .bg(rgb(BG_NAVY))
+                                .border_1()
+                                .border_color(color.unwrap_or_else(|| rgb(BORDER_HEX).into()))
+                                .text_xs()
+                                .text_color(color.unwrap_or_else(|| rgb(TEXT_MAIN).into()))
+                                .child(health.summary),
+                        )
+                    }),
+            )
+            .child(
+                h_flex()
+                    .items_center()
+                    .gap_2()
+                    .child(Self::shell_action(
+                        "call-audio-popover-toggle",
+                        audio_btn_label,
+                        surface::ShellAction::Refresh,
+                        paints,
+                        move |this, _, cx| {
+                            this.audio_popover_open = !this.audio_popover_open;
+                            if this.audio_popover_open {
+                                this.camera_picker_open = false;
+                                this.share_picker_open = false;
+                                let _ = this.hub.open_call_audio_menu(&audio_menu_id);
+                            }
+                            cx.notify();
+                        },
+                        cx,
+                    ))
                     .child(Self::shell_action(
                         "call-camera-toggle",
                         camera_toggle_label,
@@ -237,6 +307,7 @@ impl XbabelHubView {
                             this.camera_picker_open = !this.camera_picker_open;
                             if this.camera_picker_open {
                                 this.share_picker_open = false;
+                                this.audio_popover_open = false;
                                 let _ = this.hub.refresh_call_cameras(&picker_id);
                             }
                             cx.notify();
@@ -261,6 +332,7 @@ impl XbabelHubView {
                                 this.share_picker_open = !this.share_picker_open;
                                 if this.share_picker_open {
                                     this.camera_picker_open = false;
+                                    this.audio_popover_open = false;
                                     let _ = this.hub.refresh_call_share_sources(&share_toggle_id);
                                 }
                             }
@@ -269,6 +341,110 @@ impl XbabelHubView {
                         cx,
                     )),
             );
+
+        let audio_popover_menu = self.audio_popover_open.then(|| {
+            let noise_row = h_flex()
+                .items_center()
+                .flex_wrap()
+                .gap_1()
+                .children(audio_popover_state.noise_options.into_iter().enumerate().map(
+                    |(idx, opt)| {
+                        let account = audio_noise_id.clone();
+                        let mode = opt.mode;
+                        Self::pill_button(
+                            format!("call-audio-noise-{idx}"),
+                            opt.label,
+                            opt.selected,
+                            move |this, _, cx| {
+                                let _ = this.hub.set_call_noise_suppression(&account, mode);
+                                cx.notify();
+                            },
+                            cx,
+                        )
+                    },
+                ));
+            let mic_list = v_flex().gap_1().children(
+                audio_popover_state
+                    .inputs
+                    .into_iter()
+                    .enumerate()
+                    .map(|(idx, opt)| {
+                        let account = audio_input_id.clone();
+                        let choice = opt.choice.clone();
+                        let label = if opt.selected {
+                            format!("• {}", opt.label)
+                        } else {
+                            opt.label
+                        };
+                        div()
+                            .id(("call-audio-input-option", idx))
+                            .px_2()
+                            .py_1()
+                            .rounded_sm()
+                            .cursor_pointer()
+                            .when(opt.selected, |row| row.bg(rgb(BORDER_HEX)))
+                            .on_click(cx.listener(move |this, _, _, cx| {
+                                let _ = this.hub.select_call_audio_input(&account, choice.clone());
+                                cx.notify();
+                            }))
+                            .child(Self::shell_text(meta, label))
+                    }),
+            );
+            let speaker_list = v_flex().gap_1().children(
+                audio_popover_state
+                    .outputs
+                    .into_iter()
+                    .enumerate()
+                    .map(|(idx, opt)| {
+                        let account = audio_output_id.clone();
+                        let choice = opt.choice.clone();
+                        let label = if opt.selected {
+                            format!("• {}", opt.label)
+                        } else {
+                            opt.label
+                        };
+                        div()
+                            .id(("call-audio-output-option", idx))
+                            .px_2()
+                            .py_1()
+                            .rounded_sm()
+                            .cursor_pointer()
+                            .when(opt.selected, |row| row.bg(rgb(BORDER_HEX)))
+                            .on_click(cx.listener(move |this, _, _, cx| {
+                                let _ = this.hub.select_call_audio_output(&account, choice.clone());
+                                cx.notify();
+                            }))
+                            .child(Self::shell_text(meta, label))
+                    }),
+            );
+            v_flex()
+                .id("call-audio-popover-menu")
+                .gap_2()
+                .p_3()
+                .rounded_md()
+                .bg(rgb(PANEL_BG))
+                .border_1()
+                .border_color(rgb(BORDER_HEX))
+                .child(Self::shell_text(body, audio_popover_state.noise_heading))
+                .child(noise_row)
+                .child(Self::shell_text(body, audio_popover_state.microphone_heading))
+                .child(mic_list)
+                .child(Self::shell_text(body, audio_popover_state.speaker_heading))
+                .child(speaker_list)
+                .child(
+                    h_flex().justify_end().child(Self::shell_action(
+                        "call-audio-refresh-devices",
+                        audio_popover_state.refresh_label,
+                        surface::ShellAction::Refresh,
+                        paints,
+                        move |this, _, cx| {
+                            let _ = this.hub.refresh_call_audio_devices(&audio_refresh_id);
+                            cx.notify();
+                        },
+                        cx,
+                    )),
+                )
+        });
 
         let picker_menu = self.camera_picker_open.then(|| {
             v_flex()
@@ -564,6 +740,7 @@ impl XbabelHubView {
             .min_w_0()
             .gap_2()
             .child(controls)
+            .when_some(audio_popover_menu, |col, menu| col.child(menu))
             .when_some(picker_menu, |col, menu| col.child(menu))
             .when_some(share_picker_menu, |col, menu| col.child(menu))
             .child(stage)
@@ -1073,6 +1250,62 @@ mod tests {
         assert_eq!(
             media_stage_sections(&idle_vm),
             vec![MediaStageSection::CameraTileGrid]
+        );
+    }
+
+    #[test]
+    fn call_health_status_role_maps_network_level_and_audio_button_caption_tracks_mode() {
+        use super::{audio_button_caption, call_health_status_role};
+        use crate::surface::StatusRole;
+        use xbabel_core::{NetworkLevel, NoiseSuppression};
+
+        assert_eq!(call_health_status_role(NetworkLevel::Good), None);
+        assert_eq!(
+            call_health_status_role(NetworkLevel::Poor),
+            Some(StatusRole::Warning)
+        );
+        assert_eq!(
+            call_health_status_role(NetworkLevel::Bad),
+            Some(StatusRole::Error)
+        );
+
+        let popover = |selected: NoiseSuppression| controller::CallAudioPopoverState {
+            button_label: "Audio",
+            noise_heading: "Rauschunterdrückung",
+            noise_options: [
+                controller::CallNoiseOption {
+                    mode: NoiseSuppression::Auto,
+                    label: "Auto (DeepFilterNet3)",
+                    selected: selected == NoiseSuppression::Auto,
+                },
+                controller::CallNoiseOption {
+                    mode: NoiseSuppression::Low,
+                    label: "Low (WebRTC NS)",
+                    selected: selected == NoiseSuppression::Low,
+                },
+                controller::CallNoiseOption {
+                    mode: NoiseSuppression::Off,
+                    label: "Off (Musikmodus)",
+                    selected: selected == NoiseSuppression::Off,
+                },
+            ],
+            microphone_heading: "Mikrofon",
+            inputs: Vec::new(),
+            speaker_heading: "Lautsprecher",
+            outputs: Vec::new(),
+            refresh_label: "Geräte aktualisieren",
+        };
+        assert_eq!(
+            audio_button_caption(&popover(NoiseSuppression::Auto)),
+            "Audio · Auto"
+        );
+        assert_eq!(
+            audio_button_caption(&popover(NoiseSuppression::Low)),
+            "Audio · Low"
+        );
+        assert_eq!(
+            audio_button_caption(&popover(NoiseSuppression::Off)),
+            "Audio · Off"
         );
     }
 }
