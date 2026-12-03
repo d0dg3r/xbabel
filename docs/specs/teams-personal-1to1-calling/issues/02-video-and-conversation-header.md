@@ -6,7 +6,7 @@
 
 **Touches:** `crates/xbabel-app` (Hub-Call-Aktionen), `crates/xbabel-teams` (Personal-Call-Transport)
 
-**Status:** ready-for-agent
+**Status:** claimed
 
 - [ ] Hub: **Video** auf einem Personal-**DirectoryPerson**-Treffer startet den **Call** mit Kamera.
 - [ ] Hub: der Kopf einer Personal-1:1-**Conversation** bietet **Anrufen** und **Video** und startet den **Call**.
