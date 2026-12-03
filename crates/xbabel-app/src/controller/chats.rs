@@ -2,6 +2,9 @@ use chrono::Timelike;
 
 use super::*;
 
+/// Hard cap: five Conversation pages per Account per refresh cycle (ADR-0022).
+const CONVERSATION_ARCHIVE_PAGE_CAP: u32 = 5;
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SessionUse {
     Down,
@@ -583,6 +586,98 @@ impl HubController {
         self.chat_error.as_deref()
     }
 
+    /// «Weitere laden…» when a visible Account still has an older page under the cap.
+    pub fn load_more_conversations_label(&self) -> Option<&'static str> {
+        let offered = self
+            .chat_providers
+            .iter()
+            .any(|provider| self.account_can_load_more(provider.as_ref()));
+        if !offered {
+            return None;
+        }
+        Some(match self.interface_language {
+            InterfaceLanguage::German => "Weitere laden…",
+            InterfaceLanguage::English => "Load more…",
+        })
+    }
+
+    /// Append the next archive page for every visible Account that still has room.
+    pub fn load_more_conversations(&mut self) {
+        let targets: Vec<(AccountId, u32)> = self
+            .chat_providers
+            .iter()
+            .filter(|provider| self.account_can_load_more(provider.as_ref()))
+            .map(|provider| {
+                let account_id = provider.account_id().clone();
+                let next = self
+                    .conversation_pages_listed
+                    .get(&account_id)
+                    .copied()
+                    .unwrap_or(0)
+                    + 1;
+                (account_id, next)
+            })
+            .collect();
+        let mut errors = Vec::new();
+        for (account_id, page) in targets {
+            let listed = {
+                let Some(provider) = self
+                    .chat_providers
+                    .iter()
+                    .find(|provider| provider.account_id() == &account_id)
+                else {
+                    continue;
+                };
+                provider.list_conversation_page(page)
+            };
+            match listed {
+                Ok(rows) => {
+                    self.append_account_conversations(&account_id, rows);
+                    self.conversation_pages_listed.insert(account_id, page);
+                }
+                Err(err) if err.is_gated() => {}
+                Err(err) => errors.push(err.message),
+            }
+        }
+        if let Some(message) = errors.into_iter().next() {
+            self.chat_error = Some(message);
+        }
+    }
+
+    fn account_can_load_more(&self, provider: &dyn ChatProvider) -> bool {
+        let account_id = provider.account_id();
+        if self.chat_account_disabled(account_id) {
+            return false;
+        }
+        let Some(context) = self
+            .config
+            .accounts
+            .iter()
+            .find(|account| &account.id == account_id)
+            .map(|account| account.context)
+        else {
+            return false;
+        };
+        if !self.context_filter.matches(context) {
+            return false;
+        }
+        let health = self
+            .observed_health
+            .get(account_id)
+            .copied()
+            .unwrap_or_else(|| provider.session_health());
+        if health != SessionHealth::Connected {
+            return false;
+        }
+        let listed = self
+            .conversation_pages_listed
+            .get(account_id)
+            .copied()
+            .unwrap_or(0);
+        (1..CONVERSATION_ARCHIVE_PAGE_CAP).contains(&listed)
+            && provider.has_conversation_page(listed + 1)
+    }
+
     #[cfg_attr(not(test), allow(dead_code))]
     pub fn directory_hits(&self) -> &[DirectorySearchHit] {
         &self.directory_hits
@@ -983,6 +1078,7 @@ impl HubController {
                     .find(|provider| provider.account_id() == &account_id)
                     .and_then(|provider| provider.current_presence().ok());
                 self.replace_account_conversations(&account_id, list, presence, local_hour);
+                self.conversation_pages_listed.insert(account_id.clone(), 1);
             }
             match channels {
                 Ok(channels) => {
@@ -2980,6 +3076,27 @@ impl HubController {
                     sound: allowed,
                     desktop: allowed,
                 });
+            }
+            let _ = self.store.upsert_conversation(&chat);
+            self.cached_conversations.push(chat);
+        }
+    }
+
+    fn append_account_conversations(
+        &mut self,
+        account_id: &AccountId,
+        list: Vec<ConversationSummary>,
+    ) {
+        for chat in list {
+            if &chat.account_id != account_id || !chat.kind.is_stored() {
+                continue;
+            }
+            if self
+                .cached_conversations
+                .iter()
+                .any(|existing| existing.id == chat.id)
+            {
+                continue;
             }
             let _ = self.store.upsert_conversation(&chat);
             self.cached_conversations.push(chat);

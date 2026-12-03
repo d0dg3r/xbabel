@@ -79,6 +79,21 @@ pub trait ChatProvider {
     fn account_id(&self) -> &AccountId;
     fn session_health(&self) -> SessionHealth;
     fn list_conversations(&self) -> Result<Vec<ConversationSummary>, ProviderError>;
+
+    /// Whether this Account has archive page `page` (1-based).
+    /// Page 1 is `list_conversations`. Older pages are 2 and up.
+    /// Default false so a Provider without paging never offers «Weitere laden…».
+    fn has_conversation_page(&self, page: u32) -> bool {
+        let _ = page;
+        false
+    }
+
+    /// Summaries for archive page `page` (1-based). The Hub asks for pages after the first.
+    fn list_conversation_page(&self, page: u32) -> Result<Vec<ConversationSummary>, ProviderError> {
+        let _ = page;
+        Err(ProviderError::unsupported("list_conversation_page"))
+    }
+
     fn latest_messages(&self, conversation_id: &str) -> Result<Vec<ChatLine>, ProviderError>;
     fn send_text(&mut self, conversation_id: &str, text: &str) -> Result<(), ProviderError>;
     fn mark_read(&mut self, conversation_id: &str) -> Result<(), ProviderError>;

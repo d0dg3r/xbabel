@@ -275,6 +275,19 @@ impl XbabelHubView {
                 },
                 cx,
             ))
+            .children(self.hub.load_more_conversations_label().map(|label| {
+                Self::shell_action(
+                    "chat-load-more",
+                    label,
+                    surface::ShellAction::Refresh,
+                    &paints,
+                    |this, _, cx| {
+                        this.hub.load_more_conversations();
+                        cx.notify();
+                    },
+                    cx,
+                )
+            }))
             .children(self.hub.chat_error().map(|err| {
                 div()
                     .text_xs()
