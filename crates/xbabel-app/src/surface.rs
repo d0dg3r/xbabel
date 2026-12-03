@@ -326,12 +326,15 @@ pub fn paint_actions(actions: &[ShellAction]) -> Vec<ShellActionPaint> {
 pub struct TranscriptLayout {
     pub stacked_lines: bool,
     pub line_background: Option<SurfaceColor>,
+    /// Readable transcript column width (Variant B content max-measure).
+    pub content_max_measure_px: u16,
 }
 
 pub fn conversation_transcript() -> TranscriptLayout {
     TranscriptLayout {
         stacked_lines: true,
         line_background: None,
+        content_max_measure_px: shell_geometry().content_max_measure_px,
     }
 }
 
@@ -1272,6 +1275,20 @@ mod tests {
         let transcript = conversation_transcript();
         assert!(transcript.stacked_lines);
         assert_eq!(transcript.line_background, None);
+    }
+
+    #[test]
+    fn conversation_transcript_honours_variant_b_content_max_measure() {
+        let transcript = conversation_transcript();
+        assert_eq!(
+            stage_layout_mode(HubStageSurface::ChatLikeReading),
+            StageLayoutMode::MaxMeasure
+        );
+        assert_eq!(
+            transcript.content_max_measure_px,
+            shell_geometry().content_max_measure_px
+        );
+        assert_eq!(transcript.content_max_measure_px, 920);
     }
 
     #[test]

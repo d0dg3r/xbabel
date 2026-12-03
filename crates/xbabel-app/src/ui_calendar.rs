@@ -292,7 +292,16 @@ impl XbabelHubView {
                                     )),
                             ),
                     )
-                    .children({
+                    .child(
+                        h_flex()
+                            .w_full()
+                            .justify_center()
+                            .child(
+                                v_flex()
+                                    .w(px(f32::from(transcript.content_max_measure_px)))
+                                    .min_w_0()
+                                    .gap_2()
+                                    .children({
                         let typing = self
                             .hub
                             .open_typing_hints(&conversation_id)
@@ -359,11 +368,11 @@ impl XbabelHubView {
                         }
                         rows
                     })
-                    .child(Input::new(&self.chat_draft))
-                    .child(
-                        h_flex()
-                            .gap_2()
-                            .child(Self::shell_action(
+                                    .child(Input::new(&self.chat_draft))
+                                    .child(
+                                        h_flex()
+                                            .gap_2()
+                                            .child(Self::shell_action(
                                 "chat-send",
                                 self.hub.chats_send_label(),
                                 surface::ShellAction::Send,
@@ -553,6 +562,8 @@ impl XbabelHubView {
                                 },
                                 cx,
                             )),
+                                    ),
+                            ),
                     )
                     .into_any_element()
             } else if conversations.is_empty() && channels.is_empty() {

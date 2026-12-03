@@ -4,9 +4,9 @@
 
 **Blocked by:** 02 · Shell verdrahten — Fill + Min-Fenster
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] `surface` continues to mark chat-like reading as **max-measure** with the Variant B content max-measure token.
-- [ ] Hub Chat transcript / compose content respects that max-measure while shell chrome remains full-bleed.
-- [ ] Headless tests at the `surface` seam own the measure policy; Chat wiring consumes it and is not a second geometry seam.
-- [ ] Raw chat protocol XML rendering is explicitly out of scope for this ticket.
+- [x] `surface` continues to mark chat-like reading as **max-measure** with the Variant B content max-measure token.
+- [x] Hub Chat transcript / compose content respects that max-measure while shell chrome remains full-bleed.
+- [x] Headless tests at the `surface` seam own the measure policy; Chat wiring consumes it and is not a second geometry seam.
+- [x] Raw chat protocol XML rendering is explicitly out of scope for this ticket.
