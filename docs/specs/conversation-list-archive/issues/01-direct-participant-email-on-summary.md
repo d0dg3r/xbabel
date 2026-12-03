@@ -6,7 +6,7 @@
 
 **Touches:** `crates/xbabel-core/src/domain.rs`, `crates/xbabel-store/src/sqlite.rs`
 
-**Status:** ready-for-agent
+**Status:** claimed
 
 - [ ] Die **Conversation**-Zusammenfassung hat ein optionales Feld für die Direct-**Participant**-E-Mail. Gruppen und unbekannte Directs lassen es leer.
 - [ ] SQLite speichert das Feld mit einem rückwärtskompatiblen Default und liest es beim Cache-Boot zurück.
