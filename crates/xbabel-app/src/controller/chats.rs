@@ -30,6 +30,18 @@ pub struct CallCameraOption {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CallShareToolbarState {
+    pub sharing: bool,
+    pub picker: xbabel_core::SharePicker,
+    pub toggle_label: &'static str,
+    pub portal_screen_label: &'static str,
+    pub portal_window_label: &'static str,
+    pub sources: Vec<xbabel_core::ShareSource>,
+    pub local_share_label: Option<String>,
+    pub computer_audio_disabled: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CallRemoteTile {
     pub participant_id: String,
     pub display_name: String,
@@ -44,15 +56,23 @@ pub struct CallSelfViewPip {
     pub mirrored: bool,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CallStageLayout {
+    TileGrid,
+    CameraStripAboveShare,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CallSharedScreenStage {
     pub video_key: xbabel_core::VideoKey,
     pub sharer_name: String,
+    pub is_local: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CallStageViewModel {
     pub account_id: AccountId,
+    pub layout: CallStageLayout,
     pub remote_tiles: Vec<CallRemoteTile>,
     pub shared_screen: Option<CallSharedScreenStage>,
     pub self_view_pip: Option<CallSelfViewPip>,
@@ -2000,6 +2020,9 @@ impl HubController {
         self.cockpit_selected_participant_id = None;
         self.cockpit_opened_mail_id = None;
         self.active_call_camera = false;
+        self.active_call_local_share = None;
+        self.active_call_remote_share = None;
+        self.call_share_sources.clear();
         self.call_muted = false;
         self.active_video_keys.clear();
         self.pending_video_frames.clear();
@@ -2120,6 +2143,122 @@ impl HubController {
         options
     }
 
+    /// Toolbar state for mid-call screen sharing (Wayland portal vs X11 list).
+    pub fn call_share_toolbar_state(&self) -> CallShareToolbarState {
+        let sharing = self.active_call_local_share.is_some()
+            || self
+                .active_video_keys
+                .contains(&xbabel_core::VideoKey::LocalScreen);
+        let toggle_label = if sharing {
+            self.calls_stop_share_label()
+        } else {
+            self.calls_share_screen_label()
+        };
+        CallShareToolbarState {
+            sharing,
+            picker: self.call_share_picker,
+            toggle_label,
+            portal_screen_label: self.calls_share_entire_screen_label(),
+            portal_window_label: self.calls_share_window_label(),
+            sources: self.call_share_sources.clone(),
+            local_share_label: self.active_call_local_share.clone(),
+            computer_audio_disabled: cfg!(target_os = "linux"),
+        }
+    }
+
+    /// Query `SharePicker` (`Portal` on Wayland, `List` on X11) and enumerate sources only for `List`.
+    pub fn refresh_call_share_sources(
+        &mut self,
+        account_id: &AccountId,
+    ) -> Result<(), ProviderError> {
+        let events = {
+            let provider = self.call_provider_mut(account_id)?;
+            provider.dispatch_call_command(xbabel_core::CallCommand::RefreshShareSources)?;
+            provider.drain_call_events()
+        };
+        for event in events {
+            self.apply_call_event(account_id.clone(), event);
+        }
+        Ok(())
+    }
+
+    /// Start mid-call Wayland/macOS portal screen sharing (`Screen` or `Window`).
+    pub fn start_portal_screen_share(
+        &mut self,
+        account_id: &AccountId,
+        kind: xbabel_core::ShareKind,
+    ) -> Result<(), ProviderError> {
+        let events = {
+            let provider = self.call_provider_mut(account_id)?;
+            provider.dispatch_call_command(xbabel_core::CallCommand::StartPortalShare(kind))?;
+            provider.drain_call_events()
+        };
+        for event in events {
+            self.apply_call_event(account_id.clone(), event);
+        }
+        Ok(())
+    }
+
+    /// Start mid-call X11 screen sharing for an enumerated `ShareSource`.
+    pub fn start_screen_share_source(
+        &mut self,
+        account_id: &AccountId,
+        source: xbabel_core::ShareSource,
+    ) -> Result<(), ProviderError> {
+        let events = {
+            let provider = self.call_provider_mut(account_id)?;
+            provider.dispatch_call_command(xbabel_core::CallCommand::StartShare(source))?;
+            provider.drain_call_events()
+        };
+        for event in events {
+            self.apply_call_event(account_id.clone(), event);
+        }
+        Ok(())
+    }
+
+    /// Stop an active local screen share mid-call.
+    pub fn stop_screen_share(&mut self, account_id: &AccountId) -> Result<(), ProviderError> {
+        let events = {
+            let provider = self.call_provider_mut(account_id)?;
+            provider.dispatch_call_command(xbabel_core::CallCommand::StopShare)?;
+            provider.drain_call_events()
+        };
+        self.active_call_local_share = None;
+        self.active_video_keys
+            .remove(&xbabel_core::VideoKey::LocalScreen);
+        self.pending_video_frames
+            .remove(&xbabel_core::VideoKey::LocalScreen);
+        self.pending_stopped_video_keys
+            .push(xbabel_core::VideoKey::LocalScreen);
+        for event in events {
+            self.apply_call_event(account_id.clone(), event);
+        }
+        Ok(())
+    }
+
+    /// Enable or disable computer-audio sharing during screen share (disabled on Linux in V1).
+    #[cfg_attr(target_os = "linux", allow(dead_code))]
+    pub fn set_call_share_sound(
+        &mut self,
+        account_id: &AccountId,
+        enabled: bool,
+    ) -> Result<(), ProviderError> {
+        if cfg!(target_os = "linux") && enabled {
+            return Err(ProviderError::new(
+                "Computer-Audio-Freigabe ist unter Linux in V1 deaktiviert",
+            ));
+        }
+        let events = {
+            let provider = self.call_provider_mut(account_id)?;
+            provider.dispatch_call_command(xbabel_core::CallCommand::SetShareSound(enabled))?;
+            provider.drain_call_events()
+        };
+        for event in events {
+            self.apply_call_event(account_id.clone(), event);
+        }
+        Ok(())
+    }
+
     /// View model for the active **Call** media stage (remote HD Participant tiles, shared screen, mirrored self-view PiP).
     pub fn call_stage_view_model(&self) -> Option<CallStageViewModel> {
         let account_id = self
@@ -2159,12 +2298,51 @@ impl HubController {
                 });
             }
         }
-        let shared_screen = media
-            .as_ref()
-            .and_then(|m| m.shared_screen.as_ref())
-            .map(|share| CallSharedScreenStage {
-                video_key: xbabel_core::VideoKey::Screen,
-                sharer_name: share.participant.display_name.clone(),
+        let local_shared_screen = if self.active_call_local_share.is_some()
+            || self
+                .active_video_keys
+                .contains(&xbabel_core::VideoKey::LocalScreen)
+        {
+            let sharer_name = match self.active_call_local_share.as_deref() {
+                Some(label) if !label.trim().is_empty() => {
+                    format!("{} ({})", self.calls_local_share_label(), label)
+                }
+                _ => self.calls_local_share_label().to_owned(),
+            };
+            Some(CallSharedScreenStage {
+                video_key: xbabel_core::VideoKey::LocalScreen,
+                sharer_name,
+                is_local: true,
+            })
+        } else {
+            None
+        };
+        let shared_screen = local_shared_screen
+            .or_else(|| {
+                media
+                    .as_ref()
+                    .and_then(|m| m.shared_screen.as_ref())
+                    .map(|share| CallSharedScreenStage {
+                        video_key: xbabel_core::VideoKey::Screen,
+                        sharer_name: share.participant.display_name.clone(),
+                        is_local: false,
+                    })
+            })
+            .or_else(|| {
+                self.active_call_remote_share
+                    .as_ref()
+                    .map(|sharer| {
+                        let display = remote_tiles
+                            .iter()
+                            .find(|tile| tile.participant_id == *sharer)
+                            .map(|tile| tile.display_name.clone())
+                            .unwrap_or_else(|| sharer.clone());
+                        CallSharedScreenStage {
+                            video_key: xbabel_core::VideoKey::Screen,
+                            sharer_name: display,
+                            is_local: false,
+                        }
+                    })
             })
             .or_else(|| {
                 self.active_video_keys
@@ -2172,8 +2350,14 @@ impl HubController {
                     .then(|| CallSharedScreenStage {
                         video_key: xbabel_core::VideoKey::Screen,
                         sharer_name: self.calls_shared_screen_heading().to_owned(),
+                        is_local: false,
                     })
             });
+        let layout = if shared_screen.is_some() {
+            CallStageLayout::CameraStripAboveShare
+        } else {
+            CallStageLayout::TileGrid
+        };
         let self_view_pip = self.active_call_camera.then(|| CallSelfViewPip {
             video_key: xbabel_core::VideoKey::LocalCamera,
             label: self.calls_self_view_label().to_owned(),
@@ -2181,6 +2365,7 @@ impl HubController {
         });
         Some(CallStageViewModel {
             account_id,
+            layout,
             remote_tiles,
             shared_screen,
             self_view_pip,
@@ -2223,6 +2408,9 @@ impl HubController {
                         self.cockpit_selected_participant_id = None;
                         self.cockpit_opened_mail_id = None;
                         self.active_call_camera = false;
+                        self.active_call_local_share = None;
+                        self.active_call_remote_share = None;
+                        self.call_share_sources.clear();
                         self.call_muted = false;
                         self.active_video_keys.clear();
                         self.pending_video_frames.clear();
@@ -2254,6 +2442,36 @@ impl HubController {
             }
             xbabel_core::CallEvent::Cameras(cameras) => {
                 self.call_cameras = cameras;
+            }
+            xbabel_core::CallEvent::SharePicker(picker) => {
+                self.call_share_picker = picker;
+            }
+            xbabel_core::CallEvent::ShareSources(sources) => {
+                self.call_share_sources = sources;
+            }
+            xbabel_core::CallEvent::LocalShare(label) => {
+                let stopped = label.is_none();
+                self.active_call_local_share = label;
+                if stopped {
+                    self.active_video_keys
+                        .remove(&xbabel_core::VideoKey::LocalScreen);
+                    self.pending_video_frames
+                        .remove(&xbabel_core::VideoKey::LocalScreen);
+                    self.pending_stopped_video_keys
+                        .push(xbabel_core::VideoKey::LocalScreen);
+                }
+            }
+            xbabel_core::CallEvent::ScreenShare(sharer) => {
+                let stopped = sharer.is_none();
+                self.active_call_remote_share = sharer;
+                if stopped {
+                    self.active_video_keys
+                        .remove(&xbabel_core::VideoKey::Screen);
+                    self.pending_video_frames
+                        .remove(&xbabel_core::VideoKey::Screen);
+                    self.pending_stopped_video_keys
+                        .push(xbabel_core::VideoKey::Screen);
+                }
             }
             xbabel_core::CallEvent::VideoReady(frames) => {
                 for (key, picture) in frames {
@@ -3319,5 +3537,283 @@ mod tests {
             "English shell Wave-2 message expected, got {shown}"
         );
         assert!(hub.active_call_account().is_none());
+    }
+
+    #[test]
+    fn hub_call_toolbar_starts_and_stops_wayland_portal_share_mid_call() {
+        use std::cell::RefCell;
+        use std::rc::Rc;
+        use xbabel_core::{ShareKind, SharePicker};
+        use xbabel_teams::org_call::{FakeOrgCallTransport, TeamsOrgLibraryCall};
+
+        let (mut hub, org) = hub_with_org_call_and_chats();
+        let log = Rc::new(RefCell::new(Vec::new()));
+        hub.attach_org_library_call(
+            TeamsOrgLibraryCall::connected(org.clone(), FakeOrgCallTransport::recording(Rc::clone(&log)))
+                .with_share_picker(SharePicker::Portal),
+        );
+        hub.place_call("19:ada_me@unq.gbl.spaces").expect("call");
+
+        hub.refresh_call_share_sources(&org)
+            .expect("refresh share sources");
+        let idle = hub.call_share_toolbar_state();
+        assert_eq!(idle.picker, SharePicker::Portal);
+        assert!(idle.sources.is_empty());
+        assert!(!idle.sharing);
+        assert_eq!(idle.toggle_label, "Bildschirm teilen");
+        assert!(
+            !log.borrow()
+                .iter()
+                .any(|entry| entry == "list_share_sources")
+        );
+
+        hub.start_portal_screen_share(&org, ShareKind::Screen)
+            .expect("start portal share");
+        let sharing = hub.call_share_toolbar_state();
+        assert!(sharing.sharing);
+        assert_eq!(sharing.toggle_label, "Freigabe beenden");
+
+        hub.set_interface_language(InterfaceLanguage::English)
+            .expect("en");
+        assert_eq!(
+            hub.call_share_toolbar_state().toggle_label,
+            "Stop sharing"
+        );
+
+        hub.stop_screen_share(&org).expect("stop share");
+        let stopped = hub.call_share_toolbar_state();
+        assert!(!stopped.sharing);
+        assert_eq!(stopped.toggle_label, "Share screen");
+        assert!(log.borrow().iter().any(|e| e == "start_portal_share:screen"));
+        assert!(log.borrow().iter().any(|e| e == "stop_share"));
+    }
+
+    #[test]
+    fn hub_call_toolbar_lists_x11_sources_and_stops_share_mid_call() {
+        use std::cell::RefCell;
+        use std::rc::Rc;
+        use xbabel_core::{ShareKind, SharePicker, ShareSource};
+        use xbabel_teams::org_call::{FakeOrgCallTransport, TeamsOrgLibraryCall};
+
+        let (mut hub, org) = hub_with_org_call_and_chats();
+        let log = Rc::new(RefCell::new(Vec::new()));
+        let terminal = ShareSource {
+            id: 42,
+            kind: ShareKind::Window,
+            title: "Terminal".into(),
+        };
+        hub.attach_org_library_call(
+            TeamsOrgLibraryCall::connected(
+                org.clone(),
+                FakeOrgCallTransport::recording(Rc::clone(&log)),
+            )
+            .with_share_picker(SharePicker::List)
+            .with_share_sources_fixture(vec![terminal.clone()]),
+        );
+        hub.place_call("19:ada_me@unq.gbl.spaces").expect("call");
+
+        hub.refresh_call_share_sources(&org)
+            .expect("refresh share sources");
+        let state = hub.call_share_toolbar_state();
+        assert_eq!(state.picker, SharePicker::List);
+        assert_eq!(state.sources, vec![terminal.clone()]);
+        assert!(log.borrow().iter().any(|e| e == "list_share_sources"));
+
+        hub.start_screen_share_source(&org, terminal)
+            .expect("start x11 share");
+        let sharing = hub.call_share_toolbar_state();
+        assert!(sharing.sharing);
+        assert_eq!(sharing.local_share_label.as_deref(), Some("Terminal"));
+        assert!(log.borrow().iter().any(|e| e == "start_share:42:Terminal"));
+
+        hub.stop_screen_share(&org).expect("stop share");
+        assert!(!hub.call_share_toolbar_state().sharing);
+        assert!(log.borrow().iter().any(|e| e == "stop_share"));
+    }
+
+    #[test]
+    fn hub_disables_linux_computer_audio_share_in_v1() {
+        use std::cell::RefCell;
+        use std::rc::Rc;
+        use xbabel_teams::org_call::{FakeOrgCallTransport, TeamsOrgLibraryCall};
+
+        let (mut hub, org) = hub_with_org_call_and_chats();
+        let log = Rc::new(RefCell::new(Vec::new()));
+        hub.attach_org_library_call(TeamsOrgLibraryCall::connected(
+            org.clone(),
+            FakeOrgCallTransport::recording(Rc::clone(&log)),
+        ));
+        hub.place_call("19:ada_me@unq.gbl.spaces").expect("call");
+
+        if cfg!(target_os = "linux") {
+            assert!(hub.call_share_toolbar_state().computer_audio_disabled);
+            assert!(hub.set_call_share_sound(&org, true).is_err());
+            assert!(
+                !log.borrow()
+                    .iter()
+                    .any(|e| e == "set_share_sound:true")
+            );
+        }
+    }
+
+    #[test]
+    fn hub_stage_renders_remote_screen_share_large_with_camera_strip_above() {
+        use xbabel_core::{
+            CallEvent, CallMediaSurface, CallTile, Participant, VideoKey, VideoPicture,
+        };
+        use xbabel_teams::org_call::{FakeOrgCallTransport, TeamsOrgLibraryCall};
+
+        let (mut hub, org) = hub_with_org_call_and_chats();
+        hub.attach_org_library_call(TeamsOrgLibraryCall::connected(
+            org.clone(),
+            FakeOrgCallTransport::recording(Rc::new(RefCell::new(Vec::new()))),
+        ));
+        hub.place_call("19:ada_me@unq.gbl.spaces").expect("call");
+
+        let ada = Participant {
+            id: "8:orgid:ada".into(),
+            display_name: "Ada Lovelace".into(),
+            email: None,
+        };
+        hub.apply_call_event(
+            org.clone(),
+            CallEvent::Media(CallMediaSurface {
+                tiles: vec![CallTile {
+                    participant: ada.clone(),
+                }],
+                shared_screen: None,
+            }),
+        );
+        hub.apply_call_event(
+            org.clone(),
+            CallEvent::VideoReady(vec![(
+                VideoKey::Participant(ada.id.clone()),
+                VideoPicture {
+                    width: 2,
+                    height: 2,
+                    bgra: vec![0; 16],
+                },
+            )]),
+        );
+
+        let before = hub.call_stage_view_model().expect("stage before share");
+        assert_eq!(before.layout, CallStageLayout::TileGrid);
+        assert!(before.shared_screen.is_none());
+        assert_eq!(before.remote_tiles.len(), 1);
+
+        hub.apply_call_event(
+            org.clone(),
+            CallEvent::ScreenShare(Some(ada.id.clone())),
+        );
+        hub.apply_call_event(
+            org.clone(),
+            CallEvent::VideoReady(vec![(
+                VideoKey::Screen,
+                VideoPicture {
+                    width: 4,
+                    height: 2,
+                    bgra: vec![255; 32],
+                },
+            )]),
+        );
+
+        let during = hub.call_stage_view_model().expect("stage during share");
+        assert_eq!(during.layout, CallStageLayout::CameraStripAboveShare);
+        assert_eq!(
+            during.shared_screen,
+            Some(CallSharedScreenStage {
+                video_key: VideoKey::Screen,
+                sharer_name: "Ada Lovelace".into(),
+                is_local: false,
+            })
+        );
+        assert_eq!(during.remote_tiles.len(), 1);
+        assert_eq!(
+            during.remote_tiles[0].video_key,
+            VideoKey::Participant(ada.id.clone())
+        );
+
+        hub.apply_call_event(org.clone(), CallEvent::ScreenShare(None));
+        hub.apply_call_event(org, CallEvent::VideoStopped(VideoKey::Screen));
+
+        let after = hub.call_stage_view_model().expect("stage after share");
+        assert_eq!(after.layout, CallStageLayout::TileGrid);
+        assert!(after.shared_screen.is_none());
+        assert_eq!(after.remote_tiles.len(), 1);
+    }
+
+    #[test]
+    fn hub_stage_renders_local_screen_share_large_with_camera_strip_above() {
+        use xbabel_core::{
+            CallEvent, CallMediaSurface, CallTile, Participant, ShareKind, SharePicker, VideoKey,
+            VideoPicture,
+        };
+        use xbabel_teams::org_call::{FakeOrgCallTransport, TeamsOrgLibraryCall};
+
+        let (mut hub, org) = hub_with_org_call_and_chats();
+        hub.attach_org_library_call(
+            TeamsOrgLibraryCall::connected(
+                org.clone(),
+                FakeOrgCallTransport::recording(Rc::new(RefCell::new(Vec::new()))),
+            )
+            .with_share_picker(SharePicker::Portal),
+        );
+        hub.place_call("19:ada_me@unq.gbl.spaces").expect("call");
+
+        let ada = Participant {
+            id: "8:orgid:ada".into(),
+            display_name: "Ada Lovelace".into(),
+            email: None,
+        };
+        hub.apply_call_event(
+            org.clone(),
+            CallEvent::Media(CallMediaSurface {
+                tiles: vec![CallTile { participant: ada }],
+                shared_screen: None,
+            }),
+        );
+
+        hub.start_portal_screen_share(&org, ShareKind::Screen)
+            .expect("start portal share");
+        hub.apply_call_event(
+            org.clone(),
+            CallEvent::VideoReady(vec![(
+                VideoKey::LocalScreen,
+                VideoPicture {
+                    width: 4,
+                    height: 2,
+                    bgra: vec![128; 32],
+                },
+            )]),
+        );
+
+        let sharing = hub.call_stage_view_model().expect("stage during local share");
+        assert_eq!(sharing.layout, CallStageLayout::CameraStripAboveShare);
+        assert_eq!(
+            sharing.shared_screen,
+            Some(CallSharedScreenStage {
+                video_key: VideoKey::LocalScreen,
+                sharer_name: "Eigener Bildschirm (Entire screen)".into(),
+                is_local: true,
+            })
+        );
+        assert_eq!(sharing.remote_tiles.len(), 1);
+
+        hub.set_interface_language(InterfaceLanguage::English)
+            .expect("en");
+        let sharing_en = hub.call_stage_view_model().expect("stage en");
+        assert_eq!(
+            sharing_en
+                .shared_screen
+                .as_ref()
+                .map(|s| s.sharer_name.as_str()),
+            Some("Your screen (Entire screen)")
+        );
+
+        hub.stop_screen_share(&org).expect("stop share");
+        let stopped = hub.call_stage_view_model().expect("stage after stop");
+        assert_eq!(stopped.layout, CallStageLayout::TileGrid);
+        assert!(stopped.shared_screen.is_none());
+        assert_eq!(stopped.remote_tiles.len(), 1);
     }
 }

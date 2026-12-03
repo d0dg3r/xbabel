@@ -207,6 +207,10 @@ pub struct HubController {
     active_call_camera: bool,
     call_cameras: Vec<xbabel_core::CameraDevice>,
     selected_camera: xbabel_core::DeviceChoice,
+    call_share_picker: xbabel_core::SharePicker,
+    call_share_sources: Vec<xbabel_core::ShareSource>,
+    active_call_local_share: Option<String>,
+    active_call_remote_share: Option<String>,
     active_video_keys: HashSet<xbabel_core::VideoKey>,
     pending_video_frames: HashMap<xbabel_core::VideoKey, xbabel_core::VideoPicture>,
     pending_stopped_video_keys: Vec<xbabel_core::VideoKey>,
@@ -280,7 +284,9 @@ mod stage;
 mod today;
 
 pub use call_cockpit::{CockpitParticipantChip, CockpitWidgetPanel, CockpitWidgetPill};
-pub use chats::CallActions;
+pub use chats::{CallActions, CallStageLayout, CallStageViewModel};
+#[cfg(test)]
+pub use chats::{CallRemoteTile, CallSharedScreenStage};
 pub use drafts::drafts_rail_label;
 pub use interface_language::InterfaceLanguage;
 pub use session_lifecycle::{CdpGraphProbe, HubOpenMode};
@@ -372,6 +378,10 @@ impl HubController {
             active_call_camera: false,
             call_cameras: Vec::new(),
             selected_camera: xbabel_core::DeviceChoice::SystemDefault,
+            call_share_picker: xbabel_core::SharePicker::List,
+            call_share_sources: Vec::new(),
+            active_call_local_share: None,
+            active_call_remote_share: None,
             active_video_keys: HashSet::new(),
             pending_video_frames: HashMap::new(),
             pending_stopped_video_keys: Vec::new(),
