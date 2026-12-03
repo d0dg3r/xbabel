@@ -53,6 +53,8 @@ Draft each variant. Hold each one to:
 
 Variants must be **structurally different**: different layout, different information hierarchy, different primary affordance, not just different colours. Three slightly-tweaked card grids isn't a UI prototype, it's wallpaper. If two drafts come out too similar, redo one with explicit "do not use a card grid" guidance.
 
+**Settings / Account / multi-Provider surfaces — handoff-ready fixture:** every supported Provider kind appears as a choosable tile or row, at least two configured Accounts with distinct kinds and Context badges, and at least one live error or warning state (e.g. failed sync). A spike that only shows one Provider (e.g. iCloud alone) is not done; rebuild before asking the user to pick a variant.
+
 ### 3. Wire them together
 
 Create a single switcher component on the route:

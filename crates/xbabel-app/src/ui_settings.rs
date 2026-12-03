@@ -167,7 +167,7 @@ impl XbabelHubView {
                     .cursor_pointer()
                     .on_click(cx.listener(move |this, _, _, cx| {
                         this.hub
-                            .select_settings_account_for_pane(account_id.clone());
+                            .select_settings_account(account_id.clone());
                         cx.notify();
                     }));
                 if is_selected {
@@ -244,19 +244,21 @@ impl XbabelHubView {
                 );
             }
         }
-        list = list.child(Self::settings_choice_button(
-            "settings-open-provider-catalog",
-            "+ Connect account or service",
-            matches!(
-                self.hub.settings_studio_pane_mode(),
-                SettingsStudioPaneMode::AddProviderCatalog(_)
+        list = list.child(
+            Self::settings_choice_button(
+                "settings-open-provider-catalog",
+                self.hub.settings_connect_account_or_service(),
+                matches!(
+                    self.hub.settings_studio_pane_mode(),
+                    SettingsStudioPaneMode::AddProviderCatalog(_)
+                ),
+                |this, _, cx| {
+                    this.hub.open_settings_provider_catalog();
+                    cx.notify();
+                },
+                cx,
             ),
-            |this, _, cx| {
-                this.hub.open_settings_provider_catalog();
-                cx.notify();
-            },
-            cx,
-        ));
+        );
         list
     }
 
@@ -392,6 +394,18 @@ impl XbabelHubView {
                                         SettingsAccountAction::SyncNow => {
                                             this.trigger_sync(cx);
                                         }
+                                        SettingsAccountAction::ToggleEnable => {
+                                            let next = !this.hub.settings_account_enabled(&account_id);
+                                            if let Err(err) = this
+                                                .hub
+                                                .set_settings_account_enabled(&account_id, next)
+                                            {
+                                                this.onboarding_status = Some(onboarding_notice(
+                                                    this.hub.settings_shown_message(&err.to_string()),
+                                                    false,
+                                                ));
+                                            }
+                                        }
                                         SettingsAccountAction::Remove => {
                                             this.hub.stop_teams_account(&account_id);
                                             match this.hub.remove_account(&account_id) {
@@ -455,17 +469,20 @@ impl XbabelHubView {
                     .child(detail.security_session_line.clone()),
             );
         if !detail.calendar_sources.is_empty() {
-            let mut calendars = v_flex().id("settings-account-calendars").gap_2().child(
-                div()
-                    .font_family(body.family)
-                    .font_weight(FontWeight(f32::from(body.weight)))
-                    .text_size(px(f32::from(body.size_px)))
-                    .text_color(Self::settings_rgba(body.color))
-                    .child(format!(
-                        "CalendarSources ({})",
-                        detail.calendar_sources.len()
-                    )),
-            );
+            let mut calendars = v_flex()
+                .id("settings-account-calendars")
+                .gap_2()
+                .child(
+                    div()
+                        .font_family(body.family)
+                        .font_weight(FontWeight(f32::from(body.weight)))
+                        .text_size(px(f32::from(body.size_px)))
+                        .text_color(Self::settings_rgba(body.color))
+                        .child(
+                            self.hub
+                                .settings_calendar_sources_heading(detail.calendar_sources.len()),
+                        ),
+                );
             for (idx, source) in detail.calendar_sources.iter().enumerate() {
                 let id_toggle = source.source_id.clone();
                 let id_color = source.source_id.clone();
@@ -546,6 +563,101 @@ impl XbabelHubView {
                 )));
             }
             card = card.child(calendars);
+        }
+        if !detail.mail_sources.is_empty() {
+            let mut mails = v_flex()
+                .id("settings-account-mail-sources")
+                .gap_2()
+                .child(
+                    div()
+                        .font_family(body.family)
+                        .font_weight(FontWeight(f32::from(body.weight)))
+                        .text_size(px(f32::from(body.size_px)))
+                        .text_color(Self::settings_rgba(body.color))
+                        .child(
+                            self.hub
+                                .settings_mail_sources_heading(detail.mail_sources.len()),
+                        ),
+                );
+            for (idx, source) in detail.mail_sources.iter().enumerate() {
+                let id_toggle = source.source_id.clone();
+                let next_enabled = !source.enabled;
+                mails = mails.child(
+                    h_flex()
+                        .items_center()
+                        .justify_between()
+                        .p_2()
+                        .rounded_md()
+                        .bg(Self::settings_rgba(surface::settings_card()))
+                        .child(
+                            div()
+                                .font_family(body.family)
+                                .font_weight(FontWeight(f32::from(body.weight)))
+                                .text_size(px(f32::from(body.size_px)))
+                                .text_color(Self::settings_rgba(body.color))
+                                .child(source.name.clone()),
+                        )
+                        .child(Self::settings_choice_button(
+                            ("detail-mail-toggle", idx),
+                            self.hub.settings_switch_label(source.enabled),
+                            source.enabled,
+                            move |this, _, _| {
+                                let _ = this.hub.toggle_mail_source(&id_toggle, next_enabled);
+                            },
+                            cx,
+                        )),
+                );
+            }
+            card = card.child(mails);
+        }
+        if !detail.address_book_sources.is_empty() {
+            let mut books = v_flex()
+                .id("settings-account-address-book-sources")
+                .gap_2()
+                .child(
+                    div()
+                        .font_family(body.family)
+                        .font_weight(FontWeight(f32::from(body.weight)))
+                        .text_size(px(f32::from(body.size_px)))
+                        .text_color(Self::settings_rgba(body.color))
+                        .child(
+                            self.hub.settings_address_book_sources_heading(
+                                detail.address_book_sources.len(),
+                            ),
+                        ),
+                );
+            for (idx, source) in detail.address_book_sources.iter().enumerate() {
+                let id_toggle = source.source_id.clone();
+                let next_enabled = !source.enabled;
+                books = books.child(
+                    h_flex()
+                        .items_center()
+                        .justify_between()
+                        .p_2()
+                        .rounded_md()
+                        .bg(Self::settings_rgba(surface::settings_card()))
+                        .child(
+                            div()
+                                .font_family(body.family)
+                                .font_weight(FontWeight(f32::from(body.weight)))
+                                .text_size(px(f32::from(body.size_px)))
+                                .text_color(Self::settings_rgba(body.color))
+                                .child(source.name.clone()),
+                        )
+                        .child(Self::settings_choice_button(
+                            ("detail-ab-toggle", idx),
+                            self.hub.settings_switch_label(source.enabled),
+                            source.enabled,
+                            move |this, _, _| {
+                                let _ = this
+                                    .hub
+                                    .toggle_address_book_source(&id_toggle, next_enabled);
+                            },
+                            cx,
+                        )),
+                );
+            }
+            card = card.child(books);
         }
         Some(card)
     }
@@ -781,7 +893,7 @@ impl XbabelHubView {
                 .add_teams_account(&display, kind, self.onboarding_context)
             {
                 Ok(spec) => {
-                    self.hub.complete_settings_provider_connect();
+                    self.hub.back_to_settings_account();
                     self.launch_teams_session(&spec, TeamsLaunchMode::Visible);
                 }
                 Err(err) => {
@@ -924,7 +1036,7 @@ impl XbabelHubView {
                 self.onboarding_color,
             ) {
                 Ok(_) => {
-                    self.hub.complete_settings_provider_connect();
+                    self.hub.back_to_settings_account();
                     self.onboarding_status = Some(onboarding_notice(
                         self.hub.settings_ics_added(&display),
                         false,
@@ -1738,9 +1850,18 @@ impl XbabelHubView {
                                     .child(
                                         v_flex()
                                             .gap_1()
-                                            .child(self.hub.settings_field_label(
-                                                SettingsField::HubBackupName,
-                                            ))
+                                            .child(
+                                                div()
+                                                    .when(
+                                                        identified
+                                                            == Some(SettingsField::HubBackupName),
+                                                        Self::tint_identified,
+                                                    )
+                                                    .id("settings-field-hub-backup-name")
+                                                    .child(self.hub.settings_field_label(
+                                                        SettingsField::HubBackupName,
+                                                    )),
+                                            )
                                             .child(Input::new(&self.hub_backup_name_input)),
                                     )
                                     .child(
@@ -1750,9 +1871,20 @@ impl XbabelHubView {
                                                 v_flex()
                                                     .flex_1()
                                                     .gap_1()
-                                                    .child(self.hub.settings_field_label(
-                                                        SettingsField::HubBackupPassphrase,
-                                                    ))
+                                                    .child(
+                                                        div()
+                                                            .when(
+                                                                identified
+                                                                    == Some(
+                                                                        SettingsField::HubBackupPassphrase,
+                                                                    ),
+                                                                Self::tint_identified,
+                                                            )
+                                                            .id("settings-field-hub-backup-passphrase")
+                                                            .child(self.hub.settings_field_label(
+                                                                SettingsField::HubBackupPassphrase,
+                                                            )),
+                                                    )
                                                     .child(
                                                         Input::new(
                                                             &self.hub_backup_passphrase_input,
@@ -1764,9 +1896,22 @@ impl XbabelHubView {
                                                 v_flex()
                                                     .flex_1()
                                                     .gap_1()
-                                                    .child(self.hub.settings_field_label(
-                                                        SettingsField::HubBackupPassphraseAgain,
-                                                    ))
+                                                    .child(
+                                                        div()
+                                                            .when(
+                                                                identified
+                                                                    == Some(
+                                                                        SettingsField::HubBackupPassphraseAgain,
+                                                                    ),
+                                                                Self::tint_identified,
+                                                            )
+                                                            .id(
+                                                                "settings-field-hub-backup-passphrase-again",
+                                                            )
+                                                            .child(self.hub.settings_field_label(
+                                                                SettingsField::HubBackupPassphraseAgain,
+                                                            )),
+                                                    )
                                                     .child(
                                                         Input::new(
                                                             &self.hub_backup_passphrase_again_input,
@@ -1832,9 +1977,16 @@ impl XbabelHubView {
                                             .flex_1()
                                             .gap_1()
                                             .child(
-                                                self.hub.settings_field_label(
-                                                    SettingsField::HubBackupPath,
-                                                ),
+                                                div()
+                                                    .when(
+                                                        identified
+                                                            == Some(SettingsField::HubBackupPath),
+                                                        Self::tint_identified,
+                                                    )
+                                                    .id("settings-field-hub-backup-path")
+                                                    .child(self.hub.settings_field_label(
+                                                        SettingsField::HubBackupPath,
+                                                    )),
                                             )
                                             .child(Input::new(&self.hub_backup_path_input)),
                                     )
@@ -1842,9 +1994,20 @@ impl XbabelHubView {
                                         v_flex()
                                             .flex_1()
                                             .gap_1()
-                                            .child(self.hub.settings_field_label(
-                                                SettingsField::HubBackupPassphrase,
-                                            ))
+                                            .child(
+                                                div()
+                                                    .when(
+                                                        identified
+                                                            == Some(
+                                                                SettingsField::HubBackupPassphrase,
+                                                            ),
+                                                        Self::tint_identified,
+                                                    )
+                                                    .id("settings-field-hub-backup-import-passphrase")
+                                                    .child(self.hub.settings_field_label(
+                                                        SettingsField::HubBackupPassphrase,
+                                                    )),
+                                            )
                                             .child(
                                                 Input::new(&self.hub_backup_import_passphrase_input)
                                                     .mask_toggle(),

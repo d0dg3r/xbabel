@@ -24,6 +24,12 @@ The catalog key is a stable code (`settings_shown_message` matches a code, then 
 
 An OAuth browser page uses the product name of the **Account** that opened it. A Slack connect page says Slack. A Google Calendar connect page says Google Calendar.
 
+A method that takes **InterfaceLanguage** and returns user-visible text must use that language. Ignoring the parameter (`let _ = language`) while always emitting English is a Spec fail on the review axis, even when a German Hub still "works" by accident.
+
+## Hub shell geometry
+
+A chrome or **Settings** pass that changes how the **Hub** is laid out names the geometry as Hub behaviour: which sections show the Calendar Inspector, which columns exist, and that headings are not truncated by a leftover pane. Colour and type roles alone do not close that story. When the geometry stays put, the Spec says so under Out of Scope. Prefer a `HubController` flag test (e.g. inspector visibility per section) over pixel snapshots.
+
 ## Fake transports
 
 Headless fakes are the agreed seam for Teams library work (ADR-0018). Silent `Ok(())` on sync trait methods that claim to mutate observable Hub state is a Spec fail — either drive a transport or fail visibly.

@@ -105,7 +105,7 @@ impl HubController {
         ]
     }
 
-    /// Single filled-gold save label for Hub studio preferences.
+    /// Single filled-gold save label for Hub studio **Settings**.
     pub fn settings_hub_studio_save_label(&self) -> &'static str {
         match self.interface_language {
             InterfaceLanguage::German => "Hub-Einstellungen speichern",
