@@ -6,13 +6,13 @@
 
 **Touches:** crates/xbabel-app/src/surface.rs
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] `surface` marks rail, titlebar, **Settings** area navigation, and stage headers as **Never** (no vertical scrollbar owner).
-- [ ] `surface` marks **Settings** master and **Settings** detail as **OwnScrollbar**.
-- [ ] `surface` marks Drafts list and Drafts preview as **OwnScrollbar**, and names Calls side / companion with the same ownership vocabulary where it is a multi-column content pane.
-- [ ] `surface` does not expose stage-unity scroll or master-clip-without-scrollbar as the product default for those panes.
-- [ ] Headless tests at the `surface` seam cover the policies above; the shell is not a second automated seam.
+- [x] `surface` marks rail, titlebar, **Settings** area navigation, and stage headers as **Never** (no vertical scrollbar owner).
+- [x] `surface` marks **Settings** master and **Settings** detail as **OwnScrollbar**.
+- [x] `surface` marks Drafts list and Drafts preview as **OwnScrollbar**, and names Calls side / companion with the same ownership vocabulary where it is a multi-column content pane.
+- [x] `surface` does not expose stage-unity scroll or master-clip-without-scrollbar as the product default for those panes.
+- [x] Headless tests at the `surface` seam cover the policies above; the shell is not a second automated seam.
 
 ```css
 /* Decision-rich trim from spikes/column-scroll-contract Variant A */

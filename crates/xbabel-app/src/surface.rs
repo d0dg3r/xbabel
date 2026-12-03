@@ -932,6 +932,65 @@ pub fn min_window_size() -> MinWindowSize {
     }
 }
 
+/// Vertical overflow ownership for a Hub shell region (ADR-0021).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum VerticalScrollOwnership {
+    Never,
+    OwnScrollbar,
+}
+
+/// Fixed chrome that must not scroll with stage content.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ShellChromeScrollRegion {
+    HubRail,
+    Titlebar,
+    SettingsAreaNavigation,
+    StageHeader,
+}
+
+/// Multi-column content panes that each own vertical overflow.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ContentPaneScrollRegion {
+    SettingsMaster,
+    SettingsDetail,
+    DraftProposalDraftsList,
+    DraftProposalDraftsPreview,
+    CallsSide,
+    CallsCompanion,
+}
+
+/// Rejected scroll policies (spike Variants B and C).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum RejectedScrollPolicy {
+    StageUnityScroll,
+    MasterClipWithoutScrollbar,
+}
+
+pub fn shell_chrome_scroll_ownership(region: ShellChromeScrollRegion) -> VerticalScrollOwnership {
+    match region {
+        ShellChromeScrollRegion::HubRail
+        | ShellChromeScrollRegion::Titlebar
+        | ShellChromeScrollRegion::SettingsAreaNavigation
+        | ShellChromeScrollRegion::StageHeader => VerticalScrollOwnership::Never,
+    }
+}
+
+pub fn content_pane_scroll_ownership(region: ContentPaneScrollRegion) -> VerticalScrollOwnership {
+    match region {
+        ContentPaneScrollRegion::SettingsMaster
+        | ContentPaneScrollRegion::SettingsDetail
+        | ContentPaneScrollRegion::DraftProposalDraftsList
+        | ContentPaneScrollRegion::DraftProposalDraftsPreview
+        | ContentPaneScrollRegion::CallsSide
+        | ContentPaneScrollRegion::CallsCompanion => VerticalScrollOwnership::OwnScrollbar,
+    }
+}
+
+/// Whether a rejected scroll policy is the product default (always false for Variant A).
+pub fn rejected_scroll_policy_is_product_default(_policy: RejectedScrollPolicy) -> bool {
+    false
+}
+
 pub fn navigation(state: NavigationState) -> NavigationPaint {
     let text = chrome_color(ChromeRole::Text);
     match state {
@@ -1086,6 +1145,100 @@ mod tests {
         let min = min_window_size();
         assert_eq!(min.width_px, 1024);
         assert_eq!(min.height_px, 640);
+    }
+
+    #[test]
+    fn hub_rail_scroll_ownership_is_never() {
+        assert_eq!(
+            shell_chrome_scroll_ownership(ShellChromeScrollRegion::HubRail),
+            VerticalScrollOwnership::Never,
+        );
+    }
+
+    #[test]
+    fn titlebar_scroll_ownership_is_never() {
+        assert_eq!(
+            shell_chrome_scroll_ownership(ShellChromeScrollRegion::Titlebar),
+            VerticalScrollOwnership::Never,
+        );
+    }
+
+    #[test]
+    fn settings_area_navigation_scroll_ownership_is_never() {
+        assert_eq!(
+            shell_chrome_scroll_ownership(ShellChromeScrollRegion::SettingsAreaNavigation),
+            VerticalScrollOwnership::Never,
+        );
+    }
+
+    #[test]
+    fn stage_header_scroll_ownership_is_never() {
+        assert_eq!(
+            shell_chrome_scroll_ownership(ShellChromeScrollRegion::StageHeader),
+            VerticalScrollOwnership::Never,
+        );
+    }
+
+    #[test]
+    fn settings_master_scroll_ownership_is_own_scrollbar() {
+        assert_eq!(
+            content_pane_scroll_ownership(ContentPaneScrollRegion::SettingsMaster),
+            VerticalScrollOwnership::OwnScrollbar,
+        );
+    }
+
+    #[test]
+    fn settings_detail_scroll_ownership_is_own_scrollbar() {
+        assert_eq!(
+            content_pane_scroll_ownership(ContentPaneScrollRegion::SettingsDetail),
+            VerticalScrollOwnership::OwnScrollbar,
+        );
+    }
+
+    #[test]
+    fn draft_proposal_drafts_list_scroll_ownership_is_own_scrollbar() {
+        assert_eq!(
+            content_pane_scroll_ownership(ContentPaneScrollRegion::DraftProposalDraftsList),
+            VerticalScrollOwnership::OwnScrollbar,
+        );
+    }
+
+    #[test]
+    fn draft_proposal_drafts_preview_scroll_ownership_is_own_scrollbar() {
+        assert_eq!(
+            content_pane_scroll_ownership(ContentPaneScrollRegion::DraftProposalDraftsPreview),
+            VerticalScrollOwnership::OwnScrollbar,
+        );
+    }
+
+    #[test]
+    fn calls_side_scroll_ownership_is_own_scrollbar() {
+        assert_eq!(
+            content_pane_scroll_ownership(ContentPaneScrollRegion::CallsSide),
+            VerticalScrollOwnership::OwnScrollbar,
+        );
+    }
+
+    #[test]
+    fn calls_companion_scroll_ownership_is_own_scrollbar() {
+        assert_eq!(
+            content_pane_scroll_ownership(ContentPaneScrollRegion::CallsCompanion),
+            VerticalScrollOwnership::OwnScrollbar,
+        );
+    }
+
+    #[test]
+    fn stage_unity_scroll_is_not_product_default() {
+        assert!(!rejected_scroll_policy_is_product_default(
+            RejectedScrollPolicy::StageUnityScroll,
+        ));
+    }
+
+    #[test]
+    fn master_clip_without_scrollbar_is_not_product_default() {
+        assert!(!rejected_scroll_policy_is_product_default(
+            RejectedScrollPolicy::MasterClipWithoutScrollbar,
+        ));
     }
 
     #[test]
