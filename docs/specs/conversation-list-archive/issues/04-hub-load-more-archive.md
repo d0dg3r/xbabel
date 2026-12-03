@@ -6,7 +6,7 @@
 
 **Touches:** `crates/xbabel-app/src/controller/chats.rs`, `crates/xbabel-app/src/ui_calendar.rs`
 
-**Status:** ready-for-agent
+**Status:** claimed
 
 - [ ] Der Hub zeigt nach dem Sync nur die erste Seite und bietet «Weitere laden…», wenn ein sichtbarer **Account** eine nächste Seite unter dem Cap hat.
 - [ ] Ein Klick hängt die nächste Seite an. Bei **Context** All gilt das für jeden **Account** mit Rest-Cap. Work und Personal laden nur **Account**s in diesem **Context**.
