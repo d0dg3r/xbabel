@@ -6,7 +6,7 @@
 
 **Touches:** `crates/xbabel-app` (Hub-Call-Zustand)
 
-**Status:** ready-for-agent
+**Status:** claimed
 
 - [ ] Hub: ein Personal-**Call** beendet keinen Org-**Call** auf dem anderen **Account**.
 - [ ] Hub: Annehmen eines eingehenden **Call**s auf dem belegten **Account** beendet nur den aktiven **Call** dieses **Account**s.
