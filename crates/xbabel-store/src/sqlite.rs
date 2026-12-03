@@ -472,6 +472,27 @@ impl HubStore for SqliteHubStore {
         }
         Ok(())
     }
+
+    fn set_account_history_context(
+        &mut self,
+        account_id: &AccountId,
+        context: ContextKind,
+    ) -> Result<(), StoreError> {
+        let context = context_to_str(context);
+        self.conn
+            .execute(
+                "UPDATE conversations SET context = ?1 WHERE account_id = ?2",
+                params![context, account_id.0],
+            )
+            .map_err(|err| StoreError::new(format!("update conversation context failed: {err}")))?;
+        self.conn
+            .execute(
+                "UPDATE draft_proposals SET context_id = ?1 WHERE account_id = ?2",
+                params![context, account_id.0],
+            )
+            .map_err(|err| StoreError::new(format!("update draft context failed: {err}")))?;
+        Ok(())
+    }
 }
 
 impl DraftStore for SqliteHubStore {

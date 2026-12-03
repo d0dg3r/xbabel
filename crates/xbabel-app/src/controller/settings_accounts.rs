@@ -279,6 +279,9 @@ impl HubController {
             }
         }
         if found {
+            self.store
+                .set_account_history_context(account_id, context)?;
+            self.cached_conversations = self.store.list_conversations()?;
             self.persist_config()?;
         }
         Ok(())
@@ -2526,5 +2529,219 @@ mod tests {
                 .context,
             ContextKind::Work
         );
+    }
+
+    #[test]
+    fn switching_account_context_moves_stored_history_without_a_sync() {
+        use xbabel_core::{
+            AccountId, ChannelSummary, ContextFilter, ContextKind, ConversationKind,
+            ConversationSummary, DraftProposal, DraftProposalKind, ProviderKind,
+        };
+        use xbabel_store::{AccountConfig, DraftStore, HubStore};
+
+        let account_id = AccountId("teams:org:1".into());
+        let other_id = AccountId("teams:org:other".into());
+        let config = HubConfig {
+            accounts: vec![
+                AccountConfig {
+                    id: account_id.clone(),
+                    display_name: "Example AG".into(),
+                    provider: ProviderKind::TeamsOrg,
+                    context: ContextKind::Work,
+                },
+                AccountConfig {
+                    id: other_id.clone(),
+                    display_name: "Andere Firma".into(),
+                    provider: ProviderKind::TeamsOrg,
+                    context: ContextKind::Work,
+                },
+            ],
+            ..HubConfig::default()
+        };
+        let dir = tempfile::tempdir().expect("tempdir");
+        let path = dir.path().join("hub.sqlite");
+        {
+            let mut store = SqliteHubStore::open(&path).expect("store");
+            store
+                .upsert_conversation(&ConversationSummary {
+                    id: "chat-ada".into(),
+                    account_id: account_id.clone(),
+                    context: ContextKind::Work,
+                    kind: ConversationKind::Direct,
+                    title: "Ada Lovelace".into(),
+                    unread_count: 1,
+                    latest_line: "Ship the hub".into(),
+                    presence: None,
+                })
+                .expect("seed conversation");
+            store
+                .upsert_conversation(&ConversationSummary {
+                    id: "chat-other".into(),
+                    account_id: other_id.clone(),
+                    context: ContextKind::Work,
+                    kind: ConversationKind::Direct,
+                    title: "Other chat".into(),
+                    unread_count: 0,
+                    latest_line: "Stay put".into(),
+                    presence: None,
+                })
+                .expect("seed other conversation");
+            store
+                .upsert_channel(&ChannelSummary {
+                    id: "channel-ops".into(),
+                    account_id: account_id.clone(),
+                    title: "Ops".into(),
+                    unread_count: 2,
+                    latest_line: "Stand-up".into(),
+                })
+                .expect("seed channel");
+            store
+                .upsert_channel(&ChannelSummary {
+                    id: "channel-other".into(),
+                    account_id: other_id.clone(),
+                    title: "Other room".into(),
+                    unread_count: 0,
+                    latest_line: "Elsewhere".into(),
+                })
+                .expect("seed other channel");
+            store
+                .create_draft(&DraftProposal {
+                    id: "draft-moved".into(),
+                    kind: DraftProposalKind::ChatReply,
+                    context_id: ContextKind::Work,
+                    account_id: account_id.clone(),
+                    conversation_id: Some("chat-ada".into()),
+                    body: "Antwort an Ada".into(),
+                    event_id: None,
+                    title: None,
+                    start_epoch_secs: None,
+                    end_epoch_secs: None,
+                    description: None,
+                    location: None,
+                })
+                .expect("seed draft");
+            store
+                .create_draft(&DraftProposal {
+                    id: "draft-other".into(),
+                    kind: DraftProposalKind::ChatReply,
+                    context_id: ContextKind::Work,
+                    account_id: other_id.clone(),
+                    conversation_id: None,
+                    body: "Andere Antwort".into(),
+                    event_id: None,
+                    title: None,
+                    start_epoch_secs: None,
+                    end_epoch_secs: None,
+                    description: None,
+                    location: None,
+                })
+                .expect("seed other draft");
+        }
+        let store = SqliteHubStore::open(&path).expect("reopen store");
+        let mut hub = HubController::boot(config, Box::new(store)).expect("boot");
+        hub.set_settings_account_context(&account_id, ContextKind::Personal)
+            .expect("switch context");
+
+        hub.set_context_filter(ContextFilter::Personal);
+        let personal_chats: Vec<_> = hub
+            .visible_conversations()
+            .iter()
+            .map(|chat| chat.title.as_str())
+            .collect();
+        assert_eq!(personal_chats, vec!["Ada Lovelace"]);
+        assert_eq!(
+            hub.visible_conversations()[0].context,
+            ContextKind::Personal
+        );
+        assert_eq!(hub.visible_conversations()[0].latest_line, "Ship the hub");
+        let personal_channels: Vec<_> = hub
+            .visible_channels()
+            .iter()
+            .map(|channel| channel.title.as_str())
+            .collect();
+        assert_eq!(personal_channels, vec!["Ops"]);
+        let personal_drafts = hub.list_drafts_for_active_context().expect("drafts");
+        assert_eq!(
+            personal_drafts
+                .iter()
+                .map(|draft| draft.id.as_str())
+                .collect::<Vec<_>>(),
+            vec!["draft-moved"]
+        );
+
+        hub.set_context_filter(ContextFilter::Work);
+        let work_chats: Vec<_> = hub
+            .visible_conversations()
+            .iter()
+            .map(|chat| chat.title.as_str())
+            .collect();
+        assert_eq!(work_chats, vec!["Other chat"]);
+        let work_channels: Vec<_> = hub
+            .visible_channels()
+            .iter()
+            .map(|channel| channel.title.as_str())
+            .collect();
+        assert_eq!(work_channels, vec!["Other room"]);
+        let work_drafts = hub.list_drafts_for_active_context().expect("drafts");
+        assert_eq!(
+            work_drafts
+                .iter()
+                .map(|draft| draft.id.as_str())
+                .collect::<Vec<_>>(),
+            vec!["draft-other"]
+        );
+    }
+
+    #[test]
+    fn switching_account_context_keeps_the_running_teams_session_wanted() {
+        use std::sync::{Arc, Mutex};
+        use std::time::Duration;
+
+        use xbabel_core::{ChromiumProfileLock, RecordingProcessSpawner};
+        use xbabel_teams::session::{TeamsLaunchMode, TeamsSessionManager};
+        use xbabel_teams::TeamsAccountKind;
+
+        let spawn = RecordingProcessSpawner::with_binary("chromium-test");
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+        hub.add_teams_account("Example AG", TeamsAccountKind::Org, ContextKind::Work)
+            .expect("org");
+        let profiles = tempfile::tempdir().expect("profiles");
+        hub.attach_teams_runtime(TeamsSessionManager::with_runtime(
+            profiles.path().to_path_buf(),
+            Arc::new(Mutex::new(ChromiumProfileLock::default())),
+            Box::new(spawn.clone()),
+            Duration::ZERO,
+        ));
+        hub.open_hub(HubOpenMode::Interactive);
+
+        let account_id = AccountId("teams:org:1".into());
+        assert_eq!(hub.session_use(&account_id), SessionUse::TeamsClient);
+        assert_eq!(
+            hub.teams_runtime().launch_mode(&account_id),
+            Some(TeamsLaunchMode::Headless)
+        );
+        let launches_before = spawn.commands().len();
+
+        hub.set_settings_account_context(&account_id, ContextKind::Personal)
+            .expect("switch context");
+
+        assert_eq!(hub.session_use(&account_id), SessionUse::TeamsClient);
+        assert_eq!(
+            hub.teams_runtime().launch_mode(&account_id),
+            Some(TeamsLaunchMode::Headless)
+        );
+        assert_eq!(
+            spawn.commands().len(),
+            launches_before,
+            "a Context switch does not start or stop the Session"
+        );
+        let spec = hub
+            .teams_session_specs()
+            .into_iter()
+            .find(|spec| spec.account_id == account_id)
+            .expect("session still wanted");
+        assert_eq!(spec.partition_name, "teams-org-1");
+        assert_eq!(spec.context, ContextKind::Personal);
     }
 }

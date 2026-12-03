@@ -195,14 +195,27 @@ impl HubController {
         visible
     }
 
-    /// Org **Channel** list beside Conversations. Empty in Personal Context.
+    /// Org **Channel** list beside Conversations, under the owning **Account**'s **Context**.
     pub fn visible_channels(&self) -> Vec<&ChannelSummary> {
-        if self.context_filter == ContextFilter::Personal {
-            return Vec::new();
-        }
-        let mut visible: Vec<&ChannelSummary> = self.cached_channels.iter().collect();
+        let mut visible: Vec<&ChannelSummary> = self
+            .cached_channels
+            .iter()
+            .filter(|channel| {
+                self.context_filter
+                    .matches(self.context_of_account(&channel.account_id))
+            })
+            .collect();
         visible.sort_by(|left, right| left.title.cmp(&right.title));
         visible
+    }
+
+    fn context_of_account(&self, account_id: &AccountId) -> ContextKind {
+        self.config
+            .accounts
+            .iter()
+            .find(|account| &account.id == account_id)
+            .map(|account| account.context)
+            .unwrap_or(ContextKind::Work)
     }
 
     pub fn account_display_name(&self, account_id: &AccountId) -> String {
