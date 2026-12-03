@@ -6,7 +6,7 @@
 
 **Touches:** crates/xbabel-core/src/diagnostics.rs
 
-**Status:** ready-for-agent
+**Status:** claimed
 
 - [ ] Diagnostics-Modul: eine Panic wird aufgezeichnet, auch wenn der Filter `error` verwirft, und die Panic pflanzt sich fort.
 - [ ] Diagnostics-Modul: ein nicht-textueller Panic-Payload wird Code `panic`, ohne diese Bytes.
