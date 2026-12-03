@@ -992,6 +992,10 @@ pub fn content_pane_scroll_ownership(region: ContentPaneScrollRegion) -> Vertica
     }
 }
 
+pub fn vertical_scrollbar_owned(ownership: VerticalScrollOwnership) -> bool {
+    matches!(ownership, VerticalScrollOwnership::OwnScrollbar)
+}
+
 /// Whether a rejected scroll policy is the product default (always false for Variant A).
 #[allow(dead_code)]
 pub fn rejected_scroll_policy_is_product_default(_policy: RejectedScrollPolicy) -> bool {
@@ -1200,6 +1204,22 @@ mod tests {
             content_pane_scroll_ownership(ContentPaneScrollRegion::SettingsDetail),
             VerticalScrollOwnership::OwnScrollbar,
         );
+    }
+
+    #[test]
+    fn settings_studio_chrome_never_scrolls_but_panes_own_vertical_overflow() {
+        assert!(!vertical_scrollbar_owned(shell_chrome_scroll_ownership(
+            ShellChromeScrollRegion::SettingsAreaNavigation,
+        )));
+        assert!(!vertical_scrollbar_owned(shell_chrome_scroll_ownership(
+            ShellChromeScrollRegion::StageHeader,
+        )));
+        assert!(vertical_scrollbar_owned(content_pane_scroll_ownership(
+            ContentPaneScrollRegion::SettingsMaster,
+        )));
+        assert!(vertical_scrollbar_owned(content_pane_scroll_ownership(
+            ContentPaneScrollRegion::SettingsDetail,
+        )));
     }
 
     #[test]

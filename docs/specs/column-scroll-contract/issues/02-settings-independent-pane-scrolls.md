@@ -6,9 +6,9 @@
 
 **Touches:** crates/xbabel-app/src/ui_settings.rs, crates/xbabel-app/src/ui_calendar.rs
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] Hub **Settings** applies the `surface` scroll-ownership policy: master and detail are **OwnScrollbar**; area navigation and stage header are **Never**.
-- [ ] Hub **Settings** flex chain lets those columns shrink (`min_h_0` where required) so the named owners actually scroll at minimum window height instead of clipping or growing the window.
-- [ ] Hub **Settings** catalog / onboarding content in the right pane uses the detail scroll owner (not a shared stage scroll with the header).
-- [ ] Headless tests at the `surface` seam still own the scroll contract; Settings shell wiring consumes it and is not a second automated seam.
+- [x] Hub **Settings** applies the `surface` scroll-ownership policy: master and detail are **OwnScrollbar**; area navigation and stage header are **Never**.
+- [x] Hub **Settings** flex chain lets those columns shrink (`min_h_0` where required) so the named owners actually scroll at minimum window height instead of clipping or growing the window.
+- [x] Hub **Settings** catalog / onboarding content in the right pane uses the detail scroll owner (not a shared stage scroll with the header).
+- [x] Headless tests at the `surface` seam still own the scroll contract; Settings shell wiring consumes it and is not a second automated seam.
