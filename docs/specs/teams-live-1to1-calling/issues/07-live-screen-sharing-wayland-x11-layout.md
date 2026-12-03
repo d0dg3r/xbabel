@@ -4,8 +4,8 @@
 
 **Blocked by:** 06: Live HD Video, Camera Controls & Leak-Free GPUI Frame Rendering
 
-**Status:** claimed
+**Status:** done
 
-- [ ] Provider (`xbabel-teams`): Checks `SharePicker` (`WAYLAND_DISPLAY`) before enumerating sources so Wayland starts via `SharePicker::Portal` + `StartPortalShare` without prematurely invoking `list_share_sources()`, X11 enumerates via `SharePicker::List`, mid-call start/stop renegotiates cleanly, remote `VideoKey::Screen` is kept separate from **Participant** camera tiles, and Linux `SetShareSound` stays disabled in V1.
-- [ ] Hub (`HubController` / Hub UI): Call toolbar exposes screen-share start/stop mid-call; whenever a local or remote screen share is active, the media stage renders the shared screen large with a compact **Participant** camera strip above it.
-- [ ] Headless test at the `xbabel-teams` Provider seam and the `HubController` / Hub UI seam.
+- [x] Provider (`xbabel-teams`): Checks `SharePicker` (`WAYLAND_DISPLAY`) before enumerating sources so Wayland starts via `SharePicker::Portal` + `StartPortalShare` without prematurely invoking `list_share_sources()`, X11 enumerates via `SharePicker::List`, mid-call start/stop renegotiates cleanly, remote `VideoKey::Screen` is kept separate from **Participant** camera tiles, and Linux `SetShareSound` stays disabled in V1.
+- [x] Hub (`HubController` / Hub UI): Call toolbar exposes screen-share start/stop mid-call; whenever a local or remote screen share is active, the media stage renders the shared screen large with a compact **Participant** camera strip above it.
+- [x] Headless test at the `xbabel-teams` Provider seam and the `HubController` / Hub UI seam.
