@@ -94,3 +94,77 @@ fn workspace_teams_engine_paths_are_in_tree_only() {
         );
     }
 }
+
+fn hub_cargo_manifests(root: &Path) -> Vec<PathBuf> {
+    let mut manifests = vec![root.join("Cargo.toml")];
+    let crates_dir = root.join("crates");
+    if let Ok(entries) = std::fs::read_dir(&crates_dir) {
+        for entry in entries.flatten() {
+            let manifest = entry.path().join("Cargo.toml");
+            if manifest.is_file() {
+                manifests.push(manifest);
+            }
+        }
+    }
+    manifests
+}
+
+fn living_onboarding_doc_paths(root: &Path) -> Vec<String> {
+    let mut paths = vec!["README.md".to_string(), "AGENTS.md".to_string()];
+    for extra in ["docs/HANDOFF.md", "docs/skills.md"] {
+        if root.join(extra).is_file() {
+            paths.push(extra.to_string());
+        }
+    }
+    let research = root.join("docs/research");
+    if let Ok(entries) = std::fs::read_dir(research) {
+        for entry in entries.flatten() {
+            let path = entry.path();
+            if path.extension().is_some_and(|e| e == "md") {
+                paths.push(format!(
+                    "docs/research/{}",
+                    path.file_name().unwrap().to_string_lossy()
+                ));
+            }
+        }
+    }
+    paths
+}
+
+/// Clone-only gate: Hub `Cargo.toml` files must not point at a sibling Teams library checkout (ticket 05).
+#[test]
+fn hub_cargo_manifests_have_no_sibling_teams_library_paths() {
+    let root = workspace_root();
+    const FORBIDDEN_SIBLING_TEAMS_LIB: &str = concat!("../", "rusty", "-", "teams");
+
+    for manifest in hub_cargo_manifests(&root) {
+        let content = std::fs::read_to_string(&manifest).expect("read Cargo.toml");
+        assert!(
+            !content.contains(FORBIDDEN_SIBLING_TEAMS_LIB),
+            "Cargo manifest {} must not reference a sibling Teams library checkout",
+            manifest.strip_prefix(&root).unwrap().display()
+        );
+    }
+}
+
+/// Clone-only gate: living onboarding docs must not instruct a sibling Teams library checkout (ticket 05).
+#[test]
+fn living_onboarding_docs_do_not_require_sibling_teams_library_checkout() {
+    let root = workspace_root();
+    const FORBIDDEN_SIBLING_TEAMS_LIB: &str = concat!("../", "rusty", "-", "teams");
+    const FORBIDDEN_EXTERNAL_TEAMS_LIB_CHECKOUT: &str = concat!("example-org/", "teams-engine");
+
+    for rel in living_onboarding_doc_paths(&root) {
+        let path = root.join(&rel);
+        let content = std::fs::read_to_string(&path)
+            .unwrap_or_else(|e| panic!("read {}: {e}", path.display()));
+        assert!(
+            !content.contains(FORBIDDEN_SIBLING_TEAMS_LIB),
+            "living doc {rel} must not reference sibling Teams library path"
+        );
+        assert!(
+            !content.contains(FORBIDDEN_EXTERNAL_TEAMS_LIB_CHECKOUT),
+            "living doc {rel} must not document an external Teams library checkout beside the Hub"
+        );
+    }
+}

@@ -1,6 +1,6 @@
 # Feature Spec: In-Tree Teams Engine (Self-Contained Codebase)
 
-**Status:** ready-for-agent
+**Status:** done
 
 ## Problem Statement
 

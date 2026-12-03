@@ -1,8 +1,8 @@
 # Teams Live 1:1 Calling, Chat, Video, and Screen Sharing — Primary Source Research
 
-- **Target repository:** `xbabel` (`/home/joe/Development/example-org/xbabel`)
-- **Upstream library repository:** `Teams Engine in-tree` (`/home/joe/Development/example-org/teams-engine`)
-- **Commit verification note:** `vendor/teams-engine` currently has `HEAD` at `e7a358ae37dddb651b7d84f73ed6d9319cfa6ec6` (`main`), NOT `58f5aec51cebf9206b953fb78aa60cea984cd350` (`feat/personal-teams-path`, pinned in `docs/adr/0018-teams-provider-from-Teams Engine (in-tree).md` as `58f5aec`). Branch `feat/personal-teams-path` (`58f5aec5`) is present locally; line citations in this report reflect the working tree at `e7a358ae` (47 files differ under `crates/`/`vendor/libwebrtc/Cargo.lock`, notably `crates/calling/src/{blur.rs,call/mod.rs,screen.rs,video_send.rs}` and `crates/app*`, while `crates/session`, `crates/chatsvc/src/{substrate_search,members,chat_listing,conversations,messages,realtime,personal}`, and `crates/calling/src/{engine,signaling,audio_io,noise_stage,screen}` core signatures match).
+- **Target repository:** `xbabel` (this **Hub** workspace)
+- **Teams Engine vendor tree:** `vendor/teams-engine/` inside xbabel (ADR-0019; import SHA in `vendor/teams-engine/IMPORT_SHA`)
+- **Commit verification note:** This audit cites `vendor/teams-engine` at import SHA `e7a358ae37dddb651b7d84f73ed6d9319cfa6ec6` (`IMPORT_SHA`), not the older ADR-0018 pin `58f5aec` on branch `feat/personal-teams-path`. Line citations below use paths under `vendor/teams-engine/` in this repository (47 files differ from that personal branch under `crates/` / `vendor/libwebrtc/Cargo.lock`, notably `crates/calling/src/{blur.rs,call/mod.rs,screen.rs,video_send.rs}` and `crates/app*`, while `crates/session`, `chatsvc` core modules, and `crates/calling/src/{engine,signaling,audio_io,noise_stage,screen}` signatures match the Org calling seam).
 - **Terminology baseline:** Canonical `GLOSSARY.md` terms (`Hub`, `Account`, `Context`, `Session`, `Provider`, `Conversation`, `Channel`, `Call`, `DirectoryPerson`, `Person`, `MeetingStage`, `Participant`, `Presence`, etc.)
 
 ---

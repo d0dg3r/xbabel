@@ -12,6 +12,8 @@ ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"
 # shellcheck source=scripts/lib/teams-engine-name-ban.sh
 source "$ROOT/scripts/lib/teams-engine-name-ban.sh"
+# shellcheck source=scripts/lib/teams-engine-clone-only.sh
+source "$ROOT/scripts/lib/teams-engine-clone-only.sh"
 
 fail=0
 
@@ -85,6 +87,14 @@ teams_engine_name_ban_hits "$ROOT" >/tmp/xbabel-guard-teams-name.txt
 if [[ -s /tmp/xbabel-guard-teams-name.txt ]]; then
   echo "Banned upstream Teams project name strings outside ADR-0019 allowlist:" >&2
   cat /tmp/xbabel-guard-teams-name.txt >&2
+  fail=1
+fi
+
+echo "[guardrails] clone-only Teams Engine (no sibling checkout instructions)"
+teams_engine_clone_only_hits "$ROOT" >/tmp/xbabel-guard-clone-only.txt
+if [[ -s /tmp/xbabel-guard-clone-only.txt ]]; then
+  echo "Living docs or Hub Cargo.toml still require a sibling Teams library checkout:" >&2
+  cat /tmp/xbabel-guard-clone-only.txt >&2
   fail=1
 fi
 
