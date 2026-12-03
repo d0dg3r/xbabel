@@ -4,7 +4,7 @@
 
 **Blocked by:** 04: Async Calling Seam, Live Org 1:1 Audio Call & Incoming Ring Banner
 
-**Status:** ready-for-agent
+**Status:** claimed
 
 - [ ] Provider (`xbabel-teams`): Maps `MicSettings` (`NoiseSuppression::Auto` DeepFilterNet3 default with automatic fallback, `Low`, `Off`/music mode), audio input/output `DeviceLists`, `SelectInput`/`SelectOutput`/`RefreshDevices`, and `CallHealth` updates across the `xbabel-core` seam.
 - [ ] Hub (`HubController` / Hub UI): Call controls expose an audio popover with `Auto` (DeepFilterNet3) / `Low` / `Off` selector, microphone and speaker pickers, and an explicit **Geräte aktualisieren** trigger (also fired on call start and menu open for Linux hotplug).
