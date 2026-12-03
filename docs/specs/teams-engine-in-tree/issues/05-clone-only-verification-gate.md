@@ -8,4 +8,4 @@
 
 - [x] Provider / workspace: With the sibling path absent, Guardrails and `./scripts/quality-gate.sh` (or the three cargo commands it wraps) succeed.
 - [x] Docs / scripts: No living CI or agent instruction still requires placing an external Teams library checkout beside xbabel to build the **Provider**.
-- [ ] Headless gate evidence at the workspace–build seam each checkbox names.
+- [x] Headless gate evidence at the workspace–build seam each checkbox names (`crates/xbabel-teams/tests/teams_engine_vendor_tree.rs`).

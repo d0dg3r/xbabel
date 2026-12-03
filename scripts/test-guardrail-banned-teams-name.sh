@@ -26,12 +26,24 @@ if ! grep -q "$fixture" <<<"$hits"; then
   exit 1
 fi
 
-adr_sample="$ROOT/docs/adr/0018-teams-provider-from-rusty-teams.md"
-if [[ -f "$adr_sample" ]]; then
-  if teams_engine_name_ban_hits "$ROOT/docs/adr" | grep -q .; then
-    echo "docs/adr must be allowlisted but scan reported hits" >&2
+adr_dir="$ROOT/docs/adr"
+if [[ -d "$adr_dir" ]]; then
+  if teams_engine_name_ban_hits "$ROOT" | grep -q 'docs/adr/'; then
+    echo "docs/adr must be allowlisted but full-tree scan reported hits under docs/adr" >&2
     exit 1
   fi
+fi
+
+# Build artefact trees (e.g. alternate CARGO_TARGET_DIR) may cite stale upstream paths in depfiles.
+build_root="$tmpdir/build-artefacts-only"
+build_dir="$build_root/target-settings-studio-03/debug/build/fixture"
+mkdir -p "$build_dir"
+printf '%s\n' '/home/example/rusty-teams/vendor/webrtc-sys/build.rs' >"$build_dir/webrtc_sys.d"
+
+if teams_engine_name_ban_hits "$build_root" | grep -q .; then
+  echo "target-*/ build dirs must be excluded but scan reported hits:" >&2
+  teams_engine_name_ban_hits "$build_root" >&2
+  exit 1
 fi
 
 echo "[test-guardrail-banned-teams-name] OK"

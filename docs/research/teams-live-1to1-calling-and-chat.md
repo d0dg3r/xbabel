@@ -2,7 +2,7 @@
 
 - **Target repository:** `xbabel` (this **Hub** workspace)
 - **Teams Engine vendor tree:** `vendor/teams-engine/` inside xbabel (ADR-0019; import SHA in `vendor/teams-engine/IMPORT_SHA`)
-- **Commit verification note:** This audit cites `vendor/teams-engine` at import SHA `e7a358ae37dddb651b7d84f73ed6d9319cfa6ec6` (`IMPORT_SHA`), not the older ADR-0018 pin `58f5aec` on branch `feat/personal-teams-path`. Line citations below use paths under `vendor/teams-engine/` in this repository (47 files differ from that personal branch under `crates/` / `vendor/libwebrtc/Cargo.lock`, notably `crates/calling/src/{blur.rs,call/mod.rs,screen.rs,video_send.rs}` and `crates/app*`, while `crates/session`, `chatsvc` core modules, and `crates/calling/src/{engine,signaling,audio_io,noise_stage,screen}` signatures match the Org calling seam).
+- **Commit verification note:** This audit cites `vendor/teams-engine` at import SHA `cbff89ccedd59fa69f120bfdbc9adbce3e5750d1` (`IMPORT_SHA`), not the older ADR-0018 pin `58f5aec` on branch `feat/personal-teams-path`. Line citations below use paths under `vendor/teams-engine/` in this repository (47 files differ from that personal branch under `crates/` / `vendor/libwebrtc/Cargo.lock`, notably `crates/calling/src/{blur.rs,call/mod.rs,screen.rs,video_send.rs}` and `crates/app*`, while `crates/session`, `chatsvc` core modules, and `crates/calling/src/{engine,signaling,audio_io,noise_stage,screen}` signatures match the Org calling seam).
 - **Terminology baseline:** Canonical `GLOSSARY.md` terms (`Hub`, `Account`, `Context`, `Session`, `Provider`, `Conversation`, `Channel`, `Call`, `DirectoryPerson`, `Person`, `MeetingStage`, `Participant`, `Presence`, etc.)
 
 ---
@@ -43,7 +43,7 @@
   - Accepts `(account_id: &AccountId, _port: u16)` and **ignores `_port`**.
   - Installs `TeamsOrgLibraryChat::awaiting_listings(account_id.clone())` (reports `SessionHealth::Offline`) and `TeamsOrgLibraryPresence::connected(account_id.clone(), PresenceStatus::Offline)`.
   - Does **not** construct `session::CdpTransport::new(&format!("http://127.0.0.1:{port}"))`, does **not** install any Org `CallProvider` (`TeamsOrgLibraryCall`), and does **not** trigger async `fetch_with_transport` / `Realtime::start` / `CallEngine::start` because `xbabel-app` has no Tokio runtime (`crates/xbabel-app/Cargo.toml:1-31`, `crates/xbabel-app/src/main.rs:1-160`).
-- **Quarantined legacy path (`crates/xbabel-teams/src/chats.rs:1-295`):** Old `TeamsCdpEndpoint` + `PAGE_BRIDGE` is quarantined to tests per `docs/adr/0018-teams-provider-from-Teams Engine (in-tree).md:1-22`.
+- **Quarantined legacy path (`crates/xbabel-teams/src/chats.rs:1-295`):** Old `TeamsCdpEndpoint` + `PAGE_BRIDGE` is quarantined to tests; ownership of the Teams library seam is ADR-0019 (ADR-0018 is the historical Provider record).
 
 ---
 
@@ -157,7 +157,7 @@
 
 ## 6. Gap Matrix & Open Decisions for `/grill-with-docs`
 
-| Capability | `Teams Engine in-tree` (`e7a358ae` / `58f5aec5`) API | Current `xbabel` State | Concrete Risks & `/grill-with-docs` Questions |
+| Capability | `Teams Engine in-tree` (`cbff89cc` / ADR-0018 pin `58f5aec5`) API | Current `xbabel` State | Concrete Risks & `/grill-with-docs` Questions |
 | :--- | :--- | :--- | :--- |
 | **1. Live Browser & CDP `Session`** | `session::CdpTransport`, `Session::with_transport`, `Session::persist_msal_key()`, `TokenPlane::work/personal`, `browser::Browser` | `TeamsSessionManager` (`xbabel-teams/src/session.rs`) spawns Chromium without `CdpTransport`/`Session`; `TeamsLibrarySessions` (`library_sessions.rs`) test-only; `attach_live_teams_providers` (`controller/chats.rs:170`) ignores `_port`. | **R1:** Two `Session` handles needed for `CallEngine` (`session` + `poll_session`). **Q1:** Keep `TeamsSessionManager` process launcher + build two `CdpTransport`s inside `xbabel-teams`, or adopt `Teams Engine (in-tree)/crates/browser`? **Q2:** Call `persist_msal_key()` to avoid repeated interactive logins? |
 | **2. Tokio Async Bridge in `xbabel-app`** | `session`, `chatsvc`, `calling` are all Tokio async; `CallEngine::start` calls `tokio::runtime::Handle::current()` (`engine.rs:339`). | `xbabel-app/Cargo.toml` lacks `tokio` & `image`; `main.rs` + `HubController` are synchronous; zero async pump into GPUI `cx`. | **Blocker B1:** GPUI `0.7.1` needs a background Tokio runtime (or `AsyncApp` bridge) pumping `EngineEvent`, `CallUpdate`, and `RealtimeEvent` into `HubController` + `cx.notify()`. **Q3:** Where does the Tokio runtime live (`main.rs` `Runtime` + channel poll / `cx.spawn` bridge)? |

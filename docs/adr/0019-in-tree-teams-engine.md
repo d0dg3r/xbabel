@@ -11,7 +11,7 @@ The Teams **Provider** still compiles in the library crates `session`, `chatsvc`
 
 ## Consequences
 
-- Import is a source snapshot (documented SHA) of `session`, `chatsvc`, `calling`, and `vendor/{webrtc-sys,libwebrtc,deep_filter}` (including Call ONNX / DeepFilter model assets); no `target/` or build artefacts. Crate package names stay `session` / `chatsvc` / `calling` so occasional upstream cherry-picks stay tractable.
+- Import is a source snapshot of `session`, `chatsvc`, `calling`, and `vendor/{webrtc-sys,libwebrtc,deep_filter}` (including Call ONNX / DeepFilter model assets) at git object id **`cbff89ccedd59fa69f120bfdbc9adbce3e5750d1`** (`vendor/teams-engine/IMPORT_SHA`); no `target/` or build artefacts. Crate package names stay `session` / `chatsvc` / `calling` so occasional upstream cherry-picks stay tractable.
 - Those crates are xbabel workspace members; root `[workspace.dependencies]` and `[patch.crates-io]` point only at in-tree paths. The Hub facade re-export is `teams_engine` (not a former upstream-branded module name).
 - Living docs and agent steering are scrubbed of the old project name; `scripts/check-agent-guardrails.sh` bans `rusty-teams` / `rusty_teams` except allowlisted ADR + `vendor/teams-engine/NOTICE` (and the vendor README used for cherry-pick notes). Git history is not rewritten.
 - Upstream fixes are pulled by **manual cherry-pick** when needed — no automirror. WebRTC **prebuilt** binaries still download at first build via LiveKit `webrtc-sys-build` (or `LK_CUSTOM_WEBRTC`); that network step is unchanged and out of this decision’s scope.
