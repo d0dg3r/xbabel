@@ -36,7 +36,7 @@ log="$(mktemp)"
 trap 'rm -f "$log"' EXIT
 
 set +e
-cargo test -p "$crate" -- "$name" -- --exact | tee "$log"
+cargo test --locked -p "$crate" -- "$name" -- --exact | tee "$log"
 cargo_code="${PIPESTATUS[0]}"
 set -e
 

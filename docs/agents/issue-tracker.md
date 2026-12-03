@@ -7,6 +7,7 @@ Issues and specs for this repo live as markdown files under `docs/specs/` (until
 - One feature per directory: `docs/specs/<feature-slug>/`
 - The spec is `docs/specs/<feature-slug>/spec.md`
 - Implementation issues are one file per ticket at `docs/specs/<feature-slug>/issues/<NN>-<slug>.md`, numbered from `01`, never a single combined tickets file
+- **One `issues/` set per slug.** Before `/to-tickets` or `/implement-spec`, probe the primary checkout **and** `feat/<feature-slug>` (local + `origin`): `git branch --list 'feat/<slug>'`, `git ls-tree -r --name-only feat/<slug> -- docs/specs/<slug>/issues/`, `gh pr list --head feat/<slug>`. Existing tickets on that branch are the SoT — do not publish a parallel renumbered set. A re-slice migrates or replaces those files in place; it does not open a second graph. If every ticket there is `done`, finish/PR (or Wave N+1) instead of re-implementing.
 - Resolve a ticket by **number prefix** (`01`, `02`, …) under `issues/` — never invent the slug filename
 - Triage state is recorded as a `Status:` line near the top of each issue file (see `triage-labels.md` for the role strings)
 - Comments and conversation history append to the bottom of the file under a `## Comments` heading
