@@ -29,6 +29,43 @@ pub struct CallCameraOption {
     pub selected: bool,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct CallNoiseOption {
+    pub mode: xbabel_core::NoiseSuppression,
+    pub label: &'static str,
+    pub selected: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CallAudioDeviceOption {
+    pub choice: xbabel_core::DeviceChoice,
+    pub label: String,
+    pub selected: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CallAudioPopoverState {
+    pub button_label: &'static str,
+    pub noise_heading: &'static str,
+    pub noise_options: [CallNoiseOption; 3],
+    pub microphone_heading: &'static str,
+    pub inputs: Vec<CallAudioDeviceOption>,
+    pub speaker_heading: &'static str,
+    pub outputs: Vec<CallAudioDeviceOption>,
+    pub refresh_label: &'static str,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CallHealthIndicator {
+    pub level: xbabel_core::NetworkLevel,
+    pub level_label: &'static str,
+    pub round_trip_ms: u32,
+    pub packet_loss_tenths_percent: u16,
+    pub cpu_limited: bool,
+    pub limitation: xbabel_core::CallHealthLimitation,
+    pub summary: String,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CallShareToolbarState {
     pub sharing: bool,
@@ -1177,8 +1214,9 @@ impl HubController {
         let Some(conversation_id) = event.conversation_id.as_deref() else {
             return;
         };
+        let mut is_new_message = true;
         if let Some(line) = line {
-            upsert_chat_line(
+            is_new_message = upsert_chat_line(
                 self.live_conversation_lines
                     .entry(conversation_id.to_string())
                     .or_default(),
@@ -1187,7 +1225,7 @@ impl HubController {
             if let Some(thread) = self.open_thread.as_mut()
                 && thread.conversation_id == conversation_id
             {
-                upsert_chat_line(&mut thread.lines, line.clone());
+                let _ = upsert_chat_line(&mut thread.lines, line.clone());
             }
             if !line.body.is_empty()
                 && let Some(chat) = self
@@ -1200,7 +1238,7 @@ impl HubController {
                 let _ = self.store.upsert_conversation(&stored);
             }
         }
-        if event.kind == EventKind::NewMessage {
+        if event.kind == EventKind::NewMessage && is_new_message {
             let is_active_call_chat =
                 self.active_call_conversation_id.as_deref() == Some(conversation_id);
             if is_active_call_chat {
@@ -1693,7 +1731,9 @@ impl HubController {
         self.cockpit_opened_mail_id = None;
         self.active_call_camera = matches!(media, xbabel_core::CallStartMedia::Video);
         self.call_muted = false;
-        self.apply_reported_call(account_id, state);
+        self.active_call_health = None;
+        self.apply_reported_call(account_id.clone(), state);
+        self.refresh_call_audio_devices_best_effort(&account_id);
         self.chat_error = None;
         Ok(())
     }
@@ -1991,8 +2031,10 @@ impl HubController {
         self.cockpit_opened_mail_id = None;
         self.active_call_camera = matches!(media, xbabel_core::CallStartMedia::Video);
         self.call_muted = false;
+        self.active_call_health = None;
         self.incoming_on_stage = false;
         self.finish_connected_call(account_id.clone());
+        self.refresh_call_audio_devices_best_effort(account_id);
         Ok(())
     }
 
@@ -2024,6 +2066,7 @@ impl HubController {
         self.active_call_remote_share = None;
         self.call_share_sources.clear();
         self.call_muted = false;
+        self.active_call_health = None;
         self.active_video_keys.clear();
         self.pending_video_frames.clear();
         self.pending_stopped_video_keys.clear();
@@ -2054,6 +2097,190 @@ impl HubController {
         let next = !self.call_muted;
         self.mute_call(account_id, next)?;
         Ok(next)
+    }
+
+    #[cfg_attr(not(test), allow(dead_code))]
+    pub fn call_mic_settings(&self) -> xbabel_core::MicSettings {
+        self.call_mic_settings
+    }
+
+    /// Apply explicit `MicSettings` to the active `CallProvider`.
+    pub fn set_call_mic_settings(
+        &mut self,
+        account_id: &AccountId,
+        settings: xbabel_core::MicSettings,
+    ) -> Result<(), ProviderError> {
+        let events = {
+            let provider = self.call_provider_mut(account_id)?;
+            provider.dispatch_call_command(xbabel_core::CallCommand::SetMicSettings(settings))?;
+            provider.drain_call_events()
+        };
+        self.call_mic_settings = settings;
+        for event in events {
+            self.apply_call_event(account_id.clone(), event);
+        }
+        Ok(())
+    }
+
+    /// Switch outgoing noise suppression between `Auto` (DeepFilterNet3), `Low` (WebRTC NS), and `Off` (music mode).
+    pub fn set_call_noise_suppression(
+        &mut self,
+        account_id: &AccountId,
+        mode: xbabel_core::NoiseSuppression,
+    ) -> Result<(), ProviderError> {
+        let settings = xbabel_core::MicSettings {
+            noise_suppression: mode,
+            music_mode: matches!(mode, xbabel_core::NoiseSuppression::Off),
+        };
+        self.set_call_mic_settings(account_id, settings)
+    }
+
+    /// Trigger `CallCommand::RefreshDevices` on the active `CallProvider` (Linux USB/Bluetooth hotplug).
+    pub fn refresh_call_audio_devices(
+        &mut self,
+        account_id: &AccountId,
+    ) -> Result<xbabel_core::DeviceLists, ProviderError> {
+        let events = {
+            let provider = self.call_provider_mut(account_id)?;
+            provider.dispatch_call_command(xbabel_core::CallCommand::RefreshDevices)?;
+            provider.drain_call_events()
+        };
+        for event in events {
+            self.apply_call_event(account_id.clone(), event);
+        }
+        Ok(self.call_audio_devices.clone())
+    }
+
+    pub(super) fn refresh_call_audio_devices_best_effort(&mut self, account_id: &AccountId) {
+        let _ = self.refresh_call_audio_devices(account_id);
+    }
+
+    /// Open the Call audio popover, triggering `RefreshDevices` for Linux hotplug first.
+    pub fn open_call_audio_menu(
+        &mut self,
+        account_id: &AccountId,
+    ) -> Result<CallAudioPopoverState, ProviderError> {
+        self.refresh_call_audio_devices(account_id)?;
+        Ok(self.call_audio_popover_state())
+    }
+
+    /// Select the active microphone device via `CallCommand::SelectInput`.
+    pub fn select_call_audio_input(
+        &mut self,
+        account_id: &AccountId,
+        choice: xbabel_core::DeviceChoice,
+    ) -> Result<(), ProviderError> {
+        let events = {
+            let provider = self.call_provider_mut(account_id)?;
+            provider.dispatch_call_command(xbabel_core::CallCommand::SelectInput(choice.clone()))?;
+            provider.drain_call_events()
+        };
+        self.selected_audio_input = choice;
+        for event in events {
+            self.apply_call_event(account_id.clone(), event);
+        }
+        Ok(())
+    }
+
+    /// Select the active speaker device via `CallCommand::SelectOutput`.
+    pub fn select_call_audio_output(
+        &mut self,
+        account_id: &AccountId,
+        choice: xbabel_core::DeviceChoice,
+    ) -> Result<(), ProviderError> {
+        let events = {
+            let provider = self.call_provider_mut(account_id)?;
+            provider.dispatch_call_command(xbabel_core::CallCommand::SelectOutput(choice.clone()))?;
+            provider.drain_call_events()
+        };
+        self.selected_audio_output = choice;
+        for event in events {
+            self.apply_call_event(account_id.clone(), event);
+        }
+        Ok(())
+    }
+
+    fn audio_device_picker_options(
+        &self,
+        devices: &[xbabel_core::AudioDevice],
+        selected: &xbabel_core::DeviceChoice,
+    ) -> Vec<CallAudioDeviceOption> {
+        const SYSTEM_ALIAS_PREFIXES: [&str; 3] = ["default", "communication", "sysdefault"];
+        let mut options = vec![CallAudioDeviceOption {
+            choice: xbabel_core::DeviceChoice::SystemDefault,
+            label: self.calls_default_audio_device_label().to_owned(),
+            selected: *selected == xbabel_core::DeviceChoice::SystemDefault,
+        }];
+        for device in devices {
+            let trimmed = device.name.trim();
+            if trimmed.is_empty() {
+                continue;
+            }
+            let lower_name = trimmed.to_lowercase();
+            let lower_key = device.key.to_lowercase();
+            if SYSTEM_ALIAS_PREFIXES
+                .iter()
+                .any(|prefix| lower_name.starts_with(prefix) || lower_key == *prefix)
+            {
+                continue;
+            }
+            let choice = xbabel_core::DeviceChoice::Device(device.key.clone());
+            options.push(CallAudioDeviceOption {
+                selected: *selected == choice,
+                choice,
+                label: device.name.clone(),
+            });
+        }
+        options
+    }
+
+    /// State for the active **Call** audio popover (`Auto`/`Low`/`Off`, microphone & speaker pickers, refresh trigger).
+    pub fn call_audio_popover_state(&self) -> CallAudioPopoverState {
+        let active_mode = if self.call_mic_settings.music_mode {
+            xbabel_core::NoiseSuppression::Off
+        } else {
+            self.call_mic_settings.noise_suppression
+        };
+        let noise_options = [
+            xbabel_core::NoiseSuppression::Auto,
+            xbabel_core::NoiseSuppression::Low,
+            xbabel_core::NoiseSuppression::Off,
+        ]
+        .map(|mode| CallNoiseOption {
+            mode,
+            label: self.calls_noise_suppression_label(mode),
+            selected: active_mode == mode,
+        });
+        CallAudioPopoverState {
+            button_label: self.calls_audio_button_label(),
+            noise_heading: self.calls_noise_suppression_heading(),
+            noise_options,
+            microphone_heading: self.calls_microphone_heading(),
+            inputs: self.audio_device_picker_options(
+                &self.call_audio_devices.inputs,
+                &self.selected_audio_input,
+            ),
+            speaker_heading: self.calls_speaker_heading(),
+            outputs: self.audio_device_picker_options(
+                &self.call_audio_devices.outputs,
+                &self.selected_audio_output,
+            ),
+            refresh_label: self.calls_refresh_devices_label(),
+        }
+    }
+
+    /// Live `CallHealth` badge for the Call bar (quality level, RTT ms, packet loss %).
+    pub fn call_health_indicator(&self) -> Option<CallHealthIndicator> {
+        let health = self.active_call_health.as_ref()?;
+        Some(CallHealthIndicator {
+            level: health.level,
+            level_label: self.calls_health_level_label(health.level),
+            round_trip_ms: health.round_trip_ms,
+            packet_loss_tenths_percent: health.packet_loss_tenths_percent,
+            cpu_limited: health.cpu_limited,
+            limitation: health.limitation,
+            summary: self.calls_health_summary(health),
+        })
     }
 
     /// Enable or disable the local camera for an active Call via `CallCommand::SetCamera`.
@@ -2412,6 +2639,7 @@ impl HubController {
                         self.active_call_remote_share = None;
                         self.call_share_sources.clear();
                         self.call_muted = false;
+                        self.active_call_health = None;
                         self.active_video_keys.clear();
                         self.pending_video_frames.clear();
                         self.pending_stopped_video_keys.clear();
@@ -2428,6 +2656,19 @@ impl HubController {
             },
             xbabel_core::CallEvent::Muted(muted) => {
                 self.call_muted = muted;
+            }
+            xbabel_core::CallEvent::MicSettings(settings) => {
+                self.call_mic_settings = settings;
+            }
+            xbabel_core::CallEvent::Devices(lists) => {
+                self.call_audio_devices = lists;
+            }
+            xbabel_core::CallEvent::SelectedAudioDevices { input, output } => {
+                self.selected_audio_input = input;
+                self.selected_audio_output = output;
+            }
+            xbabel_core::CallEvent::Health(health) => {
+                self.active_call_health = Some(health);
             }
             xbabel_core::CallEvent::Camera(camera) => {
                 self.active_call_camera = camera;
@@ -2712,11 +2953,13 @@ impl HubController {
     }
 }
 
-fn upsert_chat_line(lines: &mut Vec<ChatLine>, line: ChatLine) {
+fn upsert_chat_line(lines: &mut Vec<ChatLine>, line: ChatLine) -> bool {
     if let Some(existing) = lines.iter_mut().find(|existing| existing.id == line.id) {
         *existing = line;
+        false
     } else {
         lines.push(line);
+        true
     }
 }
 
@@ -3815,5 +4058,252 @@ mod tests {
         assert_eq!(stopped.layout, CallStageLayout::TileGrid);
         assert!(stopped.shared_screen.is_none());
         assert_eq!(stopped.remote_tiles.len(), 1);
+    }
+
+    #[test]
+    fn hub_audio_popover_defaults_to_auto_deepfilternet_and_switches_low_and_off_music_mode() {
+        use std::cell::RefCell;
+        use std::rc::Rc;
+        use xbabel_core::{MicSettings, NoiseSuppression};
+        use xbabel_teams::org_call::{FakeOrgCallTransport, TeamsOrgLibraryCall};
+
+        let (mut hub, org) = hub_with_org_call_and_chats();
+        let log = Rc::new(RefCell::new(Vec::new()));
+        hub.attach_org_library_call(TeamsOrgLibraryCall::connected(
+            org.clone(),
+            FakeOrgCallTransport::recording(Rc::clone(&log)),
+        ));
+        hub.place_call("19:ada_me@unq.gbl.spaces").expect("call");
+
+        assert_eq!(
+            hub.call_mic_settings(),
+            MicSettings {
+                noise_suppression: NoiseSuppression::Auto,
+                music_mode: false,
+            }
+        );
+
+        let popover_de = hub.call_audio_popover_state();
+        assert_eq!(popover_de.refresh_label, "Geräte aktualisieren");
+        assert_eq!(popover_de.noise_options.len(), 3);
+        assert_eq!(popover_de.noise_options[0].mode, NoiseSuppression::Auto);
+        assert_eq!(popover_de.noise_options[0].label, "Auto (DeepFilterNet3)");
+        assert!(popover_de.noise_options[0].selected);
+        assert_eq!(popover_de.noise_options[1].mode, NoiseSuppression::Low);
+        assert!(!popover_de.noise_options[1].selected);
+        assert_eq!(popover_de.noise_options[2].mode, NoiseSuppression::Off);
+        assert_eq!(popover_de.noise_options[2].label, "Off (Musikmodus)");
+        assert!(!popover_de.noise_options[2].selected);
+
+        hub.set_interface_language(InterfaceLanguage::English)
+            .expect("en");
+        let popover_en = hub.call_audio_popover_state();
+        assert_eq!(popover_en.refresh_label, "Refresh devices");
+        assert_eq!(popover_en.noise_options[2].label, "Off (Music mode)");
+
+        hub.set_call_noise_suppression(&org, NoiseSuppression::Low)
+            .expect("low");
+        assert_eq!(
+            hub.call_mic_settings(),
+            MicSettings {
+                noise_suppression: NoiseSuppression::Low,
+                music_mode: false,
+            }
+        );
+        assert!(hub.call_audio_popover_state().noise_options[1].selected);
+
+        hub.set_call_noise_suppression(&org, NoiseSuppression::Off)
+            .expect("off music mode");
+        assert_eq!(
+            hub.call_mic_settings(),
+            MicSettings {
+                noise_suppression: NoiseSuppression::Off,
+                music_mode: true,
+            }
+        );
+        assert!(hub.call_audio_popover_state().noise_options[2].selected);
+        assert!(
+            log.borrow()
+                .iter()
+                .any(|entry| entry == "set_mic_settings:low:false")
+        );
+        assert!(
+            log.borrow()
+                .iter()
+                .any(|entry| entry == "set_mic_settings:off:true")
+        );
+    }
+
+    #[test]
+    fn hub_audio_devices_refresh_on_call_start_menu_open_and_explicit_trigger_and_select_mic_speaker()
+    {
+        use std::cell::RefCell;
+        use std::rc::Rc;
+        use xbabel_core::{AudioDevice, DeviceChoice, DeviceLists};
+        use xbabel_teams::org_call::{FakeOrgCallTransport, TeamsOrgLibraryCall};
+
+        let (mut hub, org) = hub_with_org_call_and_chats();
+        let log = Rc::new(RefCell::new(Vec::new()));
+        hub.attach_org_library_call(
+            TeamsOrgLibraryCall::connected(
+                org.clone(),
+                FakeOrgCallTransport::recording(Rc::clone(&log)),
+            )
+            .with_devices_fixture(DeviceLists {
+                inputs: vec![
+                    AudioDevice {
+                        index: 0,
+                        key: "default".into(),
+                        name: "default".into(),
+                    },
+                    AudioDevice {
+                        index: 1,
+                        key: "mic-usb".into(),
+                        name: "Shure MV7".into(),
+                    },
+                ],
+                outputs: vec![
+                    AudioDevice {
+                        index: 0,
+                        key: "sysdefault".into(),
+                        name: "sysdefault:CARD=PCH".into(),
+                    },
+                    AudioDevice {
+                        index: 1,
+                        key: "spk-usb".into(),
+                        name: "Jabra Evolve2 Speakers".into(),
+                    },
+                ],
+            }),
+        );
+
+        // Call start triggers RefreshDevices automatically (Linux hotplug) and populates pickers.
+        hub.place_call("19:ada_me@unq.gbl.spaces").expect("call");
+        assert_eq!(
+            log.borrow()
+                .iter()
+                .filter(|entry| entry.as_str() == "refresh_devices")
+                .count(),
+            1
+        );
+
+        let initial = hub.call_audio_popover_state();
+        assert_eq!(initial.inputs.len(), 2);
+        assert_eq!(initial.inputs[0].choice, DeviceChoice::SystemDefault);
+        assert!(initial.inputs[0].selected);
+        assert_eq!(
+            initial.inputs[1].choice,
+            DeviceChoice::Device("mic-usb".into())
+        );
+        assert_eq!(initial.inputs[1].label, "Shure MV7");
+        assert_eq!(initial.outputs.len(), 2);
+        assert_eq!(
+            initial.outputs[1].choice,
+            DeviceChoice::Device("spk-usb".into())
+        );
+        assert_eq!(initial.outputs[1].label, "Jabra Evolve2 Speakers");
+
+        // Opening the audio menu triggers RefreshDevices again.
+        let opened = hub.open_call_audio_menu(&org).expect("open audio menu");
+        assert_eq!(opened.inputs.len(), 2);
+        assert_eq!(
+            log.borrow()
+                .iter()
+                .filter(|entry| entry.as_str() == "refresh_devices")
+                .count(),
+            2
+        );
+
+        // Explicit "Geräte aktualisieren" triggers RefreshDevices again.
+        hub.refresh_call_audio_devices(&org)
+            .expect("manual refresh devices");
+        assert_eq!(
+            log.borrow()
+                .iter()
+                .filter(|entry| entry.as_str() == "refresh_devices")
+                .count(),
+            3
+        );
+
+        // Selecting microphone and speaker dispatches SelectInput/SelectOutput and updates selected state.
+        hub.select_call_audio_input(&org, DeviceChoice::Device("mic-usb".into()))
+            .expect("select mic");
+        hub.select_call_audio_output(&org, DeviceChoice::Device("spk-usb".into()))
+            .expect("select speaker");
+        let after = hub.call_audio_popover_state();
+        assert!(after.inputs[1].selected);
+        assert!(!after.inputs[0].selected);
+        assert!(after.outputs[1].selected);
+        assert!(!after.outputs[0].selected);
+        assert!(log.borrow().iter().any(|e| e == "select_input:mic-usb"));
+        assert!(log.borrow().iter().any(|e| e == "select_output:spk-usb"));
+    }
+
+    #[test]
+    fn hub_call_bar_displays_live_call_health_quality_rtt_and_packet_loss_localized() {
+        use std::cell::RefCell;
+        use std::rc::Rc;
+        use xbabel_core::{CallEvent, CallHealth, CallHealthLimitation, NetworkLevel};
+        use xbabel_teams::org_call::{FakeOrgCallTransport, TeamsOrgLibraryCall};
+
+        let (mut hub, org) = hub_with_org_call_and_chats();
+        hub.attach_org_library_call(TeamsOrgLibraryCall::connected(
+            org.clone(),
+            FakeOrgCallTransport::recording(Rc::new(RefCell::new(Vec::new()))),
+        ));
+        hub.place_call("19:ada_me@unq.gbl.spaces").expect("call");
+        assert!(hub.call_health_indicator().is_none());
+
+        hub.apply_call_event(
+            org.clone(),
+            CallEvent::Health(CallHealth {
+                level: NetworkLevel::Poor,
+                round_trip_ms: 420,
+                packet_loss_tenths_percent: 65,
+                jitter_ms: 34,
+                cpu_limited: false,
+                limitation: CallHealthLimitation::Bandwidth,
+            }),
+        );
+        let de = hub.call_health_indicator().expect("health de");
+        assert_eq!(de.level, NetworkLevel::Poor);
+        assert_eq!(de.level_label, "Schwach");
+        assert_eq!(de.round_trip_ms, 420);
+        assert_eq!(de.packet_loss_tenths_percent, 65);
+        assert_eq!(
+            de.summary,
+            "Qualität: Schwach · RTT 420 ms · Verlust 6.5% · Bandbreite"
+        );
+
+        hub.set_interface_language(InterfaceLanguage::English)
+            .expect("en");
+        let en = hub.call_health_indicator().expect("health en");
+        assert_eq!(en.level_label, "Poor");
+        assert_eq!(
+            en.summary,
+            "Quality: Poor · RTT 420 ms · Loss 6.5% · Bandwidth"
+        );
+
+        hub.apply_call_event(
+            org.clone(),
+            CallEvent::Health(CallHealth {
+                level: NetworkLevel::Bad,
+                round_trip_ms: 610,
+                packet_loss_tenths_percent: 120,
+                jitter_ms: 50,
+                cpu_limited: true,
+                limitation: CallHealthLimitation::Cpu,
+            }),
+        );
+        let bad = hub.call_health_indicator().expect("health bad");
+        assert_eq!(bad.level, NetworkLevel::Bad);
+        assert_eq!(bad.level_label, "Bad");
+        assert_eq!(
+            bad.summary,
+            "Quality: Bad · RTT 610 ms · Loss 12.0% · CPU"
+        );
+
+        hub.hangup_call(&org).expect("hangup");
+        assert!(hub.call_health_indicator().is_none());
     }
 }

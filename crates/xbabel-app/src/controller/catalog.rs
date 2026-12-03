@@ -200,6 +200,98 @@ impl HubController {
         }
     }
 
+    pub fn calls_audio_button_label(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German | InterfaceLanguage::English => "Audio",
+        }
+    }
+
+    pub fn calls_noise_suppression_heading(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => "Rauschunterdrückung",
+            InterfaceLanguage::English => "Noise suppression",
+        }
+    }
+
+    pub fn calls_noise_suppression_label(
+        &self,
+        mode: xbabel_core::NoiseSuppression,
+    ) -> &'static str {
+        match (self.interface_language, mode) {
+            (_, xbabel_core::NoiseSuppression::Auto) => "Auto (DeepFilterNet3)",
+            (_, xbabel_core::NoiseSuppression::Low) => "Low (WebRTC NS)",
+            (InterfaceLanguage::German, xbabel_core::NoiseSuppression::Off) => "Off (Musikmodus)",
+            (InterfaceLanguage::English, xbabel_core::NoiseSuppression::Off) => "Off (Music mode)",
+        }
+    }
+
+    pub fn calls_microphone_heading(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => "Mikrofon",
+            InterfaceLanguage::English => "Microphone",
+        }
+    }
+
+    pub fn calls_speaker_heading(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => "Lautsprecher",
+            InterfaceLanguage::English => "Speaker",
+        }
+    }
+
+    pub fn calls_default_audio_device_label(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => "Systemstandard",
+            InterfaceLanguage::English => "System default",
+        }
+    }
+
+    pub fn calls_refresh_devices_label(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => "Geräte aktualisieren",
+            InterfaceLanguage::English => "Refresh devices",
+        }
+    }
+
+    pub fn calls_health_level_label(&self, level: xbabel_core::NetworkLevel) -> &'static str {
+        match (self.interface_language, level) {
+            (InterfaceLanguage::German, xbabel_core::NetworkLevel::Good) => "Gut",
+            (InterfaceLanguage::German, xbabel_core::NetworkLevel::Poor) => "Schwach",
+            (InterfaceLanguage::German, xbabel_core::NetworkLevel::Bad) => "Schlecht",
+            (InterfaceLanguage::English, xbabel_core::NetworkLevel::Good) => "Good",
+            (InterfaceLanguage::English, xbabel_core::NetworkLevel::Poor) => "Poor",
+            (InterfaceLanguage::English, xbabel_core::NetworkLevel::Bad) => "Bad",
+        }
+    }
+
+    pub fn calls_health_summary(&self, health: &xbabel_core::CallHealth) -> String {
+        let level_label = self.calls_health_level_label(health.level);
+        let loss_whole = health.packet_loss_tenths_percent / 10;
+        let loss_tenths = health.packet_loss_tenths_percent % 10;
+        let limitation_suffix = if health.cpu_limited
+            || health.limitation == xbabel_core::CallHealthLimitation::Cpu
+        {
+            " · CPU"
+        } else if health.limitation == xbabel_core::CallHealthLimitation::Bandwidth {
+            match self.interface_language {
+                InterfaceLanguage::German => " · Bandbreite",
+                InterfaceLanguage::English => " · Bandwidth",
+            }
+        } else {
+            ""
+        };
+        match self.interface_language {
+            InterfaceLanguage::German => format!(
+                "Qualität: {level_label} · RTT {} ms · Verlust {loss_whole}.{loss_tenths}%{limitation_suffix}",
+                health.round_trip_ms
+            ),
+            InterfaceLanguage::English => format!(
+                "Quality: {level_label} · RTT {} ms · Loss {loss_whole}.{loss_tenths}%{limitation_suffix}",
+                health.round_trip_ms
+            ),
+        }
+    }
+
     pub fn calls_self_view_label(&self) -> &'static str {
         match self.interface_language {
             InterfaceLanguage::German => "Eigene Kamera",

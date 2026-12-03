@@ -7,10 +7,11 @@ use std::rc::Rc;
 
 use tokio::sync::mpsc;
 use xbabel_core::{
-    AccountId, CallCommand, CallEndKind, CallEvent, CallMediaSurface, CallProgress, CallProvider,
-    CallRenegotiationKind, CallScreenShare, CallStartMedia, CallState, CallTarget, CallTile,
-    CameraDevice, DeviceChoice, IncomingCallOffer, Participant, ProviderError, ShareKind,
-    SharePicker, ShareSource, VideoKey, VideoPicture,
+    AccountId, AudioDevice, CallCommand, CallEndKind, CallEvent, CallHealth, CallHealthLimitation,
+    CallMediaSurface, CallProgress, CallProvider, CallRenegotiationKind, CallScreenShare,
+    CallStartMedia, CallState, CallTarget, CallTile, CameraDevice, DeviceChoice, DeviceLists,
+    IncomingCallOffer, MicSettings, NetworkLevel, NoiseSuppression, Participant, ProviderError,
+    ShareKind, SharePicker, ShareSource, VideoKey, VideoPicture,
 };
 
 /// Thin calling seam so Hub tests never open a browser or real media.
@@ -21,6 +22,18 @@ pub trait OrgCallTransport {
     fn reject(&mut self) -> Result<(), ProviderError>;
     fn hangup(&mut self) -> Result<(), ProviderError>;
     fn set_muted(&mut self, muted: bool) -> Result<(), ProviderError>;
+    fn set_mic_settings(&mut self, _settings: &MicSettings) -> Result<(), ProviderError> {
+        Ok(())
+    }
+    fn select_input(&mut self, _choice: &DeviceChoice) -> Result<(), ProviderError> {
+        Ok(())
+    }
+    fn select_output(&mut self, _choice: &DeviceChoice) -> Result<(), ProviderError> {
+        Ok(())
+    }
+    fn refresh_devices(&mut self) -> Result<DeviceLists, ProviderError> {
+        Ok(DeviceLists::default())
+    }
     fn set_camera(&mut self, _enabled: bool) -> Result<(), ProviderError> {
         Ok(())
     }
@@ -155,6 +168,53 @@ impl OrgCallTransport for FakeOrgCallTransport {
         }
         self.log.borrow_mut().push(format!("mute:{muted}"));
         Ok(())
+    }
+
+    fn set_mic_settings(&mut self, settings: &MicSettings) -> Result<(), ProviderError> {
+        if let Some(message) = &self.fail_with {
+            return Err(ProviderError::new(message.clone()));
+        }
+        let noise = match settings.noise_suppression {
+            NoiseSuppression::Auto => "auto",
+            NoiseSuppression::Low => "low",
+            NoiseSuppression::Off => "off",
+        };
+        self.log
+            .borrow_mut()
+            .push(format!("set_mic_settings:{noise}:{}", settings.music_mode));
+        Ok(())
+    }
+
+    fn select_input(&mut self, choice: &DeviceChoice) -> Result<(), ProviderError> {
+        if let Some(message) = &self.fail_with {
+            return Err(ProviderError::new(message.clone()));
+        }
+        let label = match choice {
+            DeviceChoice::SystemDefault => "default",
+            DeviceChoice::Device(key) => key.as_str(),
+        };
+        self.log.borrow_mut().push(format!("select_input:{label}"));
+        Ok(())
+    }
+
+    fn select_output(&mut self, choice: &DeviceChoice) -> Result<(), ProviderError> {
+        if let Some(message) = &self.fail_with {
+            return Err(ProviderError::new(message.clone()));
+        }
+        let label = match choice {
+            DeviceChoice::SystemDefault => "default",
+            DeviceChoice::Device(key) => key.as_str(),
+        };
+        self.log.borrow_mut().push(format!("select_output:{label}"));
+        Ok(())
+    }
+
+    fn refresh_devices(&mut self) -> Result<DeviceLists, ProviderError> {
+        if let Some(message) = &self.fail_with {
+            return Err(ProviderError::new(message.clone()));
+        }
+        self.log.borrow_mut().push("refresh_devices".into());
+        Ok(DeviceLists::default())
     }
 
     fn set_camera(&mut self, enabled: bool) -> Result<(), ProviderError> {
@@ -384,11 +444,101 @@ pub fn map_camera_device(device: calling::CameraDevice) -> CameraDevice {
     }
 }
 
+/// Map framework-free `NoiseSuppression` into `calling::NoiseSuppression`.
+pub fn to_calling_noise_suppression(mode: NoiseSuppression) -> calling::NoiseSuppression {
+    match mode {
+        NoiseSuppression::Auto => calling::NoiseSuppression::Auto,
+        NoiseSuppression::Low => calling::NoiseSuppression::Low,
+        NoiseSuppression::Off => calling::NoiseSuppression::Off,
+    }
+}
+
+/// Map `calling::NoiseSuppression` into framework-free `NoiseSuppression`.
+pub fn map_noise_suppression(mode: calling::NoiseSuppression) -> NoiseSuppression {
+    match mode {
+        calling::NoiseSuppression::Auto => NoiseSuppression::Auto,
+        calling::NoiseSuppression::Low => NoiseSuppression::Low,
+        calling::NoiseSuppression::Off => NoiseSuppression::Off,
+    }
+}
+
+/// Map framework-free `MicSettings` into `calling::MicSettings`.
+pub fn to_calling_mic_settings(settings: MicSettings) -> calling::MicSettings {
+    calling::MicSettings {
+        noise_suppression: to_calling_noise_suppression(settings.noise_suppression),
+        music_mode: settings.music_mode,
+    }
+}
+
+/// Map `calling::MicSettings` into framework-free `MicSettings`.
+pub fn map_mic_settings(settings: calling::MicSettings) -> MicSettings {
+    MicSettings {
+        noise_suppression: map_noise_suppression(settings.noise_suppression),
+        music_mode: settings.music_mode,
+    }
+}
+
 /// Map framework-free `DeviceChoice` into `calling::DeviceChoice`.
 pub fn to_calling_device_choice(choice: &DeviceChoice) -> calling::DeviceChoice {
     match choice {
         DeviceChoice::SystemDefault => calling::DeviceChoice::SystemDefault,
         DeviceChoice::Device(key) => calling::DeviceChoice::Device(key.clone()),
+    }
+}
+
+/// Map `calling::DeviceChoice` into framework-free `DeviceChoice`.
+pub fn map_device_choice(choice: calling::DeviceChoice) -> DeviceChoice {
+    match choice {
+        calling::DeviceChoice::SystemDefault => DeviceChoice::SystemDefault,
+        calling::DeviceChoice::Device(key) => DeviceChoice::Device(key),
+    }
+}
+
+/// Map `calling::AudioDevice` into framework-free `AudioDevice`.
+pub fn map_audio_device(device: calling::AudioDevice) -> AudioDevice {
+    AudioDevice {
+        index: device.index,
+        key: device.key(),
+        name: device.name,
+    }
+}
+
+/// Map `calling::DeviceLists` into framework-free `DeviceLists`.
+pub fn map_device_lists(lists: calling::DeviceLists) -> DeviceLists {
+    DeviceLists {
+        inputs: lists.inputs.into_iter().map(map_audio_device).collect(),
+        outputs: lists.outputs.into_iter().map(map_audio_device).collect(),
+    }
+}
+
+/// Map `calling::NetworkLevel` into framework-free `NetworkLevel`.
+pub fn map_network_level(level: calling::NetworkLevel) -> NetworkLevel {
+    match level {
+        calling::NetworkLevel::Good => NetworkLevel::Good,
+        calling::NetworkLevel::Poor => NetworkLevel::Poor,
+        calling::NetworkLevel::Bad => NetworkLevel::Bad,
+    }
+}
+
+/// Map `calling::Limitation` into framework-free `CallHealthLimitation`.
+pub fn map_health_limitation(limitation: calling::Limitation) -> CallHealthLimitation {
+    match limitation {
+        calling::Limitation::None => CallHealthLimitation::None,
+        calling::Limitation::Cpu => CallHealthLimitation::Cpu,
+        calling::Limitation::Bandwidth => CallHealthLimitation::Bandwidth,
+    }
+}
+
+/// Map `calling::CallHealth` into framework-free `CallHealth`.
+pub fn map_call_health(health: &calling::CallHealth) -> CallHealth {
+    CallHealth {
+        level: map_network_level(health.level),
+        round_trip_ms: health.sample.round_trip_ms.max(0.0).round() as u32,
+        packet_loss_tenths_percent: (health.sample.loss_percent.clamp(0.0, 100.0) * 10.0).round()
+            as u16,
+        jitter_ms: health.sample.jitter_ms.max(0.0).round() as u32,
+        cpu_limited: health.cpu_limited,
+        limitation: map_health_limitation(health.sample.limitation),
     }
 }
 
@@ -462,6 +612,14 @@ pub fn map_call_update(update: calling::CallUpdate) -> Vec<CallEvent> {
             out
         }
         calling::CallUpdate::Muted(muted) => vec![CallEvent::Muted(muted)],
+        calling::CallUpdate::Devices(lists) => vec![CallEvent::Devices(map_device_lists(lists))],
+        calling::CallUpdate::Selected { input, output } => {
+            vec![CallEvent::SelectedAudioDevices {
+                input: map_device_choice(input),
+                output: map_device_choice(output),
+            }]
+        }
+        calling::CallUpdate::Health(health) => vec![CallEvent::Health(map_call_health(&health))],
         calling::CallUpdate::Camera(active) => vec![
             CallEvent::Camera(active),
             CallEvent::Renegotiating {
@@ -537,6 +695,16 @@ pub fn to_calling_command(command: &CallCommand) -> Option<calling::CallCommand>
             Some(calling::CallCommand::Mute(calling::MuteCommand::Unmute))
         }
         CallCommand::ToggleMute => Some(calling::CallCommand::Mute(calling::MuteCommand::Toggle)),
+        CallCommand::SetMicSettings(settings) => Some(calling::CallCommand::SetMicSettings(
+            to_calling_mic_settings(*settings),
+        )),
+        CallCommand::SelectInput(choice) => Some(calling::CallCommand::SelectInput(
+            to_calling_device_choice(choice),
+        )),
+        CallCommand::SelectOutput(choice) => Some(calling::CallCommand::SelectOutput(
+            to_calling_device_choice(choice),
+        )),
+        CallCommand::RefreshDevices => Some(calling::CallCommand::RefreshDevices),
         CallCommand::SetCamera(on) => Some(calling::CallCommand::SetCamera(*on)),
         CallCommand::SelectCamera(choice) => Some(calling::CallCommand::SelectCamera(
             to_calling_device_choice(choice),
@@ -579,6 +747,12 @@ pub trait OrgCallEnginePort: Send + Sync + 'static {
         Box::pin(async { Vec::new() })
     }
     fn set_default_camera(&self, _camera: calling::DeviceChoice) {}
+    fn set_default_mic(&self, _mic: calling::MicSettings) {}
+    fn list_audio_devices(
+        &self,
+    ) -> Pin<Box<dyn Future<Output = calling::DeviceLists> + Send + '_>> {
+        Box::pin(async { calling::DeviceLists::default() })
+    }
     fn share_picker(&self) -> calling::SharePicker {
         calling::screen::current_share_picker()
     }
@@ -624,6 +798,23 @@ impl OrgCallEnginePort for calling::CallEngine {
 
     fn set_default_camera(&self, camera: calling::DeviceChoice) {
         calling::CallEngine::set_default_camera(self, camera);
+    }
+
+    fn set_default_mic(&self, mic: calling::MicSettings) {
+        calling::CallEngine::set_default_mic(self, mic);
+    }
+
+    fn list_audio_devices(
+        &self,
+    ) -> Pin<Box<dyn Future<Output = calling::DeviceLists> + Send + '_>> {
+        Box::pin(async move {
+            tokio::task::spawn_blocking(|| {
+                let factory = calling::devices::shared_factory();
+                calling::devices::list_devices(&factory)
+            })
+            .await
+            .unwrap_or_default()
+        })
     }
 }
 
@@ -725,6 +916,24 @@ pub fn spawn_org_call_bridge<E: OrgCallEnginePort>(
                                 let _ = handle
                                     .commands
                                     .send(calling::CallCommand::SelectCamera(calling_choice));
+                            }
+                        }
+                        CallCommand::SetMicSettings(settings) => {
+                            let calling_mic = to_calling_mic_settings(settings);
+                            engine.set_default_mic(calling_mic);
+                            let _ = event_tx.send(CallEvent::MicSettings(settings));
+                            if let Some(handle) = active_call.as_ref() {
+                                let _ = handle
+                                    .commands
+                                    .send(calling::CallCommand::SetMicSettings(calling_mic));
+                            }
+                        }
+                        CallCommand::RefreshDevices => {
+                            if let Some(handle) = active_call.as_ref() {
+                                let _ = handle.commands.send(calling::CallCommand::RefreshDevices);
+                            } else {
+                                let lists = engine.list_audio_devices().await;
+                                let _ = event_tx.send(CallEvent::Devices(map_device_lists(lists)));
                             }
                         }
                         CallCommand::RefreshShareSources => {
@@ -835,6 +1044,10 @@ impl TeamsOrgLiveCallProvider {
             CallEvent::Camera(camera) => self.camera = *camera,
             CallEvent::Media(surface) => self.media = Some(surface.clone()),
             CallEvent::Progress(_)
+            | CallEvent::MicSettings(_)
+            | CallEvent::Devices(_)
+            | CallEvent::SelectedAudioDevices { .. }
+            | CallEvent::Health(_)
             | CallEvent::Cameras(_)
             | CallEvent::SharePicker(_)
             | CallEvent::ShareSources(_)
@@ -1007,7 +1220,11 @@ impl CallProvider for TeamsOrgLiveCallProvider {
                 ProviderError::new("Computer-Audio-Freigabe ist unter Linux in V1 deaktiviert"),
             ),
             CallCommand::SetShareSound(_) => self.send_command(command),
-            CallCommand::ListCameras
+            CallCommand::SetMicSettings(_)
+            | CallCommand::SelectInput(_)
+            | CallCommand::SelectOutput(_)
+            | CallCommand::RefreshDevices
+            | CallCommand::ListCameras
             | CallCommand::SelectCamera(_)
             | CallCommand::RefreshShareSources
             | CallCommand::StartPortalShare(_)
@@ -1045,6 +1262,9 @@ pub struct TeamsOrgLibraryCall<T> {
     camera: bool,
     cameras_fixture: Vec<CameraDevice>,
     selected_camera: DeviceChoice,
+    devices_fixture: DeviceLists,
+    selected_input: DeviceChoice,
+    selected_output: DeviceChoice,
     share_picker_override: Option<SharePicker>,
     share_sources_fixture: Vec<ShareSource>,
     local_share: Option<String>,
@@ -1063,6 +1283,9 @@ impl<T> TeamsOrgLibraryCall<T> {
             camera: false,
             cameras_fixture: Vec::new(),
             selected_camera: DeviceChoice::SystemDefault,
+            devices_fixture: DeviceLists::default(),
+            selected_input: DeviceChoice::SystemDefault,
+            selected_output: DeviceChoice::SystemDefault,
             share_picker_override: None,
             share_sources_fixture: Vec::new(),
             local_share: None,
@@ -1074,6 +1297,12 @@ impl<T> TeamsOrgLibraryCall<T> {
     /// Fixture camera devices for headless Hub Call picker tests.
     pub fn with_cameras_fixture(mut self, cameras: Vec<CameraDevice>) -> Self {
         self.cameras_fixture = cameras;
+        self
+    }
+
+    /// Fixture audio input/output devices for headless Hub Call audio popover tests.
+    pub fn with_devices_fixture(mut self, devices: DeviceLists) -> Self {
+        self.devices_fixture = devices;
         self
     }
 
@@ -1241,6 +1470,37 @@ impl<T: OrgCallTransport> CallProvider for TeamsOrgLibraryCall<T> {
             CallCommand::Decline { .. } => self.reject(),
             CallCommand::SetMuted(muted) => self.set_muted(muted),
             CallCommand::ToggleMute => self.set_muted(!self.muted),
+            CallCommand::SetMicSettings(settings) => {
+                self.transport.set_mic_settings(&settings)?;
+                self.events.push(CallEvent::MicSettings(settings));
+                Ok(())
+            }
+            CallCommand::SelectInput(choice) => {
+                self.transport.select_input(&choice)?;
+                self.selected_input = choice;
+                self.events.push(CallEvent::SelectedAudioDevices {
+                    input: self.selected_input.clone(),
+                    output: self.selected_output.clone(),
+                });
+                Ok(())
+            }
+            CallCommand::SelectOutput(choice) => {
+                self.transport.select_output(&choice)?;
+                self.selected_output = choice;
+                self.events.push(CallEvent::SelectedAudioDevices {
+                    input: self.selected_input.clone(),
+                    output: self.selected_output.clone(),
+                });
+                Ok(())
+            }
+            CallCommand::RefreshDevices => {
+                let mut devices = self.transport.refresh_devices()?;
+                if devices.inputs.is_empty() && devices.outputs.is_empty() {
+                    devices = self.devices_fixture.clone();
+                }
+                self.events.push(CallEvent::Devices(devices));
+                Ok(())
+            }
             CallCommand::SetCamera(camera) => {
                 self.transport.set_camera(camera)?;
                 self.camera = camera;

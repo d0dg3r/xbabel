@@ -207,6 +207,11 @@ pub struct HubController {
     active_call_camera: bool,
     call_cameras: Vec<xbabel_core::CameraDevice>,
     selected_camera: xbabel_core::DeviceChoice,
+    call_mic_settings: xbabel_core::MicSettings,
+    call_audio_devices: xbabel_core::DeviceLists,
+    selected_audio_input: xbabel_core::DeviceChoice,
+    selected_audio_output: xbabel_core::DeviceChoice,
+    active_call_health: Option<xbabel_core::CallHealth>,
     call_share_picker: xbabel_core::SharePicker,
     call_share_sources: Vec<xbabel_core::ShareSource>,
     active_call_local_share: Option<String>,
@@ -284,7 +289,9 @@ mod stage;
 mod today;
 
 pub use call_cockpit::{CockpitParticipantChip, CockpitWidgetPanel, CockpitWidgetPill};
-pub use chats::{CallActions, CallStageLayout, CallStageViewModel};
+pub use chats::{CallActions, CallAudioPopoverState, CallStageLayout, CallStageViewModel};
+#[cfg(test)]
+pub use chats::CallNoiseOption;
 #[cfg(test)]
 pub use chats::{CallRemoteTile, CallSharedScreenStage};
 pub use drafts::drafts_rail_label;
@@ -378,6 +385,11 @@ impl HubController {
             active_call_camera: false,
             call_cameras: Vec::new(),
             selected_camera: xbabel_core::DeviceChoice::SystemDefault,
+            call_mic_settings: xbabel_core::MicSettings::default(),
+            call_audio_devices: xbabel_core::DeviceLists::default(),
+            selected_audio_input: xbabel_core::DeviceChoice::SystemDefault,
+            selected_audio_output: xbabel_core::DeviceChoice::SystemDefault,
+            active_call_health: None,
             call_share_picker: xbabel_core::SharePicker::List,
             call_share_sources: Vec::new(),
             active_call_local_share: None,
@@ -2067,8 +2079,10 @@ mod tests {
             log.borrow().as_slice(),
             &[
                 format!("place:{conv_id}"),
+                "refresh_devices".to_string(),
                 "hangup".to_string(),
                 format!("place:{conv_id}"),
+                "refresh_devices".to_string(),
             ]
         );
     }
@@ -2188,6 +2202,7 @@ mod tests {
             log.borrow().as_slice(),
             &[
                 "place:ada".to_string(),
+                "refresh_devices".to_string(),
                 "mute:true".to_string(),
                 "mute:false".to_string(),
                 "mute:false".to_string(),
@@ -2367,6 +2382,7 @@ mod tests {
             log.borrow().as_slice(),
             &[
                 "place:ada".to_string(),
+                "refresh_devices".to_string(),
                 "camera:true".to_string(),
                 "camera:false".to_string(),
             ]
@@ -2449,6 +2465,7 @@ mod tests {
             log.borrow().as_slice(),
             &[
                 "place:ada".to_string(),
+                "refresh_devices".to_string(),
                 "list_cameras".to_string(),
                 "select_camera:cam-2".to_string(),
             ]
@@ -3156,7 +3173,10 @@ mod tests {
             hub.call_video_account().map(|id| id.0.as_str()),
             Some("teams:org:1")
         );
-        assert_eq!(log.borrow().as_slice(), &["place:group".to_string()]);
+        assert_eq!(
+            log.borrow().as_slice(),
+            &["place:group".to_string(), "refresh_devices".to_string()]
+        );
     }
 
     #[test]
@@ -3279,7 +3299,10 @@ mod tests {
             Some("teams:org:1")
         );
         assert_eq!(hub.section(), HubSection::Calls);
-        assert_eq!(log.borrow().as_slice(), &[format!("join:{url}")]);
+        assert_eq!(
+            log.borrow().as_slice(),
+            &[format!("join:{url}"), "refresh_devices".to_string()]
+        );
     }
 
     #[test]
@@ -3434,7 +3457,10 @@ mod tests {
             Some("teams:org:1")
         );
         assert!(hub.active_stage().is_none());
-        assert_eq!(log.borrow().as_slice(), &[format!("join:{org_url}")]);
+        assert_eq!(
+            log.borrow().as_slice(),
+            &[format!("join:{org_url}"), "refresh_devices".to_string()]
+        );
 
         hub.hangup_call(&AccountId("teams:org:1".into()))
             .expect("hangup Org Call");
