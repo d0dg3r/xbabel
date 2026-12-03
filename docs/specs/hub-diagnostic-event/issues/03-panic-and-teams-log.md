@@ -6,9 +6,9 @@
 
 **Touches:** crates/xbabel-core/src/diagnostics.rs
 
-**Status:** claimed
+**Status:** done
 
-- [ ] Diagnostics-Modul: eine Panic wird aufgezeichnet, auch wenn der Filter `error` verwirft, und die Panic pflanzt sich fort.
-- [ ] Diagnostics-Modul: ein nicht-textueller Panic-Payload wird Code `panic`, ohne diese Bytes.
-- [ ] Diagnostics-Modul: eine `warn`-Zeile der Teams-Bibliothek erscheint als **DiagnosticEvent** bei der Standardstufe.
-- [ ] Diagnostics-Modul: eine `debug`-Zeile der Teams-Bibliothek fehlt bei der Standardstufe.
+- [x] Diagnostics-Modul: eine Panic wird aufgezeichnet, auch wenn der Filter `error` verwirft, und die Panic pflanzt sich fort.
+- [x] Diagnostics-Modul: ein nicht-textueller Panic-Payload wird Code `panic`, ohne diese Bytes.
+- [x] Diagnostics-Modul: eine `warn`-Zeile der Teams-Bibliothek erscheint als **DiagnosticEvent** bei der Standardstufe.
+- [x] Diagnostics-Modul: eine `debug`-Zeile der Teams-Bibliothek fehlt bei der Standardstufe.

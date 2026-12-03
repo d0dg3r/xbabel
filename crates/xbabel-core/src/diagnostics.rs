@@ -81,6 +81,8 @@ pub struct Capture {
 struct Filter {
     global: DiagnosticLevel,
     overrides: Vec<(String, DiagnosticLevel)>,
+    /// `RUST_LOG=off` drops every level, including `error`. A panic bypasses this.
+    drop_all: bool,
 }
 
 impl Filter {
@@ -91,6 +93,10 @@ impl Filter {
             .find(|(target, _)| target == subsystem)
             .map(|(_, level)| *level)
             .unwrap_or(self.global)
+    }
+
+    fn keeps_event(&self, subsystem: &str, level: DiagnosticLevel) -> bool {
+        !self.drop_all && self.floor_for(subsystem).keeps(level)
     }
 }
 
@@ -196,18 +202,111 @@ pub fn record_failure(
 /// Record one **DiagnosticEvent** into the capture installed on this thread.
 /// With no capture, a kept line is appended to the installed file.
 pub fn record(event: DiagnosticEvent) {
+    deliver(&event, true);
+}
+
+/// Install the process panic hook. The hook writes one **DiagnosticEvent** even when
+/// the active filter would drop `error`, then continues so the panic still propagates.
+pub fn install_panic_hook() {
+    static ONCE: std::sync::Once = std::sync::Once::new();
+    ONCE.call_once(|| {
+        let previous = std::panic::take_hook();
+        std::panic::set_hook(Box::new(move |info| {
+            record_panic(info);
+            previous(info);
+        }));
+    });
+}
+
+/// Attach the Teams library's `log` facade to this **DiagnosticEvent** stream and filter.
+pub fn install_teams_log() {
+    static ONCE: std::sync::Once = std::sync::Once::new();
+    ONCE.call_once(|| {
+        let _ = log::set_logger(&TEAMS_LOG);
+    });
+    log::set_max_level(log::LevelFilter::Trace);
+}
+
+struct TeamsLog;
+
+static TEAMS_LOG: TeamsLog = TeamsLog;
+
+impl log::Log for TeamsLog {
+    fn enabled(&self, _metadata: &log::Metadata<'_>) -> bool {
+        true
+    }
+
+    fn log(&self, logged: &log::Record<'_>) {
+        let level = match logged.level() {
+            log::Level::Error => DiagnosticLevel::Error,
+            log::Level::Warn => DiagnosticLevel::Warn,
+            log::Level::Info => DiagnosticLevel::Info,
+            log::Level::Debug => DiagnosticLevel::Debug,
+            log::Level::Trace => DiagnosticLevel::Trace,
+        };
+        record(DiagnosticEvent {
+            level,
+            subsystem: static_target(logged.target()),
+            message: logged.args().to_string(),
+            provider: None,
+            account: None,
+            host: None,
+            code: None,
+        });
+    }
+
+    fn flush(&self) {}
+}
+
+/// Log targets are not `'static` in the `log` crate's type. Module paths are few and live for the process.
+fn static_target(target: &str) -> &'static str {
+    use std::sync::OnceLock;
+    static TARGETS: OnceLock<Mutex<Vec<&'static str>>> = OnceLock::new();
+    let mut targets = TARGETS
+        .get_or_init(|| Mutex::new(Vec::new()))
+        .lock()
+        .expect("log targets");
+    if let Some(known) = targets.iter().copied().find(|known| *known == target) {
+        return known;
+    }
+    let leaked: &'static str = Box::leak(target.to_string().into_boxed_str());
+    targets.push(leaked);
+    leaked
+}
+
+fn record_panic(info: &std::panic::PanicHookInfo<'_>) {
+    let (message, code) = if let Some(text) = info.payload_as_str() {
+        (text.to_string(), None)
+    } else {
+        (String::new(), Some("panic".to_string()))
+    };
+    deliver(
+        &DiagnosticEvent {
+            level: DiagnosticLevel::Error,
+            subsystem: "panic",
+            message,
+            provider: None,
+            account: None,
+            host: None,
+            code,
+        },
+        false,
+    );
+}
+
+fn deliver(event: &DiagnosticEvent, honor_filter: bool) {
     let captured = CAPTURE.with(|slot| {
         let state = slot.borrow();
         let Some(state) = state.as_ref() else {
             return false;
         };
-        if state.filter.floor_for(event.subsystem).keeps(event.level) {
-            state.lines.borrow_mut().push(format_line(&event));
+        if !honor_filter || state.filter.keeps_event(event.subsystem, event.level) {
+            state.lines.borrow_mut().push(format_line(event));
         }
         true
     });
     if !captured {
-        write_installed(&event);
+        write_installed(event, honor_filter);
     }
 }
 
@@ -225,16 +324,12 @@ fn open_log(path: &Path) -> std::io::Result<std::fs::File> {
     Ok(file)
 }
 
-fn write_installed(event: &DiagnosticEvent) {
+fn write_installed(event: &DiagnosticEvent, honor_filter: bool) {
     let installed = INSTALLED_FILE.lock().expect("diagnostics file");
     let Some(installed) = installed.as_ref() else {
         return;
     };
-    if !installed
-        .filter
-        .floor_for(event.subsystem)
-        .keeps(event.level)
-    {
+    if honor_filter && !installed.filter.keeps_event(event.subsystem, event.level) {
         return;
     }
     let mirror_stderr = installed.mirror_stderr;
@@ -293,11 +388,20 @@ fn rotated_path(path: &Path, index: u8) -> PathBuf {
 fn filter_from_env() -> Filter {
     let mut global = DiagnosticLevel::Warn;
     let mut overrides = Vec::new();
+    let mut drop_all = false;
     let Ok(raw) = std::env::var("RUST_LOG") else {
-        return Filter { global, overrides };
+        return Filter {
+            global,
+            overrides,
+            drop_all,
+        };
     };
     if raw.trim().is_empty() {
-        return Filter { global, overrides };
+        return Filter {
+            global,
+            overrides,
+            drop_all,
+        };
     }
     for part in raw.split(',') {
         let part = part.trim();
@@ -311,11 +415,18 @@ fn filter_from_env() -> Filter {
                     overrides.push((target.to_string(), level));
                 }
             }
+        } else if part == "off" {
+            drop_all = true;
         } else if let Some(level) = parse_level(part) {
             global = level;
+            drop_all = false;
         }
     }
-    Filter { global, overrides }
+    Filter {
+        global,
+        overrides,
+        drop_all,
+    }
 }
 
 fn parse_level(raw: &str) -> Option<DiagnosticLevel> {
@@ -768,6 +879,92 @@ mod tests {
         );
         assert!(lines[0].contains("\"provider aborted\""), "{lines:?}");
         assert!(lines[0].contains("code=provider_abort"), "{lines:?}");
+    }
+
+    #[test]
+    fn panic_is_recorded_when_the_filter_drops_error_and_still_propagates() {
+        let _log = RustLogGuard::set(Some("off"));
+        let capture = install_capture();
+        install_panic_hook();
+        record(DiagnosticEvent {
+            level: DiagnosticLevel::Error,
+            subsystem: "xbabel_core",
+            message: "ordinary error stays out".to_string(),
+            code: Some("provider_abort".to_string()),
+            provider: None,
+            account: None,
+            host: None,
+        });
+        let panicked = std::panic::catch_unwind(|| panic!("hub task panicked"));
+        assert!(panicked.is_err(), "panic was swallowed");
+        let lines = capture.lines();
+        assert!(
+            lines
+                .iter()
+                .all(|line| !line.contains("ordinary error stays out")),
+            "{lines:?}"
+        );
+        assert!(
+            lines
+                .iter()
+                .any(|line| { line.contains(" panic ") && line.contains("\"hub task panicked\"") }),
+            "{lines:?}"
+        );
+    }
+
+    #[test]
+    fn non_text_panic_payload_is_code_panic_without_those_bytes() {
+        let capture = install_capture();
+        install_panic_hook();
+        let panicked = std::panic::catch_unwind(|| {
+            std::panic::panic_any(b"opaque-panic-bytes-9f3a".to_vec());
+        });
+        assert!(panicked.is_err(), "panic was swallowed");
+        let lines = capture.lines();
+        assert!(
+            lines.iter().any(|line| line.contains("code=panic")),
+            "{lines:?}"
+        );
+        assert!(
+            lines
+                .iter()
+                .all(|line| !line.contains("opaque-panic-bytes-9f3a")),
+            "{lines:?}"
+        );
+    }
+
+    #[test]
+    fn teams_library_warn_is_a_diagnostic_event_at_the_default_floor() {
+        let _log = RustLogGuard::set(None);
+        let capture = install_capture();
+        install_teams_log();
+        log::warn!(target: "calling", "teams ice agent warned");
+        let lines = capture.lines();
+        assert_eq!(lines.len(), 1, "{lines:?}");
+        let rest = lines[0].split_once(' ').expect("timestamp").1;
+        assert_eq!(rest, "warn calling \"teams ice agent warned\"");
+    }
+
+    #[test]
+    fn teams_library_debug_is_absent_at_the_default_floor() {
+        let _log = RustLogGuard::set(None);
+        let capture = install_capture();
+        install_teams_log();
+        log::warn!(target: "calling", "teams ice agent warned");
+        log::debug!(target: "calling", "teams webrtc debug detail");
+        let lines = capture.lines();
+        assert!(
+            lines
+                .iter()
+                .any(|line| line.contains("\"teams ice agent warned\"")),
+            "{lines:?}"
+        );
+        assert!(
+            lines
+                .iter()
+                .all(|line| !line.contains("teams webrtc debug detail")),
+            "{lines:?}"
+        );
     }
 
     #[test]
