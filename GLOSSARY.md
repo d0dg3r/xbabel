@@ -45,11 +45,11 @@ A message the user wrote and timed to send later, belonging to a **Conversation*
 _Avoid_: DraftProposal, draft, outbox
 
 **Call**:
-A **Hub**-owned real-time audio, video, and screen-share session: a 1:1, a call started from a group **Conversation**, a scheduled Teams meeting, or a telephony session (SIP/VoIP). A Teams Org meeting is a **Call**.
+A **Hub**-owned real-time audio, video, and screen-share session: a 1:1, a call started from a group **Conversation**, a scheduled Teams meeting, or a telephony session (SIP/VoIP). A Teams Org meeting is a **Call**. A Teams Personal 1:1 is a **Call** once that **Account**'s calling path is live; a Personal group **Call** and a Personal scheduled meeting are not.
 _Avoid_: Web meeting, conference tab, MeetingStage
 
 **MeetingStage**:
-An isolated, embedded web-based meeting surface hosted inside the **Hub** for browser-native video platforms (Google Meet, Zoom, Jitsi, Nextcloud Talk, BigBlueButton). A Teams Personal meeting stays a **MeetingStage** until that **Account** can place a **Call**.
+An isolated, embedded web-based meeting surface hosted inside the **Hub** for browser-native video platforms (Google Meet, Zoom, Jitsi, Nextcloud Talk, BigBlueButton). A scheduled Teams Personal meeting stays a **MeetingStage** until Personal meeting-as-**Call** is captured, even after Personal 1:1 **Call**s work.
 _Avoid_: Browser tab, popup, iframe, external browser
 
 **Participant**:
