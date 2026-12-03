@@ -4,9 +4,9 @@
 
 **Blocked by:** None (can start immediately)
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] Provider: `session`, `chatsvc`, and `calling` source trees exist under the in-tree Teams Engine vendor area (clean source + assets only).
-- [ ] Provider: WebRTC and DeepFilter vendor trees required by `calling` exist in that same vendor area with model assets included.
-- [ ] Provider: NOTICE / license texts and the import SHA are present for provenance (allowlisted location).
-- [ ] Headless verification at the Provider/vendor seam each checkbox names (tree presence + SHA/NOTICE, not Hub UI).
+- [x] Provider: `session`, `chatsvc`, and `calling` source trees exist under the in-tree Teams Engine vendor area (clean source + assets only).
+- [x] Provider: WebRTC and DeepFilter vendor trees required by `calling` exist in that same vendor area with model assets included.
+- [x] Provider: NOTICE / license texts and the import SHA are present for provenance (allowlisted location).
+- [x] Headless verification at the Provider/vendor seam each checkbox names (tree presence + SHA/NOTICE, not Hub UI).
