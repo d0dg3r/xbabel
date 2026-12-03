@@ -4,8 +4,8 @@
 
 **Blocked by:** 03 (Provider facade `teams_engine`)
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] Provider / docs: Living tree scrub removes banned name strings outside the allowlist; vendor README documents manual cherry-pick + import SHA without treating the old name as a product brand in Hub code.
-- [ ] Guardrail: Introducing a banned string outside the allowlist fails `check-agent-guardrails`.
-- [ ] Headless verification at the guardrail seam (and doc/Provider scrub checks) each checkbox names.
+- [x] Provider / docs: Living tree scrub removes banned name strings outside the allowlist; vendor README documents manual cherry-pick + import SHA without treating the old name as a product brand in Hub code.
+- [x] Guardrail: Introducing a banned string outside the allowlist fails `check-agent-guardrails`.
+- [x] Headless verification at the guardrail seam (and doc/Provider scrub checks) each checkbox names.

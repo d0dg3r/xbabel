@@ -127,7 +127,7 @@ double clamp_double(double value, double lo, double hi) {
     _endStatus = livekit_ffi::SckCaptureStatus::kActive;
     _maxFps = maxFps;
     _includeCursor = includeCursor;
-    _captureQueue = dispatch_queue_create("org.rusty-teams.sck-window", DISPATCH_QUEUE_SERIAL);
+    _captureQueue = dispatch_queue_create("org.xbabel.teams-engine.sck-window", DISPATCH_QUEUE_SERIAL);
   }
   return self;
 }

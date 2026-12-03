@@ -33,5 +33,5 @@ the snapshot.
 3. Update `IMPORT_SHA` only when you deliberately re-snapshot the whole import (ticket
    workflow / ADR-0019), not for every small cherry-pick.
 
-Workspace wiring that points Cargo at these paths is owned by follow-up tickets; until
-then the Hub may still build via sibling path dependencies.
+Workspace wiring points Cargo at these paths from the xbabel root workspace (ADR-0019);
+a fresh clone needs no sibling checkout beside the **Hub**.

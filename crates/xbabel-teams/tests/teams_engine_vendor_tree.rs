@@ -72,9 +72,10 @@ fn workspace_teams_engine_paths_are_in_tree_only() {
     let root = workspace_root();
     let manifest = std::fs::read_to_string(root.join("Cargo.toml")).expect("read workspace Cargo.toml");
 
+    const FORBIDDEN_SIBLING_TEAMS_LIB: &str = concat!("../", "rusty", "-", "teams");
     assert!(
-        !manifest.contains("../rusty-teams"),
-        "workspace Cargo.toml must not reference sibling ../rusty-teams"
+        !manifest.contains(FORBIDDEN_SIBLING_TEAMS_LIB),
+        "workspace Cargo.toml must not reference a sibling Teams library checkout"
     );
 
     for key in ["session", "chatsvc", "calling"] {

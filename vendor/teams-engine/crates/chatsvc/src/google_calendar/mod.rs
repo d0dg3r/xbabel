@@ -1,4 +1,4 @@
-//! Google Calendar OAuth + REST client for rusty-teams calendar accounts.
+//! Google Calendar OAuth + REST client for Teams Engine calendar accounts.
 
 mod loopback;
 mod merge;

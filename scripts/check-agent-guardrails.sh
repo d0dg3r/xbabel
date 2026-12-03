@@ -10,6 +10,8 @@ export PATH="/usr/bin:/bin:/usr/local/bin:/usr/sbin:/sbin:${PATH:-}"
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"
+# shellcheck source=scripts/lib/teams-engine-name-ban.sh
+source "$ROOT/scripts/lib/teams-engine-name-ban.sh"
 
 fail=0
 
@@ -77,6 +79,14 @@ for pat in "${FAT_PATTERNS[@]}"; do
     fail=1
   fi
 done
+
+echo "[guardrails] banned upstream Teams project name (ADR-0019 allowlist)"
+teams_engine_name_ban_hits "$ROOT" >/tmp/xbabel-guard-teams-name.txt
+if [[ -s /tmp/xbabel-guard-teams-name.txt ]]; then
+  echo "Banned upstream Teams project name strings outside ADR-0019 allowlist:" >&2
+  cat /tmp/xbabel-guard-teams-name.txt >&2
+  fail=1
+fi
 
 if [[ "$fail" -ne 0 ]]; then
   echo "[guardrails] FAIL" >&2

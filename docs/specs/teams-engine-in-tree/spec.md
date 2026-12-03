@@ -31,7 +31,7 @@ Bring the Teams library crates the **Provider** already uses (`session`, `chatsv
 17. As a maintainer, I want Git history left intact (no history rewrite), so that past commits stay honest while the current tree is scrubbed.
 18. As a developer, I want the Teams **Provider** facade module renamed to `teams_engine`, so that tests and adapters no longer import a branded upstream module name.
 19. As a developer, I want existing **Provider** and **HubController** behaviours for Org **Conversation**s and Org **Call**s to keep passing after the move, so that ownership change does not silently regress product seams.
-20. As a developer, I want `check-agent-guardrails` to fail when `rusty-teams` or `rusty_teams` reappear outside the allowlist, so that the scrub cannot regress unnoticed.
+20. As a developer, I want `check-agent-guardrails` to fail when the old external project name strings reappear outside the allowlist, so that the scrub cannot regress unnoticed.
 21. As a developer, I want Guardrails plus the quality gate green on a tree that has no sibling checkout present, so that «self-contained» is proven by the same gate the project already trusts.
 22. As a developer, I want first-build download of LiveKit WebRTC prebuilt binaries (or `LK_CUSTOM_WEBRTC`) to remain as today, so that this cut does not expand into vendoring multi-hundred-megabyte native archives.
 23. As a product owner, I want Personal Wave‑2 **Call**/signaling capture left out of this cut, so that self-containment ships without blocking on uncaptured Personal surfaces.
