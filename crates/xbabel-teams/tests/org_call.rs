@@ -183,7 +183,7 @@ fn command_dial_audio_and_video_emit_progress_and_calling_specs() {
         CallCommand, CallEvent, CallProgress, CallStartMedia, CallTarget, Participant,
     };
     use xbabel_teams::org_call::to_calling_spec;
-    use xbabel_teams::rusty_teams_libs::calling::CallSpec;
+    use xbabel_teams::teams_engine::calling::CallSpec;
 
     let log = Rc::new(RefCell::new(Vec::new()));
     let mut audio_call = TeamsOrgLibraryCall::connected(
@@ -257,7 +257,7 @@ fn command_dial_audio_and_video_emit_progress_and_calling_specs() {
 fn maps_calling_engine_events_updates_and_server_mute() {
     use xbabel_core::{CallCommand, CallEndKind, CallEvent, CallProgress, CallRenegotiationKind};
     use xbabel_teams::org_call::{map_call_update, map_engine_event, to_calling_command};
-    use xbabel_teams::rusty_teams_libs::calling::{
+    use xbabel_teams::teams_engine::calling::{
         self, CallUpdate, Caller, EndKind, EngineEvent, IncomingRing, MuteCommand, Progress,
     };
 
@@ -354,7 +354,7 @@ fn maps_calling_engine_events_updates_and_server_mute() {
 fn local_share_update_maps_share_source_to_hub_label() {
     use xbabel_core::{CallEvent, CallRenegotiationKind};
     use xbabel_teams::org_call::map_call_update;
-    use xbabel_teams::rusty_teams_libs::calling::{self, CallUpdate};
+    use xbabel_teams::teams_engine::calling::{self, CallUpdate};
 
     assert_eq!(
         map_call_update(CallUpdate::LocalShare(Some(calling::ShareSource {
@@ -380,7 +380,7 @@ async fn calling_engine_bridge_places_answers_declines_and_forwards_events() {
         CallCommand, CallEndKind, CallEvent, CallProgress, CallStartMedia, CallTarget, Participant,
     };
     use xbabel_teams::org_call::{OrgCallEnginePort, spawn_org_call_bridge};
-    use xbabel_teams::rusty_teams_libs::calling::{
+    use xbabel_teams::teams_engine::calling::{
         self, AcceptMode, CallControl, CallHandle, CallSpec, CallUpdate, Caller, EndKind,
         EngineEvent, IncomingRing, MuteCommand, Progress, call_channel,
     };
@@ -618,7 +618,7 @@ fn live_call_provider_dispatches_commands_and_tracks_state() {
 fn maps_camera_devices_and_video_stopped_across_core_seam() {
     use xbabel_core::{CallCommand, CallEvent, CameraDevice, DeviceChoice, VideoKey};
     use xbabel_teams::org_call::{map_call_update, to_calling_command};
-    use xbabel_teams::rusty_teams_libs::calling::{self, CallUpdate};
+    use xbabel_teams::teams_engine::calling::{self, CallUpdate};
 
     assert_eq!(
         map_call_update(CallUpdate::Cameras(vec![calling::CameraDevice {
@@ -672,7 +672,7 @@ async fn calling_engine_bridge_streams_bgra_video_frames_and_video_stopped() {
         CallCommand, CallEvent, CallStartMedia, CallTarget, Participant, VideoKey, VideoPicture,
     };
     use xbabel_teams::org_call::{OrgCallEnginePort, spawn_org_call_bridge};
-    use xbabel_teams::rusty_teams_libs::calling::{
+    use xbabel_teams::teams_engine::calling::{
         self, AcceptMode, CallControl, CallHandle, CallSpec, CallUpdate, EngineEvent, call_channel,
     };
 
@@ -807,7 +807,7 @@ async fn calling_engine_bridge_lists_and_selects_cameras_and_renegotiates() {
         DeviceChoice, Participant,
     };
     use xbabel_teams::org_call::{OrgCallEnginePort, spawn_org_call_bridge};
-    use xbabel_teams::rusty_teams_libs::calling::{
+    use xbabel_teams::teams_engine::calling::{
         self, AcceptMode, CallControl, CallHandle, CallSpec, CallUpdate, EngineEvent, call_channel,
     };
 
@@ -1015,7 +1015,7 @@ async fn wayland_share_picker_uses_portal_without_listing_sources() {
     use xbabel_teams::org_call::{
         OrgCallEnginePort, share_picker_for_wayland, spawn_org_call_bridge,
     };
-    use xbabel_teams::rusty_teams_libs::calling::{
+    use xbabel_teams::teams_engine::calling::{
         self, AcceptMode, CallControl, CallHandle, CallSpec, CallUpdate, EngineEvent, call_channel,
     };
 
@@ -1129,7 +1129,7 @@ async fn x11_share_picker_lists_sources_and_starts_selected_share() {
     use xbabel_teams::org_call::{
         OrgCallEnginePort, map_call_update, share_picker_for_wayland, spawn_org_call_bridge,
     };
-    use xbabel_teams::rusty_teams_libs::calling::{
+    use xbabel_teams::teams_engine::calling::{
         self, AcceptMode, CallControl, CallHandle, CallSpec, CallUpdate, EngineEvent, call_channel,
     };
 
@@ -1266,7 +1266,7 @@ async fn mid_call_screen_share_start_stop_renegotiates_and_separates_screen_vide
         VideoPicture,
     };
     use xbabel_teams::org_call::{OrgCallEnginePort, spawn_org_call_bridge};
-    use xbabel_teams::rusty_teams_libs::calling::{
+    use xbabel_teams::teams_engine::calling::{
         self, AcceptMode, CallControl, CallHandle, CallSpec, CallUpdate, EngineEvent, RosterEntry,
         call_channel,
     };
@@ -1458,7 +1458,7 @@ async fn linux_set_share_sound_stays_disabled_in_v1() {
     use xbabel_teams::org_call::{
         OrgCallEnginePort, TeamsOrgLiveCallProvider, spawn_org_call_bridge, to_calling_command,
     };
-    use xbabel_teams::rusty_teams_libs::calling::{
+    use xbabel_teams::teams_engine::calling::{
         self, AcceptMode, CallControl, CallHandle, CallSpec, CallUpdate, EngineEvent, call_channel,
     };
 
@@ -1577,7 +1577,7 @@ async fn mic_settings_default_to_auto_deepfilternet_and_map_low_and_off_music_mo
         OrgCallEnginePort, map_mic_settings, spawn_org_call_bridge, to_calling_command,
         to_calling_mic_settings,
     };
-    use xbabel_teams::rusty_teams_libs::calling::{
+    use xbabel_teams::teams_engine::calling::{
         self, AcceptMode, CallControl, CallHandle, CallSpec, CallUpdate, EngineEvent, call_channel,
     };
 
@@ -1712,7 +1712,7 @@ async fn audio_devices_refresh_and_input_output_selection_bridge_across_core_sea
         Participant,
     };
     use xbabel_teams::org_call::{OrgCallEnginePort, spawn_org_call_bridge, to_calling_command};
-    use xbabel_teams::rusty_teams_libs::calling::{
+    use xbabel_teams::teams_engine::calling::{
         self, AcceptMode, CallControl, CallHandle, CallSpec, CallUpdate, EngineEvent, call_channel,
     };
 
@@ -1916,7 +1916,7 @@ async fn call_health_update_maps_network_level_rtt_packet_loss_and_limitation() 
         NetworkLevel, Participant,
     };
     use xbabel_teams::org_call::{OrgCallEnginePort, map_call_health, spawn_org_call_bridge};
-    use xbabel_teams::rusty_teams_libs::calling::{
+    use xbabel_teams::teams_engine::calling::{
         self, AcceptMode, CallControl, CallHandle, CallSpec, CallUpdate, EngineEvent, HealthSample,
         Limitation, MediaPath, TransportDetails, call_channel,
     };

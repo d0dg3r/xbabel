@@ -260,11 +260,11 @@ async fn connect_cdp_fails_openly_when_port_is_unreachable() {
 
 #[test]
 fn wires_session_chatsvc_and_calling_into_the_provider() {
-    // Name a public item from each rusty-teams crate so the pin stays linked.
-    let session_name = std::any::type_name::<xbabel_teams::rusty_teams_libs::session::Session>();
+    // Name a public item from each in-tree engine crate via the Provider facade.
+    let session_name = std::any::type_name::<xbabel_teams::teams_engine::session::Session>();
     let chatsvc_name =
-        std::any::type_name::<xbabel_teams::rusty_teams_libs::chatsvc::personal::PersonalPerson>();
-    let calling_name = std::any::type_name::<xbabel_teams::rusty_teams_libs::calling::CallEngine>();
+        std::any::type_name::<xbabel_teams::teams_engine::chatsvc::personal::PersonalPerson>();
+    let calling_name = std::any::type_name::<xbabel_teams::teams_engine::calling::CallEngine>();
     assert!(session_name.contains("Session"));
     assert!(chatsvc_name.contains("PersonalPerson"));
     assert!(calling_name.contains("CallEngine"));

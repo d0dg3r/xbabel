@@ -21,8 +21,8 @@ use xbabel_teams::org_realtime::{
     OrgChatRealtime, OrgPresenceUpdate, OrgRealtimeEvent, org_chat_instance_names,
     org_chat_realtime_config,
 };
-use xbabel_teams::rusty_teams_libs::calling::engine::calling_instance_names;
-use xbabel_teams::rusty_teams_libs::chatsvc::{EventKind, RealtimeConfig};
+use xbabel_teams::teams_engine::calling::engine::calling_instance_names;
+use xbabel_teams::teams_engine::chatsvc::{EventKind, RealtimeConfig};
 
 struct RealtimeFakeTransport {
     bindings: Arc<Mutex<Vec<String>>>,

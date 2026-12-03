@@ -4,8 +4,8 @@
 
 **Blocked by:** 02 (Workspace resolves in-tree only)
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] Provider: The public facade module is `teams_engine` and re-exports the three library crates.
-- [ ] Provider: Existing org-call / library **Provider** behaviour tests that already lock Hub-facing contracts remain green after the rename.
-- [ ] Headless test at the Provider seam each checkbox names (no HubController-only checkbox required unless a Hub import breaks).
+- [x] Provider: The public facade module is `teams_engine` and re-exports the three library crates.
+- [x] Provider: Existing org-call / library **Provider** behaviour tests that already lock Hub-facing contracts remain green after the rename.
+- [x] Headless test at the Provider seam each checkbox names (no HubController-only checkbox required unless a Hub import breaks).

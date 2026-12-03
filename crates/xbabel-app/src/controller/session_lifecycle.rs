@@ -92,7 +92,7 @@ pub enum LiveTeamsEvent {
     },
     OrgRealtimeMessage {
         account_id: AccountId,
-        event: xbabel_teams::rusty_teams_libs::chatsvc::MessageEvent,
+        event: xbabel_teams::teams_engine::chatsvc::MessageEvent,
         line: Option<ChatLine>,
     },
     OrgTyping {
@@ -158,7 +158,7 @@ pub(crate) type SessionConnector = std::sync::Arc<
         ) -> std::pin::Pin<
             Box<
                 dyn std::future::Future<
-                        Output = xbabel_teams::rusty_teams_libs::session::Result<
+                        Output = xbabel_teams::teams_engine::session::Result<
                             xbabel_teams::library_sessions::TeamsLibrarySession,
                         >,
                     > + Send,
@@ -172,7 +172,7 @@ pub(crate) struct TokioLiveTeamsBridge {
     handle: tokio::runtime::Handle,
     sender: tokio::sync::mpsc::UnboundedSender<LiveTeamsEvent>,
     connector: SessionConnector,
-    realtime_config: Option<xbabel_teams::rusty_teams_libs::chatsvc::RealtimeConfig>,
+    realtime_config: Option<xbabel_teams::teams_engine::chatsvc::RealtimeConfig>,
     call_starter: Option<CallEngineStarter>,
     tasks: HashMap<AccountId, tokio::task::JoinHandle<()>>,
     realtime_tasks:
@@ -256,7 +256,7 @@ impl TokioLiveTeamsBridge {
 
     pub(crate) fn with_realtime_config(
         mut self,
-        config: xbabel_teams::rusty_teams_libs::chatsvc::RealtimeConfig,
+        config: xbabel_teams::teams_engine::chatsvc::RealtimeConfig,
     ) -> Self {
         self.realtime_config = Some(config);
         self
@@ -520,13 +520,13 @@ impl LiveTeamsBridge for TokioLiveTeamsBridge {
 
 async fn run_org_chat_realtime(
     account_id: AccountId,
-    session: xbabel_teams::rusty_teams_libs::session::Session,
-    config: xbabel_teams::rusty_teams_libs::chatsvc::RealtimeConfig,
+    session: xbabel_teams::teams_engine::session::Session,
+    config: xbabel_teams::teams_engine::chatsvc::RealtimeConfig,
     sender: tokio::sync::mpsc::UnboundedSender<LiveTeamsEvent>,
 ) {
     use xbabel_teams::org_chat::fetch_org_message_for_session;
     use xbabel_teams::org_realtime::{OrgChatRealtime, OrgRealtimeEvent};
-    use xbabel_teams::rusty_teams_libs::chatsvc::EventKind;
+    use xbabel_teams::teams_engine::chatsvc::EventKind;
 
     let Ok(mut realtime) = OrgChatRealtime::start_with_config(&session, config).await else {
         return;
@@ -2819,7 +2819,7 @@ mod tests {
     #[test]
     fn attaching_live_org_and_personal_sessions_brings_both_online_concurrently() {
         use std::sync::atomic::{AtomicUsize, Ordering};
-        use xbabel_teams::rusty_teams_libs::session::{
+        use xbabel_teams::teams_engine::session::{
             App, BoxFuture, Diagnosis, OpenedTab, Result as SessionResult, TabChannel, Transport,
         };
 
@@ -3047,7 +3047,7 @@ mod tests {
     #[test]
     fn live_session_failure_surfaces_in_hub_without_wiping_cached_conversations_or_page_bridge() {
         use xbabel_core::{ConversationKind, ConversationSummary};
-        use xbabel_teams::rusty_teams_libs::session::{
+        use xbabel_teams::teams_engine::session::{
             App, BoxFuture, Diagnosis, Error as SessionError, OpenedTab, Result as SessionResult,
             Transport,
         };
@@ -3192,7 +3192,7 @@ mod tests {
         use std::sync::Arc;
         use std::sync::atomic::AtomicUsize;
         use xbabel_core::{CallCommand, CallEvent, ConversationKind, ConversationSummary};
-        use xbabel_teams::rusty_teams_libs::session::{
+        use xbabel_teams::teams_engine::session::{
             App, BoxFuture, Diagnosis, OpenedTab, Result as SessionResult, Transport,
         };
 
@@ -3317,29 +3317,29 @@ mod tests {
         evals: Arc<std::sync::Mutex<Vec<String>>>,
     }
 
-    impl xbabel_teams::rusty_teams_libs::session::Transport for PersonalPageFetchFakeTransport {
+    impl xbabel_teams::teams_engine::session::Transport for PersonalPageFetchFakeTransport {
         fn check(
             &self,
-        ) -> xbabel_teams::rusty_teams_libs::session::BoxFuture<
+        ) -> xbabel_teams::teams_engine::session::BoxFuture<
             '_,
-            xbabel_teams::rusty_teams_libs::session::Result<()>,
+            xbabel_teams::teams_engine::session::Result<()>,
         > {
             Box::pin(async { Ok(()) })
         }
 
         fn open(
             &self,
-            _app: xbabel_teams::rusty_teams_libs::session::App,
+            _app: xbabel_teams::teams_engine::session::App,
             _with_events: bool,
-        ) -> xbabel_teams::rusty_teams_libs::session::BoxFuture<
+        ) -> xbabel_teams::teams_engine::session::BoxFuture<
             '_,
-            xbabel_teams::rusty_teams_libs::session::Result<
-                Option<xbabel_teams::rusty_teams_libs::session::OpenedTab>,
+            xbabel_teams::teams_engine::session::Result<
+                Option<xbabel_teams::teams_engine::session::OpenedTab>,
             >,
         > {
             let evals = Arc::clone(&self.evals);
             Box::pin(async move {
-                let mut channel = xbabel_teams::rusty_teams_libs::session::TabChannel::new(false);
+                let mut channel = xbabel_teams::teams_engine::session::TabChannel::new(false);
                 tokio::spawn(async move {
                     while let Some(cmd) = channel.commands.recv().await {
                         let expr = cmd
@@ -3415,30 +3415,30 @@ mod tests {
 
         fn wake(
             &self,
-            _app: xbabel_teams::rusty_teams_libs::session::App,
-        ) -> xbabel_teams::rusty_teams_libs::session::BoxFuture<
+            _app: xbabel_teams::teams_engine::session::App,
+        ) -> xbabel_teams::teams_engine::session::BoxFuture<
             '_,
-            xbabel_teams::rusty_teams_libs::session::Result<()>,
+            xbabel_teams::teams_engine::session::Result<()>,
         > {
             Box::pin(async { Ok(()) })
         }
 
         fn diagnose(
             &self,
-        ) -> xbabel_teams::rusty_teams_libs::session::BoxFuture<
+        ) -> xbabel_teams::teams_engine::session::BoxFuture<
             '_,
-            xbabel_teams::rusty_teams_libs::session::Result<
-                xbabel_teams::rusty_teams_libs::session::Diagnosis,
+            xbabel_teams::teams_engine::session::Result<
+                xbabel_teams::teams_engine::session::Diagnosis,
             >,
         > {
-            Box::pin(async { Ok(xbabel_teams::rusty_teams_libs::session::Diagnosis::default()) })
+            Box::pin(async { Ok(xbabel_teams::teams_engine::session::Diagnosis::default()) })
         }
     }
 
     #[test]
     fn live_personal_session_wires_page_fetch_chat_provider_in_hub() {
         use std::sync::{Arc, Mutex};
-        use xbabel_teams::rusty_teams_libs::session::Transport;
+        use xbabel_teams::teams_engine::session::Transport;
 
         let spawn = RecordingProcessSpawner::with_binary("chromium-test");
         let mut hub = hub_with_org_and_personal();
@@ -3510,7 +3510,7 @@ mod tests {
     #[test]
     fn opening_and_sending_personal_conversation_uses_live_page_fetch() {
         use std::sync::{Arc, Mutex};
-        use xbabel_teams::rusty_teams_libs::session::Transport;
+        use xbabel_teams::teams_engine::session::Transport;
 
         let spawn = RecordingProcessSpawner::with_binary("chromium-test");
         let mut hub = hub_with_org_and_personal();
