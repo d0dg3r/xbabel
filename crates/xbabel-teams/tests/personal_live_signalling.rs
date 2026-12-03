@@ -10,35 +10,297 @@ use serde_json::json;
 use session::{
     App, BoxFuture, Diagnosis, OpenedTab, Request, Session, SessionConfig, TabChannel, Transport,
 };
-use xbabel_core::{AccountId, CallProvider};
+use xbabel_core::{AccountId, CallProvider, ProviderError};
 use xbabel_teams::personal_call::{
-    LivePersonalCallTransport, TeamsPersonalLibraryCall, request_personal_turn_grant,
+    LivePersonalCallTransport, PersonalCallTransport, PersonalPageExchange,
+    TeamsPersonalLibraryCall, request_personal_turn_grant,
 };
 
+struct RecordingPage {
+    calls: Rc<RefCell<Vec<String>>>,
+}
+
+impl PersonalPageExchange for RecordingPage {
+    fn exchange(
+        &mut self,
+        method: &str,
+        url: &str,
+        body: &serde_json::Value,
+    ) -> Result<serde_json::Value, ProviderError> {
+        let rendered = format!("{method} {url} {body}");
+        assert!(
+            !rendered.contains("TURN-PASSWORD-FAKE")
+                && !rendered.contains("SKYPETOKEN-FAKE")
+                && !rendered.contains("COOKIE-FAKE"),
+            "page exchange must not carry secrets, got {rendered}"
+        );
+        self.calls
+            .borrow_mut()
+            .push(format!("{method} {url} {body}"));
+        if url == "https://edge.skype.com/trap/tokens" {
+            return Ok(serde_json::json!({
+                "tokens": [{
+                    "realm": "edge.skype.com",
+                    "username": "turn-user"
+                }]
+            }));
+        }
+        Ok(serde_json::json!({}))
+    }
+}
+
 #[test]
-fn personal_outbound_signalling_uses_skype_flightproxy_conv_and_cc_not_epconv() {
+fn personal_place_posts_skype_flightproxy_conv_and_cc() {
+    let calls = Rc::new(RefCell::new(Vec::new()));
+    let page: Rc<RefCell<Box<dyn PersonalPageExchange>>> =
+        Rc::new(RefCell::new(Box::new(RecordingPage {
+            calls: Rc::clone(&calls),
+        })));
+    let mut transport = LivePersonalCallTransport::on_page(page);
+    let conversation_id = "19:me-personal_mia-personal@unq.gbl.spaces";
+
+    transport
+        .place(conversation_id)
+        .expect("page-fetch place accepts the 1:1 Conversation");
+
+    let lines = calls.borrow().join("\n");
+    assert!(
+        lines.contains("POST https://api.flightproxy.skype.com/api/v2/cp/")
+            && lines.contains("conv.skype.com/conv/")
+            && lines.contains("updateEndpointState")
+            && lines.contains("cc.skype.com/cc/v1/incoming")
+            && lines.contains("cc.skype.com/cc/v1/forked"),
+        "Personal place must post Skype flightproxy conv and cc, got {lines}"
+    );
+    assert!(
+        !lines.contains("epconv") && !lines.contains("flightproxy.teams.microsoft.com"),
+        "Personal place must not use the Org epconv route, got {lines}"
+    );
+}
+
+#[test]
+fn personal_place_fetches_edge_skype_turn_without_work_ic3() {
+    let calls = Rc::new(RefCell::new(Vec::new()));
+    let page: Rc<RefCell<Box<dyn PersonalPageExchange>>> =
+        Rc::new(RefCell::new(Box::new(RecordingPage {
+            calls: Rc::clone(&calls),
+        })));
+    let mut transport = LivePersonalCallTransport::on_page(page);
+    transport
+        .place("19:me-personal_mia-personal@unq.gbl.spaces")
+        .expect("place fetches TURN inside the page");
+
+    let lines = calls.borrow().join("\n");
+    assert!(
+        lines.contains("GET https://edge.skype.com/trap/tokens"),
+        "TURN must be fetched from edge.skype.com during place, got {lines}"
+    );
+    assert!(
+        !lines.contains("teams.microsoft.com/trap/tokens")
+            && !lines.contains("Teams.AccessAsUser.All")
+            && !lines.contains("ic3.teams.office.com"),
+        "work IC3 is not the Personal TURN credential, got {lines}"
+    );
+}
+
+#[test]
+fn personal_hangup_posts_skype_flightproxy_leave() {
+    let calls = Rc::new(RefCell::new(Vec::new()));
+    let page: Rc<RefCell<Box<dyn PersonalPageExchange>>> =
+        Rc::new(RefCell::new(Box::new(RecordingPage {
+            calls: Rc::clone(&calls),
+        })));
+    let mut transport = LivePersonalCallTransport::on_page(page);
+    let conversation_id = "19:me-personal_mia-personal@unq.gbl.spaces";
+    transport
+        .place(conversation_id)
+        .expect("place before hang up");
+
+    transport
+        .hangup()
+        .expect("hang up leaves the Personal conversation");
+
+    let lines = calls.borrow().join("\n");
+    assert!(
+        lines.contains("POST https://api.flightproxy.skype.com/api/v2/cp/")
+            && lines.contains("conv.skype.com/conv/")
+            && lines.contains("/leave"),
+        "hang up must post Skype flightproxy leave, got {lines}"
+    );
+    assert!(
+        !lines.contains("epconv"),
+        "hang up must not use the Org epconv route, got {lines}"
+    );
+}
+
+#[test]
+fn personal_answer_posts_skype_flightproxy_endpoint_metadata() {
+    let calls = Rc::new(RefCell::new(Vec::new()));
+    let page: Rc<RefCell<Box<dyn PersonalPageExchange>>> =
+        Rc::new(RefCell::new(Box::new(RecordingPage {
+            calls: Rc::clone(&calls),
+        })));
+    let mut transport = LivePersonalCallTransport::on_page(page);
+    transport
+        .place("19:me-personal_mia-personal@unq.gbl.spaces")
+        .expect("place before answer");
+
+    transport.answer().expect("answer the Personal call");
+
+    let lines = calls.borrow().join("\n");
+    assert!(
+        lines.contains("updateEndpointMetadata"),
+        "answer must post conversation endpoint metadata, got {lines}"
+    );
+    assert!(
+        !lines.contains("epconv"),
+        "answer must not use Org epconv, got {lines}"
+    );
+}
+
+#[test]
+fn personal_reject_posts_skype_flightproxy_leave() {
+    let calls = Rc::new(RefCell::new(Vec::new()));
+    let page: Rc<RefCell<Box<dyn PersonalPageExchange>>> =
+        Rc::new(RefCell::new(Box::new(RecordingPage {
+            calls: Rc::clone(&calls),
+        })));
+    let mut transport = LivePersonalCallTransport::on_page(page);
+    transport
+        .place("19:me-personal_mia-personal@unq.gbl.spaces")
+        .expect("place before reject");
+
+    transport.reject().expect("reject the Personal call");
+
+    let lines = calls.borrow().join("\n");
+    assert!(
+        lines.contains("/leave") && lines.contains("\"reason\":\"reject\""),
+        "reject must post Skype flightproxy leave, got {lines}"
+    );
+    assert!(
+        !lines.contains("epconv"),
+        "reject must not use Org epconv, got {lines}"
+    );
+}
+
+#[test]
+fn personal_mute_posts_skype_flightproxy_endpoint_state() {
+    let calls = Rc::new(RefCell::new(Vec::new()));
+    let page: Rc<RefCell<Box<dyn PersonalPageExchange>>> =
+        Rc::new(RefCell::new(Box::new(RecordingPage {
+            calls: Rc::clone(&calls),
+        })));
+    let mut transport = LivePersonalCallTransport::on_page(page);
+    transport
+        .place("19:me-personal_mia-personal@unq.gbl.spaces")
+        .expect("place before mute");
+
+    transport.set_muted(true).expect("mute the Personal call");
+
+    let lines = calls.borrow().join("\n");
+    assert!(
+        lines.contains("updateEndpointState") && lines.contains("\"isMuted\":true"),
+        "mute must post endpoint state, got {lines}"
+    );
+    assert!(
+        !lines.contains("epconv"),
+        "mute must not use Org epconv, got {lines}"
+    );
+}
+
+#[test]
+fn personal_turn_body_that_still_has_a_password_is_rejected() {
+    let body = serde_json::json!({
+        "tokens": [{
+            "realm": "edge.skype.com",
+            "username": "turn-user",
+            "password": "TURN-PASSWORD-FAKE"
+        }],
+        "skypeToken": "SKYPETOKEN-FAKE"
+    });
+    let err = xbabel_teams::teams_engine::calling::personal_turn::grant_from_page(&body)
+        .expect_err("a trap body that still has a password must not become a Rust grant");
+    assert!(
+        !err.contains("TURN-PASSWORD-FAKE") && !err.contains("SKYPETOKEN-FAKE"),
+        "the rejection must not echo the secret, got {err}"
+    );
+    let script =
+        include_str!("../../../vendor/teams-engine/crates/chatsvc/assets/personal_cookie_fetch.js");
+    assert!(
+        script.contains("stripPersonalSecrets(body)")
+            && script.contains("password")
+            && script.contains("skypeToken"),
+        "the page script must strip the password and SkypeToken before Rust sees the body"
+    );
+}
+
+#[test]
+fn personal_page_signalling_reports_audio_ready() {
+    let page: Rc<RefCell<Box<dyn PersonalPageExchange>>> =
+        Rc::new(RefCell::new(Box::new(RecordingPage {
+            calls: Rc::new(RefCell::new(Vec::new())),
+        })));
+    let call = TeamsPersonalLibraryCall::with_transport(
+        AccountId("teams-personal".into()),
+        LivePersonalCallTransport::on_page(page),
+    );
+    assert!(
+        call.audio_call_ready(),
+        "a page that can place, answer, reject, hang up, and mute opens the Personal gate"
+    );
+}
+
+#[test]
+fn personal_url_log_does_not_open_the_call_signalling_gate() {
+    use xbabel_core::ProviderErrorKind;
+
     let log = Rc::new(RefCell::new(Vec::new()));
-    let mut call = TeamsPersonalLibraryCall::connected(
+    let mut call = TeamsPersonalLibraryCall::with_transport(
         AccountId("teams-personal".into()),
         LivePersonalCallTransport::recording(Rc::clone(&log)),
     );
     let conversation_id = "19:me-personal_mia-personal@unq.gbl.spaces";
 
-    call.place_call(conversation_id)
-        .expect("outbound Personal signalling accepts the 1:1 Conversation");
-
-    let lines = log.borrow().join("\n");
+    let err = call
+        .place_call(conversation_id)
+        .expect_err("a URL list is not Personal place");
+    assert_eq!(err.kind, ProviderErrorKind::NotResearched);
+    assert!(call.call_state().is_none());
     assert!(
-        lines.contains("https://api.flightproxy.skype.com/api/v2/cp/")
-            && lines.contains("conv.skype.com/conv/")
-            && lines.contains("updateEndpointState")
-            && lines.contains("cc.skype.com/cc/v1/incoming")
-            && lines.contains("cc.skype.com/cc/v1/forked"),
-        "Personal signalling must use Skype flightproxy conv and cc, got {lines}"
+        log.borrow().is_empty(),
+        "URL strings must not be logged as a successful place, got {:?}",
+        log.borrow()
+    );
+}
+
+#[tokio::test]
+async fn personal_calling_trouter_starts_on_go_trouter_without_chat_realtime() {
+    let expressions = Arc::new(Mutex::new(Vec::new()));
+    let session = Session::with_transport(
+        Arc::new(RecordingPersonalPage::new(Arc::clone(&expressions))),
+        SessionConfig::for_personal(),
+    )
+    .await
+    .expect("personal page session");
+
+    xbabel_teams::personal_call::start_personal_calling_trouter(&session)
+        .await
+        .expect("ringable calling Trouter");
+
+    let recorded = expressions.lock().expect("expressions").join("\n");
+    assert!(
+        recorded.contains("wss://go.trouter.teams.microsoft.com"),
+        "calling Trouter must use go.trouter, got {recorded}"
     );
     assert!(
-        !lines.contains("epconv") && !lines.contains("flightproxy.teams.microsoft.com"),
-        "Personal signalling must not use the Org epconv route, got {lines}"
+        recorded.contains("ringable"),
+        "calling Trouter must be ringable, got {recorded}"
+    );
+    assert!(
+        !recorded.contains("unifiedPresenceService")
+            && !recorded.contains("typing")
+            && !recorded.contains("/api/chatsvc/"),
+        "calling Trouter must not start Presence, typing, or chat realtime, got {recorded}"
     );
 }
 
@@ -210,12 +472,8 @@ impl Transport for RecordingPersonalPage {
                                     "body": {
                                         "tokens": [{
                                             "realm": "edge.skype.com",
-                                            "username": "turn-user",
-                                            "password": "TURN-PASSWORD-FAKE"
-                                        }],
-                                        "skypeToken": "SKYPETOKEN-FAKE",
-                                        "cookie": "COOKIE-FAKE",
-                                        "access_token": "BEARER-FAKE"
+                                            "username": "turn-user"
+                                        }]
                                     }
                                 }
                             }

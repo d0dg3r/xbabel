@@ -13,8 +13,27 @@ pub struct PersonalTurnGrant {
     pub username: String,
 }
 
-/// Read realm and username. The password field is never copied out of `body`.
+fn contains_secret_field(value: &Value) -> bool {
+    match value {
+        Value::Object(map) => map.iter().any(|(key, child)| {
+            let name = key.to_ascii_lowercase();
+            name == "password"
+                || name == "skypetoken"
+                || name == "cookie"
+                || name == "access_token"
+                || name == "secret"
+                || contains_secret_field(child)
+        }),
+        Value::Array(items) => items.iter().any(contains_secret_field),
+        _ => false,
+    }
+}
+
+/// Read realm and username. A body that still carries a password or SkypeToken is refused.
 pub fn grant_from_page(body: &Value) -> Result<PersonalTurnGrant, String> {
+    if contains_secret_field(body) {
+        return Err("trap/tokens body still contains a secret field".to_owned());
+    }
     let token = body
         .get("tokens")
         .and_then(Value::as_array)

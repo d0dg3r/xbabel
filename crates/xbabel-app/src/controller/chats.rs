@@ -1696,6 +1696,37 @@ impl HubController {
             .any(|provider| provider.account_id() == account_id && provider.audio_call_ready())
     }
 
+    fn personal_direct_call_actions(&self, account_id: &AccountId) -> DirectCallActions {
+        let ready = self.personal_audio_call_ready(account_id);
+        let can_dial = ready
+            && self.session_use(account_id) == SessionUse::TeamsClient
+            && !self.account_call_busy(account_id);
+        DirectCallActions {
+            can_dial,
+            wave2_unavailable: !ready,
+            audio_label: self.chats_place_call_label(),
+            video_label: self.calls_video_label(),
+        }
+    }
+
+    fn personal_wave2_block(&self, conversation_id: &str) -> Option<String> {
+        let chat = self
+            .cached_conversations
+            .iter()
+            .find(|chat| chat.id == conversation_id)?;
+        let personal = self.config.accounts.iter().any(|account| {
+            account.id == chat.account_id && account.provider == ProviderKind::TeamsPersonal
+        });
+        if personal
+            && chat.kind == ConversationKind::Direct
+            && !self.personal_audio_call_ready(&chat.account_id)
+        {
+            Some(self.personal_call_wave2_unavailable(&chat.title))
+        } else {
+            None
+        }
+    }
+
     pub fn place_call(&mut self, conversation_id: &str) -> Result<(), ProviderError> {
         self.place_call_with_media(conversation_id, xbabel_core::CallStartMedia::Audio)
     }
@@ -1706,6 +1737,10 @@ impl HubController {
         conversation_id: &str,
         media: xbabel_core::CallStartMedia,
     ) -> Result<(), ProviderError> {
+        if let Some(message) = self.personal_wave2_block(conversation_id) {
+            self.chat_error = Some(message.clone());
+            return Err(ProviderError::new(message));
+        }
         if !self.can_place_call(conversation_id) {
             return Err(ProviderError::new(
                 self.settings_call_only_teams_org_direct(),
@@ -1812,16 +1847,7 @@ impl HubController {
                 })
             }
             ProviderKind::TeamsPersonal => {
-                let ready = self.personal_audio_call_ready(&person.account_id);
-                let can_dial = ready
-                    && self.session_use(&person.account_id) == SessionUse::TeamsClient
-                    && !self.account_call_busy(&person.account_id);
-                Some(DirectCallActions {
-                    can_dial,
-                    wave2_unavailable: !ready,
-                    audio_label: self.chats_place_call_label(),
-                    video_label: self.calls_video_label(),
-                })
+                Some(self.personal_direct_call_actions(&person.account_id))
             }
             _ => None,
         }
@@ -1853,8 +1879,8 @@ impl HubController {
         };
         match provider {
             ProviderKind::TeamsOrg => Some(actions),
-            ProviderKind::TeamsPersonal if self.personal_audio_call_ready(&chat.account_id) => {
-                Some(actions)
+            ProviderKind::TeamsPersonal => {
+                Some(self.personal_direct_call_actions(&chat.account_id))
             }
             _ => None,
         }
@@ -3303,12 +3329,12 @@ mod tests {
         use std::time::Duration;
         use xbabel_core::{ChromiumProfileLock, RecordingProcessSpawner};
         use xbabel_teams::org_realtime::org_chat_realtime_config;
+        use xbabel_teams::session::TeamsSessionManager;
         use xbabel_teams::teams_engine::chatsvc::RealtimeConfig;
         use xbabel_teams::teams_engine::session::{
             App, BoxFuture, Diagnosis, OpenedTab, Result as SessionResult, TabChannel, TabEvent,
             Transport,
         };
-        use xbabel_teams::session::TeamsSessionManager;
 
         struct RealtimeHubFakeTransport;
 
@@ -3854,7 +3880,7 @@ mod tests {
     }
 
     #[test]
-    fn personal_anrufen_drops_wave2_notice_when_live_signalling_is_attached() {
+    fn personal_anrufen_keeps_wave2_notice_until_live_commands_succeed() {
         use std::cell::RefCell;
         use std::rc::Rc;
         use xbabel_core::CallStartMedia;
@@ -3869,42 +3895,38 @@ mod tests {
             .call_actions
             .expect("Anrufen without live signalling");
         assert!(blocked.wave2_unavailable);
-        let person = rows[0].directory_person.clone();
-        let err = hub
-            .call_directory_person(&person, CallStartMedia::Audio)
-            .expect_err("Anrufen keeps the Wave-2 notice without live signalling");
-        assert!(
-            err.message.contains("Welle 2"),
-            "Wave-2 notice expected, got {}",
-            err.message
-        );
         assert!(hub.active_stage().is_none());
 
         let log = Rc::new(RefCell::new(Vec::new()));
-        hub.attach_personal_library_call(TeamsPersonalLibraryCall::connected(
+        hub.attach_personal_library_call(TeamsPersonalLibraryCall::with_transport(
             personal,
             LivePersonalCallTransport::recording(Rc::clone(&log)),
         ));
         let rows = hub
             .search_directory_in_context("Mia")
-            .expect("Personal directory search after live signalling");
-        let actions = rows[0].call_actions.expect("Anrufen with live signalling");
-        assert!(actions.can_dial);
-        assert!(!actions.wave2_unavailable);
-        hub.call_directory_person(&rows[0].directory_person, CallStartMedia::Audio)
-            .expect("Anrufen places the Personal Call");
-        assert!(hub.chat_error().is_none());
-        assert!(hub.active_stage().is_none());
-        let lines = log.borrow().join("\n");
+            .expect("Personal directory search after a URL-only transport");
+        let actions = rows[0]
+            .call_actions
+            .expect("Anrufen stays visible while live commands cannot succeed");
         assert!(
-            lines.contains("https://api.flightproxy.skype.com/api/v2/cp/")
-                && lines.contains("conv.skype.com/conv/")
-                && lines.contains("cc.skype.com/cc/v1/"),
-            "Anrufen must signal on the Skype flightproxy, got {lines}"
+            actions.wave2_unavailable,
+            "Wave-2 notice stays until place, answer, reject, hang up, and mute succeed"
         );
+        assert!(!actions.can_dial);
+        let err = hub
+            .call_directory_person(&rows[0].directory_person, CallStartMedia::Audio)
+            .expect_err("URL logging is not a Personal place");
         assert!(
-            !lines.contains("epconv"),
-            "Anrufen must not use the Org epconv route, got {lines}"
+            err.message.contains("Welle 2"),
+            "Wave-2 notice expected, got {}",
+            err.message
+        );
+        assert!(hub.call_banner().is_none());
+        assert!(hub.active_stage().is_none());
+        assert!(
+            log.borrow().is_empty(),
+            "a URL log must not stand in for signalling, got {:?}",
+            log.borrow()
         );
     }
 
@@ -3919,7 +3941,7 @@ mod tests {
         let log = Rc::new(RefCell::new(Vec::new()));
         let transport = FakePersonalCallTransport::recording(Rc::clone(&log));
         let remote_answered = transport.remote_answered();
-        hub.attach_personal_library_call(TeamsPersonalLibraryCall::connected(
+        hub.attach_personal_library_call(TeamsPersonalLibraryCall::with_transport(
             personal.clone(),
             transport,
         ));
@@ -3967,7 +3989,7 @@ mod tests {
         let log = Rc::new(RefCell::new(Vec::new()));
         let transport = FakePersonalCallTransport::recording(Rc::clone(&log));
         let remote_answered = transport.remote_answered();
-        hub.attach_personal_library_call(TeamsPersonalLibraryCall::connected(
+        hub.attach_personal_library_call(TeamsPersonalLibraryCall::with_transport(
             personal.clone(),
             transport,
         ));
@@ -4002,6 +4024,100 @@ mod tests {
     }
 
     #[test]
+    fn personal_anrufen_drops_wave2_notice_when_page_commands_succeed() {
+        use std::cell::RefCell;
+        use std::rc::Rc;
+        use xbabel_core::{CallStartMedia, CallState};
+        use xbabel_teams::personal_call::{
+            LivePersonalCallTransport, PersonalPageExchange, TeamsPersonalLibraryCall,
+        };
+
+        struct OkPage;
+        impl PersonalPageExchange for OkPage {
+            fn exchange(
+                &mut self,
+                _method: &str,
+                url: &str,
+                _body: &serde_json::Value,
+            ) -> Result<serde_json::Value, xbabel_core::ProviderError> {
+                if url == "https://edge.skype.com/trap/tokens" {
+                    return Ok(serde_json::json!({
+                        "tokens": [{ "realm": "edge.skype.com", "username": "turn-user" }]
+                    }));
+                }
+                Ok(serde_json::json!({}))
+            }
+        }
+
+        let (mut hub, _org, personal) = hub_with_org_and_personal_directory();
+        hub.set_context_filter(ContextFilter::Personal);
+        let page: Rc<RefCell<Box<dyn PersonalPageExchange>>> =
+            Rc::new(RefCell::new(Box::new(OkPage)));
+        hub.attach_personal_library_call(TeamsPersonalLibraryCall::with_transport(
+            personal,
+            LivePersonalCallTransport::on_page(page),
+        ));
+        let rows = hub
+            .search_directory_in_context("Mia")
+            .expect("Personal directory search");
+        let actions = rows[0].call_actions.expect("Anrufen");
+        assert!(actions.can_dial);
+        assert!(!actions.wave2_unavailable);
+        hub.call_directory_person(&rows[0].directory_person, CallStartMedia::Audio)
+            .expect("Anrufen places the Personal Call");
+        assert_eq!(
+            hub.call_banner().map(|banner| banner.state),
+            Some(CallState::Dialing)
+        );
+        assert!(hub.active_stage().is_none());
+        assert!(hub.chat_error().is_none());
+    }
+
+    #[test]
+    fn personal_dead_signalling_shows_the_provider_error_without_dialing() {
+        use std::cell::RefCell;
+        use std::rc::Rc;
+        use xbabel_core::CallStartMedia;
+        use xbabel_teams::personal_call::{
+            LivePersonalCallTransport, PersonalPageExchange, TeamsPersonalLibraryCall,
+        };
+
+        struct DeadPage;
+        impl PersonalPageExchange for DeadPage {
+            fn exchange(
+                &mut self,
+                _method: &str,
+                _url: &str,
+                _body: &serde_json::Value,
+            ) -> Result<serde_json::Value, xbabel_core::ProviderError> {
+                Err(xbabel_core::ProviderError::new("flightproxy unreachable"))
+            }
+        }
+
+        let (mut hub, _org, personal) = hub_with_org_and_personal_directory();
+        hub.set_context_filter(ContextFilter::Personal);
+        let page: Rc<RefCell<Box<dyn PersonalPageExchange>>> =
+            Rc::new(RefCell::new(Box::new(DeadPage)));
+        hub.attach_personal_library_call(TeamsPersonalLibraryCall::with_transport(
+            personal,
+            LivePersonalCallTransport::on_page(page),
+        ));
+        let rows = hub
+            .search_directory_in_context("Mia")
+            .expect("Personal directory search");
+        let err = hub
+            .call_directory_person(&rows[0].directory_person, CallStartMedia::Audio)
+            .expect_err("a dead route is not Dialing");
+        assert!(
+            err.message.contains("flightproxy unreachable"),
+            "Hub must show the provider error, got {}",
+            err.message
+        );
+        assert!(hub.call_banner().is_none());
+        assert!(hub.active_stage().is_none());
+    }
+
+    #[test]
     fn personal_direct_conversation_header_offers_anrufen_and_video_and_starts_call() {
         use std::cell::RefCell;
         use std::rc::Rc;
@@ -4028,7 +4144,7 @@ mod tests {
             .with_my_user_id("me-personal"),
         );
         let log = Rc::new(RefCell::new(Vec::new()));
-        hub.attach_personal_library_call(TeamsPersonalLibraryCall::connected(
+        hub.attach_personal_library_call(TeamsPersonalLibraryCall::with_transport(
             personal.clone(),
             FakePersonalCallTransport::recording(Rc::clone(&log)),
         ));
@@ -4053,6 +4169,48 @@ mod tests {
             log.borrow().as_slice(),
             [format!("place:{conversation_id}")]
         );
+    }
+
+    #[test]
+    fn personal_direct_conversation_header_keeps_wave2_notice_while_the_path_is_down() {
+        use xbabel_core::{CallStartMedia, ConversationKind, ConversationSummary};
+        use xbabel_teams::personal_chat::TeamsPersonalLibraryChat;
+
+        let (mut hub, _org, personal) = hub_with_org_and_personal_directory();
+        let conversation_id = "19:me-personal_mia-personal@unq.gbl.spaces";
+        hub.attach_personal_library_chat(
+            TeamsPersonalLibraryChat::connected(
+                personal.clone(),
+                vec![ConversationSummary {
+                    id: conversation_id.into(),
+                    account_id: personal,
+                    context: ContextKind::Personal,
+                    kind: ConversationKind::Direct,
+                    title: "Mia Keller".into(),
+                    unread_count: 0,
+                    latest_line: "hi".into(),
+                    presence: None,
+                }],
+            )
+            .with_my_user_id("me-personal"),
+        );
+        hub.refresh_live_inbox();
+
+        let actions = hub
+            .conversation_header_call_actions(conversation_id)
+            .expect("1:1 header keeps Anrufen visible while the path is down");
+        assert!(actions.wave2_unavailable);
+        assert!(!actions.can_dial);
+        let err = hub
+            .place_call_with_media(conversation_id, CallStartMedia::Audio)
+            .expect_err("header Anrufen keeps the Wave-2 notice");
+        assert!(
+            err.message.contains("Welle 2") && err.message.contains("Mia Keller"),
+            "Wave-2 notice expected, got {}",
+            err.message
+        );
+        assert!(hub.active_stage().is_none());
+        assert!(hub.call_banner().is_none());
     }
 
     #[test]
@@ -4081,7 +4239,7 @@ mod tests {
             )
             .with_my_user_id("me-personal"),
         );
-        hub.attach_personal_library_call(TeamsPersonalLibraryCall::connected(
+        hub.attach_personal_library_call(TeamsPersonalLibraryCall::with_transport(
             personal,
             FakePersonalCallTransport::recording(Rc::new(RefCell::new(Vec::new()))),
         ));
@@ -4107,7 +4265,7 @@ mod tests {
         use xbabel_teams::personal_call::{FakePersonalCallTransport, TeamsPersonalLibraryCall};
 
         let (mut hub, _org, personal) = hub_with_org_and_personal_directory();
-        let mut call = TeamsPersonalLibraryCall::connected(
+        let mut call = TeamsPersonalLibraryCall::with_transport(
             personal.clone(),
             FakePersonalCallTransport::recording(Rc::new(RefCell::new(Vec::new()))),
         );
@@ -4147,7 +4305,7 @@ mod tests {
         use xbabel_teams::personal_call::{FakePersonalCallTransport, TeamsPersonalLibraryCall};
 
         let (mut hub, _org, personal) = hub_with_org_and_personal_directory();
-        let mut call = TeamsPersonalLibraryCall::connected(
+        let mut call = TeamsPersonalLibraryCall::with_transport(
             personal.clone(),
             FakePersonalCallTransport::recording(Rc::new(RefCell::new(Vec::new()))),
         );
@@ -4187,7 +4345,7 @@ mod tests {
 
         let (mut hub, _org, personal) = hub_with_org_and_personal_directory();
         let log = Rc::new(RefCell::new(Vec::new()));
-        let mut call = TeamsPersonalLibraryCall::connected(
+        let mut call = TeamsPersonalLibraryCall::with_transport(
             personal.clone(),
             FakePersonalCallTransport::recording(Rc::clone(&log)),
         );
@@ -4230,7 +4388,7 @@ mod tests {
         use xbabel_teams::personal_call::{FakePersonalCallTransport, TeamsPersonalLibraryCall};
 
         let (mut hub, _org, personal) = hub_with_org_and_personal_directory();
-        let mut call = TeamsPersonalLibraryCall::connected(
+        let mut call = TeamsPersonalLibraryCall::with_transport(
             personal.clone(),
             FakePersonalCallTransport::recording(Rc::new(RefCell::new(Vec::new()))),
         );
@@ -4271,7 +4429,7 @@ mod tests {
         use xbabel_teams::personal_call::{FakePersonalCallTransport, TeamsPersonalLibraryCall};
 
         let (mut hub, _org, personal) = hub_with_org_and_personal_directory();
-        let mut call = TeamsPersonalLibraryCall::connected(
+        let mut call = TeamsPersonalLibraryCall::with_transport(
             personal.clone(),
             FakePersonalCallTransport::recording(Rc::new(RefCell::new(Vec::new()))),
         );
@@ -4309,7 +4467,7 @@ mod tests {
 
         let (mut hub, _org, personal) = hub_with_org_and_personal_directory();
         let log = Rc::new(RefCell::new(Vec::new()));
-        let mut call = TeamsPersonalLibraryCall::connected(
+        let mut call = TeamsPersonalLibraryCall::with_transport(
             personal.clone(),
             FakePersonalCallTransport::recording(Rc::clone(&log)),
         );
@@ -4368,7 +4526,7 @@ mod tests {
         let personal_log = Rc::new(RefCell::new(Vec::new()));
         let personal_transport = FakePersonalCallTransport::recording(Rc::clone(&personal_log));
         let remote_answered = personal_transport.remote_answered();
-        hub.attach_personal_library_call(TeamsPersonalLibraryCall::connected(
+        hub.attach_personal_library_call(TeamsPersonalLibraryCall::with_transport(
             personal.clone(),
             personal_transport,
         ));
@@ -4432,7 +4590,7 @@ mod tests {
         let personal_log = Rc::new(RefCell::new(Vec::new()));
         let personal_transport = FakePersonalCallTransport::recording(Rc::clone(&personal_log));
         let remote_answered = personal_transport.remote_answered();
-        hub.attach_personal_library_call(TeamsPersonalLibraryCall::connected(
+        hub.attach_personal_library_call(TeamsPersonalLibraryCall::with_transport(
             personal.clone(),
             personal_transport,
         ));
@@ -4521,7 +4679,7 @@ mod tests {
         let personal_log = Rc::new(RefCell::new(Vec::new()));
         let personal_transport = FakePersonalCallTransport::recording(Rc::clone(&personal_log));
         let remote_answered = personal_transport.remote_answered();
-        hub.attach_personal_library_call(TeamsPersonalLibraryCall::connected(
+        hub.attach_personal_library_call(TeamsPersonalLibraryCall::with_transport(
             personal.clone(),
             personal_transport,
         ));

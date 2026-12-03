@@ -311,7 +311,7 @@ impl XbabelHubView {
                                     .when_some(header_call_actions, |el, actions| {
                                         let audio_id = conversation_id.clone();
                                         let video_id = conversation_id.clone();
-                                        el.when(actions.can_dial, |el| {
+                                        el.when(actions.can_dial || actions.wave2_unavailable, |el| {
                                             el.child(Self::shell_action(
                                                 "chat-header-call-audio",
                                                 actions.audio_label,

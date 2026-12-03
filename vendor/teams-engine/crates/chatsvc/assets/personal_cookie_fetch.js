@@ -118,12 +118,29 @@ try {
   if (args.body !== null && args.body !== undefined) {
     init.body = typeof args.body === "string" ? args.body : JSON.stringify(args.body);
   }
+  function stripPersonalSecrets(value) {
+    if (Array.isArray(value)) {
+      return value.map(stripPersonalSecrets);
+    }
+    if (!value || typeof value !== "object") {
+      return value;
+    }
+    const out = {};
+    for (const key of Object.keys(value)) {
+      if (/^(password|skypeToken|skypetoken|cookie|access_token|secret)$/i.test(key)) {
+        continue;
+      }
+      out[key] = stripPersonalSecrets(value[key]);
+    }
+    return out;
+  }
   const response = await fetch(args.url, init);
   const text = await response.text();
   let body = text;
   try {
     body = text ? JSON.parse(text) : null;
   } catch (error) {}
+  body = stripPersonalSecrets(body);
   return {
     status: response.status,
     retryAfter: response.headers.get("Retry-After"),

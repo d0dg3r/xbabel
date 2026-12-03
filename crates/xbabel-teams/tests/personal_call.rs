@@ -12,7 +12,7 @@ fn personal_audio_place_reports_progress_via_fake_transport() {
     let transport = FakePersonalCallTransport::recording(Rc::clone(&log));
     let remote_answered = transport.remote_answered();
     let mut call =
-        TeamsPersonalLibraryCall::connected(AccountId("teams-personal".into()), transport);
+        TeamsPersonalLibraryCall::with_transport(AccountId("teams-personal".into()), transport);
     let conversation_id = "19:me-personal_mia-personal@unq.gbl.spaces";
 
     call.place_call_with_media(conversation_id, CallStartMedia::Audio)
@@ -52,7 +52,7 @@ fn personal_call_transport_distinguishes_audio_start_from_video_start() {
     let conversation_id = "19:me-personal_mia-personal@unq.gbl.spaces";
 
     let audio_log = Rc::new(RefCell::new(Vec::new()));
-    let mut audio = TeamsPersonalLibraryCall::connected(
+    let mut audio = TeamsPersonalLibraryCall::with_transport(
         AccountId("teams-personal".into()),
         FakePersonalCallTransport::recording(Rc::clone(&audio_log)),
     );
@@ -65,7 +65,7 @@ fn personal_call_transport_distinguishes_audio_start_from_video_start() {
     );
 
     let video_log = Rc::new(RefCell::new(Vec::new()));
-    let mut video = TeamsPersonalLibraryCall::connected(
+    let mut video = TeamsPersonalLibraryCall::with_transport(
         AccountId("teams-personal".into()),
         FakePersonalCallTransport::recording(Rc::clone(&video_log)),
     );
@@ -83,7 +83,7 @@ fn personal_call_transport_reports_ringing() {
     use xbabel_core::{IncomingCallOffer, Participant};
 
     let log = Rc::new(RefCell::new(Vec::new()));
-    let mut call = TeamsPersonalLibraryCall::connected(
+    let mut call = TeamsPersonalLibraryCall::with_transport(
         AccountId("teams-personal".into()),
         FakePersonalCallTransport::recording(Rc::clone(&log)),
     );
@@ -124,7 +124,7 @@ fn personal_call_transport_reports_answer() {
     use xbabel_core::{IncomingCallOffer, Participant};
 
     let log = Rc::new(RefCell::new(Vec::new()));
-    let mut call = TeamsPersonalLibraryCall::connected(
+    let mut call = TeamsPersonalLibraryCall::with_transport(
         AccountId("teams-personal".into()),
         FakePersonalCallTransport::recording(Rc::clone(&log)),
     );
@@ -155,7 +155,7 @@ fn personal_call_transport_reports_reject() {
     use xbabel_core::{IncomingCallOffer, Participant};
 
     let log = Rc::new(RefCell::new(Vec::new()));
-    let mut call = TeamsPersonalLibraryCall::connected(
+    let mut call = TeamsPersonalLibraryCall::with_transport(
         AccountId("teams-personal".into()),
         FakePersonalCallTransport::recording(Rc::clone(&log)),
     );
@@ -187,7 +187,7 @@ fn personal_call_transport_reports_hangup() {
     use xbabel_core::{IncomingCallOffer, Participant};
 
     let log = Rc::new(RefCell::new(Vec::new()));
-    let mut call = TeamsPersonalLibraryCall::connected(
+    let mut call = TeamsPersonalLibraryCall::with_transport(
         AccountId("teams-personal".into()),
         FakePersonalCallTransport::recording(Rc::clone(&log)),
     );
@@ -216,7 +216,7 @@ fn personal_call_transport_reports_mute() {
     use xbabel_core::{IncomingCallOffer, Participant};
 
     let log = Rc::new(RefCell::new(Vec::new()));
-    let mut call = TeamsPersonalLibraryCall::connected(
+    let mut call = TeamsPersonalLibraryCall::with_transport(
         AccountId("teams-personal".into()),
         FakePersonalCallTransport::recording(Rc::clone(&log)),
     );
