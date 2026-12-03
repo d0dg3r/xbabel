@@ -6,7 +6,7 @@
 
 **Touches:** crates/xbabel-core/src/diagnostics.rs
 
-**Status:** ready-for-agent
+**Status:** claimed
 
 - [ ] Diagnostics-Modul: die Installation in ein übergebenes Verzeichnis erzeugt dort `diagnostics.log`.
 - [ ] Diagnostics-Modul: ein fehlendes Verzeichnis wird angelegt.
