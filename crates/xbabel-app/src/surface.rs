@@ -844,6 +844,16 @@ pub fn shell_geometry() -> &'static ShellGeometry {
     &GEOMETRY
 }
 
+/// Logical px cap for max-measure columns (`w_full` + `max_w`): min(available, 920).
+pub fn content_max_measure_column_cap_px() -> u16 {
+    shell_geometry().content_max_measure_px
+}
+
+/// Single GPUI length conversion for shell geometry tokens (ADR-0020).
+pub fn shell_geometry_px(length_px: u16) -> gpui_kit::Pixels {
+    gpui_kit::px(f32::from(length_px))
+}
+
 /// Whether a Hub stage interior fills the workspace or honours content max-measure.
 #[allow(dead_code)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -874,7 +884,7 @@ pub fn stage_layout_mode(surface: HubStageSurface) -> StageLayoutMode {
 
 /// Readable width cap for **DraftProposal** preview body (Variant B stage fill + measure).
 pub fn drafts_preview_content_max_measure_px() -> u16 {
-    shell_geometry().content_max_measure_px
+    content_max_measure_column_cap_px()
 }
 
 /// Main-column regions on idle Calls (directory search above empty state).
@@ -975,6 +985,24 @@ mod tests {
     #[test]
     fn shell_geometry_calendar_column_min_width_matches_readability_floor() {
         assert_eq!(shell_geometry().calendar_column_min_width_px, 96);
+    }
+
+    #[test]
+    fn content_max_measure_cap_is_shared_across_reading_surfaces() {
+        let cap = content_max_measure_column_cap_px();
+        assert_eq!(cap, 920);
+        assert_eq!(drafts_preview_content_max_measure_px(), cap);
+        assert_eq!(conversation_transcript().content_max_measure_px, cap);
+        assert_eq!(calls_idle_arrangement().main_max_measure_px, cap);
+    }
+
+    #[test]
+    fn shell_geometry_px_matches_direct_gpui_conversion() {
+        let gap = shell_geometry().gap_px;
+        assert_eq!(
+            format!("{:?}", shell_geometry_px(gap)),
+            format!("{:?}", gpui_kit::px(f32::from(gap))),
+        );
     }
 
     #[test]

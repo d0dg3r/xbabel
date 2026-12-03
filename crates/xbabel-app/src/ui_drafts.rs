@@ -70,7 +70,7 @@ impl XbabelHubView {
             .gap_4()
             .child(
                 v_flex()
-                    .w(px(f32::from(geometry.drafts_list_width_px)))
+                    .w(surface::shell_geometry_px(geometry.drafts_list_width_px))
                     .min_h_0()
                     .h_full()
                     .gap_2()
@@ -95,7 +95,8 @@ impl XbabelHubView {
                     .items_center()
                     .child(
                         v_flex()
-                            .w(px(f32::from(preview_measure)))
+                            .w_full()
+                            .max_w(surface::shell_geometry_px(preview_measure))
                             .min_w_0()
                             .flex_1()
                             .min_h_0()

@@ -42,13 +42,7 @@ fn today_card_bg() -> Rgba {
 }
 
 fn calendar_grid_column_min_w() -> gpui::Pixels {
-    px(f32::from(
-        surface::shell_geometry().calendar_column_min_width_px,
-    ))
-}
-
-fn shell_geometry_px(length_px: u16) -> gpui::Pixels {
-    px(f32::from(length_px))
+    surface::shell_geometry_px(surface::shell_geometry().calendar_column_min_width_px)
 }
 
 impl XbabelHubView {
@@ -298,7 +292,10 @@ impl XbabelHubView {
                             .justify_center()
                             .child(
                                 v_flex()
-                                    .w(px(f32::from(transcript.content_max_measure_px)))
+                                    .w_full()
+                                    .max_w(surface::shell_geometry_px(
+                                        transcript.content_max_measure_px,
+                                    ))
                                     .min_w_0()
                                     .gap_2()
                                     .children({
@@ -775,7 +772,7 @@ impl XbabelHubView {
         let video = self.hub.call_video_account().cloned();
         let media = self.hub.call_media_surface();
         let arrangement = surface::calls_idle_arrangement();
-        let shell_gap = shell_geometry_px(surface::shell_geometry().gap_px);
+        let shell_gap = surface::shell_geometry_px(surface::shell_geometry().gap_px);
         let paints = self.chats_and_calls_paints();
         let meta = Self::shell_face(surface::ShellPage::Calls, surface::ShellStep::Meta);
         let body = Self::shell_face(surface::ShellPage::Calls, surface::ShellStep::Body);
@@ -844,7 +841,7 @@ impl XbabelHubView {
                     .gap(shell_gap)
                     .child(
                         v_flex()
-                            .w(shell_geometry_px(arrangement.side_width_px))
+                            .w(surface::shell_geometry_px(arrangement.side_width_px))
                             .min_h_0()
                             .h_full()
                             .gap_2()
@@ -859,7 +856,9 @@ impl XbabelHubView {
                             .child(
                                 v_flex()
                                     .w_full()
-                                    .max_w(shell_geometry_px(arrangement.main_max_measure_px))
+                                    .max_w(surface::shell_geometry_px(
+                                        arrangement.main_max_measure_px,
+                                    ))
                                     .flex_1()
                                     .min_h_0()
                                     .gap_2()
@@ -2409,6 +2408,7 @@ impl XbabelHubView {
         v_flex()
             .flex_1()
             .h_full()
+            .min_h_0()
             .min_w_0()
             .p_5()
             .gap_4()
@@ -3091,7 +3091,8 @@ impl XbabelHubView {
         }
     }
     pub(crate) fn render_inspector(&self, cx: &mut Context<Self>) -> impl IntoElement {
-        let inspector_w = shell_geometry_px(surface::shell_geometry().inspector_width_px);
+        let inspector_w =
+            surface::shell_geometry_px(surface::shell_geometry().inspector_width_px);
         v_flex()
             .w(inspector_w)
             .flex_none()

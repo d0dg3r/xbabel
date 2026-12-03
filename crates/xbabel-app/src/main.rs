@@ -69,10 +69,6 @@ fn surface_rgba(color: surface::SurfaceColor) -> Rgba {
     }
 }
 
-fn shell_geometry_px(length_px: u16) -> Pixels {
-    px(f32::from(length_px))
-}
-
 fn rail_label(label: impl Into<SharedString>) -> impl IntoElement {
     let copy = surface::rail_and_filter_copy();
     div()
@@ -768,7 +764,7 @@ impl XbabelHubView {
 
     fn render_titlebar(&self, cx: &mut Context<Self>) -> impl IntoElement {
         let filter = self.hub.context_filter();
-        let rail_w = shell_geometry_px(surface::shell_geometry().rail_width_px);
+        let rail_w = surface::shell_geometry_px(surface::shell_geometry().rail_width_px);
         h_flex()
             .w_full()
             .h(px(46.))
@@ -852,7 +848,7 @@ impl XbabelHubView {
 
     fn render_rail(&self, cx: &mut Context<Self>) -> impl IntoElement {
         let section = self.hub.section();
-        let rail_w = shell_geometry_px(surface::shell_geometry().rail_width_px);
+        let rail_w = surface::shell_geometry_px(surface::shell_geometry().rail_width_px);
 
         v_flex()
             .w(rail_w)
@@ -1175,8 +1171,8 @@ fn main() {
             gpui_kit::open_window(
                 WindowOptions {
                     window_min_size: Some(size(
-                        shell_geometry_px(min.width_px),
-                        shell_geometry_px(min.height_px),
+                        surface::shell_geometry_px(min.width_px),
+                        surface::shell_geometry_px(min.height_px),
                     )),
                     ..Default::default()
                 },
