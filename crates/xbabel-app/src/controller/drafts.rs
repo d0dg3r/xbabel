@@ -212,6 +212,7 @@ impl HubController {
                     end_epoch_secs: end,
                     description: draft.description.clone(),
                     location: draft.location.clone(),
+                    attendee_email: None,
                 });
                 self.composer_prefill = None;
                 self.set_section(HubSection::Calendar);

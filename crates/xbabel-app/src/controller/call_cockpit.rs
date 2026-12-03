@@ -1,5 +1,53 @@
 use super::*;
-use xbabel_core::{CockpitSlot, CompanionWidget};
+use chrono::{NaiveDateTime, NaiveTime};
+use xbabel_core::{
+    CockpitSlot, CompanionWidget, MailAttachmentMeta, MailMessage, Participant, PersonId,
+    UnifiedEvent, normalize_email,
+};
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CockpitMailItem {
+    pub message: MailMessage,
+    pub display_subject: String,
+    pub expanded: bool,
+    pub body: Option<String>,
+    pub attachments: Vec<MailAttachmentMeta>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CockpitParticipantChip {
+    pub id: String,
+    pub display_name: String,
+    pub email: Option<String>,
+    pub selected: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CockpitMailsViewModel {
+    pub participant_chips: Vec<CockpitParticipantChip>,
+    pub active_participant: Option<Participant>,
+    #[cfg_attr(not(test), allow(dead_code))]
+    pub person_id: Option<PersonId>,
+    pub email: Option<String>,
+    pub missing_identity_notice: Option<String>,
+    pub empty_notice: Option<String>,
+    pub items: Vec<CockpitMailItem>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CockpitFreeSlot {
+    pub start_epoch_secs: i64,
+    pub end_epoch_secs: i64,
+    pub label: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CockpitKalenderViewModel {
+    pub participant_chips: Vec<CockpitParticipantChip>,
+    pub active_participant: Option<Participant>,
+    pub shared_events: Vec<UnifiedEvent>,
+    pub free_slots: Vec<CockpitFreeSlot>,
+}
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CockpitWidgetPill {
@@ -181,12 +229,384 @@ impl HubController {
         self.persist_config()
     }
 
+    pub fn call_cockpit_create_event_with_person_label(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => "Termin mit Person erstellen",
+            InterfaceLanguage::English => "Create event with person",
+        }
+    }
+
+    pub fn call_cockpit_pick_slot_label(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => "Wählen",
+            InterfaceLanguage::English => "Pick",
+        }
+    }
+
+    pub fn call_cockpit_free_slots_heading(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => "Eigene freie Slots",
+            InterfaceLanguage::English => "Your free slots",
+        }
+    }
+
+    pub fn call_cockpit_no_mails_label(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => "Keine Mails im Cache.",
+            InterfaceLanguage::English => "No Mails in cache.",
+        }
+    }
+
+    pub fn call_cockpit_no_shared_events_label(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => "Keine gemeinsamen Termine.",
+            InterfaceLanguage::English => "No shared events.",
+        }
+    }
+
+    pub fn call_cockpit_attachments_label(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => "Anhänge",
+            InterfaceLanguage::English => "Attachments",
+        }
+    }
+
+    pub fn calendar_attendee_placeholder(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => "Teilnehmer-E-Mail (optional)",
+            InterfaceLanguage::English => "Attendee email (optional)",
+        }
+    }
+
     pub fn send_call_chat_text(&mut self, text: &str) -> Result<(), ProviderError> {
         let conversation_id = self
             .active_call_conversation_id
             .clone()
             .ok_or_else(|| ProviderError::new(self.settings_conversation_missing()))?;
         self.send_conversation_text(&conversation_id, text)
+    }
+
+    pub fn active_call_participants(&self) -> Vec<Participant> {
+        if self.active_call_account().is_none() {
+            return Vec::new();
+        }
+        let conv_participants = self
+            .active_call_conversation_id
+            .as_deref()
+            .and_then(|id| self.conversation_participants.get(id));
+
+        if let Some(surface) = self.call_media_surface()
+            && !surface.tiles.is_empty()
+        {
+            let mut out: Vec<Participant> = Vec::new();
+            for tile in surface.tiles {
+                let mut participant = tile.participant;
+                if participant.email.is_none()
+                    && let Some(list) = conv_participants
+                    && let Some(known) = list.iter().find(|p| p.id == participant.id)
+                {
+                    participant.email = known.email.clone();
+                }
+                if !out.iter().any(|existing| existing.id == participant.id) {
+                    out.push(participant);
+                }
+            }
+            return out;
+        }
+
+        if let Some(list) = conv_participants
+            && !list.is_empty()
+        {
+            return list.clone();
+        }
+
+        if let Some(conv_id) = self.active_call_conversation_id.as_deref()
+            && let Some(conv) = self.cached_conversations.iter().find(|c| c.id == conv_id)
+        {
+            return vec![Participant {
+                id: conv.id.clone(),
+                display_name: conv.title.clone(),
+                email: None,
+            }];
+        }
+
+        Vec::new()
+    }
+
+    pub fn active_cockpit_participant(&self) -> Option<Participant> {
+        let participants = self.active_call_participants();
+        if let Some(selected_id) = self.cockpit_selected_participant_id.as_deref()
+            && let Some(found) = participants.iter().find(|p| p.id == selected_id)
+        {
+            return Some(found.clone());
+        }
+        participants.into_iter().next()
+    }
+
+    pub fn select_cockpit_participant(&mut self, participant_id: &str) -> bool {
+        let exists = self
+            .active_call_participants()
+            .into_iter()
+            .any(|p| p.id == participant_id);
+        if exists {
+            self.cockpit_selected_participant_id = Some(participant_id.to_string());
+            self.cockpit_opened_mail_id = None;
+            true
+        } else {
+            false
+        }
+    }
+
+    fn cockpit_participant_chips(
+        &self,
+        active: Option<&Participant>,
+    ) -> Vec<CockpitParticipantChip> {
+        let participants = self.active_call_participants();
+        if participants.len() <= 1 {
+            return Vec::new();
+        }
+        let active_id = active.map(|p| p.id.as_str());
+        participants
+            .into_iter()
+            .map(|p| {
+                let selected = Some(p.id.as_str()) == active_id;
+                CockpitParticipantChip {
+                    id: p.id,
+                    display_name: p.display_name,
+                    email: p.email,
+                    selected,
+                }
+            })
+            .collect()
+    }
+
+    pub fn call_cockpit_mails(&self, now_epoch_secs: i64) -> CockpitMailsViewModel {
+        let active_participant = self.active_cockpit_participant();
+        let participant_chips = self.cockpit_participant_chips(active_participant.as_ref());
+        let email = active_participant
+            .as_ref()
+            .and_then(|p| p.email.as_deref())
+            .map(normalize_email)
+            .filter(|e| !e.is_empty());
+
+        let Some(email) = email else {
+            return CockpitMailsViewModel {
+                participant_chips,
+                active_participant,
+                person_id: None,
+                email: None,
+                missing_identity_notice: Some(self.person_missing_mail_identity().to_string()),
+                empty_notice: None,
+                items: Vec::new(),
+            };
+        };
+
+        let person = self.person_mail_index.resolve_by_email(&email);
+        let person_id = person.map(|p| p.id.clone());
+        let messages = person_id
+            .as_ref()
+            .map(|id| {
+                self.person_mail_index
+                    .history_for(id, self.context_filter, now_epoch_secs)
+            })
+            .unwrap_or_default();
+
+        let items: Vec<CockpitMailItem> = messages
+            .into_iter()
+            .map(|message| {
+                let expanded = self.cockpit_opened_mail_id.as_deref() == Some(message.id.as_str());
+                let display_subject = if message.subject.is_empty() {
+                    self.person_missing_subject().to_string()
+                } else {
+                    message.subject.clone()
+                };
+                let body = if expanded { message.body.clone() } else { None };
+                let attachments = if expanded {
+                    message.attachments.clone()
+                } else {
+                    Vec::new()
+                };
+                CockpitMailItem {
+                    message,
+                    display_subject,
+                    expanded,
+                    body,
+                    attachments,
+                }
+            })
+            .collect();
+
+        let empty_notice = items
+            .is_empty()
+            .then(|| self.call_cockpit_no_mails_label().to_string());
+
+        CockpitMailsViewModel {
+            participant_chips,
+            active_participant,
+            person_id,
+            email: Some(email),
+            missing_identity_notice: None,
+            empty_notice,
+            items,
+        }
+    }
+
+    pub fn toggle_cockpit_mail_open(&mut self, message_id: &str) -> bool {
+        if self.cockpit_opened_mail_id.as_deref() == Some(message_id) {
+            self.cockpit_opened_mail_id = None;
+            false
+        } else {
+            self.cockpit_opened_mail_id = Some(message_id.to_string());
+            true
+        }
+    }
+
+    pub fn call_cockpit_kalender(&self, now: DateTime<Local>) -> CockpitKalenderViewModel {
+        let active_participant = self.active_cockpit_participant();
+        let participant_chips = self.cockpit_participant_chips(active_participant.as_ref());
+        let visible = self.visible_events();
+        let mut shared_events: Vec<UnifiedEvent> = active_participant
+            .as_ref()
+            .map(|participant| {
+                visible
+                    .iter()
+                    .copied()
+                    .filter(|ev| event_matches_participant(ev, participant))
+                    .cloned()
+                    .collect()
+            })
+            .unwrap_or_default();
+        shared_events.sort_by_key(|ev| ev.start_epoch_secs);
+
+        let free_slots = self.upcoming_free_slots(now, &visible, 4);
+
+        CockpitKalenderViewModel {
+            participant_chips,
+            active_participant,
+            shared_events,
+            free_slots,
+        }
+    }
+
+    pub fn schedule_event_with_cockpit_participant(
+        &mut self,
+        slot: Option<CockpitFreeSlot>,
+        now: DateTime<Local>,
+    ) -> Result<EventEditorPrefill, ProviderError> {
+        let participant = self.active_cockpit_participant().ok_or_else(|| {
+            ProviderError::new(match self.interface_language {
+                InterfaceLanguage::German => "Kein aktiver Call-Participant gefunden",
+                InterfaceLanguage::English => "No active Call Participant found",
+            })
+        })?;
+        let chosen_slot = match slot {
+            Some(s) => s,
+            None => {
+                let visible = self.visible_events();
+                self.upcoming_free_slots(now, &visible, 1)
+                    .into_iter()
+                    .next()
+                    .unwrap_or_else(|| {
+                        let start = now.timestamp() + 1800;
+                        CockpitFreeSlot {
+                            start_epoch_secs: start,
+                            end_epoch_secs: start + 1800,
+                            label: String::new(),
+                        }
+                    })
+            }
+        };
+        let attendee_email = participant
+            .email
+            .as_deref()
+            .map(normalize_email)
+            .filter(|e| !e.is_empty());
+        let prefill = EventEditorPrefill {
+            event_id: None,
+            title: format!("Follow-up · {}", participant.display_name),
+            start_epoch_secs: chosen_slot.start_epoch_secs,
+            end_epoch_secs: chosen_slot.end_epoch_secs,
+            description: attendee_email
+                .as_deref()
+                .map(|email| format!("Teilnehmer: {email}")),
+            location: None,
+            attendee_email,
+        };
+        self.event_editor_prefill = Some(prefill.clone());
+        self.composer_prefill = None;
+        self.set_section(HubSection::Calendar);
+        Ok(prefill)
+    }
+
+    fn upcoming_free_slots(
+        &self,
+        now: DateTime<Local>,
+        visible: &[&UnifiedEvent],
+        max_slots: usize,
+    ) -> Vec<CockpitFreeSlot> {
+        let today = now.date_naive();
+        let now_ts = now.timestamp();
+        let mut slots = Vec::new();
+
+        for day_offset in 0..7_i64 {
+            let date = today + Duration::days(day_offset);
+            for minutes in (8 * 60..18 * 60).step_by(30) {
+                let Some(start_t) = NaiveTime::from_hms_opt(minutes / 60, minutes % 60, 0) else {
+                    continue;
+                };
+                let end_minutes = minutes + 30;
+                let Some(end_t) = NaiveTime::from_hms_opt(end_minutes / 60, end_minutes % 60, 0)
+                else {
+                    continue;
+                };
+                let Some(local_start) = Local
+                    .from_local_datetime(&NaiveDateTime::new(date, start_t))
+                    .earliest()
+                else {
+                    continue;
+                };
+                let Some(local_end) = Local
+                    .from_local_datetime(&NaiveDateTime::new(date, end_t))
+                    .earliest()
+                else {
+                    continue;
+                };
+                let start_ts = local_start.timestamp();
+                let end_ts = local_end.timestamp();
+                if start_ts < now_ts {
+                    continue;
+                }
+                let busy = visible.iter().any(|ev| {
+                    ev.all_day_date.is_none()
+                        && ev.start_epoch_secs < end_ts
+                        && ev.end_epoch_secs > start_ts
+                });
+                if busy {
+                    continue;
+                }
+                let day_prefix = match (self.interface_language, day_offset) {
+                    (InterfaceLanguage::German, 0) => "Heute".to_string(),
+                    (InterfaceLanguage::German, 1) => "Morgen".to_string(),
+                    (InterfaceLanguage::English, 0) => "Today".to_string(),
+                    (InterfaceLanguage::English, 1) => "Tomorrow".to_string(),
+                    _ => date.format("%Y-%m-%d").to_string(),
+                };
+                let label = format!(
+                    "{day_prefix} · {}–{}",
+                    start_t.format("%H:%M"),
+                    end_t.format("%H:%M")
+                );
+                slots.push(CockpitFreeSlot {
+                    start_epoch_secs: start_ts,
+                    end_epoch_secs: end_ts,
+                    label,
+                });
+                if slots.len() >= max_slots {
+                    return slots;
+                }
+            }
+        }
+        slots
     }
 
     fn cockpit_widget_title(&self, widget: CompanionWidget) -> String {
@@ -204,6 +624,42 @@ impl HubController {
             CompanionWidget::Kalender => "Kalender".to_string(),
         }
     }
+}
+
+fn event_matches_participant(ev: &UnifiedEvent, participant: &Participant) -> bool {
+    let email = participant
+        .email
+        .as_deref()
+        .map(normalize_email)
+        .filter(|e| !e.is_empty());
+    let name = participant.display_name.trim().to_ascii_lowercase();
+
+    let mut haystacks = vec![ev.title.as_str()];
+    if let Some(desc) = ev.description.as_deref() {
+        haystacks.push(desc);
+    }
+    if let Some(loc) = ev.location.as_deref() {
+        haystacks.push(loc);
+    }
+
+    haystacks.into_iter().any(|raw| {
+        let lower = raw.to_ascii_lowercase();
+        if let Some(ref email) = email
+            && lower.contains(email)
+        {
+            return true;
+        }
+        if name.is_empty() {
+            return false;
+        }
+        if name.len() >= 3 {
+            lower.contains(&name)
+        } else {
+            lower
+                .split(|c: char| !c.is_alphanumeric())
+                .any(|token| token == name)
+        }
+    })
 }
 
 #[cfg(test)]
@@ -262,7 +718,8 @@ mod tests {
     }
 
     #[test]
-    fn default_call_cockpit_mounts_chat_bottom_mails_right_top_kalender_right_bottom_with_live_in_call_chat() {
+    fn default_call_cockpit_mounts_chat_bottom_mails_right_top_kalender_right_bottom_with_live_in_call_chat()
+     {
         let (mut hub, _org) = hub_with_active_org_call();
         let view = hub.call_cockpit_view();
 
@@ -271,7 +728,9 @@ mod tests {
             Some((CompanionWidget::Chat, CockpitSlot::Bottom))
         );
         assert_eq!(
-            view.right_top.as_ref().map(|panel| (panel.widget, panel.slot)),
+            view.right_top
+                .as_ref()
+                .map(|panel| (panel.widget, panel.slot)),
             Some((CompanionWidget::Mails, CockpitSlot::RightTop))
         );
         assert_eq!(
@@ -407,14 +866,7 @@ mod tests {
             swapped.right_bottom.as_ref().map(|p| p.widget),
             Some(CompanionWidget::Kalender)
         );
-        assert!(
-            swapped
-                .right_top
-                .as_ref()
-                .expect("right-top")
-                .slot_buttons[1]
-                .active
-        );
+        assert!(swapped.right_top.as_ref().expect("right-top").slot_buttons[1].active);
 
         hub.set_cockpit_widget_open(CompanionWidget::Kalender, false)
             .expect("collapse kalender");
@@ -516,5 +968,691 @@ mod tests {
             xbabel_core::CallEvent::State(xbabel_core::CallState::Dialing),
         );
         assert_eq!(hub.active_call_account(), Some(&org));
+    }
+
+    #[test]
+    fn call_cockpit_mails_resolves_active_participant_and_expands_body_and_attachments() {
+        use xbabel_core::{
+            AddressBookEntry, CallEvent, CallMediaSurface, CallTile, MailAttachmentMeta,
+            MailMessage, Participant,
+        };
+
+        let (mut hub, org) = hub_with_active_org_call();
+        let ada = Participant {
+            id: "ada".into(),
+            display_name: "Ada Lovelace".into(),
+            email: Some("ada@example.com".into()),
+        };
+        hub.apply_call_event(
+            org,
+            CallEvent::Media(CallMediaSurface {
+                tiles: vec![CallTile { participant: ada }],
+                shared_screen: None,
+            }),
+        );
+        hub.person_mail_index_mut()
+            .ingest_address_book(vec![AddressBookEntry {
+                source_id: "ab-work".into(),
+                display_name: "Ada Lovelace".into(),
+                emails: vec!["ada@example.com".into()],
+                phones: Vec::new(),
+                context: ContextKind::Work,
+            }]);
+        hub.person_mail_index_mut().ingest_mail(vec![
+            MailMessage {
+                id: "m-work".into(),
+                source_id: "mail-work".into(),
+                context: ContextKind::Work,
+                subject: "Messwerte Q4".into(),
+                snippet: "Siehe Anhang".into(),
+                sent_at_epoch_secs: 1_700_000_200,
+                from: vec!["ada@example.com".into()],
+                to: Vec::new(),
+                cc: Vec::new(),
+                bcc: Vec::new(),
+                body: Some("Hallo, hier sind die Messwerte für Q4.".into()),
+                attachments: vec![MailAttachmentMeta {
+                    name: "messwerte-q4.pdf".into(),
+                    size_bytes: 2048,
+                    content_type: "application/pdf".into(),
+                }],
+            },
+            MailMessage {
+                id: "m-personal".into(),
+                source_id: "mail-personal".into(),
+                context: ContextKind::Personal,
+                subject: "Wochenende".into(),
+                snippet: "Bergtour".into(),
+                sent_at_epoch_secs: 1_700_000_100,
+                from: vec!["ada@example.com".into()],
+                to: Vec::new(),
+                cc: Vec::new(),
+                bcc: Vec::new(),
+                body: Some("Samstag 08:00?".into()),
+                attachments: Vec::new(),
+            },
+        ]);
+
+        hub.set_context_filter(ContextFilter::Work);
+        let view = hub.call_cockpit_mails(1_700_000_300);
+        assert_eq!(
+            view.active_participant
+                .as_ref()
+                .map(|p| p.display_name.as_str()),
+            Some("Ada Lovelace")
+        );
+        assert!(view.person_id.is_some());
+        assert_eq!(view.email.as_deref(), Some("ada@example.com"));
+        assert!(view.missing_identity_notice.is_none());
+        assert_eq!(view.items.len(), 1);
+        assert_eq!(view.items[0].message.id, "m-work");
+        assert!(!view.items[0].expanded);
+        assert!(view.items[0].body.is_none());
+        assert!(view.items[0].attachments.is_empty());
+
+        assert!(hub.toggle_cockpit_mail_open("m-work"));
+        let expanded = hub.call_cockpit_mails(1_700_000_300);
+        assert!(expanded.items[0].expanded);
+        assert_eq!(
+            expanded.items[0].body.as_deref(),
+            Some("Hallo, hier sind die Messwerte für Q4.")
+        );
+        assert_eq!(expanded.items[0].attachments.len(), 1);
+        assert_eq!(expanded.items[0].attachments[0].name, "messwerte-q4.pdf");
+        assert_eq!(expanded.items[0].attachments[0].size_bytes, 2048);
+
+        assert!(!hub.toggle_cockpit_mail_open("m-work"));
+        let collapsed = hub.call_cockpit_mails(1_700_000_300);
+        assert!(!collapsed.items[0].expanded);
+    }
+
+    #[test]
+    fn call_cockpit_mails_shows_missing_identity_notice_when_participant_has_no_email() {
+        let (mut hub, _org) = hub_with_active_org_call();
+
+        let de_view = hub.call_cockpit_mails(1_700_000_300);
+        assert_eq!(
+            de_view
+                .active_participant
+                .as_ref()
+                .map(|p| p.display_name.as_str()),
+            Some("Ada")
+        );
+        assert!(de_view.person_id.is_none());
+        assert!(de_view.email.is_none());
+        assert!(de_view.items.is_empty());
+        assert_eq!(
+            de_view.missing_identity_notice.as_deref(),
+            Some("keine Mail-Identität")
+        );
+
+        hub.resolve_interface_language("en");
+        let en_view = hub.call_cockpit_mails(1_700_000_300);
+        assert_eq!(
+            en_view.missing_identity_notice.as_deref(),
+            Some("No mail identity")
+        );
+    }
+
+    #[test]
+    fn call_cockpit_kalender_lists_matching_events_and_upcoming_free_slots() {
+        use chrono::{Local, NaiveDate, NaiveDateTime, NaiveTime, TimeZone};
+        use xbabel_core::{CallEvent, CallMediaSurface, CallTile, Participant, UnifiedEvent};
+
+        let (mut hub, org) = hub_with_active_org_call();
+        let ada = Participant {
+            id: "ada".into(),
+            display_name: "Ada Lovelace".into(),
+            email: Some("ada@example.com".into()),
+        };
+        hub.apply_call_event(
+            org,
+            CallEvent::Media(CallMediaSurface {
+                tiles: vec![CallTile { participant: ada }],
+                shared_screen: None,
+            }),
+        );
+
+        let day = NaiveDate::from_ymd_opt(2026, 12, 3).expect("date");
+        let local_ts = |h: u32, m: u32| -> i64 {
+            let ndt = NaiveDateTime::new(day, NaiveTime::from_hms_opt(h, m, 0).expect("time"));
+            Local
+                .from_local_datetime(&ndt)
+                .single()
+                .expect("local")
+                .timestamp()
+        };
+        let now = Local
+            .from_local_datetime(&NaiveDateTime::new(
+                day,
+                NaiveTime::from_hms_opt(9, 45, 0).expect("time"),
+            ))
+            .single()
+            .expect("now");
+
+        // Store 3 events: one matching by email in description, one by name in title, one unrelated busy block 10:00-11:00.
+        let mut store = SqliteHubStore::open_in_memory().expect("store");
+        store
+            .upsert_unified_event(&UnifiedEvent {
+                id: "ev-email".into(),
+                title: "Architektur-Review".into(),
+                start_epoch_secs: local_ts(14, 0),
+                end_epoch_secs: local_ts(15, 0),
+                description: Some("Teilnehmer: ada@example.com".into()),
+                ..UnifiedEvent::default()
+            })
+            .expect("upsert");
+        store
+            .upsert_unified_event(&UnifiedEvent {
+                id: "ev-name".into(),
+                title: "1:1 Ada Lovelace".into(),
+                start_epoch_secs: local_ts(11, 30),
+                end_epoch_secs: local_ts(12, 0),
+                ..UnifiedEvent::default()
+            })
+            .expect("upsert");
+        store
+            .upsert_unified_event(&UnifiedEvent {
+                id: "ev-busy".into(),
+                title: "Zahnarzt".into(),
+                start_epoch_secs: local_ts(10, 0),
+                end_epoch_secs: local_ts(11, 0),
+                ..UnifiedEvent::default()
+            })
+            .expect("upsert");
+
+        let mut hub_with_events =
+            HubController::boot(hub.config().clone(), Box::new(store)).expect("boot");
+        hub_with_events.attach_org_library_chat(TeamsOrgLibraryChat::connected(
+            AccountId("teams-org".into()),
+            vec![ConversationSummary {
+                id: "19:ada_me@unq.gbl.spaces".into(),
+                account_id: AccountId("teams-org".into()),
+                context: ContextKind::Work,
+                kind: ConversationKind::Direct,
+                title: "Ada".into(),
+                unread_count: 0,
+                latest_line: "hi".into(),
+                presence: None,
+            }],
+        ));
+        hub_with_events.attach_org_library_call(TeamsOrgLibraryCall::connected(
+            AccountId("teams-org".into()),
+            FakeOrgCallTransport::recording(Rc::new(RefCell::new(Vec::new()))),
+        ));
+        hub_with_events.refresh_live_inbox();
+        hub_with_events
+            .place_call("19:ada_me@unq.gbl.spaces")
+            .expect("call");
+        hub_with_events.apply_call_event(
+            AccountId("teams-org".into()),
+            CallEvent::Media(CallMediaSurface {
+                tiles: vec![CallTile {
+                    participant: Participant {
+                        id: "ada".into(),
+                        display_name: "Ada Lovelace".into(),
+                        email: Some("ada@example.com".into()),
+                    },
+                }],
+                shared_screen: None,
+            }),
+        );
+
+        let kalender = hub_with_events.call_cockpit_kalender(now);
+        assert_eq!(
+            kalender
+                .shared_events
+                .iter()
+                .map(|e| e.id.as_str())
+                .collect::<Vec<_>>(),
+            vec!["ev-name", "ev-email"]
+        );
+        // 10:00-11:00 is blocked by Zahnarzt and 11:30-12:00 is blocked by ev-name,
+        // so the first two free slots are 11:00-11:30 and 12:00-12:30.
+        assert!(!kalender.free_slots.is_empty());
+        assert_eq!(kalender.free_slots[0].start_epoch_secs, local_ts(11, 0));
+        assert_eq!(kalender.free_slots[0].end_epoch_secs, local_ts(11, 30));
+        assert_eq!(kalender.free_slots[1].start_epoch_secs, local_ts(12, 0));
+        assert_eq!(kalender.free_slots[1].end_epoch_secs, local_ts(12, 30));
+    }
+
+    #[test]
+    fn call_cockpit_kalender_schedule_action_and_slot_pick_prefill_event_editor_with_participant_email()
+     {
+        use chrono::{Local, NaiveDate, NaiveDateTime, NaiveTime, TimeZone};
+        use xbabel_core::{CallEvent, CallMediaSurface, CallTile, Participant};
+
+        let (mut hub, org) = hub_with_active_org_call();
+        hub.apply_call_event(
+            org,
+            CallEvent::Media(CallMediaSurface {
+                tiles: vec![CallTile {
+                    participant: Participant {
+                        id: "ada".into(),
+                        display_name: "Ada Lovelace".into(),
+                        email: Some("Ada@Example.com".into()),
+                    },
+                }],
+                shared_screen: None,
+            }),
+        );
+        let day = NaiveDate::from_ymd_opt(2026, 12, 3).expect("date");
+        let now = Local
+            .from_local_datetime(&NaiveDateTime::new(
+                day,
+                NaiveTime::from_hms_opt(9, 45, 0).expect("time"),
+            ))
+            .single()
+            .expect("now");
+
+        let kalender = hub.call_cockpit_kalender(now);
+        assert!(kalender.free_slots.len() >= 2);
+        let picked_slot = kalender.free_slots[1].clone();
+
+        hub.schedule_event_with_cockpit_participant(Some(picked_slot.clone()), now)
+            .expect("schedule with picked slot");
+        assert_eq!(hub.section(), HubSection::Calendar);
+        let prefill = hub.take_event_editor_prefill().expect("prefill");
+        assert_eq!(prefill.event_id, None);
+        assert_eq!(prefill.attendee_email.as_deref(), Some("ada@example.com"));
+        assert_eq!(prefill.start_epoch_secs, picked_slot.start_epoch_secs);
+        assert_eq!(prefill.end_epoch_secs, picked_slot.end_epoch_secs);
+        assert!(prefill.title.contains("Ada Lovelace"));
+
+        // Returning to Calls and clicking "Termin mit Person erstellen" (no explicit slot)
+        // prefills the participant's email and defaults to the first upcoming free slot.
+        hub.return_to_active_call();
+        hub.schedule_event_with_cockpit_participant(None, now)
+            .expect("schedule without explicit slot");
+        assert_eq!(hub.section(), HubSection::Calendar);
+        let default_prefill = hub.take_event_editor_prefill().expect("default prefill");
+        assert_eq!(
+            default_prefill.attendee_email.as_deref(),
+            Some("ada@example.com")
+        );
+        assert_eq!(
+            default_prefill.start_epoch_secs,
+            kalender.free_slots[0].start_epoch_secs
+        );
+        assert_eq!(
+            default_prefill.end_epoch_secs,
+            kalender.free_slots[0].end_epoch_secs
+        );
+    }
+
+    #[test]
+    fn call_cockpit_group_call_participant_chips_switch_mails_and_kalender() {
+        use chrono::{Local, NaiveDate, NaiveDateTime, NaiveTime, TimeZone};
+        use xbabel_core::{
+            AddressBookEntry, CallEvent, CallMediaSurface, CallTile, MailMessage, Participant,
+            UnifiedEvent,
+        };
+
+        let day = NaiveDate::from_ymd_opt(2026, 12, 3).expect("date");
+        let ts = |h: u32, m: u32| -> i64 {
+            Local
+                .from_local_datetime(&NaiveDateTime::new(
+                    day,
+                    NaiveTime::from_hms_opt(h, m, 0).expect("time"),
+                ))
+                .single()
+                .expect("ts")
+                .timestamp()
+        };
+        let now = Local
+            .from_local_datetime(&NaiveDateTime::new(
+                day,
+                NaiveTime::from_hms_opt(9, 0, 0).expect("time"),
+            ))
+            .single()
+            .expect("now");
+
+        let mut store = SqliteHubStore::open_in_memory().expect("store");
+        store
+            .upsert_unified_event(&UnifiedEvent {
+                id: "ev-ada".into(),
+                title: "Ada Design".into(),
+                start_epoch_secs: ts(10, 0),
+                end_epoch_secs: ts(10, 30),
+                ..UnifiedEvent::default()
+            })
+            .expect("upsert");
+        store
+            .upsert_unified_event(&UnifiedEvent {
+                id: "ev-linus".into(),
+                title: "Kernel Sync".into(),
+                start_epoch_secs: ts(11, 0),
+                end_epoch_secs: ts(11, 30),
+                description: Some("mit linus@example.com".into()),
+                ..UnifiedEvent::default()
+            })
+            .expect("upsert");
+
+        let org = AccountId("teams-org".into());
+        let config = HubConfig {
+            accounts: vec![AccountConfig {
+                id: org.clone(),
+                display_name: "Arbeit".into(),
+                provider: ProviderKind::TeamsOrg,
+                context: ContextKind::Work,
+            }],
+            ..HubConfig::default()
+        };
+        let mut hub = HubController::boot(config, Box::new(store)).expect("boot");
+        hub.attach_org_library_chat(TeamsOrgLibraryChat::connected(
+            org.clone(),
+            vec![ConversationSummary {
+                id: "19:group@thread.v2".into(),
+                account_id: org.clone(),
+                context: ContextKind::Work,
+                kind: ConversationKind::Group,
+                title: "Architektur".into(),
+                unread_count: 0,
+                latest_line: "hi".into(),
+                presence: None,
+            }],
+        ));
+        hub.attach_org_library_call(TeamsOrgLibraryCall::connected(
+            org.clone(),
+            FakeOrgCallTransport::recording(Rc::new(RefCell::new(Vec::new()))),
+        ));
+        hub.refresh_live_inbox();
+        hub.place_call("19:group@thread.v2").expect("group call");
+        hub.apply_call_event(
+            org,
+            CallEvent::Media(CallMediaSurface {
+                tiles: vec![
+                    CallTile {
+                        participant: Participant {
+                            id: "ada".into(),
+                            display_name: "Ada".into(),
+                            email: Some("ada@example.com".into()),
+                        },
+                    },
+                    CallTile {
+                        participant: Participant {
+                            id: "linus".into(),
+                            display_name: "Linus".into(),
+                            email: Some("linus@example.com".into()),
+                        },
+                    },
+                ],
+                shared_screen: None,
+            }),
+        );
+        hub.person_mail_index_mut().ingest_address_book(vec![
+            AddressBookEntry {
+                source_id: "ab".into(),
+                display_name: "Ada".into(),
+                emails: vec!["ada@example.com".into()],
+                phones: Vec::new(),
+                context: ContextKind::Work,
+            },
+            AddressBookEntry {
+                source_id: "ab".into(),
+                display_name: "Linus".into(),
+                emails: vec!["linus@example.com".into()],
+                phones: Vec::new(),
+                context: ContextKind::Work,
+            },
+        ]);
+        hub.person_mail_index_mut().ingest_mail(vec![
+            MailMessage {
+                id: "m-ada".into(),
+                source_id: "m".into(),
+                context: ContextKind::Work,
+                subject: "Ada Mail".into(),
+                snippet: "s".into(),
+                sent_at_epoch_secs: ts(8, 0),
+                from: vec!["ada@example.com".into()],
+                to: Vec::new(),
+                cc: Vec::new(),
+                bcc: Vec::new(),
+                body: Some("Ada Body".into()),
+                attachments: Vec::new(),
+            },
+            MailMessage {
+                id: "m-linus".into(),
+                source_id: "m".into(),
+                context: ContextKind::Work,
+                subject: "Linus Mail".into(),
+                snippet: "s".into(),
+                sent_at_epoch_secs: ts(8, 30),
+                from: vec!["linus@example.com".into()],
+                to: Vec::new(),
+                cc: Vec::new(),
+                bcc: Vec::new(),
+                body: Some("Linus Body".into()),
+                attachments: Vec::new(),
+            },
+        ]);
+
+        let mails_before = hub.call_cockpit_mails(ts(9, 0));
+        let kal_before = hub.call_cockpit_kalender(now);
+        assert_eq!(mails_before.participant_chips.len(), 2);
+        assert!(mails_before.participant_chips[0].selected);
+        assert!(!mails_before.participant_chips[1].selected);
+        assert_eq!(kal_before.participant_chips, mails_before.participant_chips);
+        assert_eq!(mails_before.items[0].message.id, "m-ada");
+        assert_eq!(kal_before.shared_events[0].id, "ev-ada");
+
+        assert!(hub.select_cockpit_participant("linus"));
+        let mails_after = hub.call_cockpit_mails(ts(9, 0));
+        let kal_after = hub.call_cockpit_kalender(now);
+        assert!(!mails_after.participant_chips[0].selected);
+        assert!(mails_after.participant_chips[1].selected);
+        assert_eq!(kal_after.participant_chips, mails_after.participant_chips);
+        assert_eq!(mails_after.items[0].message.id, "m-linus");
+        assert_eq!(kal_after.shared_events[0].id, "ev-linus");
+
+        hub.schedule_event_with_cockpit_participant(None, now)
+            .expect("schedule");
+        let prefill = hub.take_event_editor_prefill().expect("prefill");
+        assert_eq!(prefill.attendee_email.as_deref(), Some("linus@example.com"));
+    }
+
+    #[test]
+    fn call_cockpit_companion_labels_respect_interface_language() {
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+
+        hub.resolve_interface_language("de");
+        assert_eq!(
+            hub.call_cockpit_create_event_with_person_label(),
+            "Termin mit Person erstellen"
+        );
+        assert_eq!(hub.call_cockpit_pick_slot_label(), "Wählen");
+
+        hub.resolve_interface_language("en");
+        assert_eq!(
+            hub.call_cockpit_create_event_with_person_label(),
+            "Create event with person"
+        );
+        assert_eq!(hub.call_cockpit_pick_slot_label(), "Pick");
+    }
+
+    #[test]
+    fn call_directory_person_resolves_mails_and_kalender_before_media_tiles_arrive() {
+        use chrono::Local;
+        use xbabel_core::{AddressBookEntry, DirectoryPerson, MailMessage};
+
+        let org = AccountId("teams-org".into());
+        let config = HubConfig {
+            accounts: vec![AccountConfig {
+                id: org.clone(),
+                display_name: "Arbeit".into(),
+                provider: ProviderKind::TeamsOrg,
+                context: ContextKind::Work,
+            }],
+            ..HubConfig::default()
+        };
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(config, Box::new(store)).expect("boot");
+        hub.attach_org_library_chat(TeamsOrgLibraryChat::connected(org.clone(), Vec::new()));
+        hub.attach_org_library_call(TeamsOrgLibraryCall::connected(
+            org.clone(),
+            FakeOrgCallTransport::recording(Rc::new(RefCell::new(Vec::new()))),
+        ));
+        hub.note_live_session(org.clone(), 9222);
+        hub.person_mail_index_mut()
+            .ingest_address_book(vec![AddressBookEntry {
+                source_id: "ab".into(),
+                display_name: "Ada Lovelace".into(),
+                emails: vec!["ada@example.com".into()],
+                phones: Vec::new(),
+                context: ContextKind::Work,
+            }]);
+        hub.person_mail_index_mut().ingest_mail(vec![MailMessage {
+            id: "m1".into(),
+            source_id: "mail".into(),
+            context: ContextKind::Work,
+            subject: "Agenda".into(),
+            snippet: "Details".into(),
+            sent_at_epoch_secs: 1_700_000_000,
+            from: vec!["ada@example.com".into()],
+            to: Vec::new(),
+            cc: Vec::new(),
+            bcc: Vec::new(),
+            body: Some("Full agenda".into()),
+            attachments: Vec::new(),
+        }]);
+
+        let dir_person = DirectoryPerson {
+            id: "8:orgid:ada".into(),
+            account_id: org,
+            display_name: "Ada Lovelace".into(),
+            email: Some("ada@example.com".into()),
+        };
+        hub.call_directory_person(&dir_person, xbabel_core::CallStartMedia::Audio)
+            .expect("call directory person");
+
+        let mails = hub.call_cockpit_mails(1_700_000_100);
+        assert!(mails.participant_chips.is_empty());
+        assert_eq!(mails.email.as_deref(), Some("ada@example.com"));
+        assert_eq!(mails.items.len(), 1);
+        assert_eq!(mails.items[0].message.id, "m1");
+
+        let kal = hub.call_cockpit_kalender(Local::now());
+        assert!(kal.participant_chips.is_empty());
+        assert_eq!(
+            kal.active_participant
+                .as_ref()
+                .and_then(|p| p.email.as_deref()),
+            Some("ada@example.com")
+        );
+    }
+
+    #[test]
+    fn call_cockpit_hangup_clears_selected_participant_and_opened_mail() {
+        use xbabel_core::{
+            AddressBookEntry, CallEvent, CallMediaSurface, CallTile, MailMessage, Participant,
+        };
+
+        let (mut hub, org) = hub_with_active_org_call();
+        let tiles = vec![
+            CallTile {
+                participant: Participant {
+                    id: "ada".into(),
+                    display_name: "Ada".into(),
+                    email: Some("ada@example.com".into()),
+                },
+            },
+            CallTile {
+                participant: Participant {
+                    id: "linus".into(),
+                    display_name: "Linus".into(),
+                    email: Some("linus@example.com".into()),
+                },
+            },
+        ];
+        hub.apply_call_event(
+            org.clone(),
+            CallEvent::Media(CallMediaSurface {
+                tiles: tiles.clone(),
+                shared_screen: None,
+            }),
+        );
+        hub.person_mail_index_mut().ingest_address_book(vec![
+            AddressBookEntry {
+                source_id: "ab".into(),
+                display_name: "Ada".into(),
+                emails: vec!["ada@example.com".into()],
+                phones: Vec::new(),
+                context: ContextKind::Work,
+            },
+            AddressBookEntry {
+                source_id: "ab".into(),
+                display_name: "Linus".into(),
+                emails: vec!["linus@example.com".into()],
+                phones: Vec::new(),
+                context: ContextKind::Work,
+            },
+        ]);
+        hub.person_mail_index_mut().ingest_mail(vec![MailMessage {
+            id: "m-linus".into(),
+            source_id: "m".into(),
+            context: ContextKind::Work,
+            subject: "Linus Mail".into(),
+            snippet: "s".into(),
+            sent_at_epoch_secs: 1_700_000_000,
+            from: vec!["linus@example.com".into()],
+            to: Vec::new(),
+            cc: Vec::new(),
+            bcc: Vec::new(),
+            body: Some("Linus Body".into()),
+            attachments: Vec::new(),
+        }]);
+
+        assert!(hub.select_cockpit_participant("linus"));
+        assert!(hub.toggle_cockpit_mail_open("m-linus"));
+        hub.hangup_call(&org).expect("hangup");
+
+        hub.place_call("19:ada_me@unq.gbl.spaces")
+            .expect("second call");
+        hub.apply_call_event(
+            org,
+            CallEvent::Media(CallMediaSurface {
+                tiles,
+                shared_screen: None,
+            }),
+        );
+
+        let mails = hub.call_cockpit_mails(1_700_000_100);
+        assert_eq!(
+            mails.active_participant.as_ref().map(|p| p.id.as_str()),
+            Some("ada")
+        );
+        assert!(hub.select_cockpit_participant("linus"));
+        let linus_mails = hub.call_cockpit_mails(1_700_000_100);
+        assert!(!linus_mails.items[0].expanded);
+    }
+
+    #[test]
+    fn call_cockpit_mails_reports_empty_notice_when_email_is_known_without_cached_mails() {
+        use xbabel_core::{CallEvent, CallMediaSurface, CallTile, Participant};
+
+        let (mut hub, org) = hub_with_active_org_call();
+        hub.apply_call_event(
+            org,
+            CallEvent::Media(CallMediaSurface {
+                tiles: vec![CallTile {
+                    participant: Participant {
+                        id: "ada".into(),
+                        display_name: "Ada Lovelace".into(),
+                        email: Some("ada@example.com".into()),
+                    },
+                }],
+                shared_screen: None,
+            }),
+        );
+
+        let de = hub.call_cockpit_mails(1_700_000_100);
+        assert!(de.missing_identity_notice.is_none());
+        assert!(de.items.is_empty());
+        assert_eq!(de.empty_notice.as_deref(), Some("Keine Mails im Cache."));
+
+        hub.resolve_interface_language("en");
+        let en = hub.call_cockpit_mails(1_700_000_100);
+        assert_eq!(en.empty_notice.as_deref(), Some("No Mails in cache."));
     }
 }

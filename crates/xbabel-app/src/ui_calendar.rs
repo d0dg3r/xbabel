@@ -935,6 +935,9 @@ impl XbabelHubView {
         self.ed_location_input.update(cx, |i, cx| {
             i.set_value(prefill.location.unwrap_or_default(), window, cx)
         });
+        self.ed_attendee_input.update(cx, |i, cx| {
+            i.set_value(prefill.attendee_email.unwrap_or_default(), window, cx)
+        });
         self.ed_custom_link_input
             .update(cx, |i, cx| i.set_value("", window, cx));
         // Event-Editor UI has no description field yet; keep value on the prefill model only.
@@ -958,6 +961,8 @@ impl XbabelHubView {
         self.ed_end_input
             .update(cx, |i, cx| i.set_value("11:00", window, cx));
         self.ed_location_input
+            .update(cx, |i, cx| i.set_value("", window, cx));
+        self.ed_attendee_input
             .update(cx, |i, cx| i.set_value("", window, cx));
         self.ed_custom_link_input
             .update(cx, |i, cx| i.set_value("", window, cx));
@@ -995,6 +1000,8 @@ impl XbabelHubView {
         self.ed_location_input.update(cx, |i, cx| {
             i.set_value(ev.location.unwrap_or_default(), window, cx)
         });
+        self.ed_attendee_input
+            .update(cx, |i, cx| i.set_value("", window, cx));
         if let Some(link) = ev.meeting_links.first() {
             if link.platform == MeetingPlatform::Jitsi {
                 self.ed_link_mode = EditorLinkMode::Jitsi;
@@ -1058,6 +1065,10 @@ impl XbabelHubView {
             let loc = self.ed_location_input.read(cx).value().trim().to_string();
             (!loc.is_empty()).then_some(loc)
         };
+        let description = {
+            let attendee = self.ed_attendee_input.read(cx).value().trim().to_string();
+            (!attendee.is_empty()).then(|| format!("Teilnehmer: {attendee}"))
+        };
         let meeting_link = match self.ed_link_mode {
             EditorLinkMode::None => MeetingLinkChoice::None,
             EditorLinkMode::Jitsi => MeetingLinkChoice::Jitsi,
@@ -1073,7 +1084,7 @@ impl XbabelHubView {
             start_epoch_secs: start_utc,
             end_epoch_secs: end_utc,
             location,
-            description: None,
+            description,
             repeat: self.ed_repeat,
             meeting_link,
             extra_target_source_ids: self.ed_extra_sources.clone(),
@@ -1187,6 +1198,7 @@ impl XbabelHubView {
                     .child(div().w(px(110.)).child(Input::new(&self.ed_end_input))),
             )
             .child(Input::new(&self.ed_location_input))
+            .child(Input::new(&self.ed_attendee_input))
             .child(
                 h_flex()
                     .gap_2()

@@ -73,6 +73,7 @@ pub struct EventEditorPrefill {
     pub end_epoch_secs: i64,
     pub description: Option<String>,
     pub location: Option<String>,
+    pub attendee_email: Option<String>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -217,6 +218,8 @@ pub struct HubController {
     call_media_override: Option<xbabel_core::CallMediaSurface>,
     call_muted: bool,
     conversation_participants: HashMap<String, Vec<xbabel_core::Participant>>,
+    cockpit_selected_participant_id: Option<String>,
+    cockpit_opened_mail_id: Option<String>,
     selected_event_id: Option<String>,
     selected_draft_id: Option<String>,
     composer_prefill: Option<ComposerPrefill>,
@@ -278,7 +281,7 @@ mod settings_studio;
 mod stage;
 mod today;
 
-pub use call_cockpit::{CockpitWidgetPanel, CockpitWidgetPill};
+pub use call_cockpit::{CockpitParticipantChip, CockpitWidgetPanel, CockpitWidgetPill};
 pub use chats::{CallActions, CallStageLayout, CallStageViewModel};
 #[cfg(test)]
 pub use chats::{CallRemoteTile, CallSharedScreenStage};
@@ -384,6 +387,8 @@ impl HubController {
             call_media_override: None,
             call_muted: false,
             conversation_participants: HashMap::new(),
+            cockpit_selected_participant_id: None,
+            cockpit_opened_mail_id: None,
             selected_event_id: None,
             selected_draft_id: None,
             composer_prefill: None,
