@@ -6,10 +6,10 @@
 
 **Touches:** `crates/xbabel-teams` (Personal-Call-Transport), `crates/xbabel-app` (Hub-Call-Aktionen)
 
-**Status:** claimed
+**Status:** done
 
-- [ ] Hub: **Anrufen** auf einem Personal-**DirectoryPerson**-Treffer mit hängendem Call-Transport zeigt den Audio-**Call** als wählend und dann verbunden.
-- [ ] Hub: ohne Personal-Call-Transport bleibt der Wave-2-Hinweis, und es öffnet sich keine **MeetingStage**.
-- [ ] Hub: ein Org-**DirectoryPerson**-**Anrufen** verhält sich wie bisher.
-- [ ] Provider: der Personal-Call-Transport nimmt einen Audio-Start für eine 1:1-**Conversation** an und meldet den **Call**-Fortschritt.
-- [ ] Headless-Test an der Hub-Naht für die beiden Hub-Punkte und an der Provider-Naht für den Transport.
+- [x] Hub: **Anrufen** auf einem Personal-**DirectoryPerson**-Treffer mit hängendem Call-Transport zeigt den Audio-**Call** als wählend und dann verbunden.
+- [x] Hub: ohne Personal-Call-Transport bleibt der Wave-2-Hinweis, und es öffnet sich keine **MeetingStage**.
+- [x] Hub: ein Org-**DirectoryPerson**-**Anrufen** verhält sich wie bisher.
+- [x] Provider: der Personal-Call-Transport nimmt einen Audio-Start für eine 1:1-**Conversation** an und meldet den **Call**-Fortschritt.
+- [x] Headless-Test an der Hub-Naht für die beiden Hub-Punkte und an der Provider-Naht für den Transport.

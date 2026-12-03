@@ -207,7 +207,7 @@ Smallest experiment that **proves or kills** attachability — disposable spike 
 
 ### ADRs / specs
 
-- `docs/adr/0018-teams-provider-from-rusty-teams.md` — dual Account Provider; Wave 2 Personal signaling/Trouter/TURN → native `calling`; IC3 refuses Personal MSA; scheduled Personal meeting MeetingStage until capture
+- ADR-0018 — dual Account Provider; Wave 2 Personal signaling/Trouter/TURN → native `calling`; IC3 refuses Personal MSA; scheduled Personal meeting MeetingStage until capture
 - `docs/adr/0019-live-teams-calling-runtime-and-media-seam.md` — Wave 1/2 parity; reject MeetingStage for Personal 1:1; dual Realtime `InstanceNames`; Wave 2 adapter in `xbabel-teams`
 - `docs/adr/0021-in-tree-teams-engine.md` — in-tree `vendor/teams-engine`; Wave‑2 capture out of that cut
 - `docs/adr/0003-hybrid-calling-and-meeting-stage.md` — MeetingStage for non-native platforms / Personal fallback history
