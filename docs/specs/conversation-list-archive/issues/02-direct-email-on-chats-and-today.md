@@ -6,10 +6,10 @@
 
 **Touches:** `crates/xbabel-app/src/ui_calendar.rs`, `crates/xbabel-app/src/controller/today.rs`
 
-**Status:** claimed
+**Status:** done
 
-- [ ] Der Hub zeichnet in Chats die Direct-**Participant**-E-Mail unter dem Titel, wenn die Zusammenfassung sie trägt.
-- [ ] **Today**-Ungelesen zeigt dieselbe Direct-Adresszeile.
-- [ ] Eine Gruppen-**Conversation** und eine Direct ohne E-Mail haben keine Adresszeile.
-- [ ] Das **Account**-Abzeichen bleibt die eigene Identität.
-- [ ] Headless-Hub-Tests mit einem Fake-`ChatProvider` decken Chats und **Today** ab, ohne Browser und ohne Token auf der Platte.
+- [x] Der Hub zeichnet in Chats die Direct-**Participant**-E-Mail unter dem Titel, wenn die Zusammenfassung sie trägt.
+- [x] **Today**-Ungelesen zeigt dieselbe Direct-Adresszeile.
+- [x] Eine Gruppen-**Conversation** und eine Direct ohne E-Mail haben keine Adresszeile.
+- [x] Das **Account**-Abzeichen bleibt die eigene Identität.
+- [x] Headless-Hub-Tests mit einem Fake-`ChatProvider` decken Chats und **Today** ab, ohne Browser und ohne Token auf der Platte.
