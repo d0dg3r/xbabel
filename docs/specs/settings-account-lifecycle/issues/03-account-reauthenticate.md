@@ -6,7 +6,7 @@
 
 **Touches:** `crates/xbabel-app/src/controller/settings_accounts.rs`, `crates/xbabel-app/src/controller/settings.rs`, `crates/xbabel-app/src/ui_settings.rs`
 
-**Status:** ready-for-agent
+**Status:** claimed
 
 - [ ] The **Hub** offers «Erneut anmelden» only for an **Account** with a replaceable keyring secret or OAuth grant.
 - [ ] Committing it keeps the **Account** id and the **Provider** identity, and the keyring holds the new secret.
