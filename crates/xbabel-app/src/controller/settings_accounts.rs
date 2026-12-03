@@ -220,6 +220,7 @@ impl HubController {
         account_id: &AccountId,
         context: ContextKind,
     ) -> Result<(), StoreError> {
+        let mut found = false;
         if let Some(account) = self
             .config
             .accounts
@@ -227,7 +228,58 @@ impl HubController {
             .find(|account| &account.id == account_id)
         {
             account.context = context;
-            return self.persist_config();
+            found = true;
+        }
+        for source in &mut self.config.calendar_sources {
+            if &source.account_id == account_id {
+                source.context = context;
+                found = true;
+            }
+        }
+        for source in &mut self.config.mail_sources {
+            if &source.account_id == account_id {
+                source.context = context;
+                found = true;
+            }
+        }
+        for source in &mut self.config.address_book_sources {
+            if &source.account_id == account_id {
+                source.context = context;
+                found = true;
+            }
+        }
+        for endpoint in &mut self.config.sip_endpoints {
+            if &endpoint.account_id == account_id {
+                endpoint.context = context;
+                found = true;
+            }
+        }
+        for account in &mut self.config.matrix_accounts {
+            if &account.account_id == account_id {
+                account.context = context;
+                found = true;
+            }
+        }
+        for account in &mut self.config.slack_accounts {
+            if &account.account_id == account_id {
+                account.context = context;
+                found = true;
+            }
+        }
+        for account in &mut self.config.talk_accounts {
+            if &account.account_id == account_id {
+                account.context = context;
+                found = true;
+            }
+        }
+        for account in &mut self.config.plugin_accounts {
+            if &account.account_id == account_id {
+                account.context = context;
+                found = true;
+            }
+        }
+        if found {
+            self.persist_config()?;
         }
         Ok(())
     }
@@ -2251,5 +2303,228 @@ mod tests {
             AccountId("teams:org:1".into())
         );
         assert_eq!(personal.accounts[0].context, ContextKind::Personal);
+    }
+
+    #[test]
+    fn switching_account_context_moves_every_backing_row() {
+        use xbabel_core::{
+            AccountId, AddressBookSourceConfig, AddressBookSourceKind, CalendarSourceConfig,
+            CalendarSourceKind, ContextKind, MailSourceConfig, MailSourceKind, MatrixAccountConfig,
+            PluginAccountConfig, ProviderKind, SipEndpointConfig, SipTransport, SlackAccountConfig,
+            TalkAccountConfig,
+        };
+        use xbabel_store::AccountConfig;
+
+        let account_id = AccountId("acct:1".into());
+        let other_id = AccountId("acct:other".into());
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let config = HubConfig {
+            accounts: vec![
+                AccountConfig {
+                    id: account_id.clone(),
+                    display_name: "Example AG".into(),
+                    provider: ProviderKind::TeamsOrg,
+                    context: ContextKind::Work,
+                },
+                AccountConfig {
+                    id: other_id.clone(),
+                    display_name: "Andere Firma".into(),
+                    provider: ProviderKind::TeamsOrg,
+                    context: ContextKind::Work,
+                },
+            ],
+            calendar_sources: vec![
+                CalendarSourceConfig {
+                    id: "cal-moved".into(),
+                    account_id: account_id.clone(),
+                    kind: CalendarSourceKind::OutlookTeams,
+                    context: ContextKind::Work,
+                    name: "Kalender".into(),
+                    color_hex: "#60A5FA".into(),
+                    enabled: true,
+                    writable: true,
+                    url: "https://graph.microsoft.com/v1.0/me/calendar".into(),
+                    username: Some("joe@example.com".into()),
+                },
+                CalendarSourceConfig {
+                    id: "cal-stays".into(),
+                    account_id: other_id.clone(),
+                    kind: CalendarSourceKind::OutlookTeams,
+                    context: ContextKind::Work,
+                    name: "Anderer Kalender".into(),
+                    color_hex: "#94A3B8".into(),
+                    enabled: true,
+                    writable: true,
+                    url: "https://graph.microsoft.com/v1.0/me/calendar".into(),
+                    username: Some("other@ch.example.com".into()),
+                },
+            ],
+            mail_sources: vec![MailSourceConfig {
+                id: "mail-moved".into(),
+                account_id: account_id.clone(),
+                kind: MailSourceKind::GraphMail,
+                context: ContextKind::Work,
+                name: "Posteingang".into(),
+                enabled: true,
+                url: "https://graph.microsoft.com/v1.0/me/messages".into(),
+                username: Some("joe@example.com".into()),
+                imap_port: None,
+            }],
+            address_book_sources: vec![AddressBookSourceConfig {
+                id: "ab-moved".into(),
+                account_id: account_id.clone(),
+                kind: AddressBookSourceKind::GraphContacts,
+                context: ContextKind::Work,
+                name: "Kontakte".into(),
+                enabled: true,
+                url: "https://graph.microsoft.com/v1.0/me/contacts".into(),
+                username: Some("joe@example.com".into()),
+            }],
+            sip_endpoints: vec![SipEndpointConfig {
+                id: "sip-moved".into(),
+                account_id: account_id.clone(),
+                context: ContextKind::Work,
+                name: "Büro".into(),
+                enabled: true,
+                registrar: "sip.example.ch".into(),
+                username: "4144".into(),
+                transport: SipTransport::Udp,
+                stun_url: None,
+            }],
+            matrix_accounts: vec![MatrixAccountConfig {
+                id: "matrix-moved".into(),
+                account_id: account_id.clone(),
+                context: ContextKind::Work,
+                name: "Matrix".into(),
+                enabled: true,
+                homeserver_url: "https://matrix.example.ch".into(),
+                user_id: "@joe:example.ch".into(),
+                device_id: "XBL09".into(),
+            }],
+            slack_accounts: vec![SlackAccountConfig {
+                id: "slack-moved".into(),
+                account_id: account_id.clone(),
+                context: ContextKind::Work,
+                name: "Slack".into(),
+                enabled: true,
+                team_id: "T123".into(),
+                team_name: "KMU-Hub".into(),
+                user_id: "U123".into(),
+            }],
+            talk_accounts: vec![TalkAccountConfig {
+                id: "talk-moved".into(),
+                account_id: account_id.clone(),
+                context: ContextKind::Work,
+                name: "Talk".into(),
+                enabled: true,
+                base_url: "https://cloud.example.ch".into(),
+                username: "joe".into(),
+            }],
+            plugin_accounts: vec![PluginAccountConfig {
+                id: "plugin-moved".into(),
+                account_id: account_id.clone(),
+                context: ContextKind::Work,
+                name: "Plugin".into(),
+                enabled: true,
+                command: "/usr/bin/true".into(),
+                args: Vec::new(),
+            }],
+            ..HubConfig::default()
+        };
+        let mut hub = HubController::boot(config, Box::new(store)).expect("boot");
+        hub.set_settings_account_context(&account_id, ContextKind::Personal)
+            .expect("switch context");
+
+        let config = hub.config();
+        assert_eq!(
+            config
+                .calendar_sources
+                .iter()
+                .find(|source| source.id == "cal-moved")
+                .expect("calendar")
+                .context,
+            ContextKind::Personal
+        );
+        assert_eq!(
+            config
+                .calendar_sources
+                .iter()
+                .find(|source| source.id == "cal-stays")
+                .expect("other calendar")
+                .context,
+            ContextKind::Work
+        );
+        assert_eq!(
+            config
+                .mail_sources
+                .iter()
+                .find(|source| source.id == "mail-moved")
+                .expect("mail")
+                .context,
+            ContextKind::Personal
+        );
+        assert_eq!(
+            config
+                .address_book_sources
+                .iter()
+                .find(|source| source.id == "ab-moved")
+                .expect("address book")
+                .context,
+            ContextKind::Personal
+        );
+        assert_eq!(
+            config
+                .sip_endpoints
+                .iter()
+                .find(|endpoint| endpoint.id == "sip-moved")
+                .expect("sip")
+                .context,
+            ContextKind::Personal
+        );
+        assert_eq!(
+            config
+                .matrix_accounts
+                .iter()
+                .find(|account| account.id == "matrix-moved")
+                .expect("matrix")
+                .context,
+            ContextKind::Personal
+        );
+        assert_eq!(
+            config
+                .slack_accounts
+                .iter()
+                .find(|account| account.id == "slack-moved")
+                .expect("slack")
+                .context,
+            ContextKind::Personal
+        );
+        assert_eq!(
+            config
+                .talk_accounts
+                .iter()
+                .find(|account| account.id == "talk-moved")
+                .expect("talk")
+                .context,
+            ContextKind::Personal
+        );
+        assert_eq!(
+            config
+                .plugin_accounts
+                .iter()
+                .find(|account| account.id == "plugin-moved")
+                .expect("plugin")
+                .context,
+            ContextKind::Personal
+        );
+        assert_eq!(
+            config
+                .accounts
+                .iter()
+                .find(|account| account.id == other_id)
+                .expect("other account")
+                .context,
+            ContextKind::Work
+        );
     }
 }
