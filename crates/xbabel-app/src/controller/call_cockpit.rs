@@ -67,6 +67,8 @@ pub struct CockpitStageGeometry {
     #[cfg_attr(not(test), allow(dead_code))]
     pub media_full_stage: bool,
     pub has_right_column: bool,
+    /// Exactly one right-column widget is open: that panel fills the freed height.
+    pub right_widget_fills: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -150,6 +152,7 @@ impl HubController {
         let right_bottom = open_in_slot(CockpitSlot::RightBottom);
         let media_full_height = bottom.is_none();
         let has_right_column = right_top.is_some() || right_bottom.is_some();
+        let right_widget_fills = right_top.is_some() ^ right_bottom.is_some();
         let media_full_width = !has_right_column;
         let media_full_stage = media_full_height && media_full_width;
 
@@ -188,6 +191,7 @@ impl HubController {
                 media_full_width,
                 media_full_stage,
                 has_right_column,
+                right_widget_fills,
             },
             chat_conversation_id: self.active_call_conversation_id.clone(),
         }
@@ -816,11 +820,16 @@ mod tests {
         assert!(!one_right.geometry.media_full_width);
         assert!(one_right.right_top.is_none());
         assert!(one_right.right_bottom.is_some());
+        assert!(
+            one_right.geometry.right_widget_fills,
+            "remaining right widget must fill freed height"
+        );
 
         hub.set_cockpit_widget_open(CompanionWidget::Kalender, false)
             .expect("collapse kalender");
         let no_right = hub.call_cockpit_view();
         assert!(!no_right.geometry.has_right_column);
+        assert!(!no_right.geometry.right_widget_fills);
         assert!(no_right.geometry.media_full_width);
         assert!(!no_right.geometry.media_full_height);
         assert!(!no_right.geometry.media_full_stage);

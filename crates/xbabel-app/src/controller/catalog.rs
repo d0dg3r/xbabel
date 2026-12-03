@@ -441,6 +441,7 @@ impl HubController {
     }
 
     /// Banner text for the current outgoing **Call** (dialing vs ringing).
+    #[cfg_attr(not(test), allow(dead_code))]
     pub fn outgoing_call_progress_label(&self) -> String {
         match self.call_banner.as_ref() {
             Some(banner) => {

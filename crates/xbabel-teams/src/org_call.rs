@@ -23,43 +23,43 @@ pub trait OrgCallTransport {
     fn hangup(&mut self) -> Result<(), ProviderError>;
     fn set_muted(&mut self, muted: bool) -> Result<(), ProviderError>;
     fn set_mic_settings(&mut self, _settings: &MicSettings) -> Result<(), ProviderError> {
-        Ok(())
+        Err(ProviderError::unsupported("set_mic_settings"))
     }
     fn select_input(&mut self, _choice: &DeviceChoice) -> Result<(), ProviderError> {
-        Ok(())
+        Err(ProviderError::unsupported("select_input"))
     }
     fn select_output(&mut self, _choice: &DeviceChoice) -> Result<(), ProviderError> {
-        Ok(())
+        Err(ProviderError::unsupported("select_output"))
     }
     fn refresh_devices(&mut self) -> Result<DeviceLists, ProviderError> {
-        Ok(DeviceLists::default())
+        Err(ProviderError::unsupported("refresh_devices"))
     }
     fn set_camera(&mut self, _enabled: bool) -> Result<(), ProviderError> {
-        Ok(())
+        Err(ProviderError::unsupported("set_camera"))
     }
     fn select_camera(&mut self, _choice: &DeviceChoice) -> Result<(), ProviderError> {
-        Ok(())
+        Err(ProviderError::unsupported("select_camera"))
     }
     fn list_cameras(&mut self) -> Result<Vec<CameraDevice>, ProviderError> {
-        Ok(Vec::new())
+        Err(ProviderError::unsupported("list_cameras"))
     }
     fn share_picker(&self) -> SharePicker {
         map_share_picker(calling::screen::current_share_picker())
     }
     fn list_share_sources(&mut self) -> Result<Vec<ShareSource>, ProviderError> {
-        Ok(Vec::new())
+        Err(ProviderError::unsupported("list_share_sources"))
     }
     fn start_portal_share(&mut self, _kind: ShareKind) -> Result<(), ProviderError> {
-        Ok(())
+        Err(ProviderError::unsupported("start_portal_share"))
     }
     fn start_share(&mut self, _source: &ShareSource) -> Result<(), ProviderError> {
-        Ok(())
+        Err(ProviderError::unsupported("start_share"))
     }
     fn stop_share(&mut self) -> Result<(), ProviderError> {
-        Ok(())
+        Err(ProviderError::unsupported("stop_share"))
     }
     fn set_share_sound(&mut self, _enabled: bool) -> Result<(), ProviderError> {
-        Ok(())
+        Err(ProviderError::unsupported("set_share_sound"))
     }
 }
 
@@ -69,27 +69,39 @@ pub struct UnconnectedOrgCallTransport;
 
 impl OrgCallTransport for UnconnectedOrgCallTransport {
     fn place(&mut self, _conversation_id: &str) -> Result<(), ProviderError> {
-        Err(ProviderError::new("calling transport nicht verbunden"))
+        Err(ProviderError::new(
+            xbabel_core::call_messages::TRANSPORT_NOT_CONNECTED,
+        ))
     }
 
     fn join_meeting(&mut self, _meeting_url: &str) -> Result<(), ProviderError> {
-        Err(ProviderError::new("calling transport nicht verbunden"))
+        Err(ProviderError::new(
+            xbabel_core::call_messages::TRANSPORT_NOT_CONNECTED,
+        ))
     }
 
     fn answer(&mut self) -> Result<(), ProviderError> {
-        Err(ProviderError::new("calling transport nicht verbunden"))
+        Err(ProviderError::new(
+            xbabel_core::call_messages::TRANSPORT_NOT_CONNECTED,
+        ))
     }
 
     fn reject(&mut self) -> Result<(), ProviderError> {
-        Err(ProviderError::new("calling transport nicht verbunden"))
+        Err(ProviderError::new(
+            xbabel_core::call_messages::TRANSPORT_NOT_CONNECTED,
+        ))
     }
 
     fn hangup(&mut self) -> Result<(), ProviderError> {
-        Err(ProviderError::new("calling transport nicht verbunden"))
+        Err(ProviderError::new(
+            xbabel_core::call_messages::TRANSPORT_NOT_CONNECTED,
+        ))
     }
 
     fn set_muted(&mut self, _muted: bool) -> Result<(), ProviderError> {
-        Err(ProviderError::new("calling transport nicht verbunden"))
+        Err(ProviderError::new(
+            xbabel_core::call_messages::TRANSPORT_NOT_CONNECTED,
+        ))
     }
 }
 
@@ -876,7 +888,7 @@ pub fn spawn_org_call_bridge<E: OrgCallEnginePort>(
                         CallCommand::Dial { target, media } => {
                             if active_call.is_some() {
                                 let _ = event_tx.send(CallEvent::Failed(
-                                    "bereits ein aktiver Call auf diesem Konto".into(),
+                                    xbabel_core::call_messages::ALREADY_ACTIVE.into(),
                                 ));
                                 continue;
                             }
@@ -898,7 +910,7 @@ pub fn spawn_org_call_bridge<E: OrgCallEnginePort>(
                                 Some(handle) => active_call = Some(handle),
                                 None => {
                                     let _ = event_tx.send(CallEvent::Failed(
-                                        "Eingehender Call ist nicht mehr aktiv".into(),
+                                        xbabel_core::call_messages::RING_INACTIVE.into(),
                                     ));
                                 }
                             }
@@ -1091,7 +1103,7 @@ impl CallProvider for TeamsOrgLiveCallProvider {
             Some(CallState::Connected | CallState::Dialing | CallState::RingingIncoming)
         ) {
             return Err(ProviderError::new(
-                "bereits ein aktiver Call auf diesem Konto",
+                xbabel_core::call_messages::ALREADY_ACTIVE,
             ));
         }
         self.send_command(CallCommand::Dial {
@@ -1113,7 +1125,7 @@ impl CallProvider for TeamsOrgLiveCallProvider {
             Some(CallState::Connected | CallState::Dialing | CallState::RingingIncoming)
         ) {
             return Err(ProviderError::new(
-                "bereits ein aktiver Call auf diesem Konto",
+                xbabel_core::call_messages::ALREADY_ACTIVE,
             ));
         }
         self.send_command(CallCommand::Dial {
@@ -1140,7 +1152,7 @@ impl CallProvider for TeamsOrgLiveCallProvider {
         let ring_id = self
             .active_ring_id
             .take()
-            .ok_or_else(|| ProviderError::new("kein eingehender Call zum Annehmen"))?;
+            .ok_or_else(|| ProviderError::new(xbabel_core::call_messages::NO_INCOMING_TO_ANSWER))?;
         self.send_command(CallCommand::Answer { ring_id, media })?;
         self.state = Some(CallState::Connected);
         self.muted = false;
@@ -1149,10 +1161,9 @@ impl CallProvider for TeamsOrgLiveCallProvider {
     }
 
     fn reject(&mut self) -> Result<(), ProviderError> {
-        let ring_id = self
-            .active_ring_id
-            .take()
-            .ok_or_else(|| ProviderError::new("kein eingehender Call zum Ablehnen"))?;
+        let ring_id = self.active_ring_id.take().ok_or_else(|| {
+            ProviderError::new(xbabel_core::call_messages::NO_INCOMING_TO_DECLINE)
+        })?;
         self.send_command(CallCommand::Decline { ring_id })?;
         if self.state == Some(CallState::RingingIncoming) {
             self.state = Some(CallState::Ended);
@@ -1191,7 +1202,7 @@ impl CallProvider for TeamsOrgLiveCallProvider {
                     Some(CallState::Connected | CallState::Dialing | CallState::RingingIncoming)
                 ) {
                     return Err(ProviderError::new(
-                        "bereits ein aktiver Call auf diesem Konto",
+                        xbabel_core::call_messages::ALREADY_ACTIVE,
                     ));
                 }
                 self.send_command(command.clone())?;
@@ -1353,7 +1364,7 @@ impl<T> TeamsOrgLibraryCall<T> {
             Some(CallState::Connected | CallState::Dialing | CallState::RingingIncoming)
         ) {
             return Err(ProviderError::new(
-                "bereits ein aktiver Call auf diesem Konto",
+                xbabel_core::call_messages::ALREADY_ACTIVE,
             ));
         }
         Ok(())

@@ -3815,6 +3815,52 @@ mod tests {
     }
 
     #[test]
+    fn ring_ended_with_other_ring_id_keeps_the_current_offer() {
+        use xbabel_core::{CallEndKind, CallEvent, IncomingCallOffer, Participant};
+
+        let account = AccountId("teams:org:1".into());
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(two_teams_config(), Box::new(store)).expect("boot");
+        let offer = IncomingCallOffer {
+            ring_id: 7,
+            caller: Participant {
+                id: "ada".into(),
+                display_name: "Ada".into(),
+                email: None,
+            },
+            conversation_id: None,
+            video: false,
+            is_group: false,
+            subject: None,
+        };
+        hub.receive_incoming_call_offer(&account, offer, 12);
+
+        hub.apply_call_event(
+            account.clone(),
+            CallEvent::RingEnded {
+                ring_id: 8,
+                kind: CallEndKind::Cancelled,
+                answered_by: None,
+            },
+        );
+        assert!(
+            hub.incoming_call_banner().is_some(),
+            "other ring must not clear"
+        );
+
+        hub.apply_call_event(
+            account,
+            CallEvent::RingEnded {
+                ring_id: 7,
+                kind: CallEndKind::Cancelled,
+                answered_by: None,
+            },
+        );
+        assert!(hub.incoming_call_banner().is_none());
+        assert!(hub.call_banner().is_none());
+    }
+
+    #[test]
     fn rejecting_incoming_on_busy_account_leaves_active_call() {
         use xbabel_core::{ConversationKind, SessionHealth};
 

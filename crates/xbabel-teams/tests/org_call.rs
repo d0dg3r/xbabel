@@ -113,7 +113,7 @@ fn place_while_connected_refuses_second_call_on_same_account() {
 
     assert_eq!(
         err,
-        ProviderError::new("bereits ein aktiver Call auf diesem Konto")
+        ProviderError::new(xbabel_core::call_messages::ALREADY_ACTIVE)
     );
     assert_eq!(call.call_state(), Some(CallState::Connected));
     assert_eq!(
@@ -2030,4 +2030,60 @@ async fn call_health_update_maps_network_level_rtt_packet_loss_and_limitation() 
             limitation: CallHealthLimitation::Cpu,
         }))
     );
+}
+
+struct BareTransport;
+
+impl xbabel_teams::org_call::OrgCallTransport for BareTransport {
+    fn place(&mut self, _conversation_id: &str) -> Result<(), ProviderError> {
+        Ok(())
+    }
+    fn join_meeting(&mut self, _meeting_url: &str) -> Result<(), ProviderError> {
+        Ok(())
+    }
+    fn answer(&mut self) -> Result<(), ProviderError> {
+        Ok(())
+    }
+    fn reject(&mut self) -> Result<(), ProviderError> {
+        Ok(())
+    }
+    fn hangup(&mut self) -> Result<(), ProviderError> {
+        Ok(())
+    }
+    fn set_muted(&mut self, _muted: bool) -> Result<(), ProviderError> {
+        Ok(())
+    }
+}
+
+#[test]
+fn optional_transport_capabilities_default_to_unsupported_not_silent_ok() {
+    use xbabel_core::{
+        DeviceChoice, MicSettings, ProviderErrorKind, ShareKind, ShareSource,
+    };
+    use xbabel_teams::org_call::OrgCallTransport;
+
+    let mut t = BareTransport;
+    let kinds = [
+        t.set_mic_settings(&MicSettings::default()).err(),
+        t.select_input(&DeviceChoice::SystemDefault).err(),
+        t.select_output(&DeviceChoice::SystemDefault).err(),
+        t.refresh_devices().err(),
+        t.set_camera(true).err(),
+        t.select_camera(&DeviceChoice::SystemDefault).err(),
+        t.list_cameras().err(),
+        t.list_share_sources().err(),
+        t.start_portal_share(ShareKind::Screen).err(),
+        t.start_share(&ShareSource {
+            id: 0,
+            kind: ShareKind::Screen,
+            title: String::new(),
+        })
+        .err(),
+        t.stop_share().err(),
+        t.set_share_sound(true).err(),
+    ];
+    for err in kinds {
+        let err = err.expect("optional capability must not silently succeed");
+        assert_eq!(err.kind, ProviderErrorKind::Unsupported);
+    }
 }

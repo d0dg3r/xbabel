@@ -132,16 +132,35 @@ impl XbabelHubView {
                             }),
                     )
                     .when(view.geometry.has_right_column, |row| {
+                        let fills = view.geometry.right_widget_fills;
                         row.child(
                             v_flex()
                                 .w(px(330.))
                                 .min_h_0()
                                 .gap_2()
                                 .when_some(view.right_top, |col, panel| {
-                                    col.child(self.render_cockpit_widget_panel(panel, &paints, cx))
+                                    col.child(
+                                        div()
+                                            .when(fills, |slot| slot.flex_1())
+                                            .min_h_0()
+                                            .flex()
+                                            .flex_col()
+                                            .child(self.render_cockpit_widget_panel(
+                                                panel, &paints, cx,
+                                            )),
+                                    )
                                 })
                                 .when_some(view.right_bottom, |col, panel| {
-                                    col.child(self.render_cockpit_widget_panel(panel, &paints, cx))
+                                    col.child(
+                                        div()
+                                            .when(fills, |slot| slot.flex_1())
+                                            .min_h_0()
+                                            .flex()
+                                            .flex_col()
+                                            .child(self.render_cockpit_widget_panel(
+                                                panel, &paints, cx,
+                                            )),
+                                    )
                                 }),
                         )
                     }),
