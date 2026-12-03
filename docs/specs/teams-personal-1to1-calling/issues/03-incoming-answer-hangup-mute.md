@@ -6,7 +6,7 @@
 
 **Touches:** `crates/xbabel-app` (Hub-Call-Aktionen und Call-Oberfläche), `crates/xbabel-teams` (Personal-Call-Transport)
 
-**Status:** ready-for-agent
+**Status:** claimed
 
 - [ ] Hub: ein eingehender Personal-**Call** zeigt das Banner mit Identität und Audio- oder Video-Hinweis.
 - [ ] Hub: Annehmen mit Audio und Annehmen mit Video verbinden den **Call**.
