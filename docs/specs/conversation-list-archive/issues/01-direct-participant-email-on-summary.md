@@ -6,9 +6,9 @@
 
 **Touches:** `crates/xbabel-core/src/domain.rs`, `crates/xbabel-store/src/sqlite.rs`
 
-**Status:** claimed
+**Status:** done
 
-- [ ] Die **Conversation**-Zusammenfassung hat ein optionales Feld für die Direct-**Participant**-E-Mail. Gruppen und unbekannte Directs lassen es leer.
-- [ ] SQLite speichert das Feld mit einem rückwärtskompatiblen Default und liest es beim Cache-Boot zurück.
-- [ ] Bestehende Listen bleiben ohne Adresszeile, solange die Oberfläche das Feld noch nicht zeichnet.
-- [ ] Headless-Tests am Store und an der Summary-Form belegen Roundtrip und leeren Default, ohne Browser und ohne Token auf der Platte.
+- [x] Die **Conversation**-Zusammenfassung hat ein optionales Feld für die Direct-**Participant**-E-Mail. Gruppen und unbekannte Directs lassen es leer.
+- [x] SQLite speichert das Feld mit einem rückwärtskompatiblen Default und liest es beim Cache-Boot zurück.
+- [x] Bestehende Listen bleiben ohne Adresszeile, solange die Oberfläche das Feld noch nicht zeichnet.
+- [x] Headless-Tests am Store und an der Summary-Form belegen Roundtrip und leeren Default, ohne Browser und ohne Token auf der Platte.
