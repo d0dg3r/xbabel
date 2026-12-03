@@ -47,6 +47,37 @@ fn personal_audio_place_reports_progress_via_fake_transport() {
     );
 }
 
+#[test]
+fn personal_call_transport_distinguishes_audio_start_from_video_start() {
+    let conversation_id = "19:me-personal_mia-personal@unq.gbl.spaces";
+
+    let audio_log = Rc::new(RefCell::new(Vec::new()));
+    let mut audio = TeamsPersonalLibraryCall::connected(
+        AccountId("teams-personal".into()),
+        FakePersonalCallTransport::recording(Rc::clone(&audio_log)),
+    );
+    audio
+        .place_call_with_media(conversation_id, CallStartMedia::Audio)
+        .expect("audio start");
+    assert_eq!(
+        audio_log.borrow().as_slice(),
+        [format!("place:{conversation_id}")]
+    );
+
+    let video_log = Rc::new(RefCell::new(Vec::new()));
+    let mut video = TeamsPersonalLibraryCall::connected(
+        AccountId("teams-personal".into()),
+        FakePersonalCallTransport::recording(Rc::clone(&video_log)),
+    );
+    video
+        .place_call_with_media(conversation_id, CallStartMedia::Video)
+        .expect("video start");
+    assert_eq!(
+        video_log.borrow().as_slice(),
+        [format!("video:{conversation_id}")]
+    );
+}
+
 fn progress_event_has_no_secret(event: &CallEvent) -> bool {
     let rendered = format!("{event:?}");
     !rendered.contains("skypetoken")

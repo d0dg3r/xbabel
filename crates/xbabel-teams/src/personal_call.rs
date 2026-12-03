@@ -1,4 +1,4 @@
-//! Personal audio Call from a 1:1 Conversation (fake transport in tests).
+//! Personal audio and video Call from a 1:1 Conversation (fake transport in tests).
 
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
@@ -13,6 +13,15 @@ use crate::personal_chat::personal_not_researched;
 /// Thin Personal calling seam so tests never open a browser or real media.
 pub trait PersonalCallTransport {
     fn place(&mut self, conversation_id: &str) -> Result<(), ProviderError>;
+
+    /// Audio and video starts are different transport operations.
+    fn place_with_media(
+        &mut self,
+        conversation_id: &str,
+        _media: CallStartMedia,
+    ) -> Result<(), ProviderError> {
+        self.place(conversation_id)
+    }
 
     /// True after the transport reports the remote side answered.
     fn remote_connected(&self) -> bool {
@@ -30,7 +39,7 @@ impl PersonalCallTransport for UnconnectedPersonalCallTransport {
     }
 }
 
-/// Records Personal audio place for Provider tests. No tokens or passwords.
+/// Records Personal audio and video place for Provider tests. No tokens or passwords.
 #[derive(Debug, Clone)]
 pub struct FakePersonalCallTransport {
     log: Rc<RefCell<Vec<String>>>,
@@ -61,6 +70,22 @@ impl PersonalCallTransport for FakePersonalCallTransport {
 
     fn remote_connected(&self) -> bool {
         self.answered.get()
+    }
+
+    fn place_with_media(
+        &mut self,
+        conversation_id: &str,
+        media: CallStartMedia,
+    ) -> Result<(), ProviderError> {
+        match media {
+            CallStartMedia::Audio => self.place(conversation_id),
+            CallStartMedia::Video => {
+                self.log
+                    .borrow_mut()
+                    .push(format!("video:{conversation_id}"));
+                Ok(())
+            }
+        }
     }
 }
 
@@ -125,10 +150,10 @@ impl<T: PersonalCallTransport> CallProvider for TeamsPersonalLibraryCall<T> {
         conversation_id: &str,
         media: CallStartMedia,
     ) -> Result<(), ProviderError> {
-        if !self.audio_ready || !matches!(media, CallStartMedia::Audio) {
+        if !self.audio_ready {
             return Err(call_signalling_gate());
         }
-        self.transport.place(conversation_id)?;
+        self.transport.place_with_media(conversation_id, media)?;
         self.state = Some(CallState::Dialing);
         self.events.push(CallEvent::Progress(CallProgress::Calling));
         self.events.push(CallEvent::Progress(CallProgress::Ringing));
