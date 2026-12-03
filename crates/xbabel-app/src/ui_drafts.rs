@@ -32,6 +32,12 @@ impl XbabelHubView {
 
         let geometry = surface::shell_geometry();
         let preview_measure = surface::drafts_preview_content_max_measure_px();
+        let list_scroll = surface::content_pane_scroll_ownership(
+            surface::ContentPaneScrollRegion::DraftProposalDraftsList,
+        );
+        let preview_scroll = surface::content_pane_scroll_ownership(
+            surface::ContentPaneScrollRegion::DraftProposalDraftsPreview,
+        );
 
         let list_rows = if drafts.is_empty() {
             vec![drafts_type(shell.meta, self.hub.drafts_empty()).into_any_element()]
@@ -81,7 +87,9 @@ impl XbabelHubView {
                             .id("drafts-list-scroll")
                             .flex_1()
                             .min_h_0()
-                            .overflow_y_scroll()
+                            .when(surface::vertical_scrollbar_owned(list_scroll), |col| {
+                                col.overflow_y_scroll()
+                            })
                             .gap_2()
                             .children(list_rows),
                     ),
@@ -116,7 +124,9 @@ impl XbabelHubView {
                                     .id("drafts-preview-scroll")
                                     .flex_1()
                                     .min_h_0()
-                                    .overflow_y_scroll()
+                                    .when(surface::vertical_scrollbar_owned(preview_scroll), |col| {
+                                        col.overflow_y_scroll()
+                                    })
                                     .child(if preview_body.is_empty() {
                                         drafts_type(
                                             shell.meta,

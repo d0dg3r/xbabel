@@ -28,5 +28,6 @@ Current specs:
 - [In-Tree Teams Engine (Self-Contained Codebase)](teams-engine-in-tree/spec.md)
 - [Hub Shell Layout Geometry](hub-shell-layout/spec.md)
 - [Hub DiagnosticEvent](hub-diagnostic-event/spec.md)
+- [Column Scroll Contract](column-scroll-contract/spec.md)
 
 See [docs/agents/issue-tracker.md](../agents/issue-tracker.md) for status conventions.

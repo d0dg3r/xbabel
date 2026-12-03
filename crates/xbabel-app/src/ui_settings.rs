@@ -121,13 +121,18 @@ impl XbabelHubView {
         let selected = self.hub.selected_settings_account_id().cloned();
         let meta = surface::settings_meta();
         let body = surface::settings_body();
+        let master_scroll =
+            surface::content_pane_scroll_ownership(surface::ContentPaneScrollRegion::SettingsMaster);
         let mut list = v_flex()
             .id("settings-account-master")
             .w(px(280.))
+            .min_h_0()
             .h_full()
             .gap_3()
             .p_4()
-            .overflow_y_scroll()
+            .when(surface::vertical_scrollbar_owned(master_scroll), |el| {
+                el.overflow_y_scroll()
+            })
             .bg(Self::settings_rgba(surface::ChromeRole::Navy.color()))
             .border_r_1()
             .border_color(rgb(BORDER_HEX));
@@ -244,21 +249,6 @@ impl XbabelHubView {
                 );
             }
         }
-        list = list.child(
-            Self::settings_choice_button(
-                "settings-open-provider-catalog",
-                self.hub.settings_connect_account_or_service(),
-                matches!(
-                    self.hub.settings_studio_pane_mode(),
-                    SettingsStudioPaneMode::AddProviderCatalog(_)
-                ),
-                |this, _, cx| {
-                    this.hub.open_settings_provider_catalog();
-                    cx.notify();
-                },
-                cx,
-            ),
-        );
         list
     }
 
@@ -1621,6 +1611,14 @@ impl XbabelHubView {
         .detach();
     }
     pub(crate) fn render_settings(&self, cx: &mut Context<Self>) -> impl IntoElement {
+        let detail_scroll = surface::content_pane_scroll_ownership(
+            surface::ContentPaneScrollRegion::SettingsDetail,
+        );
+        let area_nav_hidden = surface::shell_chrome_overflow_hidden(
+            surface::ShellChromeScrollRegion::SettingsAreaNavigation,
+        );
+        let stage_header_hidden =
+            surface::shell_chrome_overflow_hidden(surface::ShellChromeScrollRegion::StageHeader);
         let mode = self.onboarding_mode;
         let onboarding_form = self.hub.settings_onboarding_form();
         let required = onboarding_form.required_fields;
@@ -1727,10 +1725,13 @@ impl XbabelHubView {
         let search_empty = self.hub.settings_search_empty_result();
         let filled_gold = std::cell::Cell::new(false);
         let mut areas = v_flex()
+            .id("settings-area-navigation")
             .w(px(200.))
+            .min_h_0()
             .h_full()
             .gap_2()
             .p_4()
+            .when(area_nav_hidden, |col| col.overflow_hidden())
             .bg(Self::settings_rgba(surface::ChromeRole::Navy.color()))
             .border_r_1()
             .border_color(rgb(BORDER_HEX))
@@ -1772,21 +1773,70 @@ impl XbabelHubView {
 
         h_flex()
             .flex_1()
+            .min_h_0()
             .h_full()
+            .min_w_0()
             .child(areas)
+            .child(
+            v_flex()
+            .id("settings-stage")
+            .flex_1()
+            .min_h_0()
+            .min_w_0()
+            .h_full()
+            .child(
+                h_flex()
+                    .id("settings-stage-header")
+                    .when(stage_header_hidden, |row| row.overflow_hidden())
+                    .items_center()
+                    .justify_between()
+                    .gap_4()
+                    .px_4()
+                    .pt_4()
+                    .child(Self::settings_page_header(selected_name))
+                    .when(selected == SettingsArea::Accounts, |row| {
+                        row.child(Self::settings_choice_button(
+                            "settings-open-provider-catalog",
+                            self.hub.settings_connect_account_or_service(),
+                            matches!(
+                                self.hub.settings_studio_pane_mode(),
+                                SettingsStudioPaneMode::AddProviderCatalog(_)
+                            ),
+                            |this, _, cx| {
+                                this.hub.open_settings_provider_catalog();
+                                cx.notify();
+                            },
+                            cx,
+                        ))
+                    }),
+            )
+            .child(
+            h_flex()
+            .id("settings-master-detail-split")
+            .flex_1()
+            .min_h_0()
+            .min_w_0()
+            .h_full()
             .when(selected == SettingsArea::Accounts, |row| {
                 row.child(self.render_settings_account_master(cx))
             })
             .child(
             v_flex()
-            .id("settings-scroll")
+            .id("settings-detail-column")
             .flex_1()
-            .overflow_y_scroll()
+            .min_h_0()
+            .min_w_0()
+            .h_full()
+            .child(
+            v_flex()
+            .id("settings-detail-scroll")
+            .flex_1()
+            .min_h_0()
+            .when(surface::vertical_scrollbar_owned(detail_scroll), |el| {
+                el.overflow_y_scroll()
+            })
             .gap_4()
             .p_4()
-            .child(
-                Self::settings_page_header(selected_name),
-            )
             .when(selected == SettingsArea::Accounts, |column| {
                 if let Some(detail) = self.render_settings_account_detail(&filled_gold, cx) {
                     column.child(detail)
@@ -3278,6 +3328,9 @@ impl XbabelHubView {
                 self.paths.config_file.display(),
                 self.paths.sqlite_db.display()
             ))),
+            ),
+            ),
+            ),
         )
     }
 }

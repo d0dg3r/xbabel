@@ -97,6 +97,31 @@ fn audio_button_caption(state: &controller::CallAudioPopoverState) -> String {
 }
 
 impl XbabelHubView {
+    pub(crate) fn render_calls_idle_side_column(
+        &self,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement {
+        let arrangement = surface::calls_idle_arrangement();
+        let side_scroll = surface::content_pane_scroll_ownership(
+            surface::ContentPaneScrollRegion::CallsSide,
+        );
+        v_flex()
+            .w(surface::shell_geometry_px(arrangement.side_width_px))
+            .min_h_0()
+            .h_full()
+            .gap_2()
+            .child(
+                v_flex()
+                    .id("calls-side-scroll")
+                    .flex_1()
+                    .min_h_0()
+                    .when(surface::vertical_scrollbar_owned(side_scroll), |col| {
+                        col.overflow_y_scroll()
+                    })
+                    .child(self.render_session_starts("call-session", cx)),
+            )
+    }
+
     pub(crate) fn render_call_cockpit(
         &mut self,
         account_id: AccountId,
@@ -133,35 +158,50 @@ impl XbabelHubView {
                     )
                     .when(view.geometry.has_right_column, |row| {
                         let fills = view.geometry.right_widget_fills;
+                        let side_scroll = surface::content_pane_scroll_ownership(
+                            surface::ContentPaneScrollRegion::CallsSide,
+                        );
                         row.child(
                             v_flex()
+                                .id("calls-side-column")
                                 .w(px(330.))
                                 .min_h_0()
+                                .h_full()
                                 .gap_2()
-                                .when_some(view.right_top, |col, panel| {
-                                    col.child(
-                                        div()
-                                            .when(fills, |slot| slot.flex_1())
-                                            .min_h_0()
-                                            .flex()
-                                            .flex_col()
-                                            .child(self.render_cockpit_widget_panel(
-                                                panel, &paints, cx,
-                                            )),
-                                    )
-                                })
-                                .when_some(view.right_bottom, |col, panel| {
-                                    col.child(
-                                        div()
-                                            .when(fills, |slot| slot.flex_1())
-                                            .min_h_0()
-                                            .flex()
-                                            .flex_col()
-                                            .child(self.render_cockpit_widget_panel(
-                                                panel, &paints, cx,
-                                            )),
-                                    )
-                                }),
+                                .child(
+                                    v_flex()
+                                        .id("calls-side-scroll")
+                                        .flex_1()
+                                        .min_h_0()
+                                        .gap_2()
+                                        .when(surface::vertical_scrollbar_owned(side_scroll), |col| {
+                                            col.overflow_y_scroll()
+                                        })
+                                        .when_some(view.right_top, |col, panel| {
+                                            col.child(
+                                                div()
+                                                    .when(fills, |slot| slot.flex_1())
+                                                    .min_h_0()
+                                                    .flex()
+                                                    .flex_col()
+                                                    .child(self.render_cockpit_widget_panel(
+                                                        panel, &paints, cx,
+                                                    )),
+                                            )
+                                        })
+                                        .when_some(view.right_bottom, |col, panel| {
+                                            col.child(
+                                                div()
+                                                    .when(fills, |slot| slot.flex_1())
+                                                    .min_h_0()
+                                                    .flex()
+                                                    .flex_col()
+                                                    .child(self.render_cockpit_widget_panel(
+                                                        panel, &paints, cx,
+                                                    )),
+                                            )
+                                        }),
+                                ),
                         )
                     }),
             )
@@ -872,7 +912,14 @@ impl XbabelHubView {
                             )),
                     ),
             )
-            .child(body_el)
+            .child(
+                div()
+                    .id(format!("cockpit-body-{tag}"))
+                    .flex_1()
+                    .min_h_0()
+                    .min_w_0()
+                    .child(body_el),
+            )
     }
 
     fn render_cockpit_chat_body(
@@ -892,6 +939,9 @@ impl XbabelHubView {
             .unwrap_or_default();
         let error = surface::status(surface::StatusRole::Error);
         let transcript = surface::conversation_transcript();
+        let companion_scroll = surface::content_pane_scroll_ownership(
+            surface::ContentPaneScrollRegion::CallsCompanion,
+        );
 
         v_flex()
             .flex_1()
@@ -920,7 +970,9 @@ impl XbabelHubView {
                     .flex_1()
                     .min_h_0()
                     .gap_1()
-                    .overflow_y_scroll()
+                    .when(surface::vertical_scrollbar_owned(companion_scroll), |col| {
+                        col.overflow_y_scroll()
+                    })
                     .children(lines.into_iter().map(|line| {
                         let body = if line.deleted {
                             format!("(gelöscht) {}", line.body)
@@ -1019,13 +1071,18 @@ impl XbabelHubView {
         let vm = self.hub.call_cockpit_mails(Local::now().timestamp());
         let warning = surface::status(surface::StatusRole::Warning);
         let attachments_label = self.hub.call_cockpit_attachments_label();
+        let companion_scroll = surface::content_pane_scroll_ownership(
+            surface::ContentPaneScrollRegion::CallsCompanion,
+        );
 
         v_flex()
             .id("cockpit-mails-body")
             .flex_1()
             .min_h_0()
             .gap_2()
-            .overflow_y_scroll()
+            .when(surface::vertical_scrollbar_owned(companion_scroll), |col| {
+                col.overflow_y_scroll()
+            })
             .when(!vm.participant_chips.is_empty(), |col| {
                 col.child(self.render_cockpit_participant_chips(
                     "cockpit-mails-participant",
@@ -1127,13 +1184,18 @@ impl XbabelHubView {
         let create_label = self.hub.call_cockpit_create_event_with_person_label();
         let pick_label = self.hub.call_cockpit_pick_slot_label();
         let free_heading = self.hub.call_cockpit_free_slots_heading();
+        let companion_scroll = surface::content_pane_scroll_ownership(
+            surface::ContentPaneScrollRegion::CallsCompanion,
+        );
 
         v_flex()
             .id("cockpit-kalender-body")
             .flex_1()
             .min_h_0()
             .gap_2()
-            .overflow_y_scroll()
+            .when(surface::vertical_scrollbar_owned(companion_scroll), |col| {
+                col.overflow_y_scroll()
+            })
             .when(!vm.participant_chips.is_empty(), |col| {
                 col.child(self.render_cockpit_participant_chips(
                     "cockpit-kalender-participant",
