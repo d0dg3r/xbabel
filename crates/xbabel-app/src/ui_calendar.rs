@@ -1017,14 +1017,7 @@ impl XbabelHubView {
                     .min_h_0()
                     .w_full()
                     .gap(shell_gap)
-                    .child(
-                        v_flex()
-                            .w(surface::shell_geometry_px(arrangement.side_width_px))
-                            .min_h_0()
-                            .h_full()
-                            .gap_2()
-                            .child(self.render_session_starts("call-session", cx)),
-                    )
+                    .child(self.render_calls_idle_side_column(cx))
                     .child(
                         h_flex()
                             .flex_1()

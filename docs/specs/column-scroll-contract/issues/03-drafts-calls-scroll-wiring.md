@@ -6,9 +6,9 @@
 
 **Touches:** crates/xbabel-app/src/ui_drafts.rs, crates/xbabel-app/src/ui_call_cockpit.rs
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] Hub Drafts list and preview consume `surface` **OwnScrollbar** ownership (independent column scrolls; no shared stage scroll for those two panes).
-- [ ] Hub Calls side / companion panes that the policy names as **OwnScrollbar** scroll inside their column when content overflows.
-- [ ] ADR-0020 Drafts fill and Calls idle non-overlap remain intact (no geometry reopen).
-- [ ] Headless tests at the `surface` seam still own the scroll contract; Drafts/Calls wiring consumes it and is not a second automated seam.
+- [x] Hub Drafts list and preview consume `surface` **OwnScrollbar** ownership (independent column scrolls; no shared stage scroll for those two panes).
+- [x] Hub Calls side / companion panes that the policy names as **OwnScrollbar** scroll inside their column when content overflows.
+- [x] ADR-0020 Drafts fill and Calls idle non-overlap remain intact (no geometry reopen).
+- [x] Headless tests at the `surface` seam still own the scroll contract; Drafts/Calls wiring consumes it and is not a second automated seam.
