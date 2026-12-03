@@ -55,6 +55,7 @@ Present the proposed breakdown as a numbered list. For each ticket, show:
 
 - **Title**: short descriptive name
 - **Blocked by**: which other tickets (if any) must complete first
+- **Touches**: production paths likely edited (for `/implement-spec` hot-file serialisation)
 - **What it delivers**: the end-to-end behaviour this ticket makes work
 
 Ask the user:
@@ -62,6 +63,7 @@ Ask the user:
 - Does the granularity feel right? (too coarse / too fine)
 - Are the blocking edges correct: does each ticket only depend on tickets that genuinely gate it?
 - Should any tickets be merged or split further?
+- Do `Touches` look right for parallel safety?
 
 Iterate until the user approves the breakdown.
 
@@ -84,11 +86,14 @@ Do NOT close or modify any parent issue.
 
 **Blocked by:** the numbers/titles of the tickets that gate this one, or "None (can start immediately)".
 
+**Touches:** comma-separated production paths this slice is expected to edit (e.g. `crates/xbabel-app/src/surface.rs`, `crates/xbabel-app/src/ui_drafts.rs`). `/implement-spec` serialises tickets that share a path.
+
 **Status:** ready-for-agent
 
-- [ ] Hub-named criterion: observable on HubController / Hub UI (name the Hub behaviour)
+- [ ] Hub-named criterion: observable on HubController / Hub UI (name the Hub behaviour) — or name the `surface` geometry seam when the Spec/ADR sets that seam
 - [ ] Provider-only criterion (if any): name the Provider explicitly, not the Hub
 - [ ] Headless test at the seam each checkbox names
+- [ ] If the slice names content max-measure: assert **cap** semantics (fill width capped by the measure token), not only the literal pixel constant
 
 Use `GLOSSARY.md` terms (`Conversation`, `Channel`, …). Do not write casual «thread» when you mean Conversation or Channel.
 

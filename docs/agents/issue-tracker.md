@@ -10,6 +10,7 @@ Issues and specs for this repo live as markdown files under `docs/specs/` (until
 - **One `issues/` set per slug.** Before `/to-tickets` or `/implement-spec`, probe the primary checkout **and** `feat/<feature-slug>` (local + `origin`): `git branch --list 'feat/<slug>'`, `git ls-tree -r --name-only feat/<slug> -- docs/specs/<slug>/issues/`, `gh pr list --head feat/<slug>`. Existing tickets on that branch are the SoT — do not publish a parallel renumbered set. A re-slice migrates or replaces those files in place; it does not open a second graph. If every ticket there is `done`, finish/PR (or Wave N+1) instead of re-implementing.
 - Resolve a ticket by **number prefix** (`01`, `02`, …) under `issues/` — never invent the slug filename
 - Triage state is recorded as a `Status:` line near the top of each issue file (see `triage-labels.md` for the role strings)
+- Optional `Touches:` line lists production paths the slice will edit; `/implement-spec` serialises tickets that share a path
 - Comments and conversation history append to the bottom of the file under a `## Comments` heading
 
 ## Acceptance seams (Hub vs Provider)
