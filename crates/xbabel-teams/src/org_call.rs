@@ -663,7 +663,7 @@ pub fn map_call_update(update: calling::CallUpdate) -> Vec<CallEvent> {
             },
         ],
         calling::CallUpdate::LocalShare(source) => {
-            let label = source.map(|s| map_share_source(s).title);
+            let label = source.as_ref().map(|s| s.label());
             vec![
                 CallEvent::LocalShare(label.clone()),
                 CallEvent::Renegotiating {

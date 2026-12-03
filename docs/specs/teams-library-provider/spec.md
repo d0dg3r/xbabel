@@ -4,11 +4,11 @@
 
 ## Problem Statement
 
-Teams chat, directory lookup, and calls still reach the user through a Chromium page bridge, or not at all. Channels, files, cards, reactions, and native meetings stay outside the **Hub**, while rusty-teams already speaks those Teams behaviours. Rebuilding that stack inside xbabel would duplicate a library the **Hub** can compile in. A personal Microsoft account cannot use the work path, so it needs its own **Session** without a second application window.
+Teams chat, directory lookup, and calls still reach the user through a Chromium page bridge, or not at all. Channels, files, cards, reactions, and native meetings stay outside the **Hub**, while the in-tree Teams Engine libraries already speak those Teams behaviours. A personal Microsoft account cannot use the work path, so it needs its own **Session** without a second application window.
 
 ## Solution
 
-The **Hub** remains the only window. One Teams **Provider**, compiled from the rusty-teams libraries `session`, `chatsvc`, and `calling`, serves both Teams **Account**s at once. An Org **Account** gets **Conversation**s, a separate **Channel** list, **Presence**, rich messages, and **Call**s, including a scheduled Teams meeting. A Personal **Account** gets list, history, send, and **DirectoryPerson** search on `teams.live.com`. Anything Personal has not captured yet fails in the open instead of scraping the page. Meet, Zoom, Jitsi, Nextcloud Talk, and BigBlueButton stay on the **MeetingStage**.
+The **Hub** remains the only window. One Teams **Provider**, compiled from the in-tree Teams Engine libraries `session`, `chatsvc`, and `calling`, serves both Teams **Account**s at once. An Org **Account** gets **Conversation**s, a separate **Channel** list, **Presence**, rich messages, and **Call**s, including a scheduled Teams meeting. A Personal **Account** gets list, history, send, and **DirectoryPerson** search on `teams.live.com`. Anything Personal has not captured yet fails in the open instead of scraping the page. Meet, Zoom, Jitsi, Nextcloud Talk, and BigBlueButton stay on the **MeetingStage**.
 
 ## User Stories
 
@@ -68,7 +68,7 @@ The **Hub** remains the only window. One Teams **Provider**, compiled from the r
 
 ## Implementation Decisions
 
-- **One Provider.** The Teams crate compiles in `session`, `chatsvc`, and `calling` at one pinned revision, `58f5aec`, until rusty-teams PR 171 is on `main`. Org and Personal come from that same revision, including the vendored WebRTC and GPUI patches `calling` needs. The rusty-teams application shell is not linked.
+- **One Provider.** The Teams crate compiles in `session`, `chatsvc`, and `calling` from `vendor/teams-engine` (import SHA in `IMPORT_SHA`; ADR-0021). Org and Personal share that in-tree revision, including the vendored WebRTC patches `calling` needs. The upstream Teams application shell is not linked.
 - **Contracts.** `ChatProvider`, `CallProvider`, and `PresenceProvider` grow to cover the stories above: **Channel** list, message parts (file, adaptive card, reaction, GIF), edit, soft-delete and undo, typing, read receipts, **ScheduledMessage** create and cancel, **DirectoryPerson** search, participant **Presence**, group **Call**, and meeting join as a **Call**. `place_call` on a conversation id is no longer the only way into a **Call**. IPC plugins keep compiling against the same contracts. A method a plugin does not implement fails with a clear unsupported error.
 - **Personal gate.** The Personal **Session** uses page-fetch on `teams.live.com`. Rust does not hold consumer tokens. Only list, history, send, and people search succeed. Every other Personal operation returns the provider error for an uncaptured route.
 - **Org path.** Org chat and calling use the work libraries. Tokens stay in the browser **Session**, never in config, logs, or SQLite.
@@ -84,22 +84,22 @@ One seam: the Teams **Provider**'s public behaviour through `ChatProvider`, `Cal
 
 Prior art is the headless Hub tests that drive `FakeChat` and `FakeCall`, and the Teams adapter tests that already stand in for Chromium with a recording spawner. Those Hub tests stay on the fakes. This spec adds the provider tests against the fake transport, including the Personal gate, the single-**Call** rule, meeting join as a **Call**, **ScheduledMessage** create and cancel, and a **DirectoryPerson** that is not stored as a **Person**.
 
-A good test fails when the observable result is wrong. It does not assert private fields of the rusty-teams crates.
+A good test fails when the observable result is wrong. It does not assert private fields of the Teams Engine library crates.
 
 ## Out of Scope
 
-- The rusty-teams window, a fork of that app, and an IPC plugin for this **Provider**.
+- The upstream Teams client window, a fork of that app, and an IPC plugin for this **Provider**.
 - Personal **Presence**, reactions, files, cards, GIFs, edit, delete, typing, read receipts, **ScheduledMessage**s, **Channel**s, and **Call**s, until a capture marks each route researched.
 - Page-bridge scraping as a fallback.
 - Meet, Zoom, Jitsi, Nextcloud Talk, and BigBlueButton as native **Call**s.
 - PSTN, a dial pad, and editing one's own **Presence**.
-- Guest-org restart, rusty-teams MCP, and replacing the **Hub** calendar.
+- Guest-org restart, upstream Teams MCP, and replacing the **Hub** calendar.
 - Command-palette search over chats.
 - The Hub surface visual system (ADR-0017). This spec places lists and the **Call** surface. It does not restyle the shell.
 - Turning a **DirectoryPerson** into an **AddressBookSource** entry.
 
 ## Further Notes
 
-- ADR-0018 is the decision. ADR-0006's page bridge and meeting-borrow rule are what the code does until this **Provider** lands. ADR-0003 still sends non-Teams meetings to the **MeetingStage**. ADR-0004 still forbids Teams tokens on plain disk. ADR-0015 still owns headless sign-in.
+- ADR-0018 is the product-behaviour record; **ADR-0021** owns in-tree Teams Engine wiring. ADR-0003 still sends non-Teams meetings to the **MeetingStage**. ADR-0004 still forbids Teams tokens on plain disk. ADR-0015 still owns headless sign-in.
 - The specs `teams-chat-calls` and `teams-page-bridge` describe that bridge era. They stay as history. This spec replaces them for new work.
 - Glossary terms added for this cut: **Channel**, **ScheduledMessage**, **DirectoryPerson**, **Presence**. **Call** now includes the group **Conversation** call and the scheduled Teams meeting.

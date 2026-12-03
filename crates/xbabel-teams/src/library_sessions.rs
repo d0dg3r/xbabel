@@ -1,4 +1,4 @@
-//! In-process rusty-teams `session` Sessions for Org and Personal Accounts.
+//! In-process in-tree Teams Engine `session` Sessions for Org and Personal Accounts.
 
 use std::sync::Arc;
 

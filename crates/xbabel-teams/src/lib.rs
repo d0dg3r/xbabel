@@ -9,8 +9,8 @@ pub mod org_realtime;
 pub mod personal_chat;
 pub mod session;
 
-/// rusty-teams libraries compiled into this Teams Provider (pin `58f5aec`).
-pub mod rusty_teams_libs {
+/// In-tree Teams engine libraries re-exported at the Provider seam.
+pub mod teams_engine {
     pub use calling;
     pub use chatsvc;
     pub use session;

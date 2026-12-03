@@ -1206,10 +1206,10 @@ impl HubController {
     pub(crate) fn apply_org_realtime_message(
         &mut self,
         account_id: &AccountId,
-        event: &xbabel_teams::rusty_teams_libs::chatsvc::MessageEvent,
+        event: &xbabel_teams::teams_engine::chatsvc::MessageEvent,
         line: Option<ChatLine>,
     ) {
-        use xbabel_teams::rusty_teams_libs::chatsvc::EventKind;
+        use xbabel_teams::teams_engine::chatsvc::EventKind;
         if !matches!(event.kind, EventKind::NewMessage | EventKind::MessageUpdate) {
             return;
         }
@@ -3079,7 +3079,7 @@ mod tests {
     #[test]
     fn incoming_live_message_event_appends_to_matching_conversation() {
         use chrono::Utc;
-        use xbabel_teams::rusty_teams_libs::chatsvc::{EventKind, MessageEvent};
+        use xbabel_teams::teams_engine::chatsvc::{EventKind, MessageEvent};
 
         let (mut hub, org) = hub_with_org_call_and_chats();
         hub.open_conversation("19:ada_me@unq.gbl.spaces")
@@ -3123,7 +3123,7 @@ mod tests {
     #[test]
     fn incoming_call_chat_message_increments_unread_when_collapsed_and_clears_on_expand() {
         use chrono::Utc;
-        use xbabel_teams::rusty_teams_libs::chatsvc::{EventKind, MessageEvent};
+        use xbabel_teams::teams_engine::chatsvc::{EventKind, MessageEvent};
 
         let (mut hub, org) = hub_with_org_call_and_chats();
         hub.place_call("19:ada_me@unq.gbl.spaces").expect("call");
@@ -3160,7 +3160,7 @@ mod tests {
     #[test]
     fn incoming_call_chat_message_does_not_increment_toggle_unread_when_expanded() {
         use chrono::Utc;
-        use xbabel_teams::rusty_teams_libs::chatsvc::{EventKind, MessageEvent};
+        use xbabel_teams::teams_engine::chatsvc::{EventKind, MessageEvent};
 
         let (mut hub, org) = hub_with_org_call_and_chats();
         hub.place_call("19:ada_me@unq.gbl.spaces").expect("call");
@@ -3255,8 +3255,8 @@ mod tests {
         use std::time::Duration;
         use xbabel_core::{ChromiumProfileLock, RecordingProcessSpawner};
         use xbabel_teams::org_realtime::org_chat_realtime_config;
-        use xbabel_teams::rusty_teams_libs::chatsvc::RealtimeConfig;
-        use xbabel_teams::rusty_teams_libs::session::{
+        use xbabel_teams::teams_engine::chatsvc::RealtimeConfig;
+        use xbabel_teams::teams_engine::session::{
             App, BoxFuture, Diagnosis, OpenedTab, Result as SessionResult, TabChannel, TabEvent,
             Transport,
         };
@@ -3529,14 +3529,14 @@ mod tests {
         urls: std::sync::Arc<std::sync::Mutex<Vec<String>>>,
     }
 
-    impl xbabel_teams::rusty_teams_libs::chatsvc::messages::MessageTransport
+    impl xbabel_teams::teams_engine::chatsvc::messages::MessageTransport
         for LiveOrgDirectoryFakeTransport
     {
         async fn send(
             &self,
-            request: xbabel_teams::rusty_teams_libs::session::Request,
-        ) -> xbabel_teams::rusty_teams_libs::chatsvc::Result<
-            xbabel_teams::rusty_teams_libs::session::ApiResponse,
+            request: xbabel_teams::teams_engine::session::Request,
+        ) -> xbabel_teams::teams_engine::chatsvc::Result<
+            xbabel_teams::teams_engine::session::ApiResponse,
         > {
             self.urls.lock().unwrap().push(request.url);
             let body = self
@@ -3545,7 +3545,7 @@ mod tests {
                 .unwrap()
                 .pop_front()
                 .unwrap_or(serde_json::Value::Null);
-            Ok(xbabel_teams::rusty_teams_libs::session::ApiResponse {
+            Ok(xbabel_teams::teams_engine::session::ApiResponse {
                 status: 200,
                 body,
                 retry_after: None,
@@ -3553,14 +3553,14 @@ mod tests {
         }
     }
 
-    impl xbabel_teams::rusty_teams_libs::chatsvc::pins::CsaTransport for LiveOrgDirectoryFakeTransport {
+    impl xbabel_teams::teams_engine::chatsvc::pins::CsaTransport for LiveOrgDirectoryFakeTransport {
         async fn send(
             &self,
-            request: xbabel_teams::rusty_teams_libs::session::Request,
-        ) -> xbabel_teams::rusty_teams_libs::chatsvc::Result<
-            xbabel_teams::rusty_teams_libs::session::ApiResponse,
+            request: xbabel_teams::teams_engine::session::Request,
+        ) -> xbabel_teams::teams_engine::chatsvc::Result<
+            xbabel_teams::teams_engine::session::ApiResponse,
         > {
-            xbabel_teams::rusty_teams_libs::chatsvc::messages::MessageTransport::send(self, request)
+            xbabel_teams::teams_engine::chatsvc::messages::MessageTransport::send(self, request)
                 .await
         }
     }
@@ -3570,7 +3570,7 @@ mod tests {
         use std::sync::{Arc, Mutex};
         use xbabel_core::{AddressBookEntry, PersonId};
         use xbabel_teams::org_chat::{OrgChatsvcDirectoryTransport, TeamsOrgLibraryChat};
-        use xbabel_teams::rusty_teams_libs::chatsvc::SearchIdentity;
+        use xbabel_teams::teams_engine::chatsvc::SearchIdentity;
 
         let runtime = tokio::runtime::Builder::new_multi_thread()
             .enable_all()
@@ -3675,7 +3675,7 @@ mod tests {
         use xbabel_core::CallStartMedia;
         use xbabel_teams::org_call::{FakeOrgCallTransport, TeamsOrgLibraryCall};
         use xbabel_teams::org_chat::{OrgChatsvcDirectoryTransport, TeamsOrgLibraryChat};
-        use xbabel_teams::rusty_teams_libs::chatsvc::SearchIdentity;
+        use xbabel_teams::teams_engine::chatsvc::SearchIdentity;
 
         let runtime = tokio::runtime::Builder::new_multi_thread()
             .enable_all()

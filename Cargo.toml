@@ -1,12 +1,17 @@
 [workspace]
-members = ["crates/*"]
+members = [
+    "crates/*",
+    "vendor/teams-engine/crates/session",
+    "vendor/teams-engine/crates/chatsvc",
+    "vendor/teams-engine/crates/calling",
+]
 exclude = ["spikes/*"]
 resolver = "2"
 
-# rusty-teams `calling` needs the same vendored WebRTC crates as pin 58f5aec.
+# In-tree Teams Engine: `calling` needs vendored WebRTC (see vendor/teams-engine/IMPORT_SHA).
 [patch.crates-io]
-webrtc-sys = { path = "../rusty-teams/vendor/webrtc-sys" }
-libwebrtc = { path = "../rusty-teams/vendor/libwebrtc" }
+webrtc-sys = { path = "vendor/teams-engine/vendor/webrtc-sys" }
+libwebrtc = { path = "vendor/teams-engine/vendor/libwebrtc" }
 
 [workspace.package]
 edition = "2024"
@@ -33,15 +38,19 @@ serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 toml = "0.8"
 directories = "6"
+tempfile = "3"
 rusqlite = { version = "0.41", features = ["bundled"] }
 keyring = { version = "3", features = ["apple-native", "windows-native", "sync-secret-service", "crypto-rust"] }
 tungstenite = "0.26"
+futures-util = { version = "0.3", default-features = false, features = ["sink", "std"] }
+percent-encoding = "2"
+thiserror = "2"
+tokio-tungstenite = { version = "0.28", default-features = false, features = ["connect", "handshake", "rustls-tls-native-roots"] }
 xbabel-stage = { path = "crates/xbabel-stage" }
 xbabel-teams = { path = "crates/xbabel-teams" }
-# rusty-teams libraries at pin 58f5aec (until PR 171 lands on main).
-session = { path = "../rusty-teams/crates/session" }
-chatsvc = { path = "../rusty-teams/crates/chatsvc" }
-calling = { path = "../rusty-teams/crates/calling" }
+session = { path = "vendor/teams-engine/crates/session" }
+chatsvc = { path = "vendor/teams-engine/crates/chatsvc" }
+calling = { path = "vendor/teams-engine/crates/calling" }
 notify-rust = "4"
 sha2 = "0.10"
 base64 = "0.22"
@@ -51,4 +60,4 @@ uuid = { version = "1", features = ["v4"] }
 imap = { version = "2.4.1", default-features = true }
 native-tls = "0.2"
 matrix-sdk = { version = "0.20", default-features = false, features = ["e2e-encryption", "sqlite", "rustls-aws-lc-rs"] }
-tokio = { version = "1", features = ["rt-multi-thread", "macros"] }
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "time", "io-util", "sync", "process"] }

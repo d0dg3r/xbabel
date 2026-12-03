@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
-# Prep a ticket worktree for /implement-spec (path deps + shared target).
+# Prep a ticket worktree for /implement-spec (shared Cargo target).
 # Usage: from repo root or any worktree:
 #   ./scripts/worktree-prep.sh
-#   ./scripts/worktree-prep.sh /path/to/xbabel/.worktrees/hub-shell-03
+#   ./scripts/worktree-prep.sh /path/to/xbabel/.worktrees/<ticket>
 set -euo pipefail
 
 export PATH="/usr/bin:/bin:/usr/local/bin:/usr/sbin:/sbin:${PATH:-}"
@@ -14,19 +14,8 @@ if [[ -z "${REPO_ROOT}" ]]; then
 fi
 
 PRIMARY="$(git -C "${REPO_ROOT}" worktree list --porcelain | awk '/^worktree /{print $2; exit}')"
-WORKTREES_DIR="${PRIMARY}/.worktrees"
-mkdir -p "${WORKTREES_DIR}"
-
-TEAMS_SRC="${XBABEL_RUSTY_TEAMS:-${PRIMARY}/../rusty-teams}"
-TEAMS_LINK="${WORKTREES_DIR}/rusty-teams"
-if [[ -d "${TEAMS_SRC}" ]]; then
-  ln -snf "${TEAMS_SRC}" "${TEAMS_LINK}"
-  echo "worktree-prep: linked ${TEAMS_LINK} -> ${TEAMS_SRC}"
-else
-  echo "worktree-prep: skip rusty-teams link (missing ${TEAMS_SRC}; set XBABEL_RUSTY_TEAMS)" >&2
-fi
-
 export CARGO_TARGET_DIR="${PRIMARY}/target-shared"
 mkdir -p "${CARGO_TARGET_DIR}"
 echo "worktree-prep: CARGO_TARGET_DIR=${CARGO_TARGET_DIR}"
+echo "worktree-prep: Teams Engine is in-tree (vendor/teams-engine); no sibling link"
 echo "worktree-prep: discard Cargo.lock path-dep noise; never commit it from a ticket worktree"

@@ -41,7 +41,7 @@ Each checkbox names its seam (`docs/agents/issue-tracker.md`). Under `/implement
 
 5. Use a fresh **implementer subagent** for each ticket, each in its own worktree on its own branch. Each implementer subagent:
    - confirms its worktree is based on the integration branch before starting, and resets onto it if not;
-   - runs `./scripts/worktree-prep.sh` once in that worktree (shared `CARGO_TARGET_DIR=target-shared/`, optional `rusty-teams` symlink under `.worktrees/`); never a private `target-*` under the primary checkout; never stash or commit `target*`; **discard** `Cargo.lock` path-dep noise — never commit it from a ticket worktree;
+   - runs `./scripts/worktree-prep.sh` once in that worktree (shared `CARGO_TARGET_DIR=target-shared/`); never a private `target-*` under the primary checkout; never stash or commit `target*`; **discard** `Cargo.lock` path-dep noise — never commit it from a ticket worktree;
    - claims the ticket (`Status: claimed`) **on the ticket branch only** — do not land claim chores on the integration branch;
    - calls the Skill tool with `tdd` to build the ticket;
    - reports **done** only after: feature commit(s), integration tip merged into the ticket branch, `./scripts/check-agent-guardrails.sh`, `./scripts/quality-gate.sh` green, and ticket `Status: done` with checkboxes `[x]`

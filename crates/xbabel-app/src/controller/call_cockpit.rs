@@ -759,7 +759,7 @@ mod tests {
     #[test]
     fn cockpit_collapse_bottom_reclaims_height_and_shows_chat_unread_badge() {
         use chrono::Utc;
-        use xbabel_teams::rusty_teams_libs::chatsvc::{EventKind, MessageEvent};
+        use xbabel_teams::teams_engine::chatsvc::{EventKind, MessageEvent};
 
         let (mut hub, org) = hub_with_active_org_call();
         let initial = hub.call_cockpit_view();
