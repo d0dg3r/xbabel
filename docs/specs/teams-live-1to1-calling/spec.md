@@ -1,6 +1,6 @@
 # Feature Spec: Live Teams 1:1 Calling, In-Call Companion & People Search (Wave 1)
 
-**Status:** ready-for-agent
+**Status:** done
 
 ## Problem Statement
 

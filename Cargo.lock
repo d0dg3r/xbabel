@@ -1091,7 +1091,7 @@ dependencies = [
 
 [[package]]
 name = "calling"
-version = "0.6.1"
+version = "0.7.0"
 dependencies = [
  "base64 0.22.1",
  "chatsvc",
@@ -1275,7 +1275,7 @@ dependencies = [
 
 [[package]]
 name = "chatsvc"
-version = "0.6.1"
+version = "0.7.0"
 dependencies = [
  "base64 0.22.1",
  "chrono",
@@ -9107,7 +9107,7 @@ dependencies = [
 
 [[package]]
 name = "session"
-version = "0.6.1"
+version = "0.7.0"
 dependencies = [
  "base64 0.22.1",
  "futures-util",
@@ -9118,6 +9118,8 @@ dependencies = [
  "thiserror 2.0.21",
  "tokio",
  "tokio-tungstenite",
+ "tower-layer",
+ "tower-service",
  "url",
 ]
 
