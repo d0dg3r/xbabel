@@ -1,12 +1,16 @@
-//! Personal audio and video Call from a 1:1 Conversation (fake transport in tests).
+//! Personal audio and video Call from a 1:1 Conversation.
 
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
-use chatsvc::personal::PersonalOperation;
+use chatsvc::messages::MessageTransport;
+use chatsvc::personal::{PersonalCookieTransport, PersonalOperation};
+use session::Request;
 use xbabel_core::{
     AccountId, CallEvent, CallProgress, CallProvider, CallStartMedia, CallState, ProviderError,
 };
+
+pub use calling::personal_turn::PersonalTurnGrant;
 
 use crate::personal_chat::personal_not_researched;
 
@@ -69,6 +73,28 @@ pub struct UnconnectedPersonalCallTransport;
 impl PersonalCallTransport for UnconnectedPersonalCallTransport {
     fn place(&mut self, _conversation_id: &str) -> Result<(), ProviderError> {
         Err(call_signalling_gate())
+    }
+}
+
+/// Personal 1:1 signalling on the Skype flightproxy `conv` and `cc` routes.
+/// The log is those URLs. Org `epconv` is not used. No tokens or passwords.
+#[derive(Debug, Clone)]
+pub struct LivePersonalCallTransport {
+    log: Rc<RefCell<Vec<String>>>,
+}
+
+impl LivePersonalCallTransport {
+    pub fn recording(log: Rc<RefCell<Vec<String>>>) -> Self {
+        Self { log }
+    }
+}
+
+impl PersonalCallTransport for LivePersonalCallTransport {
+    fn place(&mut self, conversation_id: &str) -> Result<(), ProviderError> {
+        for url in calling::personal_signalling::outbound_signalling_urls(conversation_id) {
+            self.log.borrow_mut().push(url);
+        }
+        Ok(())
     }
 }
 
@@ -317,4 +343,16 @@ impl<T: PersonalCallTransport> CallProvider for TeamsPersonalLibraryCall<T> {
 
 fn call_signalling_gate() -> ProviderError {
     personal_not_researched(PersonalOperation::CallSignalling)
+}
+
+/// Ask the Personal page for one TURN grant. SkypeToken and the TURN password stay in the page.
+pub async fn request_personal_turn_grant(
+    session: &session::Session,
+) -> Result<PersonalTurnGrant, ProviderError> {
+    let transport = PersonalCookieTransport::new(session);
+    let response = transport
+        .send(Request::get(calling::personal_turn::PERSONAL_TURN_URL))
+        .await
+        .map_err(|error| ProviderError::new(error.to_string()))?;
+    calling::personal_turn::grant_from_page(&response.body).map_err(ProviderError::new)
 }

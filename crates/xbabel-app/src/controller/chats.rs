@@ -3854,6 +3854,61 @@ mod tests {
     }
 
     #[test]
+    fn personal_anrufen_drops_wave2_notice_when_live_signalling_is_attached() {
+        use std::cell::RefCell;
+        use std::rc::Rc;
+        use xbabel_core::CallStartMedia;
+        use xbabel_teams::personal_call::{LivePersonalCallTransport, TeamsPersonalLibraryCall};
+
+        let (mut hub, _org, personal) = hub_with_org_and_personal_directory();
+        hub.set_context_filter(ContextFilter::Personal);
+        let rows = hub
+            .search_directory_in_context("Mia")
+            .expect("Personal directory search");
+        let blocked = rows[0]
+            .call_actions
+            .expect("Anrufen without live signalling");
+        assert!(blocked.wave2_unavailable);
+        let person = rows[0].directory_person.clone();
+        let err = hub
+            .call_directory_person(&person, CallStartMedia::Audio)
+            .expect_err("Anrufen keeps the Wave-2 notice without live signalling");
+        assert!(
+            err.message.contains("Welle 2"),
+            "Wave-2 notice expected, got {}",
+            err.message
+        );
+        assert!(hub.active_stage().is_none());
+
+        let log = Rc::new(RefCell::new(Vec::new()));
+        hub.attach_personal_library_call(TeamsPersonalLibraryCall::connected(
+            personal,
+            LivePersonalCallTransport::recording(Rc::clone(&log)),
+        ));
+        let rows = hub
+            .search_directory_in_context("Mia")
+            .expect("Personal directory search after live signalling");
+        let actions = rows[0].call_actions.expect("Anrufen with live signalling");
+        assert!(actions.can_dial);
+        assert!(!actions.wave2_unavailable);
+        hub.call_directory_person(&rows[0].directory_person, CallStartMedia::Audio)
+            .expect("Anrufen places the Personal Call");
+        assert!(hub.chat_error().is_none());
+        assert!(hub.active_stage().is_none());
+        let lines = log.borrow().join("\n");
+        assert!(
+            lines.contains("https://api.flightproxy.skype.com/api/v2/cp/")
+                && lines.contains("conv.skype.com/conv/")
+                && lines.contains("cc.skype.com/cc/v1/"),
+            "Anrufen must signal on the Skype flightproxy, got {lines}"
+        );
+        assert!(
+            !lines.contains("epconv"),
+            "Anrufen must not use the Org epconv route, got {lines}"
+        );
+    }
+
+    #[test]
     fn directory_dropdown_personal_anrufen_places_audio_call_dialing_then_connected() {
         use std::cell::RefCell;
         use std::rc::Rc;

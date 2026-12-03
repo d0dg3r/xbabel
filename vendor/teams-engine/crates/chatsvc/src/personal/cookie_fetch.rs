@@ -13,6 +13,26 @@ use crate::pins::transport::{skype_fetch_answer, skype_fetch_args};
 
 const PERSONAL_COOKIE_FETCH: &str = include_str!("../../assets/personal_cookie_fetch.js");
 
+/// Chat stays on `teams.live.com`. Signalling is Skype flightproxy `conv` and `cc`.
+/// TURN is the `edge.skype.com` trap route. Org `epconv` is not on this list.
+fn personal_page_fetch_allowed(url: &str) -> bool {
+    url.starts_with("https://teams.live.com/")
+        || is_personal_turn_url(url)
+        || is_personal_signalling_url(url)
+}
+
+fn is_personal_turn_url(url: &str) -> bool {
+    url == "https://edge.skype.com/trap/tokens"
+        || url.starts_with("https://edge.skype.com/trap/tokens?")
+}
+
+fn is_personal_signalling_url(url: &str) -> bool {
+    let Some(path) = url.strip_prefix("https://api.flightproxy.skype.com/api/v2/cp/") else {
+        return false;
+    };
+    path.starts_with("conv.skype.com/conv/") || path.starts_with("cc.skype.com/cc/v1/")
+}
+
 pub struct PersonalCookieTransport {
     session: Session,
 }
@@ -33,7 +53,7 @@ impl MessageTransport for PersonalCookieTransport {
                 request.url
             )));
         }
-        if !request.url.starts_with("https://teams.live.com/") {
+        if !personal_page_fetch_allowed(&request.url) {
             return Err(Error::UnexpectedAnswer(format!(
                 "personal page-fetch is limited to teams.live.com, got {}",
                 request.url

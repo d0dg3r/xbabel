@@ -58,6 +58,8 @@ pub mod noise_stage;
 pub mod organizer;
 pub mod outcome;
 pub mod pcm;
+pub mod personal_signalling;
+pub mod personal_turn;
 pub mod push;
 pub mod reaction;
 pub mod recording;
