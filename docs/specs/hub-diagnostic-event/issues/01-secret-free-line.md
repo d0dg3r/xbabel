@@ -6,7 +6,7 @@
 
 **Touches:** Cargo.toml, crates/xbabel-core/Cargo.toml, crates/xbabel-core/src/lib.rs, crates/xbabel-core/src/diagnostics.rs
 
-**Status:** ready-for-agent
+**Status:** claimed
 
 - [ ] Diagnostics-Modul: eine aufgezeichnete Zeile trägt UTC-Zeit, Stufe, Subsystem, unsere Meldung und unseren Code.
 - [ ] Diagnostics-Modul: ein Zeilenumbruch in der Meldung bleibt auf derselben Zeile.
