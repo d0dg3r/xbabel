@@ -6,11 +6,11 @@
 
 **Touches:** `crates/xbabel-teams/src/org_chat.rs`, `crates/xbabel-app/src/controller/chats.rs`
 
-**Status:** claimed
+**Status:** done
 
-- [ ] Der Org-Teams-**Provider** holt beim Sync nur die erste chatsvc-Seite.
-- [ ] «Weitere laden…» folgt `backwardLink` und stoppt nach fünf Seiten oder ohne weiteren Link.
-- [ ] Pro geladener Seite setzt ein Profil-Batch die Direct-**Participant**-E-Mail. Die eigene MRI des **Account**s ist ausgeschlossen.
-- [ ] Meeting-Chats bleiben aus der **Conversation**-Liste. **Channel**s bleiben eine eigene Liste.
-- [ ] Ein fehlgeschlagener Profil-Batch oder eine fehlgeschlagene Seite lässt schon gelistete **Conversation**s stehen.
-- [ ] Headless-Tests am Org-**Provider** und an der Hub-Verdrahtung decken Paging, Cap, Self-Ausschluss und E-Mail ab, ohne Browser und ohne Token auf der Platte.
+- [x] Der Org-Teams-**Provider** holt beim Sync nur die erste chatsvc-Seite.
+- [x] «Weitere laden…» folgt `backwardLink` und stoppt nach fünf Seiten oder ohne weiteren Link.
+- [x] Pro geladener Seite setzt ein Profil-Batch die Direct-**Participant**-E-Mail. Die eigene MRI des **Account**s ist ausgeschlossen.
+- [x] Meeting-Chats bleiben aus der **Conversation**-Liste. **Channel**s bleiben eine eigene Liste.
+- [x] Ein fehlgeschlagener Profil-Batch oder eine fehlgeschlagene Seite lässt schon gelistete **Conversation**s stehen.
+- [x] Headless-Tests am Org-**Provider** und an der Hub-Verdrahtung decken Paging, Cap, Self-Ausschluss und E-Mail ab, ohne Browser und ohne Token auf der Platte.
