@@ -326,7 +326,6 @@ impl XbabelHubView {
         let meta = surface::settings_meta();
         let body = surface::settings_body();
         let badge_color = parse_hex_color(&detail.provider_badge_accent_hex);
-        let context_label = self.hub.settings_account_group_heading(detail.context);
         let account_id = detail.account_id.clone();
         let teams_spec = self
             .hub
@@ -389,12 +388,45 @@ impl XbabelHubView {
                                                 ),
                                             )
                                             .child(
-                                                div()
-                                                    .font_family(meta.family)
-                                                    .font_weight(FontWeight(f32::from(meta.weight)))
-                                                    .text_size(px(f32::from(meta.size_px)))
-                                                    .text_color(Self::settings_rgba(meta.color))
-                                                    .child(context_label),
+                                                h_flex()
+                                                    .gap_2()
+                                                    .child(Self::settings_choice_button(
+                                                        "settings-account-ctx-work",
+                                                        self.hub
+                                                            .context_choice_label(ContextKind::Work),
+                                                        detail.context == ContextKind::Work,
+                                                        {
+                                                            let account_id = account_id.clone();
+                                                            move |this, _, _| {
+                                                                let _ = this
+                                                                    .hub
+                                                                    .set_settings_account_context(
+                                                                        &account_id,
+                                                                        ContextKind::Work,
+                                                                    );
+                                                            }
+                                                        },
+                                                        cx,
+                                                    ))
+                                                    .child(Self::settings_choice_button(
+                                                        "settings-account-ctx-personal",
+                                                        self.hub.context_choice_label(
+                                                            ContextKind::Personal,
+                                                        ),
+                                                        detail.context == ContextKind::Personal,
+                                                        {
+                                                            let account_id = account_id.clone();
+                                                            move |this, _, _| {
+                                                                let _ = this
+                                                                    .hub
+                                                                    .set_settings_account_context(
+                                                                        &account_id,
+                                                                        ContextKind::Personal,
+                                                                    );
+                                                            }
+                                                        },
+                                                        cx,
+                                                    )),
                                             )
                                             .child(
                                                 div()

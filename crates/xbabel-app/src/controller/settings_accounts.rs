@@ -214,6 +214,24 @@ impl HubController {
         Ok(())
     }
 
+    /// Move this **Account** to another **Context** as soon as the detail card asks.
+    pub fn set_settings_account_context(
+        &mut self,
+        account_id: &AccountId,
+        context: ContextKind,
+    ) -> Result<(), StoreError> {
+        if let Some(account) = self
+            .config
+            .accounts
+            .iter_mut()
+            .find(|account| &account.id == account_id)
+        {
+            account.context = context;
+            return self.persist_config();
+        }
+        Ok(())
+    }
+
     /// The **Settings** list title for a source-only **Account** is the first backing
     /// record in the same order as `collect_settings_account_summaries`.
     fn rename_listed_source_only_label(&mut self, account_id: &AccountId, name: &str) -> bool {
@@ -2188,5 +2206,50 @@ mod tests {
             .find(|row| row.account_id == AccountId("teams:org:1".into()))
             .expect("list row");
         assert_eq!(listed.title, "Example AG");
+    }
+
+    #[test]
+    fn switching_an_account_context_updates_the_detail_card_immediately() {
+        use xbabel_core::{AccountId, ContextKind, ProviderKind};
+        use xbabel_store::AccountConfig;
+
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let config = HubConfig {
+            accounts: vec![AccountConfig {
+                id: AccountId("teams:org:1".into()),
+                display_name: "Example AG".into(),
+                provider: ProviderKind::TeamsOrg,
+                context: ContextKind::Work,
+            }],
+            ..HubConfig::default()
+        };
+        let mut hub = HubController::boot(config, Box::new(store)).expect("boot");
+        hub.select_settings_account(AccountId("teams:org:1".into()));
+
+        hub.set_settings_account_context(
+            &AccountId("teams:org:1".into()),
+            ContextKind::Personal,
+        )
+        .expect("switch context");
+
+        let detail = hub.settings_account_detail().expect("detail");
+        assert_eq!(detail.context, ContextKind::Personal);
+        let groups = hub.settings_account_groups();
+        assert!(
+            groups
+                .iter()
+                .find(|group| group.context == ContextKind::Work)
+                .is_none_or(|group| group.accounts.is_empty())
+        );
+        let personal = groups
+            .iter()
+            .find(|group| group.context == ContextKind::Personal)
+            .expect("personal group");
+        assert_eq!(personal.accounts.len(), 1);
+        assert_eq!(
+            personal.accounts[0].account_id,
+            AccountId("teams:org:1".into())
+        );
+        assert_eq!(personal.accounts[0].context, ContextKind::Personal);
     }
 }
