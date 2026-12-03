@@ -1,6 +1,6 @@
 # Feature Spec: Column Scroll Contract
 
-**Status:** ready-for-agent
+**Status:** done
 
 ## Problem Statement
 
