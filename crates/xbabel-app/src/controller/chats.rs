@@ -4297,6 +4297,255 @@ mod tests {
     }
 
     #[test]
+    fn personal_call_leaves_the_org_call_on_the_other_account() {
+        use std::cell::RefCell;
+        use std::rc::Rc;
+        use xbabel_core::{CallStartMedia, CallState};
+        use xbabel_teams::org_call::{FakeOrgCallTransport, TeamsOrgLibraryCall};
+        use xbabel_teams::personal_call::{FakePersonalCallTransport, TeamsPersonalLibraryCall};
+
+        let (mut hub, org, personal) = hub_with_org_and_personal_directory();
+        let org_log = Rc::new(RefCell::new(Vec::new()));
+        hub.attach_org_library_call(TeamsOrgLibraryCall::connected(
+            org.clone(),
+            FakeOrgCallTransport::recording(Rc::clone(&org_log)),
+        ));
+        let personal_log = Rc::new(RefCell::new(Vec::new()));
+        let personal_transport = FakePersonalCallTransport::recording(Rc::clone(&personal_log));
+        let remote_answered = personal_transport.remote_answered();
+        hub.attach_personal_library_call(TeamsPersonalLibraryCall::connected(
+            personal.clone(),
+            personal_transport,
+        ));
+
+        let org_rows = hub
+            .search_directory_in_context("Ada")
+            .expect("Org DirectoryPerson");
+        hub.call_directory_person(&org_rows[0].directory_person, CallStartMedia::Audio)
+            .expect("Org Call connects");
+        assert_eq!(
+            hub.call_banner()
+                .map(|banner| { (banner.account_id.0.as_str(), banner.state,) }),
+            Some(("teams-org", CallState::Connected))
+        );
+        assert_eq!(hub.session_use(&org), SessionUse::InCall);
+
+        let personal_rows = hub
+            .search_directory_in_context("Mia")
+            .expect("Personal DirectoryPerson");
+        let mia = personal_rows
+            .iter()
+            .find(|row| row.directory_person.id == "mia-personal")
+            .expect("Mia is the Personal DirectoryPerson")
+            .directory_person
+            .clone();
+        hub.call_directory_person(&mia, CallStartMedia::Audio)
+            .expect("Personal Call dials beside the Org Call");
+        remote_answered.set(true);
+        hub.follow_call_state();
+
+        assert_eq!(hub.session_use(&org), SessionUse::InCall);
+        assert_eq!(hub.session_use(&personal), SessionUse::InCall);
+        assert!(hub.account_call_busy(&org));
+        assert!(hub.blocks_teams_join(&org));
+        assert!(
+            !org_log.borrow().iter().any(|entry| entry == "hangup"),
+            "Personal Call must not hang up the Org Call, log={:?}",
+            org_log.borrow()
+        );
+        assert_eq!(
+            hub.call_banner()
+                .map(|banner| { (banner.account_id.0.as_str(), banner.state) }),
+            Some(("teams-personal", CallState::Connected))
+        );
+    }
+
+    #[test]
+    fn answering_incoming_on_the_busy_account_ends_only_that_accounts_call() {
+        use std::cell::RefCell;
+        use std::rc::Rc;
+        use xbabel_core::{CallStartMedia, CallState, IncomingCallOffer, Participant};
+        use xbabel_teams::org_call::{FakeOrgCallTransport, TeamsOrgLibraryCall};
+        use xbabel_teams::personal_call::{FakePersonalCallTransport, TeamsPersonalLibraryCall};
+
+        let (mut hub, org, personal) = hub_with_org_and_personal_directory();
+        let org_log = Rc::new(RefCell::new(Vec::new()));
+        hub.attach_org_library_call(TeamsOrgLibraryCall::connected(
+            org.clone(),
+            FakeOrgCallTransport::recording(Rc::clone(&org_log)),
+        ));
+        let personal_log = Rc::new(RefCell::new(Vec::new()));
+        let personal_transport = FakePersonalCallTransport::recording(Rc::clone(&personal_log));
+        let remote_answered = personal_transport.remote_answered();
+        hub.attach_personal_library_call(TeamsPersonalLibraryCall::connected(
+            personal.clone(),
+            personal_transport,
+        ));
+
+        let org_rows = hub
+            .search_directory_in_context("Ada")
+            .expect("Org DirectoryPerson");
+        let ada = org_rows
+            .iter()
+            .find(|row| row.directory_person.id == "ada-org")
+            .expect("Ada is the Org DirectoryPerson")
+            .directory_person
+            .clone();
+        hub.call_directory_person(&ada, CallStartMedia::Audio)
+            .expect("Org Call connects");
+        let mia_rows = hub
+            .search_directory_in_context("Mia")
+            .expect("Personal DirectoryPerson");
+        let mia = mia_rows
+            .iter()
+            .find(|row| row.directory_person.id == "mia-personal")
+            .expect("Mia is the Personal DirectoryPerson")
+            .directory_person
+            .clone();
+        hub.call_directory_person(&mia, CallStartMedia::Audio)
+            .expect("Personal Call connects");
+        remote_answered.set(true);
+        hub.follow_call_state();
+        assert_eq!(hub.session_use(&org), SessionUse::InCall);
+        assert_eq!(hub.session_use(&personal), SessionUse::InCall);
+
+        hub.receive_incoming_call_offer(
+            &personal,
+            IncomingCallOffer {
+                ring_id: 21,
+                caller: Participant {
+                    id: "mia-personal".into(),
+                    display_name: "Mia Keller".into(),
+                    email: Some("mia@example.test".into()),
+                },
+                conversation_id: Some("19:me-personal_new@unq.gbl.spaces".into()),
+                video: false,
+                is_group: false,
+                subject: None,
+            },
+            14,
+        );
+        hub.answer_call(&personal)
+            .expect("Annehmen ends only the busy Account's active Call");
+
+        assert!(
+            !org_log.borrow().iter().any(|entry| entry == "hangup"),
+            "the Org Call on the other Account stays up, log={:?}",
+            org_log.borrow()
+        );
+        assert_eq!(hub.session_use(&org), SessionUse::InCall);
+        assert!(hub.account_call_busy(&org));
+        assert!(
+            personal_log.borrow().iter().any(|entry| entry == "hangup"),
+            "the busy Account's active Call ends, log={:?}",
+            personal_log.borrow()
+        );
+        assert_eq!(hub.session_use(&personal), SessionUse::InCall);
+        assert_eq!(
+            hub.call_banner()
+                .map(|banner| { (banner.account_id.0.as_str(), banner.state) }),
+            Some(("teams-personal", CallState::Connected))
+        );
+        assert!(hub.incoming_call_banner().is_none());
+    }
+
+    #[test]
+    fn rejecting_incoming_on_the_busy_account_leaves_the_active_call() {
+        use std::cell::RefCell;
+        use std::rc::Rc;
+        use xbabel_core::{CallStartMedia, CallState, IncomingCallOffer, Participant};
+        use xbabel_teams::org_call::{FakeOrgCallTransport, TeamsOrgLibraryCall};
+        use xbabel_teams::personal_call::{FakePersonalCallTransport, TeamsPersonalLibraryCall};
+
+        let (mut hub, org, personal) = hub_with_org_and_personal_directory();
+        let org_log = Rc::new(RefCell::new(Vec::new()));
+        hub.attach_org_library_call(TeamsOrgLibraryCall::connected(
+            org.clone(),
+            FakeOrgCallTransport::recording(Rc::clone(&org_log)),
+        ));
+        let personal_log = Rc::new(RefCell::new(Vec::new()));
+        let personal_transport = FakePersonalCallTransport::recording(Rc::clone(&personal_log));
+        let remote_answered = personal_transport.remote_answered();
+        hub.attach_personal_library_call(TeamsPersonalLibraryCall::connected(
+            personal.clone(),
+            personal_transport,
+        ));
+
+        let org_rows = hub
+            .search_directory_in_context("Ada")
+            .expect("Org DirectoryPerson");
+        let ada = org_rows
+            .iter()
+            .find(|row| row.directory_person.id == "ada-org")
+            .expect("Ada is the Org DirectoryPerson")
+            .directory_person
+            .clone();
+        hub.call_directory_person(&ada, CallStartMedia::Audio)
+            .expect("Org Call connects");
+        let mia_rows = hub
+            .search_directory_in_context("Mia")
+            .expect("Personal DirectoryPerson");
+        let mia = mia_rows
+            .iter()
+            .find(|row| row.directory_person.id == "mia-personal")
+            .expect("Mia is the Personal DirectoryPerson")
+            .directory_person
+            .clone();
+        hub.call_directory_person(&mia, CallStartMedia::Audio)
+            .expect("Personal Call connects");
+        remote_answered.set(true);
+        hub.follow_call_state();
+
+        hub.receive_incoming_call_offer(
+            &personal,
+            IncomingCallOffer {
+                ring_id: 22,
+                caller: Participant {
+                    id: "mia-personal".into(),
+                    display_name: "Mia Keller".into(),
+                    email: Some("mia@example.test".into()),
+                },
+                conversation_id: Some("19:me-personal_new@unq.gbl.spaces".into()),
+                video: false,
+                is_group: false,
+                subject: None,
+            },
+            14,
+        );
+        assert_eq!(
+            hub.call_banner().map(|banner| banner.state),
+            Some(CallState::RingingIncoming)
+        );
+
+        hub.reject_call(&personal)
+            .expect("Ablehnen leaves the active Call on the busy Account");
+
+        assert!(
+            !personal_log.borrow().iter().any(|entry| entry == "hangup"),
+            "reject must not hang up the active Personal Call, log={:?}",
+            personal_log.borrow()
+        );
+        assert!(
+            personal_log.borrow().iter().any(|entry| entry == "reject"),
+            "the incoming Call is declined, log={:?}",
+            personal_log.borrow()
+        );
+        assert_eq!(hub.session_use(&personal), SessionUse::InCall);
+        assert_eq!(
+            hub.call_banner()
+                .map(|banner| { (banner.account_id.0.as_str(), banner.state) }),
+            Some(("teams-personal", CallState::Connected))
+        );
+        assert!(hub.incoming_call_banner().is_none());
+        assert_eq!(hub.session_use(&org), SessionUse::InCall);
+        assert!(
+            !org_log.borrow().iter().any(|entry| entry == "hangup"),
+            "the Org Call on the other Account stays up, log={:?}",
+            org_log.borrow()
+        );
+    }
+
+    #[test]
     fn hub_call_toolbar_starts_and_stops_wayland_portal_share_mid_call() {
         use std::cell::RefCell;
         use std::rc::Rc;
