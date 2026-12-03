@@ -187,7 +187,7 @@ pub(crate) struct TokioLiveTeamsBridge {
     org_chats: std::sync::Arc<
         std::sync::Mutex<HashMap<AccountId, xbabel_teams::org_chat::TeamsOrgLibraryChat>>,
     >,
-    enable_org_live_directory: bool,
+    enable_live_chat_sessions: bool,
 }
 
 impl TokioLiveTeamsBridge {
@@ -223,7 +223,7 @@ impl TokioLiveTeamsBridge {
                 Ok((cmd_tx, ev_rx))
             })
         }))
-        .with_org_live_directory()
+        .with_live_chat_sessions()
     }
 
     pub(crate) fn with_connector(
@@ -243,13 +243,12 @@ impl TokioLiveTeamsBridge {
             call_channels: std::sync::Arc::new(std::sync::Mutex::new(HashMap::new())),
             personal_chats: std::sync::Arc::new(std::sync::Mutex::new(HashMap::new())),
             org_chats: std::sync::Arc::new(std::sync::Mutex::new(HashMap::new())),
-            enable_org_live_directory: false,
+            enable_live_chat_sessions: false,
         }
     }
 
-    #[allow(dead_code)]
-    pub(crate) fn with_org_live_directory(mut self) -> Self {
-        self.enable_org_live_directory = true;
+    pub(crate) fn with_live_chat_sessions(mut self) -> Self {
+        self.enable_live_chat_sessions = true;
         self
     }
 
@@ -293,7 +292,7 @@ impl LiveTeamsBridge for TokioLiveTeamsBridge {
         let call_channels = std::sync::Arc::clone(&self.call_channels);
         let personal_chats = std::sync::Arc::clone(&self.personal_chats);
         let org_chats = std::sync::Arc::clone(&self.org_chats);
-        let enable_org_live_directory = self.enable_org_live_directory;
+        let enable_live_chat_sessions = self.enable_live_chat_sessions;
         let handle = self.handle.clone();
         let task = self.handle.spawn(async move {
             match connector(spec, port).await {
@@ -313,7 +312,7 @@ impl LiveTeamsBridge for TokioLiveTeamsBridge {
                         .lock()
                         .await
                         .insert(account_id.clone(), lib_session.clone());
-                    if kind == TeamsAccountKind::Personal {
+                    if enable_live_chat_sessions && kind == TeamsAccountKind::Personal {
                         let personal_chat =
                             xbabel_teams::personal_chat::TeamsPersonalLibraryChat::live_session(
                                 account_id.clone(),
@@ -332,7 +331,7 @@ impl LiveTeamsBridge for TokioLiveTeamsBridge {
                         msal_persisted,
                     });
                     if kind == TeamsAccountKind::Org {
-                        if enable_org_live_directory {
+                        if enable_live_chat_sessions {
                             let dir_session = lib_session.session().clone();
                             let dir_account_id = account_id.clone();
                             let dir_handle = handle.clone();
@@ -3454,7 +3453,8 @@ mod tests {
                     }
                 })
             }),
-        );
+        )
+        .with_live_chat_sessions();
         hub.attach_live_teams_bridge(Box::new(bridge), rx);
         hub.open_hub(HubOpenMode::Interactive);
 
@@ -3525,7 +3525,8 @@ mod tests {
                     }
                 })
             }),
-        );
+        )
+        .with_live_chat_sessions();
         hub.attach_live_teams_bridge(Box::new(bridge), rx);
         hub.open_hub(HubOpenMode::Interactive);
 
