@@ -6,7 +6,7 @@
 
 **Touches:** crates/xbabel-app/src/main.rs
 
-**Status:** ready-for-agent
+**Status:** claimed
 
 - [ ] Prozessstart: Datei, stderr-Spiegel, Panic-Hook und Teams-Log sind eingesetzt, bevor ein **Provider** startet. Der Test treibt diese Startfunktion, nicht die Hub-Oberfläche.
 - [ ] Prozessstart: ein Fehlschlag von `--check` ist ein **DiagnosticEvent** der Stufe `error`.
