@@ -423,7 +423,11 @@ impl HubController {
     }
 
     pub fn call_banner_label(&self, state: CallState, name: &str) -> String {
+        let outgoing_ringing = state == CallState::Dialing
+            && self.outgoing_call_progress == Some(xbabel_core::CallProgress::Ringing);
         let state_label = match (self.interface_language, state) {
+            (InterfaceLanguage::German, CallState::Dialing) if outgoing_ringing => "klingelt",
+            (InterfaceLanguage::English, CallState::Dialing) if outgoing_ringing => "ringing",
             (InterfaceLanguage::German, CallState::RingingIncoming) => "eingehend",
             (InterfaceLanguage::German, CallState::Dialing) => "wählt",
             (InterfaceLanguage::German, CallState::Connected) => "verbunden",
@@ -434,6 +438,16 @@ impl HubController {
             (InterfaceLanguage::English, CallState::Ended) => "ended",
         };
         format!("Call {state_label} · {name}")
+    }
+
+    /// Banner text for the current outgoing **Call** (dialing vs ringing).
+    pub fn outgoing_call_progress_label(&self) -> String {
+        match self.call_banner.as_ref() {
+            Some(banner) => {
+                self.call_banner_label(banner.state, &self.account_display_name(&banner.account_id))
+            }
+            None => String::new(),
+        }
     }
 
     pub fn presence_label(&self, status: PresenceStatus) -> &'static str {
@@ -768,6 +782,31 @@ mod tests {
             hub.call_banner_label(CallState::Dialing, "Ada"),
             "Call dialing · Ada"
         );
+    }
+
+    #[test]
+    fn outgoing_ringing_progress_shows_in_german_and_english_banner() {
+        let account = AccountId("teams-org".into());
+        for (lang, dialing, ringing) in [
+            ("de", "Call wählt · teams-org", "Call klingelt · teams-org"),
+            ("en", "Call dialing · teams-org", "Call ringing · teams-org"),
+        ] {
+            let mut hub = hub_with_language(lang);
+            hub.apply_call_event(
+                account.clone(),
+                xbabel_core::CallEvent::State(CallState::Dialing),
+            );
+            hub.apply_call_event(
+                account.clone(),
+                xbabel_core::CallEvent::Progress(xbabel_core::CallProgress::Calling),
+            );
+            assert_eq!(hub.outgoing_call_progress_label(), dialing);
+            hub.apply_call_event(
+                account.clone(),
+                xbabel_core::CallEvent::Progress(xbabel_core::CallProgress::Ringing),
+            );
+            assert_eq!(hub.outgoing_call_progress_label(), ringing);
+        }
     }
 
     #[test]

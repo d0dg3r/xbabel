@@ -2019,11 +2019,29 @@ impl HubController {
         account_id: &AccountId,
         media: xbabel_core::CallStartMedia,
     ) -> Result<(), ProviderError> {
+        let mut hung_up_active = false;
         if self.session_use(account_id) == SessionUse::InCall {
             self.call_provider_mut(account_id)?.hangup()?;
+            hung_up_active = true;
         }
-        self.call_provider_mut(account_id)?
-            .answer_with_media(media)?;
+        if let Err(err) = self
+            .call_provider_mut(account_id)
+            .and_then(|provider| provider.answer_with_media(media))
+        {
+            if hung_up_active {
+                // The active Call is gone; keep the offer answerable and show why accept failed.
+                self.session_use
+                    .insert(account_id.clone(), SessionUse::TeamsClient);
+                self.active_call_conversation_id = None;
+                self.call_chat_unread_count = 0;
+                self.active_call_camera = false;
+                self.call_muted = false;
+                self.active_call_health = None;
+                self.call_video_account = None;
+            }
+            self.chat_error = Some(err.message.clone());
+            return Err(err);
+        }
         let accepted_conversation_id = self
             .incoming_offer
             .take()
@@ -2059,6 +2077,7 @@ impl HubController {
 
     pub fn hangup_call(&mut self, account_id: &AccountId) -> Result<(), ProviderError> {
         self.call_provider_mut(account_id)?.hangup()?;
+        self.outgoing_call_progress = None;
         self.call_banner = None;
         self.call_video_account = None;
         self.active_call_conversation_id = None;
@@ -2625,6 +2644,7 @@ impl HubController {
         match event {
             xbabel_core::CallEvent::State(state) => match state {
                 CallState::Ended => {
+                    self.outgoing_call_progress = None;
                     if self
                         .call_banner
                         .as_ref()
@@ -2758,9 +2778,10 @@ impl HubController {
             xbabel_core::CallEvent::Media(surface) => {
                 self.call_media_override = Some(surface);
             }
-            xbabel_core::CallEvent::Progress(_)
-            | xbabel_core::CallEvent::Renegotiating { .. }
-            | xbabel_core::CallEvent::Notice(_) => {}
+            xbabel_core::CallEvent::Progress(progress) => {
+                self.outgoing_call_progress = Some(progress);
+            }
+            xbabel_core::CallEvent::Renegotiating { .. } | xbabel_core::CallEvent::Notice(_) => {}
         }
     }
 
@@ -2791,7 +2812,10 @@ impl HubController {
 
     pub(crate) fn apply_reported_call(&mut self, account_id: AccountId, state: Option<CallState>) {
         match state {
-            Some(CallState::Connected) => self.finish_connected_call(account_id),
+            Some(CallState::Connected) => {
+                self.outgoing_call_progress = None;
+                self.finish_connected_call(account_id)
+            }
             Some(CallState::Dialing) => {
                 self.call_video_account = None;
                 self.call_banner = Some(CallBanner {

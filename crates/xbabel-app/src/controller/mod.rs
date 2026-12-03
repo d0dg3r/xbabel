@@ -194,6 +194,8 @@ pub struct HubController {
     live_typing_hints: HashMap<String, Vec<xbabel_core::TypingHint>>,
     live_participant_presence: HashMap<(AccountId, String), PresenceStatus>,
     call_banner: Option<CallBanner>,
+    /// Outgoing dialing progress (Calling vs Ringing) while the banner is `Dialing`.
+    outgoing_call_progress: Option<xbabel_core::CallProgress>,
     call_chat_unread_count: u32,
     incoming_offer: Option<(AccountId, xbabel_core::IncomingCallOffer)>,
     incoming_on_stage: bool,
@@ -372,6 +374,7 @@ impl HubController {
             live_typing_hints: HashMap::new(),
             live_participant_presence: HashMap::new(),
             call_banner: None,
+            outgoing_call_progress: None,
             call_chat_unread_count: 0,
             incoming_offer: None,
             incoming_on_stage: false,
@@ -3737,6 +3740,78 @@ mod tests {
             Some(CallState::Connected)
         );
         assert_eq!(hub.section(), HubSection::Calls);
+    }
+
+    struct AnswerFailsCall {
+        account_id: AccountId,
+    }
+
+    impl CallProvider for AnswerFailsCall {
+        fn account_id(&self) -> &AccountId {
+            &self.account_id
+        }
+        fn call_state(&self) -> Option<CallState> {
+            None
+        }
+        fn place_call(&mut self, _conversation_id: &str) -> Result<(), ProviderError> {
+            Ok(())
+        }
+        fn answer(&mut self) -> Result<(), ProviderError> {
+            Err(ProviderError::new("ring gone"))
+        }
+        fn reject(&mut self) -> Result<(), ProviderError> {
+            Ok(())
+        }
+        fn hangup(&mut self) -> Result<(), ProviderError> {
+            Ok(())
+        }
+        fn set_muted(&mut self, _muted: bool) -> Result<(), ProviderError> {
+            Ok(())
+        }
+    }
+
+    #[test]
+    fn failed_busy_accept_keeps_state_consistent_and_shows_the_error() {
+        use xbabel_core::{IncomingCallOffer, Participant};
+
+        let account = AccountId("teams:org:1".into());
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(two_teams_config(), Box::new(store)).expect("boot");
+        hub.attach_call_provider(Box::new(AnswerFailsCall {
+            account_id: account.clone(),
+        }));
+        hub.apply_call_event(
+            account.clone(),
+            xbabel_core::CallEvent::State(CallState::Connected),
+        );
+        hub.set_active_call_conversation(Some("old".into()));
+        assert!(hub.blocks_teams_join(&account));
+        let offer = IncomingCallOffer {
+            ring_id: 7,
+            caller: Participant {
+                id: "ada".into(),
+                display_name: "Ada".into(),
+                email: None,
+            },
+            conversation_id: Some("new".into()),
+            video: false,
+            is_group: false,
+            subject: None,
+        };
+        hub.receive_incoming_call_offer(&account, offer, 12);
+
+        let err = hub
+            .answer_call_with_media(&account, xbabel_core::CallStartMedia::Audio)
+            .expect_err("answer fails");
+
+        assert_eq!(err.message, "ring gone");
+        assert!(!hub.blocks_teams_join(&account), "active call was hung up");
+        assert_eq!(hub.active_call_conversation_id(), None);
+        assert!(
+            hub.incoming_call_banner().is_some(),
+            "offer stays answerable"
+        );
+        assert_eq!(hub.chat_error(), Some("ring gone"));
     }
 
     #[test]
