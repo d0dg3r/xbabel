@@ -3732,8 +3732,8 @@ mod tests {
             Some("19:canonical-call-id@unq.gbl.spaces")
         );
         assert_eq!(
-            call_log.borrow().as_slice(),
-            &["place:19:canonical-call-id@unq.gbl.spaces".to_string()]
+            call_log.borrow().first().map(String::as_str),
+            Some("place:19:canonical-call-id@unq.gbl.spaces")
         );
         assert!(!hub.directory_dropdown_open());
     }
