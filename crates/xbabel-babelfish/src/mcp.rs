@@ -542,6 +542,11 @@ pub fn serve_stdio(
     Ok(())
 }
 
+/// The MCP listener line on stderr. It is not a **DiagnosticEvent**.
+pub fn listening_banner() -> &'static str {
+    "xbabel --mcp: listening on stdio (Content-Length, draft-only)"
+}
+
 /// Serve MCP on process stdin/stdout (stderr for diagnostics only).
 pub fn run_stdio_mcp(
     config: HubConfig,
@@ -553,7 +558,7 @@ pub fn run_stdio_mcp(
             "Babelfish ist deaktiviert (Settings). MCP startet nicht.",
         ));
     }
-    eprintln!("xbabel --mcp: listening on stdio (Content-Length, draft-only)");
+    eprintln!("{}", listening_banner());
     let stdin = io::stdin();
     let mut stdout = io::stdout();
     let mut reader = stdin.lock();

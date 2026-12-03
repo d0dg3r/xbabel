@@ -12348,6 +12348,7 @@ dependencies = [
  "chrono",
  "gpui-kit",
  "image",
+ "log",
  "notify-rust",
  "rand 0.9.5",
  "serde_json",

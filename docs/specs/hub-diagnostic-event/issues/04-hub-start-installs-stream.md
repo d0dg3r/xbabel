@@ -6,10 +6,10 @@
 
 **Touches:** crates/xbabel-app/src/main.rs
 
-**Status:** claimed
+**Status:** done
 
-- [ ] Prozessstart: Datei, stderr-Spiegel, Panic-Hook und Teams-Log sind eingesetzt, bevor ein **Provider** startet. Der Test treibt diese Startfunktion, nicht die Hub-Oberfläche.
-- [ ] Prozessstart: ein Fehlschlag von `--check` ist ein **DiagnosticEvent** der Stufe `error`.
-- [ ] Prozessstart: ein Fehlschlag von `--mcp` ist ein **DiagnosticEvent** der Stufe `error`.
-- [ ] Prozessstart: das MCP-Horcher-Banner bleibt unverändert.
-- [ ] Prozessstart: `config.toml`, **Settings** und der **InterfaceLanguage**-Katalog erhalten kein Diagnose-Feld und keine Diagnose-Zeichenkette.
+- [x] Prozessstart: Datei, stderr-Spiegel, Panic-Hook und Teams-Log sind eingesetzt, bevor ein **Provider** startet. Der Test treibt diese Startfunktion, nicht die Hub-Oberfläche.
+- [x] Prozessstart: ein Fehlschlag von `--check` ist ein **DiagnosticEvent** der Stufe `error`.
+- [x] Prozessstart: ein Fehlschlag von `--mcp` ist ein **DiagnosticEvent** der Stufe `error`.
+- [x] Prozessstart: das MCP-Horcher-Banner bleibt unverändert.
+- [x] Prozessstart: `config.toml`, **Settings** und der **InterfaceLanguage**-Katalog erhalten kein Diagnose-Feld und keine Diagnose-Zeichenkette.

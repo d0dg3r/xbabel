@@ -1154,6 +1154,44 @@ fn platform_label(platform: MeetingPlatform) -> &'static str {
     }
 }
 
+/// Which process command is running after the diagnostic stream is installed.
+enum ProcessCommand {
+    Check,
+    Mcp,
+    Hub,
+}
+
+/// Install the diagnostic file, stderr mirror, panic hook, and Teams log bridge,
+/// then start Providers. The directory is the one that contains `hub.sqlite`.
+/// A `--check` or `--mcp` failure is an error **DiagnosticEvent** without the foreign text.
+fn start_process(
+    data_dir: &std::path::Path,
+    command: ProcessCommand,
+    start_providers: impl FnOnce() -> Result<(), String>,
+) -> Result<(), String> {
+    xbabel_core::diagnostics::install_in(data_dir);
+    xbabel_core::diagnostics::install_panic_hook();
+    xbabel_core::diagnostics::install_teams_log();
+    let result = start_providers();
+    if result.is_err() {
+        let (message, code) = match command {
+            ProcessCommand::Check => ("check failed", "check"),
+            ProcessCommand::Mcp => ("mcp failed", "mcp"),
+            ProcessCommand::Hub => return result,
+        };
+        xbabel_core::diagnostics::record(xbabel_core::diagnostics::DiagnosticEvent {
+            level: xbabel_core::diagnostics::DiagnosticLevel::Error,
+            subsystem: "xbabel_app",
+            message: message.to_string(),
+            provider: None,
+            account: None,
+            host: None,
+            code: Some(code.to_string()),
+        });
+    }
+    result
+}
+
 fn run_check() -> Result<(), String> {
     let paths = XdgPaths::resolve().map_err(|e| e.to_string())?;
     let config = load_config(&paths.config_file).map_err(|e| e.to_string())?;
@@ -1201,85 +1239,121 @@ fn run_mcp() -> Result<(), String> {
 
 fn main() {
     if std::env::args().any(|arg| arg == "--check") {
-        if let Err(err) = run_check() {
-            eprintln!("check failed: {err}");
-            std::process::exit(1);
+        match XdgPaths::resolve() {
+            Ok(paths) => {
+                let data_dir = paths
+                    .sqlite_db
+                    .parent()
+                    .expect("local data directory")
+                    .to_path_buf();
+                if let Err(err) = start_process(&data_dir, ProcessCommand::Check, run_check) {
+                    eprintln!("check failed: {err}");
+                    std::process::exit(1);
+                }
+            }
+            Err(err) => {
+                eprintln!("check failed: {err}");
+                std::process::exit(1);
+            }
         }
         return;
     }
 
     if std::env::args().any(|arg| arg == "--mcp") {
-        if let Err(err) = run_mcp() {
-            eprintln!("mcp failed: {err}");
-            std::process::exit(1);
+        match XdgPaths::resolve() {
+            Ok(paths) => {
+                let data_dir = paths
+                    .sqlite_db
+                    .parent()
+                    .expect("local data directory")
+                    .to_path_buf();
+                if let Err(err) = start_process(&data_dir, ProcessCommand::Mcp, run_mcp) {
+                    eprintln!("mcp failed: {err}");
+                    std::process::exit(1);
+                }
+            }
+            Err(err) => {
+                eprintln!("mcp failed: {err}");
+                std::process::exit(1);
+            }
         }
         return;
     }
 
     let paths = XdgPaths::resolve().expect("resolve XDG paths");
-    let config = load_config(&paths.config_file).expect("load hub config");
-    let store = SqliteHubStore::open(&paths.sqlite_db).expect("open sqlite store");
-    let profile_lock = std::sync::Arc::new(std::sync::Mutex::new(ChromiumProfileLock::default()));
-    let mut hub = HubController::boot_with_stage(
-        config,
-        Some(paths.config_file.clone()),
-        Box::new(store),
-        Box::new(OsKeyringSecretStore),
-        Box::new(ChromiumStageController::with_runtime(
-            paths.profiles_dir.clone(),
-            profile_lock.clone(),
-            Box::new(xbabel_core::OsProcessSpawner),
-        )),
-    )
-    .expect("boot hub controller");
-    hub.resolve_interface_language(&system_language_code());
+    let data_dir = paths
+        .sqlite_db
+        .parent()
+        .expect("local data directory")
+        .to_path_buf();
+    start_process(&data_dir, ProcessCommand::Hub, || {
+        let config = load_config(&paths.config_file).expect("load hub config");
+        let store = SqliteHubStore::open(&paths.sqlite_db).expect("open sqlite store");
+        let profile_lock =
+            std::sync::Arc::new(std::sync::Mutex::new(ChromiumProfileLock::default()));
+        let mut hub = HubController::boot_with_stage(
+            config,
+            Some(paths.config_file.clone()),
+            Box::new(store),
+            Box::new(OsKeyringSecretStore),
+            Box::new(ChromiumStageController::with_runtime(
+                paths.profiles_dir.clone(),
+                profile_lock.clone(),
+                Box::new(xbabel_core::OsProcessSpawner),
+            )),
+        )
+        .expect("boot hub controller");
+        hub.resolve_interface_language(&system_language_code());
 
-    let tokio_runtime = std::sync::Arc::new(
-        tokio::runtime::Builder::new_multi_thread()
-            .enable_all()
-            .thread_name("xbabel-tokio")
-            .build()
-            .expect("build tokio runtime"),
-    );
+        let tokio_runtime = std::sync::Arc::new(
+            tokio::runtime::Builder::new_multi_thread()
+                .enable_all()
+                .thread_name("xbabel-tokio")
+                .build()
+                .expect("build tokio runtime"),
+        );
 
-    gpui_kit::application()
-        .with_assets(gpui_kit::assets::Assets)
-        .run(move |cx| {
-            gpui_kit::init(cx);
-            cx.text_system()
-                .add_fonts(vec![
-                    std::borrow::Cow::Borrowed(surface::inter_regular()),
-                    std::borrow::Cow::Borrowed(surface::inter_semibold()),
-                ])
-                .expect("load bundled Inter");
-            gpui_kit::component::Theme::change(gpui_kit::component::ThemeMode::Dark, None, cx);
-            let mut hub_opt = Some(hub);
-            let tokio_runtime = tokio_runtime.clone();
-            let paths_clone = paths.clone();
-            let profile_lock = profile_lock.clone();
-            let min = surface::min_window_size();
-            gpui_kit::open_window(
-                WindowOptions {
-                    window_min_size: Some(size(
-                        surface::shell_geometry_px(min.width_px),
-                        surface::shell_geometry_px(min.height_px),
-                    )),
-                    ..Default::default()
-                },
-                cx,
-                move |window, cx| {
-                let hub = hub_opt.take().expect("hub initialized once");
+        gpui_kit::application()
+            .with_assets(gpui_kit::assets::Assets)
+            .run(move |cx| {
+                gpui_kit::init(cx);
+                cx.text_system()
+                    .add_fonts(vec![
+                        std::borrow::Cow::Borrowed(surface::inter_regular()),
+                        std::borrow::Cow::Borrowed(surface::inter_semibold()),
+                    ])
+                    .expect("load bundled Inter");
+                gpui_kit::component::Theme::change(gpui_kit::component::ThemeMode::Dark, None, cx);
+                let mut hub_opt = Some(hub);
                 let tokio_runtime = tokio_runtime.clone();
-                let paths = paths_clone.clone();
+                let paths_clone = paths.clone();
                 let profile_lock = profile_lock.clone();
-                    cx.new(|cx| {
-                        XbabelHubView::new(hub, tokio_runtime, paths, profile_lock, window, cx)
-                    })
-                },
-            )
-            .expect("failed to open xbabel window");
-            cx.activate(true);
-        });
+                let min = surface::min_window_size();
+                gpui_kit::open_window(
+                    WindowOptions {
+                        window_min_size: Some(size(
+                            surface::shell_geometry_px(min.width_px),
+                            surface::shell_geometry_px(min.height_px),
+                        )),
+                        ..Default::default()
+                    },
+                    cx,
+                    move |window, cx| {
+                        let hub = hub_opt.take().expect("hub initialized once");
+                        let tokio_runtime = tokio_runtime.clone();
+                        let paths = paths_clone.clone();
+                        let profile_lock = profile_lock.clone();
+                        cx.new(|cx| {
+                            XbabelHubView::new(hub, tokio_runtime, paths, profile_lock, window, cx)
+                        })
+                    },
+                )
+                .expect("failed to open xbabel window");
+                cx.activate(true);
+            });
+        Ok(())
+    })
+    .expect("start hub");
 }
 
 #[cfg(test)]
@@ -1298,5 +1372,250 @@ mod notice_tests {
         let notice = onboarding_notice("saved", true);
         assert_eq!(notice.message, "saved");
         assert_eq!(notice.status, Some(crate::surface::SettingsStatus::Error));
+    }
+}
+
+#[cfg(test)]
+mod process_start_tests {
+    use super::{ProcessCommand, start_process};
+    use std::ffi::CStr;
+    use std::io::Read;
+    use std::os::fd::AsRawFd;
+    use std::sync::Mutex;
+
+    static START_LOCK: Mutex<()> = Mutex::new(());
+
+    #[test]
+    fn process_start_installs_the_stream_before_a_provider_starts() {
+        let _lock = START_LOCK.lock().expect("start lock");
+        let _log = RustLogGuard::clear();
+        let dir = tempfile::tempdir().expect("temp dir");
+        let mut stderr = CapturedStderr::terminal();
+        start_process(dir.path(), ProcessCommand::Hub, || {
+            log::warn!(target: "calling", "teams ice agent warned");
+            let panicked = std::panic::catch_unwind(|| panic!("provider-start-panic"));
+            assert!(panicked.is_err(), "panic was swallowed");
+            Ok(())
+        })
+        .expect("hub start");
+        let file = std::fs::read_to_string(dir.path().join("diagnostics.log")).expect("log");
+        assert!(
+            file.contains("warn calling \"teams ice agent warned\""),
+            "{file}"
+        );
+        assert!(
+            file.contains("error panic \"provider-start-panic\""),
+            "{file}"
+        );
+        let mirrored = stderr.contents().replace('\r', "");
+        assert!(
+            mirrored.contains("warn calling \"teams ice agent warned\""),
+            "{mirrored}"
+        );
+        assert!(
+            mirrored.contains("error panic \"provider-start-panic\""),
+            "{mirrored}"
+        );
+    }
+
+    #[test]
+    fn check_command_failure_is_an_error_diagnostic_event() {
+        let _lock = START_LOCK.lock().expect("start lock");
+        let _log = RustLogGuard::clear();
+        let dir = tempfile::tempdir().expect("temp dir");
+        let err = start_process(dir.path(), ProcessCommand::Check, || {
+            Err("https://user:s3cret@calendar.example/config".into())
+        });
+        assert!(err.is_err(), "check failure was swallowed");
+        let file = std::fs::read_to_string(dir.path().join("diagnostics.log")).expect("log");
+        let rest = file
+            .lines()
+            .next()
+            .expect("line")
+            .split_once(' ')
+            .expect("timestamp")
+            .1;
+        assert_eq!(rest, "error xbabel_app \"check failed\" code=check");
+        assert!(!file.contains("s3cret"), "{file}");
+    }
+
+    #[test]
+    fn mcp_command_failure_is_an_error_diagnostic_event() {
+        let _lock = START_LOCK.lock().expect("start lock");
+        let _log = RustLogGuard::clear();
+        let dir = tempfile::tempdir().expect("temp dir");
+        let err = start_process(dir.path(), ProcessCommand::Mcp, || {
+            Err("https://user:s3cret@calendar.example/mcp".into())
+        });
+        assert!(err.is_err(), "mcp failure was swallowed");
+        let file = std::fs::read_to_string(dir.path().join("diagnostics.log")).expect("log");
+        let rest = file
+            .lines()
+            .next()
+            .expect("line")
+            .split_once(' ')
+            .expect("timestamp")
+            .1;
+        assert_eq!(rest, "error xbabel_app \"mcp failed\" code=mcp");
+        assert!(!file.contains("s3cret"), "{file}");
+    }
+
+    #[test]
+    fn mcp_listening_banner_stays_the_stdio_line() {
+        let _lock = START_LOCK.lock().expect("start lock");
+        let _log = RustLogGuard::clear();
+        let dir = tempfile::tempdir().expect("temp dir");
+        let started = start_process(dir.path(), ProcessCommand::Mcp, || Ok(()));
+        assert!(started.is_ok(), "mcp start failed");
+        let file = std::fs::read_to_string(dir.path().join("diagnostics.log")).unwrap_or_default();
+        assert!(
+            !file.contains("listening"),
+            "banner was recorded as a DiagnosticEvent: {file}"
+        );
+        assert_eq!(
+            xbabel_babelfish::mcp::listening_banner(),
+            "xbabel --mcp: listening on stdio (Content-Length, draft-only)"
+        );
+    }
+
+    #[test]
+    fn process_start_adds_no_diagnostic_field_or_catalog_string() {
+        let _lock = START_LOCK.lock().expect("start lock");
+        let dir = tempfile::tempdir().expect("temp dir");
+        let saved = dir.path().join("config.toml");
+        xbabel_store::save_config(&saved, &xbabel_store::HubConfig::default()).expect("save");
+        let saved_text = std::fs::read_to_string(&saved).expect("read config");
+        assert!(
+            !saved_text.to_ascii_lowercase().contains("diagnos"),
+            "{saved_text}"
+        );
+        start_process(dir.path(), ProcessCommand::Hub, || Ok(())).expect("start");
+        for source in [
+            include_str!("controller/interface_language.rs"),
+            include_str!("controller/settings_areas.rs"),
+            include_str!("ui_settings.rs"),
+        ] {
+            assert!(
+                !source.to_ascii_lowercase().contains("diagnos"),
+                "diagnostic copy in Settings or the InterfaceLanguage catalog"
+            );
+        }
+    }
+
+    struct RustLogGuard {
+        previous: Option<String>,
+    }
+
+    impl RustLogGuard {
+        fn clear() -> Self {
+            let previous = std::env::var("RUST_LOG").ok();
+            // SAFETY: this test holds `START_LOCK` for the whole install.
+            unsafe { std::env::remove_var("RUST_LOG") };
+            Self { previous }
+        }
+    }
+
+    impl Drop for RustLogGuard {
+        fn drop(&mut self) {
+            // SAFETY: this test holds `START_LOCK` until the guard drops.
+            unsafe {
+                match self.previous.take() {
+                    Some(value) => std::env::set_var("RUST_LOG", value),
+                    None => std::env::remove_var("RUST_LOG"),
+                }
+            }
+        }
+    }
+
+    unsafe extern "C" {
+        fn grantpt(fd: i32) -> i32;
+        fn unlockpt(fd: i32) -> i32;
+        fn ptsname_r(fd: i32, buf: *mut i8, buflen: usize) -> i32;
+        #[link_name = "dup"]
+        fn c_dup(fd: i32) -> i32;
+        #[link_name = "dup2"]
+        fn c_dup2(oldfd: i32, newfd: i32) -> i32;
+        #[link_name = "close"]
+        fn c_close(fd: i32) -> i32;
+        #[link_name = "fcntl"]
+        fn c_fcntl(fd: i32, cmd: i32, ...) -> i32;
+    }
+
+    struct CapturedStderr {
+        saved: i32,
+        reader: std::fs::File,
+    }
+
+    impl CapturedStderr {
+        fn terminal() -> Self {
+            let master = std::fs::OpenOptions::new()
+                .read(true)
+                .write(true)
+                .open("/dev/ptmx")
+                .expect("ptmx");
+            // SAFETY: `master` is an open PTY master. These calls stay on this thread,
+            // which holds `START_LOCK`, and `ptsname_r` writes into `name_buf`.
+            unsafe {
+                assert_eq!(grantpt(master.as_raw_fd()), 0, "grantpt");
+                assert_eq!(unlockpt(master.as_raw_fd()), 0, "unlockpt");
+                let mut name_buf = [0i8; 64];
+                assert_eq!(
+                    ptsname_r(master.as_raw_fd(), name_buf.as_mut_ptr(), name_buf.len()),
+                    0,
+                    "ptsname_r"
+                );
+                let name = CStr::from_ptr(name_buf.as_ptr())
+                    .to_str()
+                    .expect("pts name")
+                    .to_string();
+                let slave = std::fs::OpenOptions::new()
+                    .read(true)
+                    .write(true)
+                    .open(name)
+                    .expect("pts");
+                set_nonblock(master.as_raw_fd());
+                Self::swap_stderr(slave.as_raw_fd(), master)
+            }
+        }
+
+        unsafe fn swap_stderr(fd: i32, reader: std::fs::File) -> Self {
+            let saved = unsafe { c_dup(2) };
+            assert!(saved >= 0, "dup stderr");
+            assert_eq!(unsafe { c_dup2(fd, 2) }, 2, "dup2 stderr");
+            Self { saved, reader }
+        }
+
+        fn contents(&mut self) -> String {
+            let mut buf = Vec::new();
+            let mut chunk = [0u8; 4096];
+            loop {
+                match self.reader.read(&mut chunk) {
+                    Ok(0) => break,
+                    Ok(n) => buf.extend_from_slice(&chunk[..n]),
+                    Err(err) if err.kind() == std::io::ErrorKind::WouldBlock => break,
+                    Err(err) => panic!("read stderr: {err}"),
+                }
+            }
+            String::from_utf8_lossy(&buf).into_owned()
+        }
+    }
+
+    impl Drop for CapturedStderr {
+        fn drop(&mut self) {
+            // SAFETY: `saved` is the stderr fd saved by `swap_stderr` on this thread.
+            unsafe {
+                c_dup2(self.saved, 2);
+                c_close(self.saved);
+            }
+        }
+    }
+
+    fn set_nonblock(fd: i32) {
+        // SAFETY: `fd` is the PTY master opened in this test. Linux F_GETFL=3, F_SETFL=4, O_NONBLOCK=0o4000.
+        unsafe {
+            let flags = c_fcntl(fd, 3);
+            assert!(flags >= 0, "F_GETFL");
+            assert!(c_fcntl(fd, 4, flags | 0o4000) >= 0, "F_SETFL");
+        }
     }
 }
