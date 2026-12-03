@@ -4,10 +4,10 @@
 
 **Blocked by:** 01 · Geometry-Vertrag auf surface
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] Hub shell rail and titlebar brand column widths come from the `surface` rail token (aligned with each other).
-- [ ] Hub calendar inspector width comes from the `surface` inspector token when the inspector is visible.
-- [ ] Hub workspace stage fills remaining width and height beside rail/inspector and under the titlebar.
-- [ ] Hub window open path applies the `surface` minimum window size.
-- [ ] Headless tests at the `surface` seam still own the token and min-size contract; shell wiring consumes them and is not a second geometry seam.
+- [x] Hub shell rail and titlebar brand column widths come from the `surface` rail token (aligned with each other).
+- [x] Hub calendar inspector width comes from the `surface` inspector token when the inspector is visible.
+- [x] Hub workspace stage fills remaining width and height beside rail/inspector and under the titlebar.
+- [x] Hub window open path applies the `surface` minimum window size.
+- [x] Headless tests at the `surface` seam still own the token and min-size contract; shell wiring consumes them and is not a second geometry seam.

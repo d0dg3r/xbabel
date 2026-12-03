@@ -814,7 +814,6 @@ pub fn shell_chrome(piece: ShellChrome) -> ChromeFace {
 }
 
 /// Variant B shell column widths and shared insets (ADR-0020; `spikes/hub-shell-layout`).
-#[allow(dead_code)] // Shell renderers consume in hub-shell-layout follow-up tickets.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct ShellGeometry {
     pub rail_width_px: u16,
@@ -826,7 +825,6 @@ pub struct ShellGeometry {
     pub gap_px: u16,
 }
 
-#[allow(dead_code)]
 pub fn shell_geometry() -> &'static ShellGeometry {
     static GEOMETRY: ShellGeometry = ShellGeometry {
         rail_width_px: 220,
@@ -869,14 +867,12 @@ pub fn stage_layout_mode(surface: HubStageSurface) -> StageLayoutMode {
 }
 
 /// Hard minimum Hub window size (v1; no icon-rail collapse).
-#[allow(dead_code)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct MinWindowSize {
     pub width_px: u16,
     pub height_px: u16,
 }
 
-#[allow(dead_code)]
 pub fn min_window_size() -> MinWindowSize {
     MinWindowSize {
         width_px: 1024,

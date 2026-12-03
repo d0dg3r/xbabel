@@ -3018,8 +3018,10 @@ impl XbabelHubView {
         }
     }
     pub(crate) fn render_inspector(&self, cx: &mut Context<Self>) -> impl IntoElement {
+        let inspector_w = shell_geometry_px(surface::shell_geometry().inspector_width_px);
         v_flex()
-            .w(px(300.))
+            .w(inspector_w)
+            .flex_none()
             .h_full()
             .bg(rgb(RAIL_BG))
             .border_l_1()
