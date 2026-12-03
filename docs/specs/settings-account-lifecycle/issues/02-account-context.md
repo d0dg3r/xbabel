@@ -6,11 +6,11 @@
 
 **Touches:** `crates/xbabel-app/src/controller/settings_accounts.rs`, `crates/xbabel-app/src/controller/settings.rs`, `crates/xbabel-app/src/ui_settings.rs`, `crates/xbabel-store/src/sqlite.rs`
 
-**Status:** claimed
+**Status:** done
 
-- [ ] The **Hub** applies a **Context** switch on the **Account** detail card immediately.
-- [ ] Every backing row for that **Account** id, including chat, SIP, and plugin rows, shows the new **Context**.
-- [ ] Stored **Conversation**s, **Channel**s, and **DraftProposal**s for that **Account** match the new **Context** without a sync.
-- [ ] A running Teams **Session** for that **Account** is still wanted after the switch.
-- [ ] The departed **Context** loses a default **CalendarSource** that moved, and the destination **Context** keeps its default.
-- [ ] Headless test on `HubController` for each checkbox above.
+- [x] The **Hub** applies a **Context** switch on the **Account** detail card immediately.
+- [x] Every backing row for that **Account** id, including chat, SIP, and plugin rows, shows the new **Context**.
+- [x] Stored **Conversation**s, **Channel**s, and **DraftProposal**s for that **Account** match the new **Context** without a sync.
+- [x] A running Teams **Session** for that **Account** is still wanted after the switch.
+- [x] The departed **Context** loses a default **CalendarSource** that moved, and the destination **Context** keeps its default.
+- [x] Headless test on `HubController` for each checkbox above.
