@@ -1061,8 +1061,9 @@ impl HubController {
         let Some(conversation_id) = event.conversation_id.as_deref() else {
             return;
         };
+        let mut is_new_message = true;
         if let Some(line) = line {
-            upsert_chat_line(
+            is_new_message = upsert_chat_line(
                 self.live_conversation_lines
                     .entry(conversation_id.to_string())
                     .or_default(),
@@ -1071,7 +1072,7 @@ impl HubController {
             if let Some(thread) = self.open_thread.as_mut()
                 && thread.conversation_id == conversation_id
             {
-                upsert_chat_line(&mut thread.lines, line.clone());
+                let _ = upsert_chat_line(&mut thread.lines, line.clone());
             }
             if !line.body.is_empty()
                 && let Some(chat) = self
@@ -1084,7 +1085,7 @@ impl HubController {
                 let _ = self.store.upsert_conversation(&stored);
             }
         }
-        if event.kind == EventKind::NewMessage {
+        if event.kind == EventKind::NewMessage && is_new_message {
             let is_active_call_chat =
                 self.active_call_conversation_id.as_deref() == Some(conversation_id);
             if is_active_call_chat {
@@ -2776,11 +2777,13 @@ impl HubController {
     }
 }
 
-fn upsert_chat_line(lines: &mut Vec<ChatLine>, line: ChatLine) {
+fn upsert_chat_line(lines: &mut Vec<ChatLine>, line: ChatLine) -> bool {
     if let Some(existing) = lines.iter_mut().find(|existing| existing.id == line.id) {
         *existing = line;
+        false
     } else {
         lines.push(line);
+        true
     }
 }
 

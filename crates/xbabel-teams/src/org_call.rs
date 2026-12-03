@@ -975,7 +975,6 @@ pub async fn start_live_org_call_bridge(
     poll_session: session::Session,
     event_tx: mpsc::UnboundedSender<CallEvent>,
 ) -> Result<mpsc::UnboundedSender<CallCommand>, ProviderError> {
-    calling::noise_stage::prepare();
     let (engine, engine_events) =
         calling::CallEngine::start(session, poll_session, calling::EngineConfig::default())
             .await
