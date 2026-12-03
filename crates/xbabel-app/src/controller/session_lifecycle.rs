@@ -134,6 +134,15 @@ pub(crate) trait LiveTeamsBridge: Send {
     ) -> Option<xbabel_teams::personal_chat::TeamsPersonalLibraryChat> {
         None
     }
+    fn take_personal_calling_session(
+        &mut self,
+        _account_id: &AccountId,
+    ) -> Option<(
+        tokio::runtime::Handle,
+        xbabel_teams::teams_engine::session::Session,
+    )> {
+        None
+    }
     fn take_org_chat(
         &mut self,
         _account_id: &AccountId,
@@ -183,6 +192,17 @@ pub(crate) struct TokioLiveTeamsBridge {
     call_channels: std::sync::Arc<std::sync::Mutex<HashMap<AccountId, LiveCallChannel>>>,
     personal_chats: std::sync::Arc<
         std::sync::Mutex<HashMap<AccountId, xbabel_teams::personal_chat::TeamsPersonalLibraryChat>>,
+    >,
+    personal_calling: std::sync::Arc<
+        std::sync::Mutex<
+            HashMap<
+                AccountId,
+                (
+                    tokio::runtime::Handle,
+                    xbabel_teams::teams_engine::session::Session,
+                ),
+            >,
+        >,
     >,
     org_chats: std::sync::Arc<
         std::sync::Mutex<HashMap<AccountId, xbabel_teams::org_chat::TeamsOrgLibraryChat>>,
@@ -244,6 +264,7 @@ impl TokioLiveTeamsBridge {
             sessions: std::sync::Arc::new(tokio::sync::Mutex::new(HashMap::new())),
             call_channels: std::sync::Arc::new(std::sync::Mutex::new(HashMap::new())),
             personal_chats: std::sync::Arc::new(std::sync::Mutex::new(HashMap::new())),
+            personal_calling: std::sync::Arc::new(std::sync::Mutex::new(HashMap::new())),
             org_chats: std::sync::Arc::new(std::sync::Mutex::new(HashMap::new())),
             enable_live_chat_sessions: false,
         }
@@ -293,6 +314,7 @@ impl LiveTeamsBridge for TokioLiveTeamsBridge {
         let realtime_tasks = std::sync::Arc::clone(&self.realtime_tasks);
         let call_channels = std::sync::Arc::clone(&self.call_channels);
         let personal_chats = std::sync::Arc::clone(&self.personal_chats);
+        let personal_calling = std::sync::Arc::clone(&self.personal_calling);
         let org_chats = std::sync::Arc::clone(&self.org_chats);
         let enable_live_chat_sessions = self.enable_live_chat_sessions;
         let handle = self.handle.clone();
@@ -332,6 +354,22 @@ impl LiveTeamsBridge for TokioLiveTeamsBridge {
                         port,
                         msal_persisted,
                     });
+                    if kind == TeamsAccountKind::Personal {
+                        let trouter_session = session_for_realtime.clone();
+                        handle.spawn(async move {
+                            let _ = xbabel_teams::personal_call::start_personal_calling_trouter(
+                                &trouter_session,
+                            )
+                            .await;
+                        });
+                        personal_calling
+                            .lock()
+                            .expect("personal_calling lock")
+                            .insert(
+                                account_id.clone(),
+                                (handle.clone(), lib_session.session().clone()),
+                            );
+                    }
                     if kind == TeamsAccountKind::Org {
                         if enable_live_chat_sessions {
                             let dir_session = lib_session.session().clone();
@@ -479,6 +517,10 @@ impl LiveTeamsBridge for TokioLiveTeamsBridge {
             .lock()
             .expect("personal_chats lock")
             .remove(account_id);
+        self.personal_calling
+            .lock()
+            .expect("personal_calling lock")
+            .remove(account_id);
         self.org_chats
             .lock()
             .expect("org_chats lock")
@@ -504,6 +546,19 @@ impl LiveTeamsBridge for TokioLiveTeamsBridge {
         self.personal_chats
             .lock()
             .expect("personal_chats lock")
+            .remove(account_id)
+    }
+
+    fn take_personal_calling_session(
+        &mut self,
+        account_id: &AccountId,
+    ) -> Option<(
+        tokio::runtime::Handle,
+        xbabel_teams::teams_engine::session::Session,
+    )> {
+        self.personal_calling
+            .lock()
+            .expect("personal_calling lock")
             .remove(account_id)
     }
 
@@ -635,6 +690,28 @@ impl HubController {
                         .and_then(|bridge| bridge.take_personal_chat(&account_id))
                 {
                     self.apply_personal_library_chat(personal_chat);
+                }
+                if kind == TeamsAccountKind::Personal
+                    && let Some((runtime, session)) = self
+                        .live_teams_bridge
+                        .as_mut()
+                        .and_then(|bridge| bridge.take_personal_calling_session(&account_id))
+                {
+                    let gate = self
+                        .call_providers
+                        .iter()
+                        .find(|provider| provider.account_id() == &account_id)
+                        .is_none_or(|provider| !provider.audio_call_ready());
+                    if gate {
+                        self.attach_personal_library_call(
+                            xbabel_teams::personal_call::TeamsPersonalLibraryCall::with_transport(
+                                account_id.clone(),
+                                xbabel_teams::personal_call::LivePersonalCallTransport::from_session(
+                                    runtime, session,
+                                ),
+                            ),
+                        );
+                    }
                 }
                 if self.teams_start_errors.remove(&account_id).is_some() {
                     self.chat_error = self.teams_start_errors.values().next().cloned();
@@ -3505,6 +3582,79 @@ mod tests {
             .expect("Personal live page-fetch directory search");
         assert_eq!(hits.len(), 1);
         assert_eq!(hits[0].directory_person.display_name, "Mia Keller");
+    }
+
+    #[test]
+    fn live_personal_session_place_shows_the_trap_error_without_dialing() {
+        use std::sync::{Arc, Mutex};
+        use xbabel_core::CallStartMedia;
+        use xbabel_teams::teams_engine::session::Transport;
+
+        let spawn = RecordingProcessSpawner::with_binary("chromium-test");
+        let mut hub = hub_with_org_and_personal();
+        let _profiles = attach_recording_runtime(&mut hub, spawn);
+        let evals = Arc::new(Mutex::new(Vec::new()));
+        let evals_ref = Arc::clone(&evals);
+        let runtime = Arc::new(
+            tokio::runtime::Builder::new_multi_thread()
+                .enable_all()
+                .build()
+                .expect("tokio runtime"),
+        );
+        let (tx, rx) = tokio::sync::mpsc::unbounded_channel();
+        let bridge = TokioLiveTeamsBridge::with_connector(
+            runtime.handle().clone(),
+            tx,
+            Arc::new(move |spec, _port| {
+                let evals = Arc::clone(&evals_ref);
+                Box::pin(async move {
+                    let t: Arc<dyn Transport> = Arc::new(PersonalPageFetchFakeTransport { evals });
+                    match spec.kind {
+                        TeamsAccountKind::Org => {
+                            xbabel_teams::library_sessions::TeamsLibrarySession::connect_org_with_transports(
+                                spec.account_id,
+                                Arc::clone(&t),
+                                t,
+                            )
+                            .await
+                        }
+                        TeamsAccountKind::Personal => {
+                            xbabel_teams::library_sessions::TeamsLibrarySession::connect_personal_with_transport(
+                                spec.account_id,
+                                t,
+                            )
+                            .await
+                        }
+                    }
+                })
+            }),
+        )
+        .with_live_chat_sessions();
+        hub.attach_live_teams_bridge(Box::new(bridge), rx);
+        hub.open_hub(HubOpenMode::Interactive);
+
+        let deadline = std::time::Instant::now() + Duration::from_secs(2);
+        let mut applied = 0usize;
+        while applied < 2 && std::time::Instant::now() < deadline {
+            applied += hub.pump_live_teams_events();
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        assert_eq!(applied, 2);
+
+        let personal = personal_account_id(&hub);
+        let hits = hub
+            .search_directory_people(&personal, "mia@example.test")
+            .expect("Personal directory search");
+        let err = hub
+            .call_directory_person(&hits[0].directory_person, CallStartMedia::Audio)
+            .expect_err("an empty trap body is not Dialing");
+        assert!(
+            err.message.contains("trap/tokens"),
+            "the Hub must show the page error, got {}",
+            err.message
+        );
+        assert!(hub.call_banner().is_none());
+        assert!(hub.active_stage().is_none());
     }
 
     #[test]

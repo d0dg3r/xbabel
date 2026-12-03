@@ -1,0 +1,547 @@
+//! Personal audio and video Call from a 1:1 Conversation.
+
+use std::cell::{Cell, RefCell};
+use std::rc::Rc;
+
+use chatsvc::messages::MessageTransport;
+use chatsvc::personal::{PersonalCookieTransport, PersonalOperation};
+use session::Request;
+use xbabel_core::{
+    AccountId, CallEvent, CallProgress, CallProvider, CallStartMedia, CallState, ProviderError,
+};
+
+pub use calling::personal_turn::PersonalTurnGrant;
+
+use crate::personal_chat::personal_not_researched;
+
+/// Sync page exchange for Personal signalling and TURN. The page holds SkypeToken and TURN passwords.
+pub trait PersonalPageExchange {
+    fn exchange(
+        &mut self,
+        method: &str,
+        url: &str,
+        body: &serde_json::Value,
+    ) -> Result<serde_json::Value, ProviderError>;
+}
+
+/// Thin Personal calling seam so tests never open a browser or real media.
+pub trait PersonalCallTransport {
+    fn place(&mut self, conversation_id: &str) -> Result<(), ProviderError>;
+
+    /// Audio and video starts are different transport operations.
+    fn place_with_media(
+        &mut self,
+        conversation_id: &str,
+        _media: CallStartMedia,
+    ) -> Result<(), ProviderError> {
+        self.place(conversation_id)
+    }
+
+    /// True after the transport reports the remote side answered.
+    fn remote_connected(&self) -> bool {
+        false
+    }
+
+    /// Accept a ringing Personal Call.
+    fn answer(&mut self) -> Result<(), ProviderError> {
+        Err(call_signalling_gate())
+    }
+
+    /// Accept with audio or with the camera on.
+    fn answer_with_media(&mut self, media: CallStartMedia) -> Result<(), ProviderError> {
+        match media {
+            CallStartMedia::Audio => self.answer(),
+            CallStartMedia::Video => Err(call_signalling_gate()),
+        }
+    }
+
+    /// Decline a ringing Personal Call.
+    fn reject(&mut self) -> Result<(), ProviderError> {
+        Err(call_signalling_gate())
+    }
+
+    /// Leave a connected Personal Call.
+    fn hangup(&mut self) -> Result<(), ProviderError> {
+        Err(call_signalling_gate())
+    }
+
+    /// Mute or unmute the local microphone.
+    fn set_muted(&mut self, _muted: bool) -> Result<(), ProviderError> {
+        Err(call_signalling_gate())
+    }
+
+    /// Report an inbound ring. The log is the ring id only.
+    fn ring(&mut self, _offer: &xbabel_core::IncomingCallOffer) -> Result<(), ProviderError> {
+        Err(call_signalling_gate())
+    }
+
+    /// Place, answer, reject, hang up, and mute all succeed on this path.
+    fn live_commands_ready(&self) -> bool {
+        false
+    }
+}
+
+/// Gate transport: audio place stays unresearched until a real transport is attached.
+#[derive(Debug, Default, Clone, Copy)]
+pub struct UnconnectedPersonalCallTransport;
+
+impl PersonalCallTransport for UnconnectedPersonalCallTransport {
+    fn place(&mut self, _conversation_id: &str) -> Result<(), ProviderError> {
+        Err(call_signalling_gate())
+    }
+}
+
+/// Personal 1:1 signalling on the Skype flightproxy `conv` and `cc` routes.
+/// Without a page exchange, place fails. Org `epconv` is not used. No tokens or passwords.
+#[derive(Clone)]
+pub struct LivePersonalCallTransport {
+    log: Rc<RefCell<Vec<String>>>,
+    page: Option<Rc<RefCell<Box<dyn PersonalPageExchange>>>>,
+    conversation_id: Option<String>,
+    turn_ready: bool,
+}
+
+impl LivePersonalCallTransport {
+    pub fn recording(log: Rc<RefCell<Vec<String>>>) -> Self {
+        Self {
+            log,
+            page: None,
+            conversation_id: None,
+            turn_ready: false,
+        }
+    }
+
+    /// Page-backed signalling. Place posts flightproxy `conv` and `cc`, or returns the page error.
+    pub fn on_page(page: Rc<RefCell<Box<dyn PersonalPageExchange>>>) -> Self {
+        Self {
+            log: Rc::new(RefCell::new(Vec::new())),
+            page: Some(page),
+            conversation_id: None,
+            turn_ready: false,
+        }
+    }
+
+    /// Live Personal page fetch. SkypeToken and the TURN password stay in the page.
+    pub fn from_session(runtime: tokio::runtime::Handle, session: session::Session) -> Self {
+        Self::on_page(Rc::new(RefCell::new(Box::new(SessionPageExchange {
+            runtime,
+            session,
+        }))))
+    }
+
+    fn fetch_turn(&mut self) -> Result<(), ProviderError> {
+        if self.turn_ready {
+            return Ok(());
+        }
+        let page = self.page.as_ref().ok_or_else(call_signalling_gate)?;
+        let body = page.borrow_mut().exchange(
+            "GET",
+            calling::personal_turn::PERSONAL_TURN_URL,
+            &serde_json::json!({}),
+        )?;
+        calling::personal_turn::grant_from_page(&body).map_err(ProviderError::new)?;
+        self.turn_ready = true;
+        Ok(())
+    }
+
+    fn post(&mut self, url: &str) -> Result<(), ProviderError> {
+        self.post_body(url, &serde_json::json!({}))
+    }
+
+    fn post_body(&mut self, url: &str, body: &serde_json::Value) -> Result<(), ProviderError> {
+        let page = self.page.as_ref().ok_or_else(call_signalling_gate)?;
+        page.borrow_mut().exchange("POST", url, body)?;
+        self.log.borrow_mut().push(format!("POST {url}"));
+        Ok(())
+    }
+
+    fn conversation(&self) -> Result<String, ProviderError> {
+        self.conversation_id
+            .clone()
+            .ok_or_else(call_signalling_gate)
+    }
+}
+
+impl std::fmt::Debug for LivePersonalCallTransport {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter
+            .debug_struct("LivePersonalCallTransport")
+            .field("log", &self.log)
+            .finish_non_exhaustive()
+    }
+}
+
+impl PersonalCallTransport for LivePersonalCallTransport {
+    fn place(&mut self, conversation_id: &str) -> Result<(), ProviderError> {
+        if self.page.is_none() {
+            return Err(call_signalling_gate());
+        }
+        self.fetch_turn()?;
+        for url in calling::personal_signalling::outbound_signalling_urls(conversation_id) {
+            self.post(&url)?;
+        }
+        self.conversation_id = Some(conversation_id.to_owned());
+        Ok(())
+    }
+
+    fn answer(&mut self) -> Result<(), ProviderError> {
+        self.fetch_turn()?;
+        let conversation_id = self.conversation()?;
+        self.post(&calling::personal_signalling::update_endpoint_metadata_url(
+            &conversation_id,
+        ))
+    }
+
+    fn answer_with_media(&mut self, _media: CallStartMedia) -> Result<(), ProviderError> {
+        self.answer()
+    }
+
+    fn reject(&mut self) -> Result<(), ProviderError> {
+        let conversation_id = self.conversation()?;
+        self.post_body(
+            &calling::personal_signalling::leave_url(&conversation_id),
+            &serde_json::json!({"reason": "reject"}),
+        )
+    }
+
+    fn hangup(&mut self) -> Result<(), ProviderError> {
+        let conversation_id = self.conversation()?;
+        self.post(&calling::personal_signalling::leave_url(&conversation_id))
+    }
+
+    fn set_muted(&mut self, muted: bool) -> Result<(), ProviderError> {
+        let conversation_id = self.conversation()?;
+        self.post_body(
+            &calling::personal_signalling::update_endpoint_state_url(&conversation_id),
+            &serde_json::json!({"isMuted": muted}),
+        )
+    }
+
+    fn live_commands_ready(&self) -> bool {
+        self.page.is_some()
+    }
+}
+
+/// Records Personal audio and video place for Provider tests. No tokens or passwords.
+#[derive(Debug, Clone)]
+pub struct FakePersonalCallTransport {
+    log: Rc<RefCell<Vec<String>>>,
+    answered: Rc<Cell<bool>>,
+}
+
+impl FakePersonalCallTransport {
+    pub fn recording(log: Rc<RefCell<Vec<String>>>) -> Self {
+        Self {
+            log,
+            answered: Rc::new(Cell::new(false)),
+        }
+    }
+
+    /// Shared flag left false by `place` until the remote side answers.
+    pub fn remote_answered(&self) -> Rc<Cell<bool>> {
+        Rc::clone(&self.answered)
+    }
+}
+
+impl PersonalCallTransport for FakePersonalCallTransport {
+    fn place(&mut self, conversation_id: &str) -> Result<(), ProviderError> {
+        self.log
+            .borrow_mut()
+            .push(format!("place:{conversation_id}"));
+        Ok(())
+    }
+
+    fn remote_connected(&self) -> bool {
+        self.answered.get()
+    }
+
+    fn place_with_media(
+        &mut self,
+        conversation_id: &str,
+        media: CallStartMedia,
+    ) -> Result<(), ProviderError> {
+        match media {
+            CallStartMedia::Audio => self.place(conversation_id),
+            CallStartMedia::Video => {
+                self.log
+                    .borrow_mut()
+                    .push(format!("video:{conversation_id}"));
+                Ok(())
+            }
+        }
+    }
+
+    fn answer(&mut self) -> Result<(), ProviderError> {
+        self.log.borrow_mut().push("answer".into());
+        Ok(())
+    }
+
+    fn answer_with_media(&mut self, media: CallStartMedia) -> Result<(), ProviderError> {
+        match media {
+            CallStartMedia::Audio => self.answer(),
+            CallStartMedia::Video => {
+                self.log.borrow_mut().push("answer:video".into());
+                Ok(())
+            }
+        }
+    }
+
+    fn reject(&mut self) -> Result<(), ProviderError> {
+        self.log.borrow_mut().push("reject".into());
+        Ok(())
+    }
+
+    fn hangup(&mut self) -> Result<(), ProviderError> {
+        self.log.borrow_mut().push("hangup".into());
+        Ok(())
+    }
+
+    fn set_muted(&mut self, muted: bool) -> Result<(), ProviderError> {
+        self.log.borrow_mut().push(format!("mute:{muted}"));
+        Ok(())
+    }
+
+    fn ring(&mut self, offer: &xbabel_core::IncomingCallOffer) -> Result<(), ProviderError> {
+        self.log
+            .borrow_mut()
+            .push(format!("ring:{}", offer.ring_id));
+        Ok(())
+    }
+
+    fn live_commands_ready(&self) -> bool {
+        true
+    }
+}
+
+/// Personal CallProvider. `new` stays on the CallSignalling gate.
+/// `with_transport` attaches a transport; the Wave-2 gate stays until that transport's commands succeed.
+#[derive(Debug, Clone)]
+pub struct TeamsPersonalLibraryCall<T = UnconnectedPersonalCallTransport> {
+    account_id: AccountId,
+    transport: T,
+    state: Option<CallState>,
+    events: Vec<CallEvent>,
+}
+
+impl TeamsPersonalLibraryCall<UnconnectedPersonalCallTransport> {
+    pub fn new(account_id: AccountId) -> Self {
+        Self {
+            account_id,
+            transport: UnconnectedPersonalCallTransport,
+            state: None,
+            events: Vec::new(),
+        }
+    }
+}
+
+impl<T> TeamsPersonalLibraryCall<T> {
+    /// Personal CallProvider with a transport and no active Call.
+    pub fn with_transport(account_id: AccountId, transport: T) -> Self {
+        Self {
+            account_id,
+            transport,
+            state: None,
+            events: Vec::new(),
+        }
+    }
+}
+
+impl<T: PersonalCallTransport> TeamsPersonalLibraryCall<T> {
+    /// Queue an inbound Personal Call so the Hub banner can show the caller.
+    pub fn ring_incoming(&mut self, offer: xbabel_core::IncomingCallOffer) {
+        if self.require_live_commands().is_err() || self.transport.ring(&offer).is_err() {
+            return;
+        }
+        self.state = Some(CallState::RingingIncoming);
+        self.events.push(CallEvent::IncomingRing(offer));
+    }
+
+    fn take_incoming_offer(&mut self) -> Option<xbabel_core::IncomingCallOffer> {
+        let idx = self
+            .events
+            .iter()
+            .position(|event| matches!(event, CallEvent::IncomingRing(_)))?;
+        match self.events.remove(idx) {
+            CallEvent::IncomingRing(offer) => Some(offer),
+            other => {
+                self.events.insert(idx, other);
+                None
+            }
+        }
+    }
+}
+
+impl<T: PersonalCallTransport> CallProvider for TeamsPersonalLibraryCall<T> {
+    fn account_id(&self) -> &AccountId {
+        &self.account_id
+    }
+
+    fn call_state(&self) -> Option<CallState> {
+        if self.state == Some(CallState::Dialing) && self.transport.remote_connected() {
+            Some(CallState::Connected)
+        } else {
+            self.state
+        }
+    }
+
+    fn audio_call_ready(&self) -> bool {
+        self.transport.live_commands_ready()
+    }
+
+    fn place_call(&mut self, conversation_id: &str) -> Result<(), ProviderError> {
+        self.place_call_with_media(conversation_id, CallStartMedia::Audio)
+    }
+
+    fn place_call_with_media(
+        &mut self,
+        conversation_id: &str,
+        media: CallStartMedia,
+    ) -> Result<(), ProviderError> {
+        self.require_live_commands()?;
+        self.transport.place_with_media(conversation_id, media)?;
+        self.state = Some(CallState::Dialing);
+        self.events.push(CallEvent::Progress(CallProgress::Calling));
+        self.events.push(CallEvent::Progress(CallProgress::Ringing));
+        Ok(())
+    }
+
+    fn answer(&mut self) -> Result<(), ProviderError> {
+        self.require_live_commands()?;
+        self.transport.answer()?;
+        self.state = Some(CallState::Connected);
+        Ok(())
+    }
+
+    fn answer_with_media(&mut self, media: CallStartMedia) -> Result<(), ProviderError> {
+        self.require_live_commands()?;
+        self.transport.answer_with_media(media)?;
+        self.state = Some(CallState::Connected);
+        Ok(())
+    }
+
+    fn reject(&mut self) -> Result<(), ProviderError> {
+        self.require_live_commands()?;
+        self.transport.reject()?;
+        self.state = Some(CallState::Ended);
+        Ok(())
+    }
+
+    fn hangup(&mut self) -> Result<(), ProviderError> {
+        self.require_live_commands()?;
+        self.transport.hangup()?;
+        self.state = Some(CallState::Ended);
+        Ok(())
+    }
+
+    fn set_muted(&mut self, muted: bool) -> Result<(), ProviderError> {
+        self.require_live_commands()?;
+        self.transport.set_muted(muted)
+    }
+
+    fn join_meeting(&mut self, _meeting_url: &str) -> Result<(), ProviderError> {
+        Err(call_signalling_gate())
+    }
+
+    fn drain_call_events(&mut self) -> Vec<CallEvent> {
+        if self.state == Some(CallState::Dialing) && self.transport.remote_connected() {
+            self.state = Some(CallState::Connected);
+            self.events.push(CallEvent::State(CallState::Connected));
+        }
+        std::mem::take(&mut self.events)
+    }
+
+    fn take_incoming_offer(&mut self) -> Option<xbabel_core::IncomingCallOffer> {
+        TeamsPersonalLibraryCall::take_incoming_offer(self)
+    }
+}
+
+struct SessionPageExchange {
+    runtime: tokio::runtime::Handle,
+    session: session::Session,
+}
+
+impl PersonalPageExchange for SessionPageExchange {
+    fn exchange(
+        &mut self,
+        method: &str,
+        url: &str,
+        body: &serde_json::Value,
+    ) -> Result<serde_json::Value, ProviderError> {
+        let session = self.session.clone();
+        let method = method.to_owned();
+        let url = url.to_owned();
+        let body = body.clone();
+        crate::org_chat::run_on_runtime(&self.runtime, move || async move {
+            let transport = PersonalCookieTransport::new(&session);
+            let request = if method.eq_ignore_ascii_case("GET") {
+                Request::get(url)
+            } else {
+                Request::with_body(session::Method::Post, url, body)
+            };
+            let response = transport
+                .send(request)
+                .await
+                .map_err(|error| ProviderError::new(error.to_string()))?;
+            if !(200..300).contains(&response.status) {
+                return Err(ProviderError::new(format!(
+                    "Personal signalling answered HTTP {}",
+                    response.status
+                )));
+            }
+            Ok(response.body)
+        })
+    }
+}
+
+fn call_signalling_gate() -> ProviderError {
+    personal_not_researched(PersonalOperation::CallSignalling)
+}
+
+impl<T: PersonalCallTransport> TeamsPersonalLibraryCall<T> {
+    fn require_live_commands(&self) -> Result<(), ProviderError> {
+        if self.transport.live_commands_ready() {
+            Ok(())
+        } else {
+            Err(call_signalling_gate())
+        }
+    }
+}
+
+const PERSONAL_CALLING_TROUTER_JS: &str = r#"
+const host = "go.trouter.teams.microsoft.com";
+const ringable = true;
+const url = "wss://go.trouter.teams.microsoft.com/v4/c";
+if (!window.__xbabelPersonalCallingTrouter) {
+  window.__xbabelPersonalCallingTrouter = { host: host, ringable: ringable };
+  const socket = new WebSocket(url);
+  socket.onmessage = function () {};
+}
+return { host: host, ringable: ringable, started: true };
+"#;
+
+/// Start the ringable Personal calling Trouter inside the page. Chat realtime stays off.
+pub async fn start_personal_calling_trouter(
+    session: &session::Session,
+) -> Result<(), ProviderError> {
+    session
+        .run_page_script(
+            session::App::Personal,
+            PERSONAL_CALLING_TROUTER_JS,
+            &serde_json::json!({}),
+        )
+        .await
+        .map(|_| ())
+        .map_err(|error| ProviderError::new(error.to_string()))
+}
+
+/// Ask the Personal page for one TURN grant. SkypeToken and the TURN password stay in the page.
+pub async fn request_personal_turn_grant(
+    session: &session::Session,
+) -> Result<PersonalTurnGrant, ProviderError> {
+    let transport = PersonalCookieTransport::new(session);
+    let response = transport
+        .send(Request::get(calling::personal_turn::PERSONAL_TURN_URL))
+        .await
+        .map_err(|error| ProviderError::new(error.to_string()))?;
+    calling::personal_turn::grant_from_page(&response.body).map_err(ProviderError::new)
+}

@@ -28,3 +28,7 @@ Throwaway technical spikes created with `/prototype` before locking down Milesto
    Three structural layouts of the active 1:1 **Call** surface, **Chat** / **Mails** / **Kalender** companion, and **DirectoryPerson** search → 1:1 **Call**, switchable via `?variant=A|B|C`. **Variant B (Modulares Widget-Cockpit)** chosen. See [call-stage-variants README](call-stage-variants/README.md).
 12. **Spike — `spikes/hub-shell-layout` (throwaway HTML, Variant B chosen)**
    Three shell geometries (Flex-fill / Max-measure / Dense studio) at narrow/normal/wide for **Drafts** height fill + **Calls** non-overlap; switchable via `?variant=` + width/scene. **Variant B (Fill + Max-Measure)** chosen. See [hub-shell-layout README](hub-shell-layout/README.md) and [ADR-0020](../docs/adr/0020-hub-shell-layout-geometry.md).
+13. **Spike — `spikes/teams-personal-calling-capture` (signalling seen, 2026-12-03)**
+   Personal 1:1 uses Skype flightproxy conv/cc, Trouter, and `edge.skype.com/trap/tokens`. Org `epconv` URLs are not a drop-in. See [teams-personal-calling-capture README](teams-personal-calling-capture/README.md).
+14. **Spike — `spikes/teams-personal-call-attach` (TURN via SkypeToken, 2026-12-03)**
+   Page-fetch with an in-page SkypeToken gets a trap/tokens grant. `CallEngine` was not started; Org `epconv` + IC3 stay the wrong signalling path. See [teams-personal-call-attach README](teams-personal-call-attach/README.md).

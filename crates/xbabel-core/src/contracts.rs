@@ -2,8 +2,8 @@
 
 use crate::domain::{
     AccountId, CallCommand, CallEvent, CallMediaSurface, CallStartMedia, CallState, ChannelSummary,
-    ChatLine, ConversationSummary, DirectoryPerson, Participant, PresenceStatus, ReadReceipt,
-    ScheduledMessage, SessionHealth, TypingHint, UnifiedEvent,
+    ChatLine, ConversationSummary, DirectoryPerson, IncomingCallOffer, Participant, PresenceStatus,
+    ReadReceipt, ScheduledMessage, SessionHealth, TypingHint, UnifiedEvent,
 };
 use crate::person_mail::{AddressBookEntry, MailMessage, Person};
 use std::fmt;
@@ -214,6 +214,12 @@ pub trait ChatProvider {
 pub trait CallProvider {
     fn account_id(&self) -> &AccountId;
     fn call_state(&self) -> Option<CallState>;
+
+    /// Audio place is available for this Account. Defaults to false so a gate Provider stays closed.
+    fn audio_call_ready(&self) -> bool {
+        false
+    }
+
     fn place_call(&mut self, conversation_id: &str) -> Result<(), ProviderError>;
     fn answer(&mut self) -> Result<(), ProviderError>;
     fn reject(&mut self) -> Result<(), ProviderError>;
@@ -257,6 +263,11 @@ pub trait CallProvider {
     /// Drain pending `CallEvent`s emitted by an async calling runtime.
     fn drain_call_events(&mut self) -> Vec<CallEvent> {
         Vec::new()
+    }
+
+    /// Take one queued incoming ring without discarding other `CallEvent`s.
+    fn take_incoming_offer(&mut self) -> Option<IncomingCallOffer> {
+        None
     }
 
     /// Current local/server-synchronized mute state.

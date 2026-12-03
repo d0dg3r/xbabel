@@ -15,6 +15,7 @@ target-shared/
 
 # Scratch & temporary files
 .scratch/
+spikes/**/PROTOTYPE-*
 *.swp
 *.swo
 *~

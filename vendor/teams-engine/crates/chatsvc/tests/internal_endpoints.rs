@@ -19,7 +19,15 @@ const NOT_A_SERVICE: &[&str] = &["graph.microsoft.com", "schema.skype.com"];
 const ALLOWED_PATHS: &[(&str, &str)] = &[
     ("chatsvc/", "Teams service clients, one module per service"),
     ("calling/src/signaling.rs", "call signaling and flightproxy"),
+    (
+        "calling/src/personal_signalling.rs",
+        "Personal Skype flightproxy conv and cc",
+    ),
     ("calling/src/relay.rs", "TURN relay tokens"),
+    (
+        "calling/src/personal_turn.rs",
+        "Personal TURN grant on edge.skype.com",
+    ),
     ("calling/src/meeting_options.rs", "meeting options MT"),
     ("calling/src/whiteboard.rs", "meeting whiteboard MT"),
     ("calling/src/breakout.rs", "breakout room join link parsing"),

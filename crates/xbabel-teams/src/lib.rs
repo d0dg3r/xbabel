@@ -6,6 +6,7 @@ pub mod org_call;
 pub mod org_chat;
 pub mod org_presence;
 pub mod org_realtime;
+pub mod personal_call;
 pub mod personal_chat;
 pub mod session;
 
