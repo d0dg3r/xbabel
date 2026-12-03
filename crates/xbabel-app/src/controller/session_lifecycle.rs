@@ -107,6 +107,9 @@ pub enum LiveTeamsEvent {
     CallEngineAttached {
         account_id: AccountId,
     },
+    OrgChatAttached {
+        account_id: AccountId,
+    },
     Call {
         account_id: AccountId,
         event: xbabel_core::CallEvent,
@@ -123,6 +126,18 @@ pub(crate) trait LiveTeamsBridge: Send {
     fn persist_msal_key(&mut self, account_id: &AccountId);
     fn detach_session(&mut self, account_id: &AccountId);
     fn take_call_channel(&mut self, _account_id: &AccountId) -> Option<LiveCallChannel> {
+        None
+    }
+    fn take_personal_chat(
+        &mut self,
+        _account_id: &AccountId,
+    ) -> Option<xbabel_teams::personal_chat::TeamsPersonalLibraryChat> {
+        None
+    }
+    fn take_org_chat(
+        &mut self,
+        _account_id: &AccountId,
+    ) -> Option<xbabel_teams::org_chat::TeamsOrgLibraryChat> {
         None
     }
 }
@@ -166,6 +181,13 @@ pub(crate) struct TokioLiveTeamsBridge {
         tokio::sync::Mutex<HashMap<AccountId, xbabel_teams::library_sessions::TeamsLibrarySession>>,
     >,
     call_channels: std::sync::Arc<std::sync::Mutex<HashMap<AccountId, LiveCallChannel>>>,
+    personal_chats: std::sync::Arc<
+        std::sync::Mutex<HashMap<AccountId, xbabel_teams::personal_chat::TeamsPersonalLibraryChat>>,
+    >,
+    org_chats: std::sync::Arc<
+        std::sync::Mutex<HashMap<AccountId, xbabel_teams::org_chat::TeamsOrgLibraryChat>>,
+    >,
+    enable_org_live_directory: bool,
 }
 
 impl TokioLiveTeamsBridge {
@@ -201,6 +223,7 @@ impl TokioLiveTeamsBridge {
                 Ok((cmd_tx, ev_rx))
             })
         }))
+        .with_org_live_directory()
     }
 
     pub(crate) fn with_connector(
@@ -218,7 +241,16 @@ impl TokioLiveTeamsBridge {
             realtime_tasks: std::sync::Arc::new(std::sync::Mutex::new(HashMap::new())),
             sessions: std::sync::Arc::new(tokio::sync::Mutex::new(HashMap::new())),
             call_channels: std::sync::Arc::new(std::sync::Mutex::new(HashMap::new())),
+            personal_chats: std::sync::Arc::new(std::sync::Mutex::new(HashMap::new())),
+            org_chats: std::sync::Arc::new(std::sync::Mutex::new(HashMap::new())),
+            enable_org_live_directory: false,
         }
+    }
+
+    #[allow(dead_code)]
+    pub(crate) fn with_org_live_directory(mut self) -> Self {
+        self.enable_org_live_directory = true;
+        self
     }
 
     pub(crate) fn with_realtime_config(
@@ -259,6 +291,9 @@ impl LiveTeamsBridge for TokioLiveTeamsBridge {
         let realtime_config = self.realtime_config.clone();
         let realtime_tasks = std::sync::Arc::clone(&self.realtime_tasks);
         let call_channels = std::sync::Arc::clone(&self.call_channels);
+        let personal_chats = std::sync::Arc::clone(&self.personal_chats);
+        let org_chats = std::sync::Arc::clone(&self.org_chats);
+        let enable_org_live_directory = self.enable_org_live_directory;
         let handle = self.handle.clone();
         let task = self.handle.spawn(async move {
             match connector(spec, port).await {
@@ -278,6 +313,18 @@ impl LiveTeamsBridge for TokioLiveTeamsBridge {
                         .lock()
                         .await
                         .insert(account_id.clone(), lib_session.clone());
+                    if kind == TeamsAccountKind::Personal {
+                        let personal_chat =
+                            xbabel_teams::personal_chat::TeamsPersonalLibraryChat::live_session(
+                                account_id.clone(),
+                                handle.clone(),
+                                lib_session.session().clone(),
+                            );
+                        personal_chats
+                            .lock()
+                            .expect("personal_chats lock")
+                            .insert(account_id.clone(), personal_chat);
+                    }
                     let _ = sender.send(LiveTeamsEvent::SessionConnected {
                         account_id: account_id.clone(),
                         kind,
@@ -285,6 +332,43 @@ impl LiveTeamsBridge for TokioLiveTeamsBridge {
                         msal_persisted,
                     });
                     if kind == TeamsAccountKind::Org {
+                        if enable_org_live_directory {
+                            let dir_session = lib_session.session().clone();
+                            let dir_account_id = account_id.clone();
+                            let dir_handle = handle.clone();
+                            let dir_org_chats = std::sync::Arc::clone(&org_chats);
+                            let dir_sender = sender.clone();
+                            handle.spawn(async move {
+                                if let Ok((identity, display_name)) =
+                                    xbabel_teams::org_chat::resolve_org_search_identity(
+                                        &dir_session,
+                                    )
+                                    .await
+                                {
+                                    let my_user_id = identity.user_id.clone();
+                                    let live =
+                                        xbabel_teams::org_chat::OrgSessionDirectoryTransport::new(
+                                            dir_session,
+                                            identity,
+                                        );
+                                    let org_chat =
+                                        xbabel_teams::org_chat::TeamsOrgLibraryChat::connected(
+                                            dir_account_id.clone(),
+                                            Vec::new(),
+                                        )
+                                        .with_my_user_id(my_user_id)
+                                        .with_display_name(display_name)
+                                        .with_live_directory(dir_handle, std::sync::Arc::new(live));
+                                    dir_org_chats
+                                        .lock()
+                                        .expect("org_chats lock")
+                                        .insert(dir_account_id.clone(), org_chat);
+                                    let _ = dir_sender.send(LiveTeamsEvent::OrgChatAttached {
+                                        account_id: dir_account_id,
+                                    });
+                                }
+                            });
+                        }
                         if let Some(rt_config) = realtime_config {
                             let rt_account_id = account_id.clone();
                             let rt_sender = sender.clone();
@@ -390,6 +474,14 @@ impl LiveTeamsBridge for TokioLiveTeamsBridge {
             .lock()
             .expect("call_channels lock")
             .remove(account_id);
+        self.personal_chats
+            .lock()
+            .expect("personal_chats lock")
+            .remove(account_id);
+        self.org_chats
+            .lock()
+            .expect("org_chats lock")
+            .remove(account_id);
         let account_id = account_id.clone();
         let sessions = std::sync::Arc::clone(&self.sessions);
         self.handle.spawn(async move {
@@ -401,6 +493,26 @@ impl LiveTeamsBridge for TokioLiveTeamsBridge {
         self.call_channels
             .lock()
             .expect("call_channels lock")
+            .remove(account_id)
+    }
+
+    fn take_personal_chat(
+        &mut self,
+        account_id: &AccountId,
+    ) -> Option<xbabel_teams::personal_chat::TeamsPersonalLibraryChat> {
+        self.personal_chats
+            .lock()
+            .expect("personal_chats lock")
+            .remove(account_id)
+    }
+
+    fn take_org_chat(
+        &mut self,
+        account_id: &AccountId,
+    ) -> Option<xbabel_teams::org_chat::TeamsOrgLibraryChat> {
+        self.org_chats
+            .lock()
+            .expect("org_chats lock")
             .remove(account_id)
     }
 }
@@ -508,12 +620,20 @@ impl HubController {
         match event {
             LiveTeamsEvent::SessionConnected {
                 account_id,
-                kind: _,
+                kind,
                 port: _,
                 msal_persisted,
             } => {
                 self.observed_health
                     .insert(account_id.clone(), SessionHealth::Connected);
+                if kind == TeamsAccountKind::Personal
+                    && let Some(personal_chat) = self
+                        .live_teams_bridge
+                        .as_mut()
+                        .and_then(|bridge| bridge.take_personal_chat(&account_id))
+                {
+                    self.apply_personal_library_chat(personal_chat);
+                }
                 if self.teams_start_errors.remove(&account_id).is_some() {
                     self.chat_error = self.teams_start_errors.values().next().cloned();
                 }
@@ -573,6 +693,15 @@ impl HubController {
                             ev_rx,
                         ),
                     ));
+                }
+            }
+            LiveTeamsEvent::OrgChatAttached { account_id } => {
+                if let Some(org_chat) = self
+                    .live_teams_bridge
+                    .as_mut()
+                    .and_then(|bridge| bridge.take_org_chat(&account_id))
+                {
+                    self.apply_org_library_chat(org_chat);
                 }
             }
             LiveTeamsEvent::Call { account_id, event } => {
@@ -3158,5 +3287,272 @@ mod tests {
         }
         assert!(hub.is_call_muted());
         assert_eq!(hub.call_banner().map(|b| b.state), Some(CallState::Connected));
+    }
+
+    struct PersonalPageFetchFakeTransport {
+        evals: Arc<std::sync::Mutex<Vec<String>>>,
+    }
+
+    impl xbabel_teams::rusty_teams_libs::session::Transport for PersonalPageFetchFakeTransport {
+        fn check(
+            &self,
+        ) -> xbabel_teams::rusty_teams_libs::session::BoxFuture<
+            '_,
+            xbabel_teams::rusty_teams_libs::session::Result<()>,
+        > {
+            Box::pin(async { Ok(()) })
+        }
+
+        fn open(
+            &self,
+            _app: xbabel_teams::rusty_teams_libs::session::App,
+            _with_events: bool,
+        ) -> xbabel_teams::rusty_teams_libs::session::BoxFuture<
+            '_,
+            xbabel_teams::rusty_teams_libs::session::Result<
+                Option<xbabel_teams::rusty_teams_libs::session::OpenedTab>,
+            >,
+        > {
+            let evals = Arc::clone(&self.evals);
+            Box::pin(async move {
+                let mut channel = xbabel_teams::rusty_teams_libs::session::TabChannel::new(false);
+                tokio::spawn(async move {
+                    while let Some(cmd) = channel.commands.recv().await {
+                        let expr = cmd
+                            .params
+                            .get("expression")
+                            .and_then(serde_json::Value::as_str)
+                            .unwrap_or("")
+                            .to_owned();
+                        if cmd.method == "Runtime.evaluate" {
+                            evals.lock().unwrap().push(expr.clone());
+                            let body = if expr.contains("teams.live.com/api/csa/") {
+                                serde_json::json!({
+                                    "chats": [{
+                                        "id": "19:mia_me@unq.gbl.spaces",
+                                        "isOneOnOne": true,
+                                        "title": "",
+                                        "lastMessage": {
+                                            "content": "Hoi Joe!",
+                                            "imdisplayname": "Mia Keller"
+                                        },
+                                        "members": [{
+                                            "mri": "8:live:mia-id",
+                                            "friendlyName": "Mia Keller"
+                                        }]
+                                    }],
+                                    "metadata": { "syncToken": "tok" }
+                                })
+                            } else if expr.contains("teams.live.com/api/mt/beta/users/searchUsers")
+                            {
+                                serde_json::json!({
+                                    "mia@example.test": {
+                                        "status": "Success",
+                                        "userProfiles": [{
+                                            "mri": "8:live:mia-id",
+                                            "displayName": "Mia Keller",
+                                            "email": "mia@example.test",
+                                            "type": "SkypeConsumer"
+                                        }]
+                                    }
+                                })
+                            } else if expr.contains("/messages")
+                                && expr.contains("\"method\":\"POST\"")
+                            {
+                                serde_json::json!({ "OriginalArrivalTime": "9001" })
+                            } else if expr.contains("/messages") {
+                                serde_json::json!({
+                                    "messages": [{
+                                        "id": "5001",
+                                        "content": "<p>Hoi Joe!</p>",
+                                        "messagetype": "RichText/Html",
+                                        "imdisplayname": "Mia Keller"
+                                    }]
+                                })
+                            } else {
+                                serde_json::json!({})
+                            };
+                            cmd.respond(Ok(serde_json::json!({
+                                "result": {
+                                    "value": {
+                                        "status": 200,
+                                        "body": body
+                                    }
+                                }
+                            })));
+                        } else {
+                            cmd.respond(Ok(serde_json::json!({})));
+                        }
+                    }
+                });
+                Ok(Some((channel.control, channel.events)))
+            })
+        }
+
+        fn wake(
+            &self,
+            _app: xbabel_teams::rusty_teams_libs::session::App,
+        ) -> xbabel_teams::rusty_teams_libs::session::BoxFuture<
+            '_,
+            xbabel_teams::rusty_teams_libs::session::Result<()>,
+        > {
+            Box::pin(async { Ok(()) })
+        }
+
+        fn diagnose(
+            &self,
+        ) -> xbabel_teams::rusty_teams_libs::session::BoxFuture<
+            '_,
+            xbabel_teams::rusty_teams_libs::session::Result<
+                xbabel_teams::rusty_teams_libs::session::Diagnosis,
+            >,
+        > {
+            Box::pin(async { Ok(xbabel_teams::rusty_teams_libs::session::Diagnosis::default()) })
+        }
+    }
+
+    #[test]
+    fn live_personal_session_wires_page_fetch_chat_provider_in_hub() {
+        use std::sync::{Arc, Mutex};
+        use xbabel_teams::rusty_teams_libs::session::Transport;
+
+        let spawn = RecordingProcessSpawner::with_binary("chromium-test");
+        let mut hub = hub_with_org_and_personal();
+        let _profiles = attach_recording_runtime(&mut hub, spawn);
+        let evals = Arc::new(Mutex::new(Vec::new()));
+        let evals_ref = Arc::clone(&evals);
+        let runtime = Arc::new(
+            tokio::runtime::Builder::new_multi_thread()
+                .enable_all()
+                .build()
+                .expect("tokio runtime"),
+        );
+        let (tx, rx) = tokio::sync::mpsc::unbounded_channel();
+        let bridge = TokioLiveTeamsBridge::with_connector(
+            runtime.handle().clone(),
+            tx,
+            Arc::new(move |spec, _port| {
+                let evals = Arc::clone(&evals_ref);
+                Box::pin(async move {
+                    let t: Arc<dyn Transport> = Arc::new(PersonalPageFetchFakeTransport { evals });
+                    match spec.kind {
+                        TeamsAccountKind::Org => {
+                            xbabel_teams::library_sessions::TeamsLibrarySession::connect_org_with_transports(
+                                spec.account_id,
+                                Arc::clone(&t),
+                                t,
+                            )
+                            .await
+                        }
+                        TeamsAccountKind::Personal => {
+                            xbabel_teams::library_sessions::TeamsLibrarySession::connect_personal_with_transport(
+                                spec.account_id,
+                                t,
+                            )
+                            .await
+                        }
+                    }
+                })
+            }),
+        );
+        hub.attach_live_teams_bridge(Box::new(bridge), rx);
+        hub.open_hub(HubOpenMode::Interactive);
+
+        let deadline = std::time::Instant::now() + Duration::from_secs(2);
+        let mut applied = 0usize;
+        while applied < 2 && std::time::Instant::now() < deadline {
+            applied += hub.pump_live_teams_events();
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        assert_eq!(applied, 2);
+
+        let personal = personal_account_id(&hub);
+        hub.refresh_live_inbox();
+        assert!(
+            hub.visible_conversations()
+                .iter()
+                .any(|c| c.id == "19:mia_me@unq.gbl.spaces" && c.title == "Mia Keller"),
+            "Personal live page-fetch must populate visible Conversations"
+        );
+
+        let hits = hub
+            .search_directory_people(&personal, "mia@example.test")
+            .expect("Personal live page-fetch directory search");
+        assert_eq!(hits.len(), 1);
+        assert_eq!(hits[0].directory_person.display_name, "Mia Keller");
+    }
+
+    #[test]
+    fn opening_and_sending_personal_conversation_uses_live_page_fetch() {
+        use std::sync::{Arc, Mutex};
+        use xbabel_teams::rusty_teams_libs::session::Transport;
+
+        let spawn = RecordingProcessSpawner::with_binary("chromium-test");
+        let mut hub = hub_with_org_and_personal();
+        let _profiles = attach_recording_runtime(&mut hub, spawn);
+        let evals = Arc::new(Mutex::new(Vec::new()));
+        let evals_ref = Arc::clone(&evals);
+        let runtime = Arc::new(
+            tokio::runtime::Builder::new_multi_thread()
+                .enable_all()
+                .build()
+                .expect("tokio runtime"),
+        );
+        let (tx, rx) = tokio::sync::mpsc::unbounded_channel();
+        let bridge = TokioLiveTeamsBridge::with_connector(
+            runtime.handle().clone(),
+            tx,
+            Arc::new(move |spec, _port| {
+                let evals = Arc::clone(&evals_ref);
+                Box::pin(async move {
+                    let t: Arc<dyn Transport> = Arc::new(PersonalPageFetchFakeTransport { evals });
+                    match spec.kind {
+                        TeamsAccountKind::Org => {
+                            xbabel_teams::library_sessions::TeamsLibrarySession::connect_org_with_transports(
+                                spec.account_id,
+                                Arc::clone(&t),
+                                t,
+                            )
+                            .await
+                        }
+                        TeamsAccountKind::Personal => {
+                            xbabel_teams::library_sessions::TeamsLibrarySession::connect_personal_with_transport(
+                                spec.account_id,
+                                t,
+                            )
+                            .await
+                        }
+                    }
+                })
+            }),
+        );
+        hub.attach_live_teams_bridge(Box::new(bridge), rx);
+        hub.open_hub(HubOpenMode::Interactive);
+
+        let deadline = std::time::Instant::now() + Duration::from_secs(2);
+        let mut applied = 0usize;
+        while applied < 2 && std::time::Instant::now() < deadline {
+            applied += hub.pump_live_teams_events();
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        assert_eq!(applied, 2);
+
+        hub.refresh_live_inbox();
+        hub.open_conversation("19:mia_me@unq.gbl.spaces")
+            .expect("opening Personal Conversation must load history despite unresearched read_receipts");
+        let thread = hub.open_thread().expect("open Personal thread");
+        assert_eq!(thread.lines.len(), 1);
+        assert_eq!(thread.lines[0].body, "<p>Hoi Joe!</p>");
+
+        hub.send_conversation_text("19:mia_me@unq.gbl.spaces", "Bis bald!")
+            .expect("sending Personal text must execute live page-fetch");
+        assert!(
+            evals
+                .lock()
+                .unwrap()
+                .iter()
+                .any(|expr| expr.contains("/messages") && expr.contains("\"method\":\"POST\"")),
+            "Personal send must POST to teams.live.com via page-fetch"
+        );
     }
 }

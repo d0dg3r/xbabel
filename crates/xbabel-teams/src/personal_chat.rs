@@ -1,17 +1,214 @@
 //! Personal Conversation list / history / send via chatsvc page-fetch on `teams.live.com`.
 //! Unresearched Personal surfaces fail openly through [`personal_not_researched`].
 
+use std::sync::Arc;
+
 use chatsvc::messages::{ConversationRef, MessageTransport, Messages};
 use chatsvc::personal::{
-    PEOPLE_SEARCH_USERS, PersonalOperation, PersonalProtocol, fetch_messages, fetch_updates,
+    PEOPLE_SEARCH_USERS, PersonalCookieTransport, PersonalOperation, PersonalProtocol,
+    fetch_messages, fetch_updates,
 };
 use serde_json::{Value, json};
 use session::{Method, Request};
 use xbabel_core::{
-    AccountId, CallProvider, CallState, ChannelSummary, ChatLine, ChatProvider, ContextKind,
-    ConversationKind, ConversationSummary, DirectoryPerson, Participant, PresenceProvider,
-    PresenceStatus, ProviderError, ReadReceipt, SessionHealth, TypingHint,
+    AccountId, CallProvider, CallStartMedia, CallState, ChannelSummary, ChatLine, ChatProvider,
+    ContextKind, ConversationKind, ConversationSummary, DirectoryPerson, Participant,
+    PresenceProvider, PresenceStatus, ProviderError, ReadReceipt, ScheduledMessage, SessionHealth,
+    TypingHint,
 };
+
+use crate::org_chat::run_on_runtime;
+
+/// Live Personal `teams.live.com` page-fetch seam for [`TeamsPersonalLibraryChat`].
+pub trait PersonalLivePageFetchTransport: Send + Sync {
+    fn search_directory_people(
+        &self,
+        runtime: &tokio::runtime::Handle,
+        account_id: &AccountId,
+        query: &str,
+    ) -> Result<Vec<DirectoryPerson>, ProviderError>;
+
+    fn list_conversations(
+        &self,
+        runtime: &tokio::runtime::Handle,
+        account_id: &AccountId,
+    ) -> Result<Vec<ConversationSummary>, ProviderError>;
+
+    fn latest_messages(
+        &self,
+        runtime: &tokio::runtime::Handle,
+        conversation_id: &str,
+    ) -> Result<Vec<ChatLine>, ProviderError>;
+
+    fn send_text(
+        &self,
+        runtime: &tokio::runtime::Handle,
+        conversation_id: &str,
+        text: &str,
+        display_name: &str,
+    ) -> Result<String, ProviderError>;
+}
+
+/// Live Personal page-fetch transport wrapping any `chatsvc::messages::MessageTransport`.
+pub struct PersonalChatsvcPageFetchTransport<T> {
+    transport: T,
+}
+
+impl<T> PersonalChatsvcPageFetchTransport<T> {
+    pub fn new(transport: T) -> Self {
+        Self { transport }
+    }
+}
+
+impl<T> PersonalLivePageFetchTransport for PersonalChatsvcPageFetchTransport<T>
+where
+    T: MessageTransport + Clone + Send + Sync + 'static,
+{
+    fn search_directory_people(
+        &self,
+        runtime: &tokio::runtime::Handle,
+        account_id: &AccountId,
+        query: &str,
+    ) -> Result<Vec<DirectoryPerson>, ProviderError> {
+        let transport = self.transport.clone();
+        let account_id = account_id.clone();
+        let query = query.to_owned();
+        run_on_runtime(runtime, move || async move {
+            search_personal_directory_people(transport, &account_id, &query).await
+        })
+    }
+
+    fn list_conversations(
+        &self,
+        runtime: &tokio::runtime::Handle,
+        account_id: &AccountId,
+    ) -> Result<Vec<ConversationSummary>, ProviderError> {
+        let transport = self.transport.clone();
+        let account_id = account_id.clone();
+        run_on_runtime(runtime, move || async move {
+            list_personal_conversations(transport, &account_id).await
+        })
+    }
+
+    fn latest_messages(
+        &self,
+        runtime: &tokio::runtime::Handle,
+        conversation_id: &str,
+    ) -> Result<Vec<ChatLine>, ProviderError> {
+        let transport = self.transport.clone();
+        let conversation_id = conversation_id.to_owned();
+        run_on_runtime(runtime, move || async move {
+            latest_personal_messages(transport, &conversation_id).await
+        })
+    }
+
+    fn send_text(
+        &self,
+        runtime: &tokio::runtime::Handle,
+        conversation_id: &str,
+        text: &str,
+        display_name: &str,
+    ) -> Result<String, ProviderError> {
+        let transport = self.transport.clone();
+        let conversation_id = conversation_id.to_owned();
+        let text = text.to_owned();
+        let display_name = display_name.to_owned();
+        run_on_runtime(runtime, move || async move {
+            send_personal_text(transport, &conversation_id, &text, &display_name).await
+        })
+    }
+}
+
+/// Live Personal `teams.live.com` page-fetch transport backed by a live `session::Session`.
+pub struct PersonalSessionPageFetchTransport {
+    session: session::Session,
+}
+
+impl PersonalSessionPageFetchTransport {
+    pub fn new(session: session::Session) -> Self {
+        Self { session }
+    }
+}
+
+impl PersonalLivePageFetchTransport for PersonalSessionPageFetchTransport {
+    fn search_directory_people(
+        &self,
+        runtime: &tokio::runtime::Handle,
+        account_id: &AccountId,
+        query: &str,
+    ) -> Result<Vec<DirectoryPerson>, ProviderError> {
+        let session = self.session.clone();
+        let account_id = account_id.clone();
+        let query = query.to_owned();
+        run_on_runtime(runtime, move || async move {
+            search_personal_directory_people(
+                PersonalCookieTransport::new(&session),
+                &account_id,
+                &query,
+            )
+            .await
+        })
+    }
+
+    fn list_conversations(
+        &self,
+        runtime: &tokio::runtime::Handle,
+        account_id: &AccountId,
+    ) -> Result<Vec<ConversationSummary>, ProviderError> {
+        let session = self.session.clone();
+        let account_id = account_id.clone();
+        run_on_runtime(runtime, move || async move {
+            list_personal_conversations(PersonalCookieTransport::new(&session), &account_id).await
+        })
+    }
+
+    fn latest_messages(
+        &self,
+        runtime: &tokio::runtime::Handle,
+        conversation_id: &str,
+    ) -> Result<Vec<ChatLine>, ProviderError> {
+        let session = self.session.clone();
+        let conversation_id = conversation_id.to_owned();
+        run_on_runtime(runtime, move || async move {
+            latest_personal_messages(PersonalCookieTransport::new(&session), &conversation_id).await
+        })
+    }
+
+    fn send_text(
+        &self,
+        runtime: &tokio::runtime::Handle,
+        conversation_id: &str,
+        text: &str,
+        display_name: &str,
+    ) -> Result<String, ProviderError> {
+        let session = self.session.clone();
+        let conversation_id = conversation_id.to_owned();
+        let text = text.to_owned();
+        let display_name = display_name.to_owned();
+        run_on_runtime(runtime, move || async move {
+            send_personal_text(
+                PersonalCookieTransport::new(&session),
+                &conversation_id,
+                &text,
+                &display_name,
+            )
+            .await
+        })
+    }
+}
+
+#[derive(Clone)]
+struct PersonalLivePageFetchHandle {
+    runtime: tokio::runtime::Handle,
+    transport: Arc<dyn PersonalLivePageFetchTransport>,
+}
+
+impl std::fmt::Debug for PersonalLivePageFetchHandle {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("PersonalLivePageFetchHandle")
+            .finish_non_exhaustive()
+    }
+}
 
 /// Opening a Personal **DirectoryPerson** starts a 1:1 **Conversation** with a **Participant**.
 /// Personal create-thread is not researched; the Hub uses the deterministic unique-roster id.
@@ -298,6 +495,11 @@ pub fn personal_not_researched(operation: PersonalOperation) -> ProviderError {
     }
 }
 
+/// Visible gate for Personal realtime until `teams.live.com` Trouter is captured in Wave 2.
+pub fn start_personal_realtime() -> Result<(), ProviderError> {
+    Err(personal_not_researched(PersonalOperation::RealtimeConnect))
+}
+
 /// Visible gate for Personal surfaces that are not a chatsvc `PersonalOperation` yet
 /// (Channel list, cards, GIFs, ScheduledMessage).
 pub fn personal_surface_not_researched(surface: &str) -> ProviderError {
@@ -316,7 +518,9 @@ pub struct TeamsPersonalLibraryChat {
     directory_hits: Vec<DirectoryPerson>,
     directory_search_error: Option<String>,
     my_user_id: String,
+    display_name: String,
     sent_texts: Vec<(String, String)>,
+    live_page_fetch: Option<PersonalLivePageFetchHandle>,
 }
 
 impl TeamsPersonalLibraryChat {
@@ -337,7 +541,9 @@ impl TeamsPersonalLibraryChat {
             directory_hits: Vec::new(),
             directory_search_error: None,
             my_user_id: "me".into(),
+            display_name: String::new(),
             sent_texts: Vec::new(),
+            live_page_fetch: None,
         }
     }
 
@@ -356,6 +562,32 @@ impl TeamsPersonalLibraryChat {
 
     pub fn with_messages(mut self, conversation_id: &str, lines: Vec<ChatLine>) -> Self {
         self.messages.push((conversation_id.to_owned(), lines));
+        self
+    }
+
+    /// Live Personal ChatProvider bound to a live `teams.live.com` `session::Session`.
+    pub fn live_session(
+        account_id: AccountId,
+        runtime: tokio::runtime::Handle,
+        session: session::Session,
+    ) -> Self {
+        Self::connected(account_id, Vec::new())
+            .with_live_page_fetch(runtime, Arc::new(PersonalSessionPageFetchTransport::new(session)))
+    }
+
+    /// Display name used when posting plain text on Personal `teams.live.com`.
+    pub fn with_display_name(mut self, display_name: impl Into<String>) -> Self {
+        self.display_name = display_name.into();
+        self
+    }
+
+    /// Attach a live `teams.live.com` page-fetch transport for researched Personal operations.
+    pub fn with_live_page_fetch(
+        mut self,
+        runtime: tokio::runtime::Handle,
+        transport: Arc<dyn PersonalLivePageFetchTransport>,
+    ) -> Self {
+        self.live_page_fetch = Some(PersonalLivePageFetchHandle { runtime, transport });
         self
     }
 
@@ -388,10 +620,20 @@ impl ChatProvider for TeamsPersonalLibraryChat {
     }
 
     fn list_conversations(&self) -> Result<Vec<ConversationSummary>, ProviderError> {
+        if let Some(live) = &self.live_page_fetch {
+            return live
+                .transport
+                .list_conversations(&live.runtime, &self.account_id);
+        }
         Ok(self.conversations.clone())
     }
 
     fn latest_messages(&self, conversation_id: &str) -> Result<Vec<ChatLine>, ProviderError> {
+        if let Some(live) = &self.live_page_fetch {
+            return live
+                .transport
+                .latest_messages(&live.runtime, conversation_id);
+        }
         self.messages
             .iter()
             .find(|(id, _)| id == conversation_id)
@@ -400,7 +642,16 @@ impl ChatProvider for TeamsPersonalLibraryChat {
     }
 
     fn send_text(&mut self, conversation_id: &str, text: &str) -> Result<(), ProviderError> {
-        // Hub path records the send; live page-fetch goes through [`send_personal_text`].
+        let sent_id = if let Some(live) = &self.live_page_fetch {
+            Some(live.transport.send_text(
+                &live.runtime,
+                conversation_id,
+                text,
+                &self.display_name,
+            )?)
+        } else {
+            None
+        };
         self.sent_texts
             .push((conversation_id.to_string(), text.to_string()));
         if let Some((_, lines)) = self
@@ -409,7 +660,7 @@ impl ChatProvider for TeamsPersonalLibraryChat {
             .find(|(id, _)| id == conversation_id)
         {
             lines.push(ChatLine::plain(
-                format!("local-{}", lines.len()),
+                sent_id.unwrap_or_else(|| format!("local-{}", lines.len())),
                 text.to_string(),
             ));
         }
@@ -463,10 +714,15 @@ impl ChatProvider for TeamsPersonalLibraryChat {
 
     fn search_directory_people(
         &self,
-        _query: &str,
+        query: &str,
     ) -> Result<Vec<DirectoryPerson>, ProviderError> {
         if let Some(message) = &self.directory_search_error {
             return Err(ProviderError::new(message.clone()));
+        }
+        if let Some(live) = &self.live_page_fetch {
+            return live
+                .transport
+                .search_directory_people(&live.runtime, &self.account_id, query);
         }
         Ok(self.directory_hits.clone())
     }
@@ -527,6 +783,22 @@ impl ChatProvider for TeamsPersonalLibraryChat {
     fn read_receipts(&self, _conversation_id: &str) -> Result<Vec<ReadReceipt>, ProviderError> {
         Err(personal_not_researched(PersonalOperation::ReadReceipts))
     }
+
+    fn create_scheduled_message(
+        &mut self,
+        _conversation_or_channel_id: &str,
+        _text: &str,
+        _send_at_epoch_secs: i64,
+    ) -> Result<ScheduledMessage, ProviderError> {
+        Err(personal_surface_not_researched("scheduled_message"))
+    }
+
+    fn cancel_scheduled_message(
+        &mut self,
+        _scheduled_message_id: &str,
+    ) -> Result<(), ProviderError> {
+        Err(personal_surface_not_researched("scheduled_message"))
+    }
 }
 
 /// Personal Presence always fails until a capture marks the route researched.
@@ -580,6 +852,14 @@ impl CallProvider for TeamsPersonalLibraryCall {
     }
 
     fn place_call(&mut self, _conversation_id: &str) -> Result<(), ProviderError> {
+        Err(personal_not_researched(PersonalOperation::CallSignalling))
+    }
+
+    fn place_call_with_media(
+        &mut self,
+        _conversation_id: &str,
+        _media: CallStartMedia,
+    ) -> Result<(), ProviderError> {
         Err(personal_not_researched(PersonalOperation::CallSignalling))
     }
 

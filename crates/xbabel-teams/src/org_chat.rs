@@ -1,6 +1,8 @@
 //! Org Conversation / Channel list and thread via chatsvc (library path, no page bridge).
 
 use std::collections::HashMap;
+use std::future::Future;
+use std::sync::Arc;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use chatsvc::cards::{CardActions, CardTransport, InvokeRequest, InvokeResponse};
@@ -17,6 +19,150 @@ use xbabel_core::{
     ConversationSummary, DirectoryPerson, MessagePart, Participant, ProviderError, ReadReceipt,
     ScheduledMessage, SessionHealth, TypingHint,
 };
+
+/// Live Org directory seam used by [`TeamsOrgLibraryChat`] when connected to a live Session/transport.
+pub trait OrgLiveDirectoryTransport: Send + Sync {
+    fn search_directory_people(
+        &self,
+        runtime: &tokio::runtime::Handle,
+        account_id: &AccountId,
+        query: &str,
+    ) -> Result<Vec<DirectoryPerson>, ProviderError>;
+
+    fn open_directory_person(
+        &self,
+        runtime: &tokio::runtime::Handle,
+        person: &DirectoryPerson,
+    ) -> Result<(ConversationSummary, Participant), ProviderError>;
+}
+
+/// Live Org directory transport backed by chatsvc `SubstrateSearch` and `ThreadMembers`.
+pub struct OrgChatsvcDirectoryTransport<T> {
+    transport: T,
+    identity: SearchIdentity,
+    my_user_id: String,
+    region: String,
+}
+
+impl<T> OrgChatsvcDirectoryTransport<T> {
+    pub fn new(
+        transport: T,
+        identity: SearchIdentity,
+        my_user_id: impl Into<String>,
+        region: impl Into<String>,
+    ) -> Self {
+        Self {
+            transport,
+            identity,
+            my_user_id: my_user_id.into(),
+            region: region.into(),
+        }
+    }
+}
+
+impl<T> OrgLiveDirectoryTransport for OrgChatsvcDirectoryTransport<T>
+where
+    T: CsaTransport + MessageTransport + Clone + Send + Sync + 'static,
+{
+    fn search_directory_people(
+        &self,
+        runtime: &tokio::runtime::Handle,
+        account_id: &AccountId,
+        query: &str,
+    ) -> Result<Vec<DirectoryPerson>, ProviderError> {
+        let transport = self.transport.clone();
+        let identity = self.identity.clone();
+        let account_id = account_id.clone();
+        let query = query.to_owned();
+        run_on_runtime(runtime, move || async move {
+            search_org_directory_people(transport, &account_id, identity, &query).await
+        })
+    }
+
+    fn open_directory_person(
+        &self,
+        runtime: &tokio::runtime::Handle,
+        person: &DirectoryPerson,
+    ) -> Result<(ConversationSummary, Participant), ProviderError> {
+        let transport = self.transport.clone();
+        let person = person.clone();
+        let my_user_id = self.my_user_id.clone();
+        let region = self.region.clone();
+        run_on_runtime(runtime, move || async move {
+            open_org_directory_person(transport, &person, &my_user_id, &region).await
+        })
+    }
+}
+
+/// Live Org directory transport backed by a live `session::Session` (`SubstrateSearch` + `ThreadMembers`).
+pub struct OrgSessionDirectoryTransport {
+    session: session::Session,
+    identity: SearchIdentity,
+}
+
+impl OrgSessionDirectoryTransport {
+    pub fn new(session: session::Session, identity: SearchIdentity) -> Self {
+        Self { session, identity }
+    }
+}
+
+impl OrgLiveDirectoryTransport for OrgSessionDirectoryTransport {
+    fn search_directory_people(
+        &self,
+        runtime: &tokio::runtime::Handle,
+        account_id: &AccountId,
+        query: &str,
+    ) -> Result<Vec<DirectoryPerson>, ProviderError> {
+        let session = self.session.clone();
+        let identity = self.identity.clone();
+        let account_id = account_id.clone();
+        let query = query.to_owned();
+        run_on_runtime(runtime, move || async move {
+            search_org_directory_people_for_session(&session, &account_id, identity, &query).await
+        })
+    }
+
+    fn open_directory_person(
+        &self,
+        runtime: &tokio::runtime::Handle,
+        person: &DirectoryPerson,
+    ) -> Result<(ConversationSummary, Participant), ProviderError> {
+        let session = self.session.clone();
+        let my_user_id = self.identity.user_id.clone();
+        let person = person.clone();
+        run_on_runtime(runtime, move || async move {
+            open_org_directory_person_for_session(&session, &person, &my_user_id).await
+        })
+    }
+}
+
+#[derive(Clone)]
+struct OrgLiveDirectoryHandle {
+    runtime: tokio::runtime::Handle,
+    transport: Arc<dyn OrgLiveDirectoryTransport>,
+}
+
+impl std::fmt::Debug for OrgLiveDirectoryHandle {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("OrgLiveDirectoryHandle").finish_non_exhaustive()
+    }
+}
+
+pub(crate) fn run_on_runtime<Make, F, T>(handle: &tokio::runtime::Handle, make_future: Make) -> T
+where
+    Make: FnOnce() -> F + Send + 'static,
+    F: Future<Output = T>,
+    T: Send + 'static,
+{
+    if tokio::runtime::Handle::try_current().is_ok() {
+        let handle = handle.clone();
+        std::thread::spawn(move || handle.block_on(make_future()))
+            .join()
+            .expect("live teams worker thread panicked")
+    } else {
+        handle.block_on(make_future())
+    }
+}
 
 /// Org ChatProvider backed by a chatsvc listing / thread snapshot (no Chromium).
 #[derive(Debug, Clone)]
@@ -39,6 +185,7 @@ pub struct TeamsOrgLibraryChat {
     my_user_id: String,
     typing_hints: Vec<TypingHint>,
     read_receipts: Vec<ReadReceipt>,
+    live_directory: Option<OrgLiveDirectoryHandle>,
 }
 
 impl TeamsOrgLibraryChat {
@@ -71,6 +218,7 @@ impl TeamsOrgLibraryChat {
             my_user_id: "me".into(),
             typing_hints: Vec::new(),
             read_receipts: Vec::new(),
+            live_directory: None,
         }
     }
 
@@ -84,6 +232,16 @@ impl TeamsOrgLibraryChat {
             channels,
             ..Self::connected(account_id, conversations)
         }
+    }
+
+    /// Attach a live Org directory transport (`SubstrateSearch` + `ThreadMembers::create_one_to_one`).
+    pub fn with_live_directory(
+        mut self,
+        runtime: tokio::runtime::Handle,
+        transport: Arc<dyn OrgLiveDirectoryTransport>,
+    ) -> Self {
+        self.live_directory = Some(OrgLiveDirectoryHandle { runtime, transport });
+        self
     }
 
     /// Seed **DirectoryPerson** hits for Hub search tests (no transport).
@@ -438,10 +596,15 @@ impl ChatProvider for TeamsOrgLibraryChat {
 
     fn search_directory_people(
         &self,
-        _query: &str,
+        query: &str,
     ) -> Result<Vec<DirectoryPerson>, ProviderError> {
         if let Some(message) = &self.directory_search_error {
             return Err(ProviderError::new(message.clone()));
+        }
+        if let Some(live) = &self.live_directory {
+            return live
+                .transport
+                .search_directory_people(&live.runtime, &self.account_id, query);
         }
         Ok(self.directory_hits.clone())
     }
@@ -450,23 +613,28 @@ impl ChatProvider for TeamsOrgLibraryChat {
         &mut self,
         person: &DirectoryPerson,
     ) -> Result<(ConversationSummary, Participant), ProviderError> {
-        let mut pair = [self.my_user_id.as_str(), person.id.as_str()];
-        pair.sort();
-        let conversation_id = format!("19:{}_{}@unq.gbl.spaces", pair[0], pair[1]);
-        let participant = Participant {
-            id: person.id.clone(),
-            display_name: person.display_name.clone(),
-            email: person.email.clone(),
-        };
-        let conversation = ConversationSummary {
-            id: conversation_id,
-            account_id: person.account_id.clone(),
-            context: ContextKind::Work,
-            kind: ConversationKind::Direct,
-            title: person.display_name.clone(),
-            unread_count: 0,
-            latest_line: String::new(),
-            presence: None,
+        let (conversation, participant) = if let Some(live) = &self.live_directory {
+            live.transport.open_directory_person(&live.runtime, person)?
+        } else {
+            let mut pair = [self.my_user_id.as_str(), person.id.as_str()];
+            pair.sort();
+            let conversation_id = format!("19:{}_{}@unq.gbl.spaces", pair[0], pair[1]);
+            let participant = Participant {
+                id: person.id.clone(),
+                display_name: person.display_name.clone(),
+                email: person.email.clone(),
+            };
+            let conversation = ConversationSummary {
+                id: conversation_id,
+                account_id: person.account_id.clone(),
+                context: ContextKind::Work,
+                kind: ConversationKind::Direct,
+                title: person.display_name.clone(),
+                unread_count: 0,
+                latest_line: String::new(),
+                presence: None,
+            };
+            (conversation, participant)
         };
         if !self
             .conversations
@@ -581,18 +749,94 @@ impl ChatProvider for TeamsOrgLibraryChat {
     }
 }
 
-/// Opening an Org **DirectoryPerson** creates a 1:1 **Conversation** with a **Participant**.
-pub async fn open_org_directory_person<T: MessageTransport>(
-    transport: T,
+/// Opening an Org **DirectoryPerson** creates a 1:1 **Conversation** with a **Participant** using a live `session::Session`.
+pub async fn open_org_directory_person_for_session(
+    session: &session::Session,
     person: &DirectoryPerson,
     my_user_id: &str,
-    region: &str,
 ) -> Result<(ConversationSummary, Participant), ProviderError> {
-    let members = ThreadMembers::with_transport(transport, region);
+    let members = ThreadMembers::new(session);
     let conversation_id = members
         .create_one_to_one(&[my_user_id.to_owned(), person.id.clone()])
         .await
         .map_err(|err| ProviderError::new(err.to_string()))?;
+    Ok(direct_org_conversation(conversation_id, person))
+}
+
+/// Resolve the live Org user & tenant identity (`SearchIdentity`, display name) over Graph.
+pub async fn resolve_org_search_identity(
+    session: &session::Session,
+) -> Result<(SearchIdentity, String), ProviderError> {
+    let scope = session::Scope::graph("User.Read");
+    let me = session
+        .request(
+            session::Method::Get,
+            "https://graph.microsoft.com/v1.0/me?$select=id,displayName",
+            &scope,
+            None,
+        )
+        .await
+        .map_err(|err| ProviderError::new(err.to_string()))?;
+    let user_id = me
+        .body
+        .get("id")
+        .and_then(Value::as_str)
+        .filter(|id| !id.is_empty())
+        .ok_or_else(|| ProviderError::new("Org /me antwortet ohne Benutzer-ID"))?
+        .to_owned();
+    let display_name = me
+        .body
+        .get("displayName")
+        .and_then(Value::as_str)
+        .unwrap_or("")
+        .to_owned();
+    let tenant_id = if let Some(tenant) = session.tenant() {
+        tenant.to_owned()
+    } else {
+        let org = session
+            .request(
+                session::Method::Get,
+                "https://graph.microsoft.com/v1.0/organization?$select=id",
+                &scope,
+                None,
+            )
+            .await
+            .map_err(|err| ProviderError::new(err.to_string()))?;
+        org.body
+            .pointer("/value/0/id")
+            .and_then(Value::as_str)
+            .filter(|id| !id.is_empty())
+            .ok_or_else(|| ProviderError::new("Org /organization antwortet ohne Tenant-ID"))?
+            .to_owned()
+    };
+    Ok((SearchIdentity { user_id, tenant_id }, display_name))
+}
+
+/// Search Org people via live `SubstrateSearch` on a `session::Session` and map hits to **DirectoryPerson**.
+pub async fn search_org_directory_people_for_session(
+    session: &session::Session,
+    account_id: &AccountId,
+    identity: SearchIdentity,
+    query: &str,
+) -> Result<Vec<DirectoryPerson>, ProviderError> {
+    let query = query.trim();
+    if query.is_empty() {
+        return Ok(Vec::new());
+    }
+    let search = SubstrateSearch::new(session, identity);
+    let search_session = SearchSession::new();
+    let _ = search.init(&search_session).await;
+    let suggestions = search
+        .suggestions(&search_session, query)
+        .await
+        .map_err(|err| ProviderError::new(err.to_string()))?;
+    Ok(directory_people_from_suggestions(suggestions, account_id))
+}
+
+fn direct_org_conversation(
+    conversation_id: String,
+    person: &DirectoryPerson,
+) -> (ConversationSummary, Participant) {
     let participant = Participant {
         id: person.id.clone(),
         display_name: person.display_name.clone(),
@@ -608,27 +852,14 @@ pub async fn open_org_directory_person<T: MessageTransport>(
         latest_line: String::new(),
         presence: None,
     };
-    Ok((conversation, participant))
+    (conversation, participant)
 }
 
-/// Search Org people via Substrate suggestions and map hits to **DirectoryPerson**.
-pub async fn search_org_directory_people<T: CsaTransport>(
-    transport: T,
+fn directory_people_from_suggestions(
+    suggestions: chatsvc::Suggestions,
     account_id: &AccountId,
-    identity: SearchIdentity,
-    query: &str,
-) -> Result<Vec<DirectoryPerson>, ProviderError> {
-    let query = query.trim();
-    if query.is_empty() {
-        return Ok(Vec::new());
-    }
-    let search =
-        SubstrateSearch::with_transport(transport, identity, "https://substrate.office.com");
-    let suggestions = search
-        .suggestions(&SearchSession::new(), query)
-        .await
-        .map_err(|err| ProviderError::new(err.to_string()))?;
-    Ok(suggestions
+) -> Vec<DirectoryPerson> {
+    suggestions
         .people
         .into_iter()
         .filter_map(|person| {
@@ -654,7 +885,42 @@ pub async fn search_org_directory_people<T: CsaTransport>(
                     .or(person.user_principal_name),
             })
         })
-        .collect())
+        .collect()
+}
+
+/// Opening an Org **DirectoryPerson** creates a 1:1 **Conversation** with a **Participant**.
+pub async fn open_org_directory_person<T: MessageTransport>(
+    transport: T,
+    person: &DirectoryPerson,
+    my_user_id: &str,
+    region: &str,
+) -> Result<(ConversationSummary, Participant), ProviderError> {
+    let members = ThreadMembers::with_transport(transport, region);
+    let conversation_id = members
+        .create_one_to_one(&[my_user_id.to_owned(), person.id.clone()])
+        .await
+        .map_err(|err| ProviderError::new(err.to_string()))?;
+    Ok(direct_org_conversation(conversation_id, person))
+}
+
+/// Search Org people via Substrate suggestions and map hits to **DirectoryPerson**.
+pub async fn search_org_directory_people<T: CsaTransport>(
+    transport: T,
+    account_id: &AccountId,
+    identity: SearchIdentity,
+    query: &str,
+) -> Result<Vec<DirectoryPerson>, ProviderError> {
+    let query = query.trim();
+    if query.is_empty() {
+        return Ok(Vec::new());
+    }
+    let search =
+        SubstrateSearch::with_transport(transport, identity, "https://substrate.office.com");
+    let suggestions = search
+        .suggestions(&SearchSession::new(), query)
+        .await
+        .map_err(|err| ProviderError::new(err.to_string()))?;
+    Ok(directory_people_from_suggestions(suggestions, account_id))
 }
 
 /// Fetch the first Org conversation page and map stored kinds to Hub summaries.

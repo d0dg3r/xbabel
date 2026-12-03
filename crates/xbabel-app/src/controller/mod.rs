@@ -243,8 +243,10 @@ pub struct HubController {
     library_presence_accounts: HashSet<AccountId>,
     library_call_accounts: HashSet<AccountId>,
     /// Latest **DirectoryPerson** search hits (linked **Person** ids are Hub-side only).
-    #[allow(dead_code)]
     directory_hits: Vec<chats::DirectorySearchHit>,
+    /// Compact toolbar **DirectoryPerson** search state (Call toolbar & Chats).
+    directory_search_query: String,
+    directory_dropdown_open: bool,
     /// **ScheduledMessage**s remembered from chatsvc (Hub does not run a send clock).
     scheduled_messages: Vec<xbabel_core::ScheduledMessage>,
     interface_language: InterfaceLanguage,
@@ -403,6 +405,8 @@ impl HubController {
             library_presence_accounts: HashSet::new(),
             library_call_accounts: HashSet::new(),
             directory_hits: Vec::new(),
+            directory_search_query: String::new(),
+            directory_dropdown_open: false,
             scheduled_messages: Vec::new(),
             interface_language: InterfaceLanguage::German,
             selected_settings_area: SettingsArea::Accounts,

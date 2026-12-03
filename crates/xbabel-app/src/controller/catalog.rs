@@ -220,6 +220,31 @@ impl HubController {
         }
     }
 
+    pub fn personal_call_wave2_unavailable(&self, name: &str) -> String {
+        match self.interface_language {
+            InterfaceLanguage::German => format!(
+                "Personal-Anruf für {name} ist erst in Welle 2 verfügbar (teams.live.com noch nicht erfasst)"
+            ),
+            InterfaceLanguage::English => format!(
+                "Personal call for {name} is available in Wave 2 (teams.live.com not captured yet)"
+            ),
+        }
+    }
+
+    pub fn directory_search_placeholder(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => "DirectoryPerson suchen → Anrufen …",
+            InterfaceLanguage::English => "Search DirectoryPerson → Call …",
+        }
+    }
+
+    pub fn directory_search_empty_label(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => "Keine DirectoryPerson gefunden.",
+            InterfaceLanguage::English => "No DirectoryPerson found.",
+        }
+    }
+
     pub fn calls_back_to_call_label(&self) -> &'static str {
         match self.interface_language {
             InterfaceLanguage::German => "Zurück zum Call",

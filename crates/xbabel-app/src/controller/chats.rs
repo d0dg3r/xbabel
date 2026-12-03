@@ -97,8 +97,20 @@ pub struct ActiveCallTopBar {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct DirectCallActions {
     pub can_dial: bool,
+    pub wave2_unavailable: bool,
     pub audio_label: &'static str,
     pub video_label: &'static str,
+}
+
+/// One row in the compact **DirectoryPerson** search dropdown (Call toolbar & Chats).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DirectoryDropdownRow {
+    pub directory_person: xbabel_core::DirectoryPerson,
+    pub context: ContextKind,
+    pub account_label: String,
+    pub linked_person_id: Option<xbabel_core::PersonId>,
+    pub chat_label: &'static str,
+    pub call_actions: Option<DirectCallActions>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -343,6 +355,7 @@ impl HubController {
             })
     }
 
+    #[cfg_attr(not(test), allow(dead_code))]
     pub fn has_chat_provider(&self, account_id: &AccountId) -> bool {
         self.chat_providers
             .iter()
@@ -502,11 +515,130 @@ impl HubController {
         self.chat_error.as_deref()
     }
 
+    #[cfg_attr(not(test), allow(dead_code))]
     pub fn directory_hits(&self) -> &[DirectorySearchHit] {
         &self.directory_hits
     }
 
+    pub fn directory_search_query(&self) -> &str {
+        &self.directory_search_query
+    }
+
+    pub fn directory_dropdown_open(&self) -> bool {
+        self.directory_dropdown_open
+    }
+
+    pub fn open_directory_dropdown(&mut self) {
+        self.directory_dropdown_open = true;
+    }
+
+    pub fn close_directory_dropdown(&mut self) {
+        self.directory_dropdown_open = false;
+    }
+
+    fn account_context(&self, account_id: &AccountId) -> ContextKind {
+        self.config
+            .accounts
+            .iter()
+            .find(|account| &account.id == account_id)
+            .map(|account| account.context)
+            .unwrap_or(ContextKind::Work)
+    }
+
+    fn link_directory_hit(&self, directory_person: xbabel_core::DirectoryPerson) -> DirectorySearchHit {
+        let linked_person_id = directory_person
+            .email
+            .as_deref()
+            .and_then(|email| self.person_mail_index.resolve_by_email(email))
+            .map(|person| person.id.clone());
+        DirectorySearchHit {
+            directory_person,
+            linked_person_id,
+        }
+    }
+
+    /// Search live **DirectoryPerson**s across all enabled Org & Personal Accounts matching the active **Context**.
+    pub fn search_directory_in_context(
+        &mut self,
+        query: &str,
+    ) -> Result<Vec<DirectoryDropdownRow>, ProviderError> {
+        self.directory_search_query = query.to_owned();
+        self.directory_dropdown_open = true;
+        let trimmed = query.trim();
+        if trimmed.is_empty() {
+            self.directory_hits.clear();
+            self.chat_error = None;
+            return Ok(Vec::new());
+        }
+        let matching_accounts: Vec<AccountId> = self
+            .chat_providers
+            .iter()
+            .map(|provider| provider.account_id().clone())
+            .filter(|account_id| {
+                !self.chat_account_disabled(account_id)
+                    && self.context_filter.matches(self.account_context(account_id))
+            })
+            .collect();
+        let mut combined_hits = Vec::new();
+        let mut first_error: Option<ProviderError> = None;
+        for account_id in matching_accounts {
+            let Some(provider) = self
+                .chat_providers
+                .iter()
+                .find(|provider| provider.account_id() == &account_id)
+            else {
+                continue;
+            };
+            match provider.search_directory_people(trimmed) {
+                Ok(people) => {
+                    combined_hits.extend(
+                        people
+                            .into_iter()
+                            .map(|person| self.link_directory_hit(person)),
+                    );
+                }
+                Err(err) => {
+                    if !err.message.contains("nicht unterstützt") && first_error.is_none() {
+                        first_error = Some(err);
+                    }
+                }
+            }
+        }
+        if combined_hits.is_empty()
+            && let Some(err) = first_error
+        {
+            self.chat_error = Some(err.message.clone());
+            return Err(err);
+        }
+        self.directory_hits = combined_hits;
+        self.chat_error = first_error.map(|err| err.message);
+        Ok(self.visible_directory_dropdown_rows())
+    }
+
+    /// Context-filtered rows currently visible inside the compact **DirectoryPerson** dropdown.
+    pub fn visible_directory_dropdown_rows(&self) -> Vec<DirectoryDropdownRow> {
+        self.directory_hits
+            .iter()
+            .filter(|hit| {
+                self.context_filter
+                    .matches(self.account_context(&hit.directory_person.account_id))
+            })
+            .map(|hit| {
+                let context = self.account_context(&hit.directory_person.account_id);
+                DirectoryDropdownRow {
+                    directory_person: hit.directory_person.clone(),
+                    context,
+                    account_label: self.account_display_name(&hit.directory_person.account_id),
+                    linked_person_id: hit.linked_person_id.clone(),
+                    chat_label: self.chats_untitled_label(),
+                    call_actions: self.directory_person_call_actions(&hit.directory_person),
+                }
+            })
+            .collect()
+    }
+
     /// People search on one **Account**. Matching emails link a **Person**; lists stay put on error.
+    #[cfg_attr(not(test), allow(dead_code))]
     pub fn search_directory_people(
         &mut self,
         account_id: &AccountId,
@@ -545,6 +677,22 @@ impl HubController {
         self.directory_hits = hits.clone();
         self.chat_error = None;
         Ok(hits)
+    }
+
+    /// Open a **DirectoryPerson** from the compact dropdown, closing it and focusing the 1:1 **Conversation**.
+    pub fn open_directory_person_from_dropdown(
+        &mut self,
+        person: &xbabel_core::DirectoryPerson,
+    ) -> Result<(ConversationSummary, xbabel_core::Participant), ProviderError> {
+        let (conversation, participant) = self.open_directory_person(person)?;
+        self.directory_dropdown_open = false;
+        if self.active_call_conversation_id.as_deref() == Some(conversation.id.as_str()) {
+            self.set_section(HubSection::Calls);
+            self.expand_call_chat();
+        } else {
+            self.set_section(HubSection::Chats);
+        }
+        Ok((conversation, participant))
     }
 
     /// Open a **DirectoryPerson** into a **Conversation** with a **Participant**.
@@ -836,7 +984,12 @@ impl HubController {
                 upsert_chat_line(&mut lines, line.clone());
             }
         }
-        provider.mark_read(conversation_id)?;
+        if let Err(err) = provider.mark_read(conversation_id)
+            && !err.message.contains("not researched")
+            && !err.message.contains("nicht unterstützt")
+        {
+            return Err(err);
+        }
         let mut stored = chat.clone();
         stored.unread_count = 0;
         let _ = self.store.upsert_conversation(&stored);
@@ -1531,8 +1684,18 @@ impl HubController {
         person: &xbabel_core::DirectoryPerson,
         media: xbabel_core::CallStartMedia,
     ) -> Result<(), ProviderError> {
+        let is_personal = self.config.accounts.iter().any(|account| {
+            account.id == person.account_id && account.provider == ProviderKind::TeamsPersonal
+        });
+        if is_personal {
+            let message = self.personal_call_wave2_unavailable(&person.display_name);
+            self.chat_error = Some(message.clone());
+            return Err(ProviderError::new(message));
+        }
         let (conversation, _participant) = self.open_directory_person(person)?;
-        self.place_call_with_media(&conversation.id, media)
+        self.place_call_with_media(&conversation.id, media)?;
+        self.directory_dropdown_open = false;
+        Ok(())
     }
 
     #[cfg_attr(not(test), allow(dead_code))]
@@ -1545,19 +1708,31 @@ impl HubController {
         &self,
         person: &xbabel_core::DirectoryPerson,
     ) -> Option<DirectCallActions> {
-        let is_org = self.config.accounts.iter().any(|account| {
-            account.id == person.account_id && account.provider == ProviderKind::TeamsOrg
-        });
-        if !is_org {
-            return None;
+        let provider = self
+            .config
+            .accounts
+            .iter()
+            .find(|account| account.id == person.account_id)
+            .map(|account| &account.provider)?;
+        match provider {
+            ProviderKind::TeamsOrg => {
+                let can_dial = self.session_use(&person.account_id) == SessionUse::TeamsClient
+                    && !self.account_call_busy(&person.account_id);
+                Some(DirectCallActions {
+                    can_dial,
+                    wave2_unavailable: false,
+                    audio_label: self.chats_place_call_label(),
+                    video_label: self.calls_video_label(),
+                })
+            }
+            ProviderKind::TeamsPersonal => Some(DirectCallActions {
+                can_dial: false,
+                wave2_unavailable: true,
+                audio_label: self.chats_place_call_label(),
+                video_label: self.calls_video_label(),
+            }),
+            _ => None,
         }
-        let can_dial = self.session_use(&person.account_id) == SessionUse::TeamsClient
-            && !self.account_call_busy(&person.account_id);
-        Some(DirectCallActions {
-            can_dial,
-            audio_label: self.chats_place_call_label(),
-            video_label: self.calls_video_label(),
-        })
     }
 
     /// Direct **Anrufen** (Audio) and **Video** actions for a 1:1 **Conversation** header.
@@ -1580,6 +1755,7 @@ impl HubController {
         }
         Some(DirectCallActions {
             can_dial: self.can_place_call(conversation_id),
+            wave2_unavailable: false,
             audio_label: self.chats_place_call_label(),
             video_label: self.calls_video_label(),
         })
@@ -2781,5 +2957,367 @@ mod tests {
                 .len(),
             1
         );
+    }
+
+    fn hub_with_org_and_personal_directory() -> (HubController, AccountId, AccountId) {
+        use xbabel_core::DirectoryPerson;
+        use xbabel_teams::org_chat::TeamsOrgLibraryChat;
+        use xbabel_teams::personal_chat::{
+            TeamsPersonalLibraryCall, TeamsPersonalLibraryChat,
+        };
+
+        let org = AccountId("teams-org".into());
+        let personal = AccountId("teams-personal".into());
+        let config = HubConfig {
+            accounts: vec![
+                AccountConfig {
+                    id: org.clone(),
+                    display_name: "Arbeit".into(),
+                    provider: ProviderKind::TeamsOrg,
+                    context: ContextKind::Work,
+                },
+                AccountConfig {
+                    id: personal.clone(),
+                    display_name: "Privat".into(),
+                    provider: ProviderKind::TeamsPersonal,
+                    context: ContextKind::Personal,
+                },
+            ],
+            ..HubConfig::default()
+        };
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(config, Box::new(store)).expect("boot");
+        hub.note_live_session(org.clone(), 9222);
+        hub.note_live_session(personal.clone(), 9223);
+        hub.attach_org_library_chat(
+            TeamsOrgLibraryChat::connected(org.clone(), Vec::new())
+                .with_my_user_id("me-org")
+                .with_directory_hits(vec![DirectoryPerson {
+                    id: "ada-org".into(),
+                    account_id: org.clone(),
+                    display_name: "Ada Lovelace".into(),
+                    email: Some("ada@contoso.example".into()),
+                }]),
+        );
+        hub.attach_personal_library_chat(
+            TeamsPersonalLibraryChat::connected(personal.clone(), Vec::new())
+                .with_my_user_id("me-personal")
+                .with_directory_hits(vec![DirectoryPerson {
+                    id: "mia-personal".into(),
+                    account_id: personal.clone(),
+                    display_name: "Mia Keller".into(),
+                    email: Some("mia@example.test".into()),
+                }]),
+        );
+        hub.attach_personal_library_call(TeamsPersonalLibraryCall::new(personal.clone()));
+        (hub, org, personal)
+    }
+
+    #[test]
+    fn directory_dropdown_searches_across_org_and_personal_filtered_by_context() {
+        let (mut hub, _org, _personal) = hub_with_org_and_personal_directory();
+        assert!(!hub.directory_dropdown_open());
+
+        let all_rows = hub
+            .search_directory_in_context("a")
+            .expect("All context should search Org and Personal");
+        assert!(hub.directory_dropdown_open());
+        assert_eq!(all_rows.len(), 2);
+
+        hub.set_context_filter(ContextFilter::Work);
+        let work_rows = hub.visible_directory_dropdown_rows();
+        assert_eq!(work_rows.len(), 1);
+        assert_eq!(work_rows[0].directory_person.id, "ada-org");
+        assert_eq!(work_rows[0].context, ContextKind::Work);
+
+        hub.set_context_filter(ContextFilter::Personal);
+        let personal_rows = hub.visible_directory_dropdown_rows();
+        assert_eq!(personal_rows.len(), 1);
+        assert_eq!(personal_rows[0].directory_person.id, "mia-personal");
+        assert_eq!(personal_rows[0].context, ContextKind::Personal);
+
+        hub.close_directory_dropdown();
+        assert!(!hub.directory_dropdown_open());
+    }
+
+    #[derive(Clone)]
+    struct LiveOrgDirectoryFakeTransport {
+        answers: std::sync::Arc<std::sync::Mutex<std::collections::VecDeque<serde_json::Value>>>,
+        urls: std::sync::Arc<std::sync::Mutex<Vec<String>>>,
+    }
+
+    impl xbabel_teams::rusty_teams_libs::chatsvc::messages::MessageTransport
+        for LiveOrgDirectoryFakeTransport
+    {
+        async fn send(
+            &self,
+            request: xbabel_teams::rusty_teams_libs::session::Request,
+        ) -> xbabel_teams::rusty_teams_libs::chatsvc::Result<
+            xbabel_teams::rusty_teams_libs::session::ApiResponse,
+        > {
+            self.urls.lock().unwrap().push(request.url);
+            let body = self
+                .answers
+                .lock()
+                .unwrap()
+                .pop_front()
+                .unwrap_or(serde_json::Value::Null);
+            Ok(xbabel_teams::rusty_teams_libs::session::ApiResponse {
+                status: 200,
+                body,
+                retry_after: None,
+            })
+        }
+    }
+
+    impl xbabel_teams::rusty_teams_libs::chatsvc::pins::CsaTransport
+        for LiveOrgDirectoryFakeTransport
+    {
+        async fn send(
+            &self,
+            request: xbabel_teams::rusty_teams_libs::session::Request,
+        ) -> xbabel_teams::rusty_teams_libs::chatsvc::Result<
+            xbabel_teams::rusty_teams_libs::session::ApiResponse,
+        > {
+            xbabel_teams::rusty_teams_libs::chatsvc::messages::MessageTransport::send(self, request)
+                .await
+        }
+    }
+
+    #[test]
+    fn directory_dropdown_open_chat_resolves_live_org_conversation_and_closes_dropdown() {
+        use std::sync::{Arc, Mutex};
+        use xbabel_core::{AddressBookEntry, PersonId};
+        use xbabel_teams::org_chat::{OrgChatsvcDirectoryTransport, TeamsOrgLibraryChat};
+        use xbabel_teams::rusty_teams_libs::chatsvc::SearchIdentity;
+
+        let runtime = tokio::runtime::Builder::new_multi_thread()
+            .enable_all()
+            .build()
+            .expect("tokio runtime");
+        let transport = LiveOrgDirectoryFakeTransport {
+            answers: Arc::new(Mutex::new(
+                vec![
+                    serde_json::json!({
+                        "Groups": [{
+                            "Type": "People",
+                            "Suggestions": [{
+                                "DisplayName": "Grace Hopper",
+                                "EmailAddresses": ["grace@contoso.example"],
+                                "MRI": "8:orgid:grace-id",
+                                "ExternalDirectoryObjectId": "grace-id",
+                                "PeopleType": "Person"
+                            }]
+                        }]
+                    }),
+                    serde_json::json!({
+                        "location": "https://emea.ng.msg.teams.microsoft.com/v1/threads/19%3Acanonical-live-open%40unq.gbl.spaces"
+                    }),
+                ]
+                .into(),
+            )),
+            urls: Arc::new(Mutex::new(Vec::new())),
+        };
+        let urls = Arc::clone(&transport.urls);
+
+        let org = AccountId("teams-org".into());
+        let config = HubConfig {
+            accounts: vec![AccountConfig {
+                id: org.clone(),
+                display_name: "Arbeit".into(),
+                provider: ProviderKind::TeamsOrg,
+                context: ContextKind::Work,
+            }],
+            ..HubConfig::default()
+        };
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(config, Box::new(store)).expect("boot");
+        hub.person_mail_index_mut().ingest_address_book(vec![AddressBookEntry {
+            source_id: "carddav-1".into(),
+            display_name: "Grace Hopper".into(),
+            emails: vec!["grace@contoso.example".into()],
+            phones: Vec::new(),
+            context: ContextKind::Work,
+        }]);
+        let sources_before = hub.config.address_book_sources.len();
+        hub.note_live_session(org.clone(), 9222);
+        let live = OrgChatsvcDirectoryTransport::new(
+            transport,
+            SearchIdentity {
+                user_id: "me-aad".into(),
+                tenant_id: "tenant".into(),
+            },
+            "me-aad",
+            "emea",
+        );
+        hub.attach_org_library_chat(
+            TeamsOrgLibraryChat::connected(org.clone(), Vec::new())
+                .with_live_directory(runtime.handle().clone(), Arc::new(live)),
+        );
+        hub.set_section(HubSection::Calls);
+
+        let rows = hub
+            .search_directory_in_context("Grace")
+            .expect("live Org dropdown search");
+        assert_eq!(rows.len(), 1);
+        assert_eq!(
+            rows[0].linked_person_id,
+            Some(PersonId("person:grace@contoso.example".into()))
+        );
+        assert_eq!(hub.config.address_book_sources.len(), sources_before);
+
+        let (conversation, _participant) = hub
+            .open_directory_person_from_dropdown(&rows[0].directory_person)
+            .expect("open from dropdown must create canonical 1:1 Conversation");
+        assert_eq!(conversation.id, "19:canonical-live-open@unq.gbl.spaces");
+        assert_eq!(
+            hub.open_thread().map(|t| t.conversation_id.as_str()),
+            Some("19:canonical-live-open@unq.gbl.spaces")
+        );
+        assert!(!hub.directory_dropdown_open());
+        assert_eq!(hub.section(), HubSection::Chats);
+        assert!(
+            urls.lock()
+                .unwrap()
+                .iter()
+                .any(|u| u.ends_with("/v1/threads")),
+            "expected ThreadMembers::create_one_to_one call"
+        );
+    }
+
+    #[test]
+    fn directory_dropdown_org_anrufen_resolves_live_conversation_before_dialing() {
+        use std::cell::RefCell;
+        use std::rc::Rc;
+        use std::sync::{Arc, Mutex};
+        use xbabel_core::CallStartMedia;
+        use xbabel_teams::org_call::{FakeOrgCallTransport, TeamsOrgLibraryCall};
+        use xbabel_teams::org_chat::{OrgChatsvcDirectoryTransport, TeamsOrgLibraryChat};
+        use xbabel_teams::rusty_teams_libs::chatsvc::SearchIdentity;
+
+        let runtime = tokio::runtime::Builder::new_multi_thread()
+            .enable_all()
+            .build()
+            .expect("tokio runtime");
+        let transport = LiveOrgDirectoryFakeTransport {
+            answers: Arc::new(Mutex::new(
+                vec![
+                    serde_json::json!({
+                        "Groups": [{
+                            "Type": "People",
+                            "Suggestions": [{
+                                "DisplayName": "Grace Hopper",
+                                "EmailAddresses": ["grace@contoso.example"],
+                                "MRI": "8:orgid:grace-id",
+                                "ExternalDirectoryObjectId": "grace-id",
+                                "PeopleType": "Person"
+                            }]
+                        }]
+                    }),
+                    serde_json::json!({
+                        "location": "https://emea.ng.msg.teams.microsoft.com/v1/threads/19%3Acanonical-call-id%40unq.gbl.spaces"
+                    }),
+                ]
+                .into(),
+            )),
+            urls: Arc::new(Mutex::new(Vec::new())),
+        };
+
+        let org = AccountId("teams-org".into());
+        let config = HubConfig {
+            accounts: vec![AccountConfig {
+                id: org.clone(),
+                display_name: "Arbeit".into(),
+                provider: ProviderKind::TeamsOrg,
+                context: ContextKind::Work,
+            }],
+            ..HubConfig::default()
+        };
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(config, Box::new(store)).expect("boot");
+        hub.note_live_session(org.clone(), 9222);
+        let live = OrgChatsvcDirectoryTransport::new(
+            transport,
+            SearchIdentity {
+                user_id: "me-aad".into(),
+                tenant_id: "tenant".into(),
+            },
+            "me-aad",
+            "emea",
+        );
+        hub.attach_org_library_chat(
+            TeamsOrgLibraryChat::connected(org.clone(), Vec::new())
+                .with_live_directory(runtime.handle().clone(), Arc::new(live)),
+        );
+        let call_log = Rc::new(RefCell::new(Vec::new()));
+        hub.attach_org_library_call(TeamsOrgLibraryCall::connected(
+            org.clone(),
+            FakeOrgCallTransport::recording(Rc::clone(&call_log)),
+        ));
+
+        let rows = hub
+            .search_directory_in_context("Grace")
+            .expect("live Org dropdown search");
+        assert!(hub.directory_dropdown_open());
+        let actions = rows[0].call_actions.expect("Org row exposes call actions");
+        assert!(actions.can_dial);
+        assert!(!actions.wave2_unavailable);
+
+        hub.call_directory_person(&rows[0].directory_person, CallStartMedia::Audio)
+            .expect("Org Anrufen resolves canonical 1:1 Conversation and dials");
+
+        assert_eq!(
+            hub.active_call_conversation_id(),
+            Some("19:canonical-call-id@unq.gbl.spaces")
+        );
+        assert_eq!(
+            call_log.borrow().as_slice(),
+            &["place:19:canonical-call-id@unq.gbl.spaces".to_string()]
+        );
+        assert!(!hub.directory_dropdown_open());
+    }
+
+    #[test]
+    fn directory_dropdown_personal_anrufen_surfaces_wave2_notice_without_crashing() {
+        use xbabel_core::CallStartMedia;
+
+        let (mut hub, _org, _personal) = hub_with_org_and_personal_directory();
+        hub.set_context_filter(ContextFilter::Personal);
+
+        let rows = hub
+            .search_directory_in_context("Mia")
+            .expect("Personal directory search");
+        assert_eq!(rows.len(), 1);
+        let actions = rows[0]
+            .call_actions
+            .expect("Personal row must expose parity Anrufen/Video layout");
+        assert!(!actions.can_dial);
+        assert!(actions.wave2_unavailable);
+        assert_eq!(actions.audio_label, "Anrufen");
+        assert_eq!(actions.video_label, "Video");
+
+        let person = rows[0].directory_person.clone();
+        let err = hub
+            .call_directory_person(&person, CallStartMedia::Audio)
+            .expect_err("Personal Anrufen must report Wave-2 unavailable without dialing");
+        assert!(
+            err.message.contains("Welle 2") && err.message.contains("Mia Keller"),
+            "German Wave-2 message expected, got {}",
+            err.message
+        );
+        assert_eq!(hub.chat_error(), Some(err.message.as_str()));
+        assert!(hub.active_call_account().is_none());
+
+        hub.set_interface_language(InterfaceLanguage::English)
+            .expect("switch to English");
+        let en_err = hub
+            .call_directory_person(&person, CallStartMedia::Video)
+            .expect_err("Personal Video must report Wave-2 unavailable in English");
+        let shown = hub.settings_shown_message(&en_err.message);
+        assert!(
+            shown.contains("Wave 2") && shown.contains("Mia Keller"),
+            "English shell Wave-2 message expected, got {shown}"
+        );
+        assert!(hub.active_call_account().is_none());
     }
 }

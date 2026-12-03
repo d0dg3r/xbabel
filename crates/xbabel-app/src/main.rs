@@ -153,6 +153,8 @@ struct XbabelHubView {
     ed_custom_link_input: Entity<InputState>,
     chat_draft: Entity<InputState>,
     call_chat_draft: Entity<InputState>,
+    directory_search_input: Entity<InputState>,
+    _directory_search_sub: Subscription,
     ed_repeat: SimpleRepeat,
     ed_link_mode: EditorLinkMode,
     ed_extra_sources: Vec<String>,
@@ -204,6 +206,24 @@ impl XbabelHubView {
             cx.new(|cx| InputState::new(window, cx).placeholder(hub.chats_draft_placeholder()));
         let call_chat_draft =
             cx.new(|cx| InputState::new(window, cx).placeholder(hub.chats_draft_placeholder()));
+        let directory_search_input = cx.new(|cx| {
+            InputState::new(window, cx).placeholder(hub.directory_search_placeholder())
+        });
+        let _directory_search_sub = cx.subscribe(
+            &directory_search_input,
+            |this: &mut Self, input, event: &InputEvent, cx| match event {
+                InputEvent::Focus => {
+                    this.hub.open_directory_dropdown();
+                    cx.notify();
+                }
+                InputEvent::Change | InputEvent::PressEnter { .. } => {
+                    let query = input.read(cx).value().to_string();
+                    let _ = this.hub.search_directory_in_context(&query);
+                    cx.notify();
+                }
+                InputEvent::Blur => {}
+            },
+        );
         let palette_input =
             cx.new(|cx| InputState::new(window, cx).placeholder(hub.palette_placeholder()));
         let _palette_sub = cx.subscribe(
@@ -314,6 +334,8 @@ impl XbabelHubView {
             ed_custom_link_input,
             chat_draft,
             call_chat_draft,
+            directory_search_input,
+            _directory_search_sub,
             ed_repeat: SimpleRepeat::None,
             ed_link_mode: EditorLinkMode::None,
             ed_extra_sources: Vec::new(),

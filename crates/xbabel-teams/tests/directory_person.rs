@@ -1,15 +1,16 @@
 //! DirectoryPerson search and open — Org + Personal, fake transports, no browser/tokens.
 
 use std::collections::VecDeque;
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 
 use chatsvc::messages::MessageTransport;
 use chatsvc::pins::CsaTransport;
 use chatsvc::{Result as ChatResult, SearchIdentity};
 use serde_json::{Value, json};
 use session::{ApiResponse, Request};
-use xbabel_core::{AccountId, ContextKind, ConversationKind, DirectoryPerson};
+use xbabel_core::{AccountId, ChatProvider, ContextKind, ConversationKind, DirectoryPerson};
 use xbabel_teams::org_chat::{
+    OrgChatsvcDirectoryTransport, OrgSessionDirectoryTransport, TeamsOrgLibraryChat,
     open_org_directory_person, search_org_directory_people,
 };
 use xbabel_teams::personal_chat::{
@@ -196,4 +197,221 @@ fn opening_personal_directory_person_starts_conversation_with_participant() {
     assert_eq!(conversation.title, "Ada Lovelace");
     assert_eq!(participant.id, "ada");
     assert_eq!(participant.display_name, "Ada Lovelace");
+}
+
+#[derive(Clone)]
+struct SharedCanned {
+    answers: Arc<Mutex<VecDeque<(u16, Value)>>>,
+    requests: Arc<Mutex<Vec<Request>>>,
+}
+
+impl SharedCanned {
+    fn ok(bodies: Vec<Value>) -> Self {
+        Self {
+            answers: Arc::new(Mutex::new(
+                bodies.into_iter().map(|body| (200, body)).collect(),
+            )),
+            requests: Arc::new(Mutex::new(Vec::new())),
+        }
+    }
+
+    fn with_status(status: u16, body: Value) -> Self {
+        Self {
+            answers: Arc::new(Mutex::new(vec![(status, body)].into())),
+            requests: Arc::new(Mutex::new(Vec::new())),
+        }
+    }
+}
+
+impl MessageTransport for SharedCanned {
+    async fn send(&self, request: Request) -> ChatResult<ApiResponse> {
+        self.requests.lock().unwrap().push(request);
+        let (status, body) = self
+            .answers
+            .lock()
+            .unwrap()
+            .pop_front()
+            .unwrap_or((200, Value::Null));
+        Ok(ApiResponse {
+            status,
+            body,
+            retry_after: None,
+        })
+    }
+}
+
+impl CsaTransport for SharedCanned {
+    async fn send(&self, request: Request) -> ChatResult<ApiResponse> {
+        MessageTransport::send(self, request).await
+    }
+}
+
+#[test]
+fn org_library_chat_searches_live_substrate_when_connected() {
+    let runtime = tokio::runtime::Builder::new_multi_thread()
+        .enable_all()
+        .build()
+        .expect("tokio runtime");
+    let transport = SharedCanned::ok(vec![json!({
+        "Groups": [{
+            "Type": "People",
+            "Suggestions": [{
+                "DisplayName": "Grace Hopper",
+                "EmailAddresses": ["grace@contoso.example"],
+                "MRI": "8:orgid:grace-id",
+                "ExternalDirectoryObjectId": "grace-id",
+                "PeopleType": "Person"
+            }]
+        }]
+    })]);
+    let requests = Arc::clone(&transport.requests);
+    let identity = SearchIdentity {
+        user_id: "me-aad-id".into(),
+        tenant_id: "tenant-id".into(),
+    };
+    let live = OrgChatsvcDirectoryTransport::new(transport, identity, "me-aad-id", "emea");
+    let provider = TeamsOrgLibraryChat::connected(AccountId("teams-org".into()), Vec::new())
+        .with_live_directory(runtime.handle().clone(), Arc::new(live));
+
+    let hits = provider
+        .search_directory_people("Grace")
+        .expect("connected Org provider must query live SubstrateSearch");
+
+    assert_eq!(hits.len(), 1);
+    assert_eq!(hits[0].id, "grace-id");
+    assert_eq!(hits[0].display_name, "Grace Hopper");
+    assert_eq!(hits[0].email.as_deref(), Some("grace@contoso.example"));
+    let urls = requests.lock().unwrap();
+    assert!(
+        urls.iter()
+            .any(|req| req.url.contains("substrate.office.com/search/api/v1/suggestions")),
+        "expected SubstrateSearch request, got {urls:?}"
+    );
+}
+
+#[test]
+fn org_library_chat_opens_directory_person_via_create_one_to_one() {
+    let runtime = tokio::runtime::Builder::new_multi_thread()
+        .enable_all()
+        .build()
+        .expect("tokio runtime");
+    let transport = SharedCanned::ok(vec![json!({
+        "location": "https://emea.ng.msg.teams.microsoft.com/v1/threads/19%3Acanonical-server-id%40unq.gbl.spaces"
+    })]);
+    let requests = Arc::clone(&transport.requests);
+    let identity = SearchIdentity {
+        user_id: "me-aad-id".into(),
+        tenant_id: "tenant-id".into(),
+    };
+    let live = OrgChatsvcDirectoryTransport::new(transport, identity, "me-aad-id", "emea");
+    let mut provider = TeamsOrgLibraryChat::connected(AccountId("teams-org".into()), Vec::new())
+        .with_live_directory(runtime.handle().clone(), Arc::new(live));
+    let person = DirectoryPerson {
+        id: "grace-id".into(),
+        account_id: AccountId("teams-org".into()),
+        display_name: "Grace Hopper".into(),
+        email: Some("grace@contoso.example".into()),
+    };
+
+    let (conversation, participant) = provider
+        .open_directory_person(&person)
+        .expect("connected Org open must resolve canonical 1:1 Conversation");
+
+    assert_eq!(conversation.id, "19:canonical-server-id@unq.gbl.spaces");
+    assert_eq!(conversation.kind, ConversationKind::Direct);
+    assert_eq!(conversation.title, "Grace Hopper");
+    assert_eq!(participant.id, "grace-id");
+    assert_eq!(participant.email.as_deref(), Some("grace@contoso.example"));
+    let urls = requests.lock().unwrap();
+    assert!(
+        urls.iter().any(|req| {
+            req.url.contains("teams.cloud.microsoft/api/chatsvc/emea/v1/threads")
+        }),
+        "expected ThreadMembers::create_one_to_one POST, got {urls:?}"
+    );
+}
+
+#[test]
+fn org_library_chat_open_error_never_fabricates_offline_conversation_id() {
+    let runtime = tokio::runtime::Builder::new_multi_thread()
+        .enable_all()
+        .build()
+        .expect("tokio runtime");
+    let transport = SharedCanned::with_status(503, json!({ "error": "chatsvc unavailable" }));
+    let identity = SearchIdentity {
+        user_id: "me-aad-id".into(),
+        tenant_id: "tenant-id".into(),
+    };
+    let live = OrgChatsvcDirectoryTransport::new(transport, identity, "me-aad-id", "emea");
+    let mut provider = TeamsOrgLibraryChat::connected(AccountId("teams-org".into()), Vec::new())
+        .with_live_directory(runtime.handle().clone(), Arc::new(live));
+    let person = DirectoryPerson {
+        id: "grace-id".into(),
+        account_id: AccountId("teams-org".into()),
+        display_name: "Grace Hopper".into(),
+        email: Some("grace@contoso.example".into()),
+    };
+
+    let err = provider
+        .open_directory_person(&person)
+        .expect_err("failed live create_one_to_one must error instead of fabricating an id");
+    assert!(
+        err.message.contains("503"),
+        "expected HTTP 503 error, got {}",
+        err.message
+    );
+    assert!(
+        provider.list_conversations().expect("list").is_empty(),
+        "must never insert a fabricated offline conversation on failure"
+    );
+}
+
+struct NoopSessionTransport;
+
+impl session::Transport for NoopSessionTransport {
+    fn check(&self) -> session::BoxFuture<'_, session::Result<()>> {
+        Box::pin(async { Ok(()) })
+    }
+
+    fn open(
+        &self,
+        _app: session::App,
+        _with_events: bool,
+    ) -> session::BoxFuture<'_, session::Result<Option<session::OpenedTab>>> {
+        Box::pin(async { Ok(None) })
+    }
+
+    fn wake(&self, _app: session::App) -> session::BoxFuture<'_, session::Result<()>> {
+        Box::pin(async { Ok(()) })
+    }
+
+    fn diagnose(&self) -> session::BoxFuture<'_, session::Result<session::Diagnosis>> {
+        Box::pin(async { Ok(session::Diagnosis::default()) })
+    }
+}
+
+#[test]
+fn org_session_directory_transport_wires_into_org_library_chat() {
+    let runtime = tokio::runtime::Builder::new_multi_thread()
+        .enable_all()
+        .build()
+        .expect("tokio runtime");
+    let session = runtime
+        .block_on(session::Session::with_transport(
+            Arc::new(NoopSessionTransport),
+            session::SessionConfig::for_app(),
+        ))
+        .expect("org session");
+    let identity = SearchIdentity {
+        user_id: "me-aad-id".into(),
+        tenant_id: "tenant-id".into(),
+    };
+    let live = OrgSessionDirectoryTransport::new(session, identity);
+    let provider = TeamsOrgLibraryChat::connected(AccountId("teams-org".into()), Vec::new())
+        .with_live_directory(runtime.handle().clone(), Arc::new(live));
+
+    let hits = provider
+        .search_directory_people("   ")
+        .expect("blank query should short-circuit without network call");
+    assert!(hits.is_empty());
 }

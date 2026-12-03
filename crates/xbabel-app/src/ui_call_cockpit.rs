@@ -100,6 +100,8 @@ impl XbabelHubView {
         reset_label: &'static str,
         cx: &mut Context<Self>,
     ) -> impl IntoElement {
+        let paints = self.chats_and_calls_paints();
+        let meta = Self::shell_face(surface::ShellPage::Calls, surface::ShellStep::Meta);
         h_flex()
             .id("call-cockpit-toolbar")
             .items_center()
@@ -109,6 +111,7 @@ impl XbabelHubView {
             .bg(rgb(RAIL_BG))
             .border_1()
             .border_color(rgb(BORDER_HEX))
+            .child(self.render_compact_directory_search("call-cockpit", meta, &paints, cx))
             .children(pills.iter().map(|pill| {
                 let widget = pill.widget;
                 Self::pill_button(
