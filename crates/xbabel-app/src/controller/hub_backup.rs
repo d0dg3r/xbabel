@@ -1928,6 +1928,42 @@ mod tests {
     }
 
     #[test]
+    fn a_backup_without_startup_choices_restores_off_and_today() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let mut hub = boot_hub(dir.path());
+        hub.set_hub_start_at_login(true)
+            .expect("live start-at-login on");
+        hub.set_hub_launch_section(HubSection::Calls)
+            .expect("live Calls");
+        let mut config = serde_json::to_value(HubConfig::default()).expect("config value");
+        let object = config.as_object_mut().expect("config object");
+        object.remove("start_at_login");
+        object.remove("launch_section");
+        let payload = serde_json::to_vec(&serde_json::json!({
+            "config": config,
+            "secrets": [],
+            "profiles": [],
+        }))
+        .expect("payload");
+        let sealed = seal_payload(
+            "correct horse",
+            &payload,
+            &|error| error.to_string(),
+            &|error| error.to_string(),
+            &|error| error.to_string(),
+            &|error| error.to_string(),
+        )
+        .expect("seal");
+        let aside = dir.path().join("old.bin");
+        std::fs::write(&aside, sealed).expect("write sealed backup");
+        hub.begin_hub_backup_import_from_file(&aside, "correct horse")
+            .expect("unseal");
+        hub.confirm_hub_backup_import().expect("confirm");
+        assert!(!hub.hub_start_at_login());
+        assert_eq!(hub.hub_launch_section(), HubSection::Today);
+    }
+
+    #[test]
     fn a_confirmed_import_without_hub_call_devices_resolves_each_role_to_the_system_default() {
         use xbabel_core::DeviceChoice;
 

@@ -6,9 +6,9 @@ use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 use xbabel_core::{
     AccountId, AddressBookSourceConfig, CalendarSourceConfig, CallCockpitLayout, ContextKind,
-    HubCallDevices, HubTextSize, InterfaceLanguage, MailSourceConfig, MatrixAccountConfig,
-    NoiseSuppression, PluginAccountConfig, ProviderKind, SipEndpointConfig, SlackAccountConfig,
-    TalkAccountConfig,
+    HubCallDevices, HubLaunchSection, HubTextSize, InterfaceLanguage, MailSourceConfig,
+    MatrixAccountConfig, NoiseSuppression, PluginAccountConfig, ProviderKind, SipEndpointConfig,
+    SlackAccountConfig, TalkAccountConfig,
 };
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -122,6 +122,10 @@ pub struct HubConfig {
     )]
     pub notification_sound: bool,
     #[serde(default)]
+    pub start_at_login: bool,
+    #[serde(default)]
+    pub launch_section: HubLaunchSection,
+    #[serde(default)]
     pub call_cockpit: CallCockpitLayout,
 }
 
@@ -218,6 +222,8 @@ impl Default for HubConfig {
             music_mode: false,
             mirror_self_view: true,
             notification_sound: true,
+            start_at_login: false,
+            launch_section: HubLaunchSection::Today,
             call_cockpit: CallCockpitLayout::default(),
         }
     }

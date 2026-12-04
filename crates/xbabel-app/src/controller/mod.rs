@@ -328,13 +328,14 @@ mod settings_areas;
 mod settings_catalog;
 mod settings_studio;
 mod stage;
+mod startup;
 mod today;
 
 pub use call_cockpit::{CockpitParticipantChip, CockpitWidgetPanel, CockpitWidgetPill};
 #[cfg(test)]
 pub use chats::CallNoiseOption;
-pub use chats::{CallActions, CallAudioPopoverState, CallStageLayout, CallStageViewModel};
 pub use chats::MessagePlacement;
+pub use chats::{CallActions, CallAudioPopoverState, CallStageLayout, CallStageViewModel};
 #[cfg(test)]
 pub use chats::{CallRemoteTile, CallSharedScreenStage};
 pub use hub_text_size::HubTextSize;
@@ -506,6 +507,7 @@ impl HubController {
         hub.config.call_cockpit.normalize();
         hub.restore_persisted_chat_providers()?;
         hub.settings_studio_pane = hub.initial_settings_studio_pane();
+        hub.section = hub.hub_launch_section();
         Ok(hub)
     }
     pub fn config(&self) -> &HubConfig {

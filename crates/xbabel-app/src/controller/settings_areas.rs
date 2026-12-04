@@ -7,6 +7,7 @@ pub enum SettingsArea {
     Accounts,
     Devices,
     Notifications,
+    Startup,
     Hub,
     Babelfish,
     HubBackup,
@@ -53,6 +54,8 @@ pub enum SettingsField {
     MusicMode,
     MirrorSelfView,
     NotificationSound,
+    StartAtLogin,
+    LaunchSection,
 }
 
 /// One search match: an area name, or a field inside an area.
@@ -100,6 +103,14 @@ impl HubController {
             InterfaceLanguage::German => "Ton",
             InterfaceLanguage::English => "Sound",
         };
+        let startup_name = match self.interface_language {
+            InterfaceLanguage::German => "Start",
+            InterfaceLanguage::English => "Startup",
+        };
+        let startup_subtitle = match self.interface_language {
+            InterfaceLanguage::German => "Anmeldung und Bereich",
+            InterfaceLanguage::English => "Login and section",
+        };
         let hub_subtitle = match self.interface_language {
             InterfaceLanguage::German => "Sprache, Standardkalender, Jitsi",
             InterfaceLanguage::English => "Language, default calendars, Jitsi",
@@ -140,6 +151,12 @@ impl HubController {
                 count_badge: None,
             },
             SettingsAreaEntry {
+                area: SettingsArea::Startup,
+                name: startup_name.into(),
+                subtitle: startup_subtitle.into(),
+                count_badge: None,
+            },
+            SettingsAreaEntry {
                 area: SettingsArea::Hub,
                 name: "Hub".into(),
                 subtitle: hub_subtitle.into(),
@@ -165,7 +182,7 @@ impl HubController {
         let page = match area {
             SettingsArea::Accounts => SettingsSurfacePage::AccountStudio,
             SettingsArea::Devices => SettingsSurfacePage::Devices,
-            SettingsArea::Notifications => return SettingsPageShape::Flat,
+            SettingsArea::Notifications | SettingsArea::Startup => return SettingsPageShape::Flat,
             SettingsArea::Hub | SettingsArea::Babelfish | SettingsArea::HubBackup => {
                 SettingsSurfacePage::Studio
             }
@@ -202,6 +219,9 @@ impl HubController {
                 SettingsField::MirrorSelfView,
             ],
             SettingsArea::Notifications => vec![SettingsField::NotificationSound],
+            SettingsArea::Startup => {
+                vec![SettingsField::StartAtLogin, SettingsField::LaunchSection]
+            }
             SettingsArea::Hub => vec![
                 SettingsField::WorkDefaultCalendar,
                 SettingsField::PersonalDefaultCalendar,
@@ -255,8 +275,11 @@ impl HubController {
         let mut hits = Vec::new();
         for area in self.settings_areas() {
             if area.name.to_lowercase().contains(&query) {
-                let field = (area.area == SettingsArea::Notifications)
-                    .then_some(SettingsField::NotificationSound);
+                let field = match area.area {
+                    SettingsArea::Notifications => Some(SettingsField::NotificationSound),
+                    SettingsArea::Startup => Some(SettingsField::LaunchSection),
+                    _ => None,
+                };
                 hits.push(SettingsSearchHit {
                     area: area.area,
                     field,
@@ -359,6 +382,8 @@ impl HubController {
             SettingsField::MusicMode => ("Music Mode", "Music mode"),
             SettingsField::MirrorSelfView => ("Spiegel", "Mirror"),
             SettingsField::NotificationSound => ("Benachrichtigungen", "Notifications"),
+            SettingsField::StartAtLogin => ("Beim Anmelden öffnen", "Open at login"),
+            SettingsField::LaunchSection => ("Bereich", "Section"),
         };
         match self.interface_language {
             InterfaceLanguage::German => german,
@@ -445,6 +470,7 @@ mod tests {
                 "Accounts".to_string(),
                 "Geräte".to_string(),
                 "Benachrichtigungen".to_string(),
+                "Start".to_string(),
                 "Hub".to_string(),
                 "Babelfish".to_string(),
                 "Sicherung".to_string(),
@@ -468,6 +494,7 @@ mod tests {
                 "Accounts".to_string(),
                 "Devices".to_string(),
                 "Notifications".to_string(),
+                "Startup".to_string(),
                 "Hub".to_string(),
                 "Babelfish".to_string(),
                 "Backup".to_string(),

@@ -117,6 +117,8 @@ fn missing_config_returns_defaults_and_round_trips_without_secrets() {
         music_mode: false,
         mirror_self_view: true,
         notification_sound: true,
+        start_at_login: false,
+        launch_section: xbabel_core::HubLaunchSection::Today,
         call_cockpit: xbabel_core::CallCockpitLayout::default(),
     };
 

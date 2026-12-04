@@ -43,6 +43,7 @@ fn settings_area_button_id(area: SettingsArea) -> &'static str {
         SettingsArea::Accounts => "settings-area-accounts",
         SettingsArea::Devices => "settings-area-devices",
         SettingsArea::Notifications => "settings-area-notifications",
+        SettingsArea::Startup => "settings-area-startup",
         SettingsArea::Hub => "settings-area-hub",
         SettingsArea::Babelfish => "settings-area-babelfish",
         SettingsArea::HubBackup => "settings-area-backup",
@@ -2111,6 +2112,10 @@ impl XbabelHubView {
         let show_notification_sound = fields.contains(&SettingsField::NotificationSound);
         let notifications_flat =
             self.hub.settings_page_shape(SettingsArea::Notifications) == SettingsPageShape::Flat;
+        let show_startup = fields.contains(&SettingsField::StartAtLogin)
+            || fields.contains(&SettingsField::LaunchSection);
+        let startup_flat =
+            self.hub.settings_page_shape(SettingsArea::Startup) == SettingsPageShape::Flat;
         let show_hub = show_jitsi
             || show_quiet_hours
             || show_default_calendars
@@ -3640,6 +3645,9 @@ impl XbabelHubView {
             .when(show_notification_sound && notifications_flat, |el| {
                 el.child(self.notification_sound_page(identified, cx))
             })
+            .when(show_startup && startup_flat, |el| {
+                el.child(self.startup_page(identified, cx))
+            })
             .when(show_babelfish, |el| {
                 let babelfish_card = self.hub.settings_babelfish_studio_card();
                 let babelfish_save = self.hub.settings_babelfish_studio_save_label();
@@ -3899,6 +3907,87 @@ impl XbabelHubView {
             ),
             ),
         )
+    }
+
+    fn startup_page(
+        &self,
+        identified: Option<SettingsField>,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement + use<> {
+        let enabled = self.hub.hub_start_at_login();
+        let section = self.hub.hub_launch_section();
+        let login_label = self.hub.settings_field_label(SettingsField::StartAtLogin);
+        let section_label = self.hub.settings_field_label(SettingsField::LaunchSection);
+        let choices = self
+            .hub
+            .area_rail()
+            .into_iter()
+            .map(|entry| (entry.hover_name, entry.section == section, entry.section))
+            .collect();
+        v_flex()
+            .p_4()
+            .rounded_lg()
+            .bg(Self::settings_rgba(surface::settings_card()))
+            .border_1()
+            .border_color(rgb(BORDER_HEX))
+            .gap_3()
+            .child(self.devices_switch_row(
+                "startup-login",
+                login_label,
+                identified == Some(SettingsField::StartAtLogin),
+                enabled,
+                |this, enabled| {
+                    let _ = this.hub.set_hub_start_at_login(enabled);
+                },
+                cx,
+            ))
+            .child(self.startup_section_row(
+                "startup-section",
+                section_label,
+                identified == Some(SettingsField::LaunchSection),
+                choices,
+                cx,
+            ))
+    }
+
+    fn startup_section_row(
+        &self,
+        id: &'static str,
+        label: String,
+        marked: bool,
+        choices: Vec<(String, bool, HubSection)>,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement + use<> {
+        v_flex()
+            .id(id)
+            .gap_2()
+            .child(
+                div()
+                    .when(marked, Self::tint_identified)
+                    .font_family(surface::settings_meta().family)
+                    .font_weight(FontWeight(f32::from(surface::settings_meta().weight)))
+                    .text_size(px(f32::from(self.step_size(surface::ShellStep::Meta))))
+                    .text_color(Self::settings_rgba(surface::settings_meta().color))
+                    .child(label),
+            )
+            .child(
+                h_flex()
+                    .gap_1()
+                    .flex_wrap()
+                    .children(choices.into_iter().enumerate().map(
+                        |(index, (choice_label, active, section))| {
+                            self.settings_choice_button(
+                                (id, index),
+                                choice_label,
+                                active,
+                                move |this, _, _| {
+                                    let _ = this.hub.set_hub_launch_section(section);
+                                },
+                                cx,
+                            )
+                        },
+                    )),
+            )
     }
 
     fn notification_sound_page(
