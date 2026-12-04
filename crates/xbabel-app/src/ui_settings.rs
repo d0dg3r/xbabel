@@ -2101,11 +2101,15 @@ impl XbabelHubView {
             || fields.contains(&SettingsField::PersonalDefaultCalendar);
         let show_language = fields.contains(&SettingsField::InterfaceLanguage);
         let show_text_size = fields.contains(&SettingsField::HubTextSize);
+        let show_call_devices = fields.contains(&SettingsField::HubCallMicrophone)
+            || fields.contains(&SettingsField::HubCallSpeaker)
+            || fields.contains(&SettingsField::HubCallCamera);
         let show_hub = show_jitsi
             || show_quiet_hours
             || show_default_calendars
             || show_language
-            || show_text_size;
+            || show_text_size
+            || show_call_devices;
         let show_babelfish = fields.contains(&SettingsField::BabelfishOptIn)
             || fields.contains(&SettingsField::BabelfishOllamaUrl)
             || fields.contains(&SettingsField::BabelfishModel)
@@ -3622,6 +3626,7 @@ impl XbabelHubView {
                             ),
                     )
                 })
+                .child(self.hub_call_devices_settings_card(identified, cx))
             })
             .when(show_babelfish, |el| {
                 let babelfish_card = self.hub.settings_babelfish_studio_card();
@@ -3882,5 +3887,101 @@ impl XbabelHubView {
             ),
             ),
         )
+    }
+
+    fn hub_call_devices_settings_card(
+        &self,
+        identified: Option<SettingsField>,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement + use<> {
+        let card = self.hub.hub_call_devices_card();
+        let fields = [
+            SettingsField::HubCallMicrophone,
+            SettingsField::HubCallSpeaker,
+            SettingsField::HubCallCamera,
+        ];
+        let hint = card.empty_hint.clone();
+        let refresh = card.refresh_label.clone();
+        v_flex()
+            .p_4()
+            .rounded_lg()
+            .bg(Self::settings_rgba(surface::settings_card()))
+            .border_1()
+            .border_color(rgb(BORDER_HEX))
+            .gap_3()
+            .child(
+                div()
+                    .font_family(surface::settings_body().family)
+                    .font_weight(FontWeight(f32::from(surface::settings_body().weight)))
+                    .text_size(px(f32::from(self.step_size(surface::ShellStep::Body))))
+                    .text_color(Self::settings_rgba(surface::settings_body().color))
+                    .child(card.title.clone()),
+            )
+            .children(card.rows.iter().enumerate().map(|(index, row)| {
+                let field = fields[index];
+                v_flex()
+                    .gap_2()
+                    .child(
+                        div()
+                            .when(identified == Some(field), Self::tint_identified)
+                            .id(("hub-call-device-row", index))
+                            .font_family(surface::settings_meta().family)
+                            .font_weight(FontWeight(f32::from(surface::settings_meta().weight)))
+                            .text_size(px(f32::from(self.step_size(surface::ShellStep::Meta))))
+                            .text_color(Self::settings_rgba(surface::settings_meta().color))
+                            .child(row.label.clone()),
+                    )
+                    .child(
+                        h_flex()
+                            .gap_1()
+                            .flex_wrap()
+                            .children(row.options.iter().enumerate().map(
+                                |(option_index, option)| {
+                                    let choice = option.choice.clone();
+                                    let mut label = option.label.clone();
+                                    if option.selected
+                                        && let Some(mark) = row.missing_mark.as_ref()
+                                    {
+                                        label = format!("{label} · {mark}");
+                                    }
+                                    self.settings_choice_button(
+                                        ("hub-call-device", index * 16 + option_index),
+                                        label,
+                                        option.selected,
+                                        move |this, _, _| {
+                                            let saved = match index {
+                                                0 => {
+                                                    this.hub.set_hub_call_microphone(choice.clone())
+                                                }
+                                                1 => this.hub.set_hub_call_speaker(choice.clone()),
+                                                _ => this.hub.set_hub_call_camera(choice.clone()),
+                                            };
+                                            let _ = saved;
+                                        },
+                                        cx,
+                                    )
+                                },
+                            )),
+                    )
+            }))
+            .when_some(hint, |column, hint| {
+                column.child(
+                    div()
+                        .font_family(surface::settings_meta().family)
+                        .font_weight(FontWeight(f32::from(surface::settings_meta().weight)))
+                        .text_size(px(f32::from(self.step_size(surface::ShellStep::Meta))))
+                        .text_color(Self::settings_rgba(surface::settings_meta().color))
+                        .child(hint),
+                )
+            })
+            .child(self.settings_choice_button(
+                "hub-call-devices-refresh",
+                refresh,
+                false,
+                |this, _, _| {
+                    let _ = this.hub.refresh_hub_call_devices();
+                },
+                cx,
+            ))
     }
 }

@@ -43,6 +43,69 @@ impl<'de> Deserialize<'de> for HubTextSize {
     }
 }
 
+/// One saved role of the **HubCallDevices**: the system default, or one device.
+/// A stored value that is neither form resolves to the system default.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Default)]
+#[serde(rename_all = "snake_case")]
+pub enum HubCallDevice {
+    #[default]
+    System,
+    Device {
+        key: String,
+        name: String,
+    },
+}
+
+#[derive(Deserialize)]
+#[serde(untagged)]
+enum HubCallDeviceWire {
+    Text(String),
+    Tagged { device: HubCallDeviceBody },
+}
+
+#[derive(Deserialize)]
+struct HubCallDeviceBody {
+    key: String,
+    name: String,
+}
+
+impl<'de> Deserialize<'de> for HubCallDevice {
+    fn deserialize<D>(deserializer: D) -> Result<Self, D::Error>
+    where
+        D: serde::Deserializer<'de>,
+    {
+        let wire = match HubCallDeviceWire::deserialize(deserializer) {
+            Ok(wire) => wire,
+            Err(_) => return Ok(Self::System),
+        };
+        Ok(match wire {
+            HubCallDeviceWire::Text(text) => {
+                let _ = text;
+                Self::System
+            }
+            HubCallDeviceWire::Tagged { device } => {
+                if device.key.is_empty() || device.name.is_empty() {
+                    Self::System
+                } else {
+                    Self::Device {
+                        key: device.key,
+                        name: device.name,
+                    }
+                }
+            }
+        })
+    }
+}
+
+/// The **Hub**'s saved microphone, speaker, and camera.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(default)]
+pub struct HubCallDevices {
+    pub microphone: HubCallDevice,
+    pub speaker: HubCallDevice,
+    pub camera: HubCallDevice,
+}
+
 /// Active context filter in the Hub UI.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum ContextFilter {

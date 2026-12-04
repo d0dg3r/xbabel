@@ -214,6 +214,10 @@ pub struct HubController {
     selected_camera: xbabel_core::DeviceChoice,
     call_mic_settings: xbabel_core::MicSettings,
     call_audio_devices: xbabel_core::DeviceLists,
+    /// Devices last loaded for the **HubCallDevices** card. Separate from the live in-call selection.
+    hub_listed_inputs: Vec<xbabel_core::AudioDevice>,
+    hub_listed_outputs: Vec<xbabel_core::AudioDevice>,
+    hub_listed_cameras: Vec<xbabel_core::CameraDevice>,
     selected_audio_input: xbabel_core::DeviceChoice,
     selected_audio_output: xbabel_core::DeviceChoice,
     active_call_health: Option<xbabel_core::CallHealth>,
@@ -286,6 +290,7 @@ mod connect_copy;
 mod drafts;
 mod frame;
 mod hub_backup;
+mod hub_call_devices;
 mod hub_text_size;
 mod interface_language;
 mod palette;
@@ -408,6 +413,9 @@ impl HubController {
             selected_camera: xbabel_core::DeviceChoice::SystemDefault,
             call_mic_settings: xbabel_core::MicSettings::default(),
             call_audio_devices: xbabel_core::DeviceLists::default(),
+            hub_listed_inputs: Vec::new(),
+            hub_listed_outputs: Vec::new(),
+            hub_listed_cameras: Vec::new(),
             selected_audio_input: xbabel_core::DeviceChoice::SystemDefault,
             selected_audio_output: xbabel_core::DeviceChoice::SystemDefault,
             active_call_health: None,
