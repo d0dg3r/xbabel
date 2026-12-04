@@ -1,5 +1,6 @@
-//! SIP softphone adapter seam (ADR-0008). Live `rvoip-sip` wiring lands in later tickets;
-//! this crate owns secret keys, a fake registrar, and a fake `CallProvider` for Hub tests.
+//! SIP softphone adapter seam (ADR-0008).
+//! Secret keys, the fake registrar, and the fake `CallProvider` stay the Hub doubles.
+//! A local audio-only loopback delivers **Call** samples to a virtual sink, with no registrar.
 
 use std::collections::HashMap;
 use xbabel_core::{
@@ -122,5 +123,203 @@ impl CallProvider for FakeSipCallProvider {
     fn set_muted(&mut self, muted: bool) -> Result<(), ProviderError> {
         self.muted = muted;
         Ok(())
+    }
+}
+
+/// Samples captured from a local loopback **Call**. This is not an OS device.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct VirtualSink {
+    samples: Vec<i16>,
+}
+
+impl VirtualSink {
+    pub fn samples(&self) -> &[i16] {
+        &self.samples
+    }
+
+    pub fn sample_count(&self) -> usize {
+        self.samples.len()
+    }
+}
+
+/// One local audio-only endpoint. A pair places a loopback **Call** in-process.
+#[derive(Debug)]
+pub struct LocalEndpoint {
+    samples: Vec<i16>,
+}
+
+impl LocalEndpoint {
+    pub fn bind_audio_only(_name: &str) -> Self {
+        Self {
+            samples: Vec::new(),
+        }
+    }
+
+    /// Hand one audio frame to the other local endpoint. No registrar and no OS device.
+    pub fn place_audio_call(
+        &self,
+        callee: &mut LocalEndpoint,
+        frame: &[i16],
+    ) -> Result<(), ProviderError> {
+        callee.samples.clear();
+        callee.samples.extend_from_slice(frame);
+        Ok(())
+    }
+
+    pub fn virtual_sink(&self) -> VirtualSink {
+        VirtualSink {
+            samples: self.samples.clone(),
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn sip_adapter_delivers_loopback_call_samples_to_virtual_sink() {
+        let mut callee = LocalEndpoint::bind_audio_only("bob");
+        let caller = LocalEndpoint::bind_audio_only("alice");
+        let mut frame = [0i16; 160];
+        frame[0] = 321;
+        frame[80] = -654;
+        frame[159] = 1000;
+        caller
+            .place_audio_call(&mut callee, &frame)
+            .expect("local loopback call");
+        let sink = callee.virtual_sink();
+        assert_eq!(sink.sample_count(), 160);
+        assert_eq!(sink.samples()[0], 321);
+        assert_eq!(sink.samples()[80], -654);
+        assert_eq!(sink.samples()[159], 1000);
+    }
+
+    #[test]
+    fn fake_registrar_still_serves_hub_tests() {
+        use xbabel_core::{AccountId, ContextKind, SessionHealth, SipEndpointConfig, SipTransport};
+
+        let endpoint = SipEndpointConfig {
+            id: "sip-1".into(),
+            account_id: AccountId("hub-sip".into()),
+            context: ContextKind::Work,
+            name: "Desk".into(),
+            enabled: true,
+            registrar: "sip:pbx.example".into(),
+            username: "100".into(),
+            transport: SipTransport::Udp,
+            stun_url: None,
+        };
+        let mut registrar = FakeSipRegistrar::default();
+        registrar
+            .register(&endpoint, "keyring-secret")
+            .expect("hub register");
+        assert_eq!(registrar.health("sip-1"), Some(SessionHealth::Connected));
+    }
+
+    #[test]
+    fn fake_call_provider_still_serves_hub_tests() {
+        use xbabel_core::{AccountId, CallProvider, CallState};
+
+        let mut provider = FakeSipCallProvider::new(AccountId("hub-sip".into()));
+        provider.place_call("sip:200@127.0.0.1").expect("hub place");
+        assert_eq!(provider.call_state(), Some(CallState::Connected));
+    }
+
+    #[test]
+    fn loopback_call_opens_no_sound_card_session_bus_or_registrar() {
+        let before = process_media_resources();
+        let mut callee = LocalEndpoint::bind_audio_only("bob");
+        let caller = LocalEndpoint::bind_audio_only("alice");
+        let mut frame = [0i16; 160];
+        frame[0] = 321;
+        caller
+            .place_audio_call(&mut callee, &frame)
+            .expect("local loopback call");
+        let after = process_media_resources();
+        assert_eq!(after.sound_cards, before.sound_cards);
+        assert_eq!(after.session_buses, before.session_buses);
+        assert_eq!(after.registrars, before.registrars);
+    }
+
+    struct ProcessMediaResources {
+        sound_cards: Vec<String>,
+        session_buses: Vec<String>,
+        registrars: Vec<String>,
+    }
+
+    fn process_media_resources() -> ProcessMediaResources {
+        let mut sound_cards = Vec::new();
+        let mut socket_inodes = Vec::new();
+        if let Ok(entries) = std::fs::read_dir("/proc/self/fd") {
+            for entry in entries.flatten() {
+                let Ok(target) = std::fs::read_link(entry.path()) else {
+                    continue;
+                };
+                let text = target.to_string_lossy();
+                if text.contains("/dev/snd") || text.contains("/dev/dsp") {
+                    sound_cards.push(text.into_owned());
+                } else if let Some(inode) = text
+                    .strip_prefix("socket:[")
+                    .and_then(|rest| rest.strip_suffix(']'))
+                {
+                    socket_inodes.push(inode.to_string());
+                }
+            }
+        }
+        sound_cards.sort();
+        socket_inodes.sort();
+
+        let mut session_buses = Vec::new();
+        if let Ok(table) = std::fs::read_to_string("/proc/self/net/unix") {
+            for line in table.lines() {
+                if !line_mentions_inode(line, &socket_inodes) {
+                    continue;
+                }
+                let lower = line.to_ascii_lowercase();
+                if lower.contains("dbus")
+                    || lower.ends_with("/bus")
+                    || lower.contains("pulse")
+                    || lower.contains("pipewire")
+                {
+                    if lower.contains("pulse") || lower.contains("pipewire") {
+                        sound_cards.push(line.to_string());
+                    } else {
+                        session_buses.push(line.to_string());
+                    }
+                }
+            }
+        }
+        sound_cards.sort();
+        session_buses.sort();
+
+        let mut registrars = Vec::new();
+        for path in [
+            "/proc/self/net/udp",
+            "/proc/self/net/udp6",
+            "/proc/self/net/tcp",
+            "/proc/self/net/tcp6",
+        ] {
+            let Ok(table) = std::fs::read_to_string(path) else {
+                continue;
+            };
+            for line in table.lines() {
+                if line_mentions_inode(line, &socket_inodes) {
+                    registrars.push(line.to_string());
+                }
+            }
+        }
+        registrars.sort();
+
+        ProcessMediaResources {
+            sound_cards,
+            session_buses,
+            registrars,
+        }
+    }
+
+    fn line_mentions_inode(line: &str, inodes: &[String]) -> bool {
+        line.split_whitespace()
+            .any(|field| inodes.iter().any(|inode| field == inode))
     }
 }
