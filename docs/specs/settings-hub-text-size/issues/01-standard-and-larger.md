@@ -6,10 +6,10 @@
 
 **Touches:** `crates/xbabel-store/src/config.rs`, `crates/xbabel-app/src/surface.rs`, `crates/xbabel-app/src/controller/settings_areas.rs`, `crates/xbabel-app/src/controller/settings_studio.rs`, `crates/xbabel-app/src/ui_settings.rs`
 
-**Status:** claimed
+**Status:** done
 
-- [ ] The **Hub** reports «Standard» and the sizes 20, 14, and 12 when no **HubTextSize** is stored. Setting «Grösser» reports 22, 16, and 14 and the configuration holds that step. Setting «Standard» again restores 20, 14, and 12.
-- [ ] Choosing the step that is already active leaves the configuration unchanged. A missing value and an unknown stored value both resolve to «Standard». A saved «Grösser» is still «Grösser» on the next boot.
-- [ ] The control copy is «Schriftgrösse», «Standard», and «Grösser» in German, and "Text size", "Standard", and "Larger" in English. Changing the **InterfaceLanguage** leaves **HubTextSize**. Changing **HubTextSize** leaves the **InterfaceLanguage**.
-- [ ] Search matches «Schriftgrösse» only while German is active and "Text size" only while English is active. Choosing that hit opens the Hub area and marks the field.
-- [ ] Headless test on `HubController` for each checkbox above.
+- [x] The **Hub** reports «Standard» and the sizes 20, 14, and 12 when no **HubTextSize** is stored. Setting «Grösser» reports 22, 16, and 14 and the configuration holds that step. Setting «Standard» again restores 20, 14, and 12.
+- [x] Choosing the step that is already active leaves the configuration unchanged. A missing value and an unknown stored value both resolve to «Standard». A saved «Grösser» is still «Grösser» on the next boot.
+- [x] The control copy is «Schriftgrösse», «Standard», and «Grösser» in German, and "Text size", "Standard", and "Larger" in English. Changing the **InterfaceLanguage** leaves **HubTextSize**. Changing **HubTextSize** leaves the **InterfaceLanguage**.
+- [x] Search matches «Schriftgrösse» only while German is active and "Text size" only while English is active. Choosing that hit opens the Hub area and marks the field.
+- [x] Headless test on `HubController` for each checkbox above.

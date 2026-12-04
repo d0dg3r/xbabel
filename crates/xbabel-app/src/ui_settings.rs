@@ -63,8 +63,10 @@ impl XbabelHubView {
         } else {
             surface::NavigationState::Inactive
         });
-        let body = surface::settings_body();
-        let meta = surface::settings_meta();
+        let mut body = surface::settings_body();
+        body.size_px = self.step_size(surface::ShellStep::Body);
+        let mut meta = surface::settings_meta();
+        meta.size_px = self.step_size(surface::ShellStep::Meta);
         let id = settings_area_button_id(entry.area);
         let subtitle = entry.subtitle.clone();
         let badge = entry.count_badge.clone();
@@ -119,10 +121,13 @@ impl XbabelHubView {
     fn render_settings_account_master(&self, cx: &mut Context<Self>) -> impl IntoElement {
         let groups = self.hub.settings_account_groups();
         let selected = self.hub.selected_settings_account_id().cloned();
-        let meta = surface::settings_meta();
-        let body = surface::settings_body();
-        let master_scroll =
-            surface::content_pane_scroll_ownership(surface::ContentPaneScrollRegion::SettingsMaster);
+        let mut meta = surface::settings_meta();
+        meta.size_px = self.step_size(surface::ShellStep::Meta);
+        let mut body = surface::settings_body();
+        body.size_px = self.step_size(surface::ShellStep::Body);
+        let master_scroll = surface::content_pane_scroll_ownership(
+            surface::ContentPaneScrollRegion::SettingsMaster,
+        );
         let mut list = v_flex()
             .id("settings-account-master")
             .w(px(280.))
@@ -290,9 +295,10 @@ impl XbabelHubView {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let needs_sync = self.hub.settings_account_detail().is_some_and(|detail| {
-            self.account_label_bound.as_ref() != Some(&detail.account_id)
-        });
+        let needs_sync = self
+            .hub
+            .settings_account_detail()
+            .is_some_and(|detail| self.account_label_bound.as_ref() != Some(&detail.account_id));
         if needs_sync {
             cx.on_next_frame(window, |this: &mut Self, window, cx| {
                 this.sync_account_label_field(window, cx);
@@ -323,8 +329,10 @@ impl XbabelHubView {
         cx: &mut Context<Self>,
     ) -> Option<impl IntoElement> {
         let detail = self.hub.settings_account_detail()?;
-        let meta = surface::settings_meta();
-        let body = surface::settings_body();
+        let mut meta = surface::settings_meta();
+        meta.size_px = self.step_size(surface::ShellStep::Meta);
+        let mut body = surface::settings_body();
+        body.size_px = self.step_size(surface::ShellStep::Body);
         let badge_color = parse_hex_color(&detail.provider_badge_accent_hex);
         let account_id = detail.account_id.clone();
         let teams_spec = self
@@ -372,28 +380,34 @@ impl XbabelHubView {
                                             .items_center()
                                             .gap_2()
                                             .child(
-                                                v_flex().gap_1().w(px(240.)).child(
-                                                    div()
-                                                        .font_family(meta.family)
-                                                        .font_weight(FontWeight(f32::from(
-                                                            meta.weight,
-                                                        )))
-                                                        .text_size(px(f32::from(meta.size_px)))
-                                                        .text_color(Self::settings_rgba(meta.color))
-                                                        .child(self.hub.settings_name_label()),
-                                                )
-                                                .child(
-                                                    Input::new(&self.account_label_input)
-                                                        .id("settings-account-label"),
-                                                ),
+                                                v_flex()
+                                                    .gap_1()
+                                                    .w(px(240.))
+                                                    .child(
+                                                        div()
+                                                            .font_family(meta.family)
+                                                            .font_weight(FontWeight(f32::from(
+                                                                meta.weight,
+                                                            )))
+                                                            .text_size(px(f32::from(meta.size_px)))
+                                                            .text_color(Self::settings_rgba(
+                                                                meta.color,
+                                                            ))
+                                                            .child(self.hub.settings_name_label()),
+                                                    )
+                                                    .child(
+                                                        Input::new(&self.account_label_input)
+                                                            .id("settings-account-label"),
+                                                    ),
                                             )
                                             .child(
                                                 h_flex()
                                                     .gap_2()
-                                                    .child(Self::settings_choice_button(
+                                                    .child(self.settings_choice_button(
                                                         "settings-account-ctx-work",
-                                                        self.hub
-                                                            .context_choice_label(ContextKind::Work),
+                                                        self.hub.context_choice_label(
+                                                            ContextKind::Work,
+                                                        ),
                                                         detail.context == ContextKind::Work,
                                                         {
                                                             let account_id = account_id.clone();
@@ -408,7 +422,7 @@ impl XbabelHubView {
                                                         },
                                                         cx,
                                                     ))
-                                                    .child(Self::settings_choice_button(
+                                                    .child(self.settings_choice_button(
                                                         "settings-account-ctx-personal",
                                                         self.hub.context_choice_label(
                                                             ContextKind::Personal,
@@ -451,8 +465,7 @@ impl XbabelHubView {
                             ),
                     )
                     .when_some(
-                        self.hub
-                            .settings_account_reauthentication_form(&account_id),
+                        self.hub.settings_account_reauthentication_form(&account_id),
                         |card, form| {
                             card.child(
                                 v_flex()
@@ -467,23 +480,24 @@ impl XbabelHubView {
                                             .text_color(Self::settings_rgba(meta.color))
                                             .child(form.identity),
                                     )
-                                    .child(
-                                        Input::new(&self.reauth_secret_input).mask_toggle(),
-                                    ),
+                                    .child(Input::new(&self.reauth_secret_input).mask_toggle()),
                             )
                         },
                     )
-                    .when_some(self.hub.settings_account_removal_question(), |card, question| {
-                        card.child(
-                            div()
-                                .id("settings-account-removal-question")
-                                .font_family(meta.family)
-                                .font_weight(FontWeight(f32::from(meta.weight)))
-                                .text_size(px(f32::from(meta.size_px)))
-                                .text_color(Self::settings_rgba(meta.color))
-                                .child(question.prompt),
-                        )
-                    })
+                    .when_some(
+                        self.hub.settings_account_removal_question(),
+                        |card, question| {
+                            card.child(
+                                div()
+                                    .id("settings-account-removal-question")
+                                    .font_family(meta.family)
+                                    .font_weight(FontWeight(f32::from(meta.weight)))
+                                    .text_size(px(f32::from(meta.size_px)))
+                                    .text_color(Self::settings_rgba(meta.color))
+                                    .child(question.prompt),
+                            )
+                        },
+                    )
                     .child({
                         let mut actions = h_flex().gap_2().items_center();
                         for (idx, action) in detail.actions.iter().copied().enumerate() {
@@ -524,13 +538,15 @@ impl XbabelHubView {
                                             this.trigger_sync(cx);
                                         }
                                         SettingsAccountAction::ToggleEnable => {
-                                            let next = !this.hub.settings_account_enabled(&account_id);
+                                            let next =
+                                                !this.hub.settings_account_enabled(&account_id);
                                             if let Err(err) = this
                                                 .hub
                                                 .set_settings_account_enabled(&account_id, next)
                                             {
                                                 this.onboarding_status = Some(onboarding_notice(
-                                                    this.hub.settings_shown_message(&err.to_string()),
+                                                    this.hub
+                                                        .settings_shown_message(&err.to_string()),
                                                     false,
                                                 ));
                                             }
@@ -547,40 +563,45 @@ impl XbabelHubView {
                                                 &secret,
                                             ) {
                                                 Ok(()) => {
-                                                    this.reauth_secret_input.update(cx, |input, cx| {
-                                                        input.set_value("", window, cx);
-                                                    });
+                                                    this.reauth_secret_input.update(
+                                                        cx,
+                                                        |input, cx| {
+                                                            input.set_value("", window, cx);
+                                                        },
+                                                    );
                                                 }
                                                 Err(err) => {
-                                                    this.onboarding_status = Some(onboarding_notice(
-                                                        this.hub.settings_shown_message(
-                                                            &err.to_string(),
-                                                        ),
-                                                        false,
-                                                    ));
+                                                    this.onboarding_status =
+                                                        Some(onboarding_notice(
+                                                            this.hub.settings_shown_message(
+                                                                &err.to_string(),
+                                                            ),
+                                                            false,
+                                                        ));
                                                 }
                                             }
                                         }
                                         SettingsAccountAction::Remove => {
-                                            let _ = this
-                                                .hub
-                                                .arm_settings_account_removal(&account_id);
+                                            let _ =
+                                                this.hub.arm_settings_account_removal(&account_id);
                                         }
                                         SettingsAccountAction::Disconnect => {
                                             match this.hub.commit_settings_account_removal() {
                                                 Ok(()) => {
-                                                    this.onboarding_status = Some(onboarding_notice(
-                                                        this.hub.settings_account_deleted(),
-                                                        false,
-                                                    ));
+                                                    this.onboarding_status =
+                                                        Some(onboarding_notice(
+                                                            this.hub.settings_account_deleted(),
+                                                            false,
+                                                        ));
                                                 }
                                                 Err(err) => {
-                                                    this.onboarding_status = Some(onboarding_notice(
-                                                        this.hub.settings_delete_failed(
-                                                            &err.to_string(),
-                                                        ),
-                                                        false,
-                                                    ));
+                                                    this.onboarding_status =
+                                                        Some(onboarding_notice(
+                                                            this.hub.settings_delete_failed(
+                                                                &err.to_string(),
+                                                            ),
+                                                            false,
+                                                        ));
                                                 }
                                             }
                                         }
@@ -628,20 +649,17 @@ impl XbabelHubView {
                     .child(detail.security_session_line.clone()),
             );
         if !detail.calendar_sources.is_empty() {
-            let mut calendars = v_flex()
-                .id("settings-account-calendars")
-                .gap_2()
-                .child(
-                    div()
-                        .font_family(body.family)
-                        .font_weight(FontWeight(f32::from(body.weight)))
-                        .text_size(px(f32::from(body.size_px)))
-                        .text_color(Self::settings_rgba(body.color))
-                        .child(
-                            self.hub
-                                .settings_calendar_sources_heading(detail.calendar_sources.len()),
-                        ),
-                );
+            let mut calendars = v_flex().id("settings-account-calendars").gap_2().child(
+                div()
+                    .font_family(body.family)
+                    .font_weight(FontWeight(f32::from(body.weight)))
+                    .text_size(px(f32::from(body.size_px)))
+                    .text_color(Self::settings_rgba(body.color))
+                    .child(
+                        self.hub
+                            .settings_calendar_sources_heading(detail.calendar_sources.len()),
+                    ),
+            );
             for (idx, source) in detail.calendar_sources.iter().enumerate() {
                 let id_toggle = source.source_id.clone();
                 let id_color = source.source_id.clone();
@@ -716,7 +734,7 @@ impl XbabelHubView {
                 let default_context = detail.context;
                 let can_set_as_default = source.can_set_as_default;
                 let removal_armed = source.removal_armed;
-                let mut actions = h_flex().gap_2().child(Self::settings_choice_button(
+                let mut actions = h_flex().gap_2().child(self.settings_choice_button(
                     ("detail-src-toggle", idx),
                     self.hub.settings_switch_label(source.enabled),
                     source.enabled,
@@ -742,37 +760,39 @@ impl XbabelHubView {
                     ));
                 }
                 if removal_armed {
-                    actions = actions
-                        .child(self.settings_action_button(
-                            ("detail-src-disconnect", idx),
-                            self.hub
-                                .settings_account_action_label(SettingsAccountAction::Disconnect),
-                            false,
-                            filled_gold,
-                            move |this, _, cx| {
-                                if let Err(err) = this.hub.commit_settings_source_removal() {
-                                    this.onboarding_status = Some(onboarding_notice(
-                                        this.hub.settings_delete_failed(&err.to_string()),
-                                        false,
-                                    ));
-                                }
-                                cx.notify();
-                            },
-                            cx,
-                        ))
-                        .child(self.settings_action_button(
-                            ("detail-src-cancel", idx),
-                            self.hub.settings_account_action_label(
-                                SettingsAccountAction::CancelRemoval,
-                            ),
-                            false,
-                            filled_gold,
-                            move |this, _, cx| {
-                                this.hub.cancel_settings_source_removal();
-                                cx.notify();
-                            },
-                            cx,
-                        ));
+                    actions =
+                        actions
+                            .child(self.settings_action_button(
+                                ("detail-src-disconnect", idx),
+                                self.hub.settings_account_action_label(
+                                    SettingsAccountAction::Disconnect,
+                                ),
+                                false,
+                                filled_gold,
+                                move |this, _, cx| {
+                                    if let Err(err) = this.hub.commit_settings_source_removal() {
+                                        this.onboarding_status = Some(onboarding_notice(
+                                            this.hub.settings_delete_failed(&err.to_string()),
+                                            false,
+                                        ));
+                                    }
+                                    cx.notify();
+                                },
+                                cx,
+                            ))
+                            .child(self.settings_action_button(
+                                ("detail-src-cancel", idx),
+                                self.hub.settings_account_action_label(
+                                    SettingsAccountAction::CancelRemoval,
+                                ),
+                                false,
+                                filled_gold,
+                                move |this, _, cx| {
+                                    this.hub.cancel_settings_source_removal();
+                                    cx.notify();
+                                },
+                                cx,
+                            ));
                 } else if source.can_remove {
                     actions = actions.child(self.settings_action_button(
                         ("detail-src-remove", idx),
@@ -792,17 +812,14 @@ impl XbabelHubView {
                     && question.source_id == source.source_id
                 {
                     calendars = calendars.child(
-                        v_flex()
-                            .gap_1()
-                            .child(row)
-                            .child(
-                                div()
-                                    .font_family(meta.family)
-                                    .font_weight(FontWeight(f32::from(meta.weight)))
-                                    .text_size(px(f32::from(meta.size_px)))
-                                    .text_color(Self::settings_rgba(meta.color))
-                                    .child(question.prompt),
-                            ),
+                        v_flex().gap_1().child(row).child(
+                            div()
+                                .font_family(meta.family)
+                                .font_weight(FontWeight(f32::from(meta.weight)))
+                                .text_size(px(f32::from(meta.size_px)))
+                                .text_color(Self::settings_rgba(meta.color))
+                                .child(question.prompt),
+                        ),
                     );
                 } else {
                     calendars = calendars.child(row);
@@ -811,26 +828,23 @@ impl XbabelHubView {
             card = card.child(calendars);
         }
         if !detail.mail_sources.is_empty() {
-            let mut mails = v_flex()
-                .id("settings-account-mail-sources")
-                .gap_2()
-                .child(
-                    div()
-                        .font_family(body.family)
-                        .font_weight(FontWeight(f32::from(body.weight)))
-                        .text_size(px(f32::from(body.size_px)))
-                        .text_color(Self::settings_rgba(body.color))
-                        .child(
-                            self.hub
-                                .settings_mail_sources_heading(detail.mail_sources.len()),
-                        ),
-                );
+            let mut mails = v_flex().id("settings-account-mail-sources").gap_2().child(
+                div()
+                    .font_family(body.family)
+                    .font_weight(FontWeight(f32::from(body.weight)))
+                    .text_size(px(f32::from(body.size_px)))
+                    .text_color(Self::settings_rgba(body.color))
+                    .child(
+                        self.hub
+                            .settings_mail_sources_heading(detail.mail_sources.len()),
+                    ),
+            );
             for (idx, source) in detail.mail_sources.iter().enumerate() {
                 let id_toggle = source.source_id.clone();
                 let id_remove = source.source_id.clone();
                 let next_enabled = !source.enabled;
                 let removal_armed = source.removal_armed;
-                let mut actions = h_flex().gap_2().child(Self::settings_choice_button(
+                let mut actions = h_flex().gap_2().child(self.settings_choice_button(
                     ("detail-mail-toggle", idx),
                     self.hub.settings_switch_label(source.enabled),
                     source.enabled,
@@ -840,37 +854,39 @@ impl XbabelHubView {
                     cx,
                 ));
                 if removal_armed {
-                    actions = actions
-                        .child(self.settings_action_button(
-                            ("detail-mail-disconnect", idx),
-                            self.hub
-                                .settings_account_action_label(SettingsAccountAction::Disconnect),
-                            false,
-                            filled_gold,
-                            move |this, _, cx| {
-                                if let Err(err) = this.hub.commit_settings_source_removal() {
-                                    this.onboarding_status = Some(onboarding_notice(
-                                        this.hub.settings_delete_failed(&err.to_string()),
-                                        false,
-                                    ));
-                                }
-                                cx.notify();
-                            },
-                            cx,
-                        ))
-                        .child(self.settings_action_button(
-                            ("detail-mail-cancel", idx),
-                            self.hub.settings_account_action_label(
-                                SettingsAccountAction::CancelRemoval,
-                            ),
-                            false,
-                            filled_gold,
-                            move |this, _, cx| {
-                                this.hub.cancel_settings_source_removal();
-                                cx.notify();
-                            },
-                            cx,
-                        ));
+                    actions =
+                        actions
+                            .child(self.settings_action_button(
+                                ("detail-mail-disconnect", idx),
+                                self.hub.settings_account_action_label(
+                                    SettingsAccountAction::Disconnect,
+                                ),
+                                false,
+                                filled_gold,
+                                move |this, _, cx| {
+                                    if let Err(err) = this.hub.commit_settings_source_removal() {
+                                        this.onboarding_status = Some(onboarding_notice(
+                                            this.hub.settings_delete_failed(&err.to_string()),
+                                            false,
+                                        ));
+                                    }
+                                    cx.notify();
+                                },
+                                cx,
+                            ))
+                            .child(self.settings_action_button(
+                                ("detail-mail-cancel", idx),
+                                self.hub.settings_account_action_label(
+                                    SettingsAccountAction::CancelRemoval,
+                                ),
+                                false,
+                                filled_gold,
+                                move |this, _, cx| {
+                                    this.hub.cancel_settings_source_removal();
+                                    cx.notify();
+                                },
+                                cx,
+                            ));
                 } else if source.can_remove {
                     actions = actions.child(self.settings_action_button(
                         ("detail-mail-remove", idx),
@@ -904,17 +920,14 @@ impl XbabelHubView {
                     && question.source_id == source.source_id
                 {
                     mails = mails.child(
-                        v_flex()
-                            .gap_1()
-                            .child(row)
-                            .child(
-                                div()
-                                    .font_family(meta.family)
-                                    .font_weight(FontWeight(f32::from(meta.weight)))
-                                    .text_size(px(f32::from(meta.size_px)))
-                                    .text_color(Self::settings_rgba(meta.color))
-                                    .child(question.prompt),
-                            ),
+                        v_flex().gap_1().child(row).child(
+                            div()
+                                .font_family(meta.family)
+                                .font_weight(FontWeight(f32::from(meta.weight)))
+                                .text_size(px(f32::from(meta.size_px)))
+                                .text_color(Self::settings_rgba(meta.color))
+                                .child(question.prompt),
+                        ),
                     );
                 } else {
                     mails = mails.child(row);
@@ -932,18 +945,16 @@ impl XbabelHubView {
                         .font_weight(FontWeight(f32::from(body.weight)))
                         .text_size(px(f32::from(body.size_px)))
                         .text_color(Self::settings_rgba(body.color))
-                        .child(
-                            self.hub.settings_address_book_sources_heading(
-                                detail.address_book_sources.len(),
-                            ),
-                        ),
+                        .child(self.hub.settings_address_book_sources_heading(
+                            detail.address_book_sources.len(),
+                        )),
                 );
             for (idx, source) in detail.address_book_sources.iter().enumerate() {
                 let id_toggle = source.source_id.clone();
                 let id_remove = source.source_id.clone();
                 let next_enabled = !source.enabled;
                 let removal_armed = source.removal_armed;
-                let mut actions = h_flex().gap_2().child(Self::settings_choice_button(
+                let mut actions = h_flex().gap_2().child(self.settings_choice_button(
                     ("detail-ab-toggle", idx),
                     self.hub.settings_switch_label(source.enabled),
                     source.enabled,
@@ -955,37 +966,39 @@ impl XbabelHubView {
                     cx,
                 ));
                 if removal_armed {
-                    actions = actions
-                        .child(self.settings_action_button(
-                            ("detail-ab-disconnect", idx),
-                            self.hub
-                                .settings_account_action_label(SettingsAccountAction::Disconnect),
-                            false,
-                            filled_gold,
-                            move |this, _, cx| {
-                                if let Err(err) = this.hub.commit_settings_source_removal() {
-                                    this.onboarding_status = Some(onboarding_notice(
-                                        this.hub.settings_delete_failed(&err.to_string()),
-                                        false,
-                                    ));
-                                }
-                                cx.notify();
-                            },
-                            cx,
-                        ))
-                        .child(self.settings_action_button(
-                            ("detail-ab-cancel", idx),
-                            self.hub.settings_account_action_label(
-                                SettingsAccountAction::CancelRemoval,
-                            ),
-                            false,
-                            filled_gold,
-                            move |this, _, cx| {
-                                this.hub.cancel_settings_source_removal();
-                                cx.notify();
-                            },
-                            cx,
-                        ));
+                    actions =
+                        actions
+                            .child(self.settings_action_button(
+                                ("detail-ab-disconnect", idx),
+                                self.hub.settings_account_action_label(
+                                    SettingsAccountAction::Disconnect,
+                                ),
+                                false,
+                                filled_gold,
+                                move |this, _, cx| {
+                                    if let Err(err) = this.hub.commit_settings_source_removal() {
+                                        this.onboarding_status = Some(onboarding_notice(
+                                            this.hub.settings_delete_failed(&err.to_string()),
+                                            false,
+                                        ));
+                                    }
+                                    cx.notify();
+                                },
+                                cx,
+                            ))
+                            .child(self.settings_action_button(
+                                ("detail-ab-cancel", idx),
+                                self.hub.settings_account_action_label(
+                                    SettingsAccountAction::CancelRemoval,
+                                ),
+                                false,
+                                filled_gold,
+                                move |this, _, cx| {
+                                    this.hub.cancel_settings_source_removal();
+                                    cx.notify();
+                                },
+                                cx,
+                            ));
                 } else if source.can_remove {
                     actions = actions.child(self.settings_action_button(
                         ("detail-ab-remove", idx),
@@ -1019,17 +1032,14 @@ impl XbabelHubView {
                     && question.source_id == source.source_id
                 {
                     books = books.child(
-                        v_flex()
-                            .gap_1()
-                            .child(row)
-                            .child(
-                                div()
-                                    .font_family(meta.family)
-                                    .font_weight(FontWeight(f32::from(meta.weight)))
-                                    .text_size(px(f32::from(meta.size_px)))
-                                    .text_color(Self::settings_rgba(meta.color))
-                                    .child(question.prompt),
-                            ),
+                        v_flex().gap_1().child(row).child(
+                            div()
+                                .font_family(meta.family)
+                                .font_weight(FontWeight(f32::from(meta.weight)))
+                                .text_size(px(f32::from(meta.size_px)))
+                                .text_color(Self::settings_rgba(meta.color))
+                                .child(question.prompt),
+                        ),
                     );
                 } else {
                     books = books.child(row);
@@ -2090,7 +2100,12 @@ impl XbabelHubView {
         let show_default_calendars = fields.contains(&SettingsField::WorkDefaultCalendar)
             || fields.contains(&SettingsField::PersonalDefaultCalendar);
         let show_language = fields.contains(&SettingsField::InterfaceLanguage);
-        let show_hub = show_jitsi || show_quiet_hours || show_default_calendars || show_language;
+        let show_text_size = fields.contains(&SettingsField::HubTextSize);
+        let show_hub = show_jitsi
+            || show_quiet_hours
+            || show_default_calendars
+            || show_language
+            || show_text_size;
         let show_babelfish = fields.contains(&SettingsField::BabelfishOptIn)
             || fields.contains(&SettingsField::BabelfishOllamaUrl)
             || fields.contains(&SettingsField::BabelfishModel)
@@ -2131,7 +2146,7 @@ impl XbabelHubView {
                     .id("settings-search-empty")
                     .font_family(surface::settings_meta().family)
                     .font_weight(FontWeight(f32::from(surface::settings_meta().weight)))
-                    .text_size(px(f32::from(surface::settings_meta().size_px)))
+                    .text_size(px(f32::from(self.step_size(surface::ShellStep::Meta))))
                     .text_color(Self::settings_rgba(surface::settings_meta().color))
                     .child(message),
             );
@@ -2182,9 +2197,9 @@ impl XbabelHubView {
                     .gap_4()
                     .px_4()
                     .pt_4()
-                    .child(Self::settings_page_header(selected_name))
+                    .child(self.settings_page_header(selected_name))
                     .when(selected == SettingsArea::Accounts, |row| {
-                        row.child(Self::settings_choice_button(
+                        row.child(self.settings_choice_button(
                             "settings-open-provider-catalog",
                             self.hub.settings_connect_account_or_service(),
                             matches!(
@@ -2265,7 +2280,7 @@ impl XbabelHubView {
                                     .font_weight(FontWeight(f32::from(
                                         surface::settings_body().weight,
                                     )))
-                                    .text_size(px(f32::from(surface::settings_body().size_px)))
+                                    .text_size(px(f32::from(self.step_size(surface::ShellStep::Body))))
                                     .text_color(Self::settings_rgba(surface::settings_body().color))
                                     .child(seal.title),
                             )
@@ -2276,7 +2291,7 @@ impl XbabelHubView {
                                         .font_weight(FontWeight(f32::from(
                                             surface::settings_meta().weight,
                                         )))
-                                        .text_size(px(f32::from(surface::settings_meta().size_px)))
+                                        .text_size(px(f32::from(self.step_size(surface::ShellStep::Meta))))
                                         .text_color(Self::settings_rgba(
                                             surface::settings_meta().color,
                                         ))
@@ -2392,7 +2407,7 @@ impl XbabelHubView {
                                                 surface::settings_body().weight,
                                             )))
                                             .text_size(px(f32::from(
-                                                surface::settings_body().size_px,
+                                                self.step_size(surface::ShellStep::Body),
                                             )))
                                             .text_color(Self::settings_rgba(
                                                 surface::settings_body().color,
@@ -2468,7 +2483,7 @@ impl XbabelHubView {
                                                 surface::settings_body().weight,
                                             )))
                                             .text_size(px(f32::from(
-                                                surface::settings_body().size_px,
+                                                self.step_size(surface::ShellStep::Body),
                                             )))
                                             .text_color(Self::settings_rgba(
                                                 surface::settings_body().color,
@@ -2509,7 +2524,7 @@ impl XbabelHubView {
                     )
                     .when_some(pending, |column, names| {
                         column
-                            .child(Self::settings_status_line(
+                            .child(self.settings_status_line(
                                 self.hub.hub_backup_replace_warning(&names),
                                 surface::SettingsStatus::Warning,
                             ))
@@ -2547,11 +2562,11 @@ impl XbabelHubView {
                     .child(
                         div()
                             .when(identified == Some(SettingsField::AccountConnect), Self::tint_identified).id("settings-field-account-connect")
-                            .font_family(surface::settings_body().family).font_weight(FontWeight(f32::from(surface::settings_body().weight))).text_size(px(f32::from(surface::settings_body().size_px))).text_color(Self::settings_rgba(surface::settings_body().color))
+                            .font_family(surface::settings_body().family).font_weight(FontWeight(f32::from(surface::settings_body().weight))).text_size(px(f32::from(self.step_size(surface::ShellStep::Body)))).text_color(Self::settings_rgba(surface::settings_body().color))
                             .child(self.hub.settings_field_label(SettingsField::AccountConnect)),
                     )
                     .when_some(back_label, |el, label| {
-                        el.child(Self::settings_choice_button(
+                        el.child(self.settings_choice_button(
                             "settings-back-to-account",
                             label,
                             false,
@@ -2571,7 +2586,7 @@ impl XbabelHubView {
                                 let selected = onboarding_kind_from_mode(mode) == kind;
                                 let title = entry.title.clone();
                                 let id = SharedString::from(format!("preset-catalog-{idx}"));
-                                Self::settings_choice_button(
+                                self.settings_choice_button(
                                     id,
                                     title,
                                     selected,
@@ -2586,14 +2601,14 @@ impl XbabelHubView {
                                 )
                             })),
                     )
-                    .child(div().font_family(surface::settings_meta().family).font_weight(FontWeight(f32::from(surface::settings_meta().weight))).text_size(px(f32::from(surface::settings_meta().size_px))).text_color(Self::settings_rgba(surface::settings_meta().color)).child(hint))
+                    .child(div().font_family(surface::settings_meta().family).font_weight(FontWeight(f32::from(surface::settings_meta().weight))).text_size(px(f32::from(self.step_size(surface::ShellStep::Meta)))).text_color(Self::settings_rgba(surface::settings_meta().color)).child(hint))
                     .when(required.name, |el| {
                         el.child(
                             v_flex()
                                 .gap_1()
                                 .child(
                                     div()
-                                        .font_family(surface::settings_meta().family).font_weight(FontWeight(f32::from(surface::settings_meta().weight))).text_size(px(f32::from(surface::settings_meta().size_px))).text_color(Self::settings_rgba(surface::settings_meta().color))
+                                        .font_family(surface::settings_meta().family).font_weight(FontWeight(f32::from(surface::settings_meta().weight))).text_size(px(f32::from(self.step_size(surface::ShellStep::Meta)))).text_color(Self::settings_rgba(surface::settings_meta().color))
                                         .child(if is_matrix {
                                             self.hub.settings_matrix_device_label()
                                         } else if is_slack {
@@ -2613,7 +2628,7 @@ impl XbabelHubView {
                                 .gap_1()
                                 .child(
                                     div()
-                                        .font_family(surface::settings_meta().family).font_weight(FontWeight(f32::from(surface::settings_meta().weight))).text_size(px(f32::from(surface::settings_meta().size_px))).text_color(Self::settings_rgba(surface::settings_meta().color))
+                                        .font_family(surface::settings_meta().family).font_weight(FontWeight(f32::from(surface::settings_meta().weight))).text_size(px(f32::from(self.step_size(surface::ShellStep::Meta)))).text_color(Self::settings_rgba(surface::settings_meta().color))
                                         .child(if is_imap {
                                             self.hub.settings_imap_host_label()
                                         } else if is_carddav {
@@ -2639,7 +2654,7 @@ impl XbabelHubView {
                         el.child(
                             v_flex()
                                 .gap_1()
-                                .child(div().font_family(surface::settings_meta().family).font_weight(FontWeight(f32::from(surface::settings_meta().weight))).text_size(px(f32::from(surface::settings_meta().size_px))).text_color(Self::settings_rgba(surface::settings_meta().color)).child(
+                                .child(div().font_family(surface::settings_meta().family).font_weight(FontWeight(f32::from(surface::settings_meta().weight))).text_size(px(f32::from(self.step_size(surface::ShellStep::Meta)))).text_color(Self::settings_rgba(surface::settings_meta().color)).child(
                                     if is_google {
                                         self.hub.settings_google_client_label()
                                     } else if is_imap {
@@ -2666,7 +2681,7 @@ impl XbabelHubView {
                             el.child(
                                 v_flex()
                                     .gap_1()
-                                    .child(div().font_family(surface::settings_meta().family).font_weight(FontWeight(f32::from(surface::settings_meta().weight))).text_size(px(f32::from(surface::settings_meta().size_px))).text_color(Self::settings_rgba(surface::settings_meta().color)).child(
+                                    .child(div().font_family(surface::settings_meta().family).font_weight(FontWeight(f32::from(surface::settings_meta().weight))).text_size(px(f32::from(self.step_size(surface::ShellStep::Meta)))).text_color(Self::settings_rgba(surface::settings_meta().color)).child(
                                         if is_google {
                                             self.hub.settings_google_secret_label()
                                         } else if is_imap {
@@ -2696,14 +2711,14 @@ impl XbabelHubView {
                             .child(
                                 h_flex()
                                     .gap_2()
-                                    .child(Self::settings_choice_button(
+                                    .child(self.settings_choice_button(
                                         "onb-ctx-work",
                                         self.hub.context_choice_label(ContextKind::Work),
                                         self.onboarding_context == ContextKind::Work,
                                         |this, _, _| this.onboarding_context = ContextKind::Work,
                                         cx,
                                     ))
-                                    .child(Self::settings_choice_button(
+                                    .child(self.settings_choice_button(
                                         "onb-ctx-pers",
                                         self.hub.context_choice_label(ContextKind::Personal),
                                         self.onboarding_context == ContextKind::Personal,
@@ -2749,7 +2764,7 @@ impl XbabelHubView {
                                 cx,
                             ))
                             .when_some(self.onboarding_status.clone(), |el, status| {
-                                el.child(Self::settings_notice(status))
+                                el.child(self.settings_notice(status))
                             }),
                     ),
                 )
@@ -2765,7 +2780,7 @@ impl XbabelHubView {
                         .gap_2()
                         .child(
                             div()
-                                .font_family(surface::settings_body().family).font_weight(FontWeight(f32::from(surface::settings_body().weight))).text_size(px(f32::from(surface::settings_body().size_px))).text_color(Self::settings_rgba(surface::settings_body().color))
+                                .font_family(surface::settings_body().family).font_weight(FontWeight(f32::from(surface::settings_body().weight))).text_size(px(f32::from(self.step_size(surface::ShellStep::Body)))).text_color(Self::settings_rgba(surface::settings_body().color))
                                 .child(self.hub.settings_connected_chats()),
                         )
                         .children(chat_account_rows.into_iter().enumerate().map(
@@ -2780,11 +2795,11 @@ impl XbabelHubView {
                                     .p_2()
                                     .rounded_md()
                                     .bg(Self::settings_rgba(surface::settings_card()))
-                                    .child(div().font_family(surface::settings_body().family).font_weight(FontWeight(f32::from(surface::settings_body().weight))).text_size(px(f32::from(surface::settings_body().size_px))).text_color(Self::settings_rgba(surface::settings_body().color)).child(label))
+                                    .child(div().font_family(surface::settings_body().family).font_weight(FontWeight(f32::from(surface::settings_body().weight))).text_size(px(f32::from(self.step_size(surface::ShellStep::Body)))).text_color(Self::settings_rgba(surface::settings_body().color)).child(label))
                                     .child(
                                         h_flex()
                                             .gap_2()
-                                            .child(Self::settings_choice_button(
+                                            .child(self.settings_choice_button(
                                                 ("chat-toggle", idx),
                                                 self.hub.settings_switch_label(enabled),
                                                 enabled,
@@ -2863,13 +2878,13 @@ impl XbabelHubView {
                     .child(
                         div()
                             .when(identified == Some(SettingsField::AccountRemove), Self::tint_identified).id("settings-field-account-remove")
-                            .font_family(surface::settings_body().family).font_weight(FontWeight(f32::from(surface::settings_body().weight))).text_size(px(f32::from(surface::settings_body().size_px))).text_color(Self::settings_rgba(surface::settings_body().color))
+                            .font_family(surface::settings_body().family).font_weight(FontWeight(f32::from(surface::settings_body().weight))).text_size(px(f32::from(self.step_size(surface::ShellStep::Body)))).text_color(Self::settings_rgba(surface::settings_body().color))
                             .child(self.hub.settings_field_label(SettingsField::AccountRemove)),
                     )
                     .when(sources.is_empty(), |el| {
                         el.child(
                             div()
-                                .font_family(surface::settings_meta().family).font_weight(FontWeight(f32::from(surface::settings_meta().weight))).text_size(px(f32::from(surface::settings_meta().size_px))).text_color(Self::settings_rgba(surface::settings_meta().color))
+                                .font_family(surface::settings_meta().family).font_weight(FontWeight(f32::from(surface::settings_meta().weight))).text_size(px(f32::from(self.step_size(surface::ShellStep::Meta)))).text_color(Self::settings_rgba(surface::settings_meta().color))
                                 .child(self.hub.settings_empty_sources()),
                         )
                     })
@@ -2886,7 +2901,7 @@ impl XbabelHubView {
                             .settings_source_removal_question()
                             .filter(|q| q.source_id == src.source_id);
                         let armed = src.removal_armed;
-                        let mut actions = h_flex().gap_2().child(Self::settings_choice_button(
+                        let mut actions = h_flex().gap_2().child(self.settings_choice_button(
                             ("src-toggle", idx),
                             self.hub.settings_switch_label(src.enabled),
                             src.enabled,
@@ -2979,7 +2994,7 @@ impl XbabelHubView {
                                                         surface::settings_body().weight,
                                                     )))
                                                     .text_size(px(f32::from(
-                                                        surface::settings_body().size_px,
+                                                        self.step_size(surface::ShellStep::Body),
                                                     )))
                                                     .text_color(Self::settings_rgba(
                                                         surface::settings_body().color,
@@ -2993,7 +3008,7 @@ impl XbabelHubView {
                                                         surface::settings_meta().weight,
                                                     )))
                                                     .text_size(px(f32::from(
-                                                        surface::settings_meta().size_px,
+                                                        self.step_size(surface::ShellStep::Meta),
                                                     )))
                                                     .text_color(Self::settings_rgba(
                                                         surface::settings_meta().color,
@@ -3003,7 +3018,7 @@ impl XbabelHubView {
                                     )
                                     .child(
                                         div()
-                                            .font_family(surface::settings_meta().family).font_weight(FontWeight(f32::from(surface::settings_meta().weight))).text_size(px(f32::from(surface::settings_meta().size_px))).text_color(Self::settings_rgba(surface::settings_meta().color))
+                                            .font_family(surface::settings_meta().family).font_weight(FontWeight(f32::from(surface::settings_meta().weight))).text_size(px(f32::from(self.step_size(surface::ShellStep::Meta)))).text_color(Self::settings_rgba(surface::settings_meta().color))
                                             .child(access_badge),
                                     ),
                             )
@@ -3018,7 +3033,7 @@ impl XbabelHubView {
                                         .font_weight(FontWeight(f32::from(
                                             surface::settings_meta().weight,
                                         )))
-                                        .text_size(px(f32::from(surface::settings_meta().size_px)))
+                                        .text_size(px(f32::from(self.step_size(surface::ShellStep::Meta))))
                                         .text_color(Self::settings_rgba(
                                             surface::settings_meta().color,
                                         ))
@@ -3042,7 +3057,7 @@ impl XbabelHubView {
                         .gap_2()
                         .child(
                             div()
-                                .font_family(surface::settings_body().family).font_weight(FontWeight(f32::from(surface::settings_body().weight))).text_size(px(f32::from(surface::settings_body().size_px))).text_color(Self::settings_rgba(surface::settings_body().color))
+                                .font_family(surface::settings_body().family).font_weight(FontWeight(f32::from(surface::settings_body().weight))).text_size(px(f32::from(self.step_size(surface::ShellStep::Body)))).text_color(Self::settings_rgba(surface::settings_body().color))
                                 .child(self.hub.settings_teams_sessions_heading()),
                         )
                         .children(teams_specs.into_iter().enumerate().map(|(idx, spec)| {
@@ -3074,12 +3089,12 @@ impl XbabelHubView {
                                     v_flex()
                                         .gap_1()
                                         .child(
-                                            div().font_family(surface::settings_body().family).font_weight(FontWeight(f32::from(surface::settings_body().weight))).text_size(px(f32::from(surface::settings_body().size_px))).text_color(Self::settings_rgba(surface::settings_body().color)).child(format!(
+                                            div().font_family(surface::settings_body().family).font_weight(FontWeight(f32::from(surface::settings_body().weight))).text_size(px(f32::from(self.step_size(surface::ShellStep::Body)))).text_color(Self::settings_rgba(surface::settings_body().color)).child(format!(
                                                 "{} · {mode_txt}",
                                                 spec.account_id.0
                                             )),
                                         )
-                                        .child(div().font_family(surface::settings_meta().family).font_weight(FontWeight(f32::from(surface::settings_meta().weight))).text_size(px(f32::from(surface::settings_meta().size_px))).text_color(Self::settings_rgba(surface::settings_meta().color)).child(
+                                        .child(div().font_family(surface::settings_meta().family).font_weight(FontWeight(f32::from(surface::settings_meta().weight))).text_size(px(f32::from(self.step_size(surface::ShellStep::Meta)))).text_color(Self::settings_rgba(surface::settings_meta().color)).child(
                                             self.hub.settings_teams_profile_line(
                                                 &spec.partition_name,
                                                 spec.entry_url(),
@@ -3189,7 +3204,7 @@ impl XbabelHubView {
                                     .font_weight(FontWeight(f32::from(
                                         surface::settings_body().weight,
                                     )))
-                                    .text_size(px(f32::from(surface::settings_body().size_px)))
+                                    .text_size(px(f32::from(self.step_size(surface::ShellStep::Body))))
                                     .text_color(Self::settings_rgba(surface::settings_body().color))
                                     .child(card.title),
                             )
@@ -3212,7 +3227,7 @@ impl XbabelHubView {
                                                     surface::settings_meta().weight,
                                                 )))
                                                 .text_size(px(f32::from(
-                                                    surface::settings_meta().size_px,
+                                                    self.step_size(surface::ShellStep::Meta),
                                                 )))
                                                 .text_color(Self::settings_rgba(
                                                     surface::settings_meta().color,
@@ -3224,7 +3239,7 @@ impl XbabelHubView {
                                         .child(
                                             h_flex()
                                                 .gap_1()
-                                                .child(Self::settings_choice_button(
+                                                .child(self.settings_choice_button(
                                                     "lang-de",
                                                     control.german_option.clone(),
                                                     active == InterfaceLanguage::German,
@@ -3237,7 +3252,7 @@ impl XbabelHubView {
                                                     },
                                                     cx,
                                                 ))
-                                                .child(Self::settings_choice_button(
+                                                .child(self.settings_choice_button(
                                                     "lang-en",
                                                     control.english_option.clone(),
                                                     active == InterfaceLanguage::English,
@@ -3247,6 +3262,64 @@ impl XbabelHubView {
                                                             window,
                                                             cx,
                                                         );
+                                                    },
+                                                    cx,
+                                                )),
+                                        ),
+                                )
+                            })
+                            .when(show_text_size, |card_el| {
+                                let control = self.hub.hub_text_size_control();
+                                let active = self.hub.hub_text_size();
+                                card_el.child(
+                                    h_flex()
+                                        .items_center()
+                                        .justify_between()
+                                        .gap_3()
+                                        .child(
+                                            div()
+                                                .when(
+                                                    identified
+                                                        == Some(SettingsField::HubTextSize),
+                                                    Self::tint_identified,
+                                                )
+                                                .id("settings-field-text-size")
+                                                .font_family(surface::settings_meta().family)
+                                                .font_weight(FontWeight(f32::from(
+                                                    surface::settings_meta().weight,
+                                                )))
+                                                .text_size(px(f32::from(self.step_size(
+                                                    surface::ShellStep::Meta,
+                                                ))))
+                                                .text_color(Self::settings_rgba(
+                                                    surface::settings_meta().color,
+                                                ))
+                                                .child(self.hub.settings_field_label(
+                                                    SettingsField::HubTextSize,
+                                                )),
+                                        )
+                                        .child(
+                                            h_flex()
+                                                .gap_1()
+                                                .child(self.settings_choice_button(
+                                                    "text-size-standard",
+                                                    control.standard_option.clone(),
+                                                    active == HubTextSize::Standard,
+                                                    |this, _, _| {
+                                                        let _ = this
+                                                            .hub
+                                                            .set_hub_text_size(HubTextSize::Standard);
+                                                    },
+                                                    cx,
+                                                ))
+                                                .child(self.settings_choice_button(
+                                                    "text-size-larger",
+                                                    control.larger_option.clone(),
+                                                    active == HubTextSize::Larger,
+                                                    |this, _, _| {
+                                                        let _ = this
+                                                            .hub
+                                                            .set_hub_text_size(HubTextSize::Larger);
                                                     },
                                                     cx,
                                                 )),
@@ -3271,7 +3344,7 @@ impl XbabelHubView {
                                                     surface::settings_meta().weight,
                                                 )))
                                                 .text_size(px(f32::from(
-                                                    surface::settings_meta().size_px,
+                                                    self.step_size(surface::ShellStep::Meta),
                                                 )))
                                                 .text_color(Self::settings_rgba(
                                                     surface::settings_meta().color,
@@ -3304,7 +3377,7 @@ impl XbabelHubView {
                                     .font_weight(FontWeight(f32::from(
                                         surface::settings_body().weight,
                                     )))
-                                    .text_size(px(f32::from(surface::settings_body().size_px)))
+                                    .text_size(px(f32::from(self.step_size(surface::ShellStep::Body))))
                                     .text_color(Self::settings_rgba(surface::settings_body().color))
                                     .child(card.title),
                             )
@@ -3328,7 +3401,7 @@ impl XbabelHubView {
                                                         surface::settings_meta().weight,
                                                     )))
                                                     .text_size(px(f32::from(
-                                                        surface::settings_meta().size_px,
+                                                        self.step_size(surface::ShellStep::Meta),
                                                     )))
                                                     .text_color(Self::settings_rgba(
                                                         surface::settings_meta().color,
@@ -3337,7 +3410,7 @@ impl XbabelHubView {
                                                         SettingsField::WorkQuietHours,
                                                     )),
                                             )
-                                            .child(Self::settings_choice_button(
+                                            .child(self.settings_choice_button(
                                                 "qh-work-toggle",
                                                 format!(
                                                     "Arbeit ({:02}-{:02}h): {}",
@@ -3375,7 +3448,7 @@ impl XbabelHubView {
                                                         surface::settings_meta().weight,
                                                     )))
                                                     .text_size(px(f32::from(
-                                                        surface::settings_meta().size_px,
+                                                        self.step_size(surface::ShellStep::Meta),
                                                     )))
                                                     .text_color(Self::settings_rgba(
                                                         surface::settings_meta().color,
@@ -3384,7 +3457,7 @@ impl XbabelHubView {
                                                         SettingsField::PersonalQuietHours,
                                                     )),
                                             )
-                                            .child(Self::settings_choice_button(
+                                            .child(self.settings_choice_button(
                                                 "qh-pers-toggle",
                                                 format!(
                                                     "Privat ({:02}-{:02}h): {}",
@@ -3432,7 +3505,7 @@ impl XbabelHubView {
                                                             surface::settings_meta().weight,
                                                         )))
                                                         .text_size(px(f32::from(
-                                                            surface::settings_meta().size_px,
+                                                            self.step_size(surface::ShellStep::Meta),
                                                         )))
                                                         .text_color(Self::settings_rgba(
                                                             surface::settings_meta().color,
@@ -3446,7 +3519,7 @@ impl XbabelHubView {
                                                         let sid = s.source_id.clone();
                                                         let active = work_default_id.as_deref()
                                                             == Some(sid.as_str());
-                                                        Self::settings_labeled_choice_button(
+                                                        self.settings_labeled_choice_button(
                                                             ("def-work", i),
                                                             s.name.clone(),
                                                             s.account_label.clone(),
@@ -3485,7 +3558,7 @@ impl XbabelHubView {
                                                             surface::settings_meta().weight,
                                                         )))
                                                         .text_size(px(f32::from(
-                                                            surface::settings_meta().size_px,
+                                                            self.step_size(surface::ShellStep::Meta),
                                                         )))
                                                         .text_color(Self::settings_rgba(
                                                             surface::settings_meta().color,
@@ -3500,7 +3573,7 @@ impl XbabelHubView {
                                                         let sid = s.source_id.clone();
                                                         let active = pers_default_id.as_deref()
                                                             == Some(sid.as_str());
-                                                        Self::settings_labeled_choice_button(
+                                                        self.settings_labeled_choice_button(
                                                             ("def-pers", i),
                                                             s.name.clone(),
                                                             s.account_label.clone(),
@@ -3577,7 +3650,7 @@ impl XbabelHubView {
                                                     surface::settings_body().weight,
                                                 )))
                                                 .text_size(px(f32::from(
-                                                    surface::settings_body().size_px,
+                                                    self.step_size(surface::ShellStep::Body),
                                                 )))
                                                 .text_color(Self::settings_rgba(
                                                     surface::settings_body().color,
@@ -3592,7 +3665,7 @@ impl XbabelHubView {
                                                         surface::settings_meta().weight,
                                                     )))
                                                     .text_size(px(f32::from(
-                                                        surface::settings_meta().size_px,
+                                                        self.step_size(surface::ShellStep::Meta),
                                                     )))
                                                     .text_color(Self::settings_rgba(
                                                         surface::settings_meta().color,
@@ -3618,7 +3691,7 @@ impl XbabelHubView {
                                                     surface::settings_meta().weight,
                                                 )))
                                                 .text_size(px(f32::from(
-                                                    surface::settings_meta().size_px,
+                                                    self.step_size(surface::ShellStep::Meta),
                                                 )))
                                                 .text_color(Self::settings_rgba(
                                                     surface::settings_meta().color,
@@ -3627,7 +3700,7 @@ impl XbabelHubView {
                                                     SettingsField::BabelfishOptIn,
                                                 )),
                                         )
-                                        .child(Self::settings_choice_button(
+                                        .child(self.settings_choice_button(
                                             "babelfish-toggle",
                                             self.hub.settings_switch_label(babelfish_enabled),
                                             babelfish_enabled,
@@ -3681,7 +3754,7 @@ impl XbabelHubView {
                                                     surface::settings_meta().weight,
                                                 )))
                                                 .text_size(px(f32::from(
-                                                    surface::settings_meta().size_px,
+                                                    self.step_size(surface::ShellStep::Meta),
                                                 )))
                                                 .text_color(Self::settings_rgba(
                                                     surface::settings_meta().color,
@@ -3709,7 +3782,7 @@ impl XbabelHubView {
                                                     surface::settings_meta().weight,
                                                 )))
                                                 .text_size(px(f32::from(
-                                                    surface::settings_meta().size_px,
+                                                    self.step_size(surface::ShellStep::Meta),
                                                 )))
                                                 .text_color(Self::settings_rgba(
                                                     surface::settings_meta().color,
@@ -3743,7 +3816,7 @@ impl XbabelHubView {
                                                     surface::settings_meta().weight,
                                                 )))
                                                 .text_size(px(f32::from(
-                                                    surface::settings_meta().size_px,
+                                                    self.step_size(surface::ShellStep::Meta),
                                                 )))
                                                 .text_color(Self::settings_rgba(
                                                     surface::settings_meta().color,
@@ -3800,7 +3873,7 @@ impl XbabelHubView {
                         ),
                 )
             })
-            .child(div().font_family(surface::settings_meta().family).font_weight(FontWeight(f32::from(surface::settings_meta().weight))).text_size(px(f32::from(surface::settings_meta().size_px))).text_color(Self::settings_rgba(surface::settings_meta().color)).child(format!(
+            .child(div().font_family(surface::settings_meta().family).font_weight(FontWeight(f32::from(surface::settings_meta().weight))).text_size(px(f32::from(self.step_size(surface::ShellStep::Meta)))).text_color(Self::settings_rgba(surface::settings_meta().color)).child(format!(
                 "Config: {} | SQLite: {} | Secrets: OS-Keyring",
                 self.paths.config_file.display(),
                 self.paths.sqlite_db.display()

@@ -9,9 +9,9 @@ impl XbabelHubView {
         };
         let shell = surface::page_shell(surface::ShellPage::PersonSheet);
         let card = surface_rgba(shell.card);
-        let title = Self::shell_face(surface::ShellPage::PersonSheet, surface::ShellStep::Title);
-        let body = Self::shell_face(surface::ShellPage::PersonSheet, surface::ShellStep::Body);
-        let meta = Self::shell_face(surface::ShellPage::PersonSheet, surface::ShellStep::Meta);
+        let title = self.shell_face(surface::ShellPage::PersonSheet, surface::ShellStep::Title);
+        let body = self.shell_face(surface::ShellPage::PersonSheet, surface::ShellStep::Body);
+        let meta = self.shell_face(surface::ShellPage::PersonSheet, surface::ShellStep::Meta);
         let warning = surface::status(surface::StatusRole::Warning);
         let paints = self.chats_and_calls_paints();
 

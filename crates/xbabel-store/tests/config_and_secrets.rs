@@ -111,6 +111,7 @@ fn missing_config_returns_defaults_and_round_trips_without_secrets() {
         plugin_accounts: Vec::new(),
         babelfish: BabelfishConfig::default(),
         interface_language: None,
+        hub_text_size: xbabel_core::HubTextSize::Standard,
         call_cockpit: xbabel_core::CallCockpitLayout::default(),
     };
 

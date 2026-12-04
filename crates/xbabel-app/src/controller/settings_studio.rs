@@ -27,6 +27,7 @@ impl HubController {
                 subtitle: None,
                 fields: vec![
                     SettingsField::InterfaceLanguage,
+                    SettingsField::HubTextSize,
                     SettingsField::JitsiBaseUrl,
                 ],
             },

@@ -17,7 +17,7 @@ use chrono::{
     Utc, Weekday,
 };
 use controller::{
-    CalendarView, CdpGraphProbe, EventDraft, HubController, HubOpenMode, HubSection,
+    CalendarView, CdpGraphProbe, EventDraft, HubController, HubOpenMode, HubSection, HubTextSize,
     InterfaceLanguage, MeetingLinkChoice, OnboardingProviderKind, PaletteItem, PaletteOutcome,
     SettingsAccountAction, SettingsAccountStatus, SettingsArea, SettingsAreaEntry, SettingsField,
     SettingsStudioCard, SettingsStudioPaneMode, local_day_changed,
@@ -46,8 +46,7 @@ use xbabel_core::{
 use xbabel_slack::{SlackOauthPkce, exchange_slack_oauth_code};
 use xbabel_stage::chromium::ChromiumStageController;
 use xbabel_store::{
-    HubConfig, OsKeyringSecretStore, SecretStore, SqliteHubStore, XdgPaths,
-    load_config,
+    HubConfig, OsKeyringSecretStore, SecretStore, SqliteHubStore, XdgPaths, load_config,
 };
 use xbabel_teams::session::{TeamsLaunchMode, TeamsSessionManager, install_runtime_graph_token};
 use xbabel_teams::{TeamsAccountKind, TeamsSessionSpec};
@@ -299,9 +298,8 @@ impl XbabelHubView {
         );
         let account_label_input =
             cx.new(|cx| InputState::new(window, cx).placeholder(hub.settings_name_placeholder()));
-        let reauth_secret_input = cx.new(|cx| {
-            InputState::new(window, cx).placeholder(hub.settings_password_placeholder())
-        });
+        let reauth_secret_input = cx
+            .new(|cx| InputState::new(window, cx).placeholder(hub.settings_password_placeholder()));
         let _account_label_sub = cx.subscribe_in(
             &account_label_input,
             window,
@@ -454,14 +452,25 @@ impl XbabelHubView {
         );
     }
 
-    fn shell_face(page: surface::ShellPage, step: surface::ShellStep) -> surface::TypeFace {
+    fn step_size(&self, step: surface::ShellStep) -> u16 {
+        let scale = self.hub.hub_text_scale();
+        match step {
+            surface::ShellStep::Title => scale.title_px,
+            surface::ShellStep::Body => scale.body_px,
+            surface::ShellStep::Meta => scale.meta_px,
+        }
+    }
+
+    fn shell_face(&self, page: surface::ShellPage, step: surface::ShellStep) -> surface::TypeFace {
         let shell = surface::page_shell(page);
         let listed = shell.steps.into_iter().any(|candidate| candidate == step);
-        if shell.header_count == 1 && step == surface::ShellStep::Title && listed {
+        let mut face = if shell.header_count == 1 && step == surface::ShellStep::Title && listed {
             shell.header
         } else {
             surface::shell_type(step)
-        }
+        };
+        face.size_px = self.step_size(step);
+        face
     }
 
     fn shell_text(face: surface::TypeFace, label: impl Into<SharedString>) -> AnyElement {
@@ -628,8 +637,10 @@ impl XbabelHubView {
             .text_color(Self::settings_rgba(role.color))
     }
 
-    fn settings_meta_text() -> Div {
-        Self::settings_type_div(surface::settings_meta())
+    fn settings_meta_text(&self) -> Div {
+        let mut meta = surface::settings_meta();
+        meta.size_px = self.step_size(surface::ShellStep::Meta);
+        Self::settings_type_div(meta)
     }
 
     fn tint_identified(el: Div) -> Div {
@@ -639,8 +650,9 @@ impl XbabelHubView {
         el.bg(Self::settings_rgba(tint)).rounded_sm().px_1()
     }
 
-    fn settings_page_header(label: impl Into<SharedString>) -> Div {
-        let header = surface::settings_page_headers()[0];
+    fn settings_page_header(&self, label: impl Into<SharedString>) -> Div {
+        let mut header = surface::settings_page_headers()[0];
+        header.size_px = self.step_size(surface::ShellStep::Title);
         Self::settings_type_div(header).child(label.into())
     }
 }
@@ -660,10 +672,12 @@ fn onboarding_notice(message: impl Into<String>, failure: bool) -> OnboardingNot
 
 impl XbabelHubView {
     fn settings_status_line(
+        &self,
         message: impl Into<SharedString>,
         status: surface::SettingsStatus,
     ) -> Div {
-        let meta = surface::settings_meta();
+        let mut meta = surface::settings_meta();
+        meta.size_px = self.step_size(surface::ShellStep::Meta);
         div()
             .font_family(meta.family)
             .font_weight(FontWeight(f32::from(meta.weight)))
@@ -672,10 +686,10 @@ impl XbabelHubView {
             .child(message.into())
     }
 
-    fn settings_notice(notice: OnboardingNotice) -> Div {
+    fn settings_notice(&self, notice: OnboardingNotice) -> Div {
         match notice.status {
-            Some(status) => Self::settings_status_line(notice.message, status),
-            None => Self::settings_meta_text().child(notice.message),
+            Some(status) => self.settings_status_line(notice.message, status),
+            None => self.settings_meta_text().child(notice.message),
         }
     }
 
@@ -684,6 +698,7 @@ impl XbabelHubView {
         U: Into<SharedString>,
         V: Fn(&mut Self, &mut Window, &mut Context<Self>) + 'static,
     >(
+        &self,
         id: T,
         label: U,
         active: bool,
@@ -695,7 +710,8 @@ impl XbabelHubView {
         } else {
             surface::NavigationState::Inactive
         });
-        let copy = surface::settings_body();
+        let mut copy = surface::settings_body();
+        copy.size_px = self.step_size(surface::ShellStep::Body);
         div()
             .id(id)
             .px_2()
@@ -722,6 +738,7 @@ impl XbabelHubView {
         S: Into<SharedString>,
         V: Fn(&mut Self, &mut Window, &mut Context<Self>) + 'static,
     >(
+        &self,
         id: T,
         label: U,
         account_label: S,
@@ -734,8 +751,10 @@ impl XbabelHubView {
         } else {
             surface::NavigationState::Inactive
         });
-        let copy = surface::settings_body();
-        let meta = surface::settings_meta();
+        let mut copy = surface::settings_body();
+        copy.size_px = self.step_size(surface::ShellStep::Body);
+        let mut meta = surface::settings_meta();
+        meta.size_px = self.step_size(surface::ShellStep::Meta);
         div()
             .id(id)
             .px_2()
@@ -800,7 +819,8 @@ impl XbabelHubView {
         if background.is_some() {
             filled.set(true);
         }
-        let copy = surface::settings_body();
+        let mut copy = surface::settings_body();
+        copy.size_px = self.step_size(surface::ShellStep::Body);
         div()
             .id(id)
             .px_3()
@@ -862,6 +882,7 @@ impl XbabelHubView {
         U: Into<SharedString>,
         V: Fn(&mut Self, &mut Window, &mut Context<Self>) + 'static,
     >(
+        &self,
         id: T,
         label: U,
         active: bool,
@@ -873,7 +894,8 @@ impl XbabelHubView {
         } else {
             surface::NavigationState::Inactive
         });
-        let copy = surface::calendar_body();
+        let mut copy = surface::calendar_body();
+        copy.size_px = self.step_size(surface::ShellStep::Body);
         div()
             .id(id)
             .px_2()
