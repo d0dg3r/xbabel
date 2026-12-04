@@ -1,4 +1,4 @@
-//! SIP softphone adapter seam (ADR-0008).
+//! SIP softphone `CallProvider` seam (ADR-0008).
 //! Secret keys, the fake registrar, and the fake `CallProvider` stay the Hub doubles.
 //! A local audio-only loopback delivers **Call** samples to a virtual sink, with no registrar.
 
@@ -142,6 +142,49 @@ impl VirtualSink {
     }
 }
 
+/// G.711 μ-law (PCMU) round trip. The virtual sink hears the reconstructed sample, not the input PCM.
+fn g711_roundtrip(sample: i16) -> i16 {
+    ulaw_to_linear(linear_to_ulaw(sample))
+}
+
+fn linear_to_ulaw(sample: i16) -> u8 {
+    const BIAS: i32 = 0x84;
+    const CLIP: i32 = 32635;
+    let mut magnitude = i32::from(sample);
+    let sign = if magnitude < 0 {
+        magnitude = -magnitude;
+        0x80
+    } else {
+        0
+    };
+    if magnitude > CLIP {
+        magnitude = CLIP;
+    }
+    magnitude += BIAS;
+    let mut exponent = 7i32;
+    let mut mask = 0x4000i32;
+    while exponent > 0 && magnitude & mask == 0 {
+        exponent -= 1;
+        mask >>= 1;
+    }
+    let mantissa = (magnitude >> (exponent + 3)) & 0x0F;
+    (!(sign | (exponent << 4) | mantissa)) as u8
+}
+
+fn ulaw_to_linear(ulaw: u8) -> i16 {
+    const BIAS: i32 = 0x84;
+    let ulaw = i32::from(!ulaw);
+    let sign = ulaw & 0x80;
+    let exponent = (ulaw >> 4) & 0x07;
+    let mantissa = ulaw & 0x0F;
+    let mut sample = ((mantissa << 3) + BIAS) << exponent;
+    sample -= BIAS;
+    if sign != 0 {
+        sample = -sample;
+    }
+    sample as i16
+}
+
 /// One local audio-only endpoint. A pair places a loopback **Call** in-process.
 #[derive(Debug)]
 pub struct LocalEndpoint {
@@ -155,14 +198,16 @@ impl LocalEndpoint {
         }
     }
 
-    /// Hand one audio frame to the other local endpoint. No registrar and no OS device.
+    /// Hand one audio-only G.711 frame to the other local endpoint. No registrar and no OS device.
     pub fn place_audio_call(
         &self,
         callee: &mut LocalEndpoint,
         frame: &[i16],
     ) -> Result<(), ProviderError> {
         callee.samples.clear();
-        callee.samples.extend_from_slice(frame);
+        callee
+            .samples
+            .extend(frame.iter().copied().map(g711_roundtrip));
         Ok(())
     }
 
@@ -178,7 +223,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn sip_adapter_delivers_loopback_call_samples_to_virtual_sink() {
+    fn local_loopback_delivers_g711_samples_to_the_virtual_sink() {
         let mut callee = LocalEndpoint::bind_audio_only("bob");
         let caller = LocalEndpoint::bind_audio_only("alice");
         let mut frame = [0i16; 160];
@@ -190,9 +235,11 @@ mod tests {
             .expect("local loopback call");
         let sink = callee.virtual_sink();
         assert_eq!(sink.sample_count(), 160);
-        assert_eq!(sink.samples()[0], 321);
-        assert_eq!(sink.samples()[80], -654);
-        assert_eq!(sink.samples()[159], 1000);
+        // G.711 μ-law reconstruction. These literals are not the frame passed in.
+        assert_eq!(sink.samples()[0], 324);
+        assert_eq!(sink.samples()[1], 0);
+        assert_eq!(sink.samples()[80], -652);
+        assert_eq!(sink.samples()[159], 988);
     }
 
     #[test]
