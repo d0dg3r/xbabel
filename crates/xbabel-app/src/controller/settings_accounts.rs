@@ -198,19 +198,18 @@ impl HubController {
                 .unwrap_or(actions.len());
             actions.insert(insert_at, SettingsAccountAction::SignInAgain);
         }
-        if self.armed_account_removal.as_ref() == Some(&summary.account_id) {
-            if let Some(remove_at) = actions
+        if self.armed_account_removal.as_ref() == Some(&summary.account_id)
+            && let Some(remove_at) = actions
                 .iter()
                 .position(|action| *action == SettingsAccountAction::Remove)
-            {
-                actions.splice(
-                    remove_at..=remove_at,
-                    [
-                        SettingsAccountAction::Disconnect,
-                        SettingsAccountAction::CancelRemoval,
-                    ],
-                );
-            }
+        {
+            actions.splice(
+                remove_at..=remove_at,
+                [
+                    SettingsAccountAction::Disconnect,
+                    SettingsAccountAction::CancelRemoval,
+                ],
+            );
         }
         Some(SettingsAccountDetail {
             account_id: summary.account_id,
