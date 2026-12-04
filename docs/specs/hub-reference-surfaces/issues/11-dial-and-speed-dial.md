@@ -6,7 +6,7 @@
 
 **Touches:** `crates/xbabel-store/src/config.rs`, `crates/xbabel-app/src/controller/chats.rs`, `crates/xbabel-app/src/ui_calendar.rs`, `crates/xbabel-app/src/ui_call_cockpit.rs`
 
-**Status:** ready-for-agent
+**Status:** claimed
 
 - [ ] The **Hub** offers only enabled SIP **Account**s in the active **Context** for a phone number, and no Teams **Account**. It offers only call-capable **Account**s in the active **Context** that can reach the person for a name or email, and no SIP **Account** for that person.
 - [ ] One matching **Account** places the **Call** on it. Two or more wait until one is chosen. Zero places no **Call** and exposes one sentence in the active **InterfaceLanguage**.
