@@ -249,8 +249,13 @@ impl HubController {
     }
 
     /// The armed removal question, in the active **InterfaceLanguage**.
+    /// It belongs to the armed **Account**'s detail card only.
     pub fn settings_account_removal_question(&self) -> Option<SettingsAccountRemovalQuestion> {
         let account_id = self.armed_account_removal.as_ref()?;
+        match &self.settings_studio_pane {
+            SettingsStudioPaneMode::AccountDetail(selected) if selected == account_id => {}
+            _ => return None,
+        }
         let label = self
             .collect_settings_account_summaries()
             .into_iter()
@@ -4006,6 +4011,68 @@ mod tests {
         assert_eq!(
             hub.settings_account_action_label(SettingsAccountAction::Remove),
             "Delete account"
+        );
+    }
+
+    #[test]
+    fn another_accounts_card_does_not_show_the_armed_removal_question() {
+        use xbabel_core::{AccountId, ContextKind, ProviderKind};
+        use xbabel_store::AccountConfig;
+
+        let armed_id = AccountId("teams:org:1".into());
+        let other_id = AccountId("teams:org:2".into());
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let config = HubConfig {
+            accounts: vec![
+                AccountConfig {
+                    id: armed_id.clone(),
+                    display_name: "Example AG".into(),
+                    provider: ProviderKind::TeamsOrg,
+                    context: ContextKind::Work,
+                },
+                AccountConfig {
+                    id: other_id.clone(),
+                    display_name: "Andere Firma".into(),
+                    provider: ProviderKind::TeamsOrg,
+                    context: ContextKind::Work,
+                },
+            ],
+            ..HubConfig::default()
+        };
+        let mut hub = HubController::boot(config, Box::new(store)).expect("boot");
+        hub.select_settings_account(armed_id.clone());
+        hub.arm_settings_account_removal(&armed_id)
+            .expect("armed");
+
+        hub.select_settings_account(other_id.clone());
+        assert!(hub.settings_account_removal_question().is_none());
+        let other = hub.settings_account_detail().expect("other detail");
+        assert_eq!(other.account_id, other_id);
+        assert!(other.actions.contains(&SettingsAccountAction::Remove));
+        assert!(!other.actions.contains(&SettingsAccountAction::Disconnect));
+        assert!(!other.actions.contains(&SettingsAccountAction::CancelRemoval));
+        assert_eq!(
+            hub.settings_account_action_label(SettingsAccountAction::Remove),
+            "Konto löschen"
+        );
+
+        hub.select_settings_account(armed_id.clone());
+        let question = hub
+            .settings_account_removal_question()
+            .expect("question stays on the armed card");
+        assert_eq!(question.account_id, armed_id);
+        assert_eq!(question.label, "Example AG");
+        let armed = hub.settings_account_detail().expect("armed detail");
+        assert!(armed.actions.contains(&SettingsAccountAction::Disconnect));
+        assert!(armed.actions.contains(&SettingsAccountAction::CancelRemoval));
+        assert!(!armed.actions.contains(&SettingsAccountAction::Remove));
+        assert_eq!(
+            hub.settings_account_action_label(SettingsAccountAction::Disconnect),
+            "Trennen"
+        );
+        assert_eq!(
+            hub.settings_account_action_label(SettingsAccountAction::CancelRemoval),
+            "Abbrechen"
         );
     }
 
