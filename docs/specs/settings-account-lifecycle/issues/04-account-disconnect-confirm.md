@@ -6,7 +6,7 @@
 
 **Touches:** `crates/xbabel-app/src/controller/settings.rs`, `crates/xbabel-app/src/controller/settings_accounts.rs`, `crates/xbabel-app/src/ui_settings.rs`, `crates/xbabel-store/src/sqlite.rs`
 
-**Status:** ready-for-agent
+**Status:** claimed
 
 - [ ] The **Hub** arms removal without deleting the **Account**, its secrets, its sources, or its history.
 - [ ] Cancel clears the question and leaves that state unchanged.
