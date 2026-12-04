@@ -445,10 +445,10 @@ mod tests {
             .next()
             .expect("unread row");
         assert_eq!(row.title, "Ada");
+        assert_eq!(row.direct_participant_email.as_deref(), Some("ada@example.com"));
         assert_eq!(row.latest_line, "Ship the hub");
         assert_eq!(row.account_badge, "Work");
         assert!(!row.title.contains("ada@example.com"));
-        assert!(!row.latest_line.contains("ada@example.com"));
         assert!(!row.account_badge.contains("ada@example.com"));
     }
 
