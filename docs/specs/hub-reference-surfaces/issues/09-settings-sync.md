@@ -6,7 +6,7 @@
 
 **Touches:** `crates/xbabel-store/src/config.rs`, `crates/xbabel-app/src/controller/settings_areas.rs`, `crates/xbabel-app/src/ui_settings.rs`
 
-**Status:** ready-for-agent
+**Status:** claimed
 
 - [ ] The **Hub** reports 15 minutes when nothing is stored and when the stored value is not 5, 15, or 60. Setting 5 or 60 stores that interval. Choosing the interval that is already saved writes nothing.
 - [ ] That interval is the wait for calendar sync and mail sync. A Teams **Conversation** refresh does not take this interval. Changing the interval leaves **HubTextSize** unchanged.
