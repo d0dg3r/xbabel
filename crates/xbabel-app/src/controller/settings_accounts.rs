@@ -6038,4 +6038,101 @@ mod tests {
             None
         );
     }
+
+    #[test]
+    fn source_removal_question_omits_account_leaving_when_account_stays() {
+        use xbabel_core::{
+            AccountId, CalendarSourceConfig, CalendarSourceKind, ContextKind, ProviderKind,
+        };
+        use xbabel_store::AccountConfig;
+
+        let sibling_id = AccountId("ics:siblings".into());
+        let configured_id = AccountId("teams:org:1".into());
+        let config = HubConfig {
+            accounts: vec![AccountConfig {
+                id: configured_id.clone(),
+                display_name: "Example AG".into(),
+                provider: ProviderKind::TeamsOrg,
+                context: ContextKind::Work,
+            }],
+            calendar_sources: vec![
+                CalendarSourceConfig {
+                    id: "ics-a".into(),
+                    account_id: sibling_id.clone(),
+                    kind: CalendarSourceKind::IcsFeed,
+                    context: ContextKind::Personal,
+                    name: "Feiertage ZH".into(),
+                    color_hex: "#475569".into(),
+                    enabled: true,
+                    writable: false,
+                    url: "https://feiertage.ch/zh.ics".into(),
+                    username: None,
+                },
+                CalendarSourceConfig {
+                    id: "ics-b".into(),
+                    account_id: sibling_id.clone(),
+                    kind: CalendarSourceKind::IcsFeed,
+                    context: ContextKind::Personal,
+                    name: "Schulferien".into(),
+                    color_hex: "#94A3B8".into(),
+                    enabled: true,
+                    writable: false,
+                    url: "https://feiertage.ch/schulferien.ics".into(),
+                    username: None,
+                },
+                CalendarSourceConfig {
+                    id: "teams-cal".into(),
+                    account_id: configured_id.clone(),
+                    kind: CalendarSourceKind::OutlookTeams,
+                    context: ContextKind::Work,
+                    name: "Kalender".into(),
+                    color_hex: "#60A5FA".into(),
+                    enabled: true,
+                    writable: true,
+                    url: "https://graph.microsoft.com/v1.0/me/calendar".into(),
+                    username: None,
+                },
+            ],
+            ..HubConfig::default()
+        };
+        let mut hub =
+            HubController::boot(config, Box::new(SqliteHubStore::open_in_memory().expect("store")))
+                .expect("boot");
+
+        let sibling_question = hub
+            .arm_settings_source_removal("ics-a")
+            .expect("arm sibling");
+        assert_eq!(
+            sibling_question.prompt,
+            "«Feiertage ZH»: der lokale Bestand dieser Quelle geht verloren."
+        );
+        assert!(!sibling_question.prompt.contains("verlässt die Liste"));
+        hub.commit_settings_source_removal()
+            .expect("commit sibling");
+        assert_eq!(hub.settings_account_count(), 2);
+        assert!(
+            hub.collect_settings_account_summaries()
+                .iter()
+                .any(|summary| summary.account_id == sibling_id)
+        );
+
+        let configured_question = hub
+            .arm_settings_source_removal("teams-cal")
+            .expect("arm configured");
+        assert_eq!(
+            configured_question.prompt,
+            "«Kalender»: der lokale Bestand dieser Quelle geht verloren."
+        );
+        assert!(!configured_question.prompt.contains("verlässt die Liste"));
+        hub.commit_settings_source_removal()
+            .expect("commit configured");
+        assert_eq!(hub.settings_account_count(), 2);
+        assert!(
+            hub.collect_settings_account_summaries()
+                .iter()
+                .any(|summary| summary.account_id == configured_id)
+        );
+        assert!(hub.config().calendar_sources.iter().all(|source| source.id != "teams-cal"));
+        assert_eq!(hub.config().accounts.len(), 1);
+    }
 }
