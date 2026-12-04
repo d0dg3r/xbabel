@@ -6,7 +6,7 @@
 
 **Touches:** `crates/xbabel-matrix/src/lib.rs`, `crates/xbabel-slack/src/lib.rs`, `crates/xbabel-talk/src/lib.rs`, `crates/xbabel-plugin/src/lib.rs`
 
-**Status:** ready-for-agent
+**Status:** claimed
 
 - [ ] Matrix calls the split. A fenced body becomes a **CodeBlock** and the surrounding words stay the message text. A plain body gains no **CodeBlock**.
 - [ ] Slack calls the split, with the same two outcomes.
