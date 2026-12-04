@@ -2001,7 +2001,6 @@ impl HubController {
         self.call_muted = false;
         self.active_call_health = None;
         self.apply_reported_call(account_id.clone(), state);
-        self.refresh_call_audio_devices_best_effort(&account_id);
         self.chat_error = None;
         Ok(())
     }
@@ -2338,7 +2337,6 @@ impl HubController {
         self.active_call_health = None;
         self.incoming_on_stage = false;
         self.finish_connected_call(account_id.clone());
-        self.refresh_call_audio_devices_best_effort(account_id);
         Ok(())
     }
 
@@ -2378,6 +2376,7 @@ impl HubController {
         self.pending_clear_video_pictures = true;
         self.call_media_override = None;
         self.incoming_on_stage = false;
+        self.hub_call_devices_applied = false;
         if self.session_use(account_id) == SessionUse::BorrowedByMeeting {
             return Ok(());
         }
@@ -2454,10 +2453,6 @@ impl HubController {
             self.apply_call_event(account_id.clone(), event);
         }
         Ok(self.call_audio_devices.clone())
-    }
-
-    pub(super) fn refresh_call_audio_devices_best_effort(&mut self, account_id: &AccountId) {
-        let _ = self.refresh_call_audio_devices(account_id);
     }
 
     /// Open the Call audio popover, triggering `RefreshDevices` for Linux hotplug first.
@@ -2949,6 +2944,7 @@ impl HubController {
                         self.pending_stopped_video_keys.clear();
                         self.pending_clear_video_pictures = true;
                         self.call_media_override = None;
+                        self.hub_call_devices_applied = false;
                     }
                     if self.session_use(&account_id) == SessionUse::InCall {
                         self.session_use
@@ -3101,9 +3097,10 @@ impl HubController {
             Some(CallState::Dialing) => {
                 self.call_video_account = None;
                 self.call_banner = Some(CallBanner {
-                    account_id,
+                    account_id: account_id.clone(),
                     state: CallState::Dialing,
                 });
+                self.apply_saved_hub_call_devices_once(&account_id);
             }
             _ => {}
         }
@@ -3130,6 +3127,61 @@ impl HubController {
             .is_some();
         if !hub_media {
             self.show_teams_client_call_window(&account_id);
+        }
+        self.apply_saved_hub_call_devices_once(&account_id);
+    }
+
+    /// Applies the saved **HubCallDevices** through the in-call select commands, once per **Call**.
+    /// A saved device absent from the refreshed list is the system default for that role only.
+    fn apply_saved_hub_call_devices_once(&mut self, account_id: &AccountId) {
+        if self.hub_call_devices_applied {
+            return;
+        }
+        self.hub_call_devices_applied = true;
+        let _ = self.refresh_call_audio_devices(account_id);
+        let _ = self.refresh_call_cameras(account_id);
+        let input_keys: Vec<String> = self
+            .call_audio_devices
+            .inputs
+            .iter()
+            .map(|device| device.key.clone())
+            .collect();
+        let output_keys: Vec<String> = self
+            .call_audio_devices
+            .outputs
+            .iter()
+            .map(|device| device.key.clone())
+            .collect();
+        let camera_keys: Vec<String> = self
+            .call_cameras
+            .iter()
+            .map(|device| device.key.clone())
+            .collect();
+        let saved = self.hub_call_devices();
+        let _ = self.select_call_audio_input(
+            account_id,
+            Self::listed_device_or_default(saved.microphone, &input_keys),
+        );
+        let _ = self.select_call_audio_output(
+            account_id,
+            Self::listed_device_or_default(saved.speaker, &output_keys),
+        );
+        let _ = self.select_call_camera(
+            account_id,
+            Self::listed_device_or_default(saved.camera, &camera_keys),
+        );
+    }
+
+    fn listed_device_or_default(
+        saved: xbabel_core::DeviceChoice,
+        keys: &[String],
+    ) -> xbabel_core::DeviceChoice {
+        match saved {
+            xbabel_core::DeviceChoice::Device(key) if keys.iter().any(|found| found == &key) => {
+                xbabel_core::DeviceChoice::Device(key)
+            }
+            xbabel_core::DeviceChoice::Device(_) => xbabel_core::DeviceChoice::SystemDefault,
+            system => system,
         }
     }
 

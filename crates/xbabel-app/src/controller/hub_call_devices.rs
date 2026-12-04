@@ -1163,4 +1163,347 @@ camera = "banana"
             DeviceChoice::Device("mic-usb".into())
         );
     }
+
+    #[test]
+    fn saved_microphone_speaker_and_camera_apply_once_when_a_call_becomes_active() {
+        use std::cell::RefCell;
+        use std::rc::Rc;
+        use xbabel_core::{AudioDevice, CameraDevice, ConversationKind, DeviceLists};
+        use xbabel_teams::org_call::{FakeOrgCallTransport, TeamsOrgLibraryCall};
+        use xbabel_teams::org_chat::TeamsOrgLibraryChat;
+
+        let work = AccountId("teams-work".into());
+        let config = HubConfig {
+            accounts: vec![AccountConfig {
+                id: work.clone(),
+                display_name: "Arbeit".into(),
+                provider: ProviderKind::TeamsOrg,
+                context: ContextKind::Work,
+            }],
+            ..HubConfig::default()
+        };
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(config, Box::new(store)).expect("boot");
+        let log = Rc::new(RefCell::new(Vec::new()));
+        hub.attach_org_library_chat(TeamsOrgLibraryChat::connected(
+            work.clone(),
+            vec![xbabel_core::ConversationSummary {
+                id: "19:ada@unq.gbl.spaces".into(),
+                account_id: work.clone(),
+                context: ContextKind::Work,
+                kind: ConversationKind::Direct,
+                title: "Ada".into(),
+                unread_count: 0,
+                latest_line: "hi".into(),
+                presence: None,
+                direct_participant_email: None,
+            }],
+        ));
+        hub.attach_org_library_call(
+            TeamsOrgLibraryCall::connected(
+                work.clone(),
+                FakeOrgCallTransport::recording(Rc::clone(&log)),
+            )
+            .with_devices_fixture(DeviceLists {
+                inputs: vec![AudioDevice {
+                    index: 1,
+                    key: "mic-usb".into(),
+                    name: "Shure MV7".into(),
+                }],
+                outputs: vec![AudioDevice {
+                    index: 1,
+                    key: "spk-usb".into(),
+                    name: "Jabra Speaker".into(),
+                }],
+            })
+            .with_cameras_fixture(vec![CameraDevice {
+                key: "cam-usb".into(),
+                name: "USB Camera".into(),
+            }]),
+        );
+        hub.set_hub_call_microphone(DeviceChoice::Device("mic-usb".into()))
+            .expect("save microphone");
+        hub.set_hub_call_speaker(DeviceChoice::Device("spk-usb".into()))
+            .expect("save speaker");
+        hub.set_hub_call_camera(DeviceChoice::Device("cam-usb".into()))
+            .expect("save camera");
+        hub.refresh_live_inbox();
+        hub.place_call("19:ada@unq.gbl.spaces").expect("call");
+
+        let selects = |prefix: &str| {
+            log.borrow()
+                .iter()
+                .filter(|entry| entry.as_str() == prefix)
+                .count()
+        };
+        assert_eq!(selects("select_input:mic-usb"), 1);
+        assert_eq!(selects("select_output:spk-usb"), 1);
+        assert_eq!(selects("select_camera:cam-usb"), 1);
+        let popover = hub.call_audio_popover_state();
+        assert!(
+            popover
+                .inputs
+                .iter()
+                .any(|option| option.label == "Shure MV7" && option.selected)
+        );
+        assert!(
+            popover
+                .outputs
+                .iter()
+                .any(|option| option.label == "Jabra Speaker" && option.selected)
+        );
+        assert!(
+            hub.call_camera_picker_options()
+                .iter()
+                .any(|option| option.label == "USB Camera" && option.selected)
+        );
+
+        hub.apply_call_event(work, xbabel_core::CallEvent::State(CallState::Connected));
+        assert_eq!(selects("select_input:mic-usb"), 1);
+        assert_eq!(selects("select_output:spk-usb"), 1);
+        assert_eq!(selects("select_camera:cam-usb"), 1);
+    }
+
+    #[test]
+    fn missing_saved_camera_applies_the_system_default_and_keeps_its_key() {
+        use std::cell::RefCell;
+        use std::rc::Rc;
+        use xbabel_core::{AudioDevice, CameraDevice, ConversationKind, DeviceLists};
+        use xbabel_teams::org_call::{FakeOrgCallTransport, TeamsOrgLibraryCall};
+        use xbabel_teams::org_chat::TeamsOrgLibraryChat;
+
+        let work = AccountId("teams-work".into());
+        let config = HubConfig {
+            accounts: vec![AccountConfig {
+                id: work.clone(),
+                display_name: "Arbeit".into(),
+                provider: ProviderKind::TeamsOrg,
+                context: ContextKind::Work,
+            }],
+            ..HubConfig::default()
+        };
+        let dir = tempfile::tempdir().expect("tempdir");
+        let path = dir.path().join("config.toml");
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot_with_secrets(
+            config,
+            Some(path.clone()),
+            Box::new(store),
+            Box::new(xbabel_store::InMemorySecretStore::default()),
+        )
+        .expect("boot");
+        let log = Rc::new(RefCell::new(Vec::new()));
+        hub.attach_org_library_chat(TeamsOrgLibraryChat::connected(
+            work.clone(),
+            vec![xbabel_core::ConversationSummary {
+                id: "19:ada@unq.gbl.spaces".into(),
+                account_id: work.clone(),
+                context: ContextKind::Work,
+                kind: ConversationKind::Direct,
+                title: "Ada".into(),
+                unread_count: 0,
+                latest_line: "hi".into(),
+                presence: None,
+                direct_participant_email: None,
+            }],
+        ));
+        hub.attach_org_library_call(
+            TeamsOrgLibraryCall::connected(
+                work.clone(),
+                FakeOrgCallTransport::recording(Rc::clone(&log)),
+            )
+            .with_devices_fixture(DeviceLists {
+                inputs: vec![AudioDevice {
+                    index: 1,
+                    key: "mic-usb".into(),
+                    name: "Shure MV7".into(),
+                }],
+                outputs: vec![AudioDevice {
+                    index: 1,
+                    key: "spk-usb".into(),
+                    name: "Jabra Speaker".into(),
+                }],
+            })
+            .with_cameras_fixture(vec![CameraDevice {
+                key: "cam-other".into(),
+                name: "Other Camera".into(),
+            }]),
+        );
+        hub.set_hub_call_microphone(DeviceChoice::Device("mic-usb".into()))
+            .expect("save microphone");
+        hub.set_hub_call_speaker(DeviceChoice::Device("spk-usb".into()))
+            .expect("save speaker");
+        hub.set_hub_call_camera(DeviceChoice::Device("cam-gone".into()))
+            .expect("save camera");
+        hub.refresh_live_inbox();
+        hub.place_call("19:ada@unq.gbl.spaces").expect("call");
+
+        let applied = |name: &str| log.borrow().iter().any(|entry| entry.as_str() == name);
+        assert!(applied("select_input:mic-usb"));
+        assert!(applied("select_output:spk-usb"));
+        assert!(applied("select_camera:default"));
+        assert!(!applied("select_camera:cam-gone"));
+        let popover = hub.call_audio_popover_state();
+        assert!(
+            popover
+                .inputs
+                .iter()
+                .any(|option| option.label == "Shure MV7" && option.selected)
+        );
+        assert!(
+            popover
+                .outputs
+                .iter()
+                .any(|option| option.label == "Jabra Speaker" && option.selected)
+        );
+        assert!(
+            hub.call_camera_picker_options()
+                .iter()
+                .any(|option| option.label == "Systemstandard-Kamera" && option.selected)
+        );
+        assert_eq!(
+            hub.hub_call_devices().camera,
+            DeviceChoice::Device("cam-gone".into())
+        );
+        let raw = std::fs::read_to_string(&path).expect("read config");
+        assert!(raw.contains("cam-gone"), "{raw}");
+        assert_eq!(
+            hub.hub_call_devices().microphone,
+            DeviceChoice::Device("mic-usb".into())
+        );
+        assert_eq!(
+            hub.hub_call_devices().speaker,
+            DeviceChoice::Device("spk-usb".into())
+        );
+    }
+
+    #[test]
+    fn choosing_a_device_in_the_call_leaves_the_saved_hub_call_devices() {
+        use std::cell::RefCell;
+        use std::rc::Rc;
+        use xbabel_core::{AudioDevice, ConversationKind, DeviceLists};
+        use xbabel_teams::org_call::{FakeOrgCallTransport, TeamsOrgLibraryCall};
+        use xbabel_teams::org_chat::TeamsOrgLibraryChat;
+
+        let work = AccountId("teams-work".into());
+        let config = HubConfig {
+            accounts: vec![AccountConfig {
+                id: work.clone(),
+                display_name: "Arbeit".into(),
+                provider: ProviderKind::TeamsOrg,
+                context: ContextKind::Work,
+            }],
+            ..HubConfig::default()
+        };
+        let dir = tempfile::tempdir().expect("tempdir");
+        let path = dir.path().join("config.toml");
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot_with_secrets(
+            config,
+            Some(path.clone()),
+            Box::new(store),
+            Box::new(xbabel_store::InMemorySecretStore::default()),
+        )
+        .expect("boot");
+        hub.resolve_interface_language("de");
+        hub.attach_org_library_chat(TeamsOrgLibraryChat::connected(
+            work.clone(),
+            vec![xbabel_core::ConversationSummary {
+                id: "19:ada@unq.gbl.spaces".into(),
+                account_id: work.clone(),
+                context: ContextKind::Work,
+                kind: ConversationKind::Direct,
+                title: "Ada".into(),
+                unread_count: 0,
+                latest_line: "hi".into(),
+                presence: None,
+                direct_participant_email: None,
+            }],
+        ));
+        hub.attach_org_library_call(
+            TeamsOrgLibraryCall::connected(
+                work.clone(),
+                FakeOrgCallTransport::recording(Rc::new(RefCell::new(Vec::new()))),
+            )
+            .with_devices_fixture(DeviceLists {
+                inputs: vec![
+                    AudioDevice {
+                        index: 1,
+                        key: "mic-usb".into(),
+                        name: "Shure MV7".into(),
+                    },
+                    AudioDevice {
+                        index: 2,
+                        key: "mic-headset".into(),
+                        name: "Headset".into(),
+                    },
+                ],
+                outputs: vec![AudioDevice {
+                    index: 1,
+                    key: "spk-usb".into(),
+                    name: "Jabra Speaker".into(),
+                }],
+            }),
+        );
+        hub.refresh_live_inbox();
+        hub.refresh_hub_call_devices().expect("refresh");
+        hub.set_hub_call_microphone(DeviceChoice::Device("mic-usb".into()))
+            .expect("save microphone");
+        hub.set_hub_call_speaker(DeviceChoice::Device("spk-usb".into()))
+            .expect("save speaker");
+        let stored = std::fs::read_to_string(&path).expect("read stored HubCallDevices");
+        hub.place_call("19:ada@unq.gbl.spaces").expect("call");
+        hub.select_call_audio_input(&work, DeviceChoice::Device("mic-headset".into()))
+            .expect("microphone for this call");
+        hub.apply_call_event(work, xbabel_core::CallEvent::State(CallState::Connected));
+
+        let popover = hub.call_audio_popover_state();
+        assert!(
+            popover
+                .inputs
+                .iter()
+                .any(|option| option.label == "Headset" && option.selected)
+        );
+        assert!(
+            popover
+                .inputs
+                .iter()
+                .any(|option| option.label == "Shure MV7" && !option.selected)
+        );
+        let card = hub.hub_call_devices_card();
+        let microphone = card
+            .rows
+            .iter()
+            .find(|row| row.label == "Mikrofon")
+            .expect("microphone row");
+        let selected = microphone
+            .options
+            .iter()
+            .find(|option| option.selected)
+            .expect("saved microphone");
+        assert_eq!(selected.label, "Shure MV7");
+        let speaker = card
+            .rows
+            .iter()
+            .find(|row| row.label == "Lautsprecher")
+            .expect("speaker row");
+        let saved_speaker = speaker
+            .options
+            .iter()
+            .find(|option| option.selected)
+            .expect("saved speaker");
+        assert_eq!(saved_speaker.label, "Jabra Speaker");
+        assert_eq!(
+            hub.hub_call_devices().microphone,
+            DeviceChoice::Device("mic-usb".into())
+        );
+        assert_eq!(
+            hub.hub_call_devices().speaker,
+            DeviceChoice::Device("spk-usb".into())
+        );
+        assert_eq!(
+            std::fs::read_to_string(&path).expect("read config after the call"),
+            stored
+        );
+    }
 }

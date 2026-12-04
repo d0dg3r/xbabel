@@ -6,9 +6,9 @@
 
 **Touches:** `crates/xbabel-app/src/controller/chats.rs`
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] The **Hub** applies the saved microphone, speaker, and camera once when a **Call** becomes active. A later moment in the same **Call** does not apply them again.
-- [ ] A saved device absent from the list applies the system default for that role only. The other roles keep their saved devices. The stored key of the missing device remains.
-- [ ] Choosing a device in the **Call** changes the live device for that **Call** and leaves the saved **HubCallDevices** unchanged. The card still reports the saved choices.
-- [ ] Headless test on `HubController` for each checkbox above.
+- [x] The **Hub** applies the saved microphone, speaker, and camera once when a **Call** becomes active. A later moment in the same **Call** does not apply them again.
+- [x] A saved device absent from the list applies the system default for that role only. The other roles keep their saved devices. The stored key of the missing device remains.
+- [x] Choosing a device in the **Call** changes the live device for that **Call** and leaves the saved **HubCallDevices** unchanged. The card still reports the saved choices.
+- [x] Headless test on `HubController` for each checkbox above.

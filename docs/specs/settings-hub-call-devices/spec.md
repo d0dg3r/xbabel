@@ -1,6 +1,6 @@
 # Feature Spec: Settings Hub Call Devices
 
-**Status:** ready-for-agent
+**Status:** done
 
 ## Problem Statement
 

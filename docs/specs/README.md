@@ -33,6 +33,6 @@ Current specs:
 - [Settings Account Lifecycle](settings-account-lifecycle/spec.md)
 - [Settings Account Sources](settings-account-sources/spec.md)
 - [Settings Hub Text Size](settings-hub-text-size/spec.md)
-- [Settings Hub Call Devices](settings-hub-call-devices/spec.md) (`ready-for-agent`)
+- [Settings Hub Call Devices](settings-hub-call-devices/spec.md)
 
 See [docs/agents/issue-tracker.md](../agents/issue-tracker.md) for status conventions.

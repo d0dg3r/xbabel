@@ -133,7 +133,6 @@ impl HubController {
             .and_then(|provider| provider.call_state());
         self.active_call_health = None;
         self.apply_reported_call(account_id.clone(), state);
-        self.refresh_call_audio_devices_best_effort(account_id);
         self.chat_error = None;
         Ok(())
     }

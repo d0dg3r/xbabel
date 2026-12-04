@@ -216,6 +216,8 @@ pub struct HubController {
     call_audio_devices: xbabel_core::DeviceLists,
     /// Devices last loaded for the **HubCallDevices** card. Separate from the live in-call selection.
     hub_listed_inputs: Vec<xbabel_core::AudioDevice>,
+    /// Saved **HubCallDevices** were already applied for the **Call** that is up.
+    hub_call_devices_applied: bool,
     hub_listed_outputs: Vec<xbabel_core::AudioDevice>,
     hub_listed_cameras: Vec<xbabel_core::CameraDevice>,
     selected_audio_input: xbabel_core::DeviceChoice,
@@ -414,6 +416,7 @@ impl HubController {
             call_mic_settings: xbabel_core::MicSettings::default(),
             call_audio_devices: xbabel_core::DeviceLists::default(),
             hub_listed_inputs: Vec::new(),
+            hub_call_devices_applied: false,
             hub_listed_outputs: Vec::new(),
             hub_listed_cameras: Vec::new(),
             selected_audio_input: xbabel_core::DeviceChoice::SystemDefault,
@@ -2436,9 +2439,17 @@ mod tests {
             &[
                 format!("place:{conv_id}"),
                 "refresh_devices".to_string(),
+                "list_cameras".to_string(),
+                "select_input:default".to_string(),
+                "select_output:default".to_string(),
+                "select_camera:default".to_string(),
                 "hangup".to_string(),
                 format!("place:{conv_id}"),
                 "refresh_devices".to_string(),
+                "list_cameras".to_string(),
+                "select_input:default".to_string(),
+                "select_output:default".to_string(),
+                "select_camera:default".to_string(),
             ]
         );
     }
@@ -2564,6 +2575,10 @@ mod tests {
             &[
                 "place:ada".to_string(),
                 "refresh_devices".to_string(),
+                "list_cameras".to_string(),
+                "select_input:default".to_string(),
+                "select_output:default".to_string(),
+                "select_camera:default".to_string(),
                 "mute:true".to_string(),
                 "mute:false".to_string(),
                 "mute:false".to_string(),
@@ -2746,6 +2761,10 @@ mod tests {
             &[
                 "place:ada".to_string(),
                 "refresh_devices".to_string(),
+                "list_cameras".to_string(),
+                "select_input:default".to_string(),
+                "select_output:default".to_string(),
+                "select_camera:default".to_string(),
                 "camera:true".to_string(),
                 "camera:false".to_string(),
             ]
@@ -2832,6 +2851,10 @@ mod tests {
             &[
                 "place:ada".to_string(),
                 "refresh_devices".to_string(),
+                "list_cameras".to_string(),
+                "select_input:default".to_string(),
+                "select_output:default".to_string(),
+                "select_camera:default".to_string(),
                 "list_cameras".to_string(),
                 "select_camera:cam-2".to_string(),
             ]
@@ -3553,7 +3576,14 @@ mod tests {
         );
         assert_eq!(
             log.borrow().as_slice(),
-            &["place:group".to_string(), "refresh_devices".to_string()]
+            &[
+                "place:group".to_string(),
+                "refresh_devices".to_string(),
+                "list_cameras".to_string(),
+                "select_input:default".to_string(),
+                "select_output:default".to_string(),
+                "select_camera:default".to_string(),
+            ]
         );
     }
 
@@ -3676,7 +3706,14 @@ mod tests {
         assert_eq!(hub.section(), HubSection::Calls);
         assert_eq!(
             log.borrow().as_slice(),
-            &[format!("join:{url}"), "refresh_devices".to_string()]
+            &[
+                format!("join:{url}"),
+                "refresh_devices".to_string(),
+                "list_cameras".to_string(),
+                "select_input:default".to_string(),
+                "select_output:default".to_string(),
+                "select_camera:default".to_string(),
+            ]
         );
     }
 
@@ -3836,7 +3873,14 @@ mod tests {
         assert!(hub.active_stage().is_none());
         assert_eq!(
             log.borrow().as_slice(),
-            &[format!("join:{org_url}"), "refresh_devices".to_string()]
+            &[
+                format!("join:{org_url}"),
+                "refresh_devices".to_string(),
+                "list_cameras".to_string(),
+                "select_input:default".to_string(),
+                "select_output:default".to_string(),
+                "select_camera:default".to_string(),
+            ]
         );
 
         hub.hangup_call(&AccountId("teams:org:1".into()))
