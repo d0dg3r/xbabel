@@ -1894,6 +1894,40 @@ mod tests {
     }
 
     #[test]
+    fn a_backup_without_the_notification_sound_restores_on() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let mut hub = boot_hub(dir.path());
+        hub.set_hub_notification_sound(false)
+            .expect("live sound off");
+        let mut config = serde_json::to_value(HubConfig::default()).expect("config value");
+        config
+            .as_object_mut()
+            .expect("config object")
+            .remove("notification_sound");
+        let payload = serde_json::to_vec(&serde_json::json!({
+            "config": config,
+            "secrets": [],
+            "profiles": [],
+        }))
+        .expect("payload");
+        let sealed = seal_payload(
+            "correct horse",
+            &payload,
+            &|error| error.to_string(),
+            &|error| error.to_string(),
+            &|error| error.to_string(),
+            &|error| error.to_string(),
+        )
+        .expect("seal");
+        let aside = dir.path().join("old.bin");
+        std::fs::write(&aside, sealed).expect("write sealed backup");
+        hub.begin_hub_backup_import_from_file(&aside, "correct horse")
+            .expect("unseal");
+        hub.confirm_hub_backup_import().expect("confirm");
+        assert!(hub.hub_notification_sound());
+    }
+
+    #[test]
     fn a_confirmed_import_without_hub_call_devices_resolves_each_role_to_the_system_default() {
         use xbabel_core::DeviceChoice;
 

@@ -6,10 +6,10 @@
 
 **Touches:** `crates/xbabel-store/src/config.rs`, `crates/xbabel-app/src/controller/settings_areas.rs`, `crates/xbabel-app/src/ui_settings.rs`
 
-**Status:** claimed
+**Status:** done
 
-- [ ] The **Hub** reports the sound switch on when nothing is stored, and on when the stored value is unknown. Turning it off stores off. Turning it on again stores on. Choosing the value that is already saved writes nothing.
-- [ ] While the switch is off, an incoming **Call** and a new unread **Conversation** produce no sound. While it is on, quiet hours for the active **Context** still gate those sounds. Changing the switch leaves the quiet-hours flags unchanged, and changing quiet hours leaves the switch.
-- [ ] A **HubBackup** restores the switch. A backup that lacks it restores on.
-- [ ] The page title is «Benachrichtigungen» in German and "Notifications" in English. Search for the active title opens the page and marks the switch.
-- [ ] Headless test on `HubController` for each checkbox above.
+- [x] The **Hub** reports the sound switch on when nothing is stored, and on when the stored value is unknown. Turning it off stores off. Turning it on again stores on. Choosing the value that is already saved writes nothing.
+- [x] While the switch is off, an incoming **Call** and a new unread **Conversation** produce no sound. While it is on, quiet hours for the active **Context** still gate those sounds. Changing the switch leaves the quiet-hours flags unchanged, and changing quiet hours leaves the switch.
+- [x] A **HubBackup** restores the switch. A backup that lacks it restores on.
+- [x] The page title is «Benachrichtigungen» in German and "Notifications" in English. Search for the active title opens the page and marks the switch.
+- [x] Headless test on `HubController` for each checkbox above.

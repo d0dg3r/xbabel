@@ -116,6 +116,11 @@ pub struct HubConfig {
     pub music_mode: bool,
     #[serde(default = "default_mirror_self_view")]
     pub mirror_self_view: bool,
+    #[serde(
+        default = "default_notification_sound",
+        deserialize_with = "deserialize_notification_sound"
+    )]
+    pub notification_sound: bool,
     #[serde(default)]
     pub call_cockpit: CallCockpitLayout,
 }
@@ -130,6 +135,62 @@ fn default_personal_quiet_hours() -> QuietHoursConfig {
 
 fn default_mirror_self_view() -> bool {
     true
+}
+
+fn default_notification_sound() -> bool {
+    true
+}
+
+fn deserialize_notification_sound<'de, D>(deserializer: D) -> Result<bool, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    struct SoundSwitch;
+
+    impl<'de> serde::de::Visitor<'de> for SoundSwitch {
+        type Value = bool;
+
+        fn expecting(&self, formatter: &mut std::fmt::Formatter) -> std::fmt::Result {
+            formatter.write_str("a sound switch")
+        }
+
+        fn visit_bool<E>(self, value: bool) -> Result<bool, E>
+        where
+            E: serde::de::Error,
+        {
+            Ok(value)
+        }
+
+        fn visit_str<E>(self, _value: &str) -> Result<bool, E>
+        where
+            E: serde::de::Error,
+        {
+            Ok(true)
+        }
+
+        fn visit_i64<E>(self, _value: i64) -> Result<bool, E>
+        where
+            E: serde::de::Error,
+        {
+            Ok(true)
+        }
+
+        fn visit_u64<E>(self, _value: u64) -> Result<bool, E>
+        where
+            E: serde::de::Error,
+        {
+            Ok(true)
+        }
+
+        fn visit_unit<E>(self) -> Result<bool, E>
+        where
+            E: serde::de::Error,
+        {
+            Ok(true)
+        }
+    }
+
+    deserializer.deserialize_any(SoundSwitch)
 }
 
 impl Default for HubConfig {
@@ -156,6 +217,7 @@ impl Default for HubConfig {
             noise_suppression: NoiseSuppression::Auto,
             music_mode: false,
             mirror_self_view: true,
+            notification_sound: true,
             call_cockpit: CallCockpitLayout::default(),
         }
     }

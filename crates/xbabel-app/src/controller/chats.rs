@@ -1857,7 +1857,7 @@ impl HubController {
         let allowed = self.quiet_allows(context, local_hour);
         HubAlert {
             badge: true,
-            sound: allowed,
+            sound: self.hub_notification_sound() && allowed,
             desktop: allowed,
         }
     }
@@ -2286,7 +2286,7 @@ impl HubController {
         let allowed = self.quiet_allows(context, local_hour);
         HubAlert {
             badge: true,
-            sound: allowed,
+            sound: self.hub_notification_sound() && allowed,
             desktop: allowed,
         }
     }
@@ -3274,7 +3274,7 @@ impl HubController {
                 let allowed = self.quiet_allows(chat.context, local_hour);
                 self.message_alerts.push(HubAlert {
                     badge: true,
-                    sound: allowed,
+                    sound: self.hub_notification_sound() && allowed,
                     desktop: allowed,
                 });
             }
