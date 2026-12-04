@@ -52,6 +52,8 @@ pub struct SettingsAccountCalendarRow {
     pub enabled: bool,
     pub default_for_work: bool,
     pub default_for_personal: bool,
+    /// Switched-on, writable, of this **Context**, and not already the default.
+    pub can_set_as_default: bool,
     pub can_remove: bool,
     pub removal_armed: bool,
 }
@@ -1159,16 +1161,27 @@ impl HubController {
             .calendar_sources
             .iter()
             .filter(|source| &source.account_id == account_id)
-            .map(|source| SettingsAccountCalendarRow {
-                source_id: source.id.clone(),
-                name: source.name.clone(),
-                color_hex: source.color_hex.clone(),
-                access_label: self.settings_access_label(source.writable).into(),
-                enabled: source.enabled,
-                default_for_work: work_default == Some(source.id.as_str()),
-                default_for_personal: personal_default == Some(source.id.as_str()),
-                can_remove: true,
-                removal_armed: armed == Some(source.id.as_str()),
+            .map(|source| {
+                let default_for_work = work_default == Some(source.id.as_str());
+                let default_for_personal = personal_default == Some(source.id.as_str());
+                let is_context_default = match source.context {
+                    ContextKind::Work => default_for_work,
+                    ContextKind::Personal => default_for_personal,
+                };
+                SettingsAccountCalendarRow {
+                    source_id: source.id.clone(),
+                    name: source.name.clone(),
+                    color_hex: source.color_hex.clone(),
+                    access_label: self.settings_access_label(source.writable).into(),
+                    enabled: source.enabled,
+                    default_for_work,
+                    default_for_personal,
+                    can_set_as_default: source.enabled
+                        && source.writable
+                        && !is_context_default,
+                    can_remove: true,
+                    removal_armed: armed == Some(source.id.as_str()),
+                }
             })
             .collect()
     }
@@ -6403,5 +6416,70 @@ mod tests {
             .set_context_default_calendar(ContextKind::Work, Some(source_id.into()))
             .expect_err("Personal source must not become the Work default");
         assert!(hub.config().work_default_calendar_id.is_none(), "{err}");
+    }
+
+    #[test]
+    fn account_card_and_context_choice_set_the_same_context_default() {
+        use xbabel_core::{
+            AccountId, CalendarSourceConfig, CalendarSourceKind, ContextKind, ProviderKind,
+        };
+        use xbabel_store::AccountConfig;
+
+        let account_id = AccountId("teams:org:1".into());
+        let source_id = "src-work";
+        let other_id = "src-other";
+        let config = HubConfig {
+            accounts: vec![AccountConfig {
+                id: account_id.clone(),
+                display_name: "Example AG".into(),
+                provider: ProviderKind::TeamsOrg,
+                context: ContextKind::Work,
+            }],
+            calendar_sources: vec![
+                CalendarSourceConfig {
+                    id: source_id.into(),
+                    account_id: account_id.clone(),
+                    kind: CalendarSourceKind::OutlookTeams,
+                    context: ContextKind::Work,
+                    name: "Kalender".into(),
+                    color_hex: "#60A5FA".into(),
+                    enabled: true,
+                    writable: true,
+                    url: "https://graph.microsoft.com/v1.0/me/calendar".into(),
+                    username: None,
+                },
+                CalendarSourceConfig {
+                    id: other_id.into(),
+                    account_id: account_id.clone(),
+                    kind: CalendarSourceKind::OutlookTeams,
+                    context: ContextKind::Work,
+                    name: "Pikett".into(),
+                    color_hex: "#38BDF8".into(),
+                    enabled: true,
+                    writable: true,
+                    url: "https://graph.microsoft.com/v1.0/me/calendars/pikett".into(),
+                    username: None,
+                },
+            ],
+            work_default_calendar_id: None,
+            ..HubConfig::default()
+        };
+        let mut hub =
+            HubController::boot(config, Box::new(SqliteHubStore::open_in_memory().expect("store")))
+                .expect("boot");
+        hub.select_settings_account(account_id.clone());
+
+        hub.set_context_default_calendar(ContextKind::Work, Some(source_id.into()))
+            .expect("Context choice and Account card share this API");
+
+        assert_eq!(
+            hub.config().work_default_calendar_id.as_deref(),
+            Some(source_id)
+        );
+        let detail = hub.settings_account_detail().expect("detail");
+        assert!(detail.calendar_sources[0].default_for_work);
+        assert!(!detail.calendar_sources[0].can_set_as_default);
+        assert!(!detail.calendar_sources[1].default_for_work);
+        assert!(detail.calendar_sources[1].can_set_as_default);
     }
 }
