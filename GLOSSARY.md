@@ -112,6 +112,10 @@ _Avoid_: Options, preferences dialog, profile
 The single active language of the **Hub**, either German in Swiss spelling or English.
 _Avoid_: Locale, bilingual labels
 
+**HubTextSize**:
+The single text size of the **Hub**, either the standard size or one step larger. Title, body, and meta share that step. It is not the **InterfaceLanguage**, and it does not size a **MeetingStage**.
+_Avoid_: Theme, zoom, density, font, display scaling
+
 **HubBackup**:
 A named, passphrase-sealed copy of the **Hub** configuration, its secrets, and each Teams **Account**'s **Session** profile. Calendar, mail, chat, and **DraftProposal** history sit outside it. The live **Session** still keeps secrets in the OS keyring.
 _Avoid_: Settings export, plain config file, token dump, full data dump
