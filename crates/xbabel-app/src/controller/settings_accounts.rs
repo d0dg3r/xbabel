@@ -281,6 +281,11 @@ impl HubController {
         self.settings_account_removal_question()
     }
 
+    /// Clear the armed removal question. The **Account** and its backing stay.
+    pub fn cancel_settings_account_removal(&mut self) {
+        self.armed_account_removal = None;
+    }
+
     /// Replace the keyring secret or OAuth grant for an existing **Account** id.
     pub fn commit_settings_account_reauthentication(
         &mut self,
@@ -3599,6 +3604,109 @@ mod tests {
         assert_eq!(
             hub.settings_account_action_label(SettingsAccountAction::Remove),
             "Delete account"
+        );
+    }
+
+    #[test]
+    fn cancelling_account_removal_clears_the_question_and_keeps_the_account() {
+        use xbabel_core::{
+            AccountId, CalendarSourceConfig, CalendarSourceKind, ChannelSummary, ContextKind,
+            ConversationKind, ConversationSummary, DraftProposal, DraftProposalKind, ProviderKind,
+        };
+        use xbabel_store::{AccountConfig, DraftStore, HubStore};
+
+        let account_id = AccountId("teams:org:1".into());
+        let config = HubConfig {
+            accounts: vec![AccountConfig {
+                id: account_id.clone(),
+                display_name: "Example AG".into(),
+                provider: ProviderKind::TeamsOrg,
+                context: ContextKind::Work,
+            }],
+            calendar_sources: vec![CalendarSourceConfig {
+                id: "src-teams-1".into(),
+                account_id: account_id.clone(),
+                kind: CalendarSourceKind::OutlookTeams,
+                context: ContextKind::Work,
+                name: "Kalender".into(),
+                color_hex: "#60A5FA".into(),
+                enabled: true,
+                writable: true,
+                url: "https://graph.microsoft.com/v1.0/me/calendar".into(),
+                username: Some("joe@example.com".into()),
+            }],
+            ..HubConfig::default()
+        };
+        let mut store = SqliteHubStore::open_in_memory().expect("store");
+        store
+            .upsert_conversation(&ConversationSummary {
+                id: "chat-ada".into(),
+                account_id: account_id.clone(),
+                context: ContextKind::Work,
+                kind: ConversationKind::Direct,
+                title: "Ada Lovelace".into(),
+                unread_count: 1,
+                latest_line: "Ship the hub".into(),
+                presence: None,
+            })
+            .expect("seed conversation");
+        store
+            .upsert_channel(&ChannelSummary {
+                id: "channel-ops".into(),
+                account_id: account_id.clone(),
+                title: "Ops".into(),
+                unread_count: 1,
+                latest_line: "Stand-up".into(),
+            })
+            .expect("seed channel");
+        store
+            .create_draft(&DraftProposal {
+                id: "draft-stays".into(),
+                kind: DraftProposalKind::ChatReply,
+                context_id: ContextKind::Work,
+                account_id: account_id.clone(),
+                conversation_id: Some("chat-ada".into()),
+                body: "Antwort an Ada".into(),
+                event_id: None,
+                title: None,
+                start_epoch_secs: None,
+                end_epoch_secs: None,
+                description: None,
+                location: None,
+            })
+            .expect("seed draft");
+        let mut hub = HubController::boot(config, Box::new(store)).expect("boot");
+        hub.secrets_mut()
+            .set_secret(&caldav_secret_key(&account_id), "app-password-stays")
+            .expect("secret");
+        hub.select_settings_account(account_id.clone());
+        hub.arm_settings_account_removal(&account_id)
+            .expect("armed");
+
+        hub.cancel_settings_account_removal();
+
+        assert!(hub.settings_account_removal_question().is_none());
+        let detail = hub.settings_account_detail().expect("detail");
+        assert!(detail.actions.contains(&SettingsAccountAction::Remove));
+        assert!(!detail.actions.contains(&SettingsAccountAction::Disconnect));
+        assert_eq!(hub.config().accounts[0].display_name, "Example AG");
+        assert_eq!(hub.config().calendar_sources[0].id, "src-teams-1");
+        assert_eq!(
+            hub.secrets()
+                .get_secret(&caldav_secret_key(&account_id))
+                .expect("secret read")
+                .as_deref(),
+            Some("app-password-stays")
+        );
+        assert_eq!(hub.visible_conversations()[0].title, "Ada Lovelace");
+        assert_eq!(hub.visible_channels()[0].title, "Ops");
+        assert_eq!(
+            hub.list_drafts_for_active_context()
+                .expect("drafts")
+                .iter()
+                .map(|draft| draft.id.as_str())
+                .collect::<Vec<_>>(),
+            vec!["draft-stays"]
         );
     }
 }

@@ -566,8 +566,10 @@ impl XbabelHubView {
                                                 .hub
                                                 .arm_settings_account_removal(&account_id);
                                         }
-                                        SettingsAccountAction::Disconnect
-                                        | SettingsAccountAction::CancelRemoval => {}
+                                        SettingsAccountAction::Disconnect => {}
+                                        SettingsAccountAction::CancelRemoval => {
+                                            this.hub.cancel_settings_account_removal();
+                                        }
                                     }
                                     cx.notify();
                                 },
