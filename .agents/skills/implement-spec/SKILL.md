@@ -42,6 +42,7 @@ Each checkbox names its seam (`docs/agents/issue-tracker.md`). Under `/implement
 5. Use a fresh **implementer subagent** for each ticket, each in its own worktree on its own branch. Each implementer subagent:
    - confirms its worktree is based on the integration branch before starting, and resets onto it if not;
    - runs `./scripts/worktree-prep.sh` once in that worktree (shared `CARGO_TARGET_DIR=target-shared/`); never a private `target-*` under the primary checkout; never stash or commit `target*`; **discard** `Cargo.lock` path-dep noise — never commit it from a ticket worktree;
+   - runs **one** `cargo` process against `target-shared`. The next ticket's `cargo` starts after that process exits, including `./scripts/quality-gate.sh`. A waiting lock is the signal to wait, not to open a second target dir;
    - claims the ticket (`Status: claimed`) **on the ticket branch only** — do not land claim chores on the integration branch;
    - calls the Skill tool with `tdd` to build the ticket;
    - reports **done** only after: feature commit(s), integration tip merged into the ticket branch, `./scripts/check-agent-guardrails.sh`, `./scripts/quality-gate.sh` green, and ticket `Status: done` with checkboxes `[x]`
@@ -52,7 +53,7 @@ Each checkbox names its seam (`docs/agents/issue-tracker.md`). Under `/implement
    - prefer `git merge --ff-only`; if tips **diverged**, merge with a merge commit (resolve conflicts), then verify `git merge-base --is-ancestor <reported-sha> <integration-branch>`.
    If the implementer is silent after its last gate terminal but the ticket branch is clean, tip-synced, and the issue file is `Status: done`, treat it as mergeable (do not wait forever on a hung «done» report).
 
-7. If this changes the **frontier** of available tickets, kick off more **implementer subagents**. Bound concurrent compile-heavy tickets to about two. **Hot-file serialisation (hard stop):** before launching, read each candidate ticket's `Touches:` line; if two ready tickets list the same path (especially `ui_*.rs`, `main.rs` shell, or a shared `surface.rs` hunk), run only one until it is merged — do not parallelise overlapping `Touches`.
+7. If this changes the **frontier** of available tickets, kick off more **implementer subagents**. **One cargo writer (hard stop):** only one worktree runs `cargo` against `target-shared` at a time. A second ready ticket may be claimed and edited, and its `cargo` starts after the first process exits. **Hot-file serialisation (hard stop):** before launching, read each candidate ticket's `Touches:` line; if two ready tickets list the same path (especially `ui_*.rs`, `main.rs` shell, or a shared `surface.rs` hunk), run only one until it is merged — do not parallelise overlapping `Touches`.
 
 8. Once all tickets are complete, call the Skill tool with `code-review` on the integration branch (fixed point = branch the integration diverged from). Fix all issues raised by the code review in a single fresh **implementer subagent**.
 
@@ -64,7 +65,7 @@ Each checkbox names its seam (`docs/agents/issue-tracker.md`). Under `/implement
 
 A worktree stays until its ticket branch is clean and the reported commit is the tip.
 
-- Prep with `./scripts/worktree-prep.sh` (see step 5). Primary checkout keeps `target-shared/`; ticket trees share it.
+- Prep with `./scripts/worktree-prep.sh` (see step 5). Primary checkout keeps `target-shared/`; ticket trees share it. One `cargo` process uses that directory at a time.
 - Groundwork / spike copies: keep **separate** trees (`docs/specs/<slug>/` vs `spikes/<slug>/`). Never mirror both into one temp folder name.
 - The merger merges only after `git status --short` in that worktree is empty and `git rev-parse HEAD` equals the commit the implementer reported.
 - Do not `worktree remove`, delete the ticket branch, or check out another branch in that worktree while the implementer is still writing.

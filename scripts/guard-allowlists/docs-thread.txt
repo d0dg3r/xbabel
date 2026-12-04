@@ -1,0 +1,38 @@
+# Frozen casual «thread» lines. A new line fails the guardrail; reword it to Conversation or Channel.
+docs/adr/0006-teams-session-for-chat-and-org-calls.md:Teams chat and Teams Org **Call**s in the Hub ride the existing per-**Account** Chromium **Session**. The Hub owns the lists, the thread, and the call controls. Media and Teams traffic stay inside that **Session**, and tokens stay in the page. A native WebRTC stack remains the later replacement named in ADR-0003 and is not part of this milestone.
+docs/adr/0011-slack-chat-provider.md:- No Slack Threads / files / reactions / Huddles / Calls in this feature.
+docs/adr/0014-today-landing-section.md:**Today** is its own **Hub** section and the surface shown when xbabel opens. It keeps the local day's **UnifiedEvent**s, the next joinable **UnifiedEvent** (or a live **Call** / **MeetingStage**), and unread **Conversation**s visible at once. The full calendar grid, chat threads, and call surface stay separate sections.
+docs/adr/0017-hub-surface-system.md:- This pass is done when the rail, the page header, cards, buttons, and type all use that system. The calendar grid, the chat thread, and the settings forms are a later pass.
+docs/specs/babelfish-draft-mcp/issues/02-babelfish-llm-fake.md:**What to build:** New crate `xbabel-babelfish` with `BabelfishLlm` trait and `FakeBabelfishLlm` that turns whitelist thread/event text into a **DraftProposal** written via `DraftStore` (summary / translate shapes).
+docs/specs/babelfish-draft-mcp/issues/07-ui-summary-translate.md:# 07: UI Summary / Translate (Thread / Event)
+docs/specs/babelfish-draft-mcp/issues/07-ui-summary-translate.md:**What to build:** Opt-in Hub commands to summarise or translate the open thread (or selected **UnifiedEvent**) into a **DraftProposal** via `BabelfishLlm` + shared `DraftStore`.
+docs/specs/babelfish-draft-mcp/issues/07-ui-summary-translate.md:- [x] Scope = open thread and/or selected **UnifiedEvent**
+docs/specs/babelfish-draft-mcp/spec.md:16. As a user, I want in-app Summary / Translate on the open thread (and optional selected **UnifiedEvent**) to create drafts in the same store.
+docs/specs/babelfish-draft-mcp/spec.md:7. As a user, I want the MCP server to read a limited thread page and a calendar window of **UnifiedEvent**s.
+docs/specs/babelfish-draft-mcp/spec.md:Ship **Babelfish**: headless `xbabel-app --mcp` (stdio MCP) with a strict read whitelist plus `create_draft`, and an opt-in Hub UI (Settings toggle, rail «Entwürfe», translate/summary on the open thread or selected **UnifiedEvent**). All paths write the same SQLite-backed **DraftProposal** store. Accept prefills the chat Composer or Event-Editor; the human still sends or saves. LLM calls go to local Ollama by default. Spike H (`spikes/babelfish-mcp`) proved framing + draft-only tools.
+docs/specs/hub-surface-system/spec.md:36. As a user, I want the chat thread's layout left as it is, so that this pass does not redraw the transcript.
+docs/specs/hub-surface-system/spec.md:- **ADR-0017** is the decision. The **Hub** keeps its structure. Teams is the finish bar. The shell is one surface system. Interiors of the calendar grid, the chat thread, and the **Settings** forms are a later pass.
+docs/specs/ipc-chat-plugins/issues/03-plugin-thread-send.md:# 03: Plugin thread + send + mark-read
+docs/specs/ipc-chat-plugins/issues/03-plugin-thread-send.md:- [x] `send_text` RPC success updates the open thread; failure keeps the list and sets `chat_error`.
+docs/specs/person-mail/spec.md:- Thread grouping by subject / `In-Reply-To` / `References`.
+docs/specs/teams-chat-calls/issues/03-conversation-thread-send-and-notify.md:# 03: Conversation Thread, Send, Mark Read, and Message Notification
+docs/specs/teams-chat-calls/issues/03-conversation-thread-send-and-notify.md:- [x] With the **Session** down, or while it is not on the Teams client, the cached list stays and the thread waits.
+docs/specs/teams-chat-calls/issues/05-session-borrow-for-teams-meetings.md:**Blocked by:** 03: Conversation Thread, Send, Mark Read, and Message Notification; 04: Teams Org 1:1 Call
+docs/specs/teams-chat-calls/spec.md:7. As a user, I want opening a **Conversation** to show the latest page of messages once its **Session** is up, so that I can read the thread in the Hub.
+docs/specs/teams-library-provider/issues/06-channel-list.md:- [x] Headless-Tests decken Liste, Thread, Senden und die Personal-Leere ab.
+docs/specs/teams-page-bridge/issues/02-thread-send-and-read.md:# 02: Thread, send, and mark-read through the page bridge
+docs/specs/teams-page-bridge/spec.md:7. As a user, I want opening a **Conversation** to return the latest page of plain-text lines, so that the thread in the Hub matches the open Teams chat.
+docs/specs/teams-page-bridge/spec.md:After a Teams **Session** is signed in, the Hub installs a page bridge in that Chromium page. The bridge implements the existing `xbabel.*` calls by reading and driving the Teams client that is already running. The Hub list, thread, and call controls stay as they are. Tokens stay in the page.
+docs/specs/today/spec.md:33. As a user, I want a click on an unread **Conversation** to open Chats on that **Conversation**, so that I can reply from the existing thread.
+docs/specs/work-chats-matrix/issues/03-thread-mark-read-e2ee-fallback.md:# 03: Thread latest page + mark-read + E2EE fallback
+docs/specs/work-chats-matrix/issues/04-plain-text-send.md:**Blocked by:** 03 — Thread latest page + mark-read + E2EE fallback
+docs/specs/work-chats-matrix/spec.md:Add Matrix as an in-tree **Provider** (`xbabel-matrix` on `matrix-sdk`, ADR-0009) behind the existing `ChatProvider` contract. Settings add one or more Matrix **Account**s (homeserver, MXID, device id; access token in the OS keyring). Synced **Conversation**s (DMs + non-public joined rooms) merge into the same cached Chats list as Teams. Open a thread for the latest page, mark-read, and send plain text. Encrypted rooms decrypt best-effort; otherwise show a clear Element fallback. Spike E (`spikes/matrix-chat`) proved the API mapping.
+docs/specs/work-chats-matrix/spec.md:- Matrix voice/video (Element Call), reactions, edits, threads, file uploads, stickers.
+docs/specs/work-chats-matrix/spec.md:- Tickets: `01` account + keyring → `02` list into unified inbox → `03` thread + mark-read → `04` send → `05` Settings UI + live restore polish (E2EE fallback can land with `03`).
+docs/specs/work-chats-nextcloud-talk/issues/03-thread-mark-read.md:# 03: Open Talk thread + mark-read
+docs/specs/work-chats-nextcloud-talk/issues/04-plain-text-send.md:**Blocked by:** 03 — thread + mark-read
+docs/specs/work-chats-nextcloud-talk/spec.md:Add Nextcloud Talk as an in-tree **Provider** (`xbabel-talk`, ADR-0012) behind `ChatProvider`. Settings add one or more Talk **Account**s (base URL, username, app-password in the OS keyring). Synced **Conversation**s (1:1 + closed groups) merge into the unified Chats list. Open a thread for the latest page, mark-read, and send plain text. Starting/joining a Talk call (and existing BBB Smart-Join) uses the Chromium **MeetingStage** with a stable partition per Talk base URL, plus mute/leave and honest stage errors. Spike G (`spikes/nextcloud-talk`) proved the OCS mapping with dry-run and mock.
+docs/specs/work-chats-nextcloud-talk/spec.md:- Tickets: `01` account+fake → `02` inbox → `03` thread/mark-read → `04` send → `05` Settings → `06` live OCS → `07` Stage polish.
+docs/specs/work-chats-slack/issues/03-thread-mark-read.md:# 03: Slack thread + mark-read
+docs/specs/work-chats-slack/spec.md:17. As a user, I want no Slack Calls/Huddles/Threads/files/reactions in this feature.
+docs/specs/work-chats-slack/spec.md:- Socket Mode; Threads; files; reactions; Huddles; Calls; admin APIs.

@@ -78,6 +78,26 @@ if [[ -f "$UI_SETTINGS" ]]; then
   fi
 fi
 
+echo "[guardrails] casual thread in specs and ADRs"
+# Glossary: Conversation / Channel. Protocol tokens and the frozen line list stay.
+DOCS_THREAD_ALLOW="$ROOT/scripts/guard-allowlists/docs-thread.txt"
+if rg -n -i -e '\bthreads?\b' docs/specs docs/adr \
+  | rg -v -e 'threadType' -e 'productThreadType' -e 'threaded' -e 'threading' -e 'get_thread_messages' -e 'thread id' \
+  | sed -E 's/^([^:]+):[0-9]+:/\1:/' \
+  | sort -u >/tmp/xbabel-guard-docs-thread.txt 2>/dev/null; then
+  if [[ ! -f "$DOCS_THREAD_ALLOW" ]]; then
+    echo "Missing $DOCS_THREAD_ALLOW" >&2
+    fail=1
+  else
+    comm -13 <(sort -u "$DOCS_THREAD_ALLOW") /tmp/xbabel-guard-docs-thread.txt >/tmp/xbabel-guard-docs-thread-new.txt || true
+    if [[ -s /tmp/xbabel-guard-docs-thread-new.txt ]]; then
+      echo "Casual «thread» in docs/specs or docs/adr (use Conversation or Channel):" >&2
+      cat /tmp/xbabel-guard-docs-thread-new.txt >&2
+      fail=1
+    fi
+  fi
+fi
+
 echo "[guardrails] fat multi-behavior test names (TDD hard-stop patterns)"
 # Patterns called out in .agents/skills/tdd/SKILL.md and the library-provider review.
 FAT_PATTERNS=(
