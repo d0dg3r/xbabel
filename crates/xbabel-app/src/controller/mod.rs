@@ -204,6 +204,7 @@ pub struct HubController {
     chat_triage_tab: chats::ChatTriageTab,
     chat_filter_query: String,
     selected_conversation_id: Option<String>,
+    context_inspector_open: bool,
     /// Archive pages already listed per Account. Page 1 is the sync snapshot.
     conversation_pages_listed: HashMap<AccountId, u32>,
     cached_channels: Vec<ChannelSummary>,
@@ -357,6 +358,7 @@ pub use chats::CallNoiseOption;
 pub use chats::MessagePlacement;
 pub use chats::{
     CallActions, CallAudioPopoverState, CallStageLayout, CallStageViewModel, ChatTriageTab,
+    InspectorQuickAction,
 };
 #[cfg(test)]
 pub use chats::{CallRemoteTile, CallSharedScreenStage};
@@ -439,6 +441,7 @@ impl HubController {
             chat_triage_tab: chats::ChatTriageTab::All,
             chat_filter_query: String::new(),
             selected_conversation_id: None,
+            context_inspector_open: true,
             conversation_pages_listed,
             cached_channels,
             chat_providers: Vec::new(),

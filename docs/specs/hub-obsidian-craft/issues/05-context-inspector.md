@@ -4,12 +4,12 @@
 
 **Blocked by:** 01, 04
 
-**Status:** ready-for-agent
+**Status:** done
 
 **Touches:** `crates/xbabel-app/src/controller/chats.rs`, `crates/xbabel-app/src/surface.rs`, `crates/xbabel-app/src/ui_calendar.rs`, `crates/xbabel-app/src/ui_people.rs`
 
-- [ ] `HubController` manages **Context Inspector** open/closed state (toggleable via action and `Ctrl+.`) and projects the active **Conversation**'s **Participant** details, shared **UnifiedEvent**s, and linked **MailMessage**s.
-- [ ] Quick actions in the inspector trigger the existing **Hub** flows (place **Call** via the **Conversation**'s **Account**, jump to Calendar, or open mail/person view).
-- [ ] `surface.rs` exposes the inspector width (`304px`) and Obsidian `#14181F` / `#191E27` card roles.
-- [ ] `render_chats` renders the right **Context Inspector** cleanly without clipping the Pro-Stream at minimum or wide window sizes.
-- [ ] `HubController` and `surface` seam tests pass and `./scripts/quality-gate.sh` is green.
+- [x] `HubController` manages **Context Inspector** open/closed state (toggleable via action and `Ctrl+.`) and projects the active **Conversation**'s **Participant** details, shared **UnifiedEvent**s, and linked **MailMessage**s.
+- [x] Quick actions in the inspector trigger the existing **Hub** flows (place **Call** via the **Conversation**'s **Account**, jump to Calendar, or open mail/person view).
+- [x] `surface.rs` exposes the inspector width (`304px`) and Obsidian `#14181F` / `#191E27` card roles.
+- [x] `render_chats` renders the right **Context Inspector** cleanly without clipping the Pro-Stream at minimum or wide window sizes.
+- [x] `HubController` and `surface` seam tests pass and `./scripts/quality-gate.sh` is green.

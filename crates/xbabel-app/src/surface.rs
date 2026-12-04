@@ -1470,6 +1470,40 @@ pub fn composer_surface(focused: bool) -> ComposerSurfacePaint {
     }
 }
 
+/// Obsidian Craft right **Context Inspector** pane geometry & card roles (ADR-0025; `spikes/hub-premium-ui`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ContextInspectorSurface {
+    pub width_px: u16,
+    pub panel_bg: SurfaceColor,
+    pub card_bg: SurfaceColor,
+    pub card_hover_bg: SurfaceColor,
+    pub border_left: SurfaceColor,
+    pub card_border: SurfaceColor,
+    pub card_hover_border: SurfaceColor,
+    pub header_height_px: u16,
+    pub avatar_size_px: u16,
+    pub event_bar_width_px: u16,
+    pub default_event_bar_color: SurfaceColor,
+    pub mono_font_family: &'static str,
+}
+
+pub fn context_inspector_surface() -> ContextInspectorSurface {
+    ContextInspectorSurface {
+        width_px: 304,
+        panel_bg: ObsidianElevation::Panel.color(),
+        card_bg: ObsidianElevation::Elevated.color(),
+        card_hover_bg: ObsidianElevation::Hover.color(),
+        border_left: ObsidianBorder::Subtle.color(),
+        card_border: ObsidianBorder::Subtle.color(),
+        card_hover_border: ObsidianBorder::Default.color(),
+        header_height_px: 52,
+        avatar_size_px: 42,
+        event_bar_width_px: 3,
+        default_event_bar_color: ObsidianAccent::Champagne.color(),
+        mono_font_family: "JetBrains Mono",
+    }
+}
+
 /// Icon rail column. Narrower than the labeled rail it replaces (`shell_geometry().rail_width_px`).
 pub fn icon_rail_width_px() -> u16 {
     inset_workspace_geometry().rail_width_px
@@ -3459,7 +3493,10 @@ mod tests {
     fn pro_stream_own_message_uses_champagne_bar_and_subtle_wash() {
         let own = pro_stream_message(MessageSide::Own);
         assert_eq!(own.accent_bar_width_px, 2);
-        assert_eq!(own.accent_bar_color, Some(ObsidianAccent::Champagne.color()));
+        assert_eq!(
+            own.accent_bar_color,
+            Some(ObsidianAccent::Champagne.color())
+        );
         assert_eq!(own.background, Some(ObsidianAccent::SubtleWash.color()));
         assert_eq!(own.author_color, ObsidianAccent::Champagne.color());
 
@@ -3501,5 +3538,16 @@ mod tests {
         let focused = composer_surface(true);
         assert_eq!(focused.border, ObsidianAccent::Border.color());
         assert_eq!(focused.focus_ring, Some(ObsidianAccent::SubtleWash.color()));
+    }
+
+    #[test]
+    fn context_inspector_surface_exposes_304px_obsidian_panel_and_elevated_cards() {
+        let inspector = context_inspector_surface();
+        assert_eq!(inspector.width_px, 304);
+        assert_eq!(inspector.panel_bg, SurfaceColor::Opaque(0x14_18_1F));
+        assert_eq!(inspector.card_bg, SurfaceColor::Opaque(0x19_1E_27));
+        assert_eq!(inspector.border_left, ObsidianBorder::Subtle.color());
+        assert_eq!(inspector.card_border, ObsidianBorder::Subtle.color());
+        assert_eq!(inspector.mono_font_family, "JetBrains Mono");
     }
 }

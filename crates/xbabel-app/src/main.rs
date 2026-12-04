@@ -1753,6 +1753,16 @@ impl Render for XbabelHubView {
                     cx.stop_propagation();
                     return;
                 }
+                if !this.palette_open
+                    && this.hub.handle_context_inspector_shortcut(
+                        event.keystroke.modifiers.control,
+                        event.keystroke.key.as_str(),
+                    )
+                {
+                    cx.notify();
+                    cx.stop_propagation();
+                    return;
+                }
                 if !this.palette_open {
                     if event.keystroke.key.as_str() == "escape"
                         && this.hub.section() == HubSection::Today

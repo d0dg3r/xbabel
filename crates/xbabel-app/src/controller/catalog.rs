@@ -159,6 +159,60 @@ impl HubController {
         "Markdown & ```code```"
     }
 
+    pub fn chats_inspector_heading(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => "Kontext",
+            InterfaceLanguage::English => "Context",
+        }
+    }
+
+    pub fn chats_inspector_call_label(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => "Anrufen",
+            InterfaceLanguage::English => "Call",
+        }
+    }
+
+    pub fn chats_inspector_calendar_label(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => "Termin",
+            InterfaceLanguage::English => "Meeting",
+        }
+    }
+
+    pub fn chats_inspector_mail_label(&self) -> &'static str {
+        let _ = self;
+        "Mail"
+    }
+
+    pub fn chats_inspector_events_heading(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => "Gemeinsame Termine",
+            InterfaceLanguage::English => "Shared events",
+        }
+    }
+
+    pub fn chats_inspector_no_events_label(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => "Keine anstehenden Termine.",
+            InterfaceLanguage::English => "No upcoming events.",
+        }
+    }
+
+    pub fn chats_inspector_mails_heading(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => "Gemeinsame Mails",
+            InterfaceLanguage::English => "Linked mail",
+        }
+    }
+
+    pub fn chats_inspector_no_mails_label(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => "Keine verknüpften Mails.",
+            InterfaceLanguage::English => "No linked mail.",
+        }
+    }
+
     pub fn calls_heading(&self) -> &'static str {
         let _ = self;
         "Calls & Meetings"

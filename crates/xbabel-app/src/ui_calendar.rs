@@ -915,17 +915,23 @@ impl XbabelHubView {
                 let composer_markdown_hint = self.hub.chats_composer_markdown_hint();
                 let send_label = self.hub.chats_send_label();
 
+                let inspector_open = self.hub.context_inspector_open();
                 let stage_header = h_flex()
                     .h(px(52.))
                     .w_full()
+                    .min_w_0()
                     .flex_shrink_0()
                     .px(px(20.))
+                    .gap(px(12.))
                     .items_center()
                     .justify_between()
                     .border_b_1()
                     .border_color(border_subtle)
                     .child(
                         div()
+                            .flex_1()
+                            .min_w_0()
+                            .truncate()
                             .text_size(px(14.))
                             .font_weight(FontWeight::SEMIBOLD)
                             .text_color(text_primary)
@@ -933,6 +939,8 @@ impl XbabelHubView {
                     )
                     .child(
                         h_flex()
+                            .flex_shrink_0()
+                            .items_center()
                             .gap_2()
                             .when_some(header_call_actions, |el, actions| {
                                 let audio_id = conversation_id.clone();
@@ -1055,7 +1063,39 @@ impl XbabelHubView {
                                     cx.notify();
                                 },
                                 cx,
-                            )),
+                            ))
+                            .child(
+                                div()
+                                    .id("chat-toggle-inspector")
+                                    .size(px(30.))
+                                    .rounded(px(6.))
+                                    .flex()
+                                    .items_center()
+                                    .justify_center()
+                                    .cursor_pointer()
+                                    .when(inspector_open, |el| {
+                                        el.bg(active_bg).text_color(text_primary)
+                                    })
+                                    .when(!inspector_open, |el| {
+                                        el.text_color(text_secondary).hover(move |style| {
+                                            style.bg(hover_bg).text_color(text_primary)
+                                        })
+                                    })
+                                    .on_click(cx.listener(|this, _, _, cx| {
+                                        this.hub.toggle_context_inspector();
+                                        cx.notify();
+                                    }))
+                                    .child(
+                                        svg()
+                                            .path(surface::LucideIcon::PanelRight.asset_path())
+                                            .size(px(16.))
+                                            .text_color(if inspector_open {
+                                                text_primary
+                                            } else {
+                                                text_secondary
+                                            }),
+                                    ),
+                            ),
                     );
 
                 let typing = self
@@ -1679,6 +1719,8 @@ impl XbabelHubView {
                     .into_any_element()
             });
 
+        let inspector_pane = self.render_chat_context_inspector(cx);
+
         h_flex()
             .flex_1()
             .w_full()
@@ -1687,6 +1729,410 @@ impl XbabelHubView {
             .min_w_0()
             .child(left_pane)
             .child(stage_pane)
+            .children(inspector_pane)
+    }
+
+    fn render_chat_context_inspector(&mut self, cx: &mut Context<Self>) -> Option<AnyElement> {
+        if !self.hub.context_inspector_open() {
+            return None;
+        }
+        let now = Utc::now().timestamp();
+        let inspector = self.hub.open_context_inspector(now)?;
+        let style = surface::context_inspector_surface();
+        let panel_bg = surface_rgba(style.panel_bg);
+        let card_bg = surface_rgba(style.card_bg);
+        let card_hover_bg = surface_rgba(style.card_hover_bg);
+        let border_left = surface_rgba(style.border_left);
+        let card_border = surface_rgba(style.card_border);
+        let card_hover_border = surface_rgba(style.card_hover_border);
+        let text_primary = surface_rgba(surface::ObsidianText::Primary.color());
+        let text_secondary = surface_rgba(surface::ObsidianText::Secondary.color());
+        let text_muted = surface_rgba(surface::ObsidianText::Muted.color());
+        let hover_bg = surface_rgba(surface::ObsidianElevation::Hover.color());
+        let presence_color = match inspector.presence {
+            Some(xbabel_core::PresenceStatus::Available) => {
+                surface_rgba(surface::PresenceStatusRole::Online.color())
+            }
+            Some(xbabel_core::PresenceStatus::Away) => {
+                surface_rgba(surface::PresenceStatusRole::Away.color())
+            }
+            Some(xbabel_core::PresenceStatus::Busy | xbabel_core::PresenceStatus::InCall) => {
+                surface_rgba(surface::PresenceStatusRole::Busy.color())
+            }
+            Some(xbabel_core::PresenceStatus::Offline) | None => {
+                surface_rgba(surface::PresenceStatusRole::Offline.color())
+            }
+        };
+
+        let heading = self.hub.chats_inspector_heading();
+        let call_label = self.hub.chats_inspector_call_label();
+        let calendar_label = self.hub.chats_inspector_calendar_label();
+        let mail_label = self.hub.chats_inspector_mail_label();
+        let events_heading = self.hub.chats_inspector_events_heading();
+        let no_events_label = self.hub.chats_inspector_no_events_label();
+        let mails_heading = self.hub.chats_inspector_mails_heading();
+        let no_mails_label = self.hub.chats_inspector_no_mails_label();
+        let events_count = inspector.shared_events.len().to_string();
+        let mails_count = inspector.linked_mails.len().to_string();
+
+        let avatar = div()
+            .relative()
+            .size(surface::shell_geometry_px(style.avatar_size_px))
+            .flex_none()
+            .rounded_full()
+            .bg(card_bg)
+            .border_1()
+            .border_color(card_hover_border)
+            .flex()
+            .items_center()
+            .justify_center()
+            .text_size(px(14.))
+            .font_weight(FontWeight::SEMIBOLD)
+            .text_color(text_primary)
+            .child(inspector.initials.clone())
+            .child(
+                div()
+                    .absolute()
+                    .right(px(-1.))
+                    .bottom(px(-1.))
+                    .size(px(10.))
+                    .rounded_full()
+                    .bg(presence_color)
+                    .border_2()
+                    .border_color(panel_bg),
+            );
+
+        let quick_action_btn = |id: &'static str,
+                                icon: surface::LucideIcon,
+                                label: &'static str,
+                                action: crate::controller::InspectorQuickAction,
+                                cx: &mut Context<Self>| {
+            v_flex()
+                .id(id)
+                .flex_1()
+                .min_w_0()
+                .py(px(7.))
+                .px(px(6.))
+                .rounded(px(6.))
+                .bg(card_bg)
+                .border_1()
+                .border_color(card_border)
+                .items_center()
+                .gap(px(4.))
+                .cursor_pointer()
+                .hover(move |s| s.bg(card_hover_bg).border_color(card_hover_border))
+                .on_click(cx.listener(move |this, _, _, cx| {
+                    let _ = this
+                        .hub
+                        .trigger_context_inspector_action(action, Utc::now().timestamp());
+                    cx.notify();
+                }))
+                .child(
+                    svg()
+                        .path(icon.asset_path())
+                        .size(px(14.))
+                        .text_color(text_secondary),
+                )
+                .child(
+                    div()
+                        .text_size(px(11.))
+                        .font_weight(FontWeight::MEDIUM)
+                        .text_color(text_secondary)
+                        .truncate()
+                        .child(label),
+                )
+        };
+
+        let person_card = v_flex()
+            .id("chat-inspector-person-card")
+            .gap(px(12.))
+            .pb(px(14.))
+            .border_b_1()
+            .border_color(border_left)
+            .child(
+                h_flex().items_center().gap(px(11.)).child(avatar).child(
+                    v_flex()
+                        .flex_1()
+                        .min_w_0()
+                        .gap(px(1.))
+                        .child(
+                            div()
+                                .text_size(px(14.))
+                                .font_weight(FontWeight::SEMIBOLD)
+                                .text_color(text_primary)
+                                .truncate()
+                                .child(inspector.display_name.clone()),
+                        )
+                        .child(
+                            div()
+                                .text_size(px(12.))
+                                .text_color(text_secondary)
+                                .truncate()
+                                .child(inspector.subtitle.clone()),
+                        )
+                        .when_some(inspector.email.clone(), |col, email| {
+                            col.child(
+                                div()
+                                    .mt(px(2.))
+                                    .font_family(style.mono_font_family)
+                                    .text_size(px(11.))
+                                    .text_color(text_muted)
+                                    .truncate()
+                                    .child(email),
+                            )
+                        }),
+                ),
+            )
+            .child(
+                h_flex()
+                    .items_center()
+                    .justify_between()
+                    .text_size(px(11.5))
+                    .text_color(text_muted)
+                    .child(inspector.presence_label)
+                    .child(
+                        div()
+                            .font_family(style.mono_font_family)
+                            .child(inspector.local_time_label.clone()),
+                    ),
+            )
+            .child(
+                h_flex()
+                    .gap(px(6.))
+                    .child(quick_action_btn(
+                        "chat-inspector-action-call",
+                        surface::LucideIcon::Phone,
+                        call_label,
+                        crate::controller::InspectorQuickAction::Call,
+                        cx,
+                    ))
+                    .child(quick_action_btn(
+                        "chat-inspector-action-calendar",
+                        surface::LucideIcon::Calendar,
+                        calendar_label,
+                        crate::controller::InspectorQuickAction::Calendar,
+                        cx,
+                    ))
+                    .child(quick_action_btn(
+                        "chat-inspector-action-mail",
+                        surface::LucideIcon::FileText,
+                        mail_label,
+                        crate::controller::InspectorQuickAction::Mail,
+                        cx,
+                    )),
+            );
+
+        let mut events_section = v_flex().id("chat-inspector-events").gap(px(8.)).child(
+            h_flex()
+                .items_center()
+                .justify_between()
+                .text_size(px(11.))
+                .font_weight(FontWeight::SEMIBOLD)
+                .text_color(text_muted)
+                .child(events_heading)
+                .child(
+                    div()
+                        .font_family(style.mono_font_family)
+                        .child(events_count),
+                ),
+        );
+        if inspector.shared_events.is_empty() {
+            events_section = events_section.child(
+                div()
+                    .text_size(px(12.))
+                    .text_color(text_muted)
+                    .child(no_events_label),
+            );
+        } else {
+            for (idx, ev) in inspector.shared_events.iter().enumerate() {
+                let event_id = ev.event_id.clone();
+                let bar_color = if ev.source_color_hex.is_empty() {
+                    surface_rgba(style.default_event_bar_color)
+                } else {
+                    surface_rgba(surface::calendar_source_color(parse_hex_color(
+                        &ev.source_color_hex,
+                    )))
+                };
+                events_section = events_section.child(
+                    h_flex()
+                        .id(("chat-inspector-event", idx))
+                        .rounded(px(7.))
+                        .overflow_hidden()
+                        .bg(card_bg)
+                        .border_1()
+                        .border_color(card_border)
+                        .cursor_pointer()
+                        .hover(move |s| s.bg(card_hover_bg).border_color(card_hover_border))
+                        .on_click(cx.listener(move |this, _, _, cx| {
+                            this.hub.set_section(HubSection::Calendar);
+                            this.hub.select_event(&event_id);
+                            cx.notify();
+                        }))
+                        .child(
+                            div()
+                                .w(surface::shell_geometry_px(style.event_bar_width_px))
+                                .flex_none()
+                                .bg(bar_color),
+                        )
+                        .child(
+                            v_flex()
+                                .flex_1()
+                                .min_w_0()
+                                .px(px(10.))
+                                .py(px(9.))
+                                .gap(px(3.))
+                                .child(
+                                    div()
+                                        .text_size(px(12.5))
+                                        .font_weight(FontWeight::MEDIUM)
+                                        .text_color(text_primary)
+                                        .truncate()
+                                        .child(ev.title.clone()),
+                                )
+                                .child(
+                                    div()
+                                        .font_family(style.mono_font_family)
+                                        .text_size(px(11.))
+                                        .text_color(text_muted)
+                                        .child(ev.time_label.clone()),
+                                ),
+                        ),
+                );
+            }
+        }
+
+        let mut mails_section = v_flex().id("chat-inspector-mails").gap(px(8.)).child(
+            h_flex()
+                .items_center()
+                .justify_between()
+                .text_size(px(11.))
+                .font_weight(FontWeight::SEMIBOLD)
+                .text_color(text_muted)
+                .child(mails_heading)
+                .child(div().font_family(style.mono_font_family).child(mails_count)),
+        );
+        if inspector.linked_mails.is_empty() {
+            mails_section = mails_section.child(
+                div()
+                    .text_size(px(12.))
+                    .text_color(text_muted)
+                    .child(no_mails_label),
+            );
+        } else {
+            for (idx, mail) in inspector.linked_mails.iter().enumerate() {
+                let message_id = mail.message_id.clone();
+                mails_section = mails_section.child(
+                    v_flex()
+                        .id(("chat-inspector-mail", idx))
+                        .px(px(10.))
+                        .py(px(9.))
+                        .rounded(px(7.))
+                        .bg(card_bg)
+                        .border_1()
+                        .border_color(card_border)
+                        .gap(px(3.))
+                        .cursor_pointer()
+                        .hover(move |s| s.bg(card_hover_bg).border_color(card_hover_border))
+                        .on_click(cx.listener(move |this, _, _, cx| {
+                            let _ = this.hub.trigger_context_inspector_action(
+                                crate::controller::InspectorQuickAction::Mail,
+                                Utc::now().timestamp(),
+                            );
+                            let _ =
+                                this.hub
+                                    .open_mail_message_in_sheet(&message_id, None, Vec::new());
+                            cx.notify();
+                        }))
+                        .child(
+                            div()
+                                .text_size(px(12.5))
+                                .font_weight(FontWeight::MEDIUM)
+                                .text_color(text_primary)
+                                .truncate()
+                                .child(mail.subject.clone()),
+                        )
+                        .when(!mail.snippet.is_empty(), |card| {
+                            card.child(
+                                div()
+                                    .text_size(px(11.5))
+                                    .text_color(text_secondary)
+                                    .truncate()
+                                    .child(mail.snippet.clone()),
+                            )
+                        })
+                        .child(
+                            div()
+                                .text_size(px(11.))
+                                .text_color(text_muted)
+                                .child(mail.date_label.clone()),
+                        ),
+                );
+            }
+        }
+
+        Some(
+            v_flex()
+                .id("chat-context-inspector")
+                .w(surface::shell_geometry_px(style.width_px))
+                .flex_none()
+                .h_full()
+                .min_h_0()
+                .bg(panel_bg)
+                .border_l_1()
+                .border_color(border_left)
+                .child(
+                    h_flex()
+                        .h(surface::shell_geometry_px(style.header_height_px))
+                        .flex_none()
+                        .px(px(14.))
+                        .items_center()
+                        .justify_between()
+                        .border_b_1()
+                        .border_color(border_left)
+                        .child(
+                            div()
+                                .text_size(px(13.))
+                                .font_weight(FontWeight::SEMIBOLD)
+                                .text_color(text_primary)
+                                .child(heading),
+                        )
+                        .child(
+                            div()
+                                .id("chat-inspector-close")
+                                .size(px(26.))
+                                .rounded(px(6.))
+                                .flex()
+                                .items_center()
+                                .justify_center()
+                                .cursor_pointer()
+                                .hover(move |s| s.bg(hover_bg))
+                                .on_click(cx.listener(|this, _, _, cx| {
+                                    this.hub.toggle_context_inspector();
+                                    cx.notify();
+                                }))
+                                .child(
+                                    svg()
+                                        .path(surface::LucideIcon::Close.asset_path())
+                                        .size(px(14.))
+                                        .text_color(text_secondary),
+                                ),
+                        ),
+                )
+                .child(
+                    v_flex()
+                        .id("chat-inspector-scroll")
+                        .flex_1()
+                        .min_h_0()
+                        .overflow_y_scroll()
+                        .px(px(14.))
+                        .py(px(16.))
+                        .gap(px(18.))
+                        .child(person_card)
+                        .child(events_section)
+                        .child(mails_section),
+                )
+                .into_any_element(),
+        )
     }
 
     pub(crate) fn render_call_banner(&self, cx: &mut Context<Self>) -> impl IntoElement {

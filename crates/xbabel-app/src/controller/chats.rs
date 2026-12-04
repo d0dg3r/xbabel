@@ -50,6 +50,49 @@ pub struct InlineConversationDraft {
     pub body: String,
 }
 
+/// Upcoming shared **UnifiedEvent** row shown in the right **Context Inspector** (ADR-0025).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct InspectorEventRow {
+    pub event_id: String,
+    pub title: String,
+    pub time_label: String,
+    pub source_color_hex: String,
+}
+
+/// Linked **MailMessage** row shown in the right **Context Inspector** (ADR-0025).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct InspectorMailRow {
+    pub message_id: String,
+    pub subject: String,
+    pub snippet: String,
+    pub date_label: String,
+}
+
+/// Quick action available in the right **Context Inspector** (ADR-0025).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum InspectorQuickAction {
+    Call,
+    Calendar,
+    Mail,
+}
+
+/// Projected **Participant**, shared **UnifiedEvent**s, and linked **MailMessage**s for the right **Context Inspector** (ADR-0025).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ContextInspectorView {
+    pub conversation_id: String,
+    pub account_id: AccountId,
+    pub display_name: String,
+    pub initials: String,
+    pub subtitle: String,
+    pub email: Option<String>,
+    pub presence: Option<PresenceStatus>,
+    pub presence_label: &'static str,
+    pub local_time_label: String,
+    pub can_call: bool,
+    pub shared_events: Vec<InspectorEventRow>,
+    pub linked_mails: Vec<InspectorMailRow>,
+}
+
 /// A **CodeBlock** on the open **Conversation** or **Channel**.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct OpenCodeBlock {
@@ -1469,7 +1512,10 @@ impl HubController {
     }
 
     /// Apply a pending inline **DraftProposal** into the composer without auto-sending (ADR-0013 / ADR-0025).
-    pub fn apply_inline_conversation_draft(&mut self, draft_id: &str) -> Result<String, StoreError> {
+    pub fn apply_inline_conversation_draft(
+        &mut self,
+        draft_id: &str,
+    ) -> Result<String, StoreError> {
         let draft = self
             .list_drafts_for_active_context()?
             .into_iter()
@@ -1525,6 +1571,213 @@ impl HubController {
 
     pub fn close_thread(&mut self) {
         self.open_thread = None;
+    }
+
+    pub fn context_inspector_open(&self) -> bool {
+        self.context_inspector_open
+    }
+
+    pub fn toggle_context_inspector(&mut self) -> bool {
+        self.context_inspector_open = !self.context_inspector_open;
+        self.context_inspector_open
+    }
+
+    pub fn handle_context_inspector_shortcut(&mut self, ctrl: bool, key: &str) -> bool {
+        if ctrl && matches!(key, "." | "period") && self.section == HubSection::Chats {
+            self.toggle_context_inspector();
+            true
+        } else {
+            false
+        }
+    }
+
+    pub fn open_context_inspector(&self, now_epoch_secs: i64) -> Option<ContextInspectorView> {
+        let open = self.open_thread.as_ref()?;
+        let (account_id, display_name, email, presence) = if let Some(chat) = self
+            .cached_conversations
+            .iter()
+            .find(|c| c.id == open.conversation_id)
+        {
+            let email = Self::direct_participant_email_line(chat);
+            let live_presence = email
+                .as_ref()
+                .and_then(|addr| {
+                    self.live_participant_presence
+                        .get(&(chat.account_id.clone(), addr.clone()))
+                        .copied()
+                })
+                .or(chat.presence);
+            (
+                chat.account_id.clone(),
+                chat.title.clone(),
+                email,
+                live_presence,
+            )
+        } else {
+            let channel = self
+                .cached_channels
+                .iter()
+                .find(|c| c.id == open.conversation_id)?;
+            (
+                channel.account_id.clone(),
+                channel.title.clone(),
+                None,
+                None,
+            )
+        };
+
+        let account_name = self.account_display_name(&account_id);
+        let provider_label = self
+            .config
+            .accounts
+            .iter()
+            .find(|a| a.id == account_id)
+            .map(|a| self.short_provider_label(&a.provider))
+            .unwrap_or_else(|| "Teams Org".to_string());
+        let subtitle = format!("{account_name} · {provider_label}");
+        let initials = initials_from_title(&display_name);
+        let presence_label = self.inspector_presence_label(presence);
+        let local_time_label = format_inspector_local_time(now_epoch_secs);
+        let can_call = self.can_place_call(&open.conversation_id);
+
+        let name_needle = display_name.trim().to_lowercase();
+        let email_needle = email.as_deref().map(|e| e.trim().to_lowercase());
+        let mut upcoming: Vec<&UnifiedEvent> = self
+            .cached_events
+            .iter()
+            .filter(|ev| ev.end_epoch_secs >= now_epoch_secs)
+            .filter(|ev| {
+                let title_lc = ev.title.to_lowercase();
+                let desc_lc = ev
+                    .description
+                    .as_deref()
+                    .map(str::to_lowercase)
+                    .unwrap_or_default();
+                let matches_name = !name_needle.is_empty()
+                    && (title_lc.contains(&name_needle) || desc_lc.contains(&name_needle));
+                let matches_email = email_needle.as_deref().is_some_and(|addr| {
+                    !addr.is_empty() && (title_lc.contains(addr) || desc_lc.contains(addr))
+                });
+                matches_name || matches_email
+            })
+            .collect();
+        upcoming.sort_by_key(|ev| ev.start_epoch_secs);
+
+        let shared_events = upcoming
+            .into_iter()
+            .take(5)
+            .map(|ev| {
+                let source_color_hex = ev
+                    .source_ids
+                    .first()
+                    .and_then(|sid| {
+                        self.config
+                            .calendar_sources
+                            .iter()
+                            .find(|src| src.id == *sid)
+                            .map(|src| src.color_hex.clone())
+                    })
+                    .unwrap_or_default();
+                InspectorEventRow {
+                    event_id: ev.id.clone(),
+                    title: ev.title.clone(),
+                    time_label: format_inspector_event_time(ev.start_epoch_secs, ev.end_epoch_secs),
+                    source_color_hex,
+                }
+            })
+            .collect();
+
+        let linked_mails = email
+            .as_deref()
+            .and_then(|addr| self.person_mail_index.resolve_by_email(addr))
+            .map(|person| {
+                self.person_mail_index
+                    .history_for(&person.id, self.context_filter, now_epoch_secs)
+                    .into_iter()
+                    .take(5)
+                    .map(|msg| InspectorMailRow {
+                        message_id: msg.id,
+                        subject: if msg.subject.trim().is_empty() {
+                            self.person_missing_subject().to_string()
+                        } else {
+                            msg.subject
+                        },
+                        snippet: msg.snippet,
+                        date_label: format_inspector_mail_date(msg.sent_at_epoch_secs),
+                    })
+                    .collect()
+            })
+            .unwrap_or_default();
+
+        Some(ContextInspectorView {
+            conversation_id: open.conversation_id.clone(),
+            account_id,
+            display_name,
+            initials,
+            subtitle,
+            email,
+            presence,
+            presence_label,
+            local_time_label,
+            can_call,
+            shared_events,
+            linked_mails,
+        })
+    }
+
+    pub fn trigger_context_inspector_action(
+        &mut self,
+        action: InspectorQuickAction,
+        now_epoch_secs: i64,
+    ) -> Result<(), ProviderError> {
+        let Some(open) = self.open_thread.as_ref() else {
+            return Err(ProviderError::new("Kein Chat geöffnet"));
+        };
+        let conversation_id = open.conversation_id.clone();
+        match action {
+            InspectorQuickAction::Call => {
+                self.place_call_with_media(&conversation_id, xbabel_core::CallStartMedia::Audio)
+            }
+            InspectorQuickAction::Calendar => {
+                self.set_section(HubSection::Calendar);
+                Ok(())
+            }
+            InspectorQuickAction::Mail => {
+                let (display_name, email) = self
+                    .cached_conversations
+                    .iter()
+                    .find(|c| c.id == conversation_id)
+                    .map(|c| (c.title.clone(), Self::direct_participant_email_line(c)))
+                    .or_else(|| {
+                        self.cached_channels
+                            .iter()
+                            .find(|c| c.id == conversation_id)
+                            .map(|c| (c.title.clone(), None))
+                    })
+                    .unwrap_or_else(|| (self.chats_untitled_label().to_string(), None));
+                self.open_person_sheet_for_participant(
+                    &display_name,
+                    email.as_deref(),
+                    now_epoch_secs,
+                );
+                Ok(())
+            }
+        }
+    }
+
+    fn inspector_presence_label(&self, presence: Option<PresenceStatus>) -> &'static str {
+        match (self.interface_language, presence) {
+            (InterfaceLanguage::German, Some(PresenceStatus::Available)) => "Verfügbar",
+            (InterfaceLanguage::English, Some(PresenceStatus::Available)) => "Available",
+            (InterfaceLanguage::German, Some(PresenceStatus::Away)) => "Abwesend",
+            (InterfaceLanguage::English, Some(PresenceStatus::Away)) => "Away",
+            (InterfaceLanguage::German, Some(PresenceStatus::Busy)) => "Beschäftigt",
+            (InterfaceLanguage::English, Some(PresenceStatus::Busy)) => "Busy",
+            (InterfaceLanguage::German, Some(PresenceStatus::InCall)) => "Im Gespräch",
+            (InterfaceLanguage::English, Some(PresenceStatus::InCall)) => "In a call",
+            (InterfaceLanguage::German, Some(PresenceStatus::Offline) | None) => "Offline",
+            (InterfaceLanguage::English, Some(PresenceStatus::Offline) | None) => "Offline",
+        }
     }
 
     pub fn call_banner(&self) -> Option<&CallBanner> {
@@ -4092,6 +4345,40 @@ fn initials_from_title(title: &str) -> String {
         .filter_map(|word| word.chars().next())
         .flat_map(char::to_uppercase)
         .collect()
+}
+
+fn format_inspector_local_time(epoch_secs: i64) -> String {
+    chrono::Local
+        .timestamp_opt(epoch_secs, 0)
+        .single()
+        .map(|dt| dt.format("%H:%M %Z").to_string())
+        .or_else(|| {
+            chrono::DateTime::from_timestamp(epoch_secs, 0)
+                .map(|dt| dt.format("%H:%M UTC").to_string())
+        })
+        .unwrap_or_default()
+}
+
+fn format_inspector_event_time(start_epoch_secs: i64, end_epoch_secs: i64) -> String {
+    let start = chrono::Local.timestamp_opt(start_epoch_secs, 0).single();
+    let end = chrono::Local.timestamp_opt(end_epoch_secs, 0).single();
+    match (start, end) {
+        (Some(s), Some(e)) => format!(
+            "{} · {}–{}",
+            s.format("%d.%m."),
+            s.format("%H:%M"),
+            e.format("%H:%M")
+        ),
+        _ => String::new(),
+    }
+}
+
+fn format_inspector_mail_date(epoch_secs: i64) -> String {
+    chrono::Local
+        .timestamp_opt(epoch_secs, 0)
+        .single()
+        .map(|dt| dt.format("%d.%m.%Y").to_string())
+        .unwrap_or_default()
 }
 
 fn upsert_chat_line(lines: &mut Vec<ChatLine>, line: ChatLine) -> bool {
@@ -7893,5 +8180,258 @@ mod tests {
             .expect("dismiss");
         assert_eq!(hub.open_conversation_inline_draft(), None);
         assert!(hub.take_composer_prefill().is_none());
+    }
+
+    #[test]
+    fn context_inspector_toggles_via_action_and_ctrl_dot_shortcut() {
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+        hub.set_section(HubSection::Chats);
+
+        assert!(hub.context_inspector_open());
+        assert!(!hub.toggle_context_inspector());
+        assert!(!hub.context_inspector_open());
+
+        assert!(hub.handle_context_inspector_shortcut(true, "."));
+        assert!(hub.context_inspector_open());
+
+        assert!(!hub.handle_context_inspector_shortcut(false, "."));
+        assert!(!hub.handle_context_inspector_shortcut(true, "k"));
+        assert!(hub.context_inspector_open());
+
+        hub.set_section(HubSection::Calendar);
+        assert!(!hub.handle_context_inspector_shortcut(true, "."));
+        assert!(hub.context_inspector_open());
+    }
+
+    #[test]
+    fn context_inspector_projects_participant_shared_events_and_linked_mails() {
+        use xbabel_core::{
+            CalendarSourceConfig, CalendarSourceKind, MailMessage, PresenceStatus, ProviderKind,
+            UnifiedEvent,
+        };
+
+        let acct = AccountId("teams:org:1".into());
+        let config = HubConfig {
+            accounts: vec![AccountConfig {
+                id: acct.clone(),
+                provider: ProviderKind::TeamsOrg,
+                context: ContextKind::Work,
+                display_name: "Arbeit".into(),
+            }],
+            calendar_sources: vec![CalendarSourceConfig {
+                id: "cal-work".into(),
+                account_id: acct.clone(),
+                kind: CalendarSourceKind::IcsFeed,
+                context: ContextKind::Work,
+                name: "Work Calendar".into(),
+                color_hex: "#4A8FE7".into(),
+                url: String::new(),
+                username: None,
+                enabled: true,
+                writable: false,
+            }],
+            ..HubConfig::default()
+        };
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(config, Box::new(store)).expect("boot");
+        let now = 1_764_871_440; // 2025-12-04 18:04 UTC
+
+        hub.cached_conversations.push(ConversationSummary {
+            id: "19:mara".into(),
+            account_id: acct.clone(),
+            context: ContextKind::Work,
+            kind: ConversationKind::Direct,
+            title: "Mara Lindner".into(),
+            unread_count: 0,
+            latest_line: "Bis gleich".into(),
+            presence: Some(PresenceStatus::Available),
+            direct_participant_email: Some("mara@acme.example".into()),
+        });
+        hub.cached_events = vec![
+            UnifiedEvent {
+                id: "ev-shared".into(),
+                ical_uid: None,
+                title: "1:1 mit Mara Lindner".into(),
+                start_epoch_secs: now + 900,
+                end_epoch_secs: now + 2700,
+                all_day_date: None,
+                all_day_end_date: None,
+                description: None,
+                location: None,
+                source_accounts: vec![acct.clone()],
+                source_ids: vec!["cal-work".into()],
+                read_only: false,
+                rsvp_status: None,
+                remote_href: None,
+                etag: None,
+                meeting_links: Vec::new(),
+            },
+            UnifiedEvent {
+                id: "ev-past".into(),
+                ical_uid: None,
+                title: "Gestern mit Mara Lindner".into(),
+                start_epoch_secs: now - 7200,
+                end_epoch_secs: now - 3600,
+                all_day_date: None,
+                all_day_end_date: None,
+                description: None,
+                location: None,
+                source_accounts: vec![acct.clone()],
+                source_ids: vec!["cal-work".into()],
+                read_only: false,
+                rsvp_status: None,
+                remote_href: None,
+                etag: None,
+                meeting_links: Vec::new(),
+            },
+            UnifiedEvent {
+                id: "ev-other".into(),
+                ical_uid: None,
+                title: "Zahnarzt".into(),
+                start_epoch_secs: now + 3600,
+                end_epoch_secs: now + 5400,
+                all_day_date: None,
+                all_day_end_date: None,
+                description: None,
+                location: None,
+                source_accounts: vec![acct],
+                source_ids: vec!["cal-work".into()],
+                read_only: false,
+                rsvp_status: None,
+                remote_href: None,
+                etag: None,
+                meeting_links: Vec::new(),
+            },
+        ];
+        hub.person_mail_index_mut()
+            .ensure_person_for_email("Mara Lindner", "mara@acme.example");
+        hub.person_mail_index_mut().ingest_mail(vec![MailMessage {
+            id: "mail-1".into(),
+            source_id: "imap-work".into(),
+            context: ContextKind::Work,
+            subject: "PR #142 Review".into(),
+            snippet: "Passt, können wir morgen mergen".into(),
+            sent_at_epoch_secs: now - 1200,
+            from: vec!["mara@acme.example".into()],
+            to: Vec::new(),
+            cc: Vec::new(),
+            bcc: Vec::new(),
+            body: None,
+            attachments: Vec::new(),
+        }]);
+        hub.open_thread = Some(OpenThread {
+            conversation_id: "19:mara".into(),
+            lines: Vec::new(),
+        });
+
+        let view = hub
+            .open_context_inspector(now)
+            .expect("inspector projection for open conversation");
+        assert_eq!(view.display_name, "Mara Lindner");
+        assert_eq!(view.initials, "ML");
+        assert_eq!(view.subtitle, "Arbeit · Teams Org");
+        assert_eq!(view.email.as_deref(), Some("mara@acme.example"));
+        assert_eq!(view.presence, Some(PresenceStatus::Available));
+        assert!(!view.local_time_label.is_empty());
+        assert_eq!(view.shared_events.len(), 1);
+        assert_eq!(view.shared_events[0].event_id, "ev-shared");
+        assert_eq!(view.shared_events[0].title, "1:1 mit Mara Lindner");
+        assert_eq!(view.shared_events[0].source_color_hex, "#4A8FE7");
+        assert_eq!(view.linked_mails.len(), 1);
+        assert_eq!(view.linked_mails[0].message_id, "mail-1");
+        assert_eq!(view.linked_mails[0].subject, "PR #142 Review");
+        assert_eq!(
+            view.linked_mails[0].snippet,
+            "Passt, können wir morgen mergen"
+        );
+        assert!(!view.linked_mails[0].date_label.is_empty());
+    }
+
+    #[test]
+    fn context_inspector_call_action_places_call_on_conversation_account() {
+        use std::rc::Rc;
+        use xbabel_core::{CallState, ConversationKind, ConversationSummary};
+        use xbabel_teams::personal_call::{FakePersonalCallTransport, TeamsPersonalLibraryCall};
+        use xbabel_teams::personal_chat::TeamsPersonalLibraryChat;
+
+        let (mut hub, _org, personal) = hub_with_org_and_personal_directory();
+        let conversation_id = "19:me-personal_mia-personal@unq.gbl.spaces";
+        hub.attach_personal_library_chat(
+            TeamsPersonalLibraryChat::connected(
+                personal.clone(),
+                vec![ConversationSummary {
+                    id: conversation_id.into(),
+                    account_id: personal.clone(),
+                    context: ContextKind::Personal,
+                    kind: ConversationKind::Direct,
+                    title: "Mia Keller".into(),
+                    unread_count: 0,
+                    latest_line: "hi".into(),
+                    presence: None,
+                    direct_participant_email: Some("mia@example.test".into()),
+                }],
+            )
+            .with_my_user_id("me-personal"),
+        );
+        let log = Rc::new(RefCell::new(Vec::new()));
+        hub.attach_personal_library_call(TeamsPersonalLibraryCall::with_transport(
+            personal.clone(),
+            FakePersonalCallTransport::recording(Rc::clone(&log)),
+        ));
+        hub.refresh_live_inbox();
+        hub.open_thread = Some(OpenThread {
+            conversation_id: conversation_id.into(),
+            lines: Vec::new(),
+        });
+
+        hub.trigger_context_inspector_action(InspectorQuickAction::Call, 1_764_871_440)
+            .expect("call quick action");
+        let banner = hub.call_banner().expect("call banner");
+        assert_eq!(banner.account_id, personal);
+        assert_eq!(banner.state, CallState::Dialing);
+    }
+
+    #[test]
+    fn context_inspector_calendar_action_jumps_to_calendar() {
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+        hub.set_section(HubSection::Chats);
+        hub.open_thread = Some(OpenThread {
+            conversation_id: "19:mara".into(),
+            lines: Vec::new(),
+        });
+
+        hub.trigger_context_inspector_action(InspectorQuickAction::Calendar, 1_764_871_440)
+            .expect("calendar quick action");
+        assert_eq!(hub.section(), HubSection::Calendar);
+    }
+
+    #[test]
+    fn context_inspector_mail_action_opens_person_sheet_for_participant() {
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+        let acct = AccountId("teams:org:1".into());
+        hub.cached_conversations.push(ConversationSummary {
+            id: "19:mara".into(),
+            account_id: acct,
+            context: ContextKind::Work,
+            kind: ConversationKind::Direct,
+            title: "Mara Lindner".into(),
+            unread_count: 0,
+            latest_line: "Hallo".into(),
+            presence: None,
+            direct_participant_email: Some("mara@acme.example".into()),
+        });
+        hub.open_thread = Some(OpenThread {
+            conversation_id: "19:mara".into(),
+            lines: Vec::new(),
+        });
+
+        hub.trigger_context_inspector_action(InspectorQuickAction::Mail, 1_764_871_440)
+            .expect("mail quick action");
+        let sheet = hub.person_sheet().expect("person sheet opened");
+        assert_eq!(sheet.display_name, "Mara Lindner");
+        assert_eq!(sheet.email.as_deref(), Some("mara@acme.example"));
     }
 }
