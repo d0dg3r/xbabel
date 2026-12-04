@@ -3122,4 +3122,97 @@ mod tests {
             .expect("secret present");
         assert_eq!(stored, "new-app-password");
     }
+
+    #[test]
+    fn teams_plugin_and_secretless_ics_omit_reauthentication() {
+        use xbabel_core::{
+            AccountId, CalendarSourceConfig, CalendarSourceKind, ContextKind, PluginAccountConfig,
+            ProviderKind,
+        };
+        use xbabel_store::AccountConfig;
+
+        let teams_id = AccountId("teams:org:1".into());
+        let plugin_id = AccountId("plugin-1".into());
+        let ics_id = AccountId("ics-1".into());
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let config = HubConfig {
+            accounts: vec![
+                AccountConfig {
+                    id: teams_id.clone(),
+                    display_name: "Example AG".into(),
+                    provider: ProviderKind::TeamsOrg,
+                    context: ContextKind::Work,
+                },
+                AccountConfig {
+                    id: plugin_id.clone(),
+                    display_name: "Chat-Plugin".into(),
+                    provider: ProviderKind::ExternalPlugin("demo".into()),
+                    context: ContextKind::Work,
+                },
+                AccountConfig {
+                    id: ics_id.clone(),
+                    display_name: "Feiertage ZH".into(),
+                    provider: ProviderKind::ExternalPlugin("ics".into()),
+                    context: ContextKind::Personal,
+                },
+            ],
+            calendar_sources: vec![CalendarSourceConfig {
+                id: "src-ics".into(),
+                account_id: ics_id.clone(),
+                kind: CalendarSourceKind::IcsFeed,
+                context: ContextKind::Personal,
+                name: "Feiertage ZH".into(),
+                color_hex: "#475569".into(),
+                enabled: true,
+                writable: false,
+                url: "https://feiertage.ch/zh.ics".into(),
+                username: None,
+            }],
+            plugin_accounts: vec![PluginAccountConfig {
+                id: "src-plugin-1".into(),
+                account_id: plugin_id.clone(),
+                context: ContextKind::Work,
+                name: "Chat-Plugin".into(),
+                enabled: true,
+                command: "/usr/bin/true".into(),
+                args: Vec::new(),
+            }],
+            ..HubConfig::default()
+        };
+        let mut hub = HubController::boot(config, Box::new(store)).expect("boot");
+        hub.secrets_mut()
+            .set_secret(
+                &xbabel_core::outlook_graph_secret_key(&teams_id),
+                "eyJhbGciOi-teams-access-token",
+            )
+            .expect("graph token");
+
+        hub.select_settings_account(teams_id.clone());
+        let teams = hub.settings_account_detail().expect("teams detail");
+        assert!(
+            teams
+                .actions
+                .contains(&SettingsAccountAction::OpenTeamsWindow)
+        );
+        assert_eq!(
+            hub.settings_account_action_label(SettingsAccountAction::OpenTeamsWindow),
+            "Fenster öffnen"
+        );
+        assert!(!teams.actions.contains(&SettingsAccountAction::SignInAgain));
+        assert!(hub
+            .settings_account_reauthentication_form(&teams_id)
+            .is_none());
+
+        hub.select_settings_account(plugin_id.clone());
+        let plugin = hub.settings_account_detail().expect("plugin detail");
+        assert!(!plugin.actions.contains(&SettingsAccountAction::SignInAgain));
+        assert!(hub
+            .settings_account_reauthentication_form(&plugin_id)
+            .is_none());
+
+        hub.select_settings_account(ics_id.clone());
+        let ics = hub.settings_account_detail().expect("ics detail");
+        assert!(!ics.actions.contains(&SettingsAccountAction::SignInAgain));
+        assert!(hub.settings_account_reauthentication_form(&ics_id).is_none());
+    }
 }
