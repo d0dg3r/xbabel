@@ -751,12 +751,52 @@ impl HubController {
         Ok(spec)
     }
     pub fn remove_account(&mut self, account_id: &AccountId) -> Result<(), StoreError> {
-        if !self
+        let present = self
             .config
             .accounts
             .iter()
             .any(|account| &account.id == account_id)
-        {
+            || self
+                .config
+                .calendar_sources
+                .iter()
+                .any(|source| &source.account_id == account_id)
+            || self
+                .config
+                .mail_sources
+                .iter()
+                .any(|source| &source.account_id == account_id)
+            || self
+                .config
+                .address_book_sources
+                .iter()
+                .any(|source| &source.account_id == account_id)
+            || self
+                .config
+                .sip_endpoints
+                .iter()
+                .any(|endpoint| &endpoint.account_id == account_id)
+            || self
+                .config
+                .matrix_accounts
+                .iter()
+                .any(|account| &account.account_id == account_id)
+            || self
+                .config
+                .slack_accounts
+                .iter()
+                .any(|account| &account.account_id == account_id)
+            || self
+                .config
+                .talk_accounts
+                .iter()
+                .any(|account| &account.account_id == account_id)
+            || self
+                .config
+                .plugin_accounts
+                .iter()
+                .any(|account| &account.account_id == account_id);
+        if !present {
             return Err(StoreError::new(
                 self.settings_account_not_found(&account_id.0),
             ));
@@ -777,9 +817,11 @@ impl HubController {
             .collect();
         for endpoint_id in &removed_sip {
             let _ = self.sip_registrar.unregister(endpoint_id);
-            let _ = self
-                .secrets
-                .delete_secret(&sip_secret_key(account_id, endpoint_id));
+        }
+        let mut secret_keys = self.replaceable_secret_keys(account_id);
+        secret_keys.push(xbabel_core::outlook_graph_secret_key(account_id));
+        for key in secret_keys {
+            self.secrets.delete_secret(&key)?;
         }
         self.config
             .accounts
@@ -788,8 +830,26 @@ impl HubController {
             .calendar_sources
             .retain(|source| &source.account_id != account_id);
         self.config
+            .mail_sources
+            .retain(|source| &source.account_id != account_id);
+        self.config
+            .address_book_sources
+            .retain(|source| &source.account_id != account_id);
+        self.config
             .sip_endpoints
             .retain(|ep| &ep.account_id != account_id);
+        self.config
+            .matrix_accounts
+            .retain(|account| &account.account_id != account_id);
+        self.config
+            .slack_accounts
+            .retain(|account| &account.account_id != account_id);
+        self.config
+            .talk_accounts
+            .retain(|account| &account.account_id != account_id);
+        self.config
+            .plugin_accounts
+            .retain(|account| &account.account_id != account_id);
         if self
             .config
             .work_default_calendar_id
@@ -805,13 +865,6 @@ impl HubController {
             .is_some_and(|id| removed_sources.iter().any(|removed| removed == id))
         {
             self.config.personal_default_calendar_id = None;
-        }
-        for key in [
-            caldav_secret_key(account_id),
-            google_secret_key(account_id),
-            xbabel_core::outlook_graph_secret_key(account_id),
-        ] {
-            self.secrets.delete_secret(&key)?;
         }
         self.store.forget_account(account_id, &removed_sources)?;
         self.cached_conversations

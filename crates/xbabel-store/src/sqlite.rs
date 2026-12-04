@@ -457,6 +457,12 @@ impl HubStore for SqliteHubStore {
                 params![account_id.0],
             )
             .map_err(|err| StoreError::new(format!("delete channels failed: {err}")))?;
+        self.conn
+            .execute(
+                "DELETE FROM draft_proposals WHERE account_id = ?1",
+                params![account_id.0],
+            )
+            .map_err(|err| StoreError::new(format!("delete drafts failed: {err}")))?;
         let events = self.list_events_in_range(i64::MIN / 2, i64::MAX / 2)?;
         for mut event in events {
             if !event.source_accounts.iter().any(|id| id == account_id) {
@@ -483,6 +489,27 @@ impl HubStore for SqliteHubStore {
                 self.upsert_unified_event(&event)?;
             }
         }
+        Ok(())
+    }
+
+    fn set_account_history_context(
+        &mut self,
+        account_id: &AccountId,
+        context: ContextKind,
+    ) -> Result<(), StoreError> {
+        let context = context_to_str(context);
+        self.conn
+            .execute(
+                "UPDATE conversations SET context = ?1 WHERE account_id = ?2",
+                params![context, account_id.0],
+            )
+            .map_err(|err| StoreError::new(format!("update conversation context failed: {err}")))?;
+        self.conn
+            .execute(
+                "UPDATE draft_proposals SET context_id = ?1 WHERE account_id = ?2",
+                params![context, account_id.0],
+            )
+            .map_err(|err| StoreError::new(format!("update draft context failed: {err}")))?;
         Ok(())
     }
 }

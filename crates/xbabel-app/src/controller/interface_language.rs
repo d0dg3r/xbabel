@@ -4368,6 +4368,26 @@ impl HubController {
         }
     }
 
+    /// Shown when «Erneut anmelden» has no secret it can replace.
+    pub fn settings_reauthentication_unavailable(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => "Kein ersetzbares Geheimnis für dieses Konto",
+            InterfaceLanguage::English => "This Account has no replaceable secret",
+        }
+    }
+
+    /// Armed removal question. Names the **Hub** label and the three losses.
+    pub fn settings_account_removal_prompt(&self, label: &str) -> String {
+        match self.interface_language {
+            InterfaceLanguage::German => format!(
+                "«{label}»: Quellen, Schlüsselbund-Geheimnisse und die lokale Historie dieses Kontos gehen verloren."
+            ),
+            InterfaceLanguage::English => format!(
+                "«{label}»: sources, keyring secrets, and the local history of this Account will go away."
+            ),
+        }
+    }
+
     /// Remove-account button in the active **InterfaceLanguage**.
     pub fn settings_delete_account(&self) -> &'static str {
         match self.interface_language {

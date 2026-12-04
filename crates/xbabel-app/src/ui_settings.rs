@@ -170,9 +170,10 @@ impl XbabelHubView {
                     .py_2()
                     .rounded_md()
                     .cursor_pointer()
-                    .on_click(cx.listener(move |this, _, _, cx| {
-                        this.hub
-                            .select_settings_account(account_id.clone());
+                    .on_click(cx.listener(move |this, _, window, cx| {
+                        this.commit_account_label_field(window, cx);
+                        this.hub.select_settings_account(account_id.clone());
+                        this.sync_account_label_field(window, cx);
                         cx.notify();
                     }));
                 if is_selected {
@@ -252,6 +253,70 @@ impl XbabelHubView {
         list
     }
 
+    pub(crate) fn commit_account_label_field(
+        &mut self,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(account_id) = self.account_label_bound.clone() else {
+            return;
+        };
+        let typed = self.account_label_input.read(cx).value().to_string();
+        if self
+            .hub
+            .commit_settings_account_label(&account_id, &typed)
+            .is_err()
+        {
+            return;
+        }
+        let Some(stored) = self
+            .hub
+            .settings_account_detail()
+            .filter(|detail| detail.account_id == account_id)
+            .map(|detail| detail.title)
+        else {
+            return;
+        };
+        if self.account_label_input.read(cx).value() != stored {
+            self.account_label_input.update(cx, |input, cx| {
+                input.set_value(stored, window, cx);
+            });
+        }
+        cx.notify();
+    }
+
+    pub(crate) fn schedule_account_label_sync(
+        &mut self,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let needs_sync = self.hub.settings_account_detail().is_some_and(|detail| {
+            self.account_label_bound.as_ref() != Some(&detail.account_id)
+        });
+        if needs_sync {
+            cx.on_next_frame(window, |this: &mut Self, window, cx| {
+                this.sync_account_label_field(window, cx);
+                cx.notify();
+            });
+        }
+    }
+
+    pub(crate) fn sync_account_label_field(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(detail) = self.hub.settings_account_detail() else {
+            return;
+        };
+        if self.account_label_bound.as_ref() == Some(&detail.account_id) {
+            return;
+        }
+        let title = detail.title.clone();
+        self.account_label_bound = Some(detail.account_id);
+        if self.account_label_input.read(cx).value() != title {
+            self.account_label_input.update(cx, |input, cx| {
+                input.set_value(title, window, cx);
+            });
+        }
+    }
+
     fn render_settings_account_detail(
         &self,
         filled_gold: &Cell<bool>,
@@ -261,7 +326,6 @@ impl XbabelHubView {
         let meta = surface::settings_meta();
         let body = surface::settings_body();
         let badge_color = parse_hex_color(&detail.provider_badge_accent_hex);
-        let context_label = self.hub.settings_account_group_heading(detail.context);
         let account_id = detail.account_id.clone();
         let teams_spec = self
             .hub
@@ -308,20 +372,61 @@ impl XbabelHubView {
                                             .items_center()
                                             .gap_2()
                                             .child(
-                                                div()
-                                                    .font_family(body.family)
-                                                    .font_weight(FontWeight(600.))
-                                                    .text_size(px(f32::from(body.size_px) + 2.))
-                                                    .text_color(Self::settings_rgba(body.color))
-                                                    .child(detail.title.clone()),
+                                                v_flex().gap_1().w(px(240.)).child(
+                                                    div()
+                                                        .font_family(meta.family)
+                                                        .font_weight(FontWeight(f32::from(
+                                                            meta.weight,
+                                                        )))
+                                                        .text_size(px(f32::from(meta.size_px)))
+                                                        .text_color(Self::settings_rgba(meta.color))
+                                                        .child(self.hub.settings_name_label()),
+                                                )
+                                                .child(
+                                                    Input::new(&self.account_label_input)
+                                                        .id("settings-account-label"),
+                                                ),
                                             )
                                             .child(
-                                                div()
-                                                    .font_family(meta.family)
-                                                    .font_weight(FontWeight(f32::from(meta.weight)))
-                                                    .text_size(px(f32::from(meta.size_px)))
-                                                    .text_color(Self::settings_rgba(meta.color))
-                                                    .child(context_label),
+                                                h_flex()
+                                                    .gap_2()
+                                                    .child(Self::settings_choice_button(
+                                                        "settings-account-ctx-work",
+                                                        self.hub
+                                                            .context_choice_label(ContextKind::Work),
+                                                        detail.context == ContextKind::Work,
+                                                        {
+                                                            let account_id = account_id.clone();
+                                                            move |this, _, _| {
+                                                                let _ = this
+                                                                    .hub
+                                                                    .set_settings_account_context(
+                                                                        &account_id,
+                                                                        ContextKind::Work,
+                                                                    );
+                                                            }
+                                                        },
+                                                        cx,
+                                                    ))
+                                                    .child(Self::settings_choice_button(
+                                                        "settings-account-ctx-personal",
+                                                        self.hub.context_choice_label(
+                                                            ContextKind::Personal,
+                                                        ),
+                                                        detail.context == ContextKind::Personal,
+                                                        {
+                                                            let account_id = account_id.clone();
+                                                            move |this, _, _| {
+                                                                let _ = this
+                                                                    .hub
+                                                                    .set_settings_account_context(
+                                                                        &account_id,
+                                                                        ContextKind::Personal,
+                                                                    );
+                                                            }
+                                                        },
+                                                        cx,
+                                                    )),
                                             )
                                             .child(
                                                 div()
@@ -345,6 +450,40 @@ impl XbabelHubView {
                                     ),
                             ),
                     )
+                    .when_some(
+                        self.hub
+                            .settings_account_reauthentication_form(&account_id),
+                        |card, form| {
+                            card.child(
+                                v_flex()
+                                    .id("settings-account-reauthentication")
+                                    .gap_1()
+                                    .child(
+                                        div()
+                                            .id("settings-account-reauthentication-identity")
+                                            .font_family(meta.family)
+                                            .font_weight(FontWeight(f32::from(meta.weight)))
+                                            .text_size(px(f32::from(meta.size_px)))
+                                            .text_color(Self::settings_rgba(meta.color))
+                                            .child(form.identity),
+                                    )
+                                    .child(
+                                        Input::new(&self.reauth_secret_input).mask_toggle(),
+                                    ),
+                            )
+                        },
+                    )
+                    .when_some(self.hub.settings_account_removal_question(), |card, question| {
+                        card.child(
+                            div()
+                                .id("settings-account-removal-question")
+                                .font_family(meta.family)
+                                .font_weight(FontWeight(f32::from(meta.weight)))
+                                .text_size(px(f32::from(meta.size_px)))
+                                .text_color(Self::settings_rgba(meta.color))
+                                .child(question.prompt),
+                        )
+                    })
                     .child({
                         let mut actions = h_flex().gap_2().items_center();
                         for (idx, action) in detail.actions.iter().copied().enumerate() {
@@ -361,7 +500,7 @@ impl XbabelHubView {
                                 label,
                                 commit,
                                 filled_gold,
-                                move |this, _, cx| {
+                                move |this, window, cx| {
                                     match action {
                                         SettingsAccountAction::OpenTeamsWindow => {
                                             this.hub.open_teams_window_from_settings(&account_id);
@@ -396,27 +535,57 @@ impl XbabelHubView {
                                                 ));
                                             }
                                         }
-                                        SettingsAccountAction::Remove => {
-                                            this.hub.stop_teams_account(&account_id);
-                                            match this.hub.remove_account(&account_id) {
+                                        SettingsAccountAction::SignInAgain => {
+                                            let secret = this
+                                                .reauth_secret_input
+                                                .read(cx)
+                                                .value()
+                                                .trim()
+                                                .to_string();
+                                            match this.hub.commit_settings_account_reauthentication(
+                                                &account_id,
+                                                &secret,
+                                            ) {
                                                 Ok(()) => {
-                                                    this.hub.clear_settings_account_selection();
-                                                    this.onboarding_status =
-                                                        Some(onboarding_notice(
-                                                            this.hub.settings_account_deleted(),
-                                                            false,
-                                                        ));
+                                                    this.reauth_secret_input.update(cx, |input, cx| {
+                                                        input.set_value("", window, cx);
+                                                    });
                                                 }
                                                 Err(err) => {
-                                                    this.onboarding_status =
-                                                        Some(onboarding_notice(
-                                                            this.hub.settings_delete_failed(
-                                                                &err.to_string(),
-                                                            ),
-                                                            false,
-                                                        ));
+                                                    this.onboarding_status = Some(onboarding_notice(
+                                                        this.hub.settings_shown_message(
+                                                            &err.to_string(),
+                                                        ),
+                                                        false,
+                                                    ));
                                                 }
                                             }
+                                        }
+                                        SettingsAccountAction::Remove => {
+                                            let _ = this
+                                                .hub
+                                                .arm_settings_account_removal(&account_id);
+                                        }
+                                        SettingsAccountAction::Disconnect => {
+                                            match this.hub.commit_settings_account_removal() {
+                                                Ok(()) => {
+                                                    this.onboarding_status = Some(onboarding_notice(
+                                                        this.hub.settings_account_deleted(),
+                                                        false,
+                                                    ));
+                                                }
+                                                Err(err) => {
+                                                    this.onboarding_status = Some(onboarding_notice(
+                                                        this.hub.settings_delete_failed(
+                                                            &err.to_string(),
+                                                        ),
+                                                        false,
+                                                    ));
+                                                }
+                                            }
+                                        }
+                                        SettingsAccountAction::CancelRemoval => {
+                                            this.hub.cancel_settings_account_removal();
                                         }
                                     }
                                     cx.notify();

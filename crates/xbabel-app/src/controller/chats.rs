@@ -203,14 +203,94 @@ impl HubController {
         chat.direct_participant_email.clone()
     }
 
-    /// Org **Channel** list beside Conversations. Empty in Personal Context.
+    /// Org **Channel** list beside Conversations, under the owning **Account**'s **Context**.
     pub fn visible_channels(&self) -> Vec<&ChannelSummary> {
-        if self.context_filter == ContextFilter::Personal {
-            return Vec::new();
-        }
-        let mut visible: Vec<&ChannelSummary> = self.cached_channels.iter().collect();
+        let mut visible: Vec<&ChannelSummary> = self
+            .cached_channels
+            .iter()
+            .filter(|channel| {
+                self.context_filter
+                    .matches(self.context_of_account(&channel.account_id))
+            })
+            .collect();
         visible.sort_by(|left, right| left.title.cmp(&right.title));
         visible
+    }
+
+    fn context_of_account(&self, account_id: &AccountId) -> ContextKind {
+        if let Some(account) = self
+            .config
+            .accounts
+            .iter()
+            .find(|account| &account.id == account_id)
+        {
+            return account.context;
+        }
+        if let Some(source) = self
+            .config
+            .calendar_sources
+            .iter()
+            .find(|source| &source.account_id == account_id)
+        {
+            return source.context;
+        }
+        if let Some(source) = self
+            .config
+            .mail_sources
+            .iter()
+            .find(|source| &source.account_id == account_id)
+        {
+            return source.context;
+        }
+        if let Some(source) = self
+            .config
+            .address_book_sources
+            .iter()
+            .find(|source| &source.account_id == account_id)
+        {
+            return source.context;
+        }
+        if let Some(endpoint) = self
+            .config
+            .sip_endpoints
+            .iter()
+            .find(|endpoint| &endpoint.account_id == account_id)
+        {
+            return endpoint.context;
+        }
+        if let Some(account) = self
+            .config
+            .matrix_accounts
+            .iter()
+            .find(|account| &account.account_id == account_id)
+        {
+            return account.context;
+        }
+        if let Some(account) = self
+            .config
+            .slack_accounts
+            .iter()
+            .find(|account| &account.account_id == account_id)
+        {
+            return account.context;
+        }
+        if let Some(account) = self
+            .config
+            .talk_accounts
+            .iter()
+            .find(|account| &account.account_id == account_id)
+        {
+            return account.context;
+        }
+        if let Some(account) = self
+            .config
+            .plugin_accounts
+            .iter()
+            .find(|account| &account.account_id == account_id)
+        {
+            return account.context;
+        }
+        ContextKind::Work
     }
 
     pub fn account_display_name(&self, account_id: &AccountId) -> String {

@@ -19,7 +19,7 @@ A communication or calendar integration implementing xbabel's capability contrac
 _Avoid_: Adapter, connector, driver, integration
 
 **Account**:
-A single configured user identity on a **Provider** (such as a Microsoft Teams org tenant, a personal Microsoft account, a Google account, or a SIP extension) running concurrently in isolation.
+A single configured user identity on a **Provider** (such as a Microsoft Teams org tenant, a personal Microsoft account, a Google account, or a SIP extension) running concurrently in isolation. The name the **Hub** shows is the user's label for that **Account** and is separate from the **Provider** identity (email, handle, host, or extension).
 _Avoid_: Profile, tenant, login, credential
 
 **Context**:

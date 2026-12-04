@@ -89,4 +89,10 @@ pub trait HubStore: DraftStore {
         account_id: &AccountId,
         removed_source_ids: &[String],
     ) -> Result<(), StoreError>;
+    /// Point stored **Conversation**s and **DraftProposal**s of one **Account** at a **Context**.
+    fn set_account_history_context(
+        &mut self,
+        account_id: &AccountId,
+        context: ContextKind,
+    ) -> Result<(), StoreError>;
 }
