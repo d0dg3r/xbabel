@@ -712,6 +712,9 @@ impl XbabelHubView {
                     );
                 }
                 let id_remove = source.source_id.clone();
+                let id_default = source.source_id.clone();
+                let default_context = detail.context;
+                let can_set_as_default = source.can_set_as_default;
                 let removal_armed = source.removal_armed;
                 let mut actions = h_flex().gap_2().child(Self::settings_choice_button(
                     ("detail-src-toggle", idx),
@@ -722,6 +725,22 @@ impl XbabelHubView {
                     },
                     cx,
                 ));
+                if can_set_as_default {
+                    actions = actions.child(self.settings_action_button(
+                        ("detail-src-default", idx),
+                        self.hub.settings_set_as_default_label(),
+                        false,
+                        filled_gold,
+                        move |this, _, cx| {
+                            let _ = this.hub.set_context_default_calendar(
+                                default_context,
+                                Some(id_default.clone()),
+                            );
+                            cx.notify();
+                        },
+                        cx,
+                    ));
+                }
                 if removal_armed {
                     actions = actions
                         .child(self.settings_action_button(
@@ -2010,11 +2029,12 @@ impl XbabelHubView {
         let back_label = self.hub.settings_back_to_account_label();
 
         let sources: Vec<CalendarSourceConfig> = self.hub.config().calendar_sources.clone();
-        let writable_sources: Vec<CalendarSourceConfig> = sources
-            .iter()
-            .filter(|s| s.enabled && s.writable)
-            .cloned()
-            .collect();
+        let work_default_sources = self
+            .hub
+            .settings_eligible_default_calendars(ContextKind::Work);
+        let personal_default_sources = self
+            .hub
+            .settings_eligible_default_calendars(ContextKind::Personal);
         let work_default_id = self.hub.config().work_default_calendar_id.clone();
         let pers_default_id = self.hub.config().personal_default_calendar_id.clone();
         let work_qh = self.hub.config().work_quiet_hours.clone();
@@ -3352,7 +3372,11 @@ impl XbabelHubView {
                                             )),
                                     )
                             })
-                            .when(show_default_calendars && !writable_sources.is_empty(), |card_el| {
+                            .when(
+                                show_default_calendars
+                                    && (!work_default_sources.is_empty()
+                                        || !personal_default_sources.is_empty()),
+                                |card_el| {
                                 card_el.child(
                                     h_flex()
                                         .gap_3()
@@ -3386,7 +3410,7 @@ impl XbabelHubView {
                                                             SettingsField::WorkDefaultCalendar,
                                                         )),
                                                 )
-                                                .children(writable_sources.iter().enumerate().map(
+                                                .children(work_default_sources.iter().enumerate().map(
                                                     |(i, s)| {
                                                         let sid = s.id.clone();
                                                         let active = work_default_id.as_deref()
@@ -3438,7 +3462,8 @@ impl XbabelHubView {
                                                             SettingsField::PersonalDefaultCalendar,
                                                         )),
                                                 )
-                                                .children(writable_sources.iter().enumerate().map(
+                                                .children(
+                                                    personal_default_sources.iter().enumerate().map(
                                                     |(i, s)| {
                                                         let sid = s.id.clone();
                                                         let active = pers_default_id.as_deref()
