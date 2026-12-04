@@ -12,7 +12,7 @@ Issues and specs for this repo live as markdown files under `docs/specs/` (until
 - Triage state is recorded as a `Status:` line near the top of each issue file (see `triage-labels.md` for the role strings)
 - Optional `Touches:` line lists production paths the slice will edit; `/implement-spec` serialises tickets that share a path
 - Comments and conversation history append to the bottom of the file under a `## Comments` heading
-- **Spec Done.** When every file under `issues/` is `Status: done`, set `docs/specs/<slug>/spec.md` to `**Status:** done` and drop the `` (`ready-for-agent`) `` marker from that slug's row in `docs/specs/README.md`. A spec that stays `ready-for-agent` with every ticket `done` is a frontier bug — `scripts/check-agent-guardrails.sh` fails it.
+- **Spec Done.** When every file under `issues/` is `Status: done`, set `docs/specs/<slug>/spec.md` to `**Status:** done` and drop the `` (`ready-for-agent`) `` marker from that slug's row in `docs/specs/README.md`. A spec that stays `ready-for-agent` with every ticket `done` is a frontier bug — `scripts/check-agent-guardrails.sh` fails it on `feat/<slug>`, on `main`, and in CI. A `ticket/*` branch stays green until that close lands on the integration branch.
 
 ## Acceptance seams (Hub vs Provider)
 
@@ -20,6 +20,7 @@ A checkbox is done only when a RED→GREEN test exists at the **seam the checkbo
 
 - If the criterion mentions the **Hub** (lists in the shell, send from the UI, Channel open, Call surface, directory Jump, errors shown in the shell), the test must drive `HubController` / Hub UI — Provider-only green does **not** close it
 - If the criterion is pure library behaviour, name the **Provider** (or crate) explicitly in the checkbox text
+- A Hub value that comes from a Provider method or from the shell loop is green when the test drives the function the shell calls. For a Provider method, that is the trait's real default or a Provider fixture that already stores the value. `Touches` lists that Provider file or `main.rs`. A test double that implements the method for the test leaves the checkbox open
 - Ticket **Done** = every checkbox has its named-seam test green; Status becomes `done` only then
 
 See also [CODING_STANDARDS.md](../../CODING_STANDARDS.md).
