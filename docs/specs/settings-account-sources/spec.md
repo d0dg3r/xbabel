@@ -88,7 +88,7 @@ Shell copy and the rows follow the controller model. They are not a second autom
 - The event inspector's source line.
 - Disconnecting an **Account**, already specified in `settings-account-lifecycle`.
 - A light theme or a user-chosen density. Text size is [`settings-hub-text-size`](../settings-hub-text-size/spec.md). ADR-0017 keeps dark mode.
-- Microphone, camera, and speaker choice.
+- Microphone, camera, and speaker choice, specified in [`settings-hub-call-devices`](../settings-hub-call-devices/spec.md).
 - Notification sounds, desktop popups, or per-**Account** badge-only alerts beyond **Context** quiet hours.
 - Autostart and which section opens on launch.
 - Sync interval and time zone.
@@ -98,5 +98,5 @@ Shell copy and the rows follow the controller model. They are not a second autom
 
 - Glossary: **Account** (the **Hub** label identifies a **CalendarSource** listed with other **Account**s), **Context** (at most one switched-on, writable **CalendarSource** is its default), **CalendarSource**, **MailSource**, **AddressBookSource**, **UnifiedEvent**, **MailMessage**, **Person**, **Session**, **Settings**, **InterfaceLanguage**.
 - ADR-0004 and ADR-0018: secrets stay in the OS keyring; Teams tokens stay off plain disk. ADR-0017: one surface system, dark mode, at most one filled gold button on the front surface.
-- This is program step 2 after `settings-account-lifecycle`. Later, each its own spec: (3) **HubTextSize** ([`settings-hub-text-size`](../settings-hub-text-size/spec.md)), (4) call devices, (5) notifications, (6) startup, (7) sync interval and time zone.
+- This is program step 2 after `settings-account-lifecycle`. Later, each its own spec: (3) **HubTextSize** ([`settings-hub-text-size`](../settings-hub-text-size/spec.md)), (4) **HubCallDevices** ([`settings-hub-call-devices`](../settings-hub-call-devices/spec.md)), (5) notifications, (6) startup, (7) sync interval and time zone.
 - `docs/HANDOFF.md` is not the work list.

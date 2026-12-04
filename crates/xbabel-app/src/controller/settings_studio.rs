@@ -41,6 +41,19 @@ impl HubController {
                     SettingsField::PersonalDefaultCalendar,
                 ],
             },
+            SettingsStudioCard {
+                title: match self.interface_language {
+                    InterfaceLanguage::German => "Anrufgeräte",
+                    InterfaceLanguage::English => "Call devices",
+                }
+                .into(),
+                subtitle: None,
+                fields: vec![
+                    SettingsField::HubCallMicrophone,
+                    SettingsField::HubCallSpeaker,
+                    SettingsField::HubCallCamera,
+                ],
+            },
         ]
     }
 
@@ -162,7 +175,10 @@ mod tests {
         assert!(fields.contains(&SettingsField::PersonalQuietHours));
         assert!(fields.contains(&SettingsField::WorkDefaultCalendar));
         assert!(fields.contains(&SettingsField::PersonalDefaultCalendar));
-        assert_eq!(cards.len(), 2);
+        assert!(fields.contains(&SettingsField::HubCallMicrophone));
+        assert!(fields.contains(&SettingsField::HubCallSpeaker));
+        assert!(fields.contains(&SettingsField::HubCallCamera));
+        assert_eq!(cards.len(), 3);
     }
 
     #[test]
@@ -182,6 +198,7 @@ mod tests {
             vec![
                 "Sprache & Darstellung".to_string(),
                 "Ruhezeiten & Standardkalender pro Kontext".to_string(),
+                "Anrufgeräte".to_string(),
             ]
         );
         assert!(!titles.iter().any(|title| title.contains('ß')));

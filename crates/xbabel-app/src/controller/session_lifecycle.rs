@@ -1348,6 +1348,10 @@ mod tests {
             &[
                 "place:19:ada_me@unq.gbl.spaces".to_string(),
                 "refresh_devices".to_string(),
+                "list_cameras".to_string(),
+                "select_input:default".to_string(),
+                "select_output:default".to_string(),
+                "select_camera:default".to_string(),
             ]
         );
 

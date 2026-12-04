@@ -112,6 +112,7 @@ fn missing_config_returns_defaults_and_round_trips_without_secrets() {
         babelfish: BabelfishConfig::default(),
         interface_language: None,
         hub_text_size: xbabel_core::HubTextSize::Standard,
+        hub_call_devices: xbabel_core::HubCallDevices::default(),
         call_cockpit: xbabel_core::CallCockpitLayout::default(),
     };
 

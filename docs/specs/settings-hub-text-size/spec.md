@@ -93,5 +93,5 @@ Shell drawing follows the controller's three sizes. It is not a second automated
 
 - Glossary: **HubTextSize** (the single text size of the **Hub**, standard or one step larger, shared by title, body, and meta; not the **InterfaceLanguage**; does not size a **MeetingStage**), **Settings**, **InterfaceLanguage**, **HubBackup**, **MeetingStage**, **CalendarSource**, **Context**.
 - ADR-0017: dark mode, Inter, gold as the only brand accent, at most one filled gold button on the front surface. ADR-0004 and ADR-0018: secrets stay in the OS keyring; Teams tokens stay off plain disk.
-- This is program step 3 after [`settings-account-sources`](../settings-account-sources/spec.md). Later, each its own spec: (4) call devices, (5) notifications, (6) startup, (7) sync interval and time zone.
+- This is program step 3 after [`settings-account-sources`](../settings-account-sources/spec.md). Later, each its own spec: (4) **HubCallDevices** ([`settings-hub-call-devices`](../settings-hub-call-devices/spec.md)), (5) notifications, (6) startup, (7) sync interval and time zone.
 - `docs/HANDOFF.md` is not the work list.

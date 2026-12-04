@@ -2001,7 +2001,6 @@ impl HubController {
         self.call_muted = false;
         self.active_call_health = None;
         self.apply_reported_call(account_id.clone(), state);
-        self.refresh_call_audio_devices_best_effort(&account_id);
         self.chat_error = None;
         Ok(())
     }
@@ -2338,7 +2337,6 @@ impl HubController {
         self.active_call_health = None;
         self.incoming_on_stage = false;
         self.finish_connected_call(account_id.clone());
-        self.refresh_call_audio_devices_best_effort(account_id);
         Ok(())
     }
 
@@ -2378,6 +2376,7 @@ impl HubController {
         self.pending_clear_video_pictures = true;
         self.call_media_override = None;
         self.incoming_on_stage = false;
+        self.hub_call_devices_applied = false;
         if self.session_use(account_id) == SessionUse::BorrowedByMeeting {
             return Ok(());
         }
@@ -2447,17 +2446,19 @@ impl HubController {
     ) -> Result<xbabel_core::DeviceLists, ProviderError> {
         let events = {
             let provider = self.call_provider_mut(account_id)?;
-            provider.dispatch_call_command(xbabel_core::CallCommand::RefreshDevices)?;
+            if let Err(err) =
+                provider.dispatch_call_command(xbabel_core::CallCommand::RefreshDevices)
+            {
+                self.call_audio_refreshed = false;
+                return Err(err);
+            }
             provider.drain_call_events()
         };
         for event in events {
             self.apply_call_event(account_id.clone(), event);
         }
+        self.call_audio_refreshed = true;
         Ok(self.call_audio_devices.clone())
-    }
-
-    pub(super) fn refresh_call_audio_devices_best_effort(&mut self, account_id: &AccountId) {
-        let _ = self.refresh_call_audio_devices(account_id);
     }
 
     /// Open the Call audio popover, triggering `RefreshDevices` for Linux hotplug first.
@@ -2622,12 +2623,17 @@ impl HubController {
     ) -> Result<Vec<xbabel_core::CameraDevice>, ProviderError> {
         let events = {
             let provider = self.call_provider_mut(account_id)?;
-            provider.dispatch_call_command(xbabel_core::CallCommand::ListCameras)?;
+            if let Err(err) = provider.dispatch_call_command(xbabel_core::CallCommand::ListCameras)
+            {
+                self.call_cameras_refreshed = false;
+                return Err(err);
+            }
             provider.drain_call_events()
         };
         for event in events {
             self.apply_call_event(account_id.clone(), event);
         }
+        self.call_cameras_refreshed = true;
         Ok(self.call_cameras.clone())
     }
 
@@ -2949,6 +2955,7 @@ impl HubController {
                         self.pending_stopped_video_keys.clear();
                         self.pending_clear_video_pictures = true;
                         self.call_media_override = None;
+                        self.hub_call_devices_applied = false;
                     }
                     if self.session_use(&account_id) == SessionUse::InCall {
                         self.session_use
@@ -3100,6 +3107,8 @@ impl HubController {
             }
             Some(CallState::Dialing) => {
                 self.call_video_account = None;
+                self.call_audio_refreshed = false;
+                self.call_cameras_refreshed = false;
                 self.call_banner = Some(CallBanner {
                     account_id,
                     state: CallState::Dialing,
@@ -3130,6 +3139,73 @@ impl HubController {
             .is_some();
         if !hub_media {
             self.show_teams_client_call_window(&account_id);
+        }
+        self.apply_saved_hub_call_devices_once(&account_id);
+    }
+
+    /// Applies the saved **HubCallDevices** through the in-call select commands, once per **Call**.
+    /// A saved device absent from the refreshed list is the system default for that role only.
+    /// A failed refresh leaves the Call unapplied so a later Connected event can try again.
+    fn apply_saved_hub_call_devices_once(&mut self, account_id: &AccountId) {
+        if self.hub_call_devices_applied {
+            return;
+        }
+        // Held for the attempt so a Connected event drained mid-refresh cannot start a second apply.
+        // Cleared again when refresh or select fails, so a later Connected event can retry.
+        self.hub_call_devices_applied = true;
+        if !self.apply_saved_hub_call_devices(account_id) {
+            self.hub_call_devices_applied = false;
+        }
+    }
+
+    fn apply_saved_hub_call_devices(&mut self, account_id: &AccountId) -> bool {
+        let Ok(lists) = self.refresh_call_audio_devices(account_id) else {
+            return false;
+        };
+        let Ok(cameras) = self.refresh_call_cameras(account_id) else {
+            return false;
+        };
+        let input_keys: Vec<String> = lists
+            .inputs
+            .iter()
+            .map(|device| device.key.clone())
+            .collect();
+        let output_keys: Vec<String> = lists
+            .outputs
+            .iter()
+            .map(|device| device.key.clone())
+            .collect();
+        let camera_keys: Vec<String> = cameras.iter().map(|device| device.key.clone()).collect();
+        let saved = self.hub_call_devices();
+        self.select_call_audio_input(
+            account_id,
+            Self::listed_device_or_default(saved.microphone.clone(), &input_keys),
+        )
+        .is_ok()
+            && self
+                .select_call_audio_output(
+                    account_id,
+                    Self::listed_device_or_default(saved.speaker.clone(), &output_keys),
+                )
+                .is_ok()
+            && self
+                .select_call_camera(
+                    account_id,
+                    Self::listed_device_or_default(saved.camera, &camera_keys),
+                )
+                .is_ok()
+    }
+
+    fn listed_device_or_default(
+        saved: xbabel_core::DeviceChoice,
+        keys: &[String],
+    ) -> xbabel_core::DeviceChoice {
+        match saved {
+            xbabel_core::DeviceChoice::Device(key) if keys.iter().any(|found| found == &key) => {
+                xbabel_core::DeviceChoice::Device(key)
+            }
+            xbabel_core::DeviceChoice::Device(_) => xbabel_core::DeviceChoice::SystemDefault,
+            system => system,
         }
     }
 

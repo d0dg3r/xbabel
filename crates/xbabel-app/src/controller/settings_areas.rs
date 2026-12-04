@@ -35,6 +35,9 @@ pub enum SettingsField {
     HubBackupImport,
     HubBackupConfirm,
     HubBackupCancel,
+    HubCallMicrophone,
+    HubCallSpeaker,
+    HubCallCamera,
 }
 
 /// One search match: an area name, or a field inside an area.
@@ -138,6 +141,9 @@ impl HubController {
                 SettingsField::JitsiBaseUrl,
                 SettingsField::InterfaceLanguage,
                 SettingsField::HubTextSize,
+                SettingsField::HubCallMicrophone,
+                SettingsField::HubCallSpeaker,
+                SettingsField::HubCallCamera,
             ],
             SettingsArea::Babelfish => vec![
                 SettingsField::BabelfishOptIn,
@@ -275,6 +281,9 @@ impl HubController {
             SettingsField::HubBackupImport => ("Importieren", "Import"),
             SettingsField::HubBackupConfirm => ("Ersetzen", "Replace"),
             SettingsField::HubBackupCancel => ("Abbrechen", "Cancel"),
+            SettingsField::HubCallMicrophone => ("Mikrofon", "Microphone"),
+            SettingsField::HubCallSpeaker => ("Lautsprecher", "Speaker"),
+            SettingsField::HubCallCamera => ("Kamera", "Camera"),
         };
         match self.interface_language {
             InterfaceLanguage::German => german,
@@ -449,6 +458,9 @@ mod tests {
                 SettingsField::JitsiBaseUrl,
                 SettingsField::InterfaceLanguage,
                 SettingsField::HubTextSize,
+                SettingsField::HubCallMicrophone,
+                SettingsField::HubCallSpeaker,
+                SettingsField::HubCallCamera,
             ]
         );
     }
