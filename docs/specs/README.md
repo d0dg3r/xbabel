@@ -31,6 +31,6 @@ Current specs:
 - [Column Scroll Contract](column-scroll-contract/spec.md)
 - [Conversation List Archive & Direct Identity](conversation-list-archive/spec.md) (`ready-for-agent`)
 - [Settings Account Lifecycle](settings-account-lifecycle/spec.md) (`ready-for-agent`)
-- [Settings Account Sources](settings-account-sources/spec.md) (`ready-for-agent`)
+- [Settings Account Sources](settings-account-sources/spec.md)
 
 See [docs/agents/issue-tracker.md](../agents/issue-tracker.md) for status conventions.
