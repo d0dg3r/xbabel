@@ -1,6 +1,6 @@
 # Feature Spec: Hub DiagnosticEvent
 
-**Status:** ready-for-agent
+**Status:** done
 
 ## Problem Statement
 

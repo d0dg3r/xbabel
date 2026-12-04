@@ -135,6 +135,38 @@ if [[ -s /tmp/xbabel-guard-clone-only.txt ]]; then
   fail=1
 fi
 
+echo "[guardrails] spec ready-for-agent with every ticket done"
+# Frontier map: a finished ticket graph must close the spec Status (docs/agents/issue-tracker.md).
+: >/tmp/xbabel-guard-stale-spec.txt
+for spec in docs/specs/*/spec.md; do
+  [[ -f "$spec" ]] || continue
+  slug="$(basename "$(dirname "$spec")")"
+  issues_dir="docs/specs/${slug}/issues"
+  [[ -d "$issues_dir" ]] || continue
+  shopt -s nullglob
+  issue_files=("$issues_dir"/*.md)
+  shopt -u nullglob
+  [[ ${#issue_files[@]} -gt 0 ]] || continue
+  if ! rg -q '^\*\*Status:\*\*.*ready-for-agent' "$spec"; then
+    continue
+  fi
+  all_done=1
+  for issue in "${issue_files[@]}"; do
+    if ! rg -q '^\*\*Status:\*\*[[:space:]]*done\b' "$issue"; then
+      all_done=0
+      break
+    fi
+  done
+  if [[ "$all_done" -eq 1 ]]; then
+    echo "${slug}: spec is ready-for-agent but every issues/*.md is done" >>/tmp/xbabel-guard-stale-spec.txt
+  fi
+done
+if [[ -s /tmp/xbabel-guard-stale-spec.txt ]]; then
+  echo "Spec still ready-for-agent after every ticket is done (set Status: done + drop README marker):" >&2
+  cat /tmp/xbabel-guard-stale-spec.txt >&2
+  fail=1
+fi
+
 if [[ "$fail" -ne 0 ]]; then
   echo "[guardrails] FAIL" >&2
   exit 1

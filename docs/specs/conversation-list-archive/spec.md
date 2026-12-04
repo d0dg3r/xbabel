@@ -1,6 +1,6 @@
 # Feature Spec: Conversation List Archive & Direct Identity
 
-**Status:** ready-for-agent
+**Status:** done
 
 ## Problem Statement
 

@@ -25,5 +25,8 @@ spikes/**/PROTOTYPE-*
 *~
 .DS_Store
 
+# Parallel /implement-spec worktrees (primary checkout stays clean)
+.worktrees/
+
 # Private per-ticket Cargo targets under the primary checkout (use target-shared/)
 /target-*/
