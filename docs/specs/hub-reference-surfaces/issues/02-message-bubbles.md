@@ -6,7 +6,7 @@
 
 **Touches:** `crates/xbabel-app/src/surface.rs`, `crates/xbabel-app/src/ui_calendar.rs`, `crates/xbabel-app/src/controller/chats.rs`
 
-**Status:** ready-for-agent
+**Status:** claimed
 
 - [ ] The **Hub** places the user's own message on the right and another person's message on the left, for a direct **Conversation**, a group **Conversation**, and a **Channel**.
 - [ ] The **surface** seam paints an own message with the quiet gold wash, and that wash is not the filled gold role. Another person's message uses the card surface.
