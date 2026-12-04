@@ -305,6 +305,8 @@ pub struct HubController {
     /// Source whose removal question is armed. Absent means no source is armed.
     armed_source_removal: Option<String>,
     call_history: call_history::CallHistoryBook,
+    pending_dial: Option<dial::PendingDial>,
+    dial_notice: Option<String>,
 }
 
 mod calendar;
@@ -314,6 +316,7 @@ mod catalog;
 mod catalog_calendar;
 mod chats;
 mod connect_copy;
+mod dial;
 mod drafts;
 mod frame;
 mod hub_backup;
@@ -510,6 +513,8 @@ impl HubController {
             armed_account_removal: None,
             armed_source_removal: None,
             call_history: call_history::CallHistoryBook::default(),
+            pending_dial: None,
+            dial_notice: None,
         };
         hub.restore_stored_call_history(stored_calls);
         hub.config.call_cockpit.normalize();

@@ -1195,6 +1195,7 @@ impl XbabelHubView {
                                         &paints,
                                         cx,
                                     ))
+                                    .child(self.render_dial_and_speed_dials(meta, &paints, cx))
                                     .child(self.render_call_history(meta, cx)),
                             ),
                     )

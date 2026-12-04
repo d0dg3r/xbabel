@@ -2224,4 +2224,83 @@ mod tests {
             b"signed-in-cookie"
         );
     }
+
+    #[test]
+    fn a_backup_that_lacks_speed_dials_restores_none() {
+        use xbabel_core::SipTransport;
+
+        let dir = tempfile::tempdir().expect("tempdir");
+        let mut source = boot_hub(dir.path());
+        source
+            .add_sip_account(
+                "SIP Arbeit",
+                "sip:pbx.example.test",
+                "1001",
+                "pw",
+                ContextKind::Work,
+                SipTransport::Udp,
+            )
+            .expect("sip");
+        source
+            .save_speed_dial("+41791234567", &AccountId("sip-1".into()))
+            .expect("save");
+        source
+            .create_hub_backup("Alt", "correct horse", "correct horse")
+            .expect("backup");
+        let aside = dir.path().join("alt.bin");
+        source.save_hub_backup_aside("Alt", &aside).expect("aside");
+        let wrong = source.settings_hub_backup_passphrase_wrong();
+        let not_a_file = source.settings_hub_backup_not_a_file();
+        let argon_params = |error: &str| source.settings_hub_backup_argon_params_failed(error);
+        let argon = |error: &str| source.settings_hub_backup_argon_failed(error);
+        let aes_key = |error: &str| source.settings_hub_backup_aes_key_failed(error);
+        let aes = |error: &str| source.settings_hub_backup_aes_failed(error);
+        let sealed = std::fs::read(&aside).expect("read");
+        let payload = unseal_payload(
+            "correct horse",
+            &sealed,
+            wrong,
+            not_a_file,
+            &argon_params,
+            &argon,
+            &aes_key,
+        )
+        .expect("unseal");
+        let mut value: serde_json::Value = serde_json::from_slice(&payload).expect("json");
+        value
+            .get_mut("config")
+            .and_then(serde_json::Value::as_object_mut)
+            .expect("config")
+            .remove("speed_dials");
+        let stripped = serde_json::to_vec(&value).expect("strip");
+        let resealed = seal_payload(
+            "correct horse",
+            &stripped,
+            &argon_params,
+            &argon,
+            &aes_key,
+            &aes,
+        )
+        .expect("reseal");
+        let stripped_path = dir.path().join("stripped.bin");
+        std::fs::write(&stripped_path, resealed).expect("write");
+
+        let live_dir = tempfile::tempdir().expect("live dir");
+        let mut live = boot_hub(live_dir.path());
+        live.add_sip_account(
+            "SIP Privat",
+            "sip:home.example.test",
+            "2002",
+            "pw",
+            ContextKind::Personal,
+            SipTransport::Udp,
+        )
+        .expect("live sip");
+        live.save_speed_dial("Privat", &AccountId("sip-1".into()))
+            .expect("live save");
+        live.begin_hub_backup_import_from_file(&stripped_path, "correct horse")
+            .expect("import");
+        live.confirm_hub_backup_import().expect("confirm");
+        assert!(live.config().speed_dials.is_empty());
+    }
 }

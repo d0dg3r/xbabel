@@ -97,6 +97,106 @@ fn audio_button_caption(state: &controller::CallAudioPopoverState) -> String {
 }
 
 impl XbabelHubView {
+    pub(crate) fn render_dial_and_speed_dials(
+        &self,
+        meta: surface::TypeFace,
+        paints: &[surface::ShellActionPaint],
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement {
+        let target = self.dial_input.read(cx).value().to_string();
+        let offers = self.hub.dial_account_offers(&target);
+        let choice = self.hub.dial_account_choice();
+        let sentence = self.hub.dial_field_sentence();
+        let speed_dials = self.hub.speed_dials();
+        let dial_input = self.dial_input.clone();
+        v_flex()
+            .gap_2()
+            .child(
+                h_flex()
+                    .gap_1()
+                    .items_center()
+                    .child(div().flex_1().min_w_0().child(Input::new(&self.dial_input))),
+            )
+            .child(Self::shell_action(
+                "dial-place",
+                self.hub.dial_place_label(),
+                surface::ShellAction::PlaceCall,
+                paints,
+                move |this, _, cx| {
+                    let value = dial_input.read(cx).value().to_string();
+                    let _ = this.hub.place_from_dial_field(&value);
+                },
+                cx,
+            ))
+            .when_some(sentence, |col, sentence| {
+                col.child(Self::shell_text(meta, sentence))
+            })
+            .when(!choice.is_empty(), |col| {
+                col.child(
+                    h_flex()
+                        .gap_1()
+                        .children(choice.into_iter().enumerate().map(|(idx, account_id)| {
+                            let label = self.hub.account_display_name(&account_id);
+                            Self::shell_action(
+                                ("dial-choice", idx),
+                                label,
+                                surface::ShellAction::PlaceCall,
+                                paints,
+                                move |this, _, _cx| {
+                                    let _ = this.hub.choose_dial_account(&account_id);
+                                },
+                                cx,
+                            )
+                        })),
+                )
+            })
+            .when(!target.trim().is_empty() && !offers.is_empty(), |col| {
+                let dial_input = self.dial_input.clone();
+                col.child(
+                    h_flex()
+                        .gap_1()
+                        .children(offers.into_iter().enumerate().map(|(idx, account_id)| {
+                            let label = format!(
+                                "{} · {}",
+                                self.hub.dial_save_speed_dial_label(),
+                                self.hub.account_display_name(&account_id)
+                            );
+                            let dial_input = dial_input.clone();
+                            Self::shell_action(
+                                ("dial-save", idx),
+                                label,
+                                surface::ShellAction::Refresh,
+                                paints,
+                                move |this, _, cx| {
+                                    let value = dial_input.read(cx).value().to_string();
+                                    let _ = this.hub.save_speed_dial(&value, &account_id);
+                                },
+                                cx,
+                            )
+                        })),
+                )
+            })
+            .child(Self::shell_text(meta, self.hub.speed_dial_heading()))
+            .child(
+                v_flex()
+                    .gap_1()
+                    .children(speed_dials.into_iter().enumerate().map(|(idx, row)| {
+                        let id = row.id.clone();
+                        let label = format!("{} · {}", row.label, row.account_badge);
+                        Self::shell_action(
+                            ("speed-dial", idx),
+                            label,
+                            surface::ShellAction::PlaceCall,
+                            paints,
+                            move |this, _, _cx| {
+                                let _ = this.hub.place_speed_dial(&id);
+                            },
+                            cx,
+                        )
+                    })),
+            )
+    }
+
     pub(crate) fn render_call_history(
         &self,
         meta: surface::TypeFace,

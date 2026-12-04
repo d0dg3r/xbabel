@@ -122,6 +122,7 @@ fn missing_config_returns_defaults_and_round_trips_without_secrets() {
         sync_interval_minutes: 15,
         time_zone: String::new(),
         call_cockpit: xbabel_core::CallCockpitLayout::default(),
+        speed_dials: Vec::new(),
     };
 
     save_config(&config_path, &custom).expect("save config");

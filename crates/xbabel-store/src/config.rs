@@ -134,6 +134,17 @@ pub struct HubConfig {
     pub time_zone: String,
     #[serde(default)]
     pub call_cockpit: CallCockpitLayout,
+    #[serde(default)]
+    pub speed_dials: Vec<SpeedDialConfig>,
+}
+
+/// A saved dial target on one **Account**. Part of the **Hub** configuration and a **HubBackup**.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SpeedDialConfig {
+    pub id: String,
+    pub label: String,
+    pub target: String,
+    pub account_id: AccountId,
 }
 
 fn default_personal_quiet_hours() -> QuietHoursConfig {
@@ -189,7 +200,9 @@ where
         where
             E: serde::de::Error,
         {
-            Ok(accepted_sync_interval_minutes(i64::try_from(value).unwrap_or(0)))
+            Ok(accepted_sync_interval_minutes(
+                i64::try_from(value).unwrap_or(0),
+            ))
         }
 
         fn visit_str<E>(self, value: &str) -> Result<u16, E>
@@ -288,6 +301,7 @@ impl Default for HubConfig {
             sync_interval_minutes: 15,
             time_zone: String::new(),
             call_cockpit: CallCockpitLayout::default(),
+            speed_dials: Vec::new(),
         }
     }
 }

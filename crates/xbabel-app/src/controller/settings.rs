@@ -839,6 +839,9 @@ impl HubController {
             .sip_endpoints
             .retain(|ep| &ep.account_id != account_id);
         self.config
+            .speed_dials
+            .retain(|saved| &saved.account_id != account_id);
+        self.config
             .matrix_accounts
             .retain(|account| &account.account_id != account_id);
         self.config

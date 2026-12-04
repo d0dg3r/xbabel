@@ -18,9 +18,10 @@ use chrono::{
 };
 use controller::{
     CalendarView, CdpGraphProbe, EventDraft, HubController, HubOpenMode, HubSection, HubTextSize,
-    InterfaceLanguage, MeetingLinkChoice, OnboardingProviderKind,     PaletteItem, PaletteOutcome, RailIcon, SettingsAccountAction, SettingsAccountStatus,
-    SettingsArea, SettingsAreaEntry, SettingsField, SettingsPageShape, SettingsStudioCard,
-    SettingsStudioPaneMode, local_day_changed,
+    InterfaceLanguage, MeetingLinkChoice, OnboardingProviderKind, PaletteItem, PaletteOutcome,
+    RailIcon, SettingsAccountAction, SettingsAccountStatus, SettingsArea, SettingsAreaEntry,
+    SettingsField, SettingsPageShape, SettingsStudioCard, SettingsStudioPaneMode,
+    local_day_changed,
 };
 use gpui_kit::component::{
     StyledExt as _, h_flex,
@@ -160,6 +161,8 @@ struct XbabelHubView {
     call_chat_draft: Entity<InputState>,
     directory_search_input: Entity<InputState>,
     _directory_search_sub: Subscription,
+    dial_input: Entity<InputState>,
+    _dial_sub: Subscription,
     ed_repeat: SimpleRepeat,
     ed_link_mode: EditorLinkMode,
     ed_extra_sources: Vec<String>,
@@ -215,6 +218,8 @@ impl XbabelHubView {
             cx.new(|cx| InputState::new(window, cx).placeholder(hub.chats_draft_placeholder()));
         let directory_search_input = cx
             .new(|cx| InputState::new(window, cx).placeholder(hub.directory_search_placeholder()));
+        let dial_input =
+            cx.new(|cx| InputState::new(window, cx).placeholder(hub.dial_field_placeholder()));
         let _directory_search_sub = cx.subscribe(
             &directory_search_input,
             |this: &mut Self, input, event: &InputEvent, cx| match event {
@@ -228,6 +233,16 @@ impl XbabelHubView {
                     cx.notify();
                 }
                 InputEvent::Blur => {}
+            },
+        );
+        let _dial_sub = cx.subscribe(
+            &dial_input,
+            |this: &mut Self, input, event: &InputEvent, cx| {
+                if let InputEvent::PressEnter { .. } = event {
+                    let query = input.read(cx).value().to_string();
+                    let _ = this.hub.place_from_dial_field(&query);
+                    cx.notify();
+                }
             },
         );
         let palette_input =
@@ -381,6 +396,8 @@ impl XbabelHubView {
             call_chat_draft,
             directory_search_input,
             _directory_search_sub,
+            dial_input,
+            _dial_sub,
             ed_repeat: SimpleRepeat::None,
             ed_link_mode: EditorLinkMode::None,
             ed_extra_sources: Vec::new(),

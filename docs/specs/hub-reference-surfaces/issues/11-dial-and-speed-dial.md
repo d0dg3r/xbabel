@@ -6,11 +6,11 @@
 
 **Touches:** `crates/xbabel-store/src/config.rs`, `crates/xbabel-app/src/controller/chats.rs`, `crates/xbabel-app/src/ui_calendar.rs`, `crates/xbabel-app/src/ui_call_cockpit.rs`
 
-**Status:** claimed
+**Status:** done
 
-- [ ] The **Hub** offers only enabled SIP **Account**s in the active **Context** for a phone number, and no Teams **Account**. It offers only call-capable **Account**s in the active **Context** that can reach the person for a name or email, and no SIP **Account** for that person.
-- [ ] One matching **Account** places the **Call** on it. Two or more wait until one is chosen. Zero places no **Call** and exposes one sentence in the active **InterfaceLanguage**.
-- [ ] Saving the current target and **Account** creates a **SpeedDial**. Using it places the **Call** on that **Account** while the **Account** can still place it. When that **Account** is disabled, the same matching rule as a fresh dial runs.
-- [ ] Removing an **Account** removes its **SpeedDial**s and leaves another **Account**'s **SpeedDial**s in place. A **SpeedDial** whose **Account** is outside the active **Context** is hidden.
-- [ ] A **HubBackup** restores **SpeedDial**s. A backup that lacks them restores none. Placing a **Call** from the field while one **Call** is up still follows the existing single-**Call** rule.
-- [ ] Headless test on `HubController` for each checkbox above.
+- [x] The **Hub** offers only enabled SIP **Account**s in the active **Context** for a phone number, and no Teams **Account**. It offers only call-capable **Account**s in the active **Context** that can reach the person for a name or email, and no SIP **Account** for that person.
+- [x] One matching **Account** places the **Call** on it. Two or more wait until one is chosen. Zero places no **Call** and exposes one sentence in the active **InterfaceLanguage**.
+- [x] Saving the current target and **Account** creates a **SpeedDial**. Using it places the **Call** on that **Account** while the **Account** can still place it. When that **Account** is disabled, the same matching rule as a fresh dial runs.
+- [x] Removing an **Account** removes its **SpeedDial**s and leaves another **Account**'s **SpeedDial**s in place. A **SpeedDial** whose **Account** is outside the active **Context** is hidden.
+- [x] A **HubBackup** restores **SpeedDial**s. A backup that lacks them restores none. Placing a **Call** from the field while one **Call** is up still follows the existing single-**Call** rule.
+- [x] Headless test on `HubController` for each checkbox above.

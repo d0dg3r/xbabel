@@ -5,7 +5,8 @@ pub mod secrets;
 pub mod sqlite;
 
 pub use config::{
-    AccountConfig, BabelfishConfig, HubConfig, QuietHoursConfig, XdgPaths, load_config, save_config,
+    AccountConfig, BabelfishConfig, HubConfig, QuietHoursConfig, SpeedDialConfig, XdgPaths,
+    load_config, save_config,
 };
 pub use secrets::OsKeyringSecretStore;
 pub use sqlite::SqliteHubStore;
