@@ -1,8 +1,8 @@
 use super::*;
 
-/// Saved microphone, speaker, and camera for the **HubCallDevices**.
+/// Device choices read from the saved **HubCallDevices**.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct HubCallDevices {
+pub struct HubCallDeviceChoices {
     pub microphone: xbabel_core::DeviceChoice,
     pub speaker: xbabel_core::DeviceChoice,
     pub camera: xbabel_core::DeviceChoice,
@@ -16,12 +16,31 @@ pub struct HubCallDeviceOption {
     pub selected: bool,
 }
 
+/// Microphone, speaker, or camera on the call-devices card.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum HubCallDeviceRole {
+    Microphone,
+    Speaker,
+    Camera,
+}
+
 /// Microphone, speaker, or camera row on the **HubCallDevices** card.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct HubCallDeviceRow {
+    pub role: HubCallDeviceRole,
     pub label: String,
     pub options: Vec<HubCallDeviceOption>,
     pub missing_mark: Option<String>,
+}
+
+impl HubCallDeviceRole {
+    pub fn settings_field(self) -> SettingsField {
+        match self {
+            Self::Microphone => SettingsField::HubCallMicrophone,
+            Self::Speaker => SettingsField::HubCallSpeaker,
+            Self::Camera => SettingsField::HubCallCamera,
+        }
+    }
 }
 
 /// Card model for the saved **HubCallDevices**. It reports the saved choices, not the live in-call selection.
@@ -77,6 +96,20 @@ fn saved_choice(device: &xbabel_core::HubCallDevice) -> xbabel_core::DeviceChoic
     }
 }
 
+fn saved_role_matches(
+    saved: &xbabel_core::HubCallDevice,
+    choice: &xbabel_core::DeviceChoice,
+) -> bool {
+    match (saved, choice) {
+        (xbabel_core::HubCallDevice::System, xbabel_core::DeviceChoice::SystemDefault) => true,
+        (
+            xbabel_core::HubCallDevice::Device { key: saved_key, .. },
+            xbabel_core::DeviceChoice::Device(key),
+        ) => saved_key == key,
+        _ => false,
+    }
+}
+
 fn remember_device(
     choice: xbabel_core::DeviceChoice,
     previous: &xbabel_core::HubCallDevice,
@@ -119,80 +152,108 @@ fn with_missing_saved_device(
 }
 
 impl HubController {
-    /// Saved **HubCallDevices**. A fresh Hub reports the system default for all three.
-    pub fn hub_call_devices(&self) -> HubCallDevices {
+    /// Saved **HubCallDevices** as device choices. A fresh Hub reports the system default for all three.
+    pub fn hub_call_devices(&self) -> HubCallDeviceChoices {
         let saved = &self.config.hub_call_devices;
-        HubCallDevices {
+        HubCallDeviceChoices {
             microphone: saved_choice(&saved.microphone),
             speaker: saved_choice(&saved.speaker),
             camera: saved_choice(&saved.camera),
         }
     }
 
+    /// Saves one role and leaves the other two as they are.
+    /// The same device key writes nothing, even when the listed name differs.
+    pub fn set_hub_call_device(
+        &mut self,
+        role: HubCallDeviceRole,
+        choice: xbabel_core::DeviceChoice,
+    ) -> Result<(), StoreError> {
+        let previous = match role {
+            HubCallDeviceRole::Microphone => self.config.hub_call_devices.microphone.clone(),
+            HubCallDeviceRole::Speaker => self.config.hub_call_devices.speaker.clone(),
+            HubCallDeviceRole::Camera => self.config.hub_call_devices.camera.clone(),
+        };
+        if saved_role_matches(&previous, &choice) {
+            return Ok(());
+        }
+        let listed_name = match &choice {
+            xbabel_core::DeviceChoice::Device(key) => self.listed_device_name(role, key),
+            xbabel_core::DeviceChoice::SystemDefault => None,
+        };
+        let next = remember_device(choice, &previous, listed_name);
+        match role {
+            HubCallDeviceRole::Microphone => self.config.hub_call_devices.microphone = next,
+            HubCallDeviceRole::Speaker => self.config.hub_call_devices.speaker = next,
+            HubCallDeviceRole::Camera => self.config.hub_call_devices.camera = next,
+        }
+        self.persist_config()
+    }
+
     /// Saves the microphone and leaves the speaker and camera as they are.
+    #[cfg(test)]
     pub fn set_hub_call_microphone(
         &mut self,
         choice: xbabel_core::DeviceChoice,
     ) -> Result<(), StoreError> {
-        let previous = self.config.hub_call_devices.microphone.clone();
-        let listed_name = match &choice {
-            xbabel_core::DeviceChoice::Device(key) => self
-                .hub_listed_inputs
-                .iter()
-                .find(|device| &device.key == key)
-                .map(|device| device.name.clone()),
-            xbabel_core::DeviceChoice::SystemDefault => None,
-        };
-        let next = remember_device(choice, &previous, listed_name);
-        if self.config.hub_call_devices.microphone == next {
-            return Ok(());
-        }
-        self.config.hub_call_devices.microphone = next;
-        self.persist_config()
+        self.set_hub_call_device(HubCallDeviceRole::Microphone, choice)
     }
 
     /// Saves the speaker and leaves the microphone and camera as they are.
+    #[cfg(test)]
     pub fn set_hub_call_speaker(
         &mut self,
         choice: xbabel_core::DeviceChoice,
     ) -> Result<(), StoreError> {
-        let previous = self.config.hub_call_devices.speaker.clone();
-        let listed_name = match &choice {
-            xbabel_core::DeviceChoice::Device(key) => self
-                .hub_listed_outputs
-                .iter()
-                .find(|device| &device.key == key)
-                .map(|device| device.name.clone()),
-            xbabel_core::DeviceChoice::SystemDefault => None,
-        };
-        let next = remember_device(choice, &previous, listed_name);
-        if self.config.hub_call_devices.speaker == next {
-            return Ok(());
-        }
-        self.config.hub_call_devices.speaker = next;
-        self.persist_config()
+        self.set_hub_call_device(HubCallDeviceRole::Speaker, choice)
     }
 
     /// Saves the camera and leaves the microphone and speaker as they are.
+    #[cfg(test)]
     pub fn set_hub_call_camera(
         &mut self,
         choice: xbabel_core::DeviceChoice,
     ) -> Result<(), StoreError> {
-        let previous = self.config.hub_call_devices.camera.clone();
-        let listed_name = match &choice {
-            xbabel_core::DeviceChoice::Device(key) => self
-                .hub_listed_cameras
-                .iter()
-                .find(|device| &device.key == key)
-                .map(|device| device.name.clone()),
-            xbabel_core::DeviceChoice::SystemDefault => None,
-        };
-        let next = remember_device(choice, &previous, listed_name);
-        if self.config.hub_call_devices.camera == next {
-            return Ok(());
+        self.set_hub_call_device(HubCallDeviceRole::Camera, choice)
+    }
+
+    fn listed_device_name(&self, role: HubCallDeviceRole, key: &str) -> Option<String> {
+        let call_up = self.active_hub_call_account().is_some();
+        match role {
+            HubCallDeviceRole::Microphone => {
+                let devices = if call_up {
+                    self.call_audio_devices.inputs.as_slice()
+                } else {
+                    self.hub_listed_inputs.as_slice()
+                };
+                devices
+                    .iter()
+                    .find(|device| device.key == key)
+                    .map(|device| device.name.clone())
+            }
+            HubCallDeviceRole::Speaker => {
+                let devices = if call_up {
+                    self.call_audio_devices.outputs.as_slice()
+                } else {
+                    self.hub_listed_outputs.as_slice()
+                };
+                devices
+                    .iter()
+                    .find(|device| device.key == key)
+                    .map(|device| device.name.clone())
+            }
+            HubCallDeviceRole::Camera => {
+                let devices = if call_up {
+                    self.call_cameras.as_slice()
+                } else {
+                    self.hub_listed_cameras.as_slice()
+                };
+                devices
+                    .iter()
+                    .find(|device| device.key == key)
+                    .map(|device| device.name.clone())
+            }
         }
-        self.config.hub_call_devices.camera = next;
-        self.persist_config()
     }
 
     fn active_hub_call_account(&self) -> Option<AccountId> {
@@ -226,6 +287,7 @@ impl HubController {
             self.hub_listed_inputs.clear();
             self.hub_listed_outputs.clear();
             self.hub_listed_cameras.clear();
+            self.hub_listed_devices_refreshed = true;
             return Ok(());
         };
         let lists = self.refresh_call_audio_devices(&account_id)?;
@@ -233,6 +295,7 @@ impl HubController {
         self.hub_listed_inputs = lists.inputs;
         self.hub_listed_outputs = lists.outputs;
         self.hub_listed_cameras = cameras;
+        self.hub_listed_devices_refreshed = true;
         Ok(())
     }
 
@@ -241,15 +304,25 @@ impl HubController {
         let saved = self.hub_call_devices();
         let audio_default = self.calls_default_audio_device_label();
         let camera_default = self.calls_default_camera_label();
+        let call_up = self.active_hub_call_account().is_some();
         let listed = self.hub_call_devices_account().is_some();
-        let inputs: &[xbabel_core::AudioDevice] =
-            if listed { &self.hub_listed_inputs } else { &[] };
-        let outputs: &[xbabel_core::AudioDevice] = if listed {
+        let inputs: &[xbabel_core::AudioDevice] = if call_up {
+            &self.call_audio_devices.inputs
+        } else if listed {
+            &self.hub_listed_inputs
+        } else {
+            &[]
+        };
+        let outputs: &[xbabel_core::AudioDevice] = if call_up {
+            &self.call_audio_devices.outputs
+        } else if listed {
             &self.hub_listed_outputs
         } else {
             &[]
         };
-        let cameras: &[xbabel_core::CameraDevice] = if listed {
+        let cameras: &[xbabel_core::CameraDevice] = if call_up {
+            &self.call_cameras
+        } else if listed {
             &self.hub_listed_cameras
         } else {
             &[]
@@ -294,7 +367,20 @@ impl HubController {
             InterfaceLanguage::German => "Nicht verbunden",
             InterfaceLanguage::English => "Not connected",
         };
-        let (microphone_options, microphone_missing) = if listed {
+        let no_account = self.hub_call_devices_account().is_none();
+        let audio_known = if call_up {
+            self.call_audio_refreshed
+        } else {
+            self.hub_listed_devices_refreshed
+        };
+        let cameras_known = if call_up {
+            self.call_cameras_refreshed
+        } else {
+            self.hub_listed_devices_refreshed
+        };
+        let report_audio_absent = no_account || audio_known;
+        let report_camera_absent = no_account || cameras_known;
+        let (microphone_options, microphone_missing) = if report_audio_absent {
             with_missing_saved_device(
                 listed_audio_options(inputs, audio_default, &saved.microphone),
                 &self.config.hub_call_devices.microphone,
@@ -306,7 +392,7 @@ impl HubController {
                 None,
             )
         };
-        let (speaker_options, speaker_missing) = if listed {
+        let (speaker_options, speaker_missing) = if report_audio_absent {
             with_missing_saved_device(
                 listed_audio_options(outputs, audio_default, &saved.speaker),
                 &self.config.hub_call_devices.speaker,
@@ -318,7 +404,7 @@ impl HubController {
                 None,
             )
         };
-        let (camera_options, camera_missing) = if listed {
+        let (camera_options, camera_missing) = if report_camera_absent {
             with_missing_saved_device(
                 camera_options,
                 &self.config.hub_call_devices.camera,
@@ -331,16 +417,19 @@ impl HubController {
             title: title.to_owned(),
             rows: vec![
                 HubCallDeviceRow {
+                    role: HubCallDeviceRole::Microphone,
                     label: self.calls_microphone_heading().to_owned(),
                     options: microphone_options,
                     missing_mark: microphone_missing,
                 },
                 HubCallDeviceRow {
+                    role: HubCallDeviceRole::Speaker,
                     label: self.calls_speaker_heading().to_owned(),
                     options: speaker_options,
                     missing_mark: speaker_missing,
                 },
                 HubCallDeviceRow {
+                    role: HubCallDeviceRole::Camera,
                     label: camera_label.into(),
                     options: camera_options,
                     missing_mark: camera_missing,
@@ -1505,5 +1594,843 @@ camera = "banana"
             std::fs::read_to_string(&path).expect("read config after the call"),
             stored
         );
+    }
+
+    #[test]
+    fn saved_microphone_applies_when_the_call_connects_not_while_dialing() {
+        use std::cell::RefCell;
+        use std::rc::Rc;
+        use xbabel_core::{AudioDevice, DeviceLists};
+        use xbabel_teams::org_call::{FakeOrgCallTransport, TeamsOrgLibraryCall};
+
+        let work = AccountId("teams-work".into());
+        let config = HubConfig {
+            accounts: vec![AccountConfig {
+                id: work.clone(),
+                display_name: "Arbeit".into(),
+                provider: ProviderKind::TeamsOrg,
+                context: ContextKind::Work,
+            }],
+            ..HubConfig::default()
+        };
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(config, Box::new(store)).expect("boot");
+        let log = Rc::new(RefCell::new(Vec::new()));
+        hub.attach_org_library_call(
+            TeamsOrgLibraryCall::connected(
+                work.clone(),
+                FakeOrgCallTransport::recording(Rc::clone(&log)),
+            )
+            .with_devices_fixture(DeviceLists {
+                inputs: vec![AudioDevice {
+                    index: 1,
+                    key: "mic-usb".into(),
+                    name: "Shure MV7".into(),
+                }],
+                outputs: Vec::new(),
+            }),
+        );
+        hub.set_hub_call_microphone(DeviceChoice::Device("mic-usb".into()))
+            .expect("save microphone");
+
+        let selects = |log: &Rc<RefCell<Vec<String>>>, name: &str| {
+            log.borrow()
+                .iter()
+                .filter(|entry| entry.as_str() == name)
+                .count()
+        };
+        hub.apply_call_event(
+            work.clone(),
+            xbabel_core::CallEvent::State(CallState::Dialing),
+        );
+        assert_eq!(selects(&log, "select_input:mic-usb"), 0);
+        assert_eq!(selects(&log, "refresh_devices"), 0);
+
+        hub.apply_call_event(
+            work.clone(),
+            xbabel_core::CallEvent::State(CallState::Connected),
+        );
+        assert_eq!(selects(&log, "select_input:mic-usb"), 1);
+        hub.apply_call_event(work, xbabel_core::CallEvent::State(CallState::Connected));
+        assert_eq!(selects(&log, "select_input:mic-usb"), 1);
+    }
+
+    #[test]
+    fn failed_device_refresh_does_not_apply_and_a_later_connected_event_does() {
+        use std::cell::{Cell, RefCell};
+        use std::rc::Rc;
+        use xbabel_core::{AudioDevice, CallCommand, CallEvent, CallProvider, DeviceLists};
+
+        struct RefreshFailsOnce {
+            account_id: AccountId,
+            log: Rc<RefCell<Vec<String>>>,
+            refresh_failures_left: Rc<Cell<u32>>,
+            events: Vec<CallEvent>,
+            devices: DeviceLists,
+        }
+
+        impl CallProvider for RefreshFailsOnce {
+            fn account_id(&self) -> &AccountId {
+                &self.account_id
+            }
+            fn call_state(&self) -> Option<CallState> {
+                None
+            }
+            fn place_call(&mut self, _conversation_id: &str) -> Result<(), ProviderError> {
+                Ok(())
+            }
+            fn answer(&mut self) -> Result<(), ProviderError> {
+                Ok(())
+            }
+            fn reject(&mut self) -> Result<(), ProviderError> {
+                Ok(())
+            }
+            fn hangup(&mut self) -> Result<(), ProviderError> {
+                Ok(())
+            }
+            fn set_muted(&mut self, _muted: bool) -> Result<(), ProviderError> {
+                Ok(())
+            }
+            fn dispatch_call_command(&mut self, command: CallCommand) -> Result<(), ProviderError> {
+                match command {
+                    CallCommand::RefreshDevices => {
+                        if self.refresh_failures_left.get() > 0 {
+                            self.refresh_failures_left
+                                .set(self.refresh_failures_left.get() - 1);
+                            return Err(ProviderError::new("devices not ready"));
+                        }
+                        self.log.borrow_mut().push("refresh_devices".into());
+                        self.events.push(CallEvent::Devices(self.devices.clone()));
+                        Ok(())
+                    }
+                    CallCommand::ListCameras => {
+                        self.events.push(CallEvent::Cameras(Vec::new()));
+                        Ok(())
+                    }
+                    CallCommand::SelectInput(choice) => {
+                        let label = match &choice {
+                            DeviceChoice::SystemDefault => "default",
+                            DeviceChoice::Device(key) => key.as_str(),
+                        };
+                        self.log.borrow_mut().push(format!("select_input:{label}"));
+                        Ok(())
+                    }
+                    CallCommand::SelectOutput(_) | CallCommand::SelectCamera(_) => Ok(()),
+                    _ => Ok(()),
+                }
+            }
+            fn drain_call_events(&mut self) -> Vec<CallEvent> {
+                std::mem::take(&mut self.events)
+            }
+        }
+
+        let work = AccountId("teams-work".into());
+        let config = HubConfig {
+            accounts: vec![AccountConfig {
+                id: work.clone(),
+                display_name: "Arbeit".into(),
+                provider: ProviderKind::TeamsOrg,
+                context: ContextKind::Work,
+            }],
+            ..HubConfig::default()
+        };
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(config, Box::new(store)).expect("boot");
+        let log = Rc::new(RefCell::new(Vec::new()));
+        let refresh_failures_left = Rc::new(Cell::new(1));
+        hub.attach_call_provider(Box::new(RefreshFailsOnce {
+            account_id: work.clone(),
+            log: Rc::clone(&log),
+            refresh_failures_left: Rc::clone(&refresh_failures_left),
+            events: Vec::new(),
+            devices: DeviceLists {
+                inputs: vec![AudioDevice {
+                    index: 1,
+                    key: "mic-usb".into(),
+                    name: "Shure MV7".into(),
+                }],
+                outputs: Vec::new(),
+            },
+        }));
+        hub.set_hub_call_microphone(DeviceChoice::Device("mic-usb".into()))
+            .expect("save microphone");
+
+        hub.apply_call_event(
+            work.clone(),
+            xbabel_core::CallEvent::State(CallState::Connected),
+        );
+        assert!(
+            !log.borrow()
+                .iter()
+                .any(|entry| entry.starts_with("select_input")),
+            "failed refresh must not select a device, got {:?}",
+            log.borrow()
+        );
+
+        assert_eq!(refresh_failures_left.get(), 0);
+        hub.apply_call_event(work, xbabel_core::CallEvent::State(CallState::Connected));
+        assert_eq!(
+            log.borrow()
+                .iter()
+                .filter(|entry| entry.as_str() == "select_input:mic-usb")
+                .count(),
+            1
+        );
+        assert!(
+            !log.borrow()
+                .iter()
+                .any(|entry| entry.as_str() == "select_input:default")
+        );
+    }
+
+    #[test]
+    fn failed_device_select_does_not_count_as_applied() {
+        use std::cell::{Cell, RefCell};
+        use std::rc::Rc;
+        use xbabel_core::{AudioDevice, CallCommand, CallEvent, CallProvider, DeviceLists};
+
+        struct SelectFailsOnce {
+            account_id: AccountId,
+            log: Rc<RefCell<Vec<String>>>,
+            select_failures_left: Rc<Cell<u32>>,
+            events: Vec<CallEvent>,
+            devices: DeviceLists,
+        }
+
+        impl CallProvider for SelectFailsOnce {
+            fn account_id(&self) -> &AccountId {
+                &self.account_id
+            }
+            fn call_state(&self) -> Option<CallState> {
+                None
+            }
+            fn place_call(&mut self, _conversation_id: &str) -> Result<(), ProviderError> {
+                Ok(())
+            }
+            fn answer(&mut self) -> Result<(), ProviderError> {
+                Ok(())
+            }
+            fn reject(&mut self) -> Result<(), ProviderError> {
+                Ok(())
+            }
+            fn hangup(&mut self) -> Result<(), ProviderError> {
+                Ok(())
+            }
+            fn set_muted(&mut self, _muted: bool) -> Result<(), ProviderError> {
+                Ok(())
+            }
+            fn dispatch_call_command(&mut self, command: CallCommand) -> Result<(), ProviderError> {
+                match command {
+                    CallCommand::RefreshDevices => {
+                        self.events.push(CallEvent::Devices(self.devices.clone()));
+                        Ok(())
+                    }
+                    CallCommand::ListCameras => {
+                        self.events.push(CallEvent::Cameras(Vec::new()));
+                        Ok(())
+                    }
+                    CallCommand::SelectInput(choice) => {
+                        if self.select_failures_left.get() > 0 {
+                            self.select_failures_left
+                                .set(self.select_failures_left.get() - 1);
+                            return Err(ProviderError::new("select failed"));
+                        }
+                        let label = match &choice {
+                            DeviceChoice::SystemDefault => "default",
+                            DeviceChoice::Device(key) => key.as_str(),
+                        };
+                        self.log.borrow_mut().push(format!("select_input:{label}"));
+                        Ok(())
+                    }
+                    CallCommand::SelectOutput(_) | CallCommand::SelectCamera(_) => Ok(()),
+                    _ => Ok(()),
+                }
+            }
+            fn drain_call_events(&mut self) -> Vec<CallEvent> {
+                std::mem::take(&mut self.events)
+            }
+        }
+
+        let work = AccountId("teams-work".into());
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(
+            HubConfig {
+                accounts: vec![AccountConfig {
+                    id: work.clone(),
+                    display_name: "Arbeit".into(),
+                    provider: ProviderKind::TeamsOrg,
+                    context: ContextKind::Work,
+                }],
+                ..HubConfig::default()
+            },
+            Box::new(store),
+        )
+        .expect("boot");
+        let log = Rc::new(RefCell::new(Vec::new()));
+        hub.attach_call_provider(Box::new(SelectFailsOnce {
+            account_id: work.clone(),
+            log: Rc::clone(&log),
+            select_failures_left: Rc::new(Cell::new(1)),
+            events: Vec::new(),
+            devices: DeviceLists {
+                inputs: vec![AudioDevice {
+                    index: 1,
+                    key: "mic-usb".into(),
+                    name: "Shure MV7".into(),
+                }],
+                outputs: Vec::new(),
+            },
+        }));
+        hub.set_hub_call_microphone(DeviceChoice::Device("mic-usb".into()))
+            .expect("save microphone");
+
+        hub.apply_call_event(
+            work.clone(),
+            xbabel_core::CallEvent::State(CallState::Connected),
+        );
+        assert!(
+            !log.borrow()
+                .iter()
+                .any(|entry| entry.as_str() == "select_input:mic-usb")
+        );
+        hub.apply_call_event(work, xbabel_core::CallEvent::State(CallState::Connected));
+        assert_eq!(
+            log.borrow()
+                .iter()
+                .filter(|entry| entry.as_str() == "select_input:mic-usb")
+                .count(),
+            1
+        );
+    }
+
+    #[test]
+    fn call_devices_card_follows_the_active_calls_refreshed_devices() {
+        use std::cell::RefCell;
+        use std::rc::Rc;
+        use xbabel_core::{
+            AudioDevice, CallCommand, CallEvent, CallProvider, CameraDevice, ConversationKind,
+            DeviceLists,
+        };
+
+        struct SwappableDevices {
+            account_id: AccountId,
+            state: Option<CallState>,
+            devices: Rc<RefCell<DeviceLists>>,
+            cameras: Rc<RefCell<Vec<CameraDevice>>>,
+            events: Vec<CallEvent>,
+        }
+
+        impl CallProvider for SwappableDevices {
+            fn account_id(&self) -> &AccountId {
+                &self.account_id
+            }
+            fn call_state(&self) -> Option<CallState> {
+                self.state
+            }
+            fn place_call(&mut self, _conversation_id: &str) -> Result<(), ProviderError> {
+                self.state = Some(CallState::Connected);
+                Ok(())
+            }
+            fn answer(&mut self) -> Result<(), ProviderError> {
+                Ok(())
+            }
+            fn reject(&mut self) -> Result<(), ProviderError> {
+                Ok(())
+            }
+            fn hangup(&mut self) -> Result<(), ProviderError> {
+                Ok(())
+            }
+            fn set_muted(&mut self, _muted: bool) -> Result<(), ProviderError> {
+                Ok(())
+            }
+            fn dispatch_call_command(&mut self, command: CallCommand) -> Result<(), ProviderError> {
+                match command {
+                    CallCommand::RefreshDevices => {
+                        self.events
+                            .push(CallEvent::Devices(self.devices.borrow().clone()));
+                        Ok(())
+                    }
+                    CallCommand::ListCameras => {
+                        self.events
+                            .push(CallEvent::Cameras(self.cameras.borrow().clone()));
+                        Ok(())
+                    }
+                    _ => Ok(()),
+                }
+            }
+            fn drain_call_events(&mut self) -> Vec<CallEvent> {
+                std::mem::take(&mut self.events)
+            }
+        }
+
+        let work = AccountId("teams-work".into());
+        let personal = AccountId("teams-personal".into());
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(
+            HubConfig {
+                accounts: vec![
+                    AccountConfig {
+                        id: work.clone(),
+                        display_name: "Arbeit".into(),
+                        provider: ProviderKind::TeamsOrg,
+                        context: ContextKind::Work,
+                    },
+                    AccountConfig {
+                        id: personal.clone(),
+                        display_name: "Privat".into(),
+                        provider: ProviderKind::TeamsOrg,
+                        context: ContextKind::Personal,
+                    },
+                ],
+                ..HubConfig::default()
+            },
+            Box::new(store),
+        )
+        .expect("boot");
+        hub.resolve_interface_language("de");
+        hub.attach_org_library_chat(xbabel_teams::org_chat::TeamsOrgLibraryChat::connected(
+            work.clone(),
+            Vec::new(),
+        ));
+        hub.attach_org_library_chat(xbabel_teams::org_chat::TeamsOrgLibraryChat::connected(
+            personal.clone(),
+            vec![xbabel_core::ConversationSummary {
+                id: "19:ada@unq.gbl.spaces".into(),
+                account_id: personal.clone(),
+                context: ContextKind::Personal,
+                kind: ConversationKind::Direct,
+                title: "Ada".into(),
+                unread_count: 0,
+                latest_line: "hi".into(),
+                presence: None,
+                direct_participant_email: None,
+            }],
+        ));
+        hub.attach_call_provider(Box::new(SwappableDevices {
+            account_id: work.clone(),
+            state: None,
+            devices: Rc::new(RefCell::new(DeviceLists {
+                inputs: vec![AudioDevice {
+                    index: 1,
+                    key: "mic-work".into(),
+                    name: "Work Mic".into(),
+                }],
+                outputs: Vec::new(),
+            })),
+            cameras: Rc::new(RefCell::new(Vec::new())),
+            events: Vec::new(),
+        }));
+        let personal_devices = Rc::new(RefCell::new(DeviceLists {
+            inputs: vec![AudioDevice {
+                index: 1,
+                key: "mic-personal".into(),
+                name: "Personal Mic".into(),
+            }],
+            outputs: Vec::new(),
+        }));
+        hub.attach_call_provider(Box::new(SwappableDevices {
+            account_id: personal.clone(),
+            state: None,
+            devices: Rc::clone(&personal_devices),
+            cameras: Rc::new(RefCell::new(vec![CameraDevice {
+                key: "cam-personal".into(),
+                name: "Personal Camera".into(),
+            }])),
+            events: Vec::new(),
+        }));
+        hub.refresh_live_inbox();
+        hub.refresh_hub_call_devices()
+            .expect("card refresh before the call");
+        let before = hub.hub_call_devices_card();
+        assert_eq!(
+            microphone_labels(&before),
+            vec!["Systemstandard", "Work Mic"]
+        );
+
+        hub.place_call("19:ada@unq.gbl.spaces").expect("call");
+        let during = hub.hub_call_devices_card();
+        assert_eq!(
+            microphone_labels(&during),
+            vec!["Systemstandard", "Personal Mic"]
+        );
+        let camera = during
+            .rows
+            .iter()
+            .find(|row| row.label == "Kamera")
+            .expect("camera row");
+        assert!(
+            camera
+                .options
+                .iter()
+                .any(|option| option.label == "Personal Camera")
+        );
+
+        personal_devices.borrow_mut().inputs = vec![AudioDevice {
+            index: 2,
+            key: "mic-new".into(),
+            name: "New Mic".into(),
+        }];
+        hub.refresh_call_audio_devices(&personal)
+            .expect("cockpit refresh");
+        let after = hub.hub_call_devices_card();
+        assert_eq!(microphone_labels(&after), vec!["Systemstandard", "New Mic"]);
+    }
+
+    #[test]
+    fn saved_devices_stay_named_and_not_connected_without_a_call_capable_account() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let path = dir.path().join("config.toml");
+        std::fs::write(
+            &path,
+            r#"
+default_jitsi_base_url = "https://meet.jit.si"
+
+[work_quiet_hours]
+enabled = true
+active_start_hour = 8
+active_end_hour = 18
+
+[hub_call_devices]
+microphone = { device = { key = "mic-usb", name = "Shure MV7" } }
+speaker = { device = { key = "spk-usb", name = "Jabra Speaker" } }
+camera = { device = { key = "cam-usb", name = "USB Camera" } }
+"#,
+        )
+        .expect("write saved devices");
+        let config = xbabel_store::load_config(&path).expect("load");
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(config, Box::new(store)).expect("boot");
+        hub.resolve_interface_language("de");
+        let card = hub.hub_call_devices_card();
+        assert_eq!(
+            card.empty_hint.as_deref(),
+            Some("Geräte erscheinen mit einem verbundenen anrufsfähigen Account")
+        );
+        let row = |label: &str| {
+            card.rows
+                .iter()
+                .find(|row| row.label == label)
+                .unwrap_or_else(|| panic!("missing {label}"))
+        };
+        let microphone = row("Mikrofon");
+        assert_eq!(microphone.missing_mark.as_deref(), Some("Nicht verbunden"));
+        assert_eq!(
+            microphone
+                .options
+                .iter()
+                .map(|option| option.label.as_str())
+                .collect::<Vec<_>>(),
+            vec!["Systemstandard", "Shure MV7"]
+        );
+        let speaker = row("Lautsprecher");
+        assert_eq!(speaker.missing_mark.as_deref(), Some("Nicht verbunden"));
+        assert_eq!(
+            speaker
+                .options
+                .iter()
+                .map(|option| option.label.as_str())
+                .collect::<Vec<_>>(),
+            vec!["Systemstandard", "Jabra Speaker"]
+        );
+        let camera = row("Kamera");
+        assert_eq!(camera.missing_mark.as_deref(), Some("Nicht verbunden"));
+        assert_eq!(
+            camera
+                .options
+                .iter()
+                .map(|option| option.label.as_str())
+                .collect::<Vec<_>>(),
+            vec!["Systemstandard-Kamera", "USB Camera"]
+        );
+    }
+
+    #[test]
+    fn saved_microphone_is_not_marked_disconnected_before_a_device_refresh() {
+        use std::cell::RefCell;
+        use std::rc::Rc;
+        use xbabel_core::DeviceLists;
+        use xbabel_teams::org_call::{FakeOrgCallTransport, TeamsOrgLibraryCall};
+        use xbabel_teams::org_chat::TeamsOrgLibraryChat;
+
+        let dir = tempfile::tempdir().expect("tempdir");
+        let path = dir.path().join("config.toml");
+        std::fs::write(
+            &path,
+            r#"
+default_jitsi_base_url = "https://meet.jit.si"
+
+[work_quiet_hours]
+enabled = true
+active_start_hour = 8
+active_end_hour = 18
+
+[hub_call_devices]
+microphone = { device = { key = "mic-usb", name = "Shure MV7" } }
+speaker = "system"
+camera = "system"
+"#,
+        )
+        .expect("write saved microphone");
+        let work = AccountId("teams-work".into());
+        let mut config = xbabel_store::load_config(&path).expect("load");
+        config.accounts = vec![AccountConfig {
+            id: work.clone(),
+            display_name: "Arbeit".into(),
+            provider: ProviderKind::TeamsOrg,
+            context: ContextKind::Work,
+        }];
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(config, Box::new(store)).expect("boot");
+        hub.resolve_interface_language("de");
+        hub.attach_org_library_chat(TeamsOrgLibraryChat::connected(work.clone(), Vec::new()));
+        hub.attach_org_library_call(
+            TeamsOrgLibraryCall::connected(
+                work,
+                FakeOrgCallTransport::recording(Rc::new(RefCell::new(Vec::new()))),
+            )
+            .with_devices_fixture(DeviceLists::default()),
+        );
+
+        let before = hub.hub_call_devices_card();
+        let microphone = before
+            .rows
+            .iter()
+            .find(|row| row.label == "Mikrofon")
+            .expect("microphone row");
+        assert_eq!(microphone.missing_mark, None);
+
+        hub.refresh_hub_call_devices()
+            .expect("refresh finds the microphone gone");
+        let after = hub.hub_call_devices_card();
+        let microphone = after
+            .rows
+            .iter()
+            .find(|row| row.label == "Mikrofon")
+            .expect("microphone row");
+        assert_eq!(microphone.missing_mark.as_deref(), Some("Nicht verbunden"));
+        assert!(
+            microphone
+                .options
+                .iter()
+                .any(|option| option.label == "Shure MV7" && option.selected)
+        );
+    }
+
+    #[test]
+    fn saved_microphone_is_marked_disconnected_only_after_the_call_refreshes_devices() {
+        use std::cell::Cell;
+        use std::rc::Rc;
+        use xbabel_core::{CallCommand, CallEvent, CallProvider, DeviceLists};
+
+        struct RefreshFailsOnce {
+            account_id: AccountId,
+            refresh_failures_left: Rc<Cell<u32>>,
+            events: Vec<CallEvent>,
+        }
+
+        impl CallProvider for RefreshFailsOnce {
+            fn account_id(&self) -> &AccountId {
+                &self.account_id
+            }
+            fn call_state(&self) -> Option<CallState> {
+                None
+            }
+            fn place_call(&mut self, _conversation_id: &str) -> Result<(), ProviderError> {
+                Ok(())
+            }
+            fn answer(&mut self) -> Result<(), ProviderError> {
+                Ok(())
+            }
+            fn reject(&mut self) -> Result<(), ProviderError> {
+                Ok(())
+            }
+            fn hangup(&mut self) -> Result<(), ProviderError> {
+                Ok(())
+            }
+            fn set_muted(&mut self, _muted: bool) -> Result<(), ProviderError> {
+                Ok(())
+            }
+            fn dispatch_call_command(&mut self, command: CallCommand) -> Result<(), ProviderError> {
+                match command {
+                    CallCommand::RefreshDevices => {
+                        if self.refresh_failures_left.get() > 0 {
+                            self.refresh_failures_left
+                                .set(self.refresh_failures_left.get() - 1);
+                            return Err(ProviderError::new("devices not ready"));
+                        }
+                        self.events.push(CallEvent::Devices(DeviceLists::default()));
+                        Ok(())
+                    }
+                    CallCommand::ListCameras => {
+                        self.events.push(CallEvent::Cameras(Vec::new()));
+                        Ok(())
+                    }
+                    _ => Ok(()),
+                }
+            }
+            fn drain_call_events(&mut self) -> Vec<CallEvent> {
+                std::mem::take(&mut self.events)
+            }
+        }
+
+        let work = AccountId("teams-work".into());
+        let dir = tempfile::tempdir().expect("tempdir");
+        let path = dir.path().join("config.toml");
+        std::fs::write(
+            &path,
+            r#"
+default_jitsi_base_url = "https://meet.jit.si"
+
+[work_quiet_hours]
+enabled = true
+active_start_hour = 8
+active_end_hour = 18
+
+[hub_call_devices]
+microphone = { device = { key = "mic-usb", name = "Shure MV7" } }
+speaker = "system"
+camera = "system"
+"#,
+        )
+        .expect("write saved microphone");
+        let mut config = xbabel_store::load_config(&path).expect("load");
+        config.accounts = vec![AccountConfig {
+            id: work.clone(),
+            display_name: "Arbeit".into(),
+            provider: ProviderKind::TeamsOrg,
+            context: ContextKind::Work,
+        }];
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(config, Box::new(store)).expect("boot");
+        hub.resolve_interface_language("de");
+        hub.attach_org_library_chat(xbabel_teams::org_chat::TeamsOrgLibraryChat::connected(
+            work.clone(),
+            Vec::new(),
+        ));
+        let refresh_failures_left = Rc::new(Cell::new(0));
+        hub.attach_call_provider(Box::new(RefreshFailsOnce {
+            account_id: work.clone(),
+            refresh_failures_left: Rc::clone(&refresh_failures_left),
+            events: Vec::new(),
+        }));
+        hub.refresh_hub_call_devices()
+            .expect("card refresh before the call");
+
+        let missing = |hub: &HubController| {
+            hub.hub_call_devices_card()
+                .rows
+                .into_iter()
+                .find(|row| row.label == "Mikrofon")
+                .expect("microphone row")
+                .missing_mark
+        };
+        assert_eq!(missing(&hub).as_deref(), Some("Nicht verbunden"));
+
+        hub.apply_call_event(
+            work.clone(),
+            xbabel_core::CallEvent::State(CallState::Dialing),
+        );
+        assert_eq!(missing(&hub), None);
+
+        refresh_failures_left.set(1);
+        hub.apply_call_event(
+            work.clone(),
+            xbabel_core::CallEvent::State(CallState::Connected),
+        );
+        assert_eq!(refresh_failures_left.get(), 0);
+        assert_eq!(missing(&hub), None);
+
+        hub.apply_call_event(work, xbabel_core::CallEvent::State(CallState::Connected));
+        assert_eq!(missing(&hub).as_deref(), Some("Nicht verbunden"));
+    }
+
+    #[test]
+    fn choosing_the_saved_microphone_writes_nothing_when_the_listed_name_differs() {
+        use std::cell::RefCell;
+        use std::rc::Rc;
+        use xbabel_core::{AudioDevice, DeviceLists};
+        use xbabel_teams::org_call::{FakeOrgCallTransport, TeamsOrgLibraryCall};
+        use xbabel_teams::org_chat::TeamsOrgLibraryChat;
+
+        let work = AccountId("teams-work".into());
+        let dir = tempfile::tempdir().expect("tempdir");
+        let path = dir.path().join("config.toml");
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot_with_secrets(
+            HubConfig {
+                accounts: vec![AccountConfig {
+                    id: work.clone(),
+                    display_name: "Arbeit".into(),
+                    provider: ProviderKind::TeamsOrg,
+                    context: ContextKind::Work,
+                }],
+                ..HubConfig::default()
+            },
+            Some(path.clone()),
+            Box::new(store),
+            Box::new(xbabel_store::InMemorySecretStore::default()),
+        )
+        .expect("boot");
+        hub.attach_org_library_chat(TeamsOrgLibraryChat::connected(work.clone(), Vec::new()));
+        let attach = |hub: &mut HubController, name: &str| {
+            hub.attach_org_library_call(
+                TeamsOrgLibraryCall::connected(
+                    work.clone(),
+                    FakeOrgCallTransport::recording(Rc::new(RefCell::new(Vec::new()))),
+                )
+                .with_devices_fixture(DeviceLists {
+                    inputs: vec![AudioDevice {
+                        index: 1,
+                        key: "mic-usb".into(),
+                        name: name.into(),
+                    }],
+                    outputs: Vec::new(),
+                }),
+            );
+        };
+        attach(&mut hub, "Shure MV7");
+        hub.refresh_hub_call_devices().expect("list Shure MV7");
+        hub.set_hub_call_microphone(DeviceChoice::Device("mic-usb".into()))
+            .expect("save microphone");
+        let mut stored = std::fs::read_to_string(&path).expect("read stored microphone");
+        assert!(stored.contains("Shure MV7"), "{stored}");
+        stored.push_str("# unchanged\n");
+        std::fs::write(&path, &stored).expect("mark stored configuration");
+
+        attach(&mut hub, "Shure MV7 Pro");
+        hub.refresh_hub_call_devices()
+            .expect("list the same key under another name");
+        hub.set_hub_call_microphone(DeviceChoice::Device("mic-usb".into()))
+            .expect("choose the saved microphone");
+        assert_eq!(
+            std::fs::read_to_string(&path).expect("read configuration again"),
+            stored
+        );
+    }
+
+    #[test]
+    fn call_devices_card_rows_carry_microphone_speaker_and_camera() {
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+        let card = hub.hub_call_devices_card();
+        assert_eq!(
+            card.rows.iter().map(|row| row.role).collect::<Vec<_>>(),
+            vec![
+                HubCallDeviceRole::Microphone,
+                HubCallDeviceRole::Speaker,
+                HubCallDeviceRole::Camera,
+            ]
+        );
+    }
+
+    fn microphone_labels(card: &HubCallDevicesCard) -> Vec<&str> {
+        card.rows
+            .iter()
+            .find(|row| row.label == "Mikrofon")
+            .expect("microphone row")
+            .options
+            .iter()
+            .map(|option| option.label.as_str())
+            .collect()
     }
 }

@@ -3895,11 +3895,6 @@ impl XbabelHubView {
         cx: &mut Context<Self>,
     ) -> impl IntoElement + use<> {
         let card = self.hub.hub_call_devices_card();
-        let fields = [
-            SettingsField::HubCallMicrophone,
-            SettingsField::HubCallSpeaker,
-            SettingsField::HubCallCamera,
-        ];
         let hint = card.empty_hint.clone();
         let refresh = card.refresh_label.clone();
         v_flex()
@@ -3918,7 +3913,8 @@ impl XbabelHubView {
                     .child(card.title.clone()),
             )
             .children(card.rows.iter().enumerate().map(|(index, row)| {
-                let field = fields[index];
+                let field = row.role.settings_field();
+                let role = row.role;
                 v_flex()
                     .gap_2()
                     .child(
@@ -3949,14 +3945,8 @@ impl XbabelHubView {
                                         label,
                                         option.selected,
                                         move |this, _, _| {
-                                            let saved = match index {
-                                                0 => {
-                                                    this.hub.set_hub_call_microphone(choice.clone())
-                                                }
-                                                1 => this.hub.set_hub_call_speaker(choice.clone()),
-                                                _ => this.hub.set_hub_call_camera(choice.clone()),
-                                            };
-                                            let _ = saved;
+                                            let _ =
+                                                this.hub.set_hub_call_device(role, choice.clone());
                                         },
                                         cx,
                                     )

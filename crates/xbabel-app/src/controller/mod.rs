@@ -216,6 +216,12 @@ pub struct HubController {
     call_audio_devices: xbabel_core::DeviceLists,
     /// Devices last loaded for the **HubCallDevices** card. Separate from the live in-call selection.
     hub_listed_inputs: Vec<xbabel_core::AudioDevice>,
+    /// The card cache was filled by a refresh that actually ran.
+    hub_listed_devices_refreshed: bool,
+    /// The active Call's audio devices were loaded by a refresh that succeeded.
+    call_audio_refreshed: bool,
+    /// The active Call's cameras were loaded by a refresh that succeeded.
+    call_cameras_refreshed: bool,
     /// Saved **HubCallDevices** were already applied for the **Call** that is up.
     hub_call_devices_applied: bool,
     hub_listed_outputs: Vec<xbabel_core::AudioDevice>,
@@ -416,6 +422,9 @@ impl HubController {
             call_mic_settings: xbabel_core::MicSettings::default(),
             call_audio_devices: xbabel_core::DeviceLists::default(),
             hub_listed_inputs: Vec::new(),
+            hub_listed_devices_refreshed: false,
+            call_audio_refreshed: false,
+            call_cameras_refreshed: false,
             hub_call_devices_applied: false,
             hub_listed_outputs: Vec::new(),
             hub_listed_cameras: Vec::new(),
