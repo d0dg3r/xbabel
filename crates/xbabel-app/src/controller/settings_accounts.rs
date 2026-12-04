@@ -86,6 +86,8 @@ pub struct SettingsAccountReauthenticationForm {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SettingsAccountRemovalQuestion {
     pub account_id: AccountId,
+    pub label: String,
+    pub prompt: String,
 }
 
 /// Live status for a **Settings** **Account** row.
@@ -231,6 +233,22 @@ impl HubController {
         Some(SettingsAccountReauthenticationForm { identity })
     }
 
+    /// The armed removal question, in the active **InterfaceLanguage**.
+    pub fn settings_account_removal_question(&self) -> Option<SettingsAccountRemovalQuestion> {
+        let account_id = self.armed_account_removal.as_ref()?;
+        let label = self
+            .collect_settings_account_summaries()
+            .into_iter()
+            .find(|summary| &summary.account_id == account_id)?
+            .title;
+        let prompt = self.settings_account_removal_prompt(&label);
+        Some(SettingsAccountRemovalQuestion {
+            account_id: account_id.clone(),
+            label,
+            prompt,
+        })
+    }
+
     /// Arm removal of this **Account**. Nothing is deleted until the question is committed.
     pub fn arm_settings_account_removal(
         &mut self,
@@ -244,8 +262,7 @@ impl HubController {
             return None;
         }
         self.armed_account_removal = Some(account_id.clone());
-        let account_id = self.armed_account_removal.clone()?;
-        Some(SettingsAccountRemovalQuestion { account_id })
+        self.settings_account_removal_question()
     }
 
     /// Replace the keyring secret or OAuth grant for an existing **Account** id.
@@ -3463,6 +3480,43 @@ mod tests {
                 .map(|draft| draft.id.as_str())
                 .collect::<Vec<_>>(),
             vec!["draft-stays"]
+        );
+    }
+
+    #[test]
+    fn armed_account_removal_names_the_hub_label_and_what_will_go_away() {
+        use xbabel_core::{AccountId, ContextKind, ProviderKind};
+        use xbabel_store::AccountConfig;
+
+        let account_id = AccountId("teams:org:1".into());
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let config = HubConfig {
+            accounts: vec![AccountConfig {
+                id: account_id.clone(),
+                display_name: "Example AG".into(),
+                provider: ProviderKind::TeamsOrg,
+                context: ContextKind::Work,
+            }],
+            ..HubConfig::default()
+        };
+        let mut hub = HubController::boot(config, Box::new(store)).expect("boot");
+        let question = hub
+            .arm_settings_account_removal(&account_id)
+            .expect("armed");
+        assert_eq!(question.label, "Example AG");
+        assert_eq!(
+            question.prompt,
+            "«Example AG»: Quellen, Schlüsselbund-Geheimnisse und die lokale Historie dieses Kontos gehen verloren."
+        );
+
+        hub.resolve_interface_language("en");
+        let question = hub
+            .settings_account_removal_question()
+            .expect("still armed");
+        assert_eq!(question.label, "Example AG");
+        assert_eq!(
+            question.prompt,
+            "«Example AG»: sources, keyring secrets, and the local history of this Account will go away."
         );
     }
 }

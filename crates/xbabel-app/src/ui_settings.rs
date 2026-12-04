@@ -473,6 +473,17 @@ impl XbabelHubView {
                             )
                         },
                     )
+                    .when_some(self.hub.settings_account_removal_question(), |card, question| {
+                        card.child(
+                            div()
+                                .id("settings-account-removal-question")
+                                .font_family(meta.family)
+                                .font_weight(FontWeight(f32::from(meta.weight)))
+                                .text_size(px(f32::from(meta.size_px)))
+                                .text_color(Self::settings_rgba(meta.color))
+                                .child(question.prompt),
+                        )
+                    })
                     .child({
                         let mut actions = h_flex().gap_2().items_center();
                         for (idx, action) in detail.actions.iter().copied().enumerate() {
