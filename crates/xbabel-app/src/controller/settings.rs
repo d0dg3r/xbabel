@@ -920,6 +920,14 @@ impl HubController {
             .find(|s| s.id == source_id)
             .ok_or_else(|| StoreError::new(missing))?;
         src.enabled = enabled;
+        if !enabled {
+            if self.config.work_default_calendar_id.as_deref() == Some(source_id) {
+                self.config.work_default_calendar_id = None;
+            }
+            if self.config.personal_default_calendar_id.as_deref() == Some(source_id) {
+                self.config.personal_default_calendar_id = None;
+            }
+        }
         self.persist_config()
     }
 
