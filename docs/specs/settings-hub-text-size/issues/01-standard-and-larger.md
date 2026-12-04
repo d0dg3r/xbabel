@@ -6,7 +6,7 @@
 
 **Touches:** `crates/xbabel-store/src/config.rs`, `crates/xbabel-app/src/surface.rs`, `crates/xbabel-app/src/controller/settings_areas.rs`, `crates/xbabel-app/src/controller/settings_studio.rs`, `crates/xbabel-app/src/ui_settings.rs`
 
-**Status:** ready-for-agent
+**Status:** claimed
 
 - [ ] The **Hub** reports «Standard» and the sizes 20, 14, and 12 when no **HubTextSize** is stored. Setting «Grösser» reports 22, 16, and 14 and the configuration holds that step. Setting «Standard» again restores 20, 14, and 12.
 - [ ] Choosing the step that is already active leaves the configuration unchanged. A missing value and an unknown stored value both resolve to «Standard». A saved «Grösser» is still «Grösser» on the next boot.
