@@ -295,6 +295,7 @@ impl HubController {
             &self.settings_studio_pane,
             SettingsStudioPaneMode::AccountDetail(id) if id == &account_id
         );
+        self.stop_teams_account(&account_id);
         self.remove_account(&account_id)?;
         self.armed_account_removal = None;
         if selected {
@@ -4017,6 +4018,75 @@ mod tests {
                 .map(|draft| draft.id.as_str())
                 .collect::<Vec<_>>(),
             vec!["draft-keep"]
+        );
+    }
+
+    #[test]
+    fn disconnecting_stops_the_teams_session_and_clears_its_default_calendar() {
+        use std::sync::{Arc, Mutex};
+        use std::time::Duration;
+
+        use xbabel_core::{ChromiumProfileLock, RecordingProcessSpawner};
+        use xbabel_teams::TeamsAccountKind;
+        use xbabel_teams::session::{TeamsLaunchMode, TeamsSessionManager};
+
+        let spawn = RecordingProcessSpawner::with_binary("chromium-test");
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+        let removed = hub
+            .add_teams_account("Example AG", TeamsAccountKind::Org, ContextKind::Work)
+            .expect("org");
+        let kept = hub
+            .add_teams_account("Microsoft Privat", TeamsAccountKind::Personal, ContextKind::Personal)
+            .expect("personal");
+        let kept_source = hub
+            .add_ics_source(
+                "Feiertage ZH",
+                "https://feiertage.ch/zh.ics",
+                ContextKind::Personal,
+                "#475569",
+            )
+            .expect("ics");
+        hub.set_context_default_calendar(ContextKind::Work, Some("src-teams-1".into()))
+            .expect("work default");
+        hub.set_context_default_calendar(ContextKind::Personal, Some(kept_source.clone()))
+            .expect("personal default");
+        let profiles = tempfile::tempdir().expect("profiles");
+        hub.attach_teams_runtime(TeamsSessionManager::with_runtime(
+            profiles.path().to_path_buf(),
+            Arc::new(Mutex::new(ChromiumProfileLock::default())),
+            Box::new(spawn),
+            Duration::ZERO,
+        ));
+        hub.open_hub(HubOpenMode::Interactive);
+        assert_eq!(
+            hub.teams_runtime().launch_mode(&removed.account_id),
+            Some(TeamsLaunchMode::Headless)
+        );
+        assert_eq!(
+            hub.teams_runtime().launch_mode(&kept.account_id),
+            Some(TeamsLaunchMode::Headless)
+        );
+
+        hub.arm_settings_account_removal(&removed.account_id)
+            .expect("arm");
+        hub.commit_settings_account_removal()
+            .expect("disconnect");
+
+        assert_eq!(hub.teams_runtime().launch_mode(&removed.account_id), None);
+        assert!(
+            hub.teams_session_specs()
+                .iter()
+                .all(|spec| spec.account_id != removed.account_id)
+        );
+        assert_eq!(
+            hub.teams_runtime().launch_mode(&kept.account_id),
+            Some(TeamsLaunchMode::Headless)
+        );
+        assert_eq!(hub.config().work_default_calendar_id, None);
+        assert_eq!(
+            hub.config().personal_default_calendar_id.as_deref(),
+            Some(kept_source.as_str())
         );
     }
 }
