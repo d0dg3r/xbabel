@@ -6,7 +6,7 @@
 
 **Touches:** `crates/xbabel-app/src/controller/settings_accounts.rs`, `crates/xbabel-app/src/ui_settings.rs`
 
-**Status:** ready-for-agent
+**Status:** claimed
 
 - [ ] The **Hub** question for the last source of a source-only **Account** names that **Account** leaving the list and its secrets going, as well as the local stock of the source.
 - [ ] Commit of that last source removes the list row and the **Account** secrets.
