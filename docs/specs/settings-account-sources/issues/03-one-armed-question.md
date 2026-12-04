@@ -6,8 +6,8 @@
 
 **Touches:** `crates/xbabel-app/src/controller/settings_accounts.rs`, `crates/xbabel-app/src/ui_settings.rs`
 
-**Status:** claimed
+**Status:** done
 
-- [ ] The **Hub** keeps a single armed removal question. Arming a source disarms an **Account** question and any other source question, and deletes nothing.
-- [ ] Arming an **Account** question disarms a source question, and deletes nothing. **Account** disconnect stays available on the **Account** card.
-- [ ] Headless test on `HubController` for each checkbox above.
+- [x] The **Hub** keeps a single armed removal question. Arming a source disarms an **Account** question and any other source question, and deletes nothing.
+- [x] Arming an **Account** question disarms a source question, and deletes nothing. **Account** disconnect stays available on the **Account** card.
+- [x] Headless test on `HubController` for each checkbox above.
