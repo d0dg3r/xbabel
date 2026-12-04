@@ -559,6 +559,16 @@ impl HubController {
         self.tray = Some(tray);
     }
 
+    /// Sentence for a missing tray service, in the active **InterfaceLanguage**.
+    ///
+    /// `None` when a tray is attached.
+    #[cfg_attr(not(test), allow(dead_code))]
+    pub fn tray_service_missing(&self) -> Option<&'static str> {
+        self.tray
+            .is_none()
+            .then(|| self.settings_tray_service_missing())
+    }
+
     #[cfg_attr(not(test), allow(dead_code))]
     pub fn attach_hotkeys(&mut self, hotkeys: Box<dyn xbabel_core::Hotkeys>) {
         self.hotkeys = Some(hotkeys);
@@ -575,10 +585,12 @@ impl HubController {
             return Err(ProviderError::new(self.settings_hotkey_surface_missing()));
         };
         for (id, chord) in defaults {
-            hotkeys.bind(xbabel_core::HotkeyBinding {
+            if let Err(_rejected) = hotkeys.bind(xbabel_core::HotkeyBinding {
                 id,
                 chord: chord.into(),
-            })?;
+            }) {
+                // This chord stays unbound. The remaining defaults still bind.
+            }
         }
         Ok(())
     }
@@ -5727,6 +5739,145 @@ mod tests {
         assert_eq!(
             HubController::direct_participant_email_line(&grace).as_deref(),
             Some("grace@example.com")
+        );
+    }
+
+    #[test]
+    fn interface_language_switches_tray_missing_sentence_without_clearing_shortcuts() {
+        use xbabel_core::RecordingHotkeys;
+
+        let keys = RecordingHotkeys::default();
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+        hub.attach_hotkeys(Box::new(keys.clone()));
+        hub.install_default_call_hotkeys().expect("shortcuts");
+        let bound = keys.bindings();
+
+        assert_eq!(
+            hub.tray_service_missing(),
+            Some("Kein Tray-Dienst gebunden")
+        );
+        hub.set_interface_language(InterfaceLanguage::English)
+            .expect("english");
+        assert_eq!(hub.tray_service_missing(), Some("No tray service is bound"));
+        assert_eq!(keys.bindings(), bound);
+    }
+
+    #[test]
+    fn missing_tray_service_still_places_a_call_with_the_existing_hotkey_sentence() {
+        use xbabel_core::SipTransport;
+        use xbabel_store::InMemorySecretStore;
+
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot_with_secrets(
+            HubConfig::default(),
+            None,
+            Box::new(store),
+            Box::new(InMemorySecretStore::default()),
+        )
+        .expect("boot");
+        let endpoint_id = hub
+            .add_sip_account(
+                "Home",
+                "sip:pbx.example.test",
+                "1001",
+                "pw",
+                ContextKind::Work,
+                SipTransport::Udp,
+            )
+            .expect("sip");
+
+        assert_eq!(
+            hub.tray_service_missing(),
+            Some("Kein Tray-Dienst gebunden")
+        );
+        hub.place_sip_call(&endpoint_id, "sip:1002@pbx.example.test")
+            .expect("place");
+        assert_eq!(
+            hub.call_banner().map(|banner| banner.state),
+            Some(CallState::Connected)
+        );
+        let missing = hub
+            .install_default_call_hotkeys()
+            .expect_err("no shortcut surface");
+        assert_eq!(missing.message, "Keine Hotkey-Oberfläche gebunden");
+        hub.set_interface_language(InterfaceLanguage::English)
+            .expect("english");
+        let missing_en = hub
+            .install_default_call_hotkeys()
+            .expect_err("no shortcut surface");
+        assert_eq!(missing_en.message, "No hotkey surface is bound");
+    }
+
+    #[test]
+    fn one_rejected_shortcut_leaves_the_other_two_default_bindings() {
+        use std::sync::{Arc, Mutex};
+
+        use xbabel_core::{HotkeyBinding, HotkeyId, Hotkeys, ProviderError, RecordingHotkeys};
+
+        struct RejectMediaMute {
+            log: RecordingHotkeys,
+            requested: Arc<Mutex<Vec<HotkeyBinding>>>,
+        }
+
+        impl Hotkeys for RejectMediaMute {
+            fn bind(&mut self, binding: HotkeyBinding) -> Result<(), ProviderError> {
+                self.requested
+                    .lock()
+                    .expect("requested")
+                    .push(binding.clone());
+                if binding.chord == "AudioMute" {
+                    return Err(ProviderError::new("rejected"));
+                }
+                self.log.bind(binding)
+            }
+
+            fn note_fired(&mut self, id: HotkeyId) {
+                self.log.note_fired(id);
+            }
+        }
+
+        let log = RecordingHotkeys::default();
+        let requested = Arc::new(Mutex::new(Vec::new()));
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+        hub.attach_hotkeys(Box::new(RejectMediaMute {
+            log: log.clone(),
+            requested: Arc::clone(&requested),
+        }));
+        hub.install_default_call_hotkeys()
+            .expect("rejected mute leaves answer and hangup");
+
+        let requested = requested.lock().expect("requested").clone();
+        assert_eq!(
+            requested,
+            vec![
+                HotkeyBinding {
+                    id: HotkeyId::Mute,
+                    chord: "AudioMute".into(),
+                },
+                HotkeyBinding {
+                    id: HotkeyId::Answer,
+                    chord: "Super+Shift+A".into(),
+                },
+                HotkeyBinding {
+                    id: HotkeyId::Hangup,
+                    chord: "Super+Shift+H".into(),
+                },
+            ]
+        );
+        assert_eq!(
+            log.bindings(),
+            vec![
+                HotkeyBinding {
+                    id: HotkeyId::Answer,
+                    chord: "Super+Shift+A".into(),
+                },
+                HotkeyBinding {
+                    id: HotkeyId::Hangup,
+                    chord: "Super+Shift+H".into(),
+                },
+            ]
         );
     }
 }
