@@ -4368,6 +4368,14 @@ impl HubController {
         }
     }
 
+    /// Shown when «Erneut anmelden» has no secret it can replace.
+    pub fn settings_reauthentication_unavailable(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => "Kein ersetzbares Geheimnis für dieses Konto",
+            InterfaceLanguage::English => "This Account has no replaceable secret",
+        }
+    }
+
     /// Remove-account button in the active **InterfaceLanguage**.
     pub fn settings_delete_account(&self) -> &'static str {
         match self.interface_language {

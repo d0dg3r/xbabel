@@ -455,13 +455,21 @@ impl XbabelHubView {
                             .settings_account_reauthentication_form(&account_id),
                         |card, form| {
                             card.child(
-                                div()
-                                    .id("settings-account-reauthentication-identity")
-                                    .font_family(meta.family)
-                                    .font_weight(FontWeight(f32::from(meta.weight)))
-                                    .text_size(px(f32::from(meta.size_px)))
-                                    .text_color(Self::settings_rgba(meta.color))
-                                    .child(form.identity),
+                                v_flex()
+                                    .id("settings-account-reauthentication")
+                                    .gap_1()
+                                    .child(
+                                        div()
+                                            .id("settings-account-reauthentication-identity")
+                                            .font_family(meta.family)
+                                            .font_weight(FontWeight(f32::from(meta.weight)))
+                                            .text_size(px(f32::from(meta.size_px)))
+                                            .text_color(Self::settings_rgba(meta.color))
+                                            .child(form.identity),
+                                    )
+                                    .child(
+                                        Input::new(&self.reauth_secret_input).mask_toggle(),
+                                    ),
                             )
                         },
                     )
@@ -481,7 +489,7 @@ impl XbabelHubView {
                                 label,
                                 commit,
                                 filled_gold,
-                                move |this, _, cx| {
+                                move |this, window, cx| {
                                     match action {
                                         SettingsAccountAction::OpenTeamsWindow => {
                                             this.hub.open_teams_window_from_settings(&account_id);
@@ -516,7 +524,32 @@ impl XbabelHubView {
                                                 ));
                                             }
                                         }
-                                        SettingsAccountAction::SignInAgain => {}
+                                        SettingsAccountAction::SignInAgain => {
+                                            let secret = this
+                                                .reauth_secret_input
+                                                .read(cx)
+                                                .value()
+                                                .trim()
+                                                .to_string();
+                                            match this.hub.commit_settings_account_reauthentication(
+                                                &account_id,
+                                                &secret,
+                                            ) {
+                                                Ok(()) => {
+                                                    this.reauth_secret_input.update(cx, |input, cx| {
+                                                        input.set_value("", window, cx);
+                                                    });
+                                                }
+                                                Err(err) => {
+                                                    this.onboarding_status = Some(onboarding_notice(
+                                                        this.hub.settings_shown_message(
+                                                            &err.to_string(),
+                                                        ),
+                                                        false,
+                                                    ));
+                                                }
+                                            }
+                                        }
                                         SettingsAccountAction::Remove => {
                                             this.hub.stop_teams_account(&account_id);
                                             match this.hub.remove_account(&account_id) {

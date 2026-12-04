@@ -134,6 +134,7 @@ struct XbabelHubView {
     hub_backup_path_input: Entity<InputState>,
     hub_backup_import_passphrase_input: Entity<InputState>,
     account_label_input: Entity<InputState>,
+    reauth_secret_input: Entity<InputState>,
     account_label_bound: Option<AccountId>,
     _account_label_sub: Subscription,
     _settings_search_sub: Subscription,
@@ -298,6 +299,9 @@ impl XbabelHubView {
         );
         let account_label_input =
             cx.new(|cx| InputState::new(window, cx).placeholder(hub.settings_name_placeholder()));
+        let reauth_secret_input = cx.new(|cx| {
+            InputState::new(window, cx).placeholder(hub.settings_password_placeholder())
+        });
         let _account_label_sub = cx.subscribe_in(
             &account_label_input,
             window,
@@ -332,6 +336,7 @@ impl XbabelHubView {
             hub_backup_path_input,
             hub_backup_import_passphrase_input,
             account_label_input,
+            reauth_secret_input,
             account_label_bound: None,
             _account_label_sub,
             _settings_search_sub,

@@ -225,6 +225,27 @@ impl HubController {
         Some(SettingsAccountReauthenticationForm { identity })
     }
 
+    /// Replace the keyring secret or OAuth grant for an existing **Account** id.
+    pub fn commit_settings_account_reauthentication(
+        &mut self,
+        account_id: &AccountId,
+        secret: &str,
+    ) -> Result<(), StoreError> {
+        let secret = secret.trim();
+        if secret.is_empty() || !self.account_offers_reauthentication(account_id) {
+            return Err(StoreError::new(
+                self.settings_reauthentication_unavailable(),
+            ));
+        }
+        for key in self.replaceable_secret_keys(account_id) {
+            if !self.secret_is_present(&key) {
+                continue;
+            }
+            self.secrets.set_secret(&key, secret)?;
+        }
+        Ok(())
+    }
+
     fn account_offers_reauthentication(&self, account_id: &AccountId) -> bool {
         let Some(summary) = self
             .collect_settings_account_summaries()
@@ -3044,5 +3065,61 @@ mod tests {
             .settings_account_reauthentication_form(&google_id)
             .expect("google form");
         assert_eq!(form.identity, "joe@work.example");
+    }
+
+    #[test]
+    fn committing_reauthentication_keeps_the_account_and_replaces_the_secret() {
+        use xbabel_calendar::caldav::DiscoveredCalendar;
+
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+        let added = hub
+            .add_caldav_sources(
+                "iCloud",
+                "joe@icloud.example.com",
+                "old-app-password",
+                ContextKind::Personal,
+                vec![DiscoveredCalendar {
+                    name: "Familie".into(),
+                    url: "https://caldav.icloud.com/123/calendars/family/".into(),
+                    color_hex: "#F5C542".into(),
+                    writable: true,
+                }],
+            )
+            .expect("caldav");
+        let account_id = hub
+            .config()
+            .calendar_sources
+            .iter()
+            .find(|source| source.id == added[0])
+            .expect("caldav source")
+            .account_id
+            .clone();
+        hub.select_settings_account(account_id.clone());
+        hub.commit_settings_account_reauthentication(&account_id, "new-app-password")
+            .expect("replace secret");
+
+        assert_eq!(hub.config().accounts.len(), 1);
+        assert_eq!(hub.config().accounts[0].id, account_id);
+        assert_eq!(
+            hub.config().calendar_sources[0].username.as_deref(),
+            Some("joe@icloud.example.com")
+        );
+        assert_eq!(
+            hub.config().calendar_sources[0].url,
+            "https://caldav.icloud.com/123/calendars/family/"
+        );
+        let detail = hub.settings_account_detail().expect("detail");
+        assert_eq!(detail.account_id, account_id);
+        assert_eq!(
+            detail.identity,
+            "joe@icloud.example.com · https://caldav.icloud.com/123/calendars/family/"
+        );
+        let stored = hub
+            .secrets()
+            .get_secret(&caldav_secret_key(&account_id))
+            .expect("secret read")
+            .expect("secret present");
+        assert_eq!(stored, "new-app-password");
     }
 }
