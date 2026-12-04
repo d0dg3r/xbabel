@@ -403,10 +403,11 @@ impl HubController {
             .find(|source| source.id == source_id)
         {
             let label = source.name.clone();
+            let prompt = self.source_removal_prompt_for(&source.account_id, source_id, &label);
             return Some(SettingsSourceRemovalQuestion {
                 source_id: source.id.clone(),
                 kind: SettingsSourceKind::Calendar,
-                prompt: self.settings_source_removal_prompt(&label),
+                prompt,
                 label,
             });
         }
@@ -417,10 +418,11 @@ impl HubController {
             .find(|source| source.id == source_id)
         {
             let label = source.name.clone();
+            let prompt = self.source_removal_prompt_for(&source.account_id, source_id, &label);
             return Some(SettingsSourceRemovalQuestion {
                 source_id: source.id.clone(),
                 kind: SettingsSourceKind::Mail,
-                prompt: self.settings_source_removal_prompt(&label),
+                prompt,
                 label,
             });
         }
@@ -431,14 +433,102 @@ impl HubController {
             .find(|source| source.id == source_id)
         {
             let label = source.name.clone();
+            let prompt = self.source_removal_prompt_for(&source.account_id, source_id, &label);
             return Some(SettingsSourceRemovalQuestion {
                 source_id: source.id.clone(),
                 kind: SettingsSourceKind::AddressBook,
-                prompt: self.settings_source_removal_prompt(&label),
+                prompt,
                 label,
             });
         }
         None
+    }
+
+    fn source_removal_prompt_for(
+        &self,
+        account_id: &AccountId,
+        source_id: &str,
+        source_label: &str,
+    ) -> String {
+        let mut prompt = self.settings_source_removal_prompt(source_label);
+        if let Some(account_label) =
+            self.account_label_if_last_source_only(account_id, source_id)
+        {
+            prompt.push_str(
+                &self.settings_source_removal_account_leaves_clause(&account_label),
+            );
+        }
+        prompt
+    }
+
+    /// When removing `source_id` would drop a source-only **Account**, return that
+    /// **Account**'s Hub label. Configuration rows and sibling sources keep the **Account**.
+    fn account_label_if_last_source_only(
+        &self,
+        account_id: &AccountId,
+        source_id: &str,
+    ) -> Option<String> {
+        if !self.account_is_source_only(account_id) {
+            return None;
+        }
+        let remaining = self
+            .config
+            .calendar_sources
+            .iter()
+            .filter(|source| &source.account_id == account_id && source.id != source_id)
+            .count()
+            + self
+                .config
+                .mail_sources
+                .iter()
+                .filter(|source| &source.account_id == account_id && source.id != source_id)
+                .count()
+            + self
+                .config
+                .address_book_sources
+                .iter()
+                .filter(|source| &source.account_id == account_id && source.id != source_id)
+                .count();
+        if remaining > 0 {
+            return None;
+        }
+        self.collect_settings_account_summaries()
+            .into_iter()
+            .find(|summary| &summary.account_id == account_id)
+            .map(|summary| summary.title)
+    }
+
+    fn account_is_source_only(&self, account_id: &AccountId) -> bool {
+        !self
+            .config
+            .accounts
+            .iter()
+            .any(|account| &account.id == account_id)
+            && !self
+                .config
+                .sip_endpoints
+                .iter()
+                .any(|endpoint| &endpoint.account_id == account_id)
+            && !self
+                .config
+                .matrix_accounts
+                .iter()
+                .any(|account| &account.account_id == account_id)
+            && !self
+                .config
+                .slack_accounts
+                .iter()
+                .any(|account| &account.account_id == account_id)
+            && !self
+                .config
+                .talk_accounts
+                .iter()
+                .any(|account| &account.account_id == account_id)
+            && !self
+                .config
+                .plugin_accounts
+                .iter()
+                .any(|account| &account.account_id == account_id)
     }
 
     /// Clear the armed removal question. The **Account** and its backing stay.
@@ -5829,5 +5919,49 @@ mod tests {
         let detail = hub.settings_account_detail().expect("armed cal");
         assert!(detail.calendar_sources[0].removal_armed);
         assert!(!detail.mail_sources[0].removal_armed);
+    }
+
+    #[test]
+    fn armed_last_source_removal_of_source_only_account_names_account_leaving_and_secrets() {
+        use xbabel_core::{AccountId, CalendarSourceConfig, CalendarSourceKind, ContextKind};
+
+        let account_id = AccountId("ics:orphan".into());
+        let source_id = "cal-orphan";
+        let config = HubConfig {
+            calendar_sources: vec![CalendarSourceConfig {
+                id: source_id.into(),
+                account_id: account_id.clone(),
+                kind: CalendarSourceKind::IcsFeed,
+                context: ContextKind::Personal,
+                name: "Feiertage ZH".into(),
+                color_hex: "#475569".into(),
+                enabled: true,
+                writable: false,
+                url: "https://feiertage.ch/zh.ics".into(),
+                username: None,
+            }],
+            ..HubConfig::default()
+        };
+        let mut hub =
+            HubController::boot(config, Box::new(SqliteHubStore::open_in_memory().expect("store")))
+                .expect("boot");
+
+        let question = hub
+            .arm_settings_source_removal(source_id)
+            .expect("armed");
+        assert_eq!(question.label, "Feiertage ZH");
+        assert_eq!(
+            question.prompt,
+            "«Feiertage ZH»: der lokale Bestand dieser Quelle geht verloren. Das Konto «Feiertage ZH» verlässt die Liste und seine Geheimnisse gehen verloren."
+        );
+
+        hub.resolve_interface_language("en");
+        let question = hub
+            .settings_source_removal_question()
+            .expect("still armed");
+        assert_eq!(
+            question.prompt,
+            "«Feiertage ZH»: the local stock of this source will go away. The Account «Feiertage ZH» leaves the list and its secrets go."
+        );
     }
 }

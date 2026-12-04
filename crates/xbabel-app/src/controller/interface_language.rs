@@ -4400,6 +4400,18 @@ impl HubController {
         }
     }
 
+    /// Extra clause when committing would drop a source-only **Account**.
+    pub fn settings_source_removal_account_leaves_clause(&self, account_label: &str) -> String {
+        match self.interface_language {
+            InterfaceLanguage::German => format!(
+                " Das Konto «{account_label}» verlässt die Liste und seine Geheimnisse gehen verloren."
+            ),
+            InterfaceLanguage::English => format!(
+                " The Account «{account_label}» leaves the list and its secrets go."
+            ),
+        }
+    }
+
     /// Remove-account button in the active **InterfaceLanguage**.
     pub fn settings_delete_account(&self) -> &'static str {
         match self.interface_language {
