@@ -6,9 +6,9 @@
 
 **Touches:** `crates/xbabel-app/src/controller/chats.rs`, `crates/xbabel-app/src/controller/interface_language.rs`
 
-**Status:** claimed
+**Status:** done
 
-- [ ] The **Hub** reports one tray-missing sentence while German is active, and the English sentence while English is active. Switching **InterfaceLanguage** switches that sentence and leaves any shortcut bindings in place.
-- [ ] With the tray service missing, the **Hub** still places a **Call**. The shortcut-missing sentence stays the existing «Keine Hotkey-Oberfläche gebunden» / "No hotkey surface is bound".
-- [ ] One rejected shortcut leaves the other two bound. The defaults stay the media mute key, `Super+Shift+A`, and `Super+Shift+H`, and `Ctrl+K` stays unbound.
-- [ ] Headless test on `HubController` for each checkbox above.
+- [x] The **Hub** reports one tray-missing sentence while German is active, and the English sentence while English is active. Switching **InterfaceLanguage** switches that sentence and leaves any shortcut bindings in place.
+- [x] With the tray service missing, the **Hub** still places a **Call**. The shortcut-missing sentence stays the existing «Keine Hotkey-Oberfläche gebunden» / "No hotkey surface is bound".
+- [x] One rejected shortcut leaves the other two bound. The defaults stay the media mute key, `Super+Shift+A`, and `Super+Shift+H`, and `Ctrl+K` stays unbound.
+- [x] Headless test on `HubController` for each checkbox above.
