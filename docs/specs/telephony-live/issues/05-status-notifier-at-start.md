@@ -6,7 +6,7 @@
 
 **Touches:** `crates/xbabel-app/src/main.rs`, `crates/xbabel-app/src/linux_tray.rs`
 
-**Status:** ready-for-agent
+**Status:** claimed
 
 - [ ] The Linux **Hub** start installs a StatusNotifier tray and drives it with the **Hub** tray state.
 - [ ] With no session bus, the **Hub** reports the tray-missing sentence from ticket 01 and still places a **Call**. The recording tray double remains the double for tray-state tests.
