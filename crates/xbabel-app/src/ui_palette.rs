@@ -155,7 +155,17 @@ impl XbabelHubView {
                                     .child(self.hub.palette_key_hint()),
                             ),
                     )
-                    .child(Input::new(&self.palette_input))
+                    .child(
+                        div()
+                            .w_full()
+                            .px(px(10.))
+                            .py(px(6.))
+                            .rounded(px(7.))
+                            .bg(surface_rgba(surface::ObsidianElevation::Input.color()))
+                            .border_1()
+                            .border_color(surface_rgba(surface::ObsidianBorder::Default.color()))
+                            .child(Input::new(&self.palette_input).appearance(false)),
+                    )
                     .child(
                         v_flex()
                             .id("palette-results")

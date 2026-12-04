@@ -491,7 +491,7 @@ impl XbabelHubView {
                                 div()
                                     .flex_1()
                                     .min_w_0()
-                                    .child(Input::new(&self.chat_filter_input)),
+                                    .child(Input::new(&self.chat_filter_input).appearance(false)),
                             ),
                     )
                     .child(h_flex().gap(px(4.)).children(triage_tabs.into_iter().map(
@@ -1267,21 +1267,6 @@ impl XbabelHubView {
                         ),
                     );
 
-                let quiet = surface::message_column_actions(&[surface::MessageColumnAction::Other]);
-                let column_paints: Vec<_> = paints
-                    .iter()
-                    .copied()
-                    .map(|mut paint| {
-                        if paint.action != surface::ShellAction::Send {
-                            paint.background = quiet.first().and_then(|item| item.fill);
-                            if let Some(item) = quiet.first() {
-                                paint.text = item.text;
-                            }
-                        }
-                        paint
-                    })
-                    .collect();
-
                 let inline_draft_banner = inline_draft.map(|draft| {
                     let apply_id = draft.draft_id.clone();
                     let dismiss_id = draft.draft_id.clone();
@@ -1429,10 +1414,10 @@ impl XbabelHubView {
                     .child(
                         div()
                             .w_full()
-                            .px(px(10.))
+                            .px(px(12.))
                             .pt(px(8.))
                             .pb(px(4.))
-                            .child(Input::new(&self.chat_draft)),
+                            .child(Input::new(&self.chat_draft).appearance(false)),
                     )
                     .child(
                         h_flex()
@@ -1445,171 +1430,66 @@ impl XbabelHubView {
                             .gap_2()
                             .child(
                                 h_flex()
-                                    .flex_wrap()
-                                    .gap_1()
-                                    .child(Self::shell_action(
-                                        "chat-gif",
-                                        "GIF",
-                                        surface::ShellAction::Translate,
-                                        &column_paints,
-                                        {
-                                            let conversation_id = conversation_id.clone();
-                                            move |this, _, cx| {
-                                                let _ = this.hub.send_open_gif(
-                                                    &conversation_id,
-                                                    "https://media0.giphy.com/media/a/giphy.gif",
-                                                    "Wave",
-                                                );
+                                    .items_center()
+                                    .gap(px(4.))
+                                    .child(
+                                        div()
+                                            .id("chat-insert-code")
+                                            .size(px(28.))
+                                            .rounded(px(6.))
+                                            .flex()
+                                            .items_center()
+                                            .justify_center()
+                                            .text_color(text_secondary)
+                                            .hover(move |s| {
+                                                s.bg(hover_bg).text_color(text_primary)
+                                            })
+                                            .cursor_pointer()
+                                            .on_click(cx.listener(|this, _, window, cx| {
+                                                this.chat_draft.update(cx, |input, cx| {
+                                                    let cur = input.value().to_string();
+                                                    let next = if cur.is_empty() {
+                                                        "```\n\n```".to_string()
+                                                    } else {
+                                                        format!("{cur}\n```\n\n```")
+                                                    };
+                                                    input.set_value(next, window, cx);
+                                                });
                                                 cx.notify();
-                                            }
-                                        },
-                                        cx,
-                                    ))
-                                    .child(Self::shell_action(
-                                        "chat-edit-last",
-                                        "Bearbeiten",
-                                        surface::ShellAction::Summarize,
-                                        &column_paints,
-                                        {
-                                            let conversation_id = conversation_id.clone();
-                                            move |this, _, cx| {
-                                                if let Some(thread) = this.hub.open_thread()
-                                                    && let Some(last) = thread.lines.last()
-                                                {
-                                                    let id = last.id.clone();
-                                                    let _ = this.hub.edit_open_message(
-                                                        &conversation_id,
-                                                        &id,
-                                                        &format!("{}*", last.body),
-                                                    );
-                                                }
+                                            }))
+                                            .child(
+                                                svg()
+                                                    .path(surface::LucideIcon::Code.asset_path())
+                                                    .size(px(15.))
+                                                    .text_color(text_secondary),
+                                            ),
+                                    )
+                                    .child(
+                                        div()
+                                            .id("chat-open-drafts")
+                                            .size(px(28.))
+                                            .rounded(px(6.))
+                                            .flex()
+                                            .items_center()
+                                            .justify_center()
+                                            .text_color(text_secondary)
+                                            .hover(move |s| {
+                                                s.bg(hover_bg).text_color(text_primary)
+                                            })
+                                            .cursor_pointer()
+                                            .on_click(cx.listener(|this, _, _, cx| {
+                                                this.hub.set_section(HubSection::Drafts);
                                                 cx.notify();
-                                            }
-                                        },
-                                        cx,
-                                    ))
-                                    .child(Self::shell_action(
-                                        "chat-react-last",
-                                        "👍",
-                                        surface::ShellAction::OpenPerson,
-                                        &column_paints,
-                                        {
-                                            let conversation_id = conversation_id.clone();
-                                            move |this, _, cx| {
-                                                if let Some(thread) = this.hub.open_thread()
-                                                    && let Some(last) = thread.lines.last()
-                                                {
-                                                    let id = last.id.clone();
-                                                    let _ = this.hub.add_open_reaction(
-                                                        &conversation_id,
-                                                        &id,
-                                                        "👍",
-                                                    );
-                                                }
-                                                cx.notify();
-                                            }
-                                        },
-                                        cx,
-                                    ))
-                                    .child(Self::shell_action(
-                                        "chat-card-last",
-                                        "Karte",
-                                        surface::ShellAction::ClosePerson,
-                                        &column_paints,
-                                        {
-                                            let conversation_id = conversation_id.clone();
-                                            move |this, _, cx| {
-                                                if let Some(thread) = this.hub.open_thread()
-                                                    && let Some(last) = thread.lines.last()
-                                                {
-                                                    let id = last.id.clone();
-                                                    let _ = this.hub.invoke_open_card_action(
-                                                        &conversation_id,
-                                                        &id,
-                                                        "messageback",
-                                                        r#"{"ok":true}"#,
-                                                    );
-                                                }
-                                                cx.notify();
-                                            }
-                                        },
-                                        cx,
-                                    ))
-                                    .child(Self::shell_action(
-                                        "chat-delete-last",
-                                        "Löschen",
-                                        surface::ShellAction::Back,
-                                        &column_paints,
-                                        {
-                                            let conversation_id = conversation_id.clone();
-                                            move |this, _, cx| {
-                                                if let Some(thread) = this.hub.open_thread()
-                                                    && let Some(last) = thread.lines.last()
-                                                {
-                                                    let id = last.id.clone();
-                                                    let _ = this
-                                                        .hub
-                                                        .soft_delete_open_message(&conversation_id, &id);
-                                                }
-                                                cx.notify();
-                                            }
-                                        },
-                                        cx,
-                                    ))
-                                    .child(Self::shell_action(
-                                        "chat-undo-last",
-                                        "Rückgängig",
-                                        surface::ShellAction::Refresh,
-                                        &column_paints,
-                                        {
-                                            let conversation_id = conversation_id.clone();
-                                            move |this, _, cx| {
-                                                if let Some(thread) = this.hub.open_thread()
-                                                    && let Some(last) = thread.lines.last()
-                                                {
-                                                    let id = last.id.clone();
-                                                    let _ = this
-                                                        .hub
-                                                        .undo_delete_open_message(&conversation_id, &id);
-                                                }
-                                                cx.notify();
-                                            }
-                                        },
-                                        cx,
-                                    ))
-                                    .child(Self::shell_action(
-                                        "chat-typing",
-                                        "Tippen",
-                                        surface::ShellAction::PlaceCall,
-                                        &column_paints,
-                                        {
-                                            let conversation_id = conversation_id.clone();
-                                            move |this, _, cx| {
-                                                let _ = this.hub.set_open_typing(&conversation_id, true);
-                                                cx.notify();
-                                            }
-                                        },
-                                        cx,
-                                    ))
-                                    .child(Self::shell_action(
-                                        "chat-cancel-scheduled",
-                                        "Plan löschen",
-                                        surface::ShellAction::Reject,
-                                        &column_paints,
-                                        |this, _, cx| {
-                                            if let Some(message) =
-                                                this.hub.scheduled_messages().first()
-                                            {
-                                                let account_id = message.account_id.clone();
-                                                let id = message.id.clone();
-                                                let _ = this
-                                                    .hub
-                                                    .cancel_scheduled_message(&account_id, &id);
-                                            }
-                                            cx.notify();
-                                        },
-                                        cx,
-                                    )),
+                                            }))
+                                            .child(
+                                                svg()
+                                                    .path(
+                                                        surface::LucideIcon::Sparkles.asset_path(),
+                                                    )
+                                                    .size(px(15.))
+                                                    .text_color(text_secondary),
+                                            ),
+                                    ),
                             )
                             .child(
                                 div()
@@ -1708,6 +1588,7 @@ impl XbabelHubView {
             .h_full()
             .min_h_0()
             .min_w_0()
+            .items_stretch()
             .child(left_pane)
             .child(stage_pane)
             .children(inspector_pane)
@@ -1937,6 +1818,7 @@ impl XbabelHubView {
                 events_section = events_section.child(
                     h_flex()
                         .id(("chat-inspector-event", idx))
+                        .items_stretch()
                         .rounded(px(7.))
                         .overflow_hidden()
                         .bg(card_bg)

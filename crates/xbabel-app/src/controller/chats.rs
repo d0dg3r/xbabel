@@ -2421,6 +2421,7 @@ impl HubController {
         }
     }
 
+    #[cfg_attr(not(test), allow(dead_code))]
     fn refresh_open_thread_lines(&mut self, target_id: &str) -> Result<(), ProviderError> {
         let account_id = self.open_target_account_id(target_id)?;
         let Some(provider) = self
@@ -2440,6 +2441,7 @@ impl HubController {
     }
 
     /// Edit a message on the open Conversation or Channel.
+    #[cfg_attr(not(test), allow(dead_code))]
     pub fn edit_open_message(
         &mut self,
         target_id: &str,
@@ -2453,6 +2455,7 @@ impl HubController {
     }
 
     /// Soft-delete a message on the open Conversation or Channel.
+    #[cfg_attr(not(test), allow(dead_code))]
     pub fn soft_delete_open_message(
         &mut self,
         target_id: &str,
@@ -2465,6 +2468,7 @@ impl HubController {
     }
 
     /// Undo a soft-delete on the open Conversation or Channel.
+    #[cfg_attr(not(test), allow(dead_code))]
     pub fn undo_delete_open_message(
         &mut self,
         target_id: &str,
@@ -2527,6 +2531,7 @@ impl HubController {
     }
 
     /// Add a reaction on a message in the open Conversation or Channel.
+    #[cfg_attr(not(test), allow(dead_code))]
     pub fn add_open_reaction(
         &mut self,
         target_id: &str,
@@ -2540,6 +2545,7 @@ impl HubController {
     }
 
     /// Send a GIF into the open Conversation or Channel.
+    #[cfg_attr(not(test), allow(dead_code))]
     pub fn send_open_gif(
         &mut self,
         target_id: &str,
@@ -2553,6 +2559,7 @@ impl HubController {
     }
 
     /// Invoke an Adaptive Card action on the open Conversation or Channel.
+    #[cfg_attr(not(test), allow(dead_code))]
     pub fn invoke_open_card_action(
         &mut self,
         target_id: &str,
@@ -2574,6 +2581,7 @@ impl HubController {
     }
 
     /// Cancel a remembered **ScheduledMessage** through the ChatProvider (Teams holds the clock).
+    #[cfg_attr(not(test), allow(dead_code))]
     pub fn cancel_scheduled_message(
         &mut self,
         account_id: &AccountId,

@@ -1807,6 +1807,7 @@ impl Render for XbabelHubView {
                 }
             }))
             .size_full()
+            .font_family("Inter")
             .bg(surface_rgba(
                 surface::ObsidianElevation::ShellCanvas.color(),
             ))
@@ -1818,14 +1819,17 @@ impl Render for XbabelHubView {
                     .flex_1()
                     .min_h_0()
                     .w_full()
+                    .items_stretch()
                     .pr(surface::shell_geometry_px(inset.workspace_inset_right_px))
                     .pb(surface::shell_geometry_px(inset.workspace_inset_bottom_px))
                     .child(self.render_rail(cx))
                     .child(
                         h_flex()
                             .flex_1()
+                            .h_full()
                             .min_w_0()
                             .min_h_0()
+                            .items_stretch()
                             .bg(surface_rgba(surface::ObsidianElevation::Workspace.color()))
                             .border_1()
                             .border_color(surface_rgba(surface::ObsidianBorder::Default.color()))

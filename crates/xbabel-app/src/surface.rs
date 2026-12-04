@@ -865,12 +865,14 @@ pub fn code_syntax_spans(source: &str, language: Option<&str>) -> Vec<CodeSyntax
 }
 
 /// An action drawn in the message column. A commit or enter is not one of these.
+#[cfg_attr(not(test), allow(dead_code))]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum MessageColumnAction {
     Other,
 }
 
 /// A message column with no commit or enter exposes no filled gold role.
+#[cfg_attr(not(test), allow(dead_code))]
 pub fn message_column_actions(actions: &[MessageColumnAction]) -> Vec<ActionPaint> {
     actions
         .iter()

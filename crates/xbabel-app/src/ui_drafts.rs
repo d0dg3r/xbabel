@@ -75,6 +75,7 @@ impl XbabelHubView {
             .min_h_0()
             .h_full()
             .min_w_0()
+            .items_stretch()
             .gap_4()
             .child(
                 v_flex()
