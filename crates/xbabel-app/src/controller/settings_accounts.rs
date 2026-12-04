@@ -5954,6 +5954,56 @@ mod tests {
     }
 
     #[test]
+    fn committing_mail_source_removal_drops_mail_only_person() {
+        use xbabel_core::{
+            AccountId, ContextKind, MailMessage, MailSourceConfig, MailSourceKind,
+        };
+
+        let account_id = AccountId("imap:1".into());
+        let mail_id = "mail-only";
+        let config = HubConfig {
+            mail_sources: vec![MailSourceConfig {
+                id: mail_id.into(),
+                account_id: account_id.clone(),
+                kind: MailSourceKind::Imap,
+                context: ContextKind::Work,
+                name: "Postfach".into(),
+                enabled: true,
+                url: "imap.example.ch".into(),
+                username: Some("joe".into()),
+                imap_port: Some(993),
+            }],
+            ..HubConfig::default()
+        };
+        let mut hub =
+            HubController::boot(config, Box::new(SqliteHubStore::open_in_memory().expect("store")))
+                .expect("boot");
+        hub.person_mail_index_mut()
+            .ensure_person_for_email("Ada", "ada@ch.example.com");
+        hub.person_mail_index_mut().ingest_mail(vec![MailMessage {
+            id: "m-only".into(),
+            source_id: mail_id.into(),
+            context: ContextKind::Work,
+            subject: "Nur hier".into(),
+            snippet: "bye".into(),
+            sent_at_epoch_secs: 1_700_000_000,
+            from: vec!["ada@ch.example.com".into()],
+            to: vec!["joe@ch.example.com".into()],
+            cc: Vec::new(),
+            bcc: Vec::new(),
+            body: None,
+            attachments: Vec::new(),
+        }]);
+
+        hub.arm_settings_source_removal(mail_id)
+            .expect("armed");
+        hub.commit_settings_source_removal()
+            .expect("commit");
+
+        assert!(hub.person_mail_index().people().is_empty());
+    }
+
+    #[test]
     fn armed_source_removal_names_the_source_and_loss_of_local_stock() {
         use xbabel_core::{
             AccountId, CalendarSourceConfig, CalendarSourceKind, ContextKind, ProviderKind,

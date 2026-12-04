@@ -168,7 +168,40 @@ impl PersonMailIndex {
 
     /// Drop **MailMessage**s that belong only to this **MailSource**.
     pub fn forget_mail_source(&mut self, source_id: &str) {
+        let removed_emails: HashSet<String> = self
+            .messages
+            .iter()
+            .filter(|message| message.source_id == source_id)
+            .flat_map(|message| linkable_addresses(message))
+            .collect();
         self.messages.retain(|message| message.source_id != source_id);
+        let address_book_emails: HashSet<String> = self
+            .address_book_entries
+            .iter()
+            .flat_map(|entry| normalize_list(&entry.emails))
+            .collect();
+        let remaining_mail_emails: HashSet<String> = self
+            .messages
+            .iter()
+            .flat_map(|message| linkable_addresses(message))
+            .collect();
+        self.people.retain(|person| {
+            let identified_by_address_book = person
+                .emails
+                .iter()
+                .any(|email| address_book_emails.contains(email));
+            let identified_by_remaining_mail = person
+                .emails
+                .iter()
+                .any(|email| remaining_mail_emails.contains(email));
+            if identified_by_address_book || identified_by_remaining_mail {
+                return true;
+            }
+            !person
+                .emails
+                .iter()
+                .any(|email| removed_emails.contains(email))
+        });
         self.recompute_links();
     }
 
