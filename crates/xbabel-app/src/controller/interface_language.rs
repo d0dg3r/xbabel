@@ -4388,11 +4388,31 @@ impl HubController {
         }
     }
 
+    /// Armed source-removal question. Names the source and the loss of its local stock.
+    pub fn settings_source_removal_prompt(&self, label: &str) -> String {
+        match self.interface_language {
+            InterfaceLanguage::German => {
+                format!("«{label}»: der lokale Bestand dieser Quelle geht verloren.")
+            }
+            InterfaceLanguage::English => {
+                format!("«{label}»: the local stock of this source will go away.")
+            }
+        }
+    }
+
     /// Remove-account button in the active **InterfaceLanguage**.
     pub fn settings_delete_account(&self) -> &'static str {
         match self.interface_language {
             InterfaceLanguage::German => "Konto löschen",
             InterfaceLanguage::English => "Delete account",
+        }
+    }
+
+    /// Remove-source button that arms the source-removal question.
+    pub fn settings_remove_source(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => "Entfernen",
+            InterfaceLanguage::English => "Remove",
         }
     }
 

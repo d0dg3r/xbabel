@@ -97,6 +97,7 @@ fn normalize_list(emails: &[String]) -> Vec<String> {
 #[derive(Debug, Default)]
 pub struct PersonMailIndex {
     people: Vec<Person>,
+    address_book_entries: Vec<AddressBookEntry>,
     messages: Vec<MailMessage>,
     /// message id -> person ids linked via From/To/Cc
     links: HashMap<String, HashSet<PersonId>>,
@@ -108,7 +109,16 @@ impl PersonMailIndex {
     }
 
     pub fn ingest_address_book(&mut self, entries: Vec<AddressBookEntry>) {
-        self.people = merge_address_book_entries(entries);
+        self.address_book_entries = entries;
+        self.people = merge_address_book_entries(self.address_book_entries.clone());
+        self.recompute_links();
+    }
+
+    /// Drop **AddressBookSource** contributions and rebuild **Person**s from what remains.
+    pub fn forget_address_book_source(&mut self, source_id: &str) {
+        self.address_book_entries
+            .retain(|entry| entry.source_id != source_id);
+        self.people = merge_address_book_entries(self.address_book_entries.clone());
         self.recompute_links();
     }
 
@@ -120,6 +130,12 @@ impl PersonMailIndex {
                 self.messages.push(message);
             }
         }
+        self.recompute_links();
+    }
+
+    /// Drop **MailMessage**s that belong only to this **MailSource**.
+    pub fn forget_mail_source(&mut self, source_id: &str) {
+        self.messages.retain(|message| message.source_id != source_id);
         self.recompute_links();
     }
 

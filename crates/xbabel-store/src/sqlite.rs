@@ -492,6 +492,40 @@ impl HubStore for SqliteHubStore {
         Ok(())
     }
 
+    fn forget_calendar_sources(&mut self, removed_source_ids: &[String]) -> Result<(), StoreError> {
+        if removed_source_ids.is_empty() {
+            return Ok(());
+        }
+        let events = self.list_events_in_range(i64::MIN / 2, i64::MAX / 2)?;
+        for mut event in events {
+            let before = event.source_ids.len();
+            event
+                .source_ids
+                .retain(|id| !removed_source_ids.iter().any(|removed| removed == id));
+            if event.source_ids.len() == before {
+                continue;
+            }
+            if event.source_ids.is_empty() {
+                event.source_accounts.clear();
+                self.conn
+                    .execute(
+                        "DELETE FROM unified_events WHERE id = ?1",
+                        params![event.id],
+                    )
+                    .map_err(|err| StoreError::new(format!("delete event failed: {err}")))?;
+                self.conn
+                    .execute(
+                        "DELETE FROM events_fts WHERE event_id = ?1",
+                        params![event.id],
+                    )
+                    .map_err(|err| StoreError::new(format!("delete event search failed: {err}")))?;
+            } else {
+                self.upsert_unified_event(&event)?;
+            }
+        }
+        Ok(())
+    }
+
     fn set_account_history_context(
         &mut self,
         account_id: &AccountId,

@@ -6,11 +6,11 @@
 
 **Touches:** `crates/xbabel-app/src/controller/settings.rs`, `crates/xbabel-app/src/controller/settings_accounts.rs`, `crates/xbabel-app/src/ui_settings.rs`, `crates/xbabel-store/src/sqlite.rs`
 
-**Status:** claimed
+**Status:** done
 
-- [ ] The **Hub** arms removal of one **CalendarSource**, **MailSource**, or **AddressBookSource** and deletes nothing. A switched-off source and a read-only **CalendarSource** can be armed.
-- [ ] Cancel clears the question and leaves the source, its secret, its local stock, and the **Account** unchanged.
-- [ ] Commit removes that source. Sibling sources stay. The configuration **Account** stays, and its Teams **Session** is still wanted. The **Account** secret stays. A source-only secret for the removed source is gone.
-- [ ] A **UnifiedEvent** that used only the removed **CalendarSource** is gone. A merged **UnifiedEvent** stays without that source. **MailMessage**s of a removed **MailSource** are gone. A **Person** who still has another source stays. A **Person** who does not leaves.
-- [ ] The armed question names the source and the loss of its local stock. The switch and the color dot do not disarm it. A mixed-list calendar row arms this source removal. Mail and address-book removal are offered on the **Account** card.
-- [ ] Headless test on `HubController` for each checkbox above.
+- [x] The **Hub** arms removal of one **CalendarSource**, **MailSource**, or **AddressBookSource** and deletes nothing. A switched-off source and a read-only **CalendarSource** can be armed.
+- [x] Cancel clears the question and leaves the source, its secret, its local stock, and the **Account** unchanged.
+- [x] Commit removes that source. Sibling sources stay. The configuration **Account** stays, and its Teams **Session** is still wanted. The **Account** secret stays. A source-only secret for the removed source is gone.
+- [x] A **UnifiedEvent** that used only the removed **CalendarSource** is gone. A merged **UnifiedEvent** stays without that source. **MailMessage**s of a removed **MailSource** are gone. A **Person** who still has another source stays. A **Person** who does not leaves.
+- [x] The armed question names the source and the loss of its local stock. The switch and the color dot do not disarm it. A mixed-list calendar row arms this source removal. Mail and address-book removal are offered on the **Account** card.
+- [x] Headless test on `HubController` for each checkbox above.
