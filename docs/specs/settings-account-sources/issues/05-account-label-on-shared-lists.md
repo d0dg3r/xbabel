@@ -6,7 +6,7 @@
 
 **Touches:** `crates/xbabel-app/src/controller/settings_accounts.rs`, `crates/xbabel-app/src/ui_settings.rs`
 
-**Status:** ready-for-agent
+**Status:** claimed
 
 - [ ] The **Hub** row for a **CalendarSource** on the mixed list and on the default **Context** choice includes the **Hub** label of its **Account** under the calendar name.
 - [ ] The open **Account** card's own sources do not repeat that **Account** label. Same-named sources of one **Account** keep distinct color dots and no invented name.
