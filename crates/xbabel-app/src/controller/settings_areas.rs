@@ -6,6 +6,7 @@ use crate::surface::{SettingsPageArrangement, SettingsSurfacePage, settings_page
 pub enum SettingsArea {
     Accounts,
     Devices,
+    Notifications,
     Hub,
     Babelfish,
     HubBackup,
@@ -51,6 +52,7 @@ pub enum SettingsField {
     NoiseSuppression,
     MusicMode,
     MirrorSelfView,
+    NotificationSound,
 }
 
 /// One search match: an area name, or a field inside an area.
@@ -90,6 +92,14 @@ impl HubController {
             InterfaceLanguage::German => "Mikrofon, Lautsprecher, Kamera",
             InterfaceLanguage::English => "Microphone, speaker, camera",
         };
+        let notifications_name = match self.interface_language {
+            InterfaceLanguage::German => "Benachrichtigungen",
+            InterfaceLanguage::English => "Notifications",
+        };
+        let notifications_subtitle = match self.interface_language {
+            InterfaceLanguage::German => "Ton",
+            InterfaceLanguage::English => "Sound",
+        };
         let hub_subtitle = match self.interface_language {
             InterfaceLanguage::German => "Sprache, Standardkalender, Jitsi",
             InterfaceLanguage::English => "Language, default calendars, Jitsi",
@@ -124,6 +134,12 @@ impl HubController {
                 count_badge: None,
             },
             SettingsAreaEntry {
+                area: SettingsArea::Notifications,
+                name: notifications_name.into(),
+                subtitle: notifications_subtitle.into(),
+                count_badge: None,
+            },
+            SettingsAreaEntry {
                 area: SettingsArea::Hub,
                 name: "Hub".into(),
                 subtitle: hub_subtitle.into(),
@@ -149,6 +165,7 @@ impl HubController {
         let page = match area {
             SettingsArea::Accounts => SettingsSurfacePage::AccountStudio,
             SettingsArea::Devices => SettingsSurfacePage::Devices,
+            SettingsArea::Notifications => return SettingsPageShape::Flat,
             SettingsArea::Hub | SettingsArea::Babelfish | SettingsArea::HubBackup => {
                 SettingsSurfacePage::Studio
             }
@@ -184,6 +201,7 @@ impl HubController {
                 SettingsField::MusicMode,
                 SettingsField::MirrorSelfView,
             ],
+            SettingsArea::Notifications => vec![SettingsField::NotificationSound],
             SettingsArea::Hub => vec![
                 SettingsField::WorkDefaultCalendar,
                 SettingsField::PersonalDefaultCalendar,
@@ -237,15 +255,20 @@ impl HubController {
         let mut hits = Vec::new();
         for area in self.settings_areas() {
             if area.name.to_lowercase().contains(&query) {
+                let field = (area.area == SettingsArea::Notifications)
+                    .then_some(SettingsField::NotificationSound);
                 hits.push(SettingsSearchHit {
                     area: area.area,
-                    field: None,
+                    field,
                     label: area.name.clone(),
                 });
             }
             for field in self.settings_fields(area.area) {
                 let label = self.settings_field_label(field);
-                if label.to_lowercase().contains(&query) {
+                let already = hits.iter().any(|hit| {
+                    hit.area == area.area && hit.field == Some(field) && hit.label == label
+                });
+                if label.to_lowercase().contains(&query) && !already {
                     hits.push(SettingsSearchHit {
                         area: area.area,
                         field: Some(field),
@@ -335,6 +358,7 @@ impl HubController {
             SettingsField::NoiseSuppression => ("Rauschunterdrückung", "Noise suppression"),
             SettingsField::MusicMode => ("Music Mode", "Music mode"),
             SettingsField::MirrorSelfView => ("Spiegel", "Mirror"),
+            SettingsField::NotificationSound => ("Benachrichtigungen", "Notifications"),
         };
         match self.interface_language {
             InterfaceLanguage::German => german,
@@ -420,6 +444,7 @@ mod tests {
             vec![
                 "Accounts".to_string(),
                 "Geräte".to_string(),
+                "Benachrichtigungen".to_string(),
                 "Hub".to_string(),
                 "Babelfish".to_string(),
                 "Sicherung".to_string(),
@@ -442,6 +467,7 @@ mod tests {
             vec![
                 "Accounts".to_string(),
                 "Devices".to_string(),
+                "Notifications".to_string(),
                 "Hub".to_string(),
                 "Babelfish".to_string(),
                 "Backup".to_string(),
@@ -738,6 +764,82 @@ mod tests {
         let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
         hub.select_settings_area(SettingsArea::HubBackup);
         assert!(hub.hub_backups().is_empty());
+    }
+
+    #[test]
+    fn german_notifications_page_is_titled_benachrichtigungen() {
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+        hub.resolve_interface_language("de");
+        let page = hub
+            .settings_areas()
+            .into_iter()
+            .find(|area| area.area == SettingsArea::Notifications)
+            .expect("Benachrichtigungen");
+        assert_eq!(page.name, "Benachrichtigungen");
+    }
+
+    #[test]
+    fn english_notifications_page_is_titled_notifications() {
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+        hub.resolve_interface_language("en");
+        let page = hub
+            .settings_areas()
+            .into_iter()
+            .find(|area| area.area == SettingsArea::Notifications)
+            .expect("Notifications");
+        assert_eq!(page.name, "Notifications");
+    }
+
+    #[test]
+    fn german_search_for_benachrichtigungen_opens_the_page_and_marks_the_switch() {
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+        hub.resolve_interface_language("de");
+        hub.select_settings_area(SettingsArea::Accounts);
+        hub.set_settings_search_query("Benachrichtigungen");
+        let hits = hub.settings_search_hits();
+        assert_eq!(
+            hits,
+            vec![SettingsSearchHit {
+                area: SettingsArea::Notifications,
+                field: Some(SettingsField::NotificationSound),
+                label: "Benachrichtigungen".into(),
+            }]
+        );
+        let hit = &hits[0];
+        hub.choose_settings_search_hit(hit.area, hit.field);
+        assert_eq!(hub.selected_settings_area(), SettingsArea::Notifications);
+        assert_eq!(
+            hub.selected_settings_field(),
+            Some(SettingsField::NotificationSound)
+        );
+    }
+
+    #[test]
+    fn english_search_for_notifications_opens_the_page_and_marks_the_switch() {
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+        hub.resolve_interface_language("en");
+        hub.select_settings_area(SettingsArea::Accounts);
+        hub.set_settings_search_query("Notifications");
+        let hits = hub.settings_search_hits();
+        assert_eq!(
+            hits,
+            vec![SettingsSearchHit {
+                area: SettingsArea::Notifications,
+                field: Some(SettingsField::NotificationSound),
+                label: "Notifications".into(),
+            }]
+        );
+        let hit = &hits[0];
+        hub.choose_settings_search_hit(hit.area, hit.field);
+        assert_eq!(hub.selected_settings_area(), SettingsArea::Notifications);
+        assert_eq!(
+            hub.selected_settings_field(),
+            Some(SettingsField::NotificationSound)
+        );
     }
 
     #[test]

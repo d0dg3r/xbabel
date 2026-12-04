@@ -116,6 +116,7 @@ fn missing_config_returns_defaults_and_round_trips_without_secrets() {
         noise_suppression: xbabel_core::NoiseSuppression::Auto,
         music_mode: false,
         mirror_self_view: true,
+        notification_sound: true,
         call_cockpit: xbabel_core::CallCockpitLayout::default(),
     };
 

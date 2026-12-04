@@ -42,6 +42,7 @@ fn settings_area_button_id(area: SettingsArea) -> &'static str {
     match area {
         SettingsArea::Accounts => "settings-area-accounts",
         SettingsArea::Devices => "settings-area-devices",
+        SettingsArea::Notifications => "settings-area-notifications",
         SettingsArea::Hub => "settings-area-hub",
         SettingsArea::Babelfish => "settings-area-babelfish",
         SettingsArea::HubBackup => "settings-area-backup",
@@ -2107,6 +2108,9 @@ impl XbabelHubView {
             || fields.contains(&SettingsField::HubCallCamera);
         let devices_flat =
             self.hub.settings_page_shape(SettingsArea::Devices) == SettingsPageShape::Flat;
+        let show_notification_sound = fields.contains(&SettingsField::NotificationSound);
+        let notifications_flat =
+            self.hub.settings_page_shape(SettingsArea::Notifications) == SettingsPageShape::Flat;
         let show_hub = show_jitsi
             || show_quiet_hours
             || show_default_calendars
@@ -3633,6 +3637,9 @@ impl XbabelHubView {
                 el.child(self.hub_call_devices_settings_card(identified, cx))
                     .child(self.devices_page_choices(identified, cx))
             })
+            .when(show_notification_sound && notifications_flat, |el| {
+                el.child(self.notification_sound_page(identified, cx))
+            })
             .when(show_babelfish, |el| {
                 let babelfish_card = self.hub.settings_babelfish_studio_card();
                 let babelfish_save = self.hub.settings_babelfish_studio_save_label();
@@ -3892,6 +3899,34 @@ impl XbabelHubView {
             ),
             ),
         )
+    }
+
+    fn notification_sound_page(
+        &self,
+        identified: Option<SettingsField>,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement + use<> {
+        let enabled = self.hub.hub_notification_sound();
+        let label = self
+            .hub
+            .settings_field_label(SettingsField::NotificationSound);
+        v_flex()
+            .p_4()
+            .rounded_lg()
+            .bg(Self::settings_rgba(surface::settings_card()))
+            .border_1()
+            .border_color(rgb(BORDER_HEX))
+            .gap_3()
+            .child(self.devices_switch_row(
+                "notifications-sound",
+                label,
+                identified == Some(SettingsField::NotificationSound),
+                enabled,
+                |this, enabled| {
+                    let _ = this.hub.set_hub_notification_sound(enabled);
+                },
+                cx,
+            ))
     }
 
     fn devices_page_choices(

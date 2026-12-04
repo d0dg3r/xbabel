@@ -318,6 +318,7 @@ mod hub_backup;
 mod hub_call_devices;
 mod hub_text_size;
 mod interface_language;
+mod notification_sound;
 mod palette;
 mod people;
 mod session_lifecycle;
