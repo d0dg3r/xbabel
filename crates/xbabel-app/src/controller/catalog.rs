@@ -76,6 +76,49 @@ impl HubController {
         }
     }
 
+    pub fn chats_triage_tab_label(&self, tab: ChatTriageTab) -> &'static str {
+        match (self.interface_language, tab) {
+            (InterfaceLanguage::German, ChatTriageTab::All) => "Alle",
+            (InterfaceLanguage::German, ChatTriageTab::Unread) => "Ungelesen",
+            (InterfaceLanguage::German, ChatTriageTab::Mentions) => "@Erwähnt",
+            (InterfaceLanguage::English, ChatTriageTab::All) => "All",
+            (InterfaceLanguage::English, ChatTriageTab::Unread) => "Unread",
+            (InterfaceLanguage::English, ChatTriageTab::Mentions) => "@Mentioned",
+        }
+    }
+
+    pub fn chats_filter_placeholder(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => "Chats filtern…",
+            InterfaceLanguage::English => "Filter chats…",
+        }
+    }
+
+    pub fn chats_navigation_hint_label(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German | InterfaceLanguage::English => "Navigation",
+        }
+    }
+
+    pub fn chats_navigation_keys(&self) -> (&'static str, &'static str) {
+        let _ = self;
+        ("J", "K")
+    }
+
+    pub fn chats_empty_filtered_label(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => "Keine passenden Chats",
+            InterfaceLanguage::English => "No matching chats",
+        }
+    }
+
+    pub fn chats_select_conversation_hint(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => "Conversation auswählen oder J/K drücken",
+            InterfaceLanguage::English => "Select a Conversation or press J/K",
+        }
+    }
+
     pub fn calls_heading(&self) -> &'static str {
         let _ = self;
         "Calls & Meetings"
@@ -458,6 +501,7 @@ impl HubController {
         }
     }
 
+    #[cfg_attr(not(test), allow(dead_code))]
     pub fn presence_label(&self, status: PresenceStatus) -> &'static str {
         match (self.interface_language, status) {
             (InterfaceLanguage::German, PresenceStatus::Available) => "Verfügbar",
@@ -908,5 +952,43 @@ mod tests {
         hub.set_interface_language(InterfaceLanguage::English)
             .expect("save language");
         assert_eq!(hub.presence_label(PresenceStatus::Offline), "Offline");
+    }
+
+    #[test]
+    fn chats_triage_and_filter_labels_follow_interface_language() {
+        let de = hub_with_language("de");
+        assert_eq!(de.chats_triage_tab_label(ChatTriageTab::All), "Alle");
+        assert_eq!(
+            de.chats_triage_tab_label(ChatTriageTab::Unread),
+            "Ungelesen"
+        );
+        assert_eq!(
+            de.chats_triage_tab_label(ChatTriageTab::Mentions),
+            "@Erwähnt"
+        );
+        assert_eq!(de.chats_filter_placeholder(), "Chats filtern…");
+        assert_eq!(de.chats_navigation_hint_label(), "Navigation");
+        assert_eq!(de.chats_navigation_keys(), ("J", "K"));
+        assert_eq!(de.chats_empty_filtered_label(), "Keine passenden Chats");
+        assert_eq!(
+            de.chats_select_conversation_hint(),
+            "Conversation auswählen oder J/K drücken"
+        );
+
+        let en = hub_with_language("en");
+        assert_eq!(en.chats_triage_tab_label(ChatTriageTab::All), "All");
+        assert_eq!(en.chats_triage_tab_label(ChatTriageTab::Unread), "Unread");
+        assert_eq!(
+            en.chats_triage_tab_label(ChatTriageTab::Mentions),
+            "@Mentioned"
+        );
+        assert_eq!(en.chats_filter_placeholder(), "Filter chats…");
+        assert_eq!(en.chats_navigation_hint_label(), "Navigation");
+        assert_eq!(en.chats_navigation_keys(), ("J", "K"));
+        assert_eq!(en.chats_empty_filtered_label(), "No matching chats");
+        assert_eq!(
+            en.chats_select_conversation_hint(),
+            "Select a Conversation or press J/K"
+        );
     }
 }

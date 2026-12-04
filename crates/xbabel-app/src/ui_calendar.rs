@@ -306,7 +306,22 @@ impl XbabelHubView {
 
     pub(crate) fn render_chats(&mut self, cx: &mut Context<Self>) -> impl IntoElement {
         let paints = self.chats_and_calls_paints();
-        let card = surface_rgba(surface::page_shell(surface::ShellPage::Chats).card);
+        let pane = surface::chat_list_pane_geometry();
+        let panel_bg = surface_rgba(pane.panel_bg);
+        let selected_bg = surface_rgba(pane.selected_row_bg);
+        let accent = surface_rgba(pane.selected_indicator_color);
+        let unread_dot_color = surface_rgba(pane.unread_dot_color);
+        let border_subtle = surface_rgba(surface::ObsidianBorder::Subtle.color());
+        let border_default = surface_rgba(surface::ObsidianBorder::Default.color());
+        let text_primary = surface_rgba(surface::ObsidianText::Primary.color());
+        let text_secondary = surface_rgba(surface::ObsidianText::Secondary.color());
+        let text_muted = surface_rgba(surface::ObsidianText::Muted.color());
+        let elevated_bg = surface_rgba(surface::ObsidianElevation::Elevated.color());
+        let active_bg = surface_rgba(surface::ObsidianElevation::Active.color());
+        let input_bg = surface_rgba(surface::ObsidianElevation::Input.color());
+        let hover_bg = surface_rgba(surface::ObsidianElevation::Hover.color());
+        let accent_tint = surface_rgba(surface::ObsidianAccent::Tint.color());
+
         let body = self.shell_face(surface::ShellPage::Chats, surface::ShellStep::Body);
         let meta = self.shell_face(surface::ShellPage::Chats, surface::ShellStep::Meta);
         let error = surface::status(surface::StatusRole::Error);
@@ -320,40 +335,497 @@ impl XbabelHubView {
         let conversations = self.hub.visible_conversations();
         let channels = self.hub.visible_channels();
         let thread = self.hub.open_thread().cloned();
-        v_flex()
+        let active_tab = self.hub.chat_triage_tab();
+        let counts = self.hub.chat_triage_counts();
+        let filter_active = active_tab != crate::controller::ChatTriageTab::All
+            || !self.hub.chat_filter_query().trim().is_empty();
+        let (nav_key_j, nav_key_k) = self.hub.chats_navigation_keys();
+
+        let triage_tabs = [
+            (
+                crate::controller::ChatTriageTab::All,
+                counts.all,
+                "chat-triage-all",
+            ),
+            (
+                crate::controller::ChatTriageTab::Unread,
+                counts.unread,
+                "chat-triage-unread",
+            ),
+            (
+                crate::controller::ChatTriageTab::Mentions,
+                counts.mentions,
+                "chat-triage-mentions",
+            ),
+        ];
+
+        let left_pane = v_flex()
+            .id("chat-list-pane")
+            .w(surface::shell_geometry_px(pane.width_px))
+            .flex_none()
+            .h_full()
+            .min_h_0()
+            .bg(panel_bg)
+            .border_r_1()
+            .border_color(border_subtle)
+            .child(
+                h_flex()
+                    .h(px(50.))
+                    .flex_none()
+                    .px(px(14.))
+                    .items_center()
+                    .justify_between()
+                    .border_b_1()
+                    .border_color(border_subtle)
+                    .child(
+                        div()
+                            .text_size(px(14.))
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .text_color(text_primary)
+                            .child(self.hub.chats_heading()),
+                    )
+                    .child(
+                        h_flex()
+                            .gap_1()
+                            .items_center()
+                            .child(Self::shell_action(
+                                "chat-refresh",
+                                self.hub.chats_refresh_label(),
+                                surface::ShellAction::Refresh,
+                                &paints,
+                                |this, _, cx| {
+                                    this.hub.refresh_live_inbox_at(Local::now().hour() as u8);
+                                    cx.notify();
+                                },
+                                cx,
+                            ))
+                            .children(self.hub.load_more_conversations_label().map(|label| {
+                                Self::shell_action(
+                                    "chat-load-more",
+                                    label,
+                                    surface::ShellAction::Refresh,
+                                    &paints,
+                                    |this, _, cx| {
+                                        this.hub.load_more_conversations();
+                                        cx.notify();
+                                    },
+                                    cx,
+                                )
+                            })),
+                    ),
+            )
+            .child(
+                v_flex()
+                    .px(px(10.))
+                    .py(px(8.))
+                    .gap(px(8.))
+                    .border_b_1()
+                    .border_color(border_subtle)
+                    .child(
+                        h_flex()
+                            .h(px(30.))
+                            .px(px(9.))
+                            .rounded(px(6.))
+                            .bg(input_bg)
+                            .border_1()
+                            .border_color(border_subtle)
+                            .items_center()
+                            .gap(px(7.))
+                            .child(
+                                svg()
+                                    .path(surface::LucideIcon::Search.asset_path())
+                                    .size(px(13.))
+                                    .flex_none()
+                                    .text_color(text_muted),
+                            )
+                            .child(
+                                div()
+                                    .flex_1()
+                                    .min_w_0()
+                                    .child(Input::new(&self.chat_filter_input)),
+                            ),
+                    )
+                    .child(h_flex().gap(px(4.)).children(triage_tabs.into_iter().map(
+                        |(tab, count, id)| {
+                            let is_active = active_tab == tab;
+                            let label = self.hub.chats_triage_tab_label(tab);
+                            div()
+                                .id(id)
+                                .px(px(8.))
+                                .py(px(4.))
+                                .rounded(px(5.))
+                                .cursor_pointer()
+                                .text_size(px(11.5))
+                                .font_weight(FontWeight::MEDIUM)
+                                .when(is_active, |el| el.bg(accent_tint).text_color(accent))
+                                .when(!is_active, |el| {
+                                    el.text_color(text_muted).hover(move |style| {
+                                        style.bg(hover_bg).text_color(text_secondary)
+                                    })
+                                })
+                                .on_click(cx.listener(move |this, _, _, cx| {
+                                    this.hub.set_chat_triage_tab(tab);
+                                    cx.notify();
+                                }))
+                                .child(
+                                    h_flex().items_center().gap(px(5.)).child(label).child(
+                                        div()
+                                            .font_family(pane.timestamp_font_family)
+                                            .text_size(px(10.5))
+                                            .child(count.to_string()),
+                                    ),
+                                )
+                        },
+                    ))),
+            )
+            .child(
+                v_flex()
+                    .id("chat-conv-scroll")
+                    .flex_1()
+                    .min_h_0()
+                    .overflow_y_scroll()
+                    .p(px(6.))
+                    .gap(px(2.))
+                    .child(self.render_session_starts("chat-session", cx))
+                    .children(self.hub.chat_error().map(|err| {
+                        div()
+                            .px(px(8.))
+                            .py(px(4.))
+                            .text_xs()
+                            .text_color(surface_rgba(error.color))
+                            .child(self.hub.settings_shown_message(err))
+                    }))
+                    .child(self.render_compact_directory_search("chats-list", meta, &paints, cx))
+                    .when(list_rows.is_empty() && channels.is_empty(), |el| {
+                        let empty_label = if filter_active {
+                            self.hub.chats_empty_filtered_label()
+                        } else {
+                            self.hub.chats_empty_label()
+                        };
+                        el.child(
+                            div()
+                                .px(px(10.))
+                                .py(px(14.))
+                                .text_size(px(12.))
+                                .text_color(text_muted)
+                                .child(empty_label),
+                        )
+                    })
+                    .children(list_rows.into_iter().enumerate().map(|(idx, row)| {
+                        let chat_id = row.conversation_id.clone();
+                        let is_unread = row.unread_count > 0;
+                        let presence_color = row.presence.map(|status| {
+                            let role = match status {
+                                xbabel_core::PresenceStatus::Available => {
+                                    surface::PresenceStatusRole::Online
+                                }
+                                xbabel_core::PresenceStatus::Away => {
+                                    surface::PresenceStatusRole::Away
+                                }
+                                xbabel_core::PresenceStatus::Busy
+                                | xbabel_core::PresenceStatus::InCall => {
+                                    surface::PresenceStatusRole::Busy
+                                }
+                                xbabel_core::PresenceStatus::Offline => {
+                                    surface::PresenceStatusRole::Offline
+                                }
+                            };
+                            surface_rgba(role.color())
+                        });
+                        let avatar_px = surface::shell_geometry_px(pane.avatar_size_px);
+                        let badge_px = surface::shell_geometry_px(row.provider_micro_icon.size_px);
+                        let presence_px = surface::shell_geometry_px(pane.presence_dot_size_px);
+                        let avatar = div()
+                            .relative()
+                            .w(avatar_px)
+                            .h(avatar_px)
+                            .flex_none()
+                            .child(if let Some(image) = row.image.clone() {
+                                img(image)
+                                    .w(avatar_px)
+                                    .h(avatar_px)
+                                    .rounded_full()
+                                    .into_any_element()
+                            } else {
+                                div()
+                                    .w(avatar_px)
+                                    .h(avatar_px)
+                                    .rounded_full()
+                                    .flex()
+                                    .items_center()
+                                    .justify_center()
+                                    .bg(active_bg)
+                                    .border_1()
+                                    .border_color(border_default)
+                                    .text_size(px(12.))
+                                    .font_weight(FontWeight::SEMIBOLD)
+                                    .text_color(text_primary)
+                                    .child(row.initials.clone())
+                                    .into_any_element()
+                            })
+                            .when_some(presence_color, |wrap, dot_color| {
+                                wrap.child(
+                                    div()
+                                        .absolute()
+                                        .top(px(-1.))
+                                        .right(px(-1.))
+                                        .w(presence_px)
+                                        .h(presence_px)
+                                        .rounded_full()
+                                        .bg(dot_color)
+                                        .border(px(1.5))
+                                        .border_color(panel_bg),
+                                )
+                            })
+                            .child(
+                                div()
+                                    .absolute()
+                                    .bottom(px(-2.))
+                                    .right(px(-2.))
+                                    .w(badge_px)
+                                    .h(badge_px)
+                                    .rounded(px(4.))
+                                    .bg(elevated_bg)
+                                    .border(px(1.5))
+                                    .border_color(panel_bg)
+                                    .flex()
+                                    .items_center()
+                                    .justify_center()
+                                    .text_size(px(8.5))
+                                    .font_weight(FontWeight::BOLD)
+                                    .text_color(surface_rgba(row.provider_micro_icon.accent))
+                                    .child(row.provider_micro_icon.code),
+                            );
+
+                        div()
+                            .id(("chat-row", idx))
+                            .relative()
+                            .px(px(10.))
+                            .py(px(9.))
+                            .rounded(px(7.))
+                            .border_1()
+                            .when(row.selected, |el| {
+                                el.bg(selected_bg).border_color(border_subtle)
+                            })
+                            .when(!row.selected, |el| {
+                                el.border_color(gpui::transparent_black())
+                                    .hover(move |style| style.bg(hover_bg))
+                            })
+                            .cursor_pointer()
+                            .on_click(cx.listener(move |this, _, _, cx| {
+                                let _ = this.hub.open_conversation(&chat_id);
+                                cx.notify();
+                            }))
+                            .when(row.selected, |el| {
+                                el.child(
+                                    div()
+                                        .absolute()
+                                        .left(px(0.))
+                                        .top(px(10.))
+                                        .bottom(px(10.))
+                                        .w(surface::shell_geometry_px(
+                                            pane.selected_indicator_width_px,
+                                        ))
+                                        .rounded(px(2.))
+                                        .bg(accent),
+                                )
+                            })
+                            .child(
+                                h_flex().items_start().gap(px(10.)).child(avatar).child(
+                                    v_flex()
+                                        .flex_1()
+                                        .min_w_0()
+                                        .gap(px(2.))
+                                        .child(
+                                            h_flex()
+                                                .items_center()
+                                                .justify_between()
+                                                .gap(px(6.))
+                                                .child(
+                                                    div()
+                                                        .flex_1()
+                                                        .min_w_0()
+                                                        .truncate()
+                                                        .text_size(px(13.))
+                                                        .font_weight(if is_unread {
+                                                            FontWeight::SEMIBOLD
+                                                        } else {
+                                                            FontWeight::MEDIUM
+                                                        })
+                                                        .text_color(text_primary)
+                                                        .child(row.title.clone()),
+                                                )
+                                                .when(!row.time.is_empty(), |top| {
+                                                    top.child(
+                                                        div()
+                                                            .flex_none()
+                                                            .font_family(pane.timestamp_font_family)
+                                                            .text_size(px(10.5))
+                                                            .text_color(text_muted)
+                                                            .child(row.time.clone()),
+                                                    )
+                                                }),
+                                        )
+                                        .when_some(
+                                            row.direct_participant_email.clone(),
+                                            |col, email| {
+                                                col.child(
+                                                    div()
+                                                        .truncate()
+                                                        .text_size(px(11.))
+                                                        .text_color(text_muted)
+                                                        .child(email),
+                                                )
+                                            },
+                                        )
+                                        .child(
+                                            h_flex()
+                                                .items_center()
+                                                .justify_between()
+                                                .gap(px(8.))
+                                                .child(
+                                                    div()
+                                                        .flex_1()
+                                                        .min_w_0()
+                                                        .truncate()
+                                                        .text_size(px(12.))
+                                                        .text_color(if is_unread {
+                                                            text_primary
+                                                        } else {
+                                                            text_secondary
+                                                        })
+                                                        .child(row.preview.clone()),
+                                                )
+                                                .when(is_unread, |prow| {
+                                                    let dot_px = surface::shell_geometry_px(
+                                                        pane.unread_dot_size_px,
+                                                    );
+                                                    prow.child(
+                                                        div()
+                                                            .w(dot_px)
+                                                            .h(dot_px)
+                                                            .rounded_full()
+                                                            .flex_none()
+                                                            .bg(unread_dot_color),
+                                                    )
+                                                }),
+                                        ),
+                                ),
+                            )
+                    }))
+                    .when(!channels.is_empty(), |list| {
+                        list.child(
+                            div()
+                                .px(px(10.))
+                                .pt(px(10.))
+                                .pb(px(4.))
+                                .text_size(px(11.))
+                                .font_weight(FontWeight::MEDIUM)
+                                .text_color(text_muted)
+                                .child(self.hub.chats_channels_heading()),
+                        )
+                        .children(
+                            channels.iter().copied().enumerate().map(|(idx, channel)| {
+                                let badge = self.hub.account_display_name(&channel.account_id);
+                                let channel_id = channel.id.clone();
+                                div()
+                                    .id(("channel-row", idx))
+                                    .px(px(10.))
+                                    .py(px(8.))
+                                    .rounded(px(7.))
+                                    .cursor_pointer()
+                                    .hover(move |style| style.bg(hover_bg))
+                                    .on_click(cx.listener(move |this, _, _, cx| {
+                                        let _ = this.hub.open_channel(&channel_id);
+                                        cx.notify();
+                                    }))
+                                    .child(
+                                        h_flex()
+                                            .items_center()
+                                            .justify_between()
+                                            .gap(px(6.))
+                                            .child(
+                                                div()
+                                                    .flex_1()
+                                                    .min_w_0()
+                                                    .truncate()
+                                                    .text_size(px(12.5))
+                                                    .font_weight(FontWeight::MEDIUM)
+                                                    .text_color(text_primary)
+                                                    .child(channel.title.clone()),
+                                            )
+                                            .child(
+                                                div()
+                                                    .flex_none()
+                                                    .text_size(px(10.5))
+                                                    .text_color(text_muted)
+                                                    .child(badge),
+                                            ),
+                                    )
+                                    .child(
+                                        div()
+                                            .truncate()
+                                            .text_size(px(11.5))
+                                            .text_color(text_secondary)
+                                            .child(channel.latest_line.clone()),
+                                    )
+                            }),
+                        )
+                    }),
+            )
+            .child(
+                h_flex()
+                    .id("chat-list-footer-hint")
+                    .px(px(12.))
+                    .py(px(7.))
+                    .border_t_1()
+                    .border_color(border_subtle)
+                    .items_center()
+                    .justify_between()
+                    .text_size(px(11.))
+                    .text_color(text_muted)
+                    .child(self.hub.chats_navigation_hint_label())
+                    .child(
+                        h_flex()
+                            .gap(px(4.))
+                            .child(
+                                div()
+                                    .px(px(5.))
+                                    .py(px(1.))
+                                    .rounded(px(4.))
+                                    .bg(elevated_bg)
+                                    .border_1()
+                                    .border_color(border_default)
+                                    .font_family(pane.timestamp_font_family)
+                                    .text_size(px(10.5))
+                                    .text_color(text_muted)
+                                    .child(nav_key_j),
+                            )
+                            .child(
+                                div()
+                                    .px(px(5.))
+                                    .py(px(1.))
+                                    .rounded(px(4.))
+                                    .bg(elevated_bg)
+                                    .border_1()
+                                    .border_color(border_default)
+                                    .font_family(pane.timestamp_font_family)
+                                    .text_size(px(10.5))
+                                    .text_color(text_muted)
+                                    .child(nav_key_k),
+                            ),
+                    ),
+            );
+
+        let stage_pane = v_flex()
+            .id("chat-stage-pane")
             .flex_1()
+            .min_w_0()
+            .h_full()
+            .min_h_0()
+            .p_4()
             .gap_2()
-            .child(self.render_session_starts("chat-session", cx))
-            .child(Self::shell_action(
-                "chat-refresh",
-                self.hub.chats_refresh_label(),
-                surface::ShellAction::Refresh,
-                &paints,
-                |this, _, cx| {
-                    this.hub.refresh_live_inbox_at(Local::now().hour() as u8);
-                    cx.notify();
-                },
-                cx,
-            ))
-            .children(self.hub.load_more_conversations_label().map(|label| {
-                Self::shell_action(
-                    "chat-load-more",
-                    label,
-                    surface::ShellAction::Refresh,
-                    &paints,
-                    |this, _, cx| {
-                        this.hub.load_more_conversations();
-                        cx.notify();
-                    },
-                    cx,
-                )
-            }))
-            .children(self.hub.chat_error().map(|err| {
-                div()
-                    .text_xs()
-                    .text_color(surface_rgba(error.color))
-                    .child(self.hub.settings_shown_message(err))
-            }))
+            .overflow_y_scroll()
             .children(sheet)
             .child(if let Some(thread) = thread {
                 let title = conversations
@@ -846,163 +1318,29 @@ impl XbabelHubView {
                             ),
                     )
                     .into_any_element()
-            } else if conversations.is_empty() && channels.is_empty() {
-                v_flex()
-                    .gap_2()
-                    .child(Self::shell_text(meta, self.hub.chats_empty_label()))
-                    .child(self.render_compact_directory_search("chats-empty", meta, &paints, cx))
-                    .into_any_element()
             } else {
                 v_flex()
-                    .gap_2()
-                    .child(self.render_compact_directory_search("chats-list", meta, &paints, cx))
-                    .children(
-                        list_rows
-                            .into_iter()
-                            .enumerate()
-                            .filter_map(|(idx, row)| {
-                                let chat = conversations
-                                    .iter()
-                                    .copied()
-                                    .find(|chat| chat.id == row.conversation_id)?;
-                                let presence = chat
-                                    .presence
-                                    .or_else(|| self.hub.account_presence(&chat.account_id))
-                                    .map(|status| self.hub.presence_label(status).to_string())
-                                    .unwrap_or_else(|| "—".into());
-                                let chat_id = chat.id.clone();
-                                let can_call = self.hub.can_place_call(&chat.id);
-                                let mark = if let Some(image) = row.image.clone() {
-                                    img(image)
-                                        .w(px(32.))
-                                        .h(px(32.))
-                                        .rounded_md()
-                                        .into_any_element()
-                                } else {
-                                    div()
-                                        .w(px(32.))
-                                        .h(px(32.))
-                                        .rounded_full()
-                                        .flex()
-                                        .items_center()
-                                        .justify_center()
-                                        .bg(rgb(BORDER_HEX))
-                                        .child(Self::shell_text(meta, row.initials.clone()))
-                                        .into_any_element()
-                                };
-                                Some(
-                                div()
-                                    .id(("chat-row", idx))
-                                    .p_3()
-                                    .rounded_md()
-                                    .bg(card)
-                                    .border_1()
-                                    .border_color(rgb(BORDER_HEX))
-                                    .cursor_pointer()
-                                    .on_click(cx.listener(move |this, _, _, cx| {
-                                        let _ = this.hub.open_conversation(&chat_id);
-                                        cx.notify();
-                                    }))
-                                    .child(
-                                        h_flex()
-                                            .items_center()
-                                            .justify_between()
-                                            .gap_2()
-                                            .child(mark)
-                                            .child(
-                                                v_flex()
-                                                    .gap_1()
-                                                    .child(Self::shell_text(
-                                                        body,
-                                                        chat.title.clone(),
-                                                    ))
-                                                    .when_some(
-                                                        row.direct_participant_email.clone(),
-                                                        |title, email| {
-                                                            title.child(Self::shell_text(
-                                                                meta, email,
-                                                            ))
-                                                        },
-                                                    ),
-                                            )
-                                            .child(
-                                                h_flex()
-                                                    .gap_2()
-                                                    .items_center()
-                                                    .child(Self::shell_text(
-                                                        meta,
-                                                        row.account_badge.clone(),
-                                                    ))
-                                                    .child(Self::shell_text(meta, presence))
-                                                    .child(Self::shell_text(
-                                                        meta,
-                                                        chat.unread_count.to_string(),
-                                                    ))
-                                                    .when(!row.time.is_empty(), |meta_row| {
-                                                        meta_row.child(Self::shell_text(
-                                                            meta,
-                                                            row.time.clone(),
-                                                        ))
-                                                    }),
-                                            ),
-                                    )
-                                    .child(Self::shell_text(meta, row.preview.clone()))
-                                    .when(can_call, |row| {
-                                        let call_id = chat.id.clone();
-                                        row.child(Self::shell_action(
-                                            ("chat-call", idx),
-                                            self.hub.chats_place_call_label(),
-                                            surface::ShellAction::PlaceCall,
-                                            &paints,
-                                            move |this, _, cx| {
-                                                let _ = this.hub.place_call(&call_id);
-                                                cx.notify();
-                                            },
-                                            cx,
-                                        ))
-                                    })
-                                )
-                            }),
+                    .flex_1()
+                    .h_full()
+                    .items_center()
+                    .justify_center()
+                    .child(
+                        div()
+                            .text_size(px(13.))
+                            .text_color(text_muted)
+                            .child(self.hub.chats_select_conversation_hint()),
                     )
-                    .when(!channels.is_empty(), |list| {
-                        list.child(Self::shell_text(meta, self.hub.chats_channels_heading()))
-                            .children(channels.iter().copied().enumerate().map(|(idx, channel)| {
-                                let badge = self.hub.account_display_name(&channel.account_id);
-                                let channel_id = channel.id.clone();
-                                div()
-                                    .id(("channel-row", idx))
-                                    .p_3()
-                                    .rounded_md()
-                                    .bg(card)
-                                    .border_1()
-                                    .border_color(rgb(BORDER_HEX))
-                                    .cursor_pointer()
-                                    .on_click(cx.listener(move |this, _, _, cx| {
-                                        let _ = this.hub.open_channel(&channel_id);
-                                        cx.notify();
-                                    }))
-                                    .child(
-                                        h_flex()
-                                            .items_center()
-                                            .justify_between()
-                                            .gap_2()
-                                            .child(Self::shell_text(body, channel.title.clone()))
-                                            .child(
-                                                h_flex()
-                                                    .gap_2()
-                                                    .items_center()
-                                                    .child(Self::shell_text(meta, badge))
-                                                    .child(Self::shell_text(
-                                                        meta,
-                                                        channel.unread_count.to_string(),
-                                                    )),
-                                            ),
-                                    )
-                                    .child(Self::shell_text(meta, channel.latest_line.clone()))
-                            }))
-                    })
                     .into_any_element()
-            })
+            });
+
+        h_flex()
+            .flex_1()
+            .w_full()
+            .h_full()
+            .min_h_0()
+            .min_w_0()
+            .child(left_pane)
+            .child(stage_pane)
     }
 
     pub(crate) fn render_call_banner(&self, cx: &mut Context<Self>) -> impl IntoElement {
@@ -2975,14 +3313,13 @@ impl XbabelHubView {
         let stage_status = self.stage_status.clone();
         let show_call_banner = self.hub.call_bar().is_some();
 
+        let flush_chats = self.hub.section() == HubSection::Chats;
         v_flex()
             .flex_1()
             .h_full()
             .min_h_0()
             .min_w_0()
-            .p_5()
-            .gap_4()
-            .child(header)
+            .when(!flush_chats, |el| el.p_5().gap_4().child(header))
             .when(show_call_banner, |el| el.child(self.render_call_banner(cx)))
             .when_some(active_stage, |el, stage| {
                 let elapsed = Utc::now()

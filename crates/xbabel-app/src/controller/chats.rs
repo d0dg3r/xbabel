@@ -209,19 +209,175 @@ pub struct DirectorySearchHit {
     pub linked_person_id: Option<xbabel_core::PersonId>,
 }
 
-/// One Chats list row: **Account** badge, Direct **Participant** email, and preview.
+/// Triage filter tab for the unified **Chats** list (ADR-0025).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum ChatTriageTab {
+    #[default]
+    All,
+    Unread,
+    Mentions,
+}
+
+/// Live per-tab counts for the **Chats** triage bar under the active **Context** and query.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ChatTriageCounts {
+    pub all: usize,
+    pub unread: usize,
+    pub mentions: usize,
+}
+
+/// One Chats list row: **Provider** micro-badge, avatar/initials, presence, Direct **Participant** email, and preview.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ChatListRow {
     pub conversation_id: String,
+    pub title: String,
     pub account_badge: String,
+    pub provider: ProviderKind,
+    pub provider_micro_icon: crate::surface::ProviderMicroIcon,
+    pub presence: Option<PresenceStatus>,
     pub direct_participant_email: Option<String>,
     pub initials: String,
     pub image: Option<String>,
     pub preview: String,
     pub time: String,
+    pub unread_count: u32,
+    pub mentioned: bool,
+    pub selected: bool,
+}
+
+pub(crate) fn contains_chat_mention(text: &str) -> bool {
+    let chars: Vec<char> = text.chars().collect();
+    for (idx, ch) in chars.iter().enumerate() {
+        if *ch != '@' {
+            continue;
+        }
+        let prev_ok = idx == 0 || {
+            let prev = chars[idx - 1];
+            !prev.is_alphanumeric() && prev != '_'
+        };
+        let next_ok = chars
+            .get(idx + 1)
+            .is_some_and(|next| next.is_alphanumeric() || *next == '_');
+        if prev_ok && next_ok {
+            return true;
+        }
+    }
+    false
 }
 
 impl HubController {
+    pub fn chat_triage_tab(&self) -> ChatTriageTab {
+        self.chat_triage_tab
+    }
+
+    pub fn set_chat_triage_tab(&mut self, tab: ChatTriageTab) {
+        self.chat_triage_tab = tab;
+    }
+
+    pub fn chat_filter_query(&self) -> &str {
+        &self.chat_filter_query
+    }
+
+    pub fn set_chat_filter_query(&mut self, query: &str) {
+        self.chat_filter_query = query.to_string();
+    }
+
+    pub fn selected_conversation_id(&self) -> Option<&str> {
+        self.selected_conversation_id.as_deref().or_else(|| {
+            self.open_thread
+                .as_ref()
+                .map(|t| t.conversation_id.as_str())
+        })
+    }
+
+    /// Step **Chats** selection via `J` (next) / `K` (previous) over the currently filtered list.
+    /// Wraps cleanly; returns `false` when a text input is focused, outside Chats, or on an empty list.
+    pub fn step_chat_selection_by_key(&mut self, key: &str, text_input_focused: bool) -> bool {
+        if text_input_focused || self.section != HubSection::Chats {
+            return false;
+        }
+        let delta: isize = if key.eq_ignore_ascii_case("j") {
+            1
+        } else if key.eq_ignore_ascii_case("k") {
+            -1
+        } else {
+            return false;
+        };
+        let ids: Vec<String> = self
+            .filtered_conversations()
+            .into_iter()
+            .map(|chat| chat.id.clone())
+            .collect();
+        if ids.is_empty() {
+            return false;
+        }
+        let len = ids.len();
+        let next_idx = match self
+            .selected_conversation_id()
+            .and_then(|current| ids.iter().position(|id| id == current))
+        {
+            Some(idx) => {
+                if delta > 0 {
+                    (idx + 1) % len
+                } else {
+                    (idx + len - 1) % len
+                }
+            }
+            None => {
+                if delta > 0 {
+                    0
+                } else {
+                    len - 1
+                }
+            }
+        };
+        let next_id = ids[next_idx].clone();
+        self.selected_conversation_id = Some(next_id.clone());
+        let saved_error = self.chat_error.clone();
+        if self.open_conversation(&next_id).is_err() {
+            self.chat_error = saved_error;
+        }
+        true
+    }
+
+    fn query_filtered_conversations(&self) -> Vec<&ConversationSummary> {
+        let needle = self.chat_filter_query.trim().to_lowercase();
+        let visible = self.visible_conversations();
+        if needle.is_empty() {
+            return visible;
+        }
+        visible
+            .into_iter()
+            .filter(|chat| {
+                chat.title.to_lowercase().contains(&needle)
+                    || chat.latest_line.to_lowercase().contains(&needle)
+                    || chat
+                        .direct_participant_email
+                        .as_deref()
+                        .is_some_and(|email| email.to_lowercase().contains(&needle))
+                    || self
+                        .account_display_name(&chat.account_id)
+                        .to_lowercase()
+                        .contains(&needle)
+            })
+            .collect()
+    }
+
+    pub fn chat_triage_counts(&self) -> ChatTriageCounts {
+        let base = self.query_filtered_conversations();
+        let all = base.len();
+        let unread = base.iter().filter(|chat| chat.unread_count > 0).count();
+        let mentions = base
+            .iter()
+            .filter(|chat| contains_chat_mention(&chat.latest_line))
+            .count();
+        ChatTriageCounts {
+            all,
+            unread,
+            mentions,
+        }
+    }
+
     pub fn visible_conversations(&self) -> Vec<&ConversationSummary> {
         let mut visible: Vec<&ConversationSummary> = self
             .cached_conversations
@@ -232,29 +388,109 @@ impl HubController {
         visible
     }
 
-    /// Chats rows for the active **Context**, keeping badge and Direct email beside the preview.
-    pub fn chat_list_rows(&self) -> Vec<ChatListRow> {
-        self.visible_conversations()
+    /// Conversations matching the active **Context**, inline filter query, and triage tab.
+    pub fn filtered_conversations(&self) -> Vec<&ConversationSummary> {
+        self.query_filtered_conversations()
             .into_iter()
-            .map(|chat| ChatListRow {
-                conversation_id: chat.id.clone(),
-                account_badge: self.account_display_name(&chat.account_id),
-                direct_participant_email: Self::direct_participant_email_line(chat),
-                initials: initials_from_title(&chat.title),
-                image: self
-                    .chat_providers
-                    .iter()
-                    .find(|provider| provider.account_id() == &chat.account_id)
-                    .and_then(|provider| provider.supplied_conversation_image(&chat.id)),
-                preview: chat_list_preview(&chat.latest_line, self.chats_code_block_label()),
-                time: chat_list_time(
-                    self.chat_providers
-                        .iter()
-                        .find(|provider| provider.account_id() == &chat.account_id)
-                        .and_then(|provider| provider.latest_message_epoch_secs(&chat.id)),
-                ),
+            .filter(|chat| match self.chat_triage_tab {
+                ChatTriageTab::All => true,
+                ChatTriageTab::Unread => chat.unread_count > 0,
+                ChatTriageTab::Mentions => contains_chat_mention(&chat.latest_line),
             })
             .collect()
+    }
+
+    /// Chats rows for the active **Context** and triage filter, keeping **Provider** micro-badge and Direct email beside the preview.
+    pub fn chat_list_rows(&self) -> Vec<ChatListRow> {
+        let selected_id = self.selected_conversation_id();
+        self.filtered_conversations()
+            .into_iter()
+            .map(|chat| {
+                let provider = self.provider_of_account(&chat.account_id);
+                let provider_micro_icon = crate::surface::provider_micro_icon(&provider);
+                let presence = chat
+                    .presence
+                    .or_else(|| self.account_presence(&chat.account_id));
+                let mentioned = contains_chat_mention(&chat.latest_line);
+                ChatListRow {
+                    conversation_id: chat.id.clone(),
+                    title: chat.title.clone(),
+                    account_badge: self.account_display_name(&chat.account_id),
+                    provider,
+                    provider_micro_icon,
+                    presence,
+                    direct_participant_email: Self::direct_participant_email_line(chat),
+                    initials: initials_from_title(&chat.title),
+                    image: self
+                        .chat_providers
+                        .iter()
+                        .find(|provider| provider.account_id() == &chat.account_id)
+                        .and_then(|provider| provider.supplied_conversation_image(&chat.id)),
+                    preview: chat_list_preview(&chat.latest_line, self.chats_code_block_label()),
+                    time: chat_list_time(
+                        self.chat_providers
+                            .iter()
+                            .find(|provider| provider.account_id() == &chat.account_id)
+                            .and_then(|provider| provider.latest_message_epoch_secs(&chat.id)),
+                    ),
+                    unread_count: chat.unread_count,
+                    mentioned,
+                    selected: selected_id == Some(chat.id.as_str()),
+                }
+            })
+            .collect()
+    }
+
+    pub(crate) fn provider_of_account(&self, account_id: &AccountId) -> ProviderKind {
+        if let Some(account) = self
+            .config
+            .accounts
+            .iter()
+            .find(|account| &account.id == account_id)
+        {
+            return account.provider.clone();
+        }
+        if self
+            .config
+            .slack_accounts
+            .iter()
+            .any(|account| &account.account_id == account_id)
+        {
+            return ProviderKind::Slack;
+        }
+        if self
+            .config
+            .matrix_accounts
+            .iter()
+            .any(|account| &account.account_id == account_id)
+        {
+            return ProviderKind::Matrix;
+        }
+        if self
+            .config
+            .talk_accounts
+            .iter()
+            .any(|account| &account.account_id == account_id)
+        {
+            return ProviderKind::NextcloudTalk;
+        }
+        if self
+            .config
+            .sip_endpoints
+            .iter()
+            .any(|endpoint| &endpoint.account_id == account_id)
+        {
+            return ProviderKind::Sip;
+        }
+        if let Some(account) = self
+            .config
+            .plugin_accounts
+            .iter()
+            .find(|account| &account.account_id == account_id)
+        {
+            return ProviderKind::ExternalPlugin(account.id.clone());
+        }
+        ProviderKind::TeamsOrg
     }
 
     /// Direct **Participant** email under a Chats or Today row, from the summary already in hand.
@@ -1343,6 +1579,7 @@ impl HubController {
     }
 
     pub fn open_conversation(&mut self, conversation_id: &str) -> Result<(), ProviderError> {
+        self.selected_conversation_id = Some(conversation_id.to_string());
         match self.open_conversation_unread(conversation_id) {
             Ok(()) => {
                 self.chat_error = None;
@@ -7002,5 +7239,298 @@ mod tests {
             .expect("hangup while active");
         assert!(hub.call_banner().is_none());
         assert!(hub.call_ringtone().is_none());
+    }
+
+    #[test]
+    fn chat_triage_tabs_filter_by_unread_and_mentions_with_live_counts() {
+        let work = AccountId("teams:org:1".into());
+        let personal = AccountId("matrix:home:1".into());
+        let config = HubConfig {
+            accounts: vec![AccountConfig {
+                id: work.clone(),
+                display_name: "Arbeit".into(),
+                provider: ProviderKind::TeamsOrg,
+                context: ContextKind::Work,
+            }],
+            ..HubConfig::default()
+        };
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(config, Box::new(store)).expect("boot");
+        hub.cached_conversations = vec![
+            ConversationSummary {
+                id: "c1".into(),
+                account_id: work.clone(),
+                context: ContextKind::Work,
+                kind: ConversationKind::Direct,
+                title: "Anna Berg".into(),
+                unread_count: 2,
+                latest_line: "@joe bitte prüfen".into(),
+                presence: Some(PresenceStatus::Available),
+                direct_participant_email: Some("anna@acme.test".into()),
+            },
+            ConversationSummary {
+                id: "c2".into(),
+                account_id: work.clone(),
+                context: ContextKind::Work,
+                kind: ConversationKind::Direct,
+                title: "Ben Klein".into(),
+                unread_count: 1,
+                latest_line: "Mail an ben@acme.test raus".into(),
+                presence: Some(PresenceStatus::Busy),
+                direct_participant_email: Some("ben@acme.test".into()),
+            },
+            ConversationSummary {
+                id: "c3".into(),
+                account_id: personal,
+                context: ContextKind::Personal,
+                kind: ConversationKind::Direct,
+                title: "Clara Privat".into(),
+                unread_count: 0,
+                latest_line: "Bis heute Abend".into(),
+                presence: None,
+                direct_participant_email: None,
+            },
+        ];
+
+        assert_eq!(hub.chat_triage_tab(), ChatTriageTab::All);
+        assert_eq!(
+            hub.chat_triage_counts(),
+            ChatTriageCounts {
+                all: 3,
+                unread: 2,
+                mentions: 1,
+            }
+        );
+
+        hub.set_chat_triage_tab(ChatTriageTab::Unread);
+        let unread_ids: Vec<String> = hub
+            .chat_list_rows()
+            .into_iter()
+            .map(|row| row.conversation_id)
+            .collect();
+        assert_eq!(unread_ids, vec!["c1", "c2"]);
+
+        hub.set_chat_triage_tab(ChatTriageTab::Mentions);
+        let mention_ids: Vec<String> = hub
+            .chat_list_rows()
+            .into_iter()
+            .map(|row| row.conversation_id)
+            .collect();
+        assert_eq!(mention_ids, vec!["c1"]);
+
+        hub.set_context_filter(ContextFilter::Personal);
+        assert_eq!(
+            hub.chat_triage_counts(),
+            ChatTriageCounts {
+                all: 1,
+                unread: 0,
+                mentions: 0,
+            }
+        );
+    }
+
+    #[test]
+    fn chat_inline_filter_query_narrows_rows_and_triage_counts() {
+        let work = AccountId("teams:org:1".into());
+        let config = HubConfig {
+            accounts: vec![AccountConfig {
+                id: work.clone(),
+                display_name: "Arbeit".into(),
+                provider: ProviderKind::TeamsOrg,
+                context: ContextKind::Work,
+            }],
+            ..HubConfig::default()
+        };
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(config, Box::new(store)).expect("boot");
+        hub.cached_conversations = vec![
+            ConversationSummary {
+                id: "c1".into(),
+                account_id: work.clone(),
+                context: ContextKind::Work,
+                kind: ConversationKind::Direct,
+                title: "Anna Berg".into(),
+                unread_count: 2,
+                latest_line: "@joe Release-Checklist fertig".into(),
+                presence: None,
+                direct_participant_email: Some("anna@acme.test".into()),
+            },
+            ConversationSummary {
+                id: "c2".into(),
+                account_id: work,
+                context: ContextKind::Work,
+                kind: ConversationKind::Direct,
+                title: "Ben Klein".into(),
+                unread_count: 1,
+                latest_line: "Kaffee um 14 Uhr?".into(),
+                presence: None,
+                direct_participant_email: Some("ben@acme.test".into()),
+            },
+        ];
+
+        hub.set_chat_filter_query("  anna ");
+        assert_eq!(hub.chat_filter_query(), "  anna ");
+        assert_eq!(
+            hub.chat_triage_counts(),
+            ChatTriageCounts {
+                all: 1,
+                unread: 1,
+                mentions: 1,
+            }
+        );
+        let ids: Vec<String> = hub
+            .chat_list_rows()
+            .into_iter()
+            .map(|row| row.conversation_id)
+            .collect();
+        assert_eq!(ids, vec!["c1"]);
+
+        hub.set_chat_filter_query("kaffee");
+        let ids: Vec<String> = hub
+            .chat_list_rows()
+            .into_iter()
+            .map(|row| row.conversation_id)
+            .collect();
+        assert_eq!(ids, vec!["c2"]);
+    }
+
+    #[test]
+    fn chat_jk_stepping_moves_selection_and_wraps_over_filtered_list() {
+        let work = AccountId("teams:org:1".into());
+        let config = HubConfig {
+            accounts: vec![AccountConfig {
+                id: work.clone(),
+                display_name: "Arbeit".into(),
+                provider: ProviderKind::TeamsOrg,
+                context: ContextKind::Work,
+            }],
+            ..HubConfig::default()
+        };
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(config, Box::new(store)).expect("boot");
+        hub.set_section(HubSection::Chats);
+        hub.cached_conversations = vec![
+            ConversationSummary {
+                id: "c1".into(),
+                account_id: work.clone(),
+                context: ContextKind::Work,
+                kind: ConversationKind::Direct,
+                title: "Anna".into(),
+                unread_count: 1,
+                latest_line: "Hallo".into(),
+                presence: None,
+                direct_participant_email: None,
+            },
+            ConversationSummary {
+                id: "c2".into(),
+                account_id: work.clone(),
+                context: ContextKind::Work,
+                kind: ConversationKind::Direct,
+                title: "Ben".into(),
+                unread_count: 0,
+                latest_line: "Read".into(),
+                presence: None,
+                direct_participant_email: None,
+            },
+            ConversationSummary {
+                id: "c3".into(),
+                account_id: work,
+                context: ContextKind::Work,
+                kind: ConversationKind::Direct,
+                title: "Clara".into(),
+                unread_count: 2,
+                latest_line: "Neu".into(),
+                presence: None,
+                direct_participant_email: None,
+            },
+        ];
+
+        hub.set_chat_triage_tab(ChatTriageTab::Unread);
+        assert_eq!(hub.selected_conversation_id(), None);
+
+        assert!(hub.step_chat_selection_by_key("j", false));
+        assert_eq!(hub.selected_conversation_id(), Some("c1"));
+
+        assert!(hub.step_chat_selection_by_key("j", false));
+        assert_eq!(hub.selected_conversation_id(), Some("c3"));
+
+        // Wraps from end back to start.
+        assert!(hub.step_chat_selection_by_key("j", false));
+        assert_eq!(hub.selected_conversation_id(), Some("c1"));
+
+        // Wraps from start back to end.
+        assert!(hub.step_chat_selection_by_key("k", false));
+        assert_eq!(hub.selected_conversation_id(), Some("c3"));
+    }
+
+    #[test]
+    fn chat_jk_stepping_is_noop_when_empty_or_text_input_focused() {
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+        hub.set_section(HubSection::Chats);
+
+        // Empty list is a no-op.
+        assert!(!hub.step_chat_selection_by_key("j", false));
+        assert_eq!(hub.selected_conversation_id(), None);
+
+        // With a conversation, focused text input or non-Chats section is ignored.
+        hub.cached_conversations.push(ConversationSummary {
+            id: "c1".into(),
+            account_id: AccountId("teams:org:1".into()),
+            context: ContextKind::Work,
+            kind: ConversationKind::Direct,
+            title: "Anna".into(),
+            unread_count: 0,
+            latest_line: "Hi".into(),
+            presence: None,
+            direct_participant_email: None,
+        });
+        assert!(!hub.step_chat_selection_by_key("j", true));
+        assert_eq!(hub.selected_conversation_id(), None);
+
+        hub.set_section(HubSection::Today);
+        assert!(!hub.step_chat_selection_by_key("j", false));
+        assert_eq!(hub.selected_conversation_id(), None);
+    }
+
+    #[test]
+    fn chat_list_row_exposes_provider_micro_icon_presence_unread_and_selected_state() {
+        let slack = AccountId("slack:1".into());
+        let config = HubConfig {
+            accounts: vec![AccountConfig {
+                id: slack.clone(),
+                display_name: "Acme Slack".into(),
+                provider: ProviderKind::Slack,
+                context: ContextKind::Work,
+            }],
+            ..HubConfig::default()
+        };
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(config, Box::new(store)).expect("boot");
+        hub.set_section(HubSection::Chats);
+        hub.cached_conversations.push(ConversationSummary {
+            id: "slack-dm".into(),
+            account_id: slack,
+            context: ContextKind::Work,
+            kind: ConversationKind::Direct,
+            title: "Mara Vance".into(),
+            unread_count: 3,
+            latest_line: "@joe Deploy läuft".into(),
+            presence: Some(PresenceStatus::Available),
+            direct_participant_email: Some("mara@acme.test".into()),
+        });
+        assert!(hub.step_chat_selection_by_key("j", false));
+
+        let row = hub.chat_list_rows().into_iter().next().expect("row");
+        assert_eq!(row.title, "Mara Vance");
+        assert_eq!(row.provider, ProviderKind::Slack);
+        assert_eq!(
+            row.provider_micro_icon,
+            crate::surface::provider_micro_icon(&ProviderKind::Slack)
+        );
+        assert_eq!(row.presence, Some(PresenceStatus::Available));
+        assert_eq!(row.unread_count, 3);
+        assert!(row.mentioned);
+        assert!(row.selected);
     }
 }

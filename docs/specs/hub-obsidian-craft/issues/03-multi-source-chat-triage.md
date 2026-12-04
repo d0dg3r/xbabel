@@ -4,12 +4,12 @@
 
 **Blocked by:** 01, 02
 
-**Status:** ready-for-agent
+**Status:** done
 
 **Touches:** `crates/xbabel-app/src/controller/chats.rs`, `crates/xbabel-app/src/surface.rs`, `crates/xbabel-app/src/ui_calendar.rs`
 
-- [ ] `HubController` supports chat triage tabs (`Alle`, `Ungelesen`, `@Erwähnt`) combined with the active **Context** filter and inline text query, returning accurate per-tab counts.
-- [ ] `HubController` supports `J`/`K` next/previous **Conversation** selection stepping over the currently filtered list (wrapping cleanly, no-op on empty list).
-- [ ] Each list row exposes its **Provider** micro-badge metadata alongside avatar/initials, presence, Direct **Participant** email when known, preview text, and `tabular-nums` timestamp.
-- [ ] `render_chats` list pane renders the Obsidian `#14181F` panel, triage tabs, avatar corner **Provider** micro-badges, 2px Champagne active indicator, and `J`/`K` footer hint.
-- [ ] `HubController` and `surface` seam tests pass and `./scripts/quality-gate.sh` is green.
+- [x] `HubController` supports chat triage tabs (`Alle`, `Ungelesen`, `@Erwähnt`) combined with the active **Context** filter and inline text query, returning accurate per-tab counts.
+- [x] `HubController` supports `J`/`K` next/previous **Conversation** selection stepping over the currently filtered list (wrapping cleanly, no-op on empty list).
+- [x] Each list row exposes its **Provider** micro-badge metadata alongside avatar/initials, presence, Direct **Participant** email when known, preview text, and `tabular-nums` timestamp.
+- [x] `render_chats` list pane renders the Obsidian `#14181F` panel, triage tabs, avatar corner **Provider** micro-badges, 2px Champagne active indicator, and `J`/`K` footer hint.
+- [x] `HubController` and `surface` seam tests pass and `./scripts/quality-gate.sh` is green.

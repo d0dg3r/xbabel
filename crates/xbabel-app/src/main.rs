@@ -159,6 +159,8 @@ struct XbabelHubView {
     ed_attendee_input: Entity<InputState>,
     ed_custom_link_input: Entity<InputState>,
     chat_draft: Entity<InputState>,
+    chat_filter_input: Entity<InputState>,
+    _chat_filter_sub: Subscription,
     call_chat_draft: Entity<InputState>,
     directory_search_input: Entity<InputState>,
     _directory_search_sub: Subscription,
@@ -213,6 +215,18 @@ impl XbabelHubView {
             cx.new(|cx| InputState::new(window, cx).placeholder("https://zoom.us/j/..."));
         let chat_draft =
             cx.new(|cx| InputState::new(window, cx).placeholder(hub.chats_draft_placeholder()));
+        let chat_filter_input =
+            cx.new(|cx| InputState::new(window, cx).placeholder(hub.chats_filter_placeholder()));
+        let _chat_filter_sub = cx.subscribe(
+            &chat_filter_input,
+            |this: &mut Self, input, event: &InputEvent, cx| {
+                if matches!(event, InputEvent::Change) {
+                    let query = input.read(cx).value().to_string();
+                    this.hub.set_chat_filter_query(&query);
+                    cx.notify();
+                }
+            },
+        );
         let call_chat_draft =
             cx.new(|cx| InputState::new(window, cx).placeholder(hub.chats_draft_placeholder()));
         let directory_search_input = cx
@@ -393,6 +407,8 @@ impl XbabelHubView {
             ed_attendee_input,
             ed_custom_link_input,
             chat_draft,
+            chat_filter_input,
+            _chat_filter_sub,
             call_chat_draft,
             directory_search_input,
             _directory_search_sub,
@@ -1039,6 +1055,7 @@ impl XbabelHubView {
             &self.ed_attendee_input,
             &self.ed_custom_link_input,
             &self.chat_draft,
+            &self.chat_filter_input,
             &self.call_chat_draft,
             &self.directory_search_input,
             &self.dial_input,
@@ -1778,6 +1795,9 @@ impl Render for XbabelHubView {
                 if this
                     .hub
                     .switch_section_by_shortcut(event.keystroke.key.as_str(), input_focused)
+                    || this
+                        .hub
+                        .step_chat_selection_by_key(event.keystroke.key.as_str(), input_focused)
                 {
                     cx.notify();
                 }

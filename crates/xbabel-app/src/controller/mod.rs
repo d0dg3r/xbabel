@@ -201,6 +201,9 @@ pub struct HubController {
     anchor_date: NaiveDate,
     cached_events: Vec<UnifiedEvent>,
     cached_conversations: Vec<ConversationSummary>,
+    chat_triage_tab: chats::ChatTriageTab,
+    chat_filter_query: String,
+    selected_conversation_id: Option<String>,
     /// Archive pages already listed per Account. Page 1 is the sync snapshot.
     conversation_pages_listed: HashMap<AccountId, u32>,
     cached_channels: Vec<ChannelSummary>,
@@ -351,7 +354,9 @@ pub use call_history::CallHistoryFilter;
 #[cfg(test)]
 pub use chats::CallNoiseOption;
 pub use chats::MessagePlacement;
-pub use chats::{CallActions, CallAudioPopoverState, CallStageLayout, CallStageViewModel};
+pub use chats::{
+    CallActions, CallAudioPopoverState, CallStageLayout, CallStageViewModel, ChatTriageTab,
+};
 #[cfg(test)]
 pub use chats::{CallRemoteTile, CallSharedScreenStage};
 pub use hub_text_size::HubTextSize;
@@ -430,6 +435,9 @@ impl HubController {
             anchor_date: Local::now().date_naive(),
             cached_events,
             cached_conversations,
+            chat_triage_tab: chats::ChatTriageTab::All,
+            chat_filter_query: String::new(),
+            selected_conversation_id: None,
             conversation_pages_listed,
             cached_channels,
             chat_providers: Vec::new(),

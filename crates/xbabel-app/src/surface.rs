@@ -1308,6 +1308,38 @@ pub fn inset_workspace_geometry() -> InsetWorkspaceGeometry {
     }
 }
 
+/// Obsidian Craft **Chats** left list pane tokens (ADR-0025; `spikes/hub-premium-ui`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ChatListPaneGeometry {
+    pub width_px: u16,
+    pub panel_bg: SurfaceColor,
+    pub selected_row_bg: SurfaceColor,
+    pub selected_indicator_width_px: u16,
+    pub selected_indicator_color: SurfaceColor,
+    pub unread_dot_size_px: u16,
+    pub unread_dot_color: SurfaceColor,
+    pub avatar_size_px: u16,
+    pub provider_micro_badge_size_px: u16,
+    pub presence_dot_size_px: u16,
+    pub timestamp_font_family: &'static str,
+}
+
+pub fn chat_list_pane_geometry() -> ChatListPaneGeometry {
+    ChatListPaneGeometry {
+        width_px: 300,
+        panel_bg: ObsidianElevation::Panel.color(),
+        selected_row_bg: ObsidianElevation::Elevated.color(),
+        selected_indicator_width_px: 2,
+        selected_indicator_color: ObsidianAccent::Champagne.color(),
+        unread_dot_size_px: 7,
+        unread_dot_color: ObsidianAccent::Champagne.color(),
+        avatar_size_px: 34,
+        provider_micro_badge_size_px: 15,
+        presence_dot_size_px: 8,
+        timestamp_font_family: "JetBrains Mono",
+    }
+}
+
 /// Icon rail column. Narrower than the labeled rail it replaces (`shell_geometry().rail_width_px`).
 pub fn icon_rail_width_px() -> u16 {
     inset_workspace_geometry().rail_width_px
@@ -3261,5 +3293,24 @@ mod tests {
                 height_px: 640,
             }
         );
+    }
+
+    #[test]
+    fn chat_list_pane_geometry_matches_obsidian_craft_tokens() {
+        let pane = chat_list_pane_geometry();
+        assert_eq!(pane.width_px, 300);
+        assert_eq!(pane.panel_bg, ObsidianElevation::Panel.color());
+        assert_eq!(pane.selected_row_bg, ObsidianElevation::Elevated.color());
+        assert_eq!(pane.selected_indicator_width_px, 2);
+        assert_eq!(
+            pane.selected_indicator_color,
+            ObsidianAccent::Champagne.color()
+        );
+        assert_eq!(pane.unread_dot_size_px, 7);
+        assert_eq!(pane.unread_dot_color, ObsidianAccent::Champagne.color());
+        assert_eq!(pane.avatar_size_px, 34);
+        assert_eq!(pane.provider_micro_badge_size_px, 15);
+        assert_eq!(pane.presence_dot_size_px, 8);
+        assert_eq!(pane.timestamp_font_family, "JetBrains Mono");
     }
 }
