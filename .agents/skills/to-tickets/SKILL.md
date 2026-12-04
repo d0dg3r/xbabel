@@ -42,6 +42,7 @@ Break the work into **tracer bullet** tickets.
 - A completed slice is demoable or verifiable on its own
 - Each slice is sized to fit in a single fresh context window
 - Any prefactoring should be done first
+- When the spec limits a change with «only» (only this secret, only this card), the checkbox names the neighbouring value that stays unchanged
 
 </vertical-slice-rules>
 
