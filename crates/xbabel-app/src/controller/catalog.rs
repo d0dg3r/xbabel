@@ -119,6 +119,46 @@ impl HubController {
         }
     }
 
+    pub fn chats_composer_reply_as_prefix(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => "Antworten als",
+            InterfaceLanguage::English => "Reply as",
+        }
+    }
+
+    pub fn code_block_copied_label(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => "Kopiert",
+            InterfaceLanguage::English => "Copied",
+        }
+    }
+
+    pub fn chats_inline_draft_badge(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => "Babelfish Entwurf",
+            InterfaceLanguage::English => "Babelfish Draft",
+        }
+    }
+
+    pub fn chats_inline_draft_apply_label(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => "In Composer",
+            InterfaceLanguage::English => "To Composer",
+        }
+    }
+
+    pub fn chats_inline_draft_dismiss_label(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => "Verwerfen",
+            InterfaceLanguage::English => "Dismiss",
+        }
+    }
+
+    pub fn chats_composer_markdown_hint(&self) -> &'static str {
+        let _ = self;
+        "Markdown & ```code```"
+    }
+
     pub fn calls_heading(&self) -> &'static str {
         let _ = self;
         "Calls & Meetings"

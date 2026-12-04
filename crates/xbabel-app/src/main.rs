@@ -175,6 +175,7 @@ struct XbabelHubView {
     camera_picker_open: bool,
     share_picker_open: bool,
     audio_popover_open: bool,
+    copied_code_block_id: Option<String>,
 }
 
 impl XbabelHubView {
@@ -423,6 +424,7 @@ impl XbabelHubView {
             camera_picker_open: false,
             share_picker_open: false,
             audio_popover_open: false,
+            copied_code_block_id: None,
         };
 
         if view.hub.sync_clock_has_calendar_or_mail() {

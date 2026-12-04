@@ -46,53 +46,106 @@ fn today_card_bg() -> Rgba {
     surface_rgba(surface::today_card())
 }
 
-fn code_block_card_el(
-    source: &str,
-    language: Option<&str>,
-    copy_label: &str,
-    copy_id: impl Into<ElementId>,
+struct CodeBlockCardProps<'a> {
+    source: &'a str,
+    language: Option<&'a str>,
+    fallback_language: &'a str,
+    copy_label: &'a str,
+    copied_label: &'a str,
+    copied: bool,
+    copy_key: String,
     clipboard_text: String,
+}
+
+fn code_block_card_el(
+    props: CodeBlockCardProps<'_>,
     cx: &mut Context<XbabelHubView>,
 ) -> AnyElement {
-    let paint = surface::code_block_card(language);
-    let plain = surface::ChromeRole::Text.color();
+    let CodeBlockCardProps {
+        source,
+        language,
+        fallback_language,
+        copy_label,
+        copied_label,
+        copied,
+        copy_key,
+        clipboard_text,
+    } = props;
+    let paint = surface::pro_stream_code_card(language);
+    let plain = surface::SurfaceColor::Opaque(0xCF_D8_E6);
     let mut source_row = h_flex().flex_wrap().w_full();
     for span in surface::code_syntax_spans(source, language) {
         let color = span.color.unwrap_or(plain);
         source_row = source_row.child(div().text_color(surface_rgba(color)).child(span.text));
     }
-    let mut card = div()
-        .mt_2()
+    let lang_label = language
+        .filter(|value| !value.trim().is_empty())
+        .unwrap_or(fallback_language)
+        .to_string();
+    let copy_text = if copied {
+        copied_label.to_string()
+    } else {
+        copy_label.to_string()
+    };
+    let copy_color = if copied {
+        paint.copied_text
+    } else {
+        paint.copy_text
+    };
+    let copy_id = copy_key.clone();
+    let header = h_flex()
+        .h(px(30.))
         .w_full()
-        .p_2()
-        .rounded_md()
-        .bg(surface_rgba(paint.surface))
-        .font_family(paint.source_family)
-        .text_size(px(13.0));
-    if let Some(name) = language {
-        card = card.child(
+        .px(px(12.))
+        .items_center()
+        .justify_between()
+        .bg(surface_rgba(paint.header_bg))
+        .border_b_1()
+        .border_color(surface_rgba(paint.header_divider))
+        .child(
             div()
+                .font_family(paint.source_family)
+                .text_size(px(11.))
+                .text_color(surface_rgba(paint.language_color))
+                .child(lang_label),
+        )
+        .child(
+            div()
+                .id(copy_id)
+                .px(px(7.))
+                .py(px(2.))
+                .rounded(px(4.))
                 .font_family("Inter")
-                .text_size(px(12.0))
-                .text_color(surface_rgba(surface::ChromeRole::Muted.color()))
-                .child(name.to_string()),
+                .text_size(px(11.))
+                .font_weight(FontWeight::MEDIUM)
+                .text_color(surface_rgba(copy_color))
+                .cursor_pointer()
+                .on_click(cx.listener(move |this, _, _, cx| {
+                    cx.write_to_clipboard(gpui::ClipboardItem::new_string(clipboard_text.clone()));
+                    this.copied_code_block_id = Some(copy_key.clone());
+                    cx.notify();
+                }))
+                .child(copy_text),
         );
-    }
-    let copy = div()
-        .id(copy_id)
-        .mt_1()
-        .font_family("Inter")
-        .text_size(px(12.0))
-        .text_color(surface_rgba(paint.copy_text))
-        .when_some(paint.copy_fill, |button, fill| {
-            button.bg(surface_rgba(fill))
-        })
-        .cursor_pointer()
-        .on_click(cx.listener(move |_, _, _, cx| {
-            cx.write_to_clipboard(gpui::ClipboardItem::new_string(clipboard_text.clone()));
-        }))
-        .child(copy_label.to_string());
-    card.child(source_row).child(copy).into_any_element()
+    v_flex()
+        .mt(px(6.))
+        .w_full()
+        .rounded(px(8.))
+        .bg(surface_rgba(paint.body_bg))
+        .border_1()
+        .border_color(surface_rgba(paint.border))
+        .overflow_hidden()
+        .child(header)
+        .child(
+            div()
+                .w_full()
+                .px(px(13.))
+                .py(px(11.))
+                .font_family(paint.source_family)
+                .text_size(px(12.))
+                .child(source_row),
+        )
+        .into_any_element()
 }
 
 fn hub_civil_today(hub: &HubController) -> NaiveDate {
@@ -322,10 +375,10 @@ impl XbabelHubView {
         let hover_bg = surface_rgba(surface::ObsidianElevation::Hover.color());
         let accent_tint = surface_rgba(surface::ObsidianAccent::Tint.color());
 
-        let body = self.shell_face(surface::ShellPage::Chats, surface::ShellStep::Body);
         let meta = self.shell_face(surface::ShellPage::Chats, surface::ShellStep::Meta);
         let error = surface::status(surface::StatusRole::Error);
-        let transcript = surface::conversation_transcript();
+        let pro_stream = surface::pro_stream_layout();
+        let composer_paint = surface::composer_surface(false);
         let sheet = self
             .hub
             .person_sheet()
@@ -823,9 +876,7 @@ impl XbabelHubView {
             .min_w_0()
             .h_full()
             .min_h_0()
-            .p_4()
-            .gap_2()
-            .overflow_y_scroll()
+            .bg(surface_rgba(pro_stream.canvas_bg))
             .children(sheet)
             .child(if let Some(thread) = thread {
                 let title = conversations
@@ -833,6 +884,13 @@ impl XbabelHubView {
                     .copied()
                     .find(|chat| chat.id == thread.conversation_id)
                     .map(|chat| chat.title.clone())
+                    .or_else(|| {
+                        channels
+                            .iter()
+                            .copied()
+                            .find(|ch| ch.id == thread.conversation_id)
+                            .map(|ch| ch.title.clone())
+                    })
                     .unwrap_or_else(|| self.hub.chats_untitled_label().into());
                 let peer_title = title.clone();
                 let conversation_id = thread.conversation_id.clone();
@@ -843,480 +901,768 @@ impl XbabelHubView {
                     .is_some_and(|chat| chat.kind == xbabel_core::ConversationKind::Group);
                 let header_call_actions = self.hub.conversation_header_call_actions(&conversation_id);
                 let show_babelfish = crate::babelfish::babelfish_actions_visible(self.hub.config());
-                v_flex()
-                    .gap_2()
+                let stream_messages = self.hub.open_pro_stream_messages();
+                let open_blocks = self.hub.open_code_blocks();
+                let composer_identity = self.hub.open_composer_identity();
+                let inline_draft = self.hub.open_conversation_inline_draft();
+                let code_fallback_lang = self.hub.chats_code_block_label();
+                let code_copy_label = self.hub.code_block_copy_label();
+                let code_copied_label = self.hub.code_block_copied_label();
+                let copied_block_id = self.copied_code_block_id.clone();
+                let draft_badge_label = self.hub.chats_inline_draft_badge();
+                let draft_apply_label = self.hub.chats_inline_draft_apply_label();
+                let draft_dismiss_label = self.hub.chats_inline_draft_dismiss_label();
+                let composer_markdown_hint = self.hub.chats_composer_markdown_hint();
+                let send_label = self.hub.chats_send_label();
+
+                let stage_header = h_flex()
+                    .h(px(52.))
+                    .w_full()
+                    .flex_shrink_0()
+                    .px(px(20.))
+                    .items_center()
+                    .justify_between()
+                    .border_b_1()
+                    .border_color(border_subtle)
                     .child(
-                        h_flex()
-                            .items_center()
-                            .justify_between()
-                            .child(Self::shell_text(body, title))
-                            .child(
-                                h_flex()
-                                    .gap_2()
-                                    .when_some(header_call_actions, |el, actions| {
-                                        let audio_id = conversation_id.clone();
-                                        let video_id = conversation_id.clone();
-                                        el.when(actions.can_dial || actions.wave2_unavailable, |el| {
-                                            el.child(Self::shell_action(
-                                                "chat-header-call-audio",
-                                                actions.audio_label,
-                                                surface::ShellAction::PlaceCall,
-                                                &paints,
-                                                move |this, _, cx| {
-                                                    let _ = this.hub.place_call_with_media(
-                                                        &audio_id,
-                                                        xbabel_core::CallStartMedia::Audio,
-                                                    );
-                                                    cx.notify();
-                                                },
-                                                cx,
-                                            ))
-                                            .child(Self::shell_action(
-                                                "chat-header-call-video",
-                                                actions.video_label,
-                                                surface::ShellAction::PlaceCall,
-                                                &paints,
-                                                move |this, _, cx| {
-                                                    let _ = this.hub.place_call_with_media(
-                                                        &video_id,
-                                                        xbabel_core::CallStartMedia::Video,
-                                                    );
-                                                    cx.notify();
-                                                },
-                                                cx,
-                                            ))
-                                        })
-                                    })
-                                    .when(show_babelfish, |el| {
-                                        el.child(
-                                            h_flex()
-                                                .id("babelfish-actions")
-                                                .gap_2()
-                                                .child(Self::shell_action(
-                                                    "chat-babelfish-summary",
-                                                    self.hub.chats_summarize_label(),
-                                                    surface::ShellAction::Summarize,
-                                                    &paints,
-                                                    |this, _, cx| {
-                                                        match crate::babelfish::babelfish_ui_outcome(
-                                                            this.hub.summarize_open_thread(),
-                                                        ) {
-                                                            crate::babelfish::BabelfishUiOutcome::DraftCreated { draft_id } => {
-                                                                this.stage_status = None;
-                                                                this.hub.select_draft(Some(&draft_id));
-                                                                this.hub.set_section(HubSection::Drafts);
-                                                            }
-                                                            crate::babelfish::BabelfishUiOutcome::Failed { message } => {
-                                                                this.stage_status = Some(this.hub.settings_shown_message(&message));
-                                                            }
-                                                        }
-                                                        cx.notify();
-                                                    },
-                                                    cx,
-                                                ))
-                                                .child(Self::shell_action(
-                                                    "chat-babelfish-translate",
-                                                    self.hub.chats_translate_label(),
-                                                    surface::ShellAction::Translate,
-                                                    &paints,
-                                                    |this, _, cx| {
-                                                        match crate::babelfish::babelfish_ui_outcome(
-                                                            this.hub.translate_open_thread(None),
-                                                        ) {
-                                                            crate::babelfish::BabelfishUiOutcome::DraftCreated { draft_id } => {
-                                                                this.stage_status = None;
-                                                                this.hub.select_draft(Some(&draft_id));
-                                                                this.hub.set_section(HubSection::Drafts);
-                                                            }
-                                                            crate::babelfish::BabelfishUiOutcome::Failed { message } => {
-                                                                this.stage_status = Some(this.hub.settings_shown_message(&message));
-                                                            }
-                                                        }
-                                                        cx.notify();
-                                                    },
-                                                    cx,
-                                                )),
-                                        )
-                                    })
-                                    .child(Self::shell_action(
-                                        "chat-mails",
-                                        self.hub.chats_mails_label(),
-                                        surface::ShellAction::OpenPerson,
-                                        &paints,
-                                        move |this, _, cx| {
-                                            if is_group {
-                                                // Group chats require picking a participant first.
-                                                let _ = this
-                                                    .hub
-                                                    .open_person_sheet_from_group_requires_pick();
-                                                this.hub.open_person_sheet_for_participant(
-                                                    &peer_title,
-                                                    None,
-                                                    Utc::now().timestamp(),
-                                                );
-                                            } else {
-                                                this.hub.open_person_sheet_for_participant(
-                                                    &peer_title,
-                                                    None,
-                                                    Utc::now().timestamp(),
-                                                );
-                                            }
-                                            cx.notify();
-                                        },
-                                        cx,
-                                    ))
-                                    .child(Self::shell_action(
-                                        "chat-back",
-                                        self.hub.chats_back_label(),
-                                        surface::ShellAction::Back,
-                                        &paints,
-                                        |this, _, cx| {
-                                            this.hub.close_thread();
-                                            cx.notify();
-                                        },
-                                        cx,
-                                    )),
-                            ),
+                        div()
+                            .text_size(px(14.))
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .text_color(text_primary)
+                            .child(title),
                     )
                     .child(
                         h_flex()
-                            .w_full()
-                            .justify_center()
-                            .child(
-                                v_flex()
-                                    .w_full()
-                                    .max_w(surface::shell_geometry_px(
-                                        transcript.content_max_measure_px,
-                                    ))
-                                    .min_w_0()
-                                    .gap_2()
-                                    .children({
-                        let typing = self
-                            .hub
-                            .open_typing_hints(&conversation_id)
-                            .unwrap_or_default();
-                        let receipts = self
-                            .hub
-                            .open_read_receipts(&conversation_id)
-                            .unwrap_or_default();
-                        let scheduled_n = self.hub.scheduled_messages().len();
-                        let meta_bits = [
-                            (!typing.is_empty())
-                                .then(|| format!("{} tippt…", typing[0].display_name)),
-                            (!receipts.is_empty())
-                                .then(|| format!("{} gelesen", receipts.len())),
-                            (scheduled_n > 0).then(|| format!("{scheduled_n} geplant")),
-                        ]
-                        .into_iter()
-                        .flatten()
-                        .collect::<Vec<_>>()
-                        .join(" · ");
-                        let placements = self.hub.open_message_placements();
-                        let open_blocks = self.hub.open_code_blocks();
-                        let mut block_at = 0usize;
-                        let mut rows = Vec::new();
-                        if !meta_bits.is_empty() {
-                            rows.push(Self::shell_text(meta, meta_bits));
-                        }
-                        for (line, placement) in thread.lines.iter().zip(placements) {
-                            let body = if line.deleted {
-                                format!("(gelöscht) {}", line.body)
-                            } else if line.edited {
-                                format!("{} (bearbeitet)", line.body)
-                            } else {
-                                line.body.clone()
-                            };
-                            let parts = line
-                                .parts
-                                .iter()
-                                .filter_map(|part| match part {
-                                    xbabel_core::MessagePart::File { name, .. } => {
-                                        Some(format!("Datei: {name}"))
-                                    }
-                                    xbabel_core::MessagePart::AdaptiveCard { card_id, .. } => {
-                                        Some(format!("Karte: {card_id}"))
-                                    }
-                                    xbabel_core::MessagePart::Reaction { key, .. } => {
-                                        Some(key.clone())
-                                    }
-                                    xbabel_core::MessagePart::Gif { title, .. } => {
-                                        Some(format!("GIF: {title}"))
-                                    }
-                                    xbabel_core::MessagePart::CodeBlock { .. } => None,
-                                })
-                                .collect::<Vec<_>>()
-                                .join(" · ");
-                            let side = match placement {
-                                crate::controller::MessagePlacement::Right => {
-                                    surface::MessageSide::Own
-                                }
-                                crate::controller::MessagePlacement::Left => {
-                                    surface::MessageSide::Other
-                                }
-                            };
-                            let bubble = surface::message_bubble(side);
-                            let mut line_el = div()
-                                .max_w(surface::shell_geometry_px(
-                                    transcript.content_max_measure_px,
-                                ))
-                                .px_3()
-                                .py_2()
-                                .rounded_md()
-                                .text_sm()
-                                .bg(surface_rgba(bubble.background));
-                            if !body.is_empty() {
-                                line_el = line_el.child(body);
-                            }
-                            for part in &line.parts {
-                                if let xbabel_core::MessagePart::CodeBlock { .. } = part {
-                                    let shown = open_blocks.get(block_at);
-                                    block_at += 1;
-                                    let source = shown
-                                        .map(|block| block.copy_source.as_str())
-                                        .unwrap_or("");
-                                    let language =
-                                        shown.and_then(|block| block.language.as_deref());
-                                    let clipboard_text = shown
-                                        .map(|block| {
-                                            self.hub.code_block_clipboard_text(block).to_string()
-                                        })
-                                        .unwrap_or_default();
-                                    line_el = line_el.child(code_block_card_el(
-                                        source,
-                                        language,
-                                        self.hub.code_block_copy_label(),
-                                        format!("code-block-copy-{block_at}"),
-                                        clipboard_text,
+                            .gap_2()
+                            .when_some(header_call_actions, |el, actions| {
+                                let audio_id = conversation_id.clone();
+                                let video_id = conversation_id.clone();
+                                el.when(actions.can_dial || actions.wave2_unavailable, |el| {
+                                    el.child(Self::shell_action(
+                                        "chat-header-call-audio",
+                                        actions.audio_label,
+                                        surface::ShellAction::PlaceCall,
+                                        &paints,
+                                        move |this, _, cx| {
+                                            let _ = this.hub.place_call_with_media(
+                                                &audio_id,
+                                                xbabel_core::CallStartMedia::Audio,
+                                            );
+                                            cx.notify();
+                                        },
                                         cx,
-                                    ));
-                                }
-                            }
-                            if !parts.is_empty() {
-                                line_el = line_el.child(Self::shell_text(meta, parts));
-                            }
-                            let aligned = h_flex().w_full().when(
-                                placement == crate::controller::MessagePlacement::Right,
-                                |row| row.justify_end(),
-                            );
-                            rows.push(aligned.child(line_el).into_any_element());
-                        }
-                        rows
-                    })
-                                    .child(Input::new(&self.chat_draft))
-                                    .child({
-                                        let quiet = surface::message_column_actions(&[
-                                            surface::MessageColumnAction::Other,
-                                        ]);
-                                        let column_paints: Vec<_> = paints
-                                            .iter()
-                                            .copied()
-                                            .map(|mut paint| {
-                                                if paint.action != surface::ShellAction::Send {
-                                                    paint.background =
-                                                        quiet.first().and_then(|item| item.fill);
-                                                    if let Some(item) = quiet.first() {
-                                                        paint.text = item.text;
+                                    ))
+                                    .child(Self::shell_action(
+                                        "chat-header-call-video",
+                                        actions.video_label,
+                                        surface::ShellAction::PlaceCall,
+                                        &paints,
+                                        move |this, _, cx| {
+                                            let _ = this.hub.place_call_with_media(
+                                                &video_id,
+                                                xbabel_core::CallStartMedia::Video,
+                                            );
+                                            cx.notify();
+                                        },
+                                        cx,
+                                    ))
+                                })
+                            })
+                            .when(show_babelfish, |el| {
+                                el.child(
+                                    h_flex()
+                                        .id("babelfish-actions")
+                                        .gap_2()
+                                        .child(Self::shell_action(
+                                            "chat-babelfish-summary",
+                                            self.hub.chats_summarize_label(),
+                                            surface::ShellAction::Summarize,
+                                            &paints,
+                                            |this, _, cx| {
+                                                match crate::babelfish::babelfish_ui_outcome(
+                                                    this.hub.summarize_open_thread(),
+                                                ) {
+                                                    crate::babelfish::BabelfishUiOutcome::DraftCreated { draft_id } => {
+                                                        this.stage_status = None;
+                                                        this.hub.select_draft(Some(&draft_id));
+                                                        this.hub.set_section(HubSection::Drafts);
+                                                    }
+                                                    crate::babelfish::BabelfishUiOutcome::Failed { message } => {
+                                                        this.stage_status = Some(this.hub.settings_shown_message(&message));
                                                     }
                                                 }
-                                                paint
-                                            })
-                                            .collect();
-                                        h_flex()
-                                            .gap_2()
-                                            .child(Self::shell_action(
-                                "chat-send",
-                                self.hub.chats_send_label(),
-                                surface::ShellAction::Send,
-                                &column_paints,
-                                {
-                                    let conversation_id = conversation_id.clone();
-                                    move |this, window, cx| {
-                                        let text =
-                                            this.chat_draft.read(cx).value().trim().to_string();
-                                        if text.is_empty() {
-                                            return;
-                                        }
-                                        let sent = this
-                                            .hub
-                                            .send_conversation_text(&conversation_id, &text)
-                                            .or_else(|_| {
-                                                this.hub
-                                                    .send_channel_text(&conversation_id, &text)
-                                            });
-                                        if sent.is_ok() {
-                                            this.chat_draft.update(cx, |input, cx| {
-                                                input.set_value("", window, cx);
-                                            });
-                                        }
-                                        let _ = this.hub.set_open_typing(&conversation_id, false);
-                                        cx.notify();
-                                    }
-                                },
-                                cx,
-                            ))
+                                                cx.notify();
+                                            },
+                                            cx,
+                                        ))
+                                        .child(Self::shell_action(
+                                            "chat-babelfish-translate",
+                                            self.hub.chats_translate_label(),
+                                            surface::ShellAction::Translate,
+                                            &paints,
+                                            |this, _, cx| {
+                                                match crate::babelfish::babelfish_ui_outcome(
+                                                    this.hub.translate_open_thread(None),
+                                                ) {
+                                                    crate::babelfish::BabelfishUiOutcome::DraftCreated { draft_id } => {
+                                                        this.stage_status = None;
+                                                        this.hub.select_draft(Some(&draft_id));
+                                                        this.hub.set_section(HubSection::Drafts);
+                                                    }
+                                                    crate::babelfish::BabelfishUiOutcome::Failed { message } => {
+                                                        this.stage_status = Some(this.hub.settings_shown_message(&message));
+                                                    }
+                                                }
+                                                cx.notify();
+                                            },
+                                            cx,
+                                        )),
+                                )
+                            })
                             .child(Self::shell_action(
-                                "chat-gif",
-                                "GIF",
-                                surface::ShellAction::Translate,
-                                &column_paints,
-                                {
-                                    let conversation_id = conversation_id.clone();
-                                    move |this, _, cx| {
-                                        let _ = this.hub.send_open_gif(
-                                            &conversation_id,
-                                            "https://media0.giphy.com/media/a/giphy.gif",
-                                            "Wave",
-                                        );
-                                        cx.notify();
-                                    }
-                                },
-                                cx,
-                            ))
-                            .child(Self::shell_action(
-                                "chat-edit-last",
-                                "Bearbeiten",
-                                surface::ShellAction::Summarize,
-                                &column_paints,
-                                {
-                                    let conversation_id = conversation_id.clone();
-                                    move |this, _, cx| {
-                                        if let Some(thread) = this.hub.open_thread()
-                                            && let Some(last) = thread.lines.last()
-                                        {
-                                            let id = last.id.clone();
-                                            let _ = this.hub.edit_open_message(
-                                                &conversation_id,
-                                                &id,
-                                                &format!("{}*", last.body),
-                                            );
-                                        }
-                                        cx.notify();
-                                    }
-                                },
-                                cx,
-                            ))
-                            .child(Self::shell_action(
-                                "chat-react-last",
-                                "👍",
+                                "chat-mails",
+                                self.hub.chats_mails_label(),
                                 surface::ShellAction::OpenPerson,
-                                &column_paints,
-                                {
-                                    let conversation_id = conversation_id.clone();
-                                    move |this, _, cx| {
-                                        if let Some(thread) = this.hub.open_thread()
-                                            && let Some(last) = thread.lines.last()
-                                        {
-                                            let id = last.id.clone();
-                                            let _ = this.hub.add_open_reaction(
-                                                &conversation_id,
-                                                &id,
-                                                "👍",
-                                            );
-                                        }
-                                        cx.notify();
-                                    }
-                                },
-                                cx,
-                            ))
-                            .child(Self::shell_action(
-                                "chat-card-last",
-                                "Karte",
-                                surface::ShellAction::ClosePerson,
-                                &column_paints,
-                                {
-                                    let conversation_id = conversation_id.clone();
-                                    move |this, _, cx| {
-                                        if let Some(thread) = this.hub.open_thread()
-                                            && let Some(last) = thread.lines.last()
-                                        {
-                                            let id = last.id.clone();
-                                            let _ = this.hub.invoke_open_card_action(
-                                                &conversation_id,
-                                                &id,
-                                                "messageback",
-                                                r#"{"ok":true}"#,
-                                            );
-                                        }
-                                        cx.notify();
-                                    }
-                                },
-                                cx,
-                            ))
-                            .child(Self::shell_action(
-                                "chat-delete-last",
-                                "Löschen",
-                                surface::ShellAction::Back,
-                                &column_paints,
-                                {
-                                    let conversation_id = conversation_id.clone();
-                                    move |this, _, cx| {
-                                        if let Some(thread) = this.hub.open_thread()
-                                            && let Some(last) = thread.lines.last()
-                                        {
-                                            let id = last.id.clone();
-                                            let _ = this
-                                                .hub
-                                                .soft_delete_open_message(&conversation_id, &id);
-                                        }
-                                        cx.notify();
-                                    }
-                                },
-                                cx,
-                            ))
-                            .child(Self::shell_action(
-                                "chat-undo-last",
-                                "Rückgängig",
-                                surface::ShellAction::Refresh,
-                                &column_paints,
-                                {
-                                    let conversation_id = conversation_id.clone();
-                                    move |this, _, cx| {
-                                        if let Some(thread) = this.hub.open_thread()
-                                            && let Some(last) = thread.lines.last()
-                                        {
-                                            let id = last.id.clone();
-                                            let _ = this
-                                                .hub
-                                                .undo_delete_open_message(&conversation_id, &id);
-                                        }
-                                        cx.notify();
-                                    }
-                                },
-                                cx,
-                            ))
-                            .child(Self::shell_action(
-                                "chat-typing",
-                                "Tippen",
-                                surface::ShellAction::PlaceCall,
-                                &column_paints,
-                                {
-                                    let conversation_id = conversation_id.clone();
-                                    move |this, _, cx| {
-                                        let _ = this.hub.set_open_typing(&conversation_id, true);
-                                        cx.notify();
-                                    }
-                                },
-                                cx,
-                            ))
-                            .child(Self::shell_action(
-                                "chat-cancel-scheduled",
-                                "Plan löschen",
-                                surface::ShellAction::Reject,
-                                &column_paints,
-                                |this, _, cx| {
-                                    if let Some(message) = this.hub.scheduled_messages().first() {
-                                        let account_id = message.account_id.clone();
-                                        let id = message.id.clone();
-                                        let _ = this.hub.cancel_scheduled_message(&account_id, &id);
+                                &paints,
+                                move |this, _, cx| {
+                                    if is_group {
+                                        let _ = this
+                                            .hub
+                                            .open_person_sheet_from_group_requires_pick();
+                                        this.hub.open_person_sheet_for_participant(
+                                            &peer_title,
+                                            None,
+                                            Utc::now().timestamp(),
+                                        );
+                                    } else {
+                                        this.hub.open_person_sheet_for_participant(
+                                            &peer_title,
+                                            None,
+                                            Utc::now().timestamp(),
+                                        );
                                     }
                                     cx.notify();
                                 },
                                 cx,
                             ))
-                                        }
-                                    ),
+                            .child(Self::shell_action(
+                                "chat-back",
+                                self.hub.chats_back_label(),
+                                surface::ShellAction::Back,
+                                &paints,
+                                |this, _, cx| {
+                                    this.hub.close_thread();
+                                    cx.notify();
+                                },
+                                cx,
+                            )),
+                    );
+
+                let typing = self
+                    .hub
+                    .open_typing_hints(&conversation_id)
+                    .unwrap_or_default();
+                let receipts = self
+                    .hub
+                    .open_read_receipts(&conversation_id)
+                    .unwrap_or_default();
+                let scheduled_n = self.hub.scheduled_messages().len();
+                let meta_bits = [
+                    (!typing.is_empty()).then(|| format!("{} tippt…", typing[0].display_name)),
+                    (!receipts.is_empty()).then(|| format!("{} gelesen", receipts.len())),
+                    (scheduled_n > 0).then(|| format!("{scheduled_n} geplant")),
+                ]
+                .into_iter()
+                .flatten()
+                .collect::<Vec<_>>()
+                .join(" · ");
+
+                let mut block_at = 0usize;
+                let mut stream_rows = Vec::new();
+                if !meta_bits.is_empty() {
+                    stream_rows.push(
+                        div()
+                            .px(px(12.))
+                            .py(px(4.))
+                            .child(Self::shell_text(meta, meta_bits))
+                            .into_any_element(),
+                    );
+                }
+                for (line, item) in thread.lines.iter().zip(stream_messages) {
+                    let body_text = if line.deleted {
+                        format!("(gelöscht) {}", line.body)
+                    } else if line.edited {
+                        format!("{} (bearbeitet)", line.body)
+                    } else {
+                        line.body.clone()
+                    };
+                    let parts = line
+                        .parts
+                        .iter()
+                        .filter_map(|part| match part {
+                            xbabel_core::MessagePart::File { name, .. } => {
+                                Some(format!("Datei: {name}"))
+                            }
+                            xbabel_core::MessagePart::AdaptiveCard { card_id, .. } => {
+                                Some(format!("Karte: {card_id}"))
+                            }
+                            xbabel_core::MessagePart::Reaction { key, .. } => Some(key.clone()),
+                            xbabel_core::MessagePart::Gif { title, .. } => {
+                                Some(format!("GIF: {title}"))
+                            }
+                            xbabel_core::MessagePart::CodeBlock { .. } => None,
+                        })
+                        .collect::<Vec<_>>()
+                        .join(" · ");
+                    let side = if item.from_self {
+                        surface::MessageSide::Own
+                    } else {
+                        surface::MessageSide::Other
+                    };
+                    let row_paint = surface::pro_stream_message(side);
+                    let gutter = div()
+                        .w(px(f32::from(pro_stream.gutter_width_px)))
+                        .flex_shrink_0()
+                        .flex()
+                        .justify_center()
+                        .pt(px(2.))
+                        .when(!item.grouped, |el| {
+                            el.child(
+                                div()
+                                    .size(px(f32::from(pro_stream.avatar_size_px)))
+                                    .rounded_full()
+                                    .bg(if item.from_self {
+                                        accent_tint
+                                    } else {
+                                        elevated_bg
+                                    })
+                                    .border_1()
+                                    .border_color(if item.from_self {
+                                        surface_rgba(surface::ObsidianAccent::Border.color())
+                                    } else {
+                                        border_default
+                                    })
+                                    .flex()
+                                    .items_center()
+                                    .justify_center()
+                                    .text_size(px(11.))
+                                    .font_weight(FontWeight::SEMIBOLD)
+                                    .text_color(surface_rgba(row_paint.author_color))
+                                    .child(item.initials.clone()),
+                            )
+                        });
+                    let mut body_col = v_flex().flex_1().min_w_0().gap(px(4.));
+                    if !item.grouped {
+                        body_col = body_col.child(
+                            h_flex().items_baseline().gap(px(8.)).child(
+                                div()
+                                    .text_size(px(13.))
+                                    .font_weight(FontWeight::SEMIBOLD)
+                                    .text_color(surface_rgba(row_paint.author_color))
+                                    .child(item.author_label.clone()),
                             ),
+                        );
+                    }
+                    if !body_text.is_empty() {
+                        body_col = body_col.child(
+                            div()
+                                .text_size(px(13.5))
+                                .text_color(surface_rgba(row_paint.body_color))
+                                .child(body_text),
+                        );
+                    }
+                    for part in &line.parts {
+                        if let xbabel_core::MessagePart::CodeBlock { .. } = part {
+                            let shown = open_blocks.get(block_at);
+                            block_at += 1;
+                            let source = shown
+                                .map(|block| block.copy_source.as_str())
+                                .unwrap_or("");
+                            let language = shown.and_then(|block| block.language.as_deref());
+                            let clipboard_text = shown
+                                .map(|block| self.hub.code_block_clipboard_text(block).to_string())
+                                .unwrap_or_default();
+                            let copy_key = format!("code-block-copy-{conversation_id}-{block_at}");
+                            let is_copied = copied_block_id.as_deref() == Some(copy_key.as_str());
+                            body_col = body_col.child(code_block_card_el(
+                                CodeBlockCardProps {
+                                    source,
+                                    language,
+                                    fallback_language: code_fallback_lang,
+                                    copy_label: code_copy_label,
+                                    copied_label: code_copied_label,
+                                    copied: is_copied,
+                                    copy_key,
+                                    clipboard_text,
+                                },
+                                cx,
+                            ));
+                        }
+                    }
+                    if !parts.is_empty() {
+                        body_col = body_col.child(Self::shell_text(meta, parts));
+                    }
+                    let mut row = h_flex()
+                        .w_full()
+                        .items_start()
+                        .gap(px(12.))
+                        .px(px(12.))
+                        .rounded(px(7.))
+                        .border_l(px(f32::from(row_paint.accent_bar_width_px)))
+                        .border_color(
+                            row_paint
+                                .accent_bar_color
+                                .map(surface_rgba)
+                                .unwrap_or_else(|| gpui::rgba(0x0000_0000)),
+                        )
+                        .when_some(row_paint.background, |el, bg| el.bg(surface_rgba(bg)));
+                    if item.grouped {
+                        row = row
+                            .pt(px(f32::from(pro_stream.grouped_pad_top_px)))
+                            .pb(px(f32::from(pro_stream.grouped_pad_bottom_px)));
+                    } else {
+                        row = row.py(px(7.));
+                    }
+                    stream_rows.push(row.child(gutter).child(body_col).into_any_element());
+                }
+
+                let stream_scroll = div()
+                    .id("chat-pro-stream-scroll")
+                    .flex_1()
+                    .min_h_0()
+                    .w_full()
+                    .overflow_y_scroll()
+                    .px(px(24.))
+                    .pt(px(18.))
+                    .pb(px(12.))
+                    .child(
+                        h_flex().w_full().justify_center().child(
+                            v_flex()
+                                .w_full()
+                                .max_w(surface::shell_geometry_px(pro_stream.max_measure_px))
+                                .min_w_0()
+                                .gap(px(f32::from(pro_stream.row_gap_px)))
+                                .children(stream_rows),
+                        ),
+                    );
+
+                let quiet = surface::message_column_actions(&[surface::MessageColumnAction::Other]);
+                let column_paints: Vec<_> = paints
+                    .iter()
+                    .copied()
+                    .map(|mut paint| {
+                        if paint.action != surface::ShellAction::Send {
+                            paint.background = quiet.first().and_then(|item| item.fill);
+                            if let Some(item) = quiet.first() {
+                                paint.text = item.text;
+                            }
+                        }
+                        paint
+                    })
+                    .collect();
+
+                let inline_draft_banner = inline_draft.map(|draft| {
+                    let apply_id = draft.draft_id.clone();
+                    let dismiss_id = draft.draft_id.clone();
+                    h_flex()
+                        .id("chat-inline-draft-banner")
+                        .w_full()
+                        .items_center()
+                        .justify_between()
+                        .gap(px(12.))
+                        .px(px(12.))
+                        .py(px(8.))
+                        .rounded(px(8.))
+                        .bg(surface_rgba(composer_paint.draft_banner_bg))
+                        .border_1()
+                        .border_color(surface_rgba(composer_paint.draft_banner_border))
+                        .child(
+                            h_flex()
+                                .flex_1()
+                                .min_w_0()
+                                .items_center()
+                                .gap(px(8.))
+                                .child(
+                                    div()
+                                        .flex_shrink_0()
+                                        .px(px(6.))
+                                        .py(px(2.))
+                                        .rounded(px(4.))
+                                        .bg(surface_rgba(composer_paint.draft_badge_bg))
+                                        .text_size(px(10.5))
+                                        .font_weight(FontWeight::SEMIBOLD)
+                                        .text_color(surface_rgba(composer_paint.draft_badge_text))
+                                        .child(draft_badge_label),
+                                )
+                                .child(
+                                    div()
+                                        .flex_1()
+                                        .min_w_0()
+                                        .truncate()
+                                        .text_size(px(12.))
+                                        .text_color(text_secondary)
+                                        .child(draft.body),
+                                ),
+                        )
+                        .child(
+                            h_flex()
+                                .flex_shrink_0()
+                                .gap(px(6.))
+                                .child(
+                                    div()
+                                        .id("chat-inline-draft-apply")
+                                        .h(px(24.))
+                                        .px(px(8.))
+                                        .rounded(px(5.))
+                                        .bg(active_bg)
+                                        .border_1()
+                                        .border_color(border_default)
+                                        .flex()
+                                        .items_center()
+                                        .text_size(px(11.5))
+                                        .font_weight(FontWeight::MEDIUM)
+                                        .text_color(text_primary)
+                                        .cursor_pointer()
+                                        .on_click(cx.listener(move |this, _, window, cx| {
+                                            if let Ok(body) =
+                                                this.hub.apply_inline_conversation_draft(&apply_id)
+                                            {
+                                                let _ = this.hub.take_composer_prefill();
+                                                this.chat_draft.update(cx, |input, cx| {
+                                                    input.set_value(body, window, cx);
+                                                });
+                                            }
+                                            cx.notify();
+                                        }))
+                                        .child(draft_apply_label),
+                                )
+                                .child(
+                                    div()
+                                        .id("chat-inline-draft-dismiss")
+                                        .h(px(24.))
+                                        .px(px(8.))
+                                        .rounded(px(5.))
+                                        .flex()
+                                        .items_center()
+                                        .text_size(px(11.5))
+                                        .text_color(text_muted)
+                                        .cursor_pointer()
+                                        .on_click(cx.listener(move |this, _, _, cx| {
+                                            let _ = this
+                                                .hub
+                                                .dismiss_inline_conversation_draft(&dismiss_id);
+                                            cx.notify();
+                                        }))
+                                        .child(draft_dismiss_label),
+                                ),
+                        )
+                });
+
+                let composer_box = v_flex()
+                    .w_full()
+                    .rounded(px(9.))
+                    .bg(surface_rgba(composer_paint.background))
+                    .border_1()
+                    .border_color(surface_rgba(composer_paint.border))
+                    .overflow_hidden()
+                    .when_some(composer_identity, |box_el, identity| {
+                        box_el.child(
+                            h_flex()
+                                .id("chat-composer-identity")
+                                .w_full()
+                                .px(px(12.))
+                                .py(px(6.))
+                                .items_center()
+                                .justify_between()
+                                .border_b_1()
+                                .border_color(surface_rgba(composer_paint.identity_divider))
+                                .child(
+                                    h_flex()
+                                        .gap(px(4.))
+                                        .text_size(px(11.5))
+                                        .child(
+                                            div()
+                                                .text_color(surface_rgba(
+                                                    composer_paint.identity_text,
+                                                ))
+                                                .child(identity.prefix),
+                                        )
+                                        .child(
+                                            div()
+                                                .font_weight(FontWeight::MEDIUM)
+                                                .text_color(surface_rgba(
+                                                    composer_paint.identity_account_text,
+                                                ))
+                                                .child(identity.account_provider),
+                                        ),
+                                )
+                                .child(
+                                    div()
+                                        .font_family(pro_stream.timestamp_font_family)
+                                        .text_size(px(10.5))
+                                        .text_color(surface_rgba(composer_paint.identity_text))
+                                        .child(composer_markdown_hint),
+                                ),
+                        )
+                    })
+                    .child(
+                        div()
+                            .w_full()
+                            .px(px(10.))
+                            .pt(px(8.))
+                            .pb(px(4.))
+                            .child(Input::new(&self.chat_draft)),
                     )
+                    .child(
+                        h_flex()
+                            .w_full()
+                            .px(px(10.))
+                            .pt(px(4.))
+                            .pb(px(8.))
+                            .items_center()
+                            .justify_between()
+                            .gap_2()
+                            .child(
+                                h_flex()
+                                    .flex_wrap()
+                                    .gap_1()
+                                    .child(Self::shell_action(
+                                        "chat-gif",
+                                        "GIF",
+                                        surface::ShellAction::Translate,
+                                        &column_paints,
+                                        {
+                                            let conversation_id = conversation_id.clone();
+                                            move |this, _, cx| {
+                                                let _ = this.hub.send_open_gif(
+                                                    &conversation_id,
+                                                    "https://media0.giphy.com/media/a/giphy.gif",
+                                                    "Wave",
+                                                );
+                                                cx.notify();
+                                            }
+                                        },
+                                        cx,
+                                    ))
+                                    .child(Self::shell_action(
+                                        "chat-edit-last",
+                                        "Bearbeiten",
+                                        surface::ShellAction::Summarize,
+                                        &column_paints,
+                                        {
+                                            let conversation_id = conversation_id.clone();
+                                            move |this, _, cx| {
+                                                if let Some(thread) = this.hub.open_thread()
+                                                    && let Some(last) = thread.lines.last()
+                                                {
+                                                    let id = last.id.clone();
+                                                    let _ = this.hub.edit_open_message(
+                                                        &conversation_id,
+                                                        &id,
+                                                        &format!("{}*", last.body),
+                                                    );
+                                                }
+                                                cx.notify();
+                                            }
+                                        },
+                                        cx,
+                                    ))
+                                    .child(Self::shell_action(
+                                        "chat-react-last",
+                                        "👍",
+                                        surface::ShellAction::OpenPerson,
+                                        &column_paints,
+                                        {
+                                            let conversation_id = conversation_id.clone();
+                                            move |this, _, cx| {
+                                                if let Some(thread) = this.hub.open_thread()
+                                                    && let Some(last) = thread.lines.last()
+                                                {
+                                                    let id = last.id.clone();
+                                                    let _ = this.hub.add_open_reaction(
+                                                        &conversation_id,
+                                                        &id,
+                                                        "👍",
+                                                    );
+                                                }
+                                                cx.notify();
+                                            }
+                                        },
+                                        cx,
+                                    ))
+                                    .child(Self::shell_action(
+                                        "chat-card-last",
+                                        "Karte",
+                                        surface::ShellAction::ClosePerson,
+                                        &column_paints,
+                                        {
+                                            let conversation_id = conversation_id.clone();
+                                            move |this, _, cx| {
+                                                if let Some(thread) = this.hub.open_thread()
+                                                    && let Some(last) = thread.lines.last()
+                                                {
+                                                    let id = last.id.clone();
+                                                    let _ = this.hub.invoke_open_card_action(
+                                                        &conversation_id,
+                                                        &id,
+                                                        "messageback",
+                                                        r#"{"ok":true}"#,
+                                                    );
+                                                }
+                                                cx.notify();
+                                            }
+                                        },
+                                        cx,
+                                    ))
+                                    .child(Self::shell_action(
+                                        "chat-delete-last",
+                                        "Löschen",
+                                        surface::ShellAction::Back,
+                                        &column_paints,
+                                        {
+                                            let conversation_id = conversation_id.clone();
+                                            move |this, _, cx| {
+                                                if let Some(thread) = this.hub.open_thread()
+                                                    && let Some(last) = thread.lines.last()
+                                                {
+                                                    let id = last.id.clone();
+                                                    let _ = this
+                                                        .hub
+                                                        .soft_delete_open_message(&conversation_id, &id);
+                                                }
+                                                cx.notify();
+                                            }
+                                        },
+                                        cx,
+                                    ))
+                                    .child(Self::shell_action(
+                                        "chat-undo-last",
+                                        "Rückgängig",
+                                        surface::ShellAction::Refresh,
+                                        &column_paints,
+                                        {
+                                            let conversation_id = conversation_id.clone();
+                                            move |this, _, cx| {
+                                                if let Some(thread) = this.hub.open_thread()
+                                                    && let Some(last) = thread.lines.last()
+                                                {
+                                                    let id = last.id.clone();
+                                                    let _ = this
+                                                        .hub
+                                                        .undo_delete_open_message(&conversation_id, &id);
+                                                }
+                                                cx.notify();
+                                            }
+                                        },
+                                        cx,
+                                    ))
+                                    .child(Self::shell_action(
+                                        "chat-typing",
+                                        "Tippen",
+                                        surface::ShellAction::PlaceCall,
+                                        &column_paints,
+                                        {
+                                            let conversation_id = conversation_id.clone();
+                                            move |this, _, cx| {
+                                                let _ = this.hub.set_open_typing(&conversation_id, true);
+                                                cx.notify();
+                                            }
+                                        },
+                                        cx,
+                                    ))
+                                    .child(Self::shell_action(
+                                        "chat-cancel-scheduled",
+                                        "Plan löschen",
+                                        surface::ShellAction::Reject,
+                                        &column_paints,
+                                        |this, _, cx| {
+                                            if let Some(message) =
+                                                this.hub.scheduled_messages().first()
+                                            {
+                                                let account_id = message.account_id.clone();
+                                                let id = message.id.clone();
+                                                let _ = this
+                                                    .hub
+                                                    .cancel_scheduled_message(&account_id, &id);
+                                            }
+                                            cx.notify();
+                                        },
+                                        cx,
+                                    )),
+                            )
+                            .child(
+                                div()
+                                    .id("chat-send")
+                                    .h(px(28.))
+                                    .px(px(12.))
+                                    .rounded(px(6.))
+                                    .bg(surface_rgba(composer_paint.send_fill))
+                                    .text_size(px(12.))
+                                    .font_weight(FontWeight::SEMIBOLD)
+                                    .text_color(surface_rgba(composer_paint.send_text))
+                                    .flex()
+                                    .items_center()
+                                    .cursor_pointer()
+                                    .on_click(cx.listener({
+                                        let conversation_id = conversation_id.clone();
+                                        move |this, _, window, cx| {
+                                            let text = this
+                                                .chat_draft
+                                                .read(cx)
+                                                .value()
+                                                .trim()
+                                                .to_string();
+                                            if text.is_empty() {
+                                                return;
+                                            }
+                                            let sent = this
+                                                .hub
+                                                .send_conversation_text(&conversation_id, &text)
+                                                .or_else(|_| {
+                                                    this.hub
+                                                        .send_channel_text(&conversation_id, &text)
+                                                });
+                                            if sent.is_ok() {
+                                                this.chat_draft.update(cx, |input, cx| {
+                                                    input.set_value("", window, cx);
+                                                });
+                                            }
+                                            let _ =
+                                                this.hub.set_open_typing(&conversation_id, false);
+                                            cx.notify();
+                                        }
+                                    }))
+                                    .child(send_label),
+                            ),
+                    );
+
+                let composer_wrap = div()
+                    .w_full()
+                    .flex_shrink_0()
+                    .px(px(24.))
+                    .pt(px(8.))
+                    .pb(px(16.))
+                    .child(
+                        h_flex().w_full().justify_center().child(
+                            v_flex()
+                                .w_full()
+                                .max_w(surface::shell_geometry_px(pro_stream.max_measure_px))
+                                .min_w_0()
+                                .gap(px(8.))
+                                .children(inline_draft_banner)
+                                .child(composer_box),
+                        ),
+                    );
+
+                v_flex()
+                    .flex_1()
+                    .w_full()
+                    .h_full()
+                    .min_h_0()
+                    .min_w_0()
+                    .child(stage_header)
+                    .child(stream_scroll)
+                    .child(composer_wrap)
                     .into_any_element()
             } else {
                 v_flex()

@@ -17,10 +17,37 @@ pub struct OpenThread {
 }
 
 /// Which side of an open **Conversation** or **Channel** a message sits on.
+#[cfg_attr(not(test), allow(dead_code))]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum MessagePlacement {
     Right,
     Left,
+}
+
+/// One left-aligned **Pro-Stream** row in an open **Conversation** or **Channel** (ADR-0025).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ProStreamMessage {
+    pub line_index: usize,
+    pub from_self: bool,
+    pub grouped: bool,
+    pub author_label: String,
+    pub initials: String,
+}
+
+/// Explicit composer sender identity shown above the input to prevent wrong-account replies (ADR-0025).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ComposerIdentity {
+    pub prefix: &'static str,
+    pub account_provider: String,
+    pub full_label: String,
+}
+
+/// Pending **Babelfish** `ChatReply` **DraftProposal** matching the currently open **Conversation** (ADR-0025).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct InlineConversationDraft {
+    pub draft_id: String,
+    pub conversation_id: String,
+    pub body: String,
 }
 
 /// A **CodeBlock** on the open **Conversation** or **Channel**.
@@ -1295,6 +1322,7 @@ impl HubController {
     }
 
     /// Own messages sit on the right. Everyone else's sit on the left.
+    #[cfg_attr(not(test), allow(dead_code))]
     pub fn open_message_placements(&self) -> Vec<MessagePlacement> {
         self.open_thread
             .as_ref()
@@ -1311,6 +1339,154 @@ impl HubController {
                     .collect()
             })
             .unwrap_or_default()
+    }
+
+    /// Left-aligned **Pro-Stream** grouping and author metadata for the open **Conversation** or **Channel**.
+    pub fn open_pro_stream_messages(&self) -> Vec<ProStreamMessage> {
+        let Some(open) = self.open_thread.as_ref() else {
+            return Vec::new();
+        };
+        let (peer_label, own_label) = self.resolve_open_stream_authors(&open.conversation_id);
+        let peer_initials = initials_from_title(&peer_label);
+        let own_initials = initials_from_title(&own_label);
+        open.lines
+            .iter()
+            .enumerate()
+            .map(|(idx, line)| {
+                let grouped = idx > 0 && open.lines[idx - 1].from_self == line.from_self;
+                let (author_label, initials) = if line.from_self {
+                    (own_label.clone(), own_initials.clone())
+                } else {
+                    (peer_label.clone(), peer_initials.clone())
+                };
+                ProStreamMessage {
+                    line_index: idx,
+                    from_self: line.from_self,
+                    grouped,
+                    author_label,
+                    initials,
+                }
+            })
+            .collect()
+    }
+
+    fn resolve_open_stream_authors(&self, conversation_id: &str) -> (String, String) {
+        let fallback_self = match self.interface_language {
+            InterfaceLanguage::German => "Ich".to_string(),
+            InterfaceLanguage::English => "Me".to_string(),
+        };
+        if let Some(chat) = self
+            .cached_conversations
+            .iter()
+            .find(|c| c.id == conversation_id)
+        {
+            return (
+                chat.title.clone(),
+                self.account_display_name(&chat.account_id),
+            );
+        }
+        if let Some(channel) = self
+            .cached_channels
+            .iter()
+            .find(|c| c.id == conversation_id)
+        {
+            return (
+                channel.title.clone(),
+                self.account_display_name(&channel.account_id),
+            );
+        }
+        (conversation_id.to_string(), fallback_self)
+    }
+
+    /// Explicit *"Antworten als `<Account> · <Provider>`"* identity strip for the active **Conversation** or **Channel**.
+    pub fn open_composer_identity(&self) -> Option<ComposerIdentity> {
+        let open = self.open_thread.as_ref()?;
+        let account_id = self
+            .cached_conversations
+            .iter()
+            .find(|c| c.id == open.conversation_id)
+            .map(|c| c.account_id.clone())
+            .or_else(|| {
+                self.cached_channels
+                    .iter()
+                    .find(|c| c.id == open.conversation_id)
+                    .map(|c| c.account_id.clone())
+            })?;
+        let account_name = self.account_display_name(&account_id);
+        let provider_label = self
+            .config
+            .accounts
+            .iter()
+            .find(|a| a.id == account_id)
+            .map(|a| self.short_provider_label(&a.provider))
+            .unwrap_or_else(|| "Teams Org".to_string());
+        let prefix = self.chats_composer_reply_as_prefix();
+        let account_provider = format!("{account_name} · {provider_label}");
+        let full_label = format!("{prefix} {account_provider}");
+        Some(ComposerIdentity {
+            prefix,
+            account_provider,
+            full_label,
+        })
+    }
+
+    fn short_provider_label(&self, kind: &ProviderKind) -> String {
+        match kind {
+            ProviderKind::TeamsOrg => "Teams Org".to_string(),
+            ProviderKind::TeamsPersonal => match self.interface_language {
+                InterfaceLanguage::German => "Teams Privat".to_string(),
+                InterfaceLanguage::English => "Teams Personal".to_string(),
+            },
+            ProviderKind::Slack => "Slack".to_string(),
+            ProviderKind::Matrix => "Matrix".to_string(),
+            ProviderKind::NextcloudTalk => "Nextcloud Talk".to_string(),
+            ProviderKind::Sip => "SIP".to_string(),
+            ProviderKind::Jitsi => "Jitsi".to_string(),
+            ProviderKind::GoogleMeet => "Google Meet".to_string(),
+            ProviderKind::Zoom => "Zoom".to_string(),
+            ProviderKind::BigBlueButton => "BigBlueButton".to_string(),
+            ProviderKind::ExternalPlugin(name) => name.clone(),
+        }
+    }
+
+    /// Pending **Babelfish** `ChatReply` **DraftProposal** matching the active **Conversation**, if any.
+    pub fn open_conversation_inline_draft(&self) -> Option<InlineConversationDraft> {
+        let open = self.open_thread.as_ref()?;
+        let drafts = self.list_drafts_for_active_context().ok()?;
+        drafts.into_iter().find_map(|draft| {
+            if draft.kind == xbabel_core::DraftProposalKind::ChatReply
+                && draft.conversation_id.as_deref() == Some(open.conversation_id.as_str())
+            {
+                Some(InlineConversationDraft {
+                    draft_id: draft.id,
+                    conversation_id: open.conversation_id.clone(),
+                    body: draft.body,
+                })
+            } else {
+                None
+            }
+        })
+    }
+
+    /// Apply a pending inline **DraftProposal** into the composer without auto-sending (ADR-0013 / ADR-0025).
+    pub fn apply_inline_conversation_draft(&mut self, draft_id: &str) -> Result<String, StoreError> {
+        let draft = self
+            .list_drafts_for_active_context()?
+            .into_iter()
+            .find(|d| d.id == draft_id && d.kind == xbabel_core::DraftProposalKind::ChatReply)
+            .ok_or_else(|| StoreError::new(format!("Draft not found: {draft_id}")))?;
+        let body = draft.body.clone();
+        self.composer_prefill = Some(ComposerPrefill {
+            conversation_id: draft.conversation_id.clone(),
+            body: body.clone(),
+        });
+        self.discard_draft(draft_id)?;
+        Ok(body)
+    }
+
+    /// Dismiss a pending inline **DraftProposal** without prefilling or sending.
+    pub fn dismiss_inline_conversation_draft(&mut self, draft_id: &str) -> Result<(), StoreError> {
+        self.discard_draft(draft_id)
     }
 
     /// Source text, optional language, and the copyable source for each **CodeBlock**
@@ -7532,5 +7708,190 @@ mod tests {
         assert_eq!(row.unread_count, 3);
         assert!(row.mentioned);
         assert!(row.selected);
+    }
+
+    #[test]
+    fn pro_stream_groups_consecutive_same_author_messages() {
+        let acct = AccountId("teams:org:1".into());
+        let config = HubConfig {
+            accounts: vec![AccountConfig {
+                id: acct.clone(),
+                display_name: "Joe Meier".into(),
+                provider: ProviderKind::TeamsOrg,
+                context: ContextKind::Work,
+            }],
+            ..HubConfig::default()
+        };
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(config, Box::new(store)).expect("boot");
+        hub.cached_conversations.push(ConversationSummary {
+            id: "19:mara".into(),
+            account_id: acct,
+            context: ContextKind::Work,
+            kind: ConversationKind::Direct,
+            title: "Mara Vance".into(),
+            unread_count: 0,
+            latest_line: "ok".into(),
+            presence: None,
+            direct_participant_email: None,
+        });
+        hub.open_thread = Some(OpenThread {
+            conversation_id: "19:mara".into(),
+            lines: vec![
+                ChatLine::plain("1", "Erste Nachricht"),
+                ChatLine::plain("2", "Zweite Nachricht von Mara"),
+                ChatLine::plain("3", "Meine Antwort").with_from_self(true),
+                ChatLine::plain("4", "Noch ein Nachtrag").with_from_self(true),
+            ],
+        });
+
+        let stream = hub.open_pro_stream_messages();
+        assert_eq!(stream.len(), 4);
+        assert!(!stream[0].from_self);
+        assert!(!stream[0].grouped);
+        assert_eq!(stream[0].author_label, "Mara Vance");
+        assert_eq!(stream[0].initials, "MV");
+
+        assert!(!stream[1].from_self);
+        assert!(stream[1].grouped);
+
+        assert!(stream[2].from_self);
+        assert!(!stream[2].grouped);
+        assert_eq!(stream[2].author_label, "Joe Meier");
+        assert_eq!(stream[2].initials, "JM");
+
+        assert!(stream[3].from_self);
+        assert!(stream[3].grouped);
+    }
+
+    #[test]
+    fn open_composer_identity_formats_account_and_provider_for_active_conversation() {
+        let acct = AccountId("teams:org:1".into());
+        let config = HubConfig {
+            accounts: vec![AccountConfig {
+                id: acct.clone(),
+                display_name: "joe@acme.example.com".into(),
+                provider: ProviderKind::TeamsOrg,
+                context: ContextKind::Work,
+            }],
+            ..HubConfig::default()
+        };
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(config, Box::new(store)).expect("boot");
+        assert_eq!(hub.open_composer_identity(), None);
+
+        hub.cached_conversations.push(ConversationSummary {
+            id: "19:mara".into(),
+            account_id: acct,
+            context: ContextKind::Work,
+            kind: ConversationKind::Direct,
+            title: "Mara Vance".into(),
+            unread_count: 0,
+            latest_line: "ok".into(),
+            presence: None,
+            direct_participant_email: None,
+        });
+        hub.open_thread = Some(OpenThread {
+            conversation_id: "19:mara".into(),
+            lines: Vec::new(),
+        });
+
+        let de = hub.open_composer_identity().expect("de identity");
+        assert_eq!(de.prefix, "Antworten als");
+        assert_eq!(de.account_provider, "joe@acme.example.com · Teams Org");
+        assert_eq!(de.full_label, "Antworten als joe@acme.example.com · Teams Org");
+
+        hub.set_interface_language(InterfaceLanguage::English)
+            .expect("english");
+        let en = hub.open_composer_identity().expect("en identity");
+        assert_eq!(en.prefix, "Reply as");
+        assert_eq!(en.account_provider, "joe@acme.example.com · Teams Org");
+        assert_eq!(en.full_label, "Reply as joe@acme.example.com · Teams Org");
+    }
+
+    #[test]
+    fn open_conversation_inline_draft_surfaces_and_applies_without_sending() {
+        use xbabel_core::{DraftProposal, DraftProposalKind};
+        use xbabel_store::DraftStore;
+
+        let acct = AccountId("teams:org:1".into());
+        let mut store = SqliteHubStore::open_in_memory().expect("store");
+        store
+            .create_draft(&DraftProposal {
+                id: "draft-inline-1".into(),
+                kind: DraftProposalKind::ChatReply,
+                context_id: ContextKind::Work,
+                account_id: acct,
+                conversation_id: Some("19:mara".into()),
+                body: "Klingt gut, ich schaue mir den PR um 14:00 an.".into(),
+                event_id: None,
+                title: None,
+                start_epoch_secs: None,
+                end_epoch_secs: None,
+                description: None,
+                location: None,
+            })
+            .expect("create draft");
+        let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+        hub.open_thread = Some(OpenThread {
+            conversation_id: "19:mara".into(),
+            lines: Vec::new(),
+        });
+
+        let inline = hub
+            .open_conversation_inline_draft()
+            .expect("inline draft for open conversation");
+        assert_eq!(inline.draft_id, "draft-inline-1");
+        assert_eq!(
+            inline.body,
+            "Klingt gut, ich schaue mir den PR um 14:00 an."
+        );
+
+        let applied = hub
+            .apply_inline_conversation_draft(&inline.draft_id)
+            .expect("apply draft");
+        assert_eq!(applied, "Klingt gut, ich schaue mir den PR um 14:00 an.");
+        assert_eq!(hub.open_conversation_inline_draft(), None);
+        // Never auto-sends: thread lines remain empty.
+        assert!(hub.open_thread().expect("open").lines.is_empty());
+        // Prefill is staged for the composer.
+        let prefill = hub.take_composer_prefill().expect("prefill");
+        assert_eq!(prefill.body, applied);
+    }
+
+    #[test]
+    fn dismissing_inline_conversation_draft_removes_it_without_prefill() {
+        use xbabel_core::{DraftProposal, DraftProposalKind};
+        use xbabel_store::DraftStore;
+
+        let acct = AccountId("teams:org:1".into());
+        let mut store = SqliteHubStore::open_in_memory().expect("store");
+        store
+            .create_draft(&DraftProposal {
+                id: "draft-inline-dismiss".into(),
+                kind: DraftProposalKind::ChatReply,
+                context_id: ContextKind::Work,
+                account_id: acct,
+                conversation_id: Some("19:mara".into()),
+                body: "Bitte verwerfen".into(),
+                event_id: None,
+                title: None,
+                start_epoch_secs: None,
+                end_epoch_secs: None,
+                description: None,
+                location: None,
+            })
+            .expect("create draft");
+        let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+        hub.open_thread = Some(OpenThread {
+            conversation_id: "19:mara".into(),
+            lines: Vec::new(),
+        });
+
+        assert!(hub.open_conversation_inline_draft().is_some());
+        hub.dismiss_inline_conversation_draft("draft-inline-dismiss")
+            .expect("dismiss");
+        assert_eq!(hub.open_conversation_inline_draft(), None);
+        assert!(hub.take_composer_prefill().is_none());
     }
 }

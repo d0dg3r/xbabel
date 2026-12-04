@@ -4,13 +4,13 @@
 
 **Blocked by:** 01, 03
 
-**Status:** ready-for-agent
+**Status:** done
 
 **Touches:** `crates/xbabel-app/src/controller/chats.rs`, `crates/xbabel-app/src/surface.rs`, `crates/xbabel-app/src/ui_calendar.rs`
 
-- [ ] `surface.rs` defines the Pro-Stream layout and paint roles (left-aligned stream, own-message 2px Champagne accent bar + subtle wash, grouped-message gutter, `JetBrains Mono` **CodeBlock** card roles, elevated composer border/focus ring).
-- [ ] `HubController` computes message grouping for consecutive messages from the same author within a **Conversation** or **Channel**.
-- [ ] `HubController` exposes the explicit composer identity label (*"Antworten als `<Account> · <Provider>`"*) for the active **Conversation** so the user always sees which **Account** will send.
-- [ ] `HubController` surfaces any matching pending **DraftProposal** inline for the active **Conversation**, supporting apply-into-composer (without auto-sending) and dismiss.
-- [ ] `render_chats` center pane renders the Pro-Stream, **CodeBlock** cards with copy feedback, inline **Babelfish** draft banner, and upgraded composer.
-- [ ] `surface` and `HubController` seam tests pass and `./scripts/quality-gate.sh` is green.
+- [x] `surface.rs` defines the Pro-Stream layout and paint roles (left-aligned stream, own-message 2px Champagne accent bar + subtle wash, grouped-message gutter, `JetBrains Mono` **CodeBlock** card roles, elevated composer border/focus ring).
+- [x] `HubController` computes message grouping for consecutive messages from the same author within a **Conversation** or **Channel**.
+- [x] `HubController` exposes the explicit composer identity label (*"Antworten als `<Account> · <Provider>`"*) for the active **Conversation** so the user always sees which **Account** will send.
+- [x] `HubController` surfaces any matching pending **DraftProposal** inline for the active **Conversation**, supporting apply-into-composer (without auto-sending) and dismiss.
+- [x] `render_chats` center pane renders the Pro-Stream, **CodeBlock** cards with copy feedback, inline **Babelfish** draft banner, and upgraded composer.
+- [x] `surface` and `HubController` seam tests pass and `./scripts/quality-gate.sh` is green.

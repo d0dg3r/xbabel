@@ -353,6 +353,7 @@ pub use call_cockpit::{CockpitParticipantChip, CockpitWidgetPanel, CockpitWidget
 pub use call_history::CallHistoryFilter;
 #[cfg(test)]
 pub use chats::CallNoiseOption;
+#[cfg_attr(not(test), allow(unused_imports))]
 pub use chats::MessagePlacement;
 pub use chats::{
     CallActions, CallAudioPopoverState, CallStageLayout, CallStageViewModel, ChatTriageTab,

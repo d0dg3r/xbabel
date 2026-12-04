@@ -672,12 +672,14 @@ pub enum MessageSide {
 }
 
 /// Background of one message. The own wash is not a filled button.
+#[cfg_attr(not(test), allow(dead_code))]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct MessageBubblePaint {
     pub background: SurfaceColor,
 }
 
 /// Own messages use the quiet gold wash. Other messages use the card surface.
+#[cfg_attr(not(test), allow(dead_code))]
 pub fn message_bubble(side: MessageSide) -> MessageBubblePaint {
     let background = match side {
         MessageSide::Own => ChromeRole::QuietGoldTint.color(),
@@ -687,6 +689,7 @@ pub fn message_bubble(side: MessageSide) -> MessageBubblePaint {
 }
 
 /// How the code card is painted.
+#[cfg_attr(not(test), allow(dead_code))]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct CodeBlockCardPaint {
     pub surface: SurfaceColor,
@@ -705,6 +708,7 @@ const CODE_SYNTAX: &[SurfaceColor] = &[
 
 /// The code card sits on the card surface. The source is monospace.
 /// A known language uses the muted syntax colors. An unknown language stays plain.
+#[cfg_attr(not(test), allow(dead_code))]
 pub fn code_block_card(language: Option<&str>) -> CodeBlockCardPaint {
     CodeBlockCardPaint {
         surface: ChromeRole::Card.color(),
@@ -1337,6 +1341,132 @@ pub fn chat_list_pane_geometry() -> ChatListPaneGeometry {
         provider_micro_badge_size_px: 15,
         presence_dot_size_px: 8,
         timestamp_font_family: "JetBrains Mono",
+    }
+}
+
+/// Obsidian Craft left-aligned **Pro-Stream** transcript geometry (ADR-0025; `spikes/hub-premium-ui`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ProStreamLayout {
+    pub left_aligned: bool,
+    pub max_measure_px: u16,
+    pub canvas_bg: SurfaceColor,
+    pub gutter_width_px: u16,
+    pub row_gap_px: u16,
+    pub grouped_pad_top_px: u16,
+    pub grouped_pad_bottom_px: u16,
+    pub avatar_size_px: u16,
+    pub timestamp_font_family: &'static str,
+}
+
+pub fn pro_stream_layout() -> ProStreamLayout {
+    ProStreamLayout {
+        left_aligned: true,
+        max_measure_px: 880,
+        canvas_bg: ObsidianElevation::Workspace.color(),
+        gutter_width_px: 30,
+        row_gap_px: 2,
+        grouped_pad_top_px: 2,
+        grouped_pad_bottom_px: 4,
+        avatar_size_px: 30,
+        timestamp_font_family: "JetBrains Mono",
+    }
+}
+
+/// Obsidian Craft **Pro-Stream** row paint for own vs peer messages (ADR-0025).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ProStreamMessagePaint {
+    pub background: Option<SurfaceColor>,
+    pub accent_bar_width_px: u16,
+    pub accent_bar_color: Option<SurfaceColor>,
+    pub author_color: SurfaceColor,
+    pub body_color: SurfaceColor,
+    pub timestamp_color: SurfaceColor,
+}
+
+pub fn pro_stream_message(side: MessageSide) -> ProStreamMessagePaint {
+    match side {
+        MessageSide::Own => ProStreamMessagePaint {
+            background: Some(ObsidianAccent::SubtleWash.color()),
+            accent_bar_width_px: 2,
+            accent_bar_color: Some(ObsidianAccent::Champagne.color()),
+            author_color: ObsidianAccent::Champagne.color(),
+            body_color: SurfaceColor::Opaque(0xE2_E7_EF),
+            timestamp_color: ObsidianText::Muted.color(),
+        },
+        MessageSide::Other => ProStreamMessagePaint {
+            background: None,
+            accent_bar_width_px: 2,
+            accent_bar_color: None,
+            author_color: ObsidianText::Primary.color(),
+            body_color: SurfaceColor::Opaque(0xE2_E7_EF),
+            timestamp_color: ObsidianText::Muted.color(),
+        },
+    }
+}
+
+/// Obsidian Craft **CodeBlock** card roles (`#0D1015` body, `#191E27` header, `JetBrains Mono`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ProStreamCodeCardPaint {
+    pub body_bg: SurfaceColor,
+    pub header_bg: SurfaceColor,
+    pub border: SurfaceColor,
+    pub header_divider: SurfaceColor,
+    pub source_family: &'static str,
+    pub language_color: SurfaceColor,
+    pub copy_text: SurfaceColor,
+    pub copied_text: SurfaceColor,
+    pub syntax_colors: &'static [SurfaceColor],
+}
+
+pub fn pro_stream_code_card(language: Option<&str>) -> ProStreamCodeCardPaint {
+    ProStreamCodeCardPaint {
+        body_bg: ObsidianElevation::CodeBody.color(),
+        header_bg: ObsidianElevation::Elevated.color(),
+        border: ObsidianBorder::Default.color(),
+        header_divider: ObsidianBorder::Subtle.color(),
+        source_family: "JetBrains Mono",
+        language_color: ObsidianText::Muted.color(),
+        copy_text: ObsidianText::Secondary.color(),
+        copied_text: ObsidianAccent::Champagne.color(),
+        syntax_colors: if language.is_some() { CODE_SYNTAX } else { &[] },
+    }
+}
+
+/// Obsidian Craft elevated composer and inline **Babelfish** draft banner roles (ADR-0025).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ComposerSurfacePaint {
+    pub background: SurfaceColor,
+    pub border: SurfaceColor,
+    pub focus_ring: Option<SurfaceColor>,
+    pub identity_divider: SurfaceColor,
+    pub identity_text: SurfaceColor,
+    pub identity_account_text: SurfaceColor,
+    pub send_fill: SurfaceColor,
+    pub send_text: SurfaceColor,
+    pub draft_banner_bg: SurfaceColor,
+    pub draft_banner_border: SurfaceColor,
+    pub draft_badge_bg: SurfaceColor,
+    pub draft_badge_text: SurfaceColor,
+}
+
+pub fn composer_surface(focused: bool) -> ComposerSurfacePaint {
+    ComposerSurfacePaint {
+        background: ObsidianElevation::Elevated.color(),
+        border: if focused {
+            ObsidianAccent::Border.color()
+        } else {
+            ObsidianBorder::Default.color()
+        },
+        focus_ring: focused.then(|| ObsidianAccent::SubtleWash.color()),
+        identity_divider: ObsidianBorder::Subtle.color(),
+        identity_text: ObsidianText::Muted.color(),
+        identity_account_text: ObsidianText::Secondary.color(),
+        send_fill: ObsidianAccent::Champagne.color(),
+        send_text: ObsidianAccent::OnChampagne.color(),
+        draft_banner_bg: ObsidianElevation::Elevated.color(),
+        draft_banner_border: ObsidianAccent::Border.color(),
+        draft_badge_bg: ObsidianAccent::Tint.color(),
+        draft_badge_text: ObsidianAccent::Champagne.color(),
     }
 }
 
@@ -3312,5 +3442,64 @@ mod tests {
         assert_eq!(pane.provider_micro_badge_size_px, 15);
         assert_eq!(pane.presence_dot_size_px, 8);
         assert_eq!(pane.timestamp_font_family, "JetBrains Mono");
+    }
+
+    #[test]
+    fn pro_stream_layout_is_left_aligned_with_880px_measure() {
+        let layout = pro_stream_layout();
+        assert!(layout.left_aligned);
+        assert_eq!(layout.max_measure_px, 880);
+        assert_eq!(layout.canvas_bg, ObsidianElevation::Workspace.color());
+        assert_eq!(layout.gutter_width_px, 30);
+        assert_eq!(layout.avatar_size_px, 30);
+        assert_eq!(layout.timestamp_font_family, "JetBrains Mono");
+    }
+
+    #[test]
+    fn pro_stream_own_message_uses_champagne_bar_and_subtle_wash() {
+        let own = pro_stream_message(MessageSide::Own);
+        assert_eq!(own.accent_bar_width_px, 2);
+        assert_eq!(own.accent_bar_color, Some(ObsidianAccent::Champagne.color()));
+        assert_eq!(own.background, Some(ObsidianAccent::SubtleWash.color()));
+        assert_eq!(own.author_color, ObsidianAccent::Champagne.color());
+
+        let other = pro_stream_message(MessageSide::Other);
+        assert_eq!(other.accent_bar_width_px, 2);
+        assert_eq!(other.accent_bar_color, None);
+        assert_eq!(other.background, None);
+        assert_eq!(other.author_color, ObsidianText::Primary.color());
+    }
+
+    #[test]
+    fn pro_stream_code_card_uses_obsidian_code_body_elevated_header_and_jetbrains_mono() {
+        let rust_card = pro_stream_code_card(Some("rust"));
+        assert_eq!(rust_card.body_bg, ObsidianElevation::CodeBody.color());
+        assert_eq!(rust_card.header_bg, ObsidianElevation::Elevated.color());
+        assert_eq!(rust_card.border, ObsidianBorder::Default.color());
+        assert_eq!(rust_card.header_divider, ObsidianBorder::Subtle.color());
+        assert_eq!(rust_card.source_family, "JetBrains Mono");
+        assert_eq!(rust_card.copy_text, ObsidianText::Secondary.color());
+        assert_eq!(rust_card.copied_text, ObsidianAccent::Champagne.color());
+        assert!(!rust_card.syntax_colors.is_empty());
+
+        let plain_card = pro_stream_code_card(None);
+        assert_eq!(plain_card.source_family, "JetBrains Mono");
+        assert!(plain_card.syntax_colors.is_empty());
+    }
+
+    #[test]
+    fn composer_surface_elevates_box_with_focus_ring_and_champagne_send() {
+        let idle = composer_surface(false);
+        assert_eq!(idle.background, ObsidianElevation::Elevated.color());
+        assert_eq!(idle.border, ObsidianBorder::Default.color());
+        assert_eq!(idle.focus_ring, None);
+        assert_eq!(idle.send_fill, ObsidianAccent::Champagne.color());
+        assert_eq!(idle.send_text, ObsidianAccent::OnChampagne.color());
+        assert_eq!(idle.draft_banner_bg, ObsidianElevation::Elevated.color());
+        assert_eq!(idle.draft_banner_border, ObsidianAccent::Border.color());
+
+        let focused = composer_surface(true);
+        assert_eq!(focused.border, ObsidianAccent::Border.color());
+        assert_eq!(focused.focus_ring, Some(ObsidianAccent::SubtleWash.color()));
     }
 }
