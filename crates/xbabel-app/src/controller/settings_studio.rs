@@ -41,19 +41,6 @@ impl HubController {
                     SettingsField::PersonalDefaultCalendar,
                 ],
             },
-            SettingsStudioCard {
-                title: match self.interface_language {
-                    InterfaceLanguage::German => "Anrufgeräte",
-                    InterfaceLanguage::English => "Call devices",
-                }
-                .into(),
-                subtitle: None,
-                fields: vec![
-                    SettingsField::HubCallMicrophone,
-                    SettingsField::HubCallSpeaker,
-                    SettingsField::HubCallCamera,
-                ],
-            },
         ]
     }
 
@@ -175,10 +162,9 @@ mod tests {
         assert!(fields.contains(&SettingsField::PersonalQuietHours));
         assert!(fields.contains(&SettingsField::WorkDefaultCalendar));
         assert!(fields.contains(&SettingsField::PersonalDefaultCalendar));
-        assert!(fields.contains(&SettingsField::HubCallMicrophone));
-        assert!(fields.contains(&SettingsField::HubCallSpeaker));
-        assert!(fields.contains(&SettingsField::HubCallCamera));
-        assert_eq!(cards.len(), 3);
+        assert!(fields.contains(&SettingsField::HubTextSize));
+        assert!(!fields.contains(&SettingsField::HubCallMicrophone));
+        assert_eq!(cards.len(), 2);
     }
 
     #[test]
@@ -198,10 +184,34 @@ mod tests {
             vec![
                 "Sprache & Darstellung".to_string(),
                 "Ruhezeiten & Standardkalender pro Kontext".to_string(),
-                "Anrufgeräte".to_string(),
             ]
         );
         assert!(!titles.iter().any(|title| title.contains('ß')));
+    }
+
+    #[test]
+    fn call_devices_live_on_the_devices_area_not_the_hub_card() {
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+        hub.resolve_interface_language("de");
+        let titles: Vec<String> = hub
+            .settings_hub_studio_cards()
+            .into_iter()
+            .map(|card| card.title)
+            .collect();
+        assert!(!titles.iter().any(|title| title == "Anrufgeräte"));
+        let devices = hub.settings_fields(SettingsArea::Devices);
+        assert!(devices.contains(&SettingsField::HubCallMicrophone));
+        assert!(devices.contains(&SettingsField::HubCallSpeaker));
+        assert!(devices.contains(&SettingsField::HubCallCamera));
+        assert!(
+            hub.settings_fields(SettingsArea::Hub)
+                .contains(&SettingsField::HubTextSize)
+        );
+        assert!(
+            !hub.settings_fields(SettingsArea::Hub)
+                .contains(&SettingsField::HubCallMicrophone)
+        );
     }
 
     #[test]

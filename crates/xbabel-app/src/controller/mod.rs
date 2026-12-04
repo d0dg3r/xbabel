@@ -224,6 +224,8 @@ pub struct HubController {
     call_cameras_refreshed: bool,
     /// Saved **HubCallDevices** were already applied for the **Call** that is up.
     hub_call_devices_applied: bool,
+    /// Live self-view mirror for the **Call** that is up. The saved mirror is separate.
+    call_self_view_mirrored: bool,
     hub_listed_outputs: Vec<xbabel_core::AudioDevice>,
     hub_listed_cameras: Vec<xbabel_core::CameraDevice>,
     selected_audio_input: xbabel_core::DeviceChoice,
@@ -325,7 +327,7 @@ pub use session_lifecycle::{CdpGraphProbe, HubOpenMode};
 #[allow(unused_imports)]
 pub(crate) use session_lifecycle::{LiveTeamsEvent, TokioLiveTeamsBridge};
 pub use settings_accounts::{SettingsAccountAction, SettingsAccountStatus};
-pub use settings_areas::{SettingsArea, SettingsAreaEntry, SettingsField};
+pub use settings_areas::{SettingsArea, SettingsAreaEntry, SettingsField, SettingsPageShape};
 #[allow(unused_imports)]
 pub use settings_catalog::{
     OnboardingFieldFlags, OnboardingProviderCatalogEntry, OnboardingProviderKind,
@@ -426,6 +428,7 @@ impl HubController {
             call_audio_refreshed: false,
             call_cameras_refreshed: false,
             hub_call_devices_applied: false,
+            call_self_view_mirrored: true,
             hub_listed_outputs: Vec::new(),
             hub_listed_cameras: Vec::new(),
             selected_audio_input: xbabel_core::DeviceChoice::SystemDefault,

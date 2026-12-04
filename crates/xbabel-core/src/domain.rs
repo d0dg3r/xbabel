@@ -423,7 +423,8 @@ pub enum DeviceChoice {
 }
 
 /// Noise suppression level for outgoing **Call** microphone audio.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize)]
+#[serde(rename_all = "snake_case")]
 pub enum NoiseSuppression {
     /// DeepFilterNet3 ML noise suppression with automatic WebRTC-NS fallback.
     #[default]
@@ -432,6 +433,23 @@ pub enum NoiseSuppression {
     Low,
     /// Noise suppression off (raw / music mode).
     Off,
+}
+
+impl<'de> Deserialize<'de> for NoiseSuppression {
+    fn deserialize<D>(deserializer: D) -> Result<Self, D::Error>
+    where
+        D: serde::Deserializer<'de>,
+    {
+        let raw = match String::deserialize(deserializer) {
+            Ok(raw) => raw,
+            Err(_) => return Ok(Self::Auto),
+        };
+        Ok(match raw.as_str() {
+            "low" => Self::Low,
+            "off" => Self::Off,
+            _ => Self::Auto,
+        })
+    }
 }
 
 /// Framework-free microphone processing settings for a **Call**.
