@@ -63,11 +63,6 @@ impl XbabelHubView {
         V: Fn(&mut Self, &mut Window, &mut Context<Self>) + 'static,
     {
         let obsidian = surface::settings_obsidian_surface();
-        let paint = surface::settings_choice(if active {
-            surface::NavigationState::Active
-        } else {
-            surface::NavigationState::Inactive
-        });
         let mut body = surface::settings_body();
         body.size_px = self.step_size(surface::ShellStep::Body);
         let mut meta = surface::settings_meta();
@@ -75,21 +70,22 @@ impl XbabelHubView {
         let id = settings_area_button_id(entry.area);
         let subtitle = entry.subtitle.clone();
         let badge = entry.count_badge.clone();
+        let hover_bg = Self::settings_rgba(surface::ObsidianElevation::Hover.color());
+        let active_text = Self::settings_rgba(surface::ObsidianAccent::Champagne.color());
+        let text_secondary = Self::settings_rgba(surface::ObsidianText::Secondary.color());
+        let text_primary = Self::settings_rgba(surface::ObsidianText::Primary.color());
         div()
             .id(id)
-            .px_2()
-            .py_1()
+            .px(px(10.))
+            .py(px(7.))
             .gap_0p5()
-            .rounded_md()
-            .border_1()
-            .border_color(Self::settings_rgba(if active {
-                obsidian.active_border
-            } else {
-                obsidian.border_subtle
-            }))
+            .rounded(px(6.))
             .cursor_pointer()
-            .when_some(paint.background, |row, background| {
-                row.bg(Self::settings_rgba(background))
+            .when(active, |row| {
+                row.bg(Self::settings_rgba(obsidian.active_tint))
+            })
+            .when(!active, |row| {
+                row.hover(move |s| s.bg(hover_bg).text_color(text_primary))
             })
             .on_click(cx.listener(move |this, _, window, cx| {
                 on_click(this, window, cx);
@@ -104,9 +100,13 @@ impl XbabelHubView {
                     .child(
                         div()
                             .font_family(body.family)
-                            .font_weight(FontWeight(f32::from(body.weight)))
-                            .text_size(px(f32::from(body.size_px)))
-                            .text_color(Self::settings_rgba(paint.text))
+                            .font_weight(if active {
+                                FontWeight::MEDIUM
+                            } else {
+                                FontWeight(f32::from(body.weight))
+                            })
+                            .text_size(px(13.))
+                            .text_color(if active { active_text } else { text_secondary })
                             .child(entry.name),
                     )
                     .when_some(badge, |row, badge| {
@@ -415,7 +415,25 @@ impl XbabelHubView {
                                                             .child(self.hub.settings_name_label()),
                                                     )
                                                     .child(
-                                                        Input::new(&self.account_label_input)
+                                                        div()
+                                                            .px(px(9.))
+                                                            .py(px(5.))
+                                                            .rounded(px(6.))
+                                                            .bg(Self::settings_rgba(
+                                                                surface::ObsidianElevation::Input
+                                                                    .color(),
+                                                            ))
+                                                            .border_1()
+                                                            .border_color(Self::settings_rgba(
+                                                                surface::ObsidianBorder::Default
+                                                                    .color(),
+                                                            ))
+                                                            .child(
+                                                                Input::new(
+                                                                    &self.account_label_input,
+                                                                )
+                                                                .appearance(false),
+                                                            )
                                                             .id("settings-account-label"),
                                                     ),
                                             )
@@ -501,7 +519,24 @@ impl XbabelHubView {
                                             .text_color(Self::settings_rgba(meta.color))
                                             .child(form.identity),
                                     )
-                                    .child(Input::new(&self.reauth_secret_input).mask_toggle()),
+                                    .child(
+                                        div()
+                                            .px(px(9.))
+                                            .py(px(5.))
+                                            .rounded(px(6.))
+                                            .bg(Self::settings_rgba(
+                                                surface::ObsidianElevation::Input.color(),
+                                            ))
+                                            .border_1()
+                                            .border_color(Self::settings_rgba(
+                                                surface::ObsidianBorder::Default.color(),
+                                            ))
+                                            .child(
+                                                Input::new(&self.reauth_secret_input)
+                                                    .appearance(false)
+                                                    .mask_toggle(),
+                                            ),
+                                    ),
                             )
                         },
                     )
@@ -2332,7 +2367,9 @@ impl XbabelHubView {
                 el.overflow_y_scroll()
             })
             .gap_4()
-            .p_4()
+            .px(px(28.))
+            .py(px(24.))
+            .max_w(px(820.))
             .when(selected == SettingsArea::Accounts, |column| {
                 if let Some(detail) = self.render_settings_account_detail(&filled_gold, cx) {
                     column.child(detail)

@@ -1353,7 +1353,6 @@ impl XbabelHubView {
         let text_secondary = surface_rgba(surface::ObsidianText::Secondary.color());
         let text_muted = surface_rgba(surface::ObsidianText::Muted.color());
         let accent = surface_rgba(surface::ObsidianAccent::Champagne.color());
-        let on_accent = surface_rgba(surface::ObsidianAccent::OnChampagne.color());
 
         let self_badge = self.hub.topbar_self_badge();
         let presence_color = surface_rgba(surface::presence_status_color(self_badge.presence));
@@ -1421,17 +1420,10 @@ impl XbabelHubView {
                             .items_center()
                             .gap(px(8.))
                             .child(
-                                div()
-                                    .size(px(22.))
-                                    .rounded(px(6.))
-                                    .bg(accent)
-                                    .flex()
-                                    .items_center()
-                                    .justify_center()
-                                    .text_size(px(12.))
-                                    .font_weight(FontWeight::BOLD)
-                                    .text_color(on_accent)
-                                    .child("x"),
+                                svg()
+                                    .path("icons/xbabel-mark.svg")
+                                    .size(px(26.))
+                                    .text_color(accent),
                             )
                             .child(
                                 div()
@@ -1701,6 +1693,11 @@ struct HubAssets;
 
 impl AssetSource for HubAssets {
     fn load(&self, path: &str) -> Result<Option<std::borrow::Cow<'static, [u8]>>> {
+        if path == "icons/xbabel-mark.svg" {
+            return Ok(Some(std::borrow::Cow::Borrowed(include_bytes!(
+                "../../../assets/icons/xbabel-mark.svg"
+            ))));
+        }
         if let Some(icon) = surface::LucideIcon::all()
             .into_iter()
             .find(|icon| icon.asset_path() == path)
