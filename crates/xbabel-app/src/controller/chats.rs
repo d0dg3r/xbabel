@@ -23,6 +23,14 @@ pub enum MessagePlacement {
     Left,
 }
 
+/// A **CodeBlock** on the open **Conversation** or **Channel**.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct OpenCodeBlock {
+    pub source: String,
+    pub language: Option<String>,
+    pub copy_source: String,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CallBanner {
     pub account_id: AccountId,
@@ -999,6 +1007,30 @@ impl HubController {
                         } else {
                             MessagePlacement::Left
                         }
+                    })
+                    .collect()
+            })
+            .unwrap_or_default()
+    }
+
+    /// Source text, optional language, and the copyable source for each **CodeBlock**
+    /// on the open **Conversation** or **Channel**.
+    pub fn open_code_blocks(&self) -> Vec<OpenCodeBlock> {
+        self.open_thread
+            .as_ref()
+            .map(|open| {
+                open.lines
+                    .iter()
+                    .flat_map(|line| &line.parts)
+                    .filter_map(|part| match part {
+                        xbabel_core::MessagePart::CodeBlock { source, language } => {
+                            Some(OpenCodeBlock {
+                                source: source.clone(),
+                                language: language.clone(),
+                                copy_source: source.clone(),
+                            })
+                        }
+                        _ => None,
                     })
                     .collect()
             })
@@ -5874,5 +5906,118 @@ mod tests {
             hub.open_message_placements(),
             vec![MessagePlacement::Left, MessagePlacement::Right]
         );
+    }
+
+    #[test]
+    fn hub_exposes_code_block_source_language_and_copy_on_an_open_conversation() {
+        use xbabel_core::MessagePart;
+
+        let org = AccountId("teams-org".into());
+        let direct = "19:ada_me@unq.gbl.spaces";
+        let config = HubConfig {
+            accounts: vec![AccountConfig {
+                id: org.clone(),
+                display_name: "Arbeit".into(),
+                provider: ProviderKind::TeamsOrg,
+                context: ContextKind::Work,
+            }],
+            ..HubConfig::default()
+        };
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(config, Box::new(store)).expect("boot");
+        hub.attach_org_library_chat(
+            TeamsOrgLibraryChat::connected(
+                org.clone(),
+                vec![ConversationSummary {
+                    id: direct.into(),
+                    account_id: org,
+                    context: ContextKind::Work,
+                    kind: ConversationKind::Direct,
+                    title: "Ada".into(),
+                    unread_count: 0,
+                    latest_line: "See this".into(),
+                    presence: None,
+                    direct_participant_email: None,
+                }],
+            )
+            .with_conversation_messages(
+                direct,
+                vec![ChatLine {
+                    id: "1".into(),
+                    body: "See this".into(),
+                    parts: vec![MessagePart::CodeBlock {
+                        source: "let x = 1;".into(),
+                        language: Some("rust".into()),
+                    }],
+                    edited: false,
+                    deleted: false,
+                    from_self: false,
+                }],
+                1,
+            ),
+        );
+        hub.refresh_live_inbox();
+        hub.open_conversation(direct).expect("Conversation");
+
+        let blocks = hub.open_code_blocks();
+        assert_eq!(blocks.len(), 1);
+        assert_eq!(blocks[0].source, "let x = 1;");
+        assert_eq!(blocks[0].language.as_deref(), Some("rust"));
+        assert_eq!(blocks[0].copy_source, "let x = 1;");
+    }
+
+    #[test]
+    fn hub_exposes_a_code_block_without_a_language_on_an_open_channel() {
+        use xbabel_core::MessagePart;
+
+        let org = AccountId("teams-org".into());
+        let channel = "19:channel-general@thread.tacv2";
+        let config = HubConfig {
+            accounts: vec![AccountConfig {
+                id: org.clone(),
+                display_name: "Arbeit".into(),
+                provider: ProviderKind::TeamsOrg,
+                context: ContextKind::Work,
+            }],
+            ..HubConfig::default()
+        };
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(config, Box::new(store)).expect("boot");
+        hub.attach_org_library_chat(
+            TeamsOrgLibraryChat::connected_with_channels(
+                org.clone(),
+                Vec::new(),
+                vec![ChannelSummary {
+                    id: channel.into(),
+                    account_id: org,
+                    title: "General".into(),
+                    unread_count: 0,
+                    latest_line: "notes".into(),
+                }],
+            )
+            .with_conversation_messages(
+                channel,
+                vec![ChatLine {
+                    id: "9".into(),
+                    body: "notes".into(),
+                    parts: vec![MessagePart::CodeBlock {
+                        source: "print(1)".into(),
+                        language: None,
+                    }],
+                    edited: false,
+                    deleted: false,
+                    from_self: true,
+                }],
+                9,
+            ),
+        );
+        hub.refresh_live_inbox();
+        hub.open_channel(channel).expect("Channel");
+
+        let blocks = hub.open_code_blocks();
+        assert_eq!(blocks.len(), 1);
+        assert_eq!(blocks[0].source, "print(1)");
+        assert_eq!(blocks[0].language, None);
+        assert_eq!(blocks[0].copy_source, "print(1)");
     }
 }

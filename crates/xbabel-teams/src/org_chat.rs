@@ -19,7 +19,7 @@ use session::{ApiResponse, Request};
 use xbabel_core::{
     AccountId, ChannelSummary, ChatLine, ChatProvider, ContextKind, ConversationKind,
     ConversationSummary, DirectoryPerson, MessagePart, Participant, ProviderError, ReadReceipt,
-    ScheduledMessage, SessionHealth, TypingHint,
+    ScheduledMessage, SessionHealth, TypingHint, split_message_code_blocks,
 };
 
 /// Live Org directory seam used by [`TeamsOrgLibraryChat`] when connected to a live Session/transport.
@@ -528,8 +528,8 @@ impl TeamsOrgLibraryChat {
         conversation_id: &str,
         region: &str,
     ) -> Result<Vec<ChatLine>, ProviderError> {
-        let lines = latest_org_messages_for(transport, conversation_id, region, &self.my_user_id)
-            .await?;
+        let lines =
+            latest_org_messages_for(transport, conversation_id, region, &self.my_user_id).await?;
         let last_arrival_ms = lines
             .last()
             .and_then(|line| line.id.parse().ok())
@@ -1261,7 +1261,7 @@ fn chat_lines_from_messages(messages: &[Value], my_user_id: &str) -> Vec<ChatLin
         .collect()
 }
 
-fn chat_line_from_message(message: &Value, my_user_id: &str) -> Option<ChatLine> {
+pub(crate) fn chat_line_from_message(message: &Value, my_user_id: &str) -> Option<ChatLine> {
     let id = message.get("id").and_then(|value| {
         value.as_str().map(str::to_owned).or_else(|| {
             value
@@ -1270,20 +1270,18 @@ fn chat_line_from_message(message: &Value, my_user_id: &str) -> Option<ChatLine>
                 .or_else(|| value.as_u64().map(|n| n.to_string()))
         })
     })?;
-    let body = message
-        .get("content")
-        .and_then(Value::as_str)
-        .unwrap_or("")
-        .to_string();
+    let raw = message.get("content").and_then(Value::as_str).unwrap_or("");
+    let split = split_message_code_blocks(raw);
     let mut parts = file_parts(message);
     parts.extend(card_parts(message));
     parts.extend(reaction_parts(message));
-    parts.extend(gif_parts(&body));
+    parts.extend(gif_parts(raw));
+    parts.extend(split.code_blocks);
     let edited = property_timestamp_set(message, "edittime");
     let deleted = property_timestamp_set(message, "deletetime");
     Some(ChatLine {
         id,
-        body,
+        body: split.text,
         parts,
         edited,
         deleted,

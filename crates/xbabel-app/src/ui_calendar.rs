@@ -46,6 +46,45 @@ fn today_card_bg() -> Rgba {
     surface_rgba(surface::today_card())
 }
 
+fn code_block_card_el(source: &str, language: Option<&str>) -> AnyElement {
+    let paint = surface::code_block_card(language);
+    let source_color = paint
+        .syntax_colors
+        .first()
+        .copied()
+        .unwrap_or_else(|| surface::ChromeRole::Text.color());
+    let mut card = div()
+        .mt_2()
+        .w_full()
+        .p_2()
+        .rounded_md()
+        .bg(surface_rgba(paint.surface))
+        .font_family(paint.source_family)
+        .text_size(px(13.0))
+        .text_color(surface_rgba(source_color));
+    if let Some(name) = language {
+        card = card.child(
+            div()
+                .font_family("Inter")
+                .text_size(px(12.0))
+                .text_color(surface_rgba(surface::ChromeRole::Muted.color()))
+                .child(name.to_string()),
+        );
+    }
+    let copy = div()
+        .mt_1()
+        .font_family("Inter")
+        .text_size(px(12.0))
+        .text_color(surface_rgba(paint.copy_text))
+        .when_some(paint.copy_fill, |button, fill| {
+            button.bg(surface_rgba(fill))
+        })
+        .child("Kopieren");
+    card.child(source.to_string())
+        .child(copy)
+        .into_any_element()
+}
+
 fn calendar_grid_column_min_w() -> gpui::Pixels {
     surface::shell_geometry_px(surface::shell_geometry().calendar_column_min_width_px)
 }
@@ -485,6 +524,8 @@ impl XbabelHubView {
                         .collect::<Vec<_>>()
                         .join(" · ");
                         let placements = self.hub.open_message_placements();
+                        let open_blocks = self.hub.open_code_blocks();
+                        let mut block_at = 0usize;
                         let mut rows = Vec::new();
                         if !meta_bits.is_empty() {
                             rows.push(Self::shell_text(meta, meta_bits));
@@ -500,17 +541,20 @@ impl XbabelHubView {
                             let parts = line
                                 .parts
                                 .iter()
-                                .map(|part| match part {
+                                .filter_map(|part| match part {
                                     xbabel_core::MessagePart::File { name, .. } => {
-                                        format!("Datei: {name}")
+                                        Some(format!("Datei: {name}"))
                                     }
                                     xbabel_core::MessagePart::AdaptiveCard { card_id, .. } => {
-                                        format!("Karte: {card_id}")
+                                        Some(format!("Karte: {card_id}"))
                                     }
-                                    xbabel_core::MessagePart::Reaction { key, .. } => key.clone(),
+                                    xbabel_core::MessagePart::Reaction { key, .. } => {
+                                        Some(key.clone())
+                                    }
                                     xbabel_core::MessagePart::Gif { title, .. } => {
-                                        format!("GIF: {title}")
+                                        Some(format!("GIF: {title}"))
                                     }
+                                    xbabel_core::MessagePart::CodeBlock { .. } => None,
                                 })
                                 .collect::<Vec<_>>()
                                 .join(" · ");
@@ -531,8 +575,22 @@ impl XbabelHubView {
                                 .py_2()
                                 .rounded_md()
                                 .text_sm()
-                                .bg(surface_rgba(bubble.background))
-                                .child(body);
+                                .bg(surface_rgba(bubble.background));
+                            if !body.is_empty() {
+                                line_el = line_el.child(body);
+                            }
+                            for part in &line.parts {
+                                if let xbabel_core::MessagePart::CodeBlock { .. } = part {
+                                    let shown = open_blocks.get(block_at);
+                                    block_at += 1;
+                                    let source = shown
+                                        .map(|block| block.copy_source.as_str())
+                                        .unwrap_or("");
+                                    let language =
+                                        shown.and_then(|block| block.language.as_deref());
+                                    line_el = line_el.child(code_block_card_el(source, language));
+                                }
+                            }
                             if !parts.is_empty() {
                                 line_el = line_el.child(Self::shell_text(meta, parts));
                             }

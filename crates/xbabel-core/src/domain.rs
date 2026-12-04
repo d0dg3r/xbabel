@@ -748,7 +748,7 @@ pub struct DirectoryPerson {
     pub email: Option<String>,
 }
 
-/// A file, Adaptive Card, reaction, or GIF hanging on a message in a
+/// A file, Adaptive Card, reaction, GIF, or **CodeBlock** on a message in a
 /// **Conversation** or **Channel**.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum MessagePart {
@@ -768,6 +768,203 @@ pub enum MessagePart {
         url: String,
         title: String,
     },
+    CodeBlock {
+        source: String,
+        language: Option<String>,
+    },
+}
+
+/// Message text plus the **CodeBlock**s lifted out of it, in order.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SplitMessage {
+    pub text: String,
+    pub code_blocks: Vec<MessagePart>,
+}
+
+/// Lift fenced blocks and Teams `<pre>` or `<code>` regions out of a message body.
+/// Surrounding words stay the text.
+pub fn split_message_code_blocks(body: &str) -> SplitMessage {
+    let mut text = String::new();
+    let mut code_blocks = Vec::new();
+    let mut rest = body;
+    while !rest.is_empty() {
+        let fence_at = rest.find("```");
+        let pre_at = find_html_tag(rest, "pre");
+        let code_at = find_html_tag(rest, "code");
+        let Some(at) = [fence_at, pre_at, code_at].into_iter().flatten().min() else {
+            text.push_str(rest);
+            break;
+        };
+        text.push_str(&rest[..at]);
+        if rest[at..].starts_with("```") {
+            match take_fenced_block(&rest[at..]) {
+                Some((consumed, block)) => {
+                    code_blocks.push(block);
+                    rest = &rest[at + consumed..];
+                }
+                None => {
+                    text.push_str("```");
+                    rest = &rest[at + 3..];
+                }
+            }
+        } else if let Some((consumed, block)) = take_html_code_block(&rest[at..]) {
+            code_blocks.push(block);
+            rest = &rest[at + consumed..];
+        } else {
+            let ch = rest[at..].chars().next().unwrap_or('`');
+            text.push(ch);
+            rest = &rest[at + ch.len_utf8()..];
+        }
+    }
+    if code_blocks.is_empty() {
+        SplitMessage {
+            text: body.to_string(),
+            code_blocks,
+        }
+    } else {
+        SplitMessage { text, code_blocks }
+    }
+}
+
+fn take_fenced_block(input: &str) -> Option<(usize, MessagePart)> {
+    let rest = input.strip_prefix("```")?;
+    let info_end = rest.find('\n')?;
+    let info = rest[..info_end].trim();
+    if info.contains('`') {
+        return None;
+    }
+    let language = info
+        .split_whitespace()
+        .next()
+        .filter(|token| !token.is_empty())
+        .map(str::to_string);
+    let source_and_close = &rest[info_end + 1..];
+    let mut offset = 0;
+    let close = loop {
+        let found = source_and_close[offset..].find("```")?;
+        let at = offset + found;
+        let at_line_start = at == 0 || source_and_close.as_bytes()[at - 1] == b'\n';
+        if at_line_start {
+            let tail = &source_and_close[at + 3..];
+            let line_rest = tail.split('\n').next().unwrap_or("");
+            if line_rest.trim().is_empty() {
+                break at;
+            }
+        }
+        offset = at + 3;
+        if offset >= source_and_close.len() {
+            return None;
+        }
+    };
+    let source = source_and_close[..close]
+        .trim_end_matches(['\r', '\n'])
+        .to_string();
+    let mut consumed_in_source = close + 3;
+    let tail = &source_and_close[consumed_in_source..];
+    let line_len = tail.find('\n').map_or(tail.len(), |index| index + 1);
+    let closing_line = tail[..line_len].trim_end_matches(['\r', '\n']);
+    if closing_line.trim().is_empty() {
+        consumed_in_source += line_len;
+    }
+    Some((
+        3 + info_end + 1 + consumed_in_source,
+        MessagePart::CodeBlock { source, language },
+    ))
+}
+
+fn find_html_tag(input: &str, name: &str) -> Option<usize> {
+    let lower = input.to_ascii_lowercase();
+    let needle = format!("<{name}");
+    let mut offset = 0;
+    while let Some(found) = lower[offset..].find(&needle) {
+        let at = offset + found;
+        let after = at + needle.len();
+        let boundary = lower.as_bytes().get(after).copied();
+        if boundary.is_none_or(|byte| byte == b'>' || byte == b'/' || byte.is_ascii_whitespace()) {
+            return Some(at);
+        }
+        offset = after;
+    }
+    None
+}
+
+fn take_html_code_block(input: &str) -> Option<(usize, MessagePart)> {
+    let name = if find_html_tag(input, "pre") == Some(0) {
+        "pre"
+    } else if find_html_tag(input, "code") == Some(0) {
+        "code"
+    } else {
+        return None;
+    };
+    let open_end = input.find('>')?;
+    let open_tag = &input[..=open_end];
+    let after = &input[open_end + 1..];
+    let close_at = find_html_close(after, name)?;
+    let inner = &after[..close_at];
+    let consumed = open_end + 1 + close_at + name.len() + 3;
+    let (source, wrapped_language) = if name == "pre" {
+        code_wrapper(inner).unwrap_or_else(|| (inner.to_string(), None))
+    } else {
+        (inner.to_string(), None)
+    };
+    Some((
+        consumed,
+        MessagePart::CodeBlock {
+            source: decode_html(&source),
+            language: language_from_tag(open_tag).or(wrapped_language),
+        },
+    ))
+}
+
+fn decode_html(text: &str) -> String {
+    text.replace("&amp;", "&")
+        .replace("&lt;", "<")
+        .replace("&gt;", ">")
+        .replace("&quot;", "\"")
+}
+
+/// One `<code>` element that fills a `<pre>`, so the pair stays one **CodeBlock**.
+fn code_wrapper(inner: &str) -> Option<(String, Option<String>)> {
+    let trimmed = inner.trim();
+    if find_html_tag(trimmed, "code") != Some(0) {
+        return None;
+    }
+    let open_end = trimmed.find('>')?;
+    let open_tag = &trimmed[..=open_end];
+    let after = &trimmed[open_end + 1..];
+    let close_at = find_html_close(after, "code")?;
+    if close_at + "</code>".len() != after.len() {
+        return None;
+    }
+    Some((after[..close_at].to_string(), language_from_tag(open_tag)))
+}
+
+fn find_html_close(input: &str, name: &str) -> Option<usize> {
+    let lower = input.to_ascii_lowercase();
+    lower.find(&format!("</{name}>"))
+}
+
+fn language_from_tag(tag: &str) -> Option<String> {
+    if let Some(lang) = html_attr(tag, "lang").or_else(|| html_attr(tag, "language"))
+        && !lang.is_empty()
+    {
+        return Some(lang);
+    }
+    let class = html_attr(tag, "class")?;
+    class.split_whitespace().find_map(|token| {
+        token
+            .strip_prefix("language-")
+            .filter(|rest| !rest.is_empty())
+            .map(str::to_string)
+    })
+}
+
+fn html_attr(tag: &str, name: &str) -> Option<String> {
+    let lower = tag.to_ascii_lowercase();
+    let pattern = format!("{}=\"", name.to_ascii_lowercase());
+    let start = lower.find(&pattern)? + pattern.len();
+    let end = tag[start..].find('"')? + start;
+    Some(tag[start..end].to_string())
 }
 
 /// One line on the latest page of a `Conversation` or **Channel**.
@@ -1009,5 +1206,119 @@ impl CallCockpitLayout {
                 self.placement_mut(widget).slot = all_slots[free_idx];
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn fenced_block_becomes_one_code_block_and_keeps_surrounding_words() {
+        let split = split_message_code_blocks("Look\n```rust\nfn main() {}\n```\nnow");
+        assert_eq!(split.text, "Look\nnow");
+        assert_eq!(
+            split.code_blocks,
+            vec![MessagePart::CodeBlock {
+                source: "fn main() {}".into(),
+                language: Some("rust".into()),
+            }]
+        );
+    }
+
+    #[test]
+    fn teams_pre_region_becomes_one_code_block_and_keeps_surrounding_words() {
+        let split =
+            split_message_code_blocks("See <pre class=\"language-rust\">fn main() {}</pre> this");
+        assert_eq!(split.text, "See  this");
+        assert_eq!(
+            split.code_blocks,
+            vec![MessagePart::CodeBlock {
+                source: "fn main() {}".into(),
+                language: Some("rust".into()),
+            }]
+        );
+    }
+
+    #[test]
+    fn teams_code_region_becomes_one_code_block_and_keeps_surrounding_words() {
+        let split =
+            split_message_code_blocks("Use <code class=\"language-sql\">select 1</code> here");
+        assert_eq!(split.text, "Use  here");
+        assert_eq!(
+            split.code_blocks,
+            vec![MessagePart::CodeBlock {
+                source: "select 1".into(),
+                language: Some("sql".into()),
+            }]
+        );
+    }
+
+    #[test]
+    fn two_blocks_stay_two_code_blocks_in_order() {
+        let split =
+            split_message_code_blocks("alpha\n```rust\none\n```\nbeta\n```sql\ntwo\n```\ngamma");
+        assert_eq!(split.text, "alpha\nbeta\ngamma");
+        assert_eq!(
+            split.code_blocks,
+            vec![
+                MessagePart::CodeBlock {
+                    source: "one".into(),
+                    language: Some("rust".into()),
+                },
+                MessagePart::CodeBlock {
+                    source: "two".into(),
+                    language: Some("sql".into()),
+                },
+            ]
+        );
+    }
+
+    #[test]
+    fn missing_language_stays_absent() {
+        let split = split_message_code_blocks("```\nplain\n```");
+        assert_eq!(split.text, "");
+        assert_eq!(
+            split.code_blocks,
+            vec![MessagePart::CodeBlock {
+                source: "plain".into(),
+                language: None,
+            }]
+        );
+    }
+
+    #[test]
+    fn message_without_code_gains_no_code_block() {
+        let split = split_message_code_blocks("use `let` here");
+        assert_eq!(split.text, "use `let` here");
+        assert!(split.code_blocks.is_empty());
+    }
+
+    #[test]
+    fn nested_pre_and_code_stay_one_code_block() {
+        let split = split_message_code_blocks(
+            "See <pre><code class=\"language-rust\">fn main() {}</code></pre> this",
+        );
+        assert_eq!(split.text, "See  this");
+        assert_eq!(
+            split.code_blocks,
+            vec![MessagePart::CodeBlock {
+                source: "fn main() {}".into(),
+                language: Some("rust".into()),
+            }]
+        );
+    }
+
+    #[test]
+    fn teams_pre_source_keeps_the_characters_not_the_escapes() {
+        let split = split_message_code_blocks("<pre>a &lt; b &amp;&amp; c</pre>");
+        assert_eq!(split.text, "");
+        assert_eq!(
+            split.code_blocks,
+            vec![MessagePart::CodeBlock {
+                source: "a < b && c".into(),
+                language: None,
+            }]
+        );
     }
 }

@@ -10,7 +10,7 @@ use serde_json::{Value, json};
 use session::{ApiResponse, Request};
 use xbabel_core::{
     AccountId, CallProvider, CallStartMedia, ChatProvider, ContextKind, ConversationKind,
-    PresenceProvider, SessionHealth,
+    MessagePart, PresenceProvider, SessionHealth,
 };
 use xbabel_teams::personal_chat::{
     PersonalChatsvcPageFetchTransport, TeamsPersonalLibraryCall, TeamsPersonalLibraryChat,
@@ -335,6 +335,136 @@ async fn loads_personal_history_from_teams_live_page_fetch() {
             ) && url.contains("/messages")
         }),
         "history must page-fetch chatsvc messages on teams.live.com, got {urls:?}"
+    );
+}
+
+#[tokio::test]
+async fn fenced_body_on_personal_conversation_arrives_as_code_block() {
+    let transport = Canned {
+        answers: Mutex::new(
+            vec![json!({
+                "messages": [{
+                    "id": "9102",
+                    "content": "Look\n```rust\nfn main() {}\n```\nnow",
+                    "messagetype": "RichText/Html",
+                    "imdisplayname": "Ada Lovelace"
+                }],
+                "_metadata": {}
+            })]
+            .into(),
+        ),
+        requests: Mutex::new(Vec::new()),
+    };
+
+    let lines = latest_personal_messages(&transport, "19:ada_me@unq.gbl.spaces")
+        .await
+        .expect("Personal history");
+
+    assert_eq!(lines[0].body, "Look\nnow");
+    assert_eq!(
+        lines[0].parts,
+        vec![MessagePart::CodeBlock {
+            source: "fn main() {}".into(),
+            language: Some("rust".into()),
+        }]
+    );
+}
+
+#[tokio::test]
+async fn pre_body_on_personal_conversation_arrives_as_code_block() {
+    let transport = Canned {
+        answers: Mutex::new(
+            vec![json!({
+                "messages": [{
+                    "id": "9103",
+                    "content": "See <pre class=\"language-rust\">fn main() {}</pre> this",
+                    "messagetype": "RichText/Html",
+                    "imdisplayname": "Ada Lovelace"
+                }],
+                "_metadata": {}
+            })]
+            .into(),
+        ),
+        requests: Mutex::new(Vec::new()),
+    };
+
+    let lines = latest_personal_messages(&transport, "19:ada_me@unq.gbl.spaces")
+        .await
+        .expect("Personal history");
+
+    assert_eq!(lines[0].body, "See  this");
+    assert_eq!(
+        lines[0].parts,
+        vec![MessagePart::CodeBlock {
+            source: "fn main() {}".into(),
+            language: Some("rust".into()),
+        }]
+    );
+}
+
+fn message_with_code_and_other_parts() -> Value {
+    json!({
+        "messages": [{
+            "id": "9200",
+            "content": "plan\n```rust\nlet x = 1;\n```\n<img src=\"https://media0.giphy.com/media/a/giphy.gif\" width=\"200\" height=\"100\" alt=\"Wave\" itemtype=\"http://schema.skype.com/Giphy\">",
+            "messagetype": "RichText/Html",
+            "properties": {
+                "files": [{
+                    "fileName": "plan.pdf",
+                    "itemid": "file-1",
+                    "objectUrl": "https://contoso.sharepoint.com/plan.pdf",
+                    "fileInfo": {
+                        "fileUrl": "https://contoso.sharepoint.com/plan.pdf"
+                    }
+                }],
+                "cards": [{
+                    "cardClientId": "card-1",
+                    "contentType": "application/vnd.microsoft.card.adaptive",
+                    "content": {"type":"AdaptiveCard","version":"1.4","body":[{"type":"TextBlock","text":"Approve?"}]}
+                }],
+                "emotions": [{
+                    "key": "heart",
+                    "users": [{
+                        "mri": "8:orgid:ada",
+                        "time": 1700000000000_i64
+                    }]
+                }]
+            }
+        }],
+        "_metadata": {}
+    })
+}
+
+#[tokio::test]
+async fn personal_line_keeps_file_card_reaction_and_gif_beside_a_code_block() {
+    let transport = Canned {
+        answers: Mutex::new(vec![message_with_code_and_other_parts()].into()),
+        requests: Mutex::new(Vec::new()),
+    };
+
+    let lines = latest_personal_messages(&transport, "19:ada_me@unq.gbl.spaces")
+        .await
+        .expect("Personal history");
+
+    assert_eq!(lines[0].body.lines().next(), Some("plan"));
+    assert!(
+        matches!(
+            lines[0].parts.as_slice(),
+            [
+                MessagePart::File { name, .. },
+                MessagePart::AdaptiveCard { card_id, .. },
+                MessagePart::Reaction { key, .. },
+                MessagePart::Gif { title, .. },
+                MessagePart::CodeBlock { source, language },
+            ] if name == "plan.pdf"
+                && card_id == "card-1"
+                && key == "heart"
+                && title == "Wave"
+                && source == "let x = 1;"
+                && language.as_deref() == Some("rust")
+        ),
+        "parts were {:?}",
+        lines[0].parts
     );
 }
 
