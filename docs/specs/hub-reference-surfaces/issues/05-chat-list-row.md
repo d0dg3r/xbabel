@@ -6,10 +6,10 @@
 
 **Touches:** `crates/xbabel-app/src/controller/chats.rs`, `crates/xbabel-app/src/ui_calendar.rs`
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] The **Hub** keeps the **Account** badge on the row, and keeps the Direct **Participant** email when it is known. Adding the preview does not drop either.
-- [ ] The **Hub** exposes initials from the row title. It exposes an image only when the **Provider** already supplied one, and no image otherwise.
-- [ ] The preview is the latest message text. A latest message that is only a **CodeBlock** previews its language name when known. With no language, the preview is the short catalog label in the active **InterfaceLanguage**, and it is not the raw markup.
-- [ ] The row exposes the time of that latest message. Switching **InterfaceLanguage** changes the short label and leaves the badge, the email, and the time.
-- [ ] Headless test on `HubController` for each checkbox above.
+- [x] The **Hub** keeps the **Account** badge on the row, and keeps the Direct **Participant** email when it is known. Adding the preview does not drop either.
+- [x] The **Hub** exposes initials from the row title. It exposes an image only when the **Provider** already supplied one, and no image otherwise.
+- [x] The preview is the latest message text. A latest message that is only a **CodeBlock** previews its language name when known. With no language, the preview is the short catalog label in the active **InterfaceLanguage**, and it is not the raw markup.
+- [x] The row exposes the time of that latest message. Switching **InterfaceLanguage** changes the short label and leaves the badge, the email, and the time.
+- [x] Headless test on `HubController` for each checkbox above.

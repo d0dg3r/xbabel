@@ -301,6 +301,7 @@ impl XbabelHubView {
             .person_sheet()
             .is_some()
             .then(|| self.render_person_sheet(cx).into_any_element());
+        let list_rows = self.hub.chat_list_rows();
         let conversations = self.hub.visible_conversations();
         let channels = self.hub.visible_channels();
         let thread = self.hub.open_thread().cloned();
@@ -829,12 +830,14 @@ impl XbabelHubView {
                     .gap_2()
                     .child(self.render_compact_directory_search("chats-list", meta, &paints, cx))
                     .children(
-                        conversations
-                            .iter()
-                            .copied()
+                        list_rows
+                            .into_iter()
                             .enumerate()
-                            .map(|(idx, chat)| {
-                                let badge = self.hub.account_display_name(&chat.account_id);
+                            .filter_map(|(idx, row)| {
+                                let chat = conversations
+                                    .iter()
+                                    .copied()
+                                    .find(|chat| chat.id == row.conversation_id)?;
                                 let presence = chat
                                     .presence
                                     .or_else(|| self.hub.account_presence(&chat.account_id))
@@ -842,6 +845,25 @@ impl XbabelHubView {
                                     .unwrap_or_else(|| "—".into());
                                 let chat_id = chat.id.clone();
                                 let can_call = self.hub.can_place_call(&chat.id);
+                                let mark = if let Some(image) = row.image.clone() {
+                                    img(image)
+                                        .w(px(32.))
+                                        .h(px(32.))
+                                        .rounded_md()
+                                        .into_any_element()
+                                } else {
+                                    div()
+                                        .w(px(32.))
+                                        .h(px(32.))
+                                        .rounded_full()
+                                        .flex()
+                                        .items_center()
+                                        .justify_center()
+                                        .bg(rgb(BORDER_HEX))
+                                        .child(Self::shell_text(meta, row.initials.clone()))
+                                        .into_any_element()
+                                };
+                                Some(
                                 div()
                                     .id(("chat-row", idx))
                                     .p_3()
@@ -859,6 +881,7 @@ impl XbabelHubView {
                                             .items_center()
                                             .justify_between()
                                             .gap_2()
+                                            .child(mark)
                                             .child(
                                                 v_flex()
                                                     .gap_1()
@@ -867,9 +890,7 @@ impl XbabelHubView {
                                                         chat.title.clone(),
                                                     ))
                                                     .when_some(
-                                                        HubController::direct_participant_email_line(
-                                                            chat,
-                                                        ),
+                                                        row.direct_participant_email.clone(),
                                                         |title, email| {
                                                             title.child(Self::shell_text(
                                                                 meta, email,
@@ -881,15 +902,24 @@ impl XbabelHubView {
                                                 h_flex()
                                                     .gap_2()
                                                     .items_center()
-                                                    .child(Self::shell_text(meta, badge))
+                                                    .child(Self::shell_text(
+                                                        meta,
+                                                        row.account_badge.clone(),
+                                                    ))
                                                     .child(Self::shell_text(meta, presence))
                                                     .child(Self::shell_text(
                                                         meta,
                                                         chat.unread_count.to_string(),
-                                                    )),
+                                                    ))
+                                                    .when(!row.time.is_empty(), |meta_row| {
+                                                        meta_row.child(Self::shell_text(
+                                                            meta,
+                                                            row.time.clone(),
+                                                        ))
+                                                    }),
                                             ),
                                     )
-                                    .child(Self::shell_text(meta, chat.latest_line.clone()))
+                                    .child(Self::shell_text(meta, row.preview.clone()))
                                     .when(can_call, |row| {
                                         let call_id = chat.id.clone();
                                         row.child(Self::shell_action(
@@ -904,6 +934,7 @@ impl XbabelHubView {
                                             cx,
                                         ))
                                     })
+                                )
                             }),
                     )
                     .when(!channels.is_empty(), |list| {
