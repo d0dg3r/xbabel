@@ -6,7 +6,7 @@
 
 **Touches:** `crates/xbabel-app/src/controller/chats.rs`, `crates/xbabel-app/src/controller/interface_language.rs`
 
-**Status:** ready-for-agent
+**Status:** claimed
 
 - [ ] The **Hub** reports one tray-missing sentence while German is active, and the English sentence while English is active. Switching **InterfaceLanguage** switches that sentence and leaves any shortcut bindings in place.
 - [ ] With the tray service missing, the **Hub** still places a **Call**. The shortcut-missing sentence stays the existing «Keine Hotkey-Oberfläche gebunden» / "No hotkey surface is bound".
