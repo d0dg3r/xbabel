@@ -43,10 +43,13 @@ pub struct SettingsAccountDetail {
 }
 
 /// One owned **CalendarSource** row on an **Account** detail card.
+/// The open card does not repeat the **Account** **Hub** label under the calendar name.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SettingsAccountCalendarRow {
     pub source_id: String,
     pub name: String,
+    /// Always `None` on the open **Account** card — the card title is already the **Account**.
+    pub account_label: Option<String>,
     pub color_hex: String,
     pub access_label: String,
     pub enabled: bool,
@@ -1196,6 +1199,7 @@ impl HubController {
                 SettingsAccountCalendarRow {
                     source_id: source.id.clone(),
                     name: source.name.clone(),
+                    account_label: None,
                     color_hex: source.color_hex.clone(),
                     access_label: self.settings_access_label(source.writable).into(),
                     enabled: source.enabled,
@@ -6993,5 +6997,63 @@ mod tests {
         assert_eq!(personal_choice.len(), 1);
         assert_eq!(personal_choice[0].name, "Kalender");
         assert_eq!(personal_choice[0].account_label, "Microsoft Privat");
+    }
+
+    #[test]
+    fn account_card_calendar_rows_omit_account_label_and_keep_distinct_colors() {
+        use xbabel_core::{
+            AccountId, CalendarSourceConfig, CalendarSourceKind, ContextKind, ProviderKind,
+        };
+        use xbabel_store::AccountConfig;
+
+        let account_id = AccountId("teams:org:1".into());
+        let config = HubConfig {
+            accounts: vec![AccountConfig {
+                id: account_id.clone(),
+                display_name: "Example AG".into(),
+                provider: ProviderKind::TeamsOrg,
+                context: ContextKind::Work,
+            }],
+            calendar_sources: vec![
+                CalendarSourceConfig {
+                    id: "src-a".into(),
+                    account_id: account_id.clone(),
+                    kind: CalendarSourceKind::OutlookTeams,
+                    context: ContextKind::Work,
+                    name: "Kalender".into(),
+                    color_hex: "#60A5FA".into(),
+                    enabled: true,
+                    writable: true,
+                    url: "https://graph.microsoft.com/v1.0/me/calendar".into(),
+                    username: None,
+                },
+                CalendarSourceConfig {
+                    id: "src-b".into(),
+                    account_id: account_id.clone(),
+                    kind: CalendarSourceKind::OutlookTeams,
+                    context: ContextKind::Work,
+                    name: "Kalender".into(),
+                    color_hex: "#F59E0B".into(),
+                    enabled: true,
+                    writable: true,
+                    url: "https://graph.microsoft.com/v1.0/me/calendars/b".into(),
+                    username: None,
+                },
+            ],
+            ..HubConfig::default()
+        };
+        let mut hub =
+            HubController::boot(config, Box::new(SqliteHubStore::open_in_memory().expect("store")))
+                .expect("boot");
+        hub.select_settings_account(account_id);
+
+        let detail = hub.settings_account_detail().expect("detail");
+        assert_eq!(detail.calendar_sources.len(), 2);
+        assert_eq!(detail.calendar_sources[0].name, "Kalender");
+        assert_eq!(detail.calendar_sources[1].name, "Kalender");
+        assert!(detail.calendar_sources[0].account_label.is_none());
+        assert!(detail.calendar_sources[1].account_label.is_none());
+        assert_eq!(detail.calendar_sources[0].color_hex, "#60A5FA");
+        assert_eq!(detail.calendar_sources[1].color_hex, "#F59E0B");
     }
 }
