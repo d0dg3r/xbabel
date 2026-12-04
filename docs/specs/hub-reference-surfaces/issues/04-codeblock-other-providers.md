@@ -6,10 +6,10 @@
 
 **Touches:** `crates/xbabel-matrix/src/lib.rs`, `crates/xbabel-slack/src/lib.rs`, `crates/xbabel-talk/src/lib.rs`, `crates/xbabel-plugin/src/lib.rs`
 
-**Status:** claimed
+**Status:** done
 
-- [ ] Matrix calls the split. A fenced body becomes a **CodeBlock** and the surrounding words stay the message text. A plain body gains no **CodeBlock**.
-- [ ] Slack calls the split, with the same two outcomes.
-- [ ] Nextcloud Talk calls the split, with the same two outcomes.
-- [ ] The IPC plugin calls the split, with the same two outcomes.
-- [ ] Headless test on Matrix, on Slack, on Nextcloud Talk, and on the IPC plugin. This slice does not add a **Hub** seam.
+- [x] Matrix calls the split. A fenced body becomes a **CodeBlock** and the surrounding words stay the message text. A plain body gains no **CodeBlock**.
+- [x] Slack calls the split, with the same two outcomes.
+- [x] Nextcloud Talk calls the split, with the same two outcomes.
+- [x] The IPC plugin calls the split, with the same two outcomes.
+- [x] Headless test on Matrix, on Slack, on Nextcloud Talk, and on the IPC plugin. This slice does not add a **Hub** seam.

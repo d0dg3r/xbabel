@@ -8,7 +8,7 @@ use std::io::{BufRead, BufReader, Read, Write};
 use std::process::{Child, ChildStdin, ChildStdout, Command, Stdio};
 use xbabel_core::{
     AccountId, ChatLine, ChatProvider, ContextKind, ConversationKind, ConversationSummary,
-    ProviderError, SessionHealth,
+    ProviderError, SessionHealth, split_message_code_blocks,
 };
 
 pub trait PluginTransport: Send {
@@ -289,13 +289,16 @@ fn parse_messages(value: Value) -> Result<Vec<ChatLine>, ProviderError> {
         .map_err(|err| ProviderError::new(format!("plugin messages decode: {err}")))?;
     Ok(rows
         .into_iter()
-        .map(|row| ChatLine {
-            id: row.id,
-            body: row.body,
-            parts: Vec::new(),
-            edited: false,
-            deleted: false,
-            from_self: false,
+        .map(|row| {
+            let split = split_message_code_blocks(&row.body);
+            ChatLine {
+                id: row.id,
+                body: split.text,
+                parts: split.code_blocks,
+                edited: false,
+                deleted: false,
+                from_self: false,
+            }
         })
         .collect())
 }

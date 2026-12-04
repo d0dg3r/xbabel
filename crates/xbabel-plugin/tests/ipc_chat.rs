@@ -1,5 +1,5 @@
 use serde_json::json;
-use xbabel_core::{AccountId, ChatProvider, SessionHealth};
+use xbabel_core::{AccountId, ChatProvider, MessagePart, SessionHealth};
 use xbabel_plugin::{FakePluginTransport, IpcChatProvider};
 
 #[test]
@@ -41,4 +41,43 @@ fn fake_transport_messages_send_and_mark_read() {
     assert_eq!(lines[0].body, "hello");
     provider.mark_read("p1").expect("mark");
     provider.send_text("p1", "pong").expect("send");
+}
+
+#[test]
+fn fenced_body_on_plugin_conversation_arrives_as_code_block() {
+    let mut transport = FakePluginTransport::default();
+    transport.script(
+        "chat.latest_messages",
+        Ok(json!([{
+            "id": "m1",
+            "body": "Look\n```rust\nfn main() {}\n```\nnow"
+        }])),
+    );
+
+    let provider = IpcChatProvider::new(AccountId("plugin-1".into()), Box::new(transport));
+    let lines = provider.latest_messages("p1").expect("messages");
+
+    assert_eq!(lines[0].body, "Look\nnow");
+    assert_eq!(
+        lines[0].parts,
+        vec![MessagePart::CodeBlock {
+            source: "fn main() {}".into(),
+            language: Some("rust".into()),
+        }]
+    );
+}
+
+#[test]
+fn plain_body_on_plugin_conversation_gains_no_code_block() {
+    let mut transport = FakePluginTransport::default();
+    transport.script(
+        "chat.latest_messages",
+        Ok(json!([{ "id": "m2", "body": "use `let` here" }])),
+    );
+
+    let provider = IpcChatProvider::new(AccountId("plugin-1".into()), Box::new(transport));
+    let lines = provider.latest_messages("p1").expect("messages");
+
+    assert_eq!(lines[0].body, "use `let` here");
+    assert!(lines[0].parts.is_empty());
 }

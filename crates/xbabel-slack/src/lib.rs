@@ -10,7 +10,7 @@ use std::time::Duration;
 use url::Url;
 use xbabel_core::{
     AccountId, ChatLine, ChatProvider, ContextKind, ConversationKind, ConversationSummary,
-    ProviderError, SessionHealth,
+    ProviderError, SessionHealth, split_message_code_blocks,
 };
 
 /// User scopes for Hub chat (Spike F / grill) — no public channel flood.
@@ -491,13 +491,16 @@ impl ChatProvider for SlackHttpChatProvider {
             .messages
             .into_iter()
             .rev()
-            .map(|m| ChatLine {
-                id: m.ts,
-                body: m.text,
-                parts: Vec::new(),
-                edited: false,
-                deleted: false,
-                from_self: false,
+            .map(|m| {
+                let split = split_message_code_blocks(&m.text);
+                ChatLine {
+                    id: m.ts,
+                    body: split.text,
+                    parts: split.code_blocks,
+                    edited: false,
+                    deleted: false,
+                    from_self: false,
+                }
             })
             .collect())
     }
