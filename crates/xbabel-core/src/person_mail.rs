@@ -116,9 +116,42 @@ impl PersonMailIndex {
 
     /// Drop **AddressBookSource** contributions and rebuild **Person**s from what remains.
     pub fn forget_address_book_source(&mut self, source_id: &str) {
+        let previous_people = self.people.clone();
         self.address_book_entries
             .retain(|entry| entry.source_id != source_id);
         self.people = merge_address_book_entries(self.address_book_entries.clone());
+        let remaining_mail_emails: HashSet<String> = self
+            .messages
+            .iter()
+            .flat_map(|message| linkable_addresses(message))
+            .collect();
+        let mut present_emails: HashSet<String> = self
+            .people
+            .iter()
+            .flat_map(|person| person.emails.iter().cloned())
+            .collect();
+        for person in previous_people {
+            let identified_by_mail = person
+                .emails
+                .iter()
+                .any(|email| remaining_mail_emails.contains(email));
+            if !identified_by_mail {
+                continue;
+            }
+            if person
+                .emails
+                .iter()
+                .any(|email| present_emails.contains(email))
+            {
+                continue;
+            }
+            for email in &person.emails {
+                present_emails.insert(email.clone());
+            }
+            self.people.push(person);
+        }
+        self.people
+            .sort_by(|left, right| left.id.0.cmp(&right.id.0));
         self.recompute_links();
     }
 

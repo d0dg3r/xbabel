@@ -5883,6 +5883,77 @@ mod tests {
     }
 
     #[test]
+    fn committing_address_book_source_removal_keeps_person_identified_by_remaining_mail() {
+        use xbabel_core::{
+            AccountId, AddressBookEntry, AddressBookSourceConfig, AddressBookSourceKind,
+            ContextKind, MailMessage, MailSourceConfig, MailSourceKind,
+        };
+
+        let account_id = AccountId("google:1".into());
+        let ab_id = "ab-drop";
+        let mail_id = "mail-keep";
+        let config = HubConfig {
+            mail_sources: vec![MailSourceConfig {
+                id: mail_id.into(),
+                account_id: account_id.clone(),
+                kind: MailSourceKind::Gmail,
+                context: ContextKind::Work,
+                name: "Postfach".into(),
+                enabled: true,
+                url: "gmail".into(),
+                username: None,
+                imap_port: None,
+            }],
+            address_book_sources: vec![AddressBookSourceConfig {
+                id: ab_id.into(),
+                account_id: account_id.clone(),
+                kind: AddressBookSourceKind::GooglePeople,
+                context: ContextKind::Work,
+                name: "Kontakte".into(),
+                enabled: true,
+                url: "people".into(),
+                username: None,
+            }],
+            ..HubConfig::default()
+        };
+        let mut hub =
+            HubController::boot(config, Box::new(SqliteHubStore::open_in_memory().expect("store")))
+                .expect("boot");
+        hub.person_mail_index_mut().ingest_address_book(vec![AddressBookEntry {
+            source_id: ab_id.into(),
+            display_name: "Ada".into(),
+            emails: vec!["ada@ch.example.com".into()],
+            phones: Vec::new(),
+            context: ContextKind::Work,
+        }]);
+        hub.person_mail_index_mut().ingest_mail(vec![MailMessage {
+            id: "m-keep".into(),
+            source_id: mail_id.into(),
+            context: ContextKind::Work,
+            subject: "Hallo".into(),
+            snippet: "hi".into(),
+            sent_at_epoch_secs: 1_700_000_000,
+            from: vec!["ada@ch.example.com".into()],
+            to: vec!["joe@ch.example.com".into()],
+            cc: Vec::new(),
+            bcc: Vec::new(),
+            body: None,
+            attachments: Vec::new(),
+        }]);
+
+        hub.arm_settings_source_removal(ab_id)
+            .expect("armed");
+        hub.commit_settings_source_removal()
+            .expect("commit");
+
+        assert!(
+            hub.person_mail_index()
+                .resolve_by_email("ada@ch.example.com")
+                .is_some()
+        );
+    }
+
+    #[test]
     fn armed_source_removal_names_the_source_and_loss_of_local_stock() {
         use xbabel_core::{
             AccountId, CalendarSourceConfig, CalendarSourceKind, ContextKind, ProviderKind,
