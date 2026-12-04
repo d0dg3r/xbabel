@@ -46,6 +46,60 @@ fn today_card_bg() -> Rgba {
     surface_rgba(surface::today_card())
 }
 
+fn code_block_card_el(
+    source: &str,
+    language: Option<&str>,
+    copy_label: &str,
+    copy_id: impl Into<ElementId>,
+    clipboard_text: String,
+    cx: &mut Context<XbabelHubView>,
+) -> AnyElement {
+    let paint = surface::code_block_card(language);
+    let plain = surface::ChromeRole::Text.color();
+    let mut source_row = h_flex().flex_wrap().w_full();
+    for span in surface::code_syntax_spans(source, language) {
+        let color = span.color.unwrap_or(plain);
+        source_row = source_row.child(div().text_color(surface_rgba(color)).child(span.text));
+    }
+    let mut card = div()
+        .mt_2()
+        .w_full()
+        .p_2()
+        .rounded_md()
+        .bg(surface_rgba(paint.surface))
+        .font_family(paint.source_family)
+        .text_size(px(13.0));
+    if let Some(name) = language {
+        card = card.child(
+            div()
+                .font_family("Inter")
+                .text_size(px(12.0))
+                .text_color(surface_rgba(surface::ChromeRole::Muted.color()))
+                .child(name.to_string()),
+        );
+    }
+    let copy = div()
+        .id(copy_id)
+        .mt_1()
+        .font_family("Inter")
+        .text_size(px(12.0))
+        .text_color(surface_rgba(paint.copy_text))
+        .when_some(paint.copy_fill, |button, fill| {
+            button.bg(surface_rgba(fill))
+        })
+        .cursor_pointer()
+        .on_click(cx.listener(move |_, _, _, cx| {
+            cx.write_to_clipboard(gpui::ClipboardItem::new_string(clipboard_text.clone()));
+        }))
+        .child(copy_label.to_string());
+    card.child(source_row).child(copy).into_any_element()
+}
+
+fn hub_civil_today(hub: &HubController) -> NaiveDate {
+    let zone: chrono_tz::Tz = hub.hub_time_zone().parse().unwrap_or(chrono_tz::UTC);
+    Utc::now().with_timezone(&zone).date_naive()
+}
+
 fn calendar_grid_column_min_w() -> gpui::Pixels {
     surface::shell_geometry_px(surface::shell_geometry().calendar_column_min_width_px)
 }
@@ -262,6 +316,7 @@ impl XbabelHubView {
             .person_sheet()
             .is_some()
             .then(|| self.render_person_sheet(cx).into_any_element());
+        let list_rows = self.hub.chat_list_rows();
         let conversations = self.hub.visible_conversations();
         let channels = self.hub.visible_channels();
         let thread = self.hub.open_thread().cloned();
@@ -484,11 +539,14 @@ impl XbabelHubView {
                         .flatten()
                         .collect::<Vec<_>>()
                         .join(" · ");
+                        let placements = self.hub.open_message_placements();
+                        let open_blocks = self.hub.open_code_blocks();
+                        let mut block_at = 0usize;
                         let mut rows = Vec::new();
                         if !meta_bits.is_empty() {
                             rows.push(Self::shell_text(meta, meta_bits));
                         }
-                        for line in thread.lines {
+                        for (line, placement) in thread.lines.iter().zip(placements) {
                             let body = if line.deleted {
                                 format!("(gelöscht) {}", line.body)
                             } else if line.edited {
@@ -499,46 +557,105 @@ impl XbabelHubView {
                             let parts = line
                                 .parts
                                 .iter()
-                                .map(|part| match part {
+                                .filter_map(|part| match part {
                                     xbabel_core::MessagePart::File { name, .. } => {
-                                        format!("Datei: {name}")
+                                        Some(format!("Datei: {name}"))
                                     }
                                     xbabel_core::MessagePart::AdaptiveCard { card_id, .. } => {
-                                        format!("Karte: {card_id}")
+                                        Some(format!("Karte: {card_id}"))
                                     }
-                                    xbabel_core::MessagePart::Reaction { key, .. } => key.clone(),
+                                    xbabel_core::MessagePart::Reaction { key, .. } => {
+                                        Some(key.clone())
+                                    }
                                     xbabel_core::MessagePart::Gif { title, .. } => {
-                                        format!("GIF: {title}")
+                                        Some(format!("GIF: {title}"))
                                     }
+                                    xbabel_core::MessagePart::CodeBlock { .. } => None,
                                 })
                                 .collect::<Vec<_>>()
                                 .join(" · ");
-                            let mut line_el = if transcript.stacked_lines {
-                                div().text_sm()
-                            } else {
-                                div()
+                            let side = match placement {
+                                crate::controller::MessagePlacement::Right => {
+                                    surface::MessageSide::Own
+                                }
+                                crate::controller::MessagePlacement::Left => {
+                                    surface::MessageSide::Other
+                                }
                             };
-                            line_el = line_el
-                                .when_some(transcript.line_background, |row, background| {
-                                    row.bg(surface_rgba(background))
-                                })
-                                .child(body);
+                            let bubble = surface::message_bubble(side);
+                            let mut line_el = div()
+                                .max_w(surface::shell_geometry_px(
+                                    transcript.content_max_measure_px,
+                                ))
+                                .px_3()
+                                .py_2()
+                                .rounded_md()
+                                .text_sm()
+                                .bg(surface_rgba(bubble.background));
+                            if !body.is_empty() {
+                                line_el = line_el.child(body);
+                            }
+                            for part in &line.parts {
+                                if let xbabel_core::MessagePart::CodeBlock { .. } = part {
+                                    let shown = open_blocks.get(block_at);
+                                    block_at += 1;
+                                    let source = shown
+                                        .map(|block| block.copy_source.as_str())
+                                        .unwrap_or("");
+                                    let language =
+                                        shown.and_then(|block| block.language.as_deref());
+                                    let clipboard_text = shown
+                                        .map(|block| {
+                                            self.hub.code_block_clipboard_text(block).to_string()
+                                        })
+                                        .unwrap_or_default();
+                                    line_el = line_el.child(code_block_card_el(
+                                        source,
+                                        language,
+                                        self.hub.code_block_copy_label(),
+                                        format!("code-block-copy-{block_at}"),
+                                        clipboard_text,
+                                        cx,
+                                    ));
+                                }
+                            }
                             if !parts.is_empty() {
                                 line_el = line_el.child(Self::shell_text(meta, parts));
                             }
-                            rows.push(line_el.into_any_element());
+                            let aligned = h_flex().w_full().when(
+                                placement == crate::controller::MessagePlacement::Right,
+                                |row| row.justify_end(),
+                            );
+                            rows.push(aligned.child(line_el).into_any_element());
                         }
                         rows
                     })
                                     .child(Input::new(&self.chat_draft))
-                                    .child(
+                                    .child({
+                                        let quiet = surface::message_column_actions(&[
+                                            surface::MessageColumnAction::Other,
+                                        ]);
+                                        let column_paints: Vec<_> = paints
+                                            .iter()
+                                            .copied()
+                                            .map(|mut paint| {
+                                                if paint.action != surface::ShellAction::Send {
+                                                    paint.background =
+                                                        quiet.first().and_then(|item| item.fill);
+                                                    if let Some(item) = quiet.first() {
+                                                        paint.text = item.text;
+                                                    }
+                                                }
+                                                paint
+                                            })
+                                            .collect();
                                         h_flex()
                                             .gap_2()
                                             .child(Self::shell_action(
                                 "chat-send",
                                 self.hub.chats_send_label(),
                                 surface::ShellAction::Send,
-                                &paints,
+                                &column_paints,
                                 {
                                     let conversation_id = conversation_id.clone();
                                     move |this, window, cx| {
@@ -569,7 +686,7 @@ impl XbabelHubView {
                                 "chat-gif",
                                 "GIF",
                                 surface::ShellAction::Translate,
-                                &paints,
+                                &column_paints,
                                 {
                                     let conversation_id = conversation_id.clone();
                                     move |this, _, cx| {
@@ -587,7 +704,7 @@ impl XbabelHubView {
                                 "chat-edit-last",
                                 "Bearbeiten",
                                 surface::ShellAction::Summarize,
-                                &paints,
+                                &column_paints,
                                 {
                                     let conversation_id = conversation_id.clone();
                                     move |this, _, cx| {
@@ -610,7 +727,7 @@ impl XbabelHubView {
                                 "chat-react-last",
                                 "👍",
                                 surface::ShellAction::OpenPerson,
-                                &paints,
+                                &column_paints,
                                 {
                                     let conversation_id = conversation_id.clone();
                                     move |this, _, cx| {
@@ -633,7 +750,7 @@ impl XbabelHubView {
                                 "chat-card-last",
                                 "Karte",
                                 surface::ShellAction::ClosePerson,
-                                &paints,
+                                &column_paints,
                                 {
                                     let conversation_id = conversation_id.clone();
                                     move |this, _, cx| {
@@ -657,7 +774,7 @@ impl XbabelHubView {
                                 "chat-delete-last",
                                 "Löschen",
                                 surface::ShellAction::Back,
-                                &paints,
+                                &column_paints,
                                 {
                                     let conversation_id = conversation_id.clone();
                                     move |this, _, cx| {
@@ -678,7 +795,7 @@ impl XbabelHubView {
                                 "chat-undo-last",
                                 "Rückgängig",
                                 surface::ShellAction::Refresh,
-                                &paints,
+                                &column_paints,
                                 {
                                     let conversation_id = conversation_id.clone();
                                     move |this, _, cx| {
@@ -699,7 +816,7 @@ impl XbabelHubView {
                                 "chat-typing",
                                 "Tippen",
                                 surface::ShellAction::PlaceCall,
-                                &paints,
+                                &column_paints,
                                 {
                                     let conversation_id = conversation_id.clone();
                                     move |this, _, cx| {
@@ -713,7 +830,7 @@ impl XbabelHubView {
                                 "chat-cancel-scheduled",
                                 "Plan löschen",
                                 surface::ShellAction::Reject,
-                                &paints,
+                                &column_paints,
                                 |this, _, cx| {
                                     if let Some(message) = this.hub.scheduled_messages().first() {
                                         let account_id = message.account_id.clone();
@@ -723,7 +840,8 @@ impl XbabelHubView {
                                     cx.notify();
                                 },
                                 cx,
-                            )),
+                            ))
+                                        }
                                     ),
                             ),
                     )
@@ -739,12 +857,14 @@ impl XbabelHubView {
                     .gap_2()
                     .child(self.render_compact_directory_search("chats-list", meta, &paints, cx))
                     .children(
-                        conversations
-                            .iter()
-                            .copied()
+                        list_rows
+                            .into_iter()
                             .enumerate()
-                            .map(|(idx, chat)| {
-                                let badge = self.hub.account_display_name(&chat.account_id);
+                            .filter_map(|(idx, row)| {
+                                let chat = conversations
+                                    .iter()
+                                    .copied()
+                                    .find(|chat| chat.id == row.conversation_id)?;
                                 let presence = chat
                                     .presence
                                     .or_else(|| self.hub.account_presence(&chat.account_id))
@@ -752,6 +872,25 @@ impl XbabelHubView {
                                     .unwrap_or_else(|| "—".into());
                                 let chat_id = chat.id.clone();
                                 let can_call = self.hub.can_place_call(&chat.id);
+                                let mark = if let Some(image) = row.image.clone() {
+                                    img(image)
+                                        .w(px(32.))
+                                        .h(px(32.))
+                                        .rounded_md()
+                                        .into_any_element()
+                                } else {
+                                    div()
+                                        .w(px(32.))
+                                        .h(px(32.))
+                                        .rounded_full()
+                                        .flex()
+                                        .items_center()
+                                        .justify_center()
+                                        .bg(rgb(BORDER_HEX))
+                                        .child(Self::shell_text(meta, row.initials.clone()))
+                                        .into_any_element()
+                                };
+                                Some(
                                 div()
                                     .id(("chat-row", idx))
                                     .p_3()
@@ -769,6 +908,7 @@ impl XbabelHubView {
                                             .items_center()
                                             .justify_between()
                                             .gap_2()
+                                            .child(mark)
                                             .child(
                                                 v_flex()
                                                     .gap_1()
@@ -777,9 +917,7 @@ impl XbabelHubView {
                                                         chat.title.clone(),
                                                     ))
                                                     .when_some(
-                                                        HubController::direct_participant_email_line(
-                                                            chat,
-                                                        ),
+                                                        row.direct_participant_email.clone(),
                                                         |title, email| {
                                                             title.child(Self::shell_text(
                                                                 meta, email,
@@ -791,15 +929,24 @@ impl XbabelHubView {
                                                 h_flex()
                                                     .gap_2()
                                                     .items_center()
-                                                    .child(Self::shell_text(meta, badge))
+                                                    .child(Self::shell_text(
+                                                        meta,
+                                                        row.account_badge.clone(),
+                                                    ))
                                                     .child(Self::shell_text(meta, presence))
                                                     .child(Self::shell_text(
                                                         meta,
                                                         chat.unread_count.to_string(),
-                                                    )),
+                                                    ))
+                                                    .when(!row.time.is_empty(), |meta_row| {
+                                                        meta_row.child(Self::shell_text(
+                                                            meta,
+                                                            row.time.clone(),
+                                                        ))
+                                                    }),
                                             ),
                                     )
-                                    .child(Self::shell_text(meta, chat.latest_line.clone()))
+                                    .child(Self::shell_text(meta, row.preview.clone()))
                                     .when(can_call, |row| {
                                         let call_id = chat.id.clone();
                                         row.child(Self::shell_action(
@@ -814,6 +961,7 @@ impl XbabelHubView {
                                             cx,
                                         ))
                                     })
+                                )
                             }),
                     )
                     .when(!channels.is_empty(), |list| {
@@ -1074,9 +1222,8 @@ impl XbabelHubView {
                                         &paints,
                                         cx,
                                     ))
-                                    .child(v_flex().flex_1().min_h_0().justify_center().child(
-                                        Self::shell_text(meta, self.hub.calls_empty_label()),
-                                    )),
+                                    .child(self.render_dial_and_speed_dials(meta, &paints, cx))
+                                    .child(self.render_call_history(meta, cx)),
                             ),
                     )
                     .into_any_element()
@@ -1617,77 +1764,169 @@ impl XbabelHubView {
                     })),
             )
     }
-    pub(crate) fn render_week_grid(
-        &self,
-        events: &[&UnifiedEvent],
-        selected_id: Option<&str>,
-        cx: &mut Context<Self>,
-    ) -> impl IntoElement {
-        let week_start = self.hub.anchor_date().week(Weekday::Mon).first_day();
-        let days: Vec<NaiveDate> = (0..7).map(|i| week_start + Duration::days(i)).collect();
-
-        h_flex()
-            .flex_1()
-            .gap_2()
-            .children(days.into_iter().enumerate().map(|(day_idx, day)| {
-                let day_events: Vec<&UnifiedEvent> = events
-                    .iter()
-                    .copied()
-                    .filter(|ev| event_falls_on_day(ev, day))
-                    .collect();
-                let is_today = day == Local::now().date_naive();
-                let header_color = if is_today { GOLD } else { TEXT_MAIN };
-
+    fn calendar_week_rail(&self, stage: &controller::CalendarStage) -> impl IntoElement {
+        let first = NaiveDate::from_ymd_opt(stage.mini_month.year, stage.mini_month.month, 1)
+            .unwrap_or_else(|| self.hub.anchor_date());
+        let grid_start = first.week(Weekday::Mon).first_day();
+        v_flex()
+            .w(px(168.))
+            .gap_3()
+            .child(
                 v_flex()
-                    .flex_1()
-                    .min_w(calendar_grid_column_min_w())
-                    .h_full()
-                    .p_2()
-                    .rounded_md()
-                    .bg(rgb(PANEL_BG))
-                    .border_1()
-                    .border_color(rgb(if is_today { GOLD } else { BORDER_HEX }))
-                    .gap_2()
+                    .gap_1()
                     .child(
                         div()
                             .text_xs()
-                            .font_bold()
-                            .text_color(rgb(header_color))
-                            .child(self.hub.calendar_day_heading(day)),
+                            .font_semibold()
+                            .text_color(rgb(TEXT_MAIN))
+                            .child(format!(
+                                "{:02}.{}",
+                                stage.mini_month.month, stage.mini_month.year
+                            )),
                     )
-                    .children(day_events.into_iter().enumerate().map(|(ev_idx, ev)| {
-                        let ev_id = ev.id.clone();
-                        let all_day = ev
-                            .all_day_date
-                            .as_deref()
-                            .map(|day| self.hub.calendar_all_day_dated(day))
-                            .unwrap_or_default();
-                        let border = if selected_id == Some(ev.id.as_str()) {
-                            GOLD
-                        } else {
-                            BORDER_HEX
-                        };
-                        div()
-                            .id(("wk-ev", day_idx * 100 + ev_idx))
-                            .p_2()
-                            .rounded_sm()
-                            .bg(surface_rgba(surface::calendar_card()))
-                            .border_1()
-                            .border_color(rgb(border))
-                            .cursor_pointer()
-                            .on_click(cx.listener(move |this, _, _, cx| {
-                                this.hub.select_event(&ev_id);
-                                cx.notify();
-                            }))
-                            .child(div().text_xs().font_semibold().child(ev.title.clone()))
+                    .children((0..6).map(|row| {
+                        h_flex().gap_1().children((0..7).map(|col| {
+                            let day = grid_start + Duration::days(row * 7 + col);
+                            let in_month = day.month() == first.month();
+                            div()
+                                .w(px(18.))
+                                .text_xs()
+                                .text_color(rgb(if in_month { TEXT_MAIN } else { TEXT_MUTED }))
+                                .child(if in_month {
+                                    day.format("%d").to_string()
+                                } else {
+                                    String::new()
+                                })
+                        }))
+                    })),
+            )
+            .child(
+                v_flex()
+                    .gap_1()
+                    .children(stage.sources.iter().map(|source| {
+                        let color =
+                            surface::calendar_source_color(parse_hex_color(&source.color_hex));
+                        h_flex()
+                            .items_center()
+                            .gap_2()
+                            .child(
+                                div()
+                                    .w(px(8.))
+                                    .h(px(8.))
+                                    .rounded_full()
+                                    .bg(surface_rgba(color)),
+                            )
                             .child(
                                 div()
                                     .text_xs()
-                                    .text_color(rgb(TEXT_MUTED))
-                                    .child(format_short_time(ev, &all_day)),
+                                    .text_color(rgb(TEXT_MAIN))
+                                    .child(source.name.clone()),
                             )
-                    }))
-            }))
+                    })),
+            )
+    }
+    pub(crate) fn render_week_grid(
+        &self,
+        selected_id: Option<&str>,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement + use<> {
+        let stage = self.hub.calendar_stage();
+        let visible = self.hub.visible_events();
+        let today = hub_civil_today(&self.hub);
+        let line = surface::calendar_today_line();
+        let columns = usize::from(surface::calendar_week_grid_days());
+        let rail = self.calendar_week_rail(&stage);
+
+        h_flex().flex_1().gap_3().min_w_0().child(rail).child(
+            h_flex()
+                .flex_1()
+                .gap_2()
+                .children(
+                    stage
+                        .days
+                        .iter()
+                        .take(columns)
+                        .enumerate()
+                        .map(|(day_idx, day)| {
+                            let is_today = day.date == today;
+                            let header_color = if is_today {
+                                surface_rgba(line.color)
+                            } else {
+                                rgb(TEXT_MAIN)
+                            };
+                            v_flex()
+                                .flex_1()
+                                .min_w(calendar_grid_column_min_w())
+                                .h_full()
+                                .p_2()
+                                .rounded_md()
+                                .bg(rgb(PANEL_BG))
+                                .border_1()
+                                .border_color(if is_today {
+                                    surface_rgba(line.color)
+                                } else {
+                                    rgb(BORDER_HEX)
+                                })
+                                .when_some(line.fill.filter(|_| is_today), |column, fill| {
+                                    column.bg(surface_rgba(fill))
+                                })
+                                .gap_2()
+                                .child(
+                                    div()
+                                        .text_xs()
+                                        .font_bold()
+                                        .text_color(header_color)
+                                        .child(self.hub.calendar_day_heading(day.date)),
+                                )
+                                .children(day.events.iter().enumerate().filter_map(
+                                    |(ev_idx, event)| {
+                                        let ev = visible
+                                            .iter()
+                                            .copied()
+                                            .find(|row| row.id == event.id)?;
+                                        let ev_id = ev.id.clone();
+                                        let all_day = ev
+                                            .all_day_date
+                                            .as_deref()
+                                            .map(|day| self.hub.calendar_all_day_dated(day))
+                                            .unwrap_or_default();
+                                        let source = surface::calendar_source_color(
+                                            parse_hex_color(&event.color_hex),
+                                        );
+                                        Some(
+                                            div()
+                                                .id(("wk-ev", day_idx * 100 + ev_idx))
+                                                .p_2()
+                                                .rounded_sm()
+                                                .bg(surface_rgba(surface::calendar_card()))
+                                                .border_1()
+                                                .border_color(surface_rgba(source))
+                                                .when(selected_id == Some(ev.id.as_str()), |card| {
+                                                    card.border_2()
+                                                })
+                                                .cursor_pointer()
+                                                .on_click(cx.listener(move |this, _, _, cx| {
+                                                    this.hub.select_event(&ev_id);
+                                                    cx.notify();
+                                                }))
+                                                .child(
+                                                    div()
+                                                        .text_xs()
+                                                        .font_semibold()
+                                                        .child(ev.title.clone()),
+                                                )
+                                                .child(
+                                                    div()
+                                                        .text_xs()
+                                                        .text_color(rgb(TEXT_MUTED))
+                                                        .child(format_short_time(ev, &all_day)),
+                                                ),
+                                        )
+                                    },
+                                ))
+                        }),
+                ),
+        )
     }
     pub(crate) fn render_month_grid(
         &self,
@@ -2710,7 +2949,7 @@ impl XbabelHubView {
                             .render_day_columns(&events, selected_id.as_deref(), cx)
                             .into_any_element(),
                         CalendarView::Week => self
-                            .render_week_grid(&events, selected_id.as_deref(), cx)
+                            .render_week_grid(selected_id.as_deref(), cx)
                             .into_any_element(),
                         CalendarView::Month => self
                             .render_month_grid(&events, selected_id.as_deref(), cx)

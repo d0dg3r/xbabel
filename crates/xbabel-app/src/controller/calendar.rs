@@ -1,5 +1,37 @@
 use super::*;
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CalendarMiniMonth {
+    pub year: i32,
+    pub month: u32,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CalendarStageSource {
+    pub id: String,
+    pub name: String,
+    pub color_hex: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CalendarStageEvent {
+    pub id: String,
+    pub color_hex: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CalendarStageDay {
+    pub date: NaiveDate,
+    pub events: Vec<CalendarStageEvent>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CalendarStage {
+    pub mini_month: CalendarMiniMonth,
+    pub sources: Vec<CalendarStageSource>,
+    pub days: Vec<CalendarStageDay>,
+}
+
 impl HubController {
     pub fn calendar_view(&self) -> CalendarView {
         self.calendar_view
@@ -559,6 +591,30 @@ impl HubController {
 
         selected
     }
+}
+
+fn event_on_civil_day(event: &UnifiedEvent, day: NaiveDate, zone: chrono_tz::Tz) -> bool {
+    if let Some(day_str) = &event.all_day_date
+        && let Ok(start_d) = NaiveDate::parse_from_str(day_str, "%Y-%m-%d")
+    {
+        let end_d = event
+            .all_day_end_date
+            .as_deref()
+            .and_then(|value| NaiveDate::parse_from_str(value, "%Y-%m-%d").ok())
+            .unwrap_or_else(|| start_d + Duration::days(1));
+        return day >= start_d && day < end_d;
+    }
+    let Some(start) = DateTime::from_timestamp(event.start_epoch_secs, 0) else {
+        return false;
+    };
+    let start_day = start.with_timezone(&zone).date_naive();
+    let end_day = DateTime::from_timestamp(event.end_epoch_secs.max(event.start_epoch_secs), 0)
+        .map(|instant| instant.with_timezone(&zone).date_naive())
+        .unwrap_or(start_day);
+    day >= start_day && day <= end_day
+}
+
+impl HubController {
     pub fn visible_events(&self) -> Vec<&UnifiedEvent> {
         let account_contexts = self.account_context_map();
         let disabled_sources = self.disabled_source_set();
@@ -631,6 +687,63 @@ impl HubController {
                 .is_some_and(|ctx| self.context_filter.matches(ctx))
         })
     }
+    /// Mini-month, CalendarSource list, and a seven-day grid in the Hub time zone.
+    pub fn calendar_stage(&self) -> CalendarStage {
+        let zone = self.hub_zone();
+        let week_start = self.anchor_date.week(Weekday::Mon).first_day();
+        let days = (0..7)
+            .map(|offset| {
+                let date = week_start + Duration::days(offset);
+                let events = self
+                    .visible_events()
+                    .into_iter()
+                    .filter(|event| event_on_civil_day(event, date, zone))
+                    .map(|event| CalendarStageEvent {
+                        id: event.id.clone(),
+                        color_hex: self.source_color_hex(event),
+                    })
+                    .collect();
+                CalendarStageDay { date, events }
+            })
+            .collect();
+        CalendarStage {
+            mini_month: CalendarMiniMonth {
+                year: self.anchor_date.year(),
+                month: self.anchor_date.month(),
+            },
+            sources: self
+                .config
+                .calendar_sources
+                .iter()
+                .filter(|source| source.enabled && self.context_filter.matches(source.context))
+                .map(|source| CalendarStageSource {
+                    id: source.id.clone(),
+                    name: source.name.clone(),
+                    color_hex: source.color_hex.clone(),
+                })
+                .collect(),
+            days,
+        }
+    }
+
+    fn hub_zone(&self) -> chrono_tz::Tz {
+        self.hub_time_zone().parse().unwrap_or(chrono_tz::UTC)
+    }
+
+    fn source_color_hex(&self, event: &UnifiedEvent) -> String {
+        event
+            .source_ids
+            .first()
+            .and_then(|source_id| {
+                self.config
+                    .calendar_sources
+                    .iter()
+                    .find(|source| source.id == *source_id)
+            })
+            .map(|source| source.color_hex.clone())
+            .unwrap_or_default()
+    }
+
     pub fn select_event(&mut self, event_id: &str) {
         if self.visible_events().iter().any(|ev| ev.id == event_id) {
             self.selected_event_id = Some(event_id.to_string());
@@ -641,5 +754,214 @@ impl HubController {
     pub fn selected_event(&self) -> Option<&UnifiedEvent> {
         let id = self.selected_event_id.as_deref()?;
         self.visible_events().into_iter().find(|ev| ev.id == id)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use xbabel_store::SqliteHubStore;
+
+    /// 2026-06-15 02:30 UTC is 2026-06-14 22:30 in America/New_York (EDT).
+    const NEW_YORK_EDGE_EPOCH: i64 = 1_781_490_600;
+    /// 2026-06-14 23:30 UTC is 2026-06-15 01:30 in Europe/Zurich (CEST).
+    const ZURICH_EDGE_EPOCH: i64 = 1_781_479_800;
+
+    #[test]
+    fn calendar_stage_reports_mini_month_sources_and_a_seven_day_grid_in_the_hub_zone() {
+        let mut new_york = hub_with_zone("America/New_York");
+        new_york.set_anchor_date(NaiveDate::from_ymd_opt(2026, 6, 14).expect("anchor"));
+        new_york.cached_events.push(edge_event(
+            "late-in-new-york",
+            NEW_YORK_EDGE_EPOCH,
+            "src-work",
+        ));
+        let stage = new_york.calendar_stage();
+        assert_eq!(
+            stage.mini_month,
+            CalendarMiniMonth {
+                year: 2026,
+                month: 6
+            }
+        );
+        assert_eq!(
+            stage.sources,
+            vec![CalendarStageSource {
+                id: "src-work".into(),
+                name: "Arbeit".into(),
+                color_hex: "#2DD4BF".into(),
+            }]
+        );
+        assert_eq!(
+            stage.days.iter().map(|day| day.date).collect::<Vec<_>>(),
+            (0..7)
+                .map(|offset| {
+                    NaiveDate::from_ymd_opt(2026, 6, 8).expect("monday") + Duration::days(offset)
+                })
+                .collect::<Vec<_>>()
+        );
+        let sunday = stage
+            .days
+            .iter()
+            .find(|day| day.date == NaiveDate::from_ymd_opt(2026, 6, 14).expect("sunday"))
+            .expect("sunday column");
+        assert_eq!(
+            sunday.events,
+            vec![CalendarStageEvent {
+                id: "late-in-new-york".into(),
+                color_hex: "#2DD4BF".into(),
+            }]
+        );
+        assert!(
+            stage
+                .days
+                .iter()
+                .filter(|day| day.date != NaiveDate::from_ymd_opt(2026, 6, 14).expect("sunday"))
+                .all(|day| day.events.is_empty())
+        );
+
+        let os_name = operating_system_zone_name();
+        let os_day = match os_name.as_str() {
+            "Europe/Zurich" => NaiveDate::from_ymd_opt(2026, 6, 15).expect("zurich day"),
+            other => panic!("worked example missing for operating system zone {other}"),
+        };
+        let mut os_zone = hub_with_zone("");
+        os_zone.set_anchor_date(os_day);
+        os_zone.cached_events.push(edge_event(
+            "after-midnight-here",
+            ZURICH_EDGE_EPOCH,
+            "src-work",
+        ));
+        let stage = os_zone.calendar_stage();
+        assert_eq!(os_zone.hub_time_zone(), os_name);
+        let placed: Vec<_> = stage
+            .days
+            .iter()
+            .filter(|day| {
+                day.events
+                    .iter()
+                    .any(|event| event.id == "after-midnight-here")
+            })
+            .map(|day| day.date)
+            .collect();
+        assert_eq!(placed, vec![os_day]);
+        assert_eq!(
+            stage
+                .days
+                .iter()
+                .find(|day| day.date == os_day)
+                .expect("os day")
+                .events[0]
+                .color_hex,
+            "#2DD4BF"
+        );
+    }
+
+    #[test]
+    fn opening_the_calendar_leaves_the_meeting_stage_and_the_chats_message() {
+        let mut hub = hub_with_zone("Europe/Zurich");
+        hub.open_thread = Some(OpenThread {
+            conversation_id: "19:ada".into(),
+            lines: vec![
+                ChatLine::plain("1", "See this"),
+                ChatLine {
+                    id: "2".into(),
+                    body: "fn main() {}".into(),
+                    parts: vec![xbabel_core::MessagePart::CodeBlock {
+                        source: "fn main() {}".into(),
+                        language: Some("rust".into()),
+                    }],
+                    edited: false,
+                    deleted: false,
+                    from_self: true,
+                },
+            ],
+        });
+        hub.active_stage = Some(ActiveStageInfo {
+            event_id: "meet".into(),
+            title: "Standup".into(),
+            account_id: AccountId("acct".into()),
+            context: ContextKind::Work,
+            link: MeetingLink {
+                platform: MeetingPlatform::Jitsi,
+                url: "https://meet.jit.si/standup".into(),
+            },
+            started_epoch_secs: NEW_YORK_EDGE_EPOCH,
+            muted: false,
+        });
+        let stage_before = hub.active_stage().cloned();
+        let placements_before = hub.open_message_placements();
+        let blocks_before = hub.open_code_blocks();
+        let paint_before = crate::surface::meeting_stage_surface();
+
+        hub.set_section(HubSection::Calendar);
+
+        assert_eq!(hub.section(), HubSection::Calendar);
+        assert_eq!(hub.active_stage(), stage_before.as_ref());
+        assert_eq!(hub.open_message_placements(), placements_before);
+        assert_eq!(
+            placements_before,
+            vec![MessagePlacement::Left, MessagePlacement::Right]
+        );
+        assert_eq!(hub.open_code_blocks(), blocks_before);
+        assert_eq!(blocks_before[0].source, "fn main() {}");
+        assert_eq!(blocks_before[0].language.as_deref(), Some("rust"));
+        assert_eq!(blocks_before[0].copy_source, "fn main() {}");
+        let paint = crate::surface::meeting_stage_surface();
+        assert_eq!(paint, paint_before);
+        assert!(paint.provider_page);
+        assert_eq!(paint.hub_card, None);
+        assert_eq!(
+            crate::surface::message_bubble(crate::surface::MessageSide::Own).background,
+            crate::surface::ChromeRole::QuietGoldTint.color()
+        );
+        assert_eq!(
+            crate::surface::code_block_card(Some("rust")).surface,
+            crate::surface::ChromeRole::Card.color()
+        );
+    }
+
+    fn operating_system_zone_name() -> String {
+        let target = std::fs::read_link("/etc/localtime").expect("operating system zone");
+        let text = target.to_string_lossy();
+        text.rsplit("zoneinfo/")
+            .next()
+            .expect("IANA name")
+            .to_string()
+    }
+
+    fn hub_with_zone(time_zone: &str) -> HubController {
+        let config = HubConfig {
+            time_zone: time_zone.to_string(),
+            calendar_sources: vec![CalendarSourceConfig {
+                id: "src-work".into(),
+                account_id: AccountId("acct".into()),
+                kind: CalendarSourceKind::IcsFeed,
+                context: ContextKind::Work,
+                name: "Arbeit".into(),
+                color_hex: "#2DD4BF".into(),
+                enabled: true,
+                writable: false,
+                url: String::new(),
+                username: None,
+            }],
+            ..HubConfig::default()
+        };
+        HubController::boot(
+            config,
+            Box::new(SqliteHubStore::open_in_memory().expect("store")),
+        )
+        .expect("boot")
+    }
+
+    fn edge_event(id: &str, start_epoch_secs: i64, source_id: &str) -> UnifiedEvent {
+        UnifiedEvent {
+            id: id.into(),
+            title: id.into(),
+            start_epoch_secs,
+            end_epoch_secs: start_epoch_secs + 1800,
+            source_ids: vec![source_id.into()],
+            ..UnifiedEvent::default()
+        }
     }
 }

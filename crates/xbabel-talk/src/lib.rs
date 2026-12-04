@@ -8,7 +8,7 @@ use base64::engine::general_purpose::STANDARD as B64;
 use serde::Deserialize;
 use xbabel_core::{
     AccountId, ChatLine, ChatProvider, ContextKind, ConversationKind, ConversationSummary,
-    ProviderError, SessionHealth,
+    ProviderError, SessionHealth, split_message_code_blocks,
 };
 
 pub fn talk_secret_key(account_id: &AccountId, talk_account_id: &str) -> String {
@@ -342,12 +342,16 @@ impl ChatProvider for TalkHttpChatProvider {
             .ocs
             .data
             .into_iter()
-            .map(|m| ChatLine {
-                id: m.id.to_string(),
-                body: m.message,
-                parts: Vec::new(),
-                edited: false,
-                deleted: false,
+            .map(|m| {
+                let split = split_message_code_blocks(&m.message);
+                ChatLine {
+                    id: m.id.to_string(),
+                    body: split.text,
+                    parts: split.code_blocks,
+                    edited: false,
+                    deleted: false,
+                    from_self: false,
+                }
             })
             .collect();
         lines.reverse();

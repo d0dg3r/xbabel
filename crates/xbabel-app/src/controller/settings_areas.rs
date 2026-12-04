@@ -1,12 +1,25 @@
 use super::*;
+use crate::surface::{SettingsPageArrangement, SettingsSurfacePage, settings_page_arrangement};
 
 /// One **Settings** area on the left of the Hub.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SettingsArea {
     Accounts,
+    Devices,
+    Notifications,
+    Startup,
+    Sync,
     Hub,
     Babelfish,
     HubBackup,
+}
+
+/// How a **Settings** area lays out its page.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SettingsPageShape {
+    MasterDetail,
+    Studio,
+    Flat,
 }
 
 /// A field the shell draws inside one **Settings** area.
@@ -38,6 +51,14 @@ pub enum SettingsField {
     HubCallMicrophone,
     HubCallSpeaker,
     HubCallCamera,
+    NoiseSuppression,
+    MusicMode,
+    MirrorSelfView,
+    NotificationSound,
+    StartAtLogin,
+    LaunchSection,
+    SyncInterval,
+    TimeZone,
 }
 
 /// One search match: an area name, or a field inside an area.
@@ -58,7 +79,7 @@ pub struct SettingsAreaEntry {
 }
 
 impl HubController {
-    /// The four **Settings** areas, in left-column order, named for the active **InterfaceLanguage**.
+    /// The **Settings** areas, in left-column order, named for the active **InterfaceLanguage**.
     pub fn settings_areas(&self) -> Vec<SettingsAreaEntry> {
         let backup = match self.interface_language {
             InterfaceLanguage::German => "Sicherung",
@@ -68,6 +89,34 @@ impl HubController {
         let accounts_subtitle = match self.interface_language {
             InterfaceLanguage::German => format!("{account_count} aktiv · 14 Provider"),
             InterfaceLanguage::English => format!("{account_count} active · 14 providers"),
+        };
+        let devices_name = match self.interface_language {
+            InterfaceLanguage::German => "Geräte",
+            InterfaceLanguage::English => "Devices",
+        };
+        let devices_subtitle = match self.interface_language {
+            InterfaceLanguage::German => "Mikrofon, Lautsprecher, Kamera",
+            InterfaceLanguage::English => "Microphone, speaker, camera",
+        };
+        let notifications_name = match self.interface_language {
+            InterfaceLanguage::German => "Benachrichtigungen",
+            InterfaceLanguage::English => "Notifications",
+        };
+        let notifications_subtitle = match self.interface_language {
+            InterfaceLanguage::German => "Ton",
+            InterfaceLanguage::English => "Sound",
+        };
+        let startup_name = match self.interface_language {
+            InterfaceLanguage::German => "Start",
+            InterfaceLanguage::English => "Startup",
+        };
+        let startup_subtitle = match self.interface_language {
+            InterfaceLanguage::German => "Anmeldung und Bereich",
+            InterfaceLanguage::English => "Login and section",
+        };
+        let sync_subtitle = match self.interface_language {
+            InterfaceLanguage::German => "Kalender, Mail, Zeitzone",
+            InterfaceLanguage::English => "Calendar, mail, time zone",
         };
         let hub_subtitle = match self.interface_language {
             InterfaceLanguage::German => "Sprache, Standardkalender, Jitsi",
@@ -97,6 +146,30 @@ impl HubController {
                 count_badge: Some(account_count.to_string()),
             },
             SettingsAreaEntry {
+                area: SettingsArea::Devices,
+                name: devices_name.into(),
+                subtitle: devices_subtitle.into(),
+                count_badge: None,
+            },
+            SettingsAreaEntry {
+                area: SettingsArea::Notifications,
+                name: notifications_name.into(),
+                subtitle: notifications_subtitle.into(),
+                count_badge: None,
+            },
+            SettingsAreaEntry {
+                area: SettingsArea::Startup,
+                name: startup_name.into(),
+                subtitle: startup_subtitle.into(),
+                count_badge: None,
+            },
+            SettingsAreaEntry {
+                area: SettingsArea::Sync,
+                name: "Sync".into(),
+                subtitle: sync_subtitle.into(),
+                count_badge: None,
+            },
+            SettingsAreaEntry {
                 area: SettingsArea::Hub,
                 name: "Hub".into(),
                 subtitle: hub_subtitle.into(),
@@ -117,6 +190,25 @@ impl HubController {
         ]
     }
 
+    /// Flat page, account master-detail, or a studio card page.
+    pub fn settings_page_shape(&self, area: SettingsArea) -> SettingsPageShape {
+        let page = match area {
+            SettingsArea::Accounts => SettingsSurfacePage::AccountStudio,
+            SettingsArea::Devices => SettingsSurfacePage::Devices,
+            SettingsArea::Notifications | SettingsArea::Startup | SettingsArea::Sync => {
+                return SettingsPageShape::Flat
+            }
+            SettingsArea::Hub | SettingsArea::Babelfish | SettingsArea::HubBackup => {
+                SettingsSurfacePage::Studio
+            }
+        };
+        match settings_page_arrangement(page) {
+            SettingsPageArrangement::MasterDetail => SettingsPageShape::MasterDetail,
+            SettingsPageArrangement::Flat => SettingsPageShape::Flat,
+            SettingsPageArrangement::Studio => SettingsPageShape::Studio,
+        }
+    }
+
     /// The **Settings** area shown on the right.
     pub fn selected_settings_area(&self) -> SettingsArea {
         self.selected_settings_area
@@ -133,6 +225,21 @@ impl HubController {
             SettingsArea::Accounts => {
                 vec![SettingsField::AccountConnect, SettingsField::AccountRemove]
             }
+            SettingsArea::Devices => vec![
+                SettingsField::HubCallMicrophone,
+                SettingsField::HubCallSpeaker,
+                SettingsField::HubCallCamera,
+                SettingsField::NoiseSuppression,
+                SettingsField::MusicMode,
+                SettingsField::MirrorSelfView,
+            ],
+            SettingsArea::Notifications => vec![SettingsField::NotificationSound],
+            SettingsArea::Startup => {
+                vec![SettingsField::StartAtLogin, SettingsField::LaunchSection]
+            }
+            SettingsArea::Sync => {
+                vec![SettingsField::SyncInterval, SettingsField::TimeZone]
+            }
             SettingsArea::Hub => vec![
                 SettingsField::WorkDefaultCalendar,
                 SettingsField::PersonalDefaultCalendar,
@@ -141,9 +248,6 @@ impl HubController {
                 SettingsField::JitsiBaseUrl,
                 SettingsField::InterfaceLanguage,
                 SettingsField::HubTextSize,
-                SettingsField::HubCallMicrophone,
-                SettingsField::HubCallSpeaker,
-                SettingsField::HubCallCamera,
             ],
             SettingsArea::Babelfish => vec![
                 SettingsField::BabelfishOptIn,
@@ -189,15 +293,24 @@ impl HubController {
         let mut hits = Vec::new();
         for area in self.settings_areas() {
             if area.name.to_lowercase().contains(&query) {
+                let field = match area.area {
+                    SettingsArea::Notifications => Some(SettingsField::NotificationSound),
+                    SettingsArea::Startup => Some(SettingsField::LaunchSection),
+                    SettingsArea::Sync => Some(SettingsField::SyncInterval),
+                    _ => None,
+                };
                 hits.push(SettingsSearchHit {
                     area: area.area,
-                    field: None,
+                    field,
                     label: area.name.clone(),
                 });
             }
             for field in self.settings_fields(area.area) {
                 let label = self.settings_field_label(field);
-                if label.to_lowercase().contains(&query) {
+                let already = hits.iter().any(|hit| {
+                    hit.area == area.area && hit.field == Some(field) && hit.label == label
+                });
+                if label.to_lowercase().contains(&query) && !already {
                     hits.push(SettingsSearchHit {
                         area: area.area,
                         field: Some(field),
@@ -284,6 +397,14 @@ impl HubController {
             SettingsField::HubCallMicrophone => ("Mikrofon", "Microphone"),
             SettingsField::HubCallSpeaker => ("Lautsprecher", "Speaker"),
             SettingsField::HubCallCamera => ("Kamera", "Camera"),
+            SettingsField::NoiseSuppression => ("Rauschunterdrückung", "Noise suppression"),
+            SettingsField::MusicMode => ("Music Mode", "Music mode"),
+            SettingsField::MirrorSelfView => ("Spiegel", "Mirror"),
+            SettingsField::NotificationSound => ("Benachrichtigungen", "Notifications"),
+            SettingsField::StartAtLogin => ("Beim Anmelden öffnen", "Open at login"),
+            SettingsField::LaunchSection => ("Bereich", "Section"),
+            SettingsField::SyncInterval => ("Intervall", "Interval"),
+            SettingsField::TimeZone => ("Zeitzone", "Time zone"),
         };
         match self.interface_language {
             InterfaceLanguage::German => german,
@@ -368,6 +489,10 @@ mod tests {
             names,
             vec![
                 "Accounts".to_string(),
+                "Geräte".to_string(),
+                "Benachrichtigungen".to_string(),
+                "Start".to_string(),
+                "Sync".to_string(),
                 "Hub".to_string(),
                 "Babelfish".to_string(),
                 "Sicherung".to_string(),
@@ -389,6 +514,10 @@ mod tests {
             names,
             vec![
                 "Accounts".to_string(),
+                "Devices".to_string(),
+                "Notifications".to_string(),
+                "Startup".to_string(),
+                "Sync".to_string(),
                 "Hub".to_string(),
                 "Babelfish".to_string(),
                 "Backup".to_string(),
@@ -458,9 +587,6 @@ mod tests {
                 SettingsField::JitsiBaseUrl,
                 SettingsField::InterfaceLanguage,
                 SettingsField::HubTextSize,
-                SettingsField::HubCallMicrophone,
-                SettingsField::HubCallSpeaker,
-                SettingsField::HubCallCamera,
             ]
         );
     }
@@ -688,5 +814,233 @@ mod tests {
         let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
         hub.select_settings_area(SettingsArea::HubBackup);
         assert!(hub.hub_backups().is_empty());
+    }
+
+    #[test]
+    fn german_notifications_page_is_titled_benachrichtigungen() {
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+        hub.resolve_interface_language("de");
+        let page = hub
+            .settings_areas()
+            .into_iter()
+            .find(|area| area.area == SettingsArea::Notifications)
+            .expect("Benachrichtigungen");
+        assert_eq!(page.name, "Benachrichtigungen");
+    }
+
+    #[test]
+    fn english_notifications_page_is_titled_notifications() {
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+        hub.resolve_interface_language("en");
+        let page = hub
+            .settings_areas()
+            .into_iter()
+            .find(|area| area.area == SettingsArea::Notifications)
+            .expect("Notifications");
+        assert_eq!(page.name, "Notifications");
+    }
+
+    #[test]
+    fn german_search_for_benachrichtigungen_opens_the_page_and_marks_the_switch() {
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+        hub.resolve_interface_language("de");
+        hub.select_settings_area(SettingsArea::Accounts);
+        hub.set_settings_search_query("Benachrichtigungen");
+        let hits = hub.settings_search_hits();
+        assert_eq!(
+            hits,
+            vec![SettingsSearchHit {
+                area: SettingsArea::Notifications,
+                field: Some(SettingsField::NotificationSound),
+                label: "Benachrichtigungen".into(),
+            }]
+        );
+        let hit = &hits[0];
+        hub.choose_settings_search_hit(hit.area, hit.field);
+        assert_eq!(hub.selected_settings_area(), SettingsArea::Notifications);
+        assert_eq!(
+            hub.selected_settings_field(),
+            Some(SettingsField::NotificationSound)
+        );
+    }
+
+    #[test]
+    fn english_search_for_notifications_opens_the_page_and_marks_the_switch() {
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+        hub.resolve_interface_language("en");
+        hub.select_settings_area(SettingsArea::Accounts);
+        hub.set_settings_search_query("Notifications");
+        let hits = hub.settings_search_hits();
+        assert_eq!(
+            hits,
+            vec![SettingsSearchHit {
+                area: SettingsArea::Notifications,
+                field: Some(SettingsField::NotificationSound),
+                label: "Notifications".into(),
+            }]
+        );
+        let hit = &hits[0];
+        hub.choose_settings_search_hit(hit.area, hit.field);
+        assert_eq!(hub.selected_settings_area(), SettingsArea::Notifications);
+        assert_eq!(
+            hub.selected_settings_field(),
+            Some(SettingsField::NotificationSound)
+        );
+    }
+
+    #[test]
+    fn german_geraete_area_is_a_flat_page_not_master_detail() {
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+        hub.resolve_interface_language("de");
+        let devices = hub
+            .settings_areas()
+            .into_iter()
+            .find(|area| area.name == "Geräte")
+            .expect("Geräte");
+        assert_eq!(
+            hub.settings_page_shape(devices.area),
+            SettingsPageShape::Flat
+        );
+        assert_eq!(
+            hub.settings_page_shape(SettingsArea::Accounts),
+            SettingsPageShape::MasterDetail
+        );
+    }
+
+    #[test]
+    fn devices_page_exposes_noise_suppression_music_mode_and_mirror() {
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+        let fields = hub.settings_fields(SettingsArea::Devices);
+        assert!(fields.contains(&SettingsField::NoiseSuppression));
+        assert!(fields.contains(&SettingsField::MusicMode));
+        assert!(fields.contains(&SettingsField::MirrorSelfView));
+    }
+
+    #[test]
+    fn german_devices_page_uses_the_catalog_labels() {
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+        hub.resolve_interface_language("de");
+        let devices = hub
+            .settings_areas()
+            .into_iter()
+            .find(|area| area.area == SettingsArea::Devices)
+            .expect("Geräte");
+        assert_eq!(devices.name, "Geräte");
+        assert_eq!(
+            hub.settings_field_label(SettingsField::HubCallMicrophone),
+            "Mikrofon"
+        );
+        assert_eq!(
+            hub.settings_field_label(SettingsField::HubCallSpeaker),
+            "Lautsprecher"
+        );
+        assert_eq!(
+            hub.settings_field_label(SettingsField::HubCallCamera),
+            "Kamera"
+        );
+        assert_eq!(
+            hub.settings_field_label(SettingsField::NoiseSuppression),
+            "Rauschunterdrückung"
+        );
+        assert_eq!(
+            hub.settings_field_label(SettingsField::MusicMode),
+            "Music Mode"
+        );
+        assert_eq!(
+            hub.settings_field_label(SettingsField::MirrorSelfView),
+            "Spiegel"
+        );
+    }
+
+    #[test]
+    fn english_devices_page_uses_the_catalog_labels() {
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+        hub.resolve_interface_language("en");
+        let devices = hub
+            .settings_areas()
+            .into_iter()
+            .find(|area| area.area == SettingsArea::Devices)
+            .expect("Devices");
+        assert_eq!(devices.name, "Devices");
+        assert_eq!(
+            hub.settings_field_label(SettingsField::HubCallMicrophone),
+            "Microphone"
+        );
+        assert_eq!(
+            hub.settings_field_label(SettingsField::HubCallSpeaker),
+            "Speaker"
+        );
+        assert_eq!(
+            hub.settings_field_label(SettingsField::HubCallCamera),
+            "Camera"
+        );
+        assert_eq!(
+            hub.settings_field_label(SettingsField::NoiseSuppression),
+            "Noise suppression"
+        );
+        assert_eq!(
+            hub.settings_field_label(SettingsField::MusicMode),
+            "Music mode"
+        );
+        assert_eq!(
+            hub.settings_field_label(SettingsField::MirrorSelfView),
+            "Mirror"
+        );
+    }
+
+    #[test]
+    fn german_search_for_the_page_title_opens_geraete() {
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+        hub.resolve_interface_language("de");
+        hub.select_settings_area(SettingsArea::Accounts);
+        hub.set_settings_search_query("Geräte");
+        assert_eq!(
+            hub.settings_search_hits(),
+            vec![SettingsSearchHit {
+                area: SettingsArea::Devices,
+                field: None,
+                label: "Geräte".into(),
+            }]
+        );
+        hub.choose_settings_search_hit(SettingsArea::Devices, None);
+        assert_eq!(hub.selected_settings_area(), SettingsArea::Devices);
+        assert_eq!(hub.selected_settings_field(), None);
+    }
+
+    #[test]
+    fn german_search_for_the_english_page_title_does_not_hit() {
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+        hub.resolve_interface_language("de");
+        hub.set_settings_search_query("Devices");
+        assert!(hub.settings_search_hits().is_empty());
+    }
+
+    #[test]
+    fn english_search_for_the_page_title_opens_devices() {
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+        hub.resolve_interface_language("en");
+        hub.select_settings_area(SettingsArea::Hub);
+        hub.set_settings_search_query("Devices");
+        assert_eq!(
+            hub.settings_search_hits(),
+            vec![SettingsSearchHit {
+                area: SettingsArea::Devices,
+                field: None,
+                label: "Devices".into(),
+            }]
+        );
+        hub.choose_settings_search_hit(SettingsArea::Devices, None);
+        assert_eq!(hub.selected_settings_area(), SettingsArea::Devices);
     }
 }

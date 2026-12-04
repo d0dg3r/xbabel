@@ -1,0 +1,3 @@
+# Frozen .child("…") literals in crates/xbabel-app/src/ui_*.rs.
+# A new line fails the guardrail. Route the sentence through the Hub catalog.
+# A product token with no sentence stays as one path:.child("token") line.

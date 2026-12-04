@@ -2,7 +2,7 @@ use std::io::{Read, Write};
 use std::net::TcpListener;
 use std::thread;
 use std::time::Duration;
-use xbabel_core::{AccountId, ChatProvider, ConversationKind, SessionHealth};
+use xbabel_core::{AccountId, ChatProvider, ConversationKind, MessagePart, SessionHealth};
 use xbabel_talk::TalkHttpChatProvider;
 
 fn serve_once(body: &str) -> String {
@@ -83,4 +83,42 @@ fn http_provider_mark_read_posts_read_marker() {
     let mut provider =
         TalkHttpChatProvider::new(AccountId("talk-1".into()), base, "joe", "app-password");
     provider.mark_read("tok1").expect("mark read");
+}
+
+#[test]
+fn fenced_body_on_talk_conversation_arrives_as_code_block() {
+    let base = serve_once(
+        r#"{"ocs":{"meta":{"status":"ok","statuscode":200},"data":[
+          {"id":7,"message":"Look\n```rust\nfn main() {}\n```\nnow"}
+        ]}}"#,
+    );
+    let provider =
+        TalkHttpChatProvider::new(AccountId("talk-1".into()), base, "joe", "app-password");
+
+    let lines = provider.latest_messages("tok1").expect("history");
+
+    assert_eq!(lines[0].body, "Look\nnow");
+    assert_eq!(
+        lines[0].parts,
+        vec![MessagePart::CodeBlock {
+            source: "fn main() {}".into(),
+            language: Some("rust".into()),
+        }]
+    );
+}
+
+#[test]
+fn plain_body_on_talk_conversation_gains_no_code_block() {
+    let base = serve_once(
+        r#"{"ocs":{"meta":{"status":"ok","statuscode":200},"data":[
+          {"id":8,"message":"use `let` here"}
+        ]}}"#,
+    );
+    let provider =
+        TalkHttpChatProvider::new(AccountId("talk-1".into()), base, "joe", "app-password");
+
+    let lines = provider.latest_messages("tok1").expect("history");
+
+    assert_eq!(lines[0].body, "use `let` here");
+    assert!(lines[0].parts.is_empty());
 }

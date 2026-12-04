@@ -41,6 +41,10 @@ fn onboarding_mode_from_kind(kind: OnboardingProviderKind) -> OnboardingMode {
 fn settings_area_button_id(area: SettingsArea) -> &'static str {
     match area {
         SettingsArea::Accounts => "settings-area-accounts",
+        SettingsArea::Devices => "settings-area-devices",
+        SettingsArea::Notifications => "settings-area-notifications",
+        SettingsArea::Startup => "settings-area-startup",
+        SettingsArea::Sync => "settings-area-sync",
         SettingsArea::Hub => "settings-area-hub",
         SettingsArea::Babelfish => "settings-area-babelfish",
         SettingsArea::HubBackup => "settings-area-backup",
@@ -2104,12 +2108,23 @@ impl XbabelHubView {
         let show_call_devices = fields.contains(&SettingsField::HubCallMicrophone)
             || fields.contains(&SettingsField::HubCallSpeaker)
             || fields.contains(&SettingsField::HubCallCamera);
+        let devices_flat =
+            self.hub.settings_page_shape(SettingsArea::Devices) == SettingsPageShape::Flat;
+        let show_notification_sound = fields.contains(&SettingsField::NotificationSound);
+        let notifications_flat =
+            self.hub.settings_page_shape(SettingsArea::Notifications) == SettingsPageShape::Flat;
+        let show_startup = fields.contains(&SettingsField::StartAtLogin)
+            || fields.contains(&SettingsField::LaunchSection);
+        let startup_flat =
+            self.hub.settings_page_shape(SettingsArea::Startup) == SettingsPageShape::Flat;
+        let show_sync = fields.contains(&SettingsField::SyncInterval)
+            || fields.contains(&SettingsField::TimeZone);
+        let sync_flat = self.hub.settings_page_shape(SettingsArea::Sync) == SettingsPageShape::Flat;
         let show_hub = show_jitsi
             || show_quiet_hours
             || show_default_calendars
             || show_language
-            || show_text_size
-            || show_call_devices;
+            || show_text_size;
         let show_babelfish = fields.contains(&SettingsField::BabelfishOptIn)
             || fields.contains(&SettingsField::BabelfishOllamaUrl)
             || fields.contains(&SettingsField::BabelfishModel)
@@ -3626,7 +3641,19 @@ impl XbabelHubView {
                             ),
                     )
                 })
-                .child(self.hub_call_devices_settings_card(identified, cx))
+            })
+            .when(show_call_devices && devices_flat, |el| {
+                el.child(self.hub_call_devices_settings_card(identified, cx))
+                    .child(self.devices_page_choices(identified, cx))
+            })
+            .when(show_notification_sound && notifications_flat, |el| {
+                el.child(self.notification_sound_page(identified, cx))
+            })
+            .when(show_startup && startup_flat, |el| {
+                el.child(self.startup_page(identified, cx))
+            })
+            .when(show_sync && sync_flat, |el| {
+                el.child(self.sync_page(identified, cx))
             })
             .when(show_babelfish, |el| {
                 let babelfish_card = self.hub.settings_babelfish_studio_card();
@@ -3887,6 +3914,352 @@ impl XbabelHubView {
             ),
             ),
         )
+    }
+
+    fn startup_page(
+        &self,
+        identified: Option<SettingsField>,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement + use<> {
+        let enabled = self.hub.hub_start_at_login();
+        let section = self.hub.hub_launch_section();
+        let login_label = self.hub.settings_field_label(SettingsField::StartAtLogin);
+        let section_label = self.hub.settings_field_label(SettingsField::LaunchSection);
+        let choices = self
+            .hub
+            .area_rail()
+            .into_iter()
+            .map(|entry| (entry.hover_name, entry.section == section, entry.section))
+            .collect();
+        v_flex()
+            .p_4()
+            .rounded_lg()
+            .bg(Self::settings_rgba(surface::settings_card()))
+            .border_1()
+            .border_color(rgb(BORDER_HEX))
+            .gap_3()
+            .child(self.devices_switch_row(
+                "startup-login",
+                login_label,
+                identified == Some(SettingsField::StartAtLogin),
+                enabled,
+                |this, enabled| {
+                    let _ = this.hub.set_hub_start_at_login(enabled);
+                },
+                cx,
+            ))
+            .child(self.startup_section_row(
+                "startup-section",
+                section_label,
+                identified == Some(SettingsField::LaunchSection),
+                choices,
+                cx,
+            ))
+    }
+
+    fn startup_section_row(
+        &self,
+        id: &'static str,
+        label: String,
+        marked: bool,
+        choices: Vec<(String, bool, HubSection)>,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement + use<> {
+        v_flex()
+            .id(id)
+            .gap_2()
+            .child(
+                div()
+                    .when(marked, Self::tint_identified)
+                    .font_family(surface::settings_meta().family)
+                    .font_weight(FontWeight(f32::from(surface::settings_meta().weight)))
+                    .text_size(px(f32::from(self.step_size(surface::ShellStep::Meta))))
+                    .text_color(Self::settings_rgba(surface::settings_meta().color))
+                    .child(label),
+            )
+            .child(
+                h_flex()
+                    .gap_1()
+                    .flex_wrap()
+                    .children(choices.into_iter().enumerate().map(
+                        |(index, (choice_label, active, section))| {
+                            self.settings_choice_button(
+                                (id, index),
+                                choice_label,
+                                active,
+                                move |this, _, _| {
+                                    let _ = this.hub.set_hub_launch_section(section);
+                                },
+                                cx,
+                            )
+                        },
+                    )),
+            )
+    }
+
+    fn sync_page(
+        &self,
+        identified: Option<SettingsField>,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement + use<> {
+        let minutes = self.hub.hub_sync_interval_minutes();
+        let interval_label = self.hub.settings_field_label(SettingsField::SyncInterval);
+        let zone_label = self.hub.settings_field_label(SettingsField::TimeZone);
+        let choices = [5_u16, 15, 60]
+            .into_iter()
+            .map(|choice| (choice.to_string(), choice == minutes, choice))
+            .collect();
+        v_flex()
+            .p_4()
+            .rounded_lg()
+            .bg(Self::settings_rgba(surface::settings_card()))
+            .border_1()
+            .border_color(rgb(BORDER_HEX))
+            .gap_3()
+            .child(self.sync_interval_row(
+                "sync-interval",
+                interval_label,
+                identified == Some(SettingsField::SyncInterval),
+                choices,
+                cx,
+            ))
+            .child(
+                v_flex()
+                    .id("sync-time-zone")
+                    .gap_2()
+                    .child(
+                        div()
+                            .when(
+                                identified == Some(SettingsField::TimeZone),
+                                Self::tint_identified,
+                            )
+                            .font_family(surface::settings_meta().family)
+                            .font_weight(FontWeight(f32::from(surface::settings_meta().weight)))
+                            .text_size(px(f32::from(self.step_size(surface::ShellStep::Meta))))
+                            .text_color(Self::settings_rgba(surface::settings_meta().color))
+                            .child(zone_label),
+                    )
+                    .child(Input::new(&self.sync_time_zone_input)),
+            )
+    }
+
+    fn sync_interval_row(
+        &self,
+        id: &'static str,
+        label: String,
+        marked: bool,
+        choices: Vec<(String, bool, u16)>,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement + use<> {
+        v_flex()
+            .id(id)
+            .gap_2()
+            .child(
+                div()
+                    .when(marked, Self::tint_identified)
+                    .font_family(surface::settings_meta().family)
+                    .font_weight(FontWeight(f32::from(surface::settings_meta().weight)))
+                    .text_size(px(f32::from(self.step_size(surface::ShellStep::Meta))))
+                    .text_color(Self::settings_rgba(surface::settings_meta().color))
+                    .child(label),
+            )
+            .child(
+                h_flex()
+                    .gap_1()
+                    .flex_wrap()
+                    .children(choices.into_iter().enumerate().map(
+                        |(index, (choice_label, active, minutes))| {
+                            self.settings_choice_button(
+                                (id, index),
+                                choice_label,
+                                active,
+                                move |this, _, _| {
+                                    let _ = this.hub.set_hub_sync_interval_minutes(minutes);
+                                },
+                                cx,
+                            )
+                        },
+                    )),
+            )
+    }
+
+    fn notification_sound_page(
+        &self,
+        identified: Option<SettingsField>,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement + use<> {
+        let enabled = self.hub.hub_notification_sound();
+        let label = self
+            .hub
+            .settings_field_label(SettingsField::NotificationSound);
+        v_flex()
+            .p_4()
+            .rounded_lg()
+            .bg(Self::settings_rgba(surface::settings_card()))
+            .border_1()
+            .border_color(rgb(BORDER_HEX))
+            .gap_3()
+            .child(self.devices_switch_row(
+                "notifications-sound",
+                label,
+                identified == Some(SettingsField::NotificationSound),
+                enabled,
+                |this, enabled| {
+                    let _ = this.hub.set_hub_notification_sound(enabled);
+                },
+                cx,
+            ))
+    }
+
+    fn devices_page_choices(
+        &self,
+        identified: Option<SettingsField>,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement + use<> {
+        let noise = self.hub.hub_noise_suppression();
+        let music = self.hub.hub_music_mode();
+        let mirror = self.hub.hub_mirror_self_view();
+        let noise_label = self
+            .hub
+            .settings_field_label(SettingsField::NoiseSuppression);
+        let music_label = self.hub.settings_field_label(SettingsField::MusicMode);
+        let mirror_label = self.hub.settings_field_label(SettingsField::MirrorSelfView);
+        let modes = [
+            xbabel_core::NoiseSuppression::Auto,
+            xbabel_core::NoiseSuppression::Low,
+            xbabel_core::NoiseSuppression::Off,
+        ];
+        v_flex()
+            .p_4()
+            .rounded_lg()
+            .bg(Self::settings_rgba(surface::settings_card()))
+            .border_1()
+            .border_color(rgb(BORDER_HEX))
+            .gap_3()
+            .child(
+                self.devices_choice_row(
+                    "devices-noise",
+                    noise_label,
+                    identified == Some(SettingsField::NoiseSuppression),
+                    modes
+                        .into_iter()
+                        .map(|mode| {
+                            (
+                                self.hub.calls_noise_suppression_label(mode).to_owned(),
+                                noise == mode,
+                                mode,
+                            )
+                        })
+                        .collect(),
+                    cx,
+                ),
+            )
+            .child(self.devices_switch_row(
+                "devices-music",
+                music_label,
+                identified == Some(SettingsField::MusicMode),
+                music,
+                |this, enabled| {
+                    let _ = this.hub.set_hub_music_mode(enabled);
+                },
+                cx,
+            ))
+            .child(self.devices_switch_row(
+                "devices-mirror",
+                mirror_label,
+                identified == Some(SettingsField::MirrorSelfView),
+                mirror,
+                |this, enabled| {
+                    let _ = this.hub.set_hub_mirror_self_view(enabled);
+                },
+                cx,
+            ))
+    }
+
+    fn devices_choice_row(
+        &self,
+        id: &'static str,
+        label: String,
+        marked: bool,
+        choices: Vec<(String, bool, xbabel_core::NoiseSuppression)>,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement + use<> {
+        v_flex()
+            .id(id)
+            .gap_2()
+            .child(
+                div()
+                    .when(marked, Self::tint_identified)
+                    .font_family(surface::settings_meta().family)
+                    .font_weight(FontWeight(f32::from(surface::settings_meta().weight)))
+                    .text_size(px(f32::from(self.step_size(surface::ShellStep::Meta))))
+                    .text_color(Self::settings_rgba(surface::settings_meta().color))
+                    .child(label),
+            )
+            .child(
+                h_flex()
+                    .gap_1()
+                    .flex_wrap()
+                    .children(choices.into_iter().enumerate().map(
+                        |(index, (choice_label, active, mode))| {
+                            self.settings_choice_button(
+                                (id, index),
+                                choice_label,
+                                active,
+                                move |this, _, _| {
+                                    let _ = this.hub.set_hub_noise_suppression(mode);
+                                },
+                                cx,
+                            )
+                        },
+                    )),
+            )
+    }
+
+    fn devices_switch_row(
+        &self,
+        id: &'static str,
+        label: String,
+        marked: bool,
+        enabled: bool,
+        on_set: impl Fn(&mut Self, bool) + 'static,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement {
+        let on_label = self.hub.settings_switch_label(true).to_owned();
+        let off_label = self.hub.settings_switch_label(false).to_owned();
+        let on_set = std::rc::Rc::new(on_set);
+        let set_on = std::rc::Rc::clone(&on_set);
+        let set_off = on_set;
+        v_flex()
+            .id(id)
+            .gap_2()
+            .child(
+                div()
+                    .when(marked, Self::tint_identified)
+                    .font_family(surface::settings_meta().family)
+                    .font_weight(FontWeight(f32::from(surface::settings_meta().weight)))
+                    .text_size(px(f32::from(self.step_size(surface::ShellStep::Meta))))
+                    .text_color(Self::settings_rgba(surface::settings_meta().color))
+                    .child(label),
+            )
+            .child(
+                h_flex()
+                    .gap_1()
+                    .child(self.settings_choice_button(
+                        (id, 0usize),
+                        on_label,
+                        enabled,
+                        move |this, _, _| set_on(this, true),
+                        cx,
+                    ))
+                    .child(self.settings_choice_button(
+                        (id, 1usize),
+                        off_label,
+                        !enabled,
+                        move |this, _, _| set_off(this, false),
+                        cx,
+                    )),
+            )
     }
 
     fn hub_call_devices_settings_card(

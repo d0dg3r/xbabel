@@ -19,8 +19,9 @@ use chrono::{
 use controller::{
     CalendarView, CdpGraphProbe, EventDraft, HubController, HubOpenMode, HubSection, HubTextSize,
     InterfaceLanguage, MeetingLinkChoice, OnboardingProviderKind, PaletteItem, PaletteOutcome,
-    SettingsAccountAction, SettingsAccountStatus, SettingsArea, SettingsAreaEntry, SettingsField,
-    SettingsStudioCard, SettingsStudioPaneMode, local_day_changed,
+    RailIcon, SettingsAccountAction, SettingsAccountStatus, SettingsArea, SettingsAreaEntry,
+    SettingsField, SettingsPageShape, SettingsStudioCard, SettingsStudioPaneMode,
+    local_day_changed,
 };
 use gpui_kit::component::{
     StyledExt as _, h_flex,
@@ -38,7 +39,7 @@ use xbabel_calendar::google::{
     PkceSession, discover_google_calendars, exchange_pkce_code, resolve_google_client_credentials,
 };
 use xbabel_calendar::layout::{SimpleRepeat, layout_day_events};
-use xbabel_calendar::sync::{SYNC_INTERVAL_SECS, fetch_all_enabled_sources};
+use xbabel_calendar::sync::fetch_all_enabled_sources;
 use xbabel_core::{
     AccountId, ChromiumProfileLock, ContextFilter, ContextKind, MeetingPlatform, RsvpStatus,
     UnifiedEvent, UrlOpener, XdgUrlOpener,
@@ -127,6 +128,8 @@ struct XbabelHubView {
     babelfish_model_input: Entity<InputState>,
     babelfish_translate_input: Entity<InputState>,
     settings_search_input: Entity<InputState>,
+    sync_time_zone_input: Entity<InputState>,
+    _sync_time_zone_sub: Subscription,
     hub_backup_name_input: Entity<InputState>,
     hub_backup_passphrase_input: Entity<InputState>,
     hub_backup_passphrase_again_input: Entity<InputState>,
@@ -158,6 +161,8 @@ struct XbabelHubView {
     call_chat_draft: Entity<InputState>,
     directory_search_input: Entity<InputState>,
     _directory_search_sub: Subscription,
+    dial_input: Entity<InputState>,
+    _dial_sub: Subscription,
     ed_repeat: SimpleRepeat,
     ed_link_mode: EditorLinkMode,
     ed_extra_sources: Vec<String>,
@@ -213,6 +218,8 @@ impl XbabelHubView {
             cx.new(|cx| InputState::new(window, cx).placeholder(hub.chats_draft_placeholder()));
         let directory_search_input = cx
             .new(|cx| InputState::new(window, cx).placeholder(hub.directory_search_placeholder()));
+        let dial_input =
+            cx.new(|cx| InputState::new(window, cx).placeholder(hub.dial_field_placeholder()));
         let _directory_search_sub = cx.subscribe(
             &directory_search_input,
             |this: &mut Self, input, event: &InputEvent, cx| match event {
@@ -226,6 +233,16 @@ impl XbabelHubView {
                     cx.notify();
                 }
                 InputEvent::Blur => {}
+            },
+        );
+        let _dial_sub = cx.subscribe(
+            &dial_input,
+            |this: &mut Self, input, event: &InputEvent, cx| {
+                if let InputEvent::PressEnter { .. } = event {
+                    let query = input.read(cx).value().to_string();
+                    let _ = this.hub.place_from_dial_field(&query);
+                    cx.notify();
+                }
             },
         );
         let palette_input =
@@ -278,6 +295,26 @@ impl XbabelHubView {
         });
         let settings_search_input =
             cx.new(|cx| InputState::new(window, cx).placeholder(hub.settings_search_placeholder()));
+        let sync_time_zone_input = cx.new(|cx| {
+            InputState::new(window, cx)
+                .default_value(hub.hub_time_zone())
+                .placeholder(hub.settings_field_label(SettingsField::TimeZone))
+        });
+        let _sync_time_zone_sub = cx.subscribe_in(
+            &sync_time_zone_input,
+            window,
+            |this: &mut Self, input, event: &InputEvent, window, cx| {
+                if matches!(event, InputEvent::PressEnter { .. } | InputEvent::Blur) {
+                    let typed = input.read(cx).value().to_string();
+                    let _ = this.hub.set_hub_time_zone(&typed);
+                    let resolved = this.hub.hub_time_zone();
+                    if input.read(cx).value() != resolved {
+                        input.update(cx, |input, cx| input.set_value(resolved, window, cx));
+                    }
+                    cx.notify();
+                }
+            },
+        );
         let hub_backup_name_input = cx.new(|cx| InputState::new(window, cx));
         let hub_backup_passphrase_input = cx.new(|cx| InputState::new(window, cx));
         hub_backup_passphrase_input.update(cx, |input, cx| input.toggle_masked(window, cx));
@@ -328,6 +365,8 @@ impl XbabelHubView {
             babelfish_model_input,
             babelfish_translate_input,
             settings_search_input,
+            sync_time_zone_input,
+            _sync_time_zone_sub,
             hub_backup_name_input,
             hub_backup_passphrase_input,
             hub_backup_passphrase_again_input,
@@ -357,6 +396,8 @@ impl XbabelHubView {
             call_chat_draft,
             directory_search_input,
             _directory_search_sub,
+            dial_input,
+            _dial_sub,
             ed_repeat: SimpleRepeat::None,
             ed_link_mode: EditorLinkMode::None,
             ed_extra_sources: Vec::new(),
@@ -368,7 +409,7 @@ impl XbabelHubView {
             audio_popover_open: false,
         };
 
-        if !view.hub.config().calendar_sources.is_empty() {
+        if view.hub.sync_clock_has_calendar_or_mail() {
             view.trigger_sync(cx);
         }
         cx.spawn(async move |this, cx| {
@@ -392,12 +433,17 @@ impl XbabelHubView {
         view.poll_and_notify_reminders(cx);
         cx.spawn(async move |this, cx| {
             loop {
+                let wait_secs = this
+                    .update(cx, |view, _cx| {
+                        u64::from(view.hub.hub_sync_interval_minutes()) * 60
+                    })
+                    .unwrap_or(15 * 60);
                 cx.background_executor()
-                    .timer(StdDuration::from_secs(SYNC_INTERVAL_SECS))
+                    .timer(StdDuration::from_secs(wait_secs))
                     .await;
                 let keep_going = this
                     .update(cx, |view, cx| {
-                        if !view.hub.config().calendar_sources.is_empty() {
+                        if view.hub.sync_clock_has_calendar_or_mail() {
                             view.trigger_sync(cx);
                         }
                     })
@@ -949,7 +995,6 @@ impl XbabelHubView {
 
     fn render_titlebar(&self, cx: &mut Context<Self>) -> impl IntoElement {
         let filter = self.hub.context_filter();
-        let rail_w = surface::shell_geometry_px(surface::shell_geometry().rail_width_px);
         h_flex()
             .w_full()
             .h(px(46.))
@@ -962,10 +1007,13 @@ impl XbabelHubView {
             .border_color(rgb(BORDER_HEX))
             .child(
                 h_flex()
-                    .w(rail_w)
                     .flex_none()
                     .items_center()
                     .gap_2()
+                    .when_some(
+                        surface::title_bar_leading_cluster().forced_width_px,
+                        |cluster, width| cluster.w(surface::shell_geometry_px(width)),
+                    )
                     .child(img(self.logo_path.clone()).w(px(26.)).h(px(26.)))
                     .child(
                         div()
@@ -999,38 +1047,85 @@ impl XbabelHubView {
                         .child(self.hub.palette_rail_label()),
                 ),
             )
-            .child(
-                h_flex()
+            .child({
+                let mut filters = h_flex()
                     .items_center()
                     .gap_2()
-                    .child(rail_label(self.hub.context_heading()))
-                    .child(Self::navigation_control(
-                        "ctx-all",
-                        self.hub.context_filter_label(ContextFilter::All),
-                        filter == ContextFilter::All,
-                        |this, _, _| this.hub.set_context_filter(ContextFilter::All),
+                    .child(rail_label(self.hub.context_heading()));
+                for choice in self.hub.title_bar_context_filters() {
+                    let id = match choice {
+                        ContextFilter::All => "ctx-all",
+                        ContextFilter::Work => "ctx-work",
+                        ContextFilter::Personal => "ctx-pers",
+                    };
+                    filters = filters.child(Self::navigation_control(
+                        id,
+                        self.hub.context_filter_label(choice),
+                        filter == choice,
+                        move |this, _, _| this.hub.set_context_filter(choice),
                         cx,
-                    ))
-                    .child(Self::navigation_control(
-                        "ctx-work",
-                        self.hub.context_filter_label(ContextFilter::Work),
-                        filter == ContextFilter::Work,
-                        |this, _, _| this.hub.set_context_filter(ContextFilter::Work),
-                        cx,
-                    ))
-                    .child(Self::navigation_control(
-                        "ctx-pers",
-                        self.hub.context_filter_label(ContextFilter::Personal),
-                        filter == ContextFilter::Personal,
-                        |this, _, _| this.hub.set_context_filter(ContextFilter::Personal),
-                        cx,
-                    )),
-            )
+                    ));
+                }
+                filters
+            })
+    }
+
+    fn icon_rail_control(
+        entry_id: &'static str,
+        icon: RailIcon,
+        hover_name: String,
+        unread_count: Option<u32>,
+        active: bool,
+        on_click: impl Fn(&mut Self, &mut Window, &mut Context<Self>) + 'static,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement {
+        let paint = surface::icon_rail_icon(if active {
+            surface::NavigationState::Active
+        } else {
+            surface::NavigationState::Inactive
+        });
+        div()
+            .id(entry_id)
+            .relative()
+            .flex()
+            .items_center()
+            .justify_center()
+            .size(px(40.))
+            .rounded_md()
+            .cursor_pointer()
+            .text_color(surface_rgba(surface::ChromeRole::Text.color()))
+            .when_some(paint.tint, |row, tint| row.bg(surface_rgba(tint)))
+            .when_some(paint.card, |row, card| row.bg(surface_rgba(card)))
+            .tooltip({
+                let hover_name = hover_name.clone();
+                move |window, cx| {
+                    gpui_kit::component::tooltip::Tooltip::new(hover_name.clone()).build(window, cx)
+                }
+            })
+            .on_click(cx.listener(move |this, _, window, cx| {
+                on_click(this, window, cx);
+                cx.notify();
+            }))
+            .child(rail_glyph(icon))
+            .when_some(unread_count, |row, count| {
+                row.child(
+                    div()
+                        .absolute()
+                        .top(px(0.))
+                        .right(px(0.))
+                        .px(px(4.))
+                        .rounded_full()
+                        .text_size(px(10.))
+                        .bg(surface_rgba(surface::ChromeRole::QuietGoldTint.color()))
+                        .text_color(surface_rgba(surface::ChromeRole::Text.color()))
+                        .child(count.to_string()),
+                )
+            })
     }
 
     fn render_rail(&self, cx: &mut Context<Self>) -> impl IntoElement {
         let section = self.hub.section();
-        let rail_w = surface::shell_geometry_px(surface::shell_geometry().rail_width_px);
+        let rail_w = surface::shell_geometry_px(surface::icon_rail_width_px());
 
         v_flex()
             .w(rail_w)
@@ -1039,43 +1134,41 @@ impl XbabelHubView {
             .bg(surface_rgba(surface::ChromeRole::Navy.color()))
             .border_r_1()
             .border_color(rgb(BORDER_HEX))
-            .p_4()
-            .justify_between()
+            .py_2()
+            .items_center()
             .child({
-                let mut areas = v_flex().gap_1().child(rail_label(self.hub.areas_heading()));
+                let mut areas = v_flex().gap_1().items_center();
                 for entry in self.hub.area_rail() {
                     let target = entry.section;
-                    areas = areas.child(Self::navigation_control(
+                    let paints_label = entry.paints_text_label;
+                    let hover_name = entry.hover_name.clone();
+                    areas = areas.child(Self::icon_rail_control(
                         entry.id,
-                        entry.label,
+                        entry.icon,
+                        hover_name.clone(),
+                        entry.unread_count,
                         section == target,
                         move |this, _, _| this.hub.set_section(target),
                         cx,
                     ));
+                    if paints_label {
+                        areas = areas.child(rail_label(hover_name));
+                    }
                 }
                 areas
             })
-            .child(
-                v_flex()
-                    .gap_2()
-                    .child(Self::navigation_control(
-                        "nav-settings",
-                        self.hub.settings_rail_label(),
-                        section == HubSection::Settings,
-                        |this, _, _| this.hub.set_section(HubSection::Settings),
-                        cx,
-                    ))
-                    .child(
-                        v_flex()
-                            .gap_1()
-                            .p_2()
-                            .rounded_md()
-                            .border_1()
-                            .border_color(rgb(BORDER_HEX))
-                            .child(rail_label(self.hub.rail_health_account_line()))
-                            .child(rail_label(self.hub.rail_health_sources_line())),
-                    ),
-            )
+    }
+}
+
+fn rail_glyph(icon: RailIcon) -> gpui_kit::assets::IconName {
+    use gpui_kit::assets::IconName;
+    match icon {
+        RailIcon::Today => IconName::Sun,
+        RailIcon::Calendar => IconName::Calendar,
+        RailIcon::Chats => IconName::MessageSquare,
+        RailIcon::Calls => IconName::Phone,
+        RailIcon::Drafts => IconName::FileText,
+        RailIcon::Settings => IconName::Settings,
     }
 }
 

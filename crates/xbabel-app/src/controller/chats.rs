@@ -16,6 +16,21 @@ pub struct OpenThread {
     pub lines: Vec<ChatLine>,
 }
 
+/// Which side of an open **Conversation** or **Channel** a message sits on.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum MessagePlacement {
+    Right,
+    Left,
+}
+
+/// A **CodeBlock** on the open **Conversation** or **Channel**.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct OpenCodeBlock {
+    pub source: String,
+    pub language: Option<String>,
+    pub copy_source: String,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CallBanner {
     pub account_id: AccountId,
@@ -184,6 +199,18 @@ pub struct DirectorySearchHit {
     pub linked_person_id: Option<xbabel_core::PersonId>,
 }
 
+/// One Chats list row: **Account** badge, Direct **Participant** email, and preview.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ChatListRow {
+    pub conversation_id: String,
+    pub account_badge: String,
+    pub direct_participant_email: Option<String>,
+    pub initials: String,
+    pub image: Option<String>,
+    pub preview: String,
+    pub time: String,
+}
+
 impl HubController {
     pub fn visible_conversations(&self) -> Vec<&ConversationSummary> {
         let mut visible: Vec<&ConversationSummary> = self
@@ -193,6 +220,31 @@ impl HubController {
             .collect();
         visible.sort_by(|left, right| left.title.cmp(&right.title));
         visible
+    }
+
+    /// Chats rows for the active **Context**, keeping badge and Direct email beside the preview.
+    pub fn chat_list_rows(&self) -> Vec<ChatListRow> {
+        self.visible_conversations()
+            .into_iter()
+            .map(|chat| ChatListRow {
+                conversation_id: chat.id.clone(),
+                account_badge: self.account_display_name(&chat.account_id),
+                direct_participant_email: Self::direct_participant_email_line(chat),
+                initials: initials_from_title(&chat.title),
+                image: self
+                    .chat_providers
+                    .iter()
+                    .find(|provider| provider.account_id() == &chat.account_id)
+                    .and_then(|provider| provider.supplied_conversation_image(&chat.id)),
+                preview: chat_list_preview(&chat.latest_line, self.chats_code_block_label()),
+                time: chat_list_time(
+                    self.chat_providers
+                        .iter()
+                        .find(|provider| provider.account_id() == &chat.account_id)
+                        .and_then(|provider| provider.latest_message_epoch_secs(&chat.id)),
+                ),
+            })
+            .collect()
     }
 
     /// Direct **Participant** email under a Chats or Today row, from the summary already in hand.
@@ -217,7 +269,7 @@ impl HubController {
         visible
     }
 
-    fn context_of_account(&self, account_id: &AccountId) -> ContextKind {
+    pub(super) fn context_of_account(&self, account_id: &AccountId) -> ContextKind {
         if let Some(account) = self
             .config
             .accounts
@@ -979,6 +1031,55 @@ impl HubController {
         }
     }
 
+    /// Own messages sit on the right. Everyone else's sit on the left.
+    pub fn open_message_placements(&self) -> Vec<MessagePlacement> {
+        self.open_thread
+            .as_ref()
+            .map(|open| {
+                open.lines
+                    .iter()
+                    .map(|line| {
+                        if line.from_self {
+                            MessagePlacement::Right
+                        } else {
+                            MessagePlacement::Left
+                        }
+                    })
+                    .collect()
+            })
+            .unwrap_or_default()
+    }
+
+    /// Source text, optional language, and the copyable source for each **CodeBlock**
+    /// on the open **Conversation** or **Channel**.
+    pub fn open_code_blocks(&self) -> Vec<OpenCodeBlock> {
+        self.open_thread
+            .as_ref()
+            .map(|open| {
+                open.lines
+                    .iter()
+                    .flat_map(|line| &line.parts)
+                    .filter_map(|part| match part {
+                        xbabel_core::MessagePart::CodeBlock { source, language } => {
+                            Some(OpenCodeBlock {
+                                source: source.clone(),
+                                language: language.clone(),
+                                copy_source: source.clone(),
+                            })
+                        }
+                        _ => None,
+                    })
+                    .collect()
+            })
+            .unwrap_or_default()
+    }
+
+    /// Text the CodeBlock copy control places on the clipboard.
+    pub fn code_block_clipboard_text<'a>(&self, block: &'a OpenCodeBlock) -> &'a str {
+        let _ = self;
+        block.copy_source.as_str()
+    }
+
     pub fn open_thread(&self) -> Option<&OpenThread> {
         self.open_thread.as_ref()
     }
@@ -1397,6 +1498,7 @@ impl HubController {
             parts: Vec::new(),
             edited: false,
             deleted: false,
+            from_self: true,
         };
         if let Some(thread) = self.open_thread.as_mut()
             && thread.conversation_id == target_id
@@ -1857,7 +1959,7 @@ impl HubController {
         let allowed = self.quiet_allows(context, local_hour);
         HubAlert {
             badge: true,
-            sound: allowed,
+            sound: self.hub_notification_sound() && allowed,
             desktop: allowed,
         }
     }
@@ -2001,6 +2103,17 @@ impl HubController {
         self.call_muted = false;
         self.active_call_health = None;
         self.apply_reported_call(account_id.clone(), state);
+        let counterpart = self
+            .cached_conversations
+            .iter()
+            .find(|chat| chat.id == conversation_id)
+            .map(|chat| chat.title.clone())
+            .unwrap_or_else(|| conversation_id.to_owned());
+        self.note_outgoing_call_history(
+            &account_id,
+            &counterpart,
+            matches!(state, Some(CallState::Connected)),
+        );
         self.chat_error = None;
         Ok(())
     }
@@ -2133,7 +2246,12 @@ impl HubController {
             .iter()
             .find(|provider| provider.account_id() == &account_id)
             .and_then(|provider| provider.call_state());
-        self.apply_reported_call(account_id, state);
+        self.apply_reported_call(account_id.clone(), state);
+        self.note_outgoing_call_history(
+            &account_id,
+            target,
+            matches!(state, Some(CallState::Connected)),
+        );
         Ok(())
     }
 
@@ -2283,10 +2401,18 @@ impl HubController {
             .find(|account| &account.id == account_id)
             .map(|account| account.context)
             .unwrap_or(ContextKind::Work);
+        let counterpart = self
+            .incoming_offer
+            .as_ref()
+            .filter(|(id, _)| id == account_id)
+            .map(|(_, offer)| offer.caller.display_name.clone())
+            .filter(|name| !name.trim().is_empty())
+            .unwrap_or_else(|| self.account_display_name(account_id));
+        self.note_incoming_call_history(account_id, &counterpart);
         let allowed = self.quiet_allows(context, local_hour);
         HubAlert {
             badge: true,
-            sound: allowed,
+            sound: self.hub_notification_sound() && allowed,
             desktop: allowed,
         }
     }
@@ -2303,6 +2429,7 @@ impl HubController {
         let mut hung_up_active = false;
         if self.session_use(account_id) == SessionUse::InCall {
             self.call_provider_mut(account_id)?.hangup()?;
+            self.finish_call_history(account_id);
             hung_up_active = true;
         }
         if let Err(err) = self
@@ -2336,12 +2463,14 @@ impl HubController {
         self.call_muted = false;
         self.active_call_health = None;
         self.incoming_on_stage = false;
+        self.mark_call_history_answered(account_id);
         self.finish_connected_call(account_id.clone());
         Ok(())
     }
 
     pub fn reject_call(&mut self, account_id: &AccountId) -> Result<(), ProviderError> {
         self.call_provider_mut(account_id)?.reject()?;
+        self.finish_unanswered_incoming(account_id);
         self.incoming_offer = None;
         self.incoming_on_stage = false;
         if self.session_use(account_id) == SessionUse::InCall {
@@ -2357,6 +2486,7 @@ impl HubController {
 
     pub fn hangup_call(&mut self, account_id: &AccountId) -> Result<(), ProviderError> {
         self.call_provider_mut(account_id)?.hangup()?;
+        self.finish_call_history(account_id);
         self.outgoing_call_progress = None;
         self.call_banner = None;
         self.call_video_account = None;
@@ -2394,6 +2524,17 @@ impl HubController {
 
     pub fn is_call_muted(&self) -> bool {
         self.call_muted
+    }
+
+    /// Live self-view mirror for the **Call** that is up.
+    pub fn call_self_view_mirrored(&self) -> bool {
+        self.call_self_view_mirrored
+    }
+
+    /// Changes the live self-view mirror for this **Call** and leaves the saved mirror.
+    #[cfg_attr(not(test), allow(dead_code))]
+    pub fn set_call_self_view_mirrored(&mut self, mirrored: bool) {
+        self.call_self_view_mirrored = mirrored;
     }
 
     /// Toggle microphone mute in both directions based on current local/server-synced state.
@@ -2897,7 +3038,7 @@ impl HubController {
         let self_view_pip = self.active_call_camera.then(|| CallSelfViewPip {
             video_key: xbabel_core::VideoKey::LocalCamera,
             label: self.calls_self_view_label().to_owned(),
-            mirrored: true,
+            mirrored: self.call_self_view_mirrored(),
         });
         Some(CallStageViewModel {
             account_id,
@@ -2932,6 +3073,7 @@ impl HubController {
         match event {
             xbabel_core::CallEvent::State(state) => match state {
                 CallState::Ended => {
+                    self.finish_call_history(&account_id);
                     self.outgoing_call_progress = None;
                     if self
                         .call_banner
@@ -3050,6 +3192,7 @@ impl HubController {
                     .as_ref()
                     .is_some_and(|(id, offer)| id == &account_id && offer.ring_id == ring_id);
                 if matches {
+                    self.finish_unanswered_incoming(&account_id);
                     self.incoming_offer = None;
                     self.incoming_on_stage = false;
                     if self.session_use(&account_id) == SessionUse::InCall {
@@ -3177,11 +3320,17 @@ impl HubController {
             .collect();
         let camera_keys: Vec<String> = cameras.iter().map(|device| device.key.clone()).collect();
         let saved = self.hub_call_devices();
-        self.select_call_audio_input(
-            account_id,
-            Self::listed_device_or_default(saved.microphone.clone(), &input_keys),
-        )
-        .is_ok()
+        let mic = xbabel_core::MicSettings {
+            noise_suppression: self.hub_noise_suppression(),
+            music_mode: self.hub_music_mode(),
+        };
+        let mirror = self.hub_mirror_self_view();
+        let applied = self
+            .select_call_audio_input(
+                account_id,
+                Self::listed_device_or_default(saved.microphone.clone(), &input_keys),
+            )
+            .is_ok()
             && self
                 .select_call_audio_output(
                     account_id,
@@ -3194,6 +3343,11 @@ impl HubController {
                     Self::listed_device_or_default(saved.camera, &camera_keys),
                 )
                 .is_ok()
+            && self.set_call_mic_settings(account_id, mic).is_ok();
+        if applied {
+            self.call_self_view_mirrored = mirror;
+        }
+        applied
     }
 
     fn listed_device_or_default(
@@ -3252,7 +3406,7 @@ impl HubController {
                 let allowed = self.quiet_allows(chat.context, local_hour);
                 self.message_alerts.push(HubAlert {
                     badge: true,
-                    sound: allowed,
+                    sound: self.hub_notification_sound() && allowed,
                     desktop: allowed,
                 });
             }
@@ -3353,6 +3507,52 @@ impl HubController {
     }
 }
 
+fn chat_list_time(epoch_secs: Option<i64>) -> String {
+    epoch_secs
+        .and_then(|secs| chrono::DateTime::from_timestamp(secs, 0))
+        .map(|instant| {
+            instant
+                .with_timezone(&chrono::Local)
+                .format("%H:%M")
+                .to_string()
+        })
+        .unwrap_or_default()
+}
+
+fn chat_list_preview(latest_line: &str, unlabeled_code: &str) -> String {
+    let split = xbabel_core::split_message_code_blocks(latest_line);
+    if !split.text.trim().is_empty() {
+        return split.text;
+    }
+    let language = split.code_blocks.iter().find_map(|part| match part {
+        xbabel_core::MessagePart::CodeBlock {
+            language: Some(language),
+            ..
+        } if !language.is_empty() => Some(language.clone()),
+        _ => None,
+    });
+    if let Some(language) = language {
+        return language;
+    }
+    let only_code = split
+        .code_blocks
+        .iter()
+        .any(|part| matches!(part, xbabel_core::MessagePart::CodeBlock { .. }));
+    if only_code {
+        return unlabeled_code.to_string();
+    }
+    latest_line.to_string()
+}
+
+fn initials_from_title(title: &str) -> String {
+    title
+        .split_whitespace()
+        .take(2)
+        .filter_map(|word| word.chars().next())
+        .flat_map(char::to_uppercase)
+        .collect()
+}
+
 fn upsert_chat_line(lines: &mut Vec<ChatLine>, line: ChatLine) -> bool {
     if let Some(existing) = lines.iter_mut().find(|existing| existing.id == line.id) {
         *existing = line;
@@ -3369,7 +3569,8 @@ mod tests {
     use std::rc::Rc;
 
     use xbabel_core::{
-        AccountId, ChatLine, ContextKind, ConversationKind, ConversationSummary, ProviderKind,
+        AccountId, ChannelSummary, ChatLine, ContextKind, ConversationKind, ConversationSummary,
+        ProviderKind,
     };
     use xbabel_store::{AccountConfig, HubConfig, SqliteHubStore};
     use xbabel_teams::org_call::{FakeOrgCallTransport, TeamsOrgLibraryCall};
@@ -5728,5 +5929,622 @@ mod tests {
             HubController::direct_participant_email_line(&grace).as_deref(),
             Some("grace@example.com")
         );
+    }
+
+    #[test]
+    fn hub_places_own_messages_on_the_right_and_other_messages_on_the_left() {
+        let org = AccountId("teams-org".into());
+        let direct = "19:ada_me@unq.gbl.spaces";
+        let group = "19:family@unq.gbl.spaces";
+        let channel = "19:channel-general@thread.tacv2";
+        let config = HubConfig {
+            accounts: vec![AccountConfig {
+                id: org.clone(),
+                display_name: "Arbeit".into(),
+                provider: ProviderKind::TeamsOrg,
+                context: ContextKind::Work,
+            }],
+            ..HubConfig::default()
+        };
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(config, Box::new(store)).expect("boot");
+        hub.attach_org_library_chat(
+            TeamsOrgLibraryChat::connected_with_channels(
+                org.clone(),
+                vec![
+                    ConversationSummary {
+                        id: direct.into(),
+                        account_id: org.clone(),
+                        context: ContextKind::Work,
+                        kind: ConversationKind::Direct,
+                        title: "Ada".into(),
+                        unread_count: 0,
+                        latest_line: "theirs".into(),
+                        presence: None,
+                        direct_participant_email: None,
+                    },
+                    ConversationSummary {
+                        id: group.into(),
+                        account_id: org.clone(),
+                        context: ContextKind::Work,
+                        kind: ConversationKind::Group,
+                        title: "Familie".into(),
+                        unread_count: 0,
+                        latest_line: "mine".into(),
+                        presence: None,
+                        direct_participant_email: None,
+                    },
+                ],
+                vec![ChannelSummary {
+                    id: channel.into(),
+                    account_id: org,
+                    title: "General".into(),
+                    unread_count: 0,
+                    latest_line: "theirs".into(),
+                }],
+            )
+            .with_conversation_messages(
+                direct,
+                vec![
+                    ChatLine::plain("1", "theirs").with_from_self(false),
+                    ChatLine::plain("2", "mine").with_from_self(true),
+                ],
+                2,
+            )
+            .with_conversation_messages(
+                group,
+                vec![
+                    ChatLine::plain("3", "mine").with_from_self(true),
+                    ChatLine::plain("4", "theirs").with_from_self(false),
+                ],
+                4,
+            )
+            .with_conversation_messages(
+                channel,
+                vec![
+                    ChatLine::plain("5", "theirs").with_from_self(false),
+                    ChatLine::plain("6", "mine").with_from_self(true),
+                ],
+                6,
+            ),
+        );
+        hub.refresh_live_inbox();
+
+        hub.open_conversation(direct).expect("direct Conversation");
+        assert_eq!(
+            hub.open_message_placements(),
+            vec![MessagePlacement::Left, MessagePlacement::Right]
+        );
+        hub.open_conversation(group).expect("group Conversation");
+        assert_eq!(
+            hub.open_message_placements(),
+            vec![MessagePlacement::Right, MessagePlacement::Left]
+        );
+        hub.open_channel(channel).expect("Channel");
+        assert_eq!(
+            hub.open_message_placements(),
+            vec![MessagePlacement::Left, MessagePlacement::Right]
+        );
+    }
+
+    #[test]
+    fn hub_exposes_code_block_source_language_and_copy_on_an_open_conversation() {
+        use xbabel_core::MessagePart;
+
+        let org = AccountId("teams-org".into());
+        let direct = "19:ada_me@unq.gbl.spaces";
+        let config = HubConfig {
+            accounts: vec![AccountConfig {
+                id: org.clone(),
+                display_name: "Arbeit".into(),
+                provider: ProviderKind::TeamsOrg,
+                context: ContextKind::Work,
+            }],
+            ..HubConfig::default()
+        };
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(config, Box::new(store)).expect("boot");
+        hub.attach_org_library_chat(
+            TeamsOrgLibraryChat::connected(
+                org.clone(),
+                vec![ConversationSummary {
+                    id: direct.into(),
+                    account_id: org,
+                    context: ContextKind::Work,
+                    kind: ConversationKind::Direct,
+                    title: "Ada".into(),
+                    unread_count: 0,
+                    latest_line: "See this".into(),
+                    presence: None,
+                    direct_participant_email: None,
+                }],
+            )
+            .with_conversation_messages(
+                direct,
+                vec![ChatLine {
+                    id: "1".into(),
+                    body: "See this".into(),
+                    parts: vec![MessagePart::CodeBlock {
+                        source: "let x = 1;".into(),
+                        language: Some("rust".into()),
+                    }],
+                    edited: false,
+                    deleted: false,
+                    from_self: false,
+                }],
+                1,
+            ),
+        );
+        hub.refresh_live_inbox();
+        hub.open_conversation(direct).expect("Conversation");
+
+        let blocks = hub.open_code_blocks();
+        assert_eq!(blocks.len(), 1);
+        assert_eq!(blocks[0].source, "let x = 1;");
+        assert_eq!(blocks[0].language.as_deref(), Some("rust"));
+        assert_eq!(blocks[0].copy_source, "let x = 1;");
+    }
+
+    #[test]
+    fn copying_an_open_code_block_uses_its_copy_source() {
+        use xbabel_core::MessagePart;
+
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+        hub.open_thread = Some(OpenThread {
+            conversation_id: "19:ada".into(),
+            lines: vec![ChatLine {
+                id: "1".into(),
+                body: String::new(),
+                parts: vec![MessagePart::CodeBlock {
+                    source: "let x = 1;".into(),
+                    language: Some("rust".into()),
+                }],
+                edited: false,
+                deleted: false,
+                from_self: false,
+            }],
+        });
+
+        let blocks = hub.open_code_blocks();
+        assert_eq!(hub.code_block_clipboard_text(&blocks[0]), "let x = 1;");
+    }
+
+    #[test]
+    fn hub_exposes_a_code_block_without_a_language_on_an_open_channel() {
+        use xbabel_core::MessagePart;
+
+        let org = AccountId("teams-org".into());
+        let channel = "19:channel-general@thread.tacv2";
+        let config = HubConfig {
+            accounts: vec![AccountConfig {
+                id: org.clone(),
+                display_name: "Arbeit".into(),
+                provider: ProviderKind::TeamsOrg,
+                context: ContextKind::Work,
+            }],
+            ..HubConfig::default()
+        };
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(config, Box::new(store)).expect("boot");
+        hub.attach_org_library_chat(
+            TeamsOrgLibraryChat::connected_with_channels(
+                org.clone(),
+                Vec::new(),
+                vec![ChannelSummary {
+                    id: channel.into(),
+                    account_id: org,
+                    title: "General".into(),
+                    unread_count: 0,
+                    latest_line: "notes".into(),
+                }],
+            )
+            .with_conversation_messages(
+                channel,
+                vec![ChatLine {
+                    id: "9".into(),
+                    body: "notes".into(),
+                    parts: vec![MessagePart::CodeBlock {
+                        source: "print(1)".into(),
+                        language: None,
+                    }],
+                    edited: false,
+                    deleted: false,
+                    from_self: true,
+                }],
+                9,
+            ),
+        );
+        hub.refresh_live_inbox();
+        hub.open_channel(channel).expect("Channel");
+
+        let blocks = hub.open_code_blocks();
+        assert_eq!(blocks.len(), 1);
+        assert_eq!(blocks[0].source, "print(1)");
+        assert_eq!(blocks[0].language, None);
+        assert_eq!(blocks[0].copy_source, "print(1)");
+    }
+
+    struct ListedConversations {
+        account_id: AccountId,
+        conversations: Vec<ConversationSummary>,
+        image: Option<String>,
+        latest_at: Option<i64>,
+    }
+
+    impl ChatProvider for ListedConversations {
+        fn account_id(&self) -> &AccountId {
+            &self.account_id
+        }
+
+        fn session_health(&self) -> xbabel_core::SessionHealth {
+            xbabel_core::SessionHealth::Connected
+        }
+
+        fn list_conversations(
+            &self,
+        ) -> Result<Vec<ConversationSummary>, xbabel_core::ProviderError> {
+            Ok(self.conversations.clone())
+        }
+
+        fn latest_messages(
+            &self,
+            _conversation_id: &str,
+        ) -> Result<Vec<ChatLine>, xbabel_core::ProviderError> {
+            Ok(Vec::new())
+        }
+
+        fn send_text(
+            &mut self,
+            _conversation_id: &str,
+            _text: &str,
+        ) -> Result<(), xbabel_core::ProviderError> {
+            Ok(())
+        }
+
+        fn mark_read(&mut self, _conversation_id: &str) -> Result<(), xbabel_core::ProviderError> {
+            Ok(())
+        }
+
+        fn latest_message_epoch_secs(&self, conversation_id: &str) -> Option<i64> {
+            if self
+                .conversations
+                .iter()
+                .any(|chat| chat.id == conversation_id)
+            {
+                self.latest_at
+            } else {
+                None
+            }
+        }
+
+        fn supplied_conversation_image(&self, conversation_id: &str) -> Option<String> {
+            if self
+                .conversations
+                .iter()
+                .any(|chat| chat.id == conversation_id)
+            {
+                self.image.clone()
+            } else {
+                None
+            }
+        }
+    }
+
+    #[test]
+    fn chat_list_row_keeps_the_account_badge_and_direct_participant_email() {
+        let org = AccountId("teams:org:1".into());
+        let config = HubConfig {
+            accounts: vec![AccountConfig {
+                id: org.clone(),
+                display_name: "Arbeit".into(),
+                provider: ProviderKind::TeamsOrg,
+                context: ContextKind::Work,
+            }],
+            ..HubConfig::default()
+        };
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(config, Box::new(store)).expect("boot");
+        let ada = ConversationSummary {
+            id: "ada".into(),
+            account_id: org.clone(),
+            context: ContextKind::Work,
+            kind: ConversationKind::Direct,
+            title: "Ada Lovelace".into(),
+            unread_count: 1,
+            latest_line: "Ship the hub".into(),
+            presence: None,
+            direct_participant_email: Some("ada@example.com".into()),
+        };
+        hub.attach_chat_provider(Box::new(ListedConversations {
+            account_id: org,
+            conversations: vec![ada],
+            image: None,
+            latest_at: None,
+        }));
+        hub.refresh_live_inbox();
+
+        let row = hub.chat_list_rows().into_iter().next().expect("row");
+        assert_eq!(row.account_badge, "Arbeit");
+        assert_eq!(
+            row.direct_participant_email.as_deref(),
+            Some("ada@example.com")
+        );
+        assert_eq!(row.preview, "Ship the hub");
+    }
+
+    #[test]
+    fn chat_list_row_exposes_initials_from_the_title() {
+        let org = AccountId("teams:org:1".into());
+        let config = HubConfig {
+            accounts: vec![AccountConfig {
+                id: org.clone(),
+                display_name: "Arbeit".into(),
+                provider: ProviderKind::TeamsOrg,
+                context: ContextKind::Work,
+            }],
+            ..HubConfig::default()
+        };
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(config, Box::new(store)).expect("boot");
+        hub.attach_chat_provider(Box::new(ListedConversations {
+            account_id: org.clone(),
+            conversations: vec![ConversationSummary {
+                id: "ada".into(),
+                account_id: org,
+                context: ContextKind::Work,
+                kind: ConversationKind::Direct,
+                title: "Ada Lovelace".into(),
+                unread_count: 0,
+                latest_line: "Ship the hub".into(),
+                presence: None,
+                direct_participant_email: None,
+            }],
+            image: None,
+            latest_at: None,
+        }));
+        hub.refresh_live_inbox();
+
+        let row = hub.chat_list_rows().into_iter().next().expect("row");
+        assert_eq!(row.initials, "AL");
+    }
+
+    #[test]
+    fn chat_list_row_has_no_image_when_the_provider_supplied_none() {
+        let org = AccountId("teams:org:1".into());
+        let config = HubConfig {
+            accounts: vec![AccountConfig {
+                id: org.clone(),
+                display_name: "Arbeit".into(),
+                provider: ProviderKind::TeamsOrg,
+                context: ContextKind::Work,
+            }],
+            ..HubConfig::default()
+        };
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(config, Box::new(store)).expect("boot");
+        hub.attach_chat_provider(Box::new(ListedConversations {
+            account_id: org.clone(),
+            conversations: vec![ConversationSummary {
+                id: "ada".into(),
+                account_id: org,
+                context: ContextKind::Work,
+                kind: ConversationKind::Direct,
+                title: "Ada Lovelace".into(),
+                unread_count: 0,
+                latest_line: "Ship the hub".into(),
+                presence: None,
+                direct_participant_email: None,
+            }],
+            image: None,
+            latest_at: None,
+        }));
+        hub.refresh_live_inbox();
+
+        let row = hub.chat_list_rows().into_iter().next().expect("row");
+        assert_eq!(row.image, None);
+    }
+
+    #[test]
+    fn chat_list_row_exposes_an_image_the_provider_already_supplied() {
+        let org = AccountId("teams:org:1".into());
+        let config = HubConfig {
+            accounts: vec![AccountConfig {
+                id: org.clone(),
+                display_name: "Arbeit".into(),
+                provider: ProviderKind::TeamsOrg,
+                context: ContextKind::Work,
+            }],
+            ..HubConfig::default()
+        };
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(config, Box::new(store)).expect("boot");
+        hub.attach_chat_provider(Box::new(ListedConversations {
+            account_id: org.clone(),
+            conversations: vec![ConversationSummary {
+                id: "ada".into(),
+                account_id: org,
+                context: ContextKind::Work,
+                kind: ConversationKind::Group,
+                title: "Ada Lovelace".into(),
+                unread_count: 0,
+                latest_line: "Ship the hub".into(),
+                presence: None,
+                direct_participant_email: None,
+            }],
+            image: Some("https://cdn.example/ada.png".into()),
+            latest_at: None,
+        }));
+        hub.refresh_live_inbox();
+
+        let row = hub.chat_list_rows().into_iter().next().expect("row");
+        assert_eq!(row.image.as_deref(), Some("https://cdn.example/ada.png"));
+    }
+
+    #[test]
+    fn chat_list_row_previews_a_code_block_by_its_language_name() {
+        let org = AccountId("teams:org:1".into());
+        let config = HubConfig {
+            accounts: vec![AccountConfig {
+                id: org.clone(),
+                display_name: "Arbeit".into(),
+                provider: ProviderKind::TeamsOrg,
+                context: ContextKind::Work,
+            }],
+            ..HubConfig::default()
+        };
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(config, Box::new(store)).expect("boot");
+        let raw = "```rust\nfn main() {}\n```\n";
+        hub.attach_chat_provider(Box::new(ListedConversations {
+            account_id: org.clone(),
+            conversations: vec![ConversationSummary {
+                id: "ada".into(),
+                account_id: org,
+                context: ContextKind::Work,
+                kind: ConversationKind::Direct,
+                title: "Ada Lovelace".into(),
+                unread_count: 0,
+                latest_line: raw.into(),
+                presence: None,
+                direct_participant_email: Some("ada@example.com".into()),
+            }],
+            image: None,
+            latest_at: None,
+        }));
+        hub.refresh_live_inbox();
+
+        let row = hub.chat_list_rows().into_iter().next().expect("row");
+        assert_eq!(row.preview, "rust");
+    }
+
+    #[test]
+    fn chat_list_row_previews_a_code_block_without_a_language_as_the_catalog_label() {
+        let org = AccountId("teams:org:1".into());
+        let config = HubConfig {
+            accounts: vec![AccountConfig {
+                id: org.clone(),
+                display_name: "Arbeit".into(),
+                provider: ProviderKind::TeamsOrg,
+                context: ContextKind::Work,
+            }],
+            ..HubConfig::default()
+        };
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(config, Box::new(store)).expect("boot");
+        let raw = "```\nprint(1)\n```\n";
+        hub.attach_chat_provider(Box::new(ListedConversations {
+            account_id: org.clone(),
+            conversations: vec![ConversationSummary {
+                id: "ada".into(),
+                account_id: org,
+                context: ContextKind::Work,
+                kind: ConversationKind::Direct,
+                title: "Ada Lovelace".into(),
+                unread_count: 0,
+                latest_line: raw.into(),
+                presence: None,
+                direct_participant_email: None,
+            }],
+            image: None,
+            latest_at: None,
+        }));
+        hub.refresh_live_inbox();
+
+        let row = hub.chat_list_rows().into_iter().next().expect("row");
+        assert_eq!(row.preview, "Codeblock");
+        assert!(!row.preview.contains("print(1)"));
+        assert!(!row.preview.contains("```"));
+    }
+
+    #[test]
+    fn chat_list_row_exposes_the_time_of_the_latest_message() {
+        let org = AccountId("teams:org:1".into());
+        let config = HubConfig {
+            accounts: vec![AccountConfig {
+                id: org.clone(),
+                display_name: "Arbeit".into(),
+                provider: ProviderKind::TeamsOrg,
+                context: ContextKind::Work,
+            }],
+            ..HubConfig::default()
+        };
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(config, Box::new(store)).expect("boot");
+        let at = chrono::Local
+            .with_ymd_and_hms(2026, 3, 14, 14, 5, 0)
+            .single()
+            .expect("14:05 local");
+        hub.attach_chat_provider(Box::new(ListedConversations {
+            account_id: org.clone(),
+            conversations: vec![ConversationSummary {
+                id: "ada".into(),
+                account_id: org,
+                context: ContextKind::Work,
+                kind: ConversationKind::Direct,
+                title: "Ada Lovelace".into(),
+                unread_count: 0,
+                latest_line: "Ship the hub".into(),
+                presence: None,
+                direct_participant_email: Some("ada@example.com".into()),
+            }],
+            image: None,
+            latest_at: Some(at.timestamp()),
+        }));
+        hub.refresh_live_inbox();
+
+        let row = hub.chat_list_rows().into_iter().next().expect("row");
+        assert_eq!(row.time, "14:05");
+    }
+
+    #[test]
+    fn switching_interface_language_changes_the_code_label_and_keeps_badge_email_and_time() {
+        let org = AccountId("teams:org:1".into());
+        let config = HubConfig {
+            accounts: vec![AccountConfig {
+                id: org.clone(),
+                display_name: "Arbeit".into(),
+                provider: ProviderKind::TeamsOrg,
+                context: ContextKind::Work,
+            }],
+            ..HubConfig::default()
+        };
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(config, Box::new(store)).expect("boot");
+        let at = chrono::Local
+            .with_ymd_and_hms(2026, 3, 14, 14, 5, 0)
+            .single()
+            .expect("14:05 local");
+        hub.attach_chat_provider(Box::new(ListedConversations {
+            account_id: org.clone(),
+            conversations: vec![ConversationSummary {
+                id: "ada".into(),
+                account_id: org,
+                context: ContextKind::Work,
+                kind: ConversationKind::Direct,
+                title: "Ada Lovelace".into(),
+                unread_count: 0,
+                latest_line: "```\nprint(1)\n```\n".into(),
+                presence: None,
+                direct_participant_email: Some("ada@example.com".into()),
+            }],
+            image: None,
+            latest_at: Some(at.timestamp()),
+        }));
+        hub.refresh_live_inbox();
+
+        let german = hub.chat_list_rows().into_iter().next().expect("row");
+        assert_eq!(german.preview, "Codeblock");
+
+        hub.set_interface_language(InterfaceLanguage::English)
+            .expect("english");
+        let english = hub.chat_list_rows().into_iter().next().expect("row");
+        assert_eq!(english.preview, "Code block");
+        assert_eq!(english.account_badge, "Arbeit");
+        assert_eq!(
+            english.direct_participant_email.as_deref(),
+            Some("ada@example.com")
+        );
+        assert_eq!(english.time, "14:05");
     }
 }

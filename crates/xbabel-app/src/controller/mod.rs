@@ -16,9 +16,8 @@ pub(crate) use xbabel_calendar::outlook::{
     OUTLOOK_GRAPH_API_BASE, OutlookEventWrite, outlook_calendar_source_url,
 };
 pub(crate) use xbabel_calendar::sync::{
-    SYNC_INTERVAL_SECS, SourceSyncError, SyncReport, caldav_secret_key, rsvp_on_source,
-    sync_calendar_sources, write_event_to_source, write_google_event_to_source,
-    write_outlook_event_to_source,
+    SourceSyncError, SyncReport, caldav_secret_key, rsvp_on_source, sync_calendar_sources,
+    write_event_to_source, write_google_event_to_source, write_outlook_event_to_source,
 };
 pub(crate) use xbabel_core::{
     AccountId, CONVERSATION_ARCHIVE_PAGE_CAP, CalendarSourceKind, CallProvider, CallState,
@@ -87,11 +86,26 @@ pub enum HubSection {
     Settings,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RailIcon {
+    Today,
+    Calendar,
+    Chats,
+    Calls,
+    Drafts,
+    Settings,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RailEntry {
     pub id: &'static str,
-    pub label: String,
+    pub icon: RailIcon,
+    pub hover_name: String,
+    /// The row paints an icon. The section name is only `hover_name`.
+    pub paints_text_label: bool,
     pub section: HubSection,
+    /// Chats only, and only when the count is greater than zero.
+    pub unread_count: Option<u32>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -224,6 +238,8 @@ pub struct HubController {
     call_cameras_refreshed: bool,
     /// Saved **HubCallDevices** were already applied for the **Call** that is up.
     hub_call_devices_applied: bool,
+    /// Live self-view mirror for the **Call** that is up. The saved mirror is separate.
+    call_self_view_mirrored: bool,
     hub_listed_outputs: Vec<xbabel_core::AudioDevice>,
     hub_listed_cameras: Vec<xbabel_core::CameraDevice>,
     selected_audio_input: xbabel_core::DeviceChoice,
@@ -247,6 +263,7 @@ pub struct HubController {
     composer_prefill: Option<ComposerPrefill>,
     event_editor_prefill: Option<EventEditorPrefill>,
     last_sync_epoch_secs: Option<i64>,
+    last_mail_sync_epoch_secs: Option<i64>,
     last_sync_errors: Vec<SourceSyncError>,
     person_mail_index: PersonMailIndex,
     person_sheet: Option<PersonSheet>,
@@ -287,20 +304,26 @@ pub struct HubController {
     armed_account_removal: Option<AccountId>,
     /// Source whose removal question is armed. Absent means no source is armed.
     armed_source_removal: Option<String>,
+    call_history: call_history::CallHistoryBook,
+    pending_dial: Option<dial::PendingDial>,
+    dial_notice: Option<String>,
 }
 
 mod calendar;
 mod call_cockpit;
+mod call_history;
 mod catalog;
 mod catalog_calendar;
 mod chats;
 mod connect_copy;
+mod dial;
 mod drafts;
 mod frame;
 mod hub_backup;
 mod hub_call_devices;
 mod hub_text_size;
 mod interface_language;
+mod notification_sound;
 mod palette;
 mod people;
 mod session_lifecycle;
@@ -309,23 +332,27 @@ mod settings_accounts;
 mod settings_areas;
 mod settings_catalog;
 mod settings_studio;
+mod settings_sync;
 mod stage;
+mod startup;
 mod today;
 
+pub use calendar::CalendarStage;
 pub use call_cockpit::{CockpitParticipantChip, CockpitWidgetPanel, CockpitWidgetPill};
+pub use call_history::CallHistoryFilter;
 #[cfg(test)]
 pub use chats::CallNoiseOption;
+pub use chats::MessagePlacement;
 pub use chats::{CallActions, CallAudioPopoverState, CallStageLayout, CallStageViewModel};
 #[cfg(test)]
 pub use chats::{CallRemoteTile, CallSharedScreenStage};
-pub use drafts::drafts_rail_label;
 pub use hub_text_size::HubTextSize;
 pub use interface_language::InterfaceLanguage;
 pub use session_lifecycle::{CdpGraphProbe, HubOpenMode};
 #[allow(unused_imports)]
 pub(crate) use session_lifecycle::{LiveTeamsEvent, TokioLiveTeamsBridge};
 pub use settings_accounts::{SettingsAccountAction, SettingsAccountStatus};
-pub use settings_areas::{SettingsArea, SettingsAreaEntry, SettingsField};
+pub use settings_areas::{SettingsArea, SettingsAreaEntry, SettingsField, SettingsPageShape};
 #[allow(unused_imports)]
 pub use settings_catalog::{
     OnboardingFieldFlags, OnboardingProviderCatalogEntry, OnboardingProviderKind,
@@ -378,6 +405,7 @@ impl HubController {
                 .or_insert(1);
         }
         let cached_channels = store.list_channels()?;
+        let stored_calls = store.list_call_history()?;
         let hub_text_size = config.hub_text_size;
         let mut hub = Self {
             config,
@@ -426,6 +454,7 @@ impl HubController {
             call_audio_refreshed: false,
             call_cameras_refreshed: false,
             hub_call_devices_applied: false,
+            call_self_view_mirrored: true,
             hub_listed_outputs: Vec::new(),
             hub_listed_cameras: Vec::new(),
             selected_audio_input: xbabel_core::DeviceChoice::SystemDefault,
@@ -449,6 +478,7 @@ impl HubController {
             composer_prefill: None,
             event_editor_prefill: None,
             last_sync_epoch_secs: None,
+            last_mail_sync_epoch_secs: None,
             last_sync_errors: Vec::new(),
             person_mail_index: PersonMailIndex::default(),
             person_sheet: None,
@@ -483,10 +513,15 @@ impl HubController {
             pending_hub_backup_import: None,
             armed_account_removal: None,
             armed_source_removal: None,
+            call_history: call_history::CallHistoryBook::default(),
+            pending_dial: None,
+            dial_notice: None,
         };
+        hub.restore_stored_call_history(stored_calls);
         hub.config.call_cockpit.normalize();
         hub.restore_persisted_chat_providers()?;
         hub.settings_studio_pane = hub.initial_settings_studio_pane();
+        hub.section = hub.hub_launch_section();
         Ok(hub)
     }
     pub fn config(&self) -> &HubConfig {
@@ -509,64 +544,58 @@ impl HubController {
         }
         self.section = section;
     }
-    pub fn area_rail(&self) -> Vec<RailEntry> {
-        let mut entries = vec![
-            RailEntry {
-                id: "nav-today",
-                label: match self.interface_language {
-                    InterfaceLanguage::German => "Heute".into(),
-                    InterfaceLanguage::English => "Today".into(),
-                },
-                section: HubSection::Today,
-            },
-            RailEntry {
-                id: "nav-cal",
-                label: match self.interface_language {
-                    InterfaceLanguage::German => "Kalender".into(),
-                    InterfaceLanguage::English => "Calendar".into(),
-                },
-                section: HubSection::Calendar,
-            },
-            RailEntry {
-                id: "nav-chats",
-                label: {
-                    let unread: u32 = self
-                        .visible_conversations()
-                        .iter()
-                        .map(|chat| chat.unread_count)
-                        .sum();
-                    if unread > 0 {
-                        format!("Chats ({unread})")
-                    } else {
-                        "Chats".into()
-                    }
-                },
-                section: HubSection::Chats,
-            },
-            RailEntry {
-                id: "nav-calls",
-                label: match self.interface_language {
-                    InterfaceLanguage::German => "Calls".into(),
-                    InterfaceLanguage::English => "Calls".into(),
-                },
-                section: HubSection::Calls,
-            },
-        ];
-        if self.drafts_rail_visible() {
-            let count = self.drafts_badge_count().unwrap_or(0);
-            entries.push(RailEntry {
-                id: "nav-drafts",
-                label: match self.interface_language {
-                    InterfaceLanguage::German => drafts_rail_label(count),
-                    InterfaceLanguage::English => format!("Drafts ({count})"),
-                },
-                section: HubSection::Drafts,
-            });
+    fn rail_hover_name(&self, section: HubSection) -> &'static str {
+        match (self.interface_language, section) {
+            (InterfaceLanguage::German, HubSection::Today) => "Heute",
+            (InterfaceLanguage::English, HubSection::Today) => "Today",
+            (InterfaceLanguage::German, HubSection::Calendar) => "Kalender",
+            (InterfaceLanguage::English, HubSection::Calendar) => "Calendar",
+            (_, HubSection::Chats) => "Chats",
+            (_, HubSection::Calls) => "Calls",
+            (InterfaceLanguage::German, HubSection::Drafts) => "Entwürfe",
+            (InterfaceLanguage::English, HubSection::Drafts) => "Drafts",
+            (InterfaceLanguage::German, HubSection::Settings) => "Einstellungen",
+            (InterfaceLanguage::English, HubSection::Settings) => "Settings",
         }
-        entries
+    }
+
+    pub fn area_rail(&self) -> Vec<RailEntry> {
+        let chats_unread: u32 = self
+            .visible_conversations()
+            .iter()
+            .map(|chat| chat.unread_count)
+            .sum();
+        [
+            ("nav-today", RailIcon::Today, HubSection::Today),
+            ("nav-cal", RailIcon::Calendar, HubSection::Calendar),
+            ("nav-chats", RailIcon::Chats, HubSection::Chats),
+            ("nav-calls", RailIcon::Calls, HubSection::Calls),
+            ("nav-drafts", RailIcon::Drafts, HubSection::Drafts),
+            ("nav-settings", RailIcon::Settings, HubSection::Settings),
+        ]
+        .into_iter()
+        .map(|(id, icon, section)| RailEntry {
+            id,
+            icon,
+            hover_name: self.rail_hover_name(section).to_string(),
+            paints_text_label: false,
+            section,
+            unread_count: (section == HubSection::Chats && chats_unread > 0)
+                .then_some(chats_unread),
+        })
+        .collect()
     }
     pub fn context_filter(&self) -> ContextFilter {
         self.context_filter
+    }
+
+    /// Context filter on the title bar: All, Work, Personal.
+    pub fn title_bar_context_filters(&self) -> [ContextFilter; 3] {
+        [
+            ContextFilter::All,
+            ContextFilter::Work,
+            ContextFilter::Personal,
+        ]
     }
     pub fn set_context_filter(&mut self, filter: ContextFilter) {
         self.context_filter = filter;
@@ -639,6 +668,197 @@ mod tests {
     }
 
     #[test]
+    fn title_bar_keeps_context_filter_all_work_and_personal() {
+        let store = SqliteHubStore::open_in_memory().expect("open store");
+        let hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+        assert_eq!(
+            hub.title_bar_context_filters(),
+            [
+                ContextFilter::All,
+                ContextFilter::Work,
+                ContextFilter::Personal,
+            ]
+        );
+    }
+
+    #[test]
+    fn hub_reports_the_six_icon_rail_sections_in_order() {
+        let store = SqliteHubStore::open_in_memory().expect("open store");
+        let hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+        let sections: Vec<HubSection> = hub
+            .area_rail()
+            .into_iter()
+            .map(|entry| entry.section)
+            .collect();
+        assert_eq!(
+            sections,
+            vec![
+                HubSection::Today,
+                HubSection::Calendar,
+                HubSection::Chats,
+                HubSection::Calls,
+                HubSection::Drafts,
+                HubSection::Settings,
+            ]
+        );
+    }
+
+    #[test]
+    fn icon_rail_entry_exposes_an_icon_and_a_hover_name() {
+        let store = SqliteHubStore::open_in_memory().expect("open store");
+        let hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+        let rows: Vec<(HubSection, RailIcon, String, bool)> = hub
+            .area_rail()
+            .into_iter()
+            .map(|entry| {
+                (
+                    entry.section,
+                    entry.icon,
+                    entry.hover_name,
+                    entry.paints_text_label,
+                )
+            })
+            .collect();
+        assert_eq!(
+            rows,
+            vec![
+                (
+                    HubSection::Today,
+                    RailIcon::Today,
+                    "Heute".to_string(),
+                    false
+                ),
+                (
+                    HubSection::Calendar,
+                    RailIcon::Calendar,
+                    "Kalender".to_string(),
+                    false,
+                ),
+                (
+                    HubSection::Chats,
+                    RailIcon::Chats,
+                    "Chats".to_string(),
+                    false
+                ),
+                (
+                    HubSection::Calls,
+                    RailIcon::Calls,
+                    "Calls".to_string(),
+                    false
+                ),
+                (
+                    HubSection::Drafts,
+                    RailIcon::Drafts,
+                    "Entwürfe".to_string(),
+                    false,
+                ),
+                (
+                    HubSection::Settings,
+                    RailIcon::Settings,
+                    "Einstellungen".to_string(),
+                    false,
+                ),
+            ]
+        );
+    }
+
+    #[test]
+    fn chats_icon_unread_count_is_present_only_when_greater_than_zero() {
+        use xbabel_core::{ConversationKind, ConversationSummary};
+
+        let store = SqliteHubStore::open_in_memory().expect("open store");
+        let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+        let chats = hub
+            .area_rail()
+            .into_iter()
+            .find(|entry| entry.section == HubSection::Chats)
+            .expect("chats rail");
+        assert_eq!(chats.unread_count, None);
+        assert_eq!(chats.hover_name, "Chats");
+
+        hub.cached_conversations.push(ConversationSummary {
+            id: "ada".into(),
+            account_id: AccountId("work".into()),
+            context: ContextKind::Work,
+            kind: ConversationKind::Direct,
+            title: "Ada".into(),
+            unread_count: 2,
+            latest_line: String::new(),
+            presence: None,
+            direct_participant_email: None,
+        });
+        hub.cached_conversations.push(ConversationSummary {
+            id: "bob".into(),
+            account_id: AccountId("work".into()),
+            context: ContextKind::Work,
+            kind: ConversationKind::Direct,
+            title: "Bob".into(),
+            unread_count: 3,
+            latest_line: String::new(),
+            presence: None,
+            direct_participant_email: None,
+        });
+        let chats = hub
+            .area_rail()
+            .into_iter()
+            .find(|entry| entry.section == HubSection::Chats)
+            .expect("chats rail");
+        assert_eq!(chats.unread_count, Some(5));
+        assert_eq!(chats.hover_name, "Chats");
+    }
+
+    #[test]
+    fn switching_interface_language_changes_the_rail_hover_name() {
+        let store = SqliteHubStore::open_in_memory().expect("open store");
+        let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+        hub.resolve_interface_language("de");
+        let german: Vec<(HubSection, String)> = hub
+            .area_rail()
+            .into_iter()
+            .map(|entry| (entry.section, entry.hover_name))
+            .collect();
+        hub.set_interface_language(InterfaceLanguage::English)
+            .expect("save language");
+        let english: Vec<(HubSection, String)> = hub
+            .area_rail()
+            .into_iter()
+            .map(|entry| (entry.section, entry.hover_name))
+            .collect();
+        assert_eq!(
+            german
+                .iter()
+                .map(|(section, _)| *section)
+                .collect::<Vec<_>>(),
+            english
+                .iter()
+                .map(|(section, _)| *section)
+                .collect::<Vec<_>>()
+        );
+        assert_eq!(
+            german,
+            vec![
+                (HubSection::Today, "Heute".to_string()),
+                (HubSection::Calendar, "Kalender".to_string()),
+                (HubSection::Chats, "Chats".to_string()),
+                (HubSection::Calls, "Calls".to_string()),
+                (HubSection::Drafts, "Entwürfe".to_string()),
+                (HubSection::Settings, "Einstellungen".to_string()),
+            ]
+        );
+        assert_eq!(
+            english,
+            vec![
+                (HubSection::Today, "Today".to_string()),
+                (HubSection::Calendar, "Calendar".to_string()),
+                (HubSection::Chats, "Chats".to_string()),
+                (HubSection::Calls, "Calls".to_string()),
+                (HubSection::Drafts, "Drafts".to_string()),
+                (HubSection::Settings, "Settings".to_string()),
+            ]
+        );
+    }
+
+    #[test]
     fn rail_lists_heute_directly_above_calendar() {
         let store = SqliteHubStore::open_in_memory().expect("open store");
         let hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
@@ -646,7 +866,7 @@ mod tests {
             .area_rail()
             .into_iter()
             .take(2)
-            .map(|entry| (entry.section, entry.label))
+            .map(|entry| (entry.section, entry.hover_name))
             .collect();
         assert_eq!(
             top,
@@ -1314,6 +1534,7 @@ mod tests {
                 parts: Vec::new(),
                 edited: false,
                 deleted: false,
+                from_self: false,
             }]),
             send_error: None,
         }));
@@ -2203,6 +2424,7 @@ mod tests {
                     parts: Vec::new(),
                     edited: false,
                     deleted: false,
+                    from_self: false,
                 }],
                 1000,
             ),
@@ -2452,6 +2674,7 @@ mod tests {
                 "select_input:default".to_string(),
                 "select_output:default".to_string(),
                 "select_camera:default".to_string(),
+                "set_mic_settings:auto:false".to_string(),
                 "hangup".to_string(),
                 format!("place:{conv_id}"),
                 "refresh_devices".to_string(),
@@ -2459,6 +2682,7 @@ mod tests {
                 "select_input:default".to_string(),
                 "select_output:default".to_string(),
                 "select_camera:default".to_string(),
+                "set_mic_settings:auto:false".to_string(),
             ]
         );
     }
@@ -2588,6 +2812,7 @@ mod tests {
                 "select_input:default".to_string(),
                 "select_output:default".to_string(),
                 "select_camera:default".to_string(),
+                "set_mic_settings:auto:false".to_string(),
                 "mute:true".to_string(),
                 "mute:false".to_string(),
                 "mute:false".to_string(),
@@ -2774,6 +2999,7 @@ mod tests {
                 "select_input:default".to_string(),
                 "select_output:default".to_string(),
                 "select_camera:default".to_string(),
+                "set_mic_settings:auto:false".to_string(),
                 "camera:true".to_string(),
                 "camera:false".to_string(),
             ]
@@ -2864,6 +3090,7 @@ mod tests {
                 "select_input:default".to_string(),
                 "select_output:default".to_string(),
                 "select_camera:default".to_string(),
+                "set_mic_settings:auto:false".to_string(),
                 "list_cameras".to_string(),
                 "select_camera:cam-2".to_string(),
             ]
@@ -3099,6 +3326,7 @@ mod tests {
                     parts: Vec::new(),
                     edited: false,
                     deleted: false,
+                    from_self: false,
                 }],
                 1000,
             ),
@@ -3130,6 +3358,7 @@ mod tests {
                     parts: Vec::new(),
                     edited: false,
                     deleted: false,
+                    from_self: false,
                 }],
                 1000,
             )
@@ -3213,6 +3442,7 @@ mod tests {
                     parts: Vec::new(),
                     edited: false,
                     deleted: false,
+                    from_self: false,
                 }],
                 1000,
             ),
@@ -3420,6 +3650,7 @@ mod tests {
                 parts: Vec::new(),
                 edited: false,
                 deleted: false,
+                from_self: false,
             }]),
             send_error: None,
         }));
@@ -3495,6 +3726,7 @@ mod tests {
                 parts: Vec::new(),
                 edited: false,
                 deleted: false,
+                from_self: false,
             }]),
             send_error: None,
         }));
@@ -3592,6 +3824,7 @@ mod tests {
                 "select_input:default".to_string(),
                 "select_output:default".to_string(),
                 "select_camera:default".to_string(),
+                "set_mic_settings:auto:false".to_string(),
             ]
         );
     }
@@ -3722,6 +3955,7 @@ mod tests {
                 "select_input:default".to_string(),
                 "select_output:default".to_string(),
                 "select_camera:default".to_string(),
+                "set_mic_settings:auto:false".to_string(),
             ]
         );
     }
@@ -3889,6 +4123,7 @@ mod tests {
                 "select_input:default".to_string(),
                 "select_output:default".to_string(),
                 "select_camera:default".to_string(),
+                "set_mic_settings:auto:false".to_string(),
             ]
         );
 
@@ -4362,6 +4597,7 @@ mod tests {
                 parts: Vec::new(),
                 edited: false,
                 deleted: false,
+                from_self: false,
             }]),
             send_error: None,
         }));
@@ -4476,6 +4712,7 @@ mod tests {
                 parts: Vec::new(),
                 edited: false,
                 deleted: false,
+                from_self: false,
             }]),
             send_error: None,
         }));
@@ -4497,6 +4734,7 @@ mod tests {
                 parts: Vec::new(),
                 edited: false,
                 deleted: false,
+                from_self: false,
             }]),
             send_error: None,
         }));
@@ -4590,6 +4828,7 @@ mod tests {
                 parts: Vec::new(),
                 edited: false,
                 deleted: false,
+                from_self: false,
             }]),
             send_error: None,
         }));
@@ -6902,6 +7141,7 @@ while True:
                 parts: Vec::new(),
                 edited: false,
                 deleted: false,
+                from_self: false,
             }],
         );
         hub.attach_chat_provider(Box::new(matrix));
@@ -6964,6 +7204,7 @@ while True:
                 parts: Vec::new(),
                 edited: false,
                 deleted: false,
+                from_self: false,
             }],
         );
         hub.attach_chat_provider(Box::new(matrix));
@@ -7710,6 +7951,7 @@ while True:
                 parts: Vec::new(),
                 edited: false,
                 deleted: false,
+                from_self: false,
             }],
         );
         hub.attach_chat_provider(Box::new(talk));
@@ -7745,6 +7987,7 @@ while True:
                 parts: Vec::new(),
                 edited: false,
                 deleted: false,
+                from_self: false,
             }],
         );
         hub.attach_chat_provider(Box::new(talk));
@@ -7795,6 +8038,7 @@ while True:
                 parts: Vec::new(),
                 edited: false,
                 deleted: false,
+                from_self: false,
             }],
         );
         hub.attach_chat_provider(Box::new(talk));
@@ -7834,6 +8078,7 @@ while True:
                 parts: Vec::new(),
                 edited: false,
                 deleted: false,
+                from_self: false,
             }],
         );
         hub.attach_chat_provider(Box::new(talk));
@@ -8177,6 +8422,7 @@ while True:
                 parts: Vec::new(),
                 edited: false,
                 deleted: false,
+                from_self: false,
             }],
         );
         hub.attach_chat_provider(Box::new(slack));
@@ -8212,6 +8458,7 @@ while True:
                 parts: Vec::new(),
                 edited: false,
                 deleted: false,
+                from_self: false,
             }],
         );
         hub.attach_chat_provider(Box::new(slack));
@@ -8262,6 +8509,7 @@ while True:
                 parts: Vec::new(),
                 edited: false,
                 deleted: false,
+                from_self: false,
             }],
         );
         hub.attach_chat_provider(Box::new(slack));
@@ -8300,6 +8548,7 @@ while True:
                 parts: Vec::new(),
                 edited: false,
                 deleted: false,
+                from_self: false,
             }],
         );
         hub.attach_chat_provider(Box::new(slack));

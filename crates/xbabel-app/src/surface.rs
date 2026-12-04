@@ -249,6 +249,25 @@ pub fn calendar_source_color(hex: u32) -> SurfaceColor {
     SurfaceColor::Opaque(hex)
 }
 
+/// Seven columns in the calendar week.
+pub fn calendar_week_grid_days() -> u8 {
+    7
+}
+
+/// Gold line on today. The line is not a filled gold button.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct TodayLinePaint {
+    pub color: SurfaceColor,
+    pub fill: Option<SurfaceColor>,
+}
+
+pub fn calendar_today_line() -> TodayLinePaint {
+    TodayLinePaint {
+        color: SurfaceColor::Opaque(0xF5_C5_42),
+        fill: None,
+    }
+}
+
 pub fn calendar_chrome() -> &'static [ChromeRole] {
     &[
         ChromeRole::Navy,
@@ -346,6 +365,125 @@ pub fn conversation_transcript() -> TranscriptLayout {
         line_background: None,
         content_max_measure_px: shell_geometry().content_max_measure_px,
     }
+}
+
+/// Whose message the column is painting.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum MessageSide {
+    Own,
+    Other,
+}
+
+/// Background of one message. The own wash is not a filled button.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct MessageBubblePaint {
+    pub background: SurfaceColor,
+}
+
+/// Own messages use the quiet gold wash. Other messages use the card surface.
+pub fn message_bubble(side: MessageSide) -> MessageBubblePaint {
+    let background = match side {
+        MessageSide::Own => ChromeRole::QuietGoldTint.color(),
+        MessageSide::Other => ChromeRole::Card.color(),
+    };
+    MessageBubblePaint { background }
+}
+
+/// How the code card is painted.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct CodeBlockCardPaint {
+    pub surface: SurfaceColor,
+    pub source_family: &'static str,
+    pub syntax_colors: &'static [SurfaceColor],
+    pub copy_fill: Option<SurfaceColor>,
+    pub copy_text: SurfaceColor,
+}
+
+/// Muted syntax colors. Not gold, warning, or error.
+const CODE_SYNTAX: &[SurfaceColor] = &[
+    SurfaceColor::Opaque(0x93_C5_FD),
+    SurfaceColor::Opaque(0x86_EF_AC),
+    SurfaceColor::Opaque(0x94_A3_B8),
+];
+
+/// The code card sits on the card surface. The source is monospace.
+/// A known language uses the muted syntax colors. An unknown language stays plain.
+pub fn code_block_card(language: Option<&str>) -> CodeBlockCardPaint {
+    CodeBlockCardPaint {
+        surface: ChromeRole::Card.color(),
+        source_family: "monospace",
+        syntax_colors: if language.is_some() { CODE_SYNTAX } else { &[] },
+        copy_fill: None,
+        copy_text: ChromeRole::Text.color(),
+    }
+}
+
+/// One painted piece of a **CodeBlock** source.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct CodeSyntaxSpan {
+    pub text: String,
+    pub color: Option<SurfaceColor>,
+}
+
+/// Splits a known-language source into muted syntax spans.
+/// An unknown language stays one plain span.
+pub fn code_syntax_spans(source: &str, language: Option<&str>) -> Vec<CodeSyntaxSpan> {
+    if language.is_none() {
+        return vec![CodeSyntaxSpan {
+            text: source.to_string(),
+            color: None,
+        }];
+    }
+    let mut spans = Vec::new();
+    let mut rest = source;
+    while !rest.is_empty() {
+        let ch = rest.chars().next().expect("remaining source");
+        let (kind, len) = if ch.is_ascii_alphabetic() || ch == '_' {
+            (
+                0,
+                rest.find(|c: char| !c.is_ascii_alphanumeric() && c != '_')
+                    .unwrap_or(rest.len()),
+            )
+        } else if ch.is_ascii_digit() {
+            (
+                1,
+                rest.find(|c: char| !c.is_ascii_digit())
+                    .unwrap_or(rest.len()),
+            )
+        } else {
+            (
+                2,
+                rest.find(|c: char| c.is_ascii_alphanumeric() || c == '_')
+                    .unwrap_or(rest.len()),
+            )
+        };
+        let (text, tail) = rest.split_at(len);
+        spans.push(CodeSyntaxSpan {
+            text: text.to_string(),
+            color: Some(CODE_SYNTAX[kind]),
+        });
+        rest = tail;
+    }
+    spans
+}
+
+/// An action drawn in the message column. A commit or enter is not one of these.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum MessageColumnAction {
+    Other,
+}
+
+/// A message column with no commit or enter exposes no filled gold role.
+pub fn message_column_actions(actions: &[MessageColumnAction]) -> Vec<ActionPaint> {
+    actions
+        .iter()
+        .map(|action| match action {
+            MessageColumnAction::Other => ActionPaint {
+                fill: None,
+                text: ChromeRole::Text.color(),
+            },
+        })
+        .collect()
 }
 
 /// Warning and error mark the state. They are not a filled button.
@@ -674,6 +812,31 @@ pub fn settings_chrome() -> &'static [SurfaceColor] {
     ]
 }
 
+/// Which settings page the shell is painting.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SettingsSurfacePage {
+    AccountStudio,
+    Devices,
+    Studio,
+}
+
+/// Flat page, account master-detail, or a studio card page.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SettingsPageArrangement {
+    MasterDetail,
+    Flat,
+    Studio,
+}
+
+/// Geräte is a flat page. The Account studio stays master-detail.
+pub fn settings_page_arrangement(page: SettingsSurfacePage) -> SettingsPageArrangement {
+    match page {
+        SettingsSurfacePage::AccountStudio => SettingsPageArrangement::MasterDetail,
+        SettingsSurfacePage::Devices => SettingsPageArrangement::Flat,
+        SettingsSurfacePage::Studio => SettingsPageArrangement::Studio,
+    }
+}
+
 /// An editor, a sheet, or the command palette covering the section.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum FrontCover {
@@ -823,6 +986,23 @@ pub fn shell_chrome(piece: ShellChrome) -> ChromeFace {
         },
         card: SurfaceColor::Opaque(0x16_24_4C),
         button: ActionRole { fill: None, text },
+    }
+}
+
+/// Icon rail column. Narrower than the labeled rail it replaces (`shell_geometry().rail_width_px`).
+pub fn icon_rail_width_px() -> u16 {
+    64
+}
+
+/// The title bar's leading cluster is not forced to the icon-rail width.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct TitleBarLeadingCluster {
+    pub forced_width_px: Option<u16>,
+}
+
+pub fn title_bar_leading_cluster() -> TitleBarLeadingCluster {
+    TitleBarLeadingCluster {
+        forced_width_px: None,
     }
 }
 
@@ -1017,6 +1197,26 @@ pub fn rejected_scroll_policy_is_product_default(_policy: RejectedScrollPolicy) 
     false
 }
 
+/// Active rail icon uses the quiet gold tint. It is not the filled gold role.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct IconRailPaint {
+    pub tint: Option<SurfaceColor>,
+    pub card: Option<SurfaceColor>,
+}
+
+pub fn icon_rail_icon(state: NavigationState) -> IconRailPaint {
+    match state {
+        NavigationState::Active => IconRailPaint {
+            tint: Some(ChromeRole::QuietGoldTint.color()),
+            card: None,
+        },
+        NavigationState::Inactive => IconRailPaint {
+            tint: None,
+            card: None,
+        },
+    }
+}
+
 pub fn navigation(state: NavigationState) -> NavigationPaint {
     let text = chrome_color(ChromeRole::Text);
     match state {
@@ -1034,6 +1234,34 @@ pub fn navigation(state: NavigationState) -> NavigationPaint {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn title_bar_leading_cluster_is_not_forced_to_the_icon_rail_width() {
+        assert_ne!(
+            title_bar_leading_cluster().forced_width_px,
+            Some(icon_rail_width_px())
+        );
+    }
+
+    #[test]
+    fn inactive_icon_rail_has_no_card_surface() {
+        let paint = icon_rail_icon(NavigationState::Inactive);
+        assert_eq!(paint.card, None);
+        assert_ne!(paint.card, Some(ChromeRole::Card.color()));
+    }
+
+    #[test]
+    fn active_icon_rail_uses_quiet_gold_tint_not_filled_gold() {
+        let paint = icon_rail_icon(NavigationState::Active);
+        assert_eq!(paint.tint, Some(ChromeRole::QuietGoldTint.color()));
+        assert_ne!(paint.tint, Some(ChromeRole::FilledGold.color()));
+    }
+
+    #[test]
+    fn icon_rail_width_is_narrower_than_the_labeled_rail() {
+        assert!(icon_rail_width_px() < shell_geometry().rail_width_px);
+        assert_eq!(shell_geometry().rail_width_px, 220);
+    }
 
     #[test]
     fn shell_geometry_rail_width_matches_variant_b_spike() {
@@ -1502,6 +1730,82 @@ mod tests {
         let transcript = conversation_transcript();
         assert!(transcript.stacked_lines);
         assert_eq!(transcript.line_background, None);
+    }
+
+    #[test]
+    fn own_message_uses_the_quiet_gold_wash_not_the_filled_gold_role() {
+        let paint = message_bubble(MessageSide::Own);
+        assert_eq!(paint.background, ChromeRole::QuietGoldTint.color());
+        assert_ne!(paint.background, ChromeRole::FilledGold.color());
+    }
+
+    #[test]
+    fn another_persons_message_uses_the_card_surface() {
+        let paint = message_bubble(MessageSide::Other);
+        assert_eq!(paint.background, ChromeRole::Card.color());
+        assert_ne!(paint.background, ChromeRole::FilledGold.color());
+        assert_ne!(paint.background, ChromeRole::Navy.color());
+    }
+
+    #[test]
+    fn code_card_uses_the_card_surface_and_monospace() {
+        let paint = code_block_card(Some("rust"));
+        assert_eq!(paint.surface, ChromeRole::Card.color());
+        assert_eq!(paint.source_family, "monospace");
+    }
+
+    #[test]
+    fn known_language_code_uses_more_than_one_syntax_color() {
+        let spans = code_syntax_spans("fn main() {}", Some("rust"));
+        let text: String = spans.iter().map(|span| span.text.as_str()).collect();
+        assert_eq!(text, "fn main() {}");
+        assert!(spans.windows(2).any(|pair| pair[0].color != pair[1].color));
+        let allowed = code_block_card(Some("rust")).syntax_colors;
+        for span in spans {
+            let color = span.color.expect("known language span");
+            assert!(allowed.contains(&color));
+        }
+    }
+
+    #[test]
+    fn code_card_syntax_colors_are_not_gold_warning_or_error() {
+        let paint = code_block_card(Some("rust"));
+        assert!(!paint.syntax_colors.is_empty());
+        let warning = status(StatusRole::Warning).color;
+        let error = status(StatusRole::Error).color;
+        for color in paint.syntax_colors {
+            assert_ne!(*color, ChromeRole::FilledGold.color());
+            assert_ne!(*color, ChromeRole::QuietGoldTint.color());
+            assert_ne!(*color, warning);
+            assert_ne!(*color, error);
+        }
+    }
+
+    #[test]
+    fn code_card_copy_is_a_text_action() {
+        let paint = code_block_card(Some("rust"));
+        assert_eq!(paint.copy_fill, None);
+        assert_eq!(paint.copy_text, ChromeRole::Text.color());
+        assert_ne!(paint.copy_text, ChromeRole::FilledGold.color());
+    }
+
+    #[test]
+    fn code_card_without_a_language_stays_plain_monospace() {
+        let paint = code_block_card(None);
+        assert_eq!(paint.source_family, "monospace");
+        assert!(paint.syntax_colors.is_empty());
+    }
+
+    #[test]
+    fn message_column_without_a_commit_or_enter_exposes_no_filled_gold() {
+        let paints =
+            message_column_actions(&[MessageColumnAction::Other, MessageColumnAction::Other]);
+        assert_eq!(paints.len(), 2);
+        assert!(
+            paints
+                .iter()
+                .all(|paint| paint.fill != Some(ChromeRole::FilledGold.color()))
+        );
     }
 
     #[test]
@@ -2282,5 +2586,29 @@ mod tests {
             }
         }
         panic!("OS/2 table missing");
+    }
+
+    #[test]
+    fn calendar_week_reports_a_seven_day_grid_and_a_gold_today_line() {
+        assert_eq!(calendar_week_grid_days(), 7);
+        let line = calendar_today_line();
+        assert_eq!(line.color, SurfaceColor::Opaque(0xF5_C5_42));
+        assert_eq!(line.fill, None);
+        assert_ne!(line.fill, Some(ChromeRole::FilledGold.color()));
+        let source = calendar_source_color(0x2D_D4_BF);
+        let chrome: Vec<SurfaceColor> = calendar_chrome().iter().map(|role| role.color()).collect();
+        assert!(!chrome.contains(&source));
+    }
+
+    #[test]
+    fn devices_settings_page_is_flat_not_master_detail() {
+        assert_eq!(
+            settings_page_arrangement(SettingsSurfacePage::Devices),
+            SettingsPageArrangement::Flat
+        );
+        assert_eq!(
+            settings_page_arrangement(SettingsSurfacePage::AccountStudio),
+            SettingsPageArrangement::MasterDetail
+        );
     }
 }

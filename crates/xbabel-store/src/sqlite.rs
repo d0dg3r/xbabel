@@ -1,5 +1,6 @@
 //! SQLite + FTS5 persistence backing `HubStore`.
 
+use crate::CallHistoryRecord;
 use crate::{DraftStore, HubStore, StoreError};
 use rusqlite::{Connection, params};
 use std::collections::HashSet;
@@ -97,6 +98,16 @@ impl SqliteHubStore {
                 );
                 CREATE INDEX IF NOT EXISTS idx_draft_proposals_context
                     ON draft_proposals (context_id);
+                CREATE TABLE IF NOT EXISTS call_history (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    account_id TEXT NOT NULL,
+                    context TEXT NOT NULL,
+                    outgoing INTEGER NOT NULL,
+                    missed INTEGER NOT NULL,
+                    counterpart TEXT NOT NULL,
+                    started_at_epoch_secs INTEGER NOT NULL,
+                    duration_secs INTEGER NOT NULL
+                );
                 ",
             )
             .map_err(|err| StoreError::new(format!("init schema failed: {err}")))?;
@@ -561,6 +572,70 @@ impl HubStore for SqliteHubStore {
             )
             .map_err(|err| StoreError::new(format!("update draft context failed: {err}")))?;
         Ok(())
+    }
+
+    fn replace_call_history(&mut self, rows: &[CallHistoryRecord]) -> Result<(), StoreError> {
+        let tx = self
+            .conn
+            .transaction()
+            .map_err(|err| StoreError::new(format!("call history transaction failed: {err}")))?;
+        tx.execute("DELETE FROM call_history", [])
+            .map_err(|err| StoreError::new(format!("clear call history failed: {err}")))?;
+        for row in rows {
+            tx.execute(
+                "INSERT INTO call_history (
+                    account_id, context, outgoing, missed, counterpart,
+                    started_at_epoch_secs, duration_secs
+                 ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
+                params![
+                    row.account_id.0,
+                    context_to_str(row.context),
+                    i64::from(row.outgoing),
+                    i64::from(row.missed),
+                    row.counterpart,
+                    row.started_at_epoch_secs,
+                    i64::try_from(row.duration_secs).unwrap_or(i64::MAX),
+                ],
+            )
+            .map_err(|err| StoreError::new(format!("insert call history failed: {err}")))?;
+        }
+        tx.commit()
+            .map_err(|err| StoreError::new(format!("commit call history failed: {err}")))?;
+        Ok(())
+    }
+
+    fn list_call_history(&self) -> Result<Vec<CallHistoryRecord>, StoreError> {
+        let mut stmt = self
+            .conn
+            .prepare(
+                "SELECT account_id, context, outgoing, missed, counterpart,
+                        started_at_epoch_secs, duration_secs
+                 FROM call_history ORDER BY id ASC",
+            )
+            .map_err(|err| StoreError::new(format!("prepare call history failed: {err}")))?;
+        let rows = stmt
+            .query_map([], |row| {
+                let context: String = row.get(1)?;
+                let duration: i64 = row.get(6)?;
+                Ok(CallHistoryRecord {
+                    account_id: AccountId(row.get(0)?),
+                    context: context_from_str(&context).map_err(|err| {
+                        rusqlite::Error::FromSqlConversionFailure(
+                            1,
+                            rusqlite::types::Type::Text,
+                            Box::new(err),
+                        )
+                    })?,
+                    outgoing: row.get::<_, i64>(2)? != 0,
+                    missed: row.get::<_, i64>(3)? != 0,
+                    counterpart: row.get(4)?,
+                    started_at_epoch_secs: row.get(5)?,
+                    duration_secs: u64::try_from(duration).unwrap_or(0),
+                })
+            })
+            .map_err(|err| StoreError::new(format!("query call history failed: {err}")))?;
+        rows.collect::<Result<Vec<_>, _>>()
+            .map_err(|err| StoreError::new(format!("read call history failed: {err}")))
     }
 }
 

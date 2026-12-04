@@ -183,6 +183,7 @@ async fn org_library_chat_provider_opens_thread_send_and_mark_read() {
             parts: Vec::new(),
             edited: false,
             deleted: false,
+            from_self: false,
         }],
         1000,
     );
@@ -243,6 +244,7 @@ async fn org_library_chat_send_and_mark_read_with_transport_use_chatsvc() {
             parts: Vec::new(),
             edited: false,
             deleted: false,
+            from_self: false,
         }],
         2000,
     );
@@ -268,5 +270,45 @@ async fn org_library_chat_send_and_mark_read_with_transport_use_chatsvc() {
     assert_eq!(
         provider.marked_read(),
         &["19:ada_me@unq.gbl.spaces".to_string()]
+    );
+}
+
+#[test]
+fn org_library_reports_the_stored_latest_arrival_as_epoch_seconds() {
+    use xbabel_core::{
+        AccountId, ChatLine, ChatProvider, ContextKind, ConversationKind, ConversationSummary,
+    };
+    use xbabel_teams::org_chat::TeamsOrgLibraryChat;
+
+    let provider = TeamsOrgLibraryChat::connected(
+        AccountId("teams-org".into()),
+        vec![ConversationSummary {
+            id: "19:ada_me@unq.gbl.spaces".into(),
+            account_id: AccountId("teams-org".into()),
+            context: ContextKind::Work,
+            kind: ConversationKind::Direct,
+            title: "Ada Lovelace".into(),
+            unread_count: 2,
+            latest_line: "Ship the hub".into(),
+            presence: None,
+            direct_participant_email: None,
+        }],
+    )
+    .with_conversation_messages(
+        "19:ada_me@unq.gbl.spaces",
+        vec![ChatLine {
+            id: "1000".into(),
+            body: "Ship the hub".into(),
+            parts: Vec::new(),
+            edited: false,
+            deleted: false,
+            from_self: false,
+        }],
+        1000,
+    );
+
+    assert_eq!(
+        provider.latest_message_epoch_secs("19:ada_me@unq.gbl.spaces"),
+        Some(1)
     );
 }
