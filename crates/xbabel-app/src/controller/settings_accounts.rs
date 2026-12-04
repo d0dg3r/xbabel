@@ -4089,4 +4089,88 @@ mod tests {
             Some(kept_source.as_str())
         );
     }
+
+    #[test]
+    fn disconnecting_keeps_teams_token_cookie_and_client_secret_off_plain_storage() {
+        use xbabel_calendar::google::{GoogleCalendarInfo, GoogleOAuthSecret};
+        use xbabel_teams::TeamsAccountKind;
+
+        struct DiagnosticsGuard;
+        impl Drop for DiagnosticsGuard {
+            fn drop(&mut self) {
+                xbabel_core::diagnostics::clear_installed_for_test();
+            }
+        }
+
+        let token = "eyJhbGciOi-teams-access-token";
+        let cookie = "ESTSAUTH=teams-session-cookie";
+        let client_secret = "google-client-secret-value";
+
+        let dir = tempfile::tempdir().expect("tempdir");
+        xbabel_core::diagnostics::clear_installed_for_test();
+        let _guard = DiagnosticsGuard;
+        xbabel_core::diagnostics::install_in(dir.path());
+
+        let config_path = dir.path().join("config.toml");
+        let sqlite_path = dir.path().join("hub.sqlite");
+        let store = SqliteHubStore::open(&sqlite_path).expect("sqlite");
+        let mut hub = HubController::boot_with_secrets(
+            HubConfig::default(),
+            Some(config_path.clone()),
+            Box::new(store),
+            Box::new(InMemorySecretStore::default()),
+        )
+        .expect("boot");
+        let teams = hub
+            .add_teams_account("Example AG", TeamsAccountKind::Org, ContextKind::Work)
+            .expect("teams");
+        hub.secrets_mut()
+            .set_secret(
+                &xbabel_core::outlook_graph_secret_key(&teams.account_id),
+                token,
+            )
+            .expect("graph token");
+        let google = hub
+            .add_google_calendar_sources(
+                "Google Work".into(),
+                Some("joe@work.example".into()),
+                ContextKind::Work,
+                &GoogleOAuthSecret {
+                    client_id: "gcal-client-id".into(),
+                    client_secret: Some(client_secret.into()),
+                    refresh_token: "1//original-refresh".into(),
+                    token_endpoint: None,
+                },
+                "https://www.googleapis.com/calendar/v3",
+                vec![GoogleCalendarInfo {
+                    id: "primary".into(),
+                    summary: "Arbeit".into(),
+                    primary: true,
+                    writable: true,
+                    background_color: Some("#4285F4".into()),
+                }],
+            )
+            .expect("google");
+        let google_id = google[0].account_id.clone();
+
+        hub.arm_settings_account_removal(&teams.account_id)
+            .expect("arm teams");
+        hub.commit_settings_account_removal()
+            .expect("disconnect teams");
+        hub.arm_settings_account_removal(&google_id)
+            .expect("arm google");
+        hub.commit_settings_account_removal()
+            .expect("disconnect google");
+
+        let config_text = std::fs::read_to_string(&config_path).expect("config.toml");
+        let sqlite_bytes = std::fs::read(&sqlite_path).expect("sqlite bytes");
+        let sqlite_text = String::from_utf8_lossy(&sqlite_bytes);
+        let log_path = dir.path().join("diagnostics.log");
+        let log_text = std::fs::read_to_string(&log_path).unwrap_or_default();
+        for secret in [token, cookie, client_secret] {
+            assert!(!config_text.contains(secret), "{secret}");
+            assert!(!sqlite_text.contains(secret), "{secret}");
+            assert!(!log_text.contains(secret), "{secret}");
+        }
+    }
 }
