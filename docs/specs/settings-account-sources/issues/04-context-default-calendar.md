@@ -6,9 +6,9 @@
 
 **Touches:** `crates/xbabel-app/src/controller/settings.rs`, `crates/xbabel-app/src/controller/settings_accounts.rs`, `crates/xbabel-app/src/ui_settings.rs`
 
-**Status:** claimed
+**Status:** done
 
-- [ ] The **Hub** sets the same default **CalendarSource** for a **Context** from the **Account** card and from the **Context** choice. A switched-off source, a read-only source, and a source of the other **Context** cannot become it.
-- [ ] The current default shows the badge and no set-default action. Switching it off clears that **Context**'s default and selects no other source.
-- [ ] Removing the current default clears it and selects no other source. The armed question mentions that the default goes, and names no successor, only when the source is the default. Setting the default leaves an armed source question armed.
-- [ ] Headless test on `HubController` for each checkbox above.
+- [x] The **Hub** sets the same default **CalendarSource** for a **Context** from the **Account** card and from the **Context** choice. A switched-off source, a read-only source, and a source of the other **Context** cannot become it.
+- [x] The current default shows the badge and no set-default action. Switching it off clears that **Context**'s default and selects no other source.
+- [x] Removing the current default clears it and selects no other source. The armed question mentions that the default goes, and names no successor, only when the source is the default. Setting the default leaves an armed source question armed.
+- [x] Headless test on `HubController` for each checkbox above.
