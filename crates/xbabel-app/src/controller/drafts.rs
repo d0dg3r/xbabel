@@ -144,6 +144,7 @@ impl HubController {
     }
 
     /// Badge count for the «Entwürfe» rail (= drafts for the active **Context**).
+    #[cfg_attr(not(test), allow(dead_code))]
     pub fn drafts_badge_count(&self) -> Result<usize, StoreError> {
         Ok(self.list_drafts_for_active_context()?.len())
     }
@@ -158,6 +159,7 @@ impl HubController {
     }
 
     /// Whether the «Entwürfe» rail should appear (Babelfish opt-in).
+    #[cfg_attr(not(test), allow(dead_code))]
     pub fn drafts_rail_visible(&self) -> bool {
         crate::babelfish::babelfish_actions_visible(&self.config)
     }
@@ -293,6 +295,7 @@ impl HubController {
 }
 
 /// Nav label for the «Entwürfe» rail, including badge count when non-zero.
+#[cfg_attr(not(test), allow(dead_code))]
 pub fn drafts_rail_label(count: usize) -> String {
     format!("Entwürfe ({count})")
 }

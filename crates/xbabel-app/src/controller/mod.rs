@@ -87,11 +87,26 @@ pub enum HubSection {
     Settings,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RailIcon {
+    Today,
+    Calendar,
+    Chats,
+    Calls,
+    Drafts,
+    Settings,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RailEntry {
     pub id: &'static str,
-    pub label: String,
+    pub icon: RailIcon,
+    pub hover_name: String,
+    /// The row paints an icon. The section name is only `hover_name`.
+    pub paints_text_label: bool,
     pub section: HubSection,
+    /// Chats only, and only when the count is greater than zero.
+    pub unread_count: Option<u32>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -318,7 +333,6 @@ pub use chats::CallNoiseOption;
 pub use chats::{CallActions, CallAudioPopoverState, CallStageLayout, CallStageViewModel};
 #[cfg(test)]
 pub use chats::{CallRemoteTile, CallSharedScreenStage};
-pub use drafts::drafts_rail_label;
 pub use hub_text_size::HubTextSize;
 pub use interface_language::InterfaceLanguage;
 pub use session_lifecycle::{CdpGraphProbe, HubOpenMode};
@@ -509,64 +523,58 @@ impl HubController {
         }
         self.section = section;
     }
-    pub fn area_rail(&self) -> Vec<RailEntry> {
-        let mut entries = vec![
-            RailEntry {
-                id: "nav-today",
-                label: match self.interface_language {
-                    InterfaceLanguage::German => "Heute".into(),
-                    InterfaceLanguage::English => "Today".into(),
-                },
-                section: HubSection::Today,
-            },
-            RailEntry {
-                id: "nav-cal",
-                label: match self.interface_language {
-                    InterfaceLanguage::German => "Kalender".into(),
-                    InterfaceLanguage::English => "Calendar".into(),
-                },
-                section: HubSection::Calendar,
-            },
-            RailEntry {
-                id: "nav-chats",
-                label: {
-                    let unread: u32 = self
-                        .visible_conversations()
-                        .iter()
-                        .map(|chat| chat.unread_count)
-                        .sum();
-                    if unread > 0 {
-                        format!("Chats ({unread})")
-                    } else {
-                        "Chats".into()
-                    }
-                },
-                section: HubSection::Chats,
-            },
-            RailEntry {
-                id: "nav-calls",
-                label: match self.interface_language {
-                    InterfaceLanguage::German => "Calls".into(),
-                    InterfaceLanguage::English => "Calls".into(),
-                },
-                section: HubSection::Calls,
-            },
-        ];
-        if self.drafts_rail_visible() {
-            let count = self.drafts_badge_count().unwrap_or(0);
-            entries.push(RailEntry {
-                id: "nav-drafts",
-                label: match self.interface_language {
-                    InterfaceLanguage::German => drafts_rail_label(count),
-                    InterfaceLanguage::English => format!("Drafts ({count})"),
-                },
-                section: HubSection::Drafts,
-            });
+    fn rail_hover_name(&self, section: HubSection) -> &'static str {
+        match (self.interface_language, section) {
+            (InterfaceLanguage::German, HubSection::Today) => "Heute",
+            (InterfaceLanguage::English, HubSection::Today) => "Today",
+            (InterfaceLanguage::German, HubSection::Calendar) => "Kalender",
+            (InterfaceLanguage::English, HubSection::Calendar) => "Calendar",
+            (_, HubSection::Chats) => "Chats",
+            (_, HubSection::Calls) => "Calls",
+            (InterfaceLanguage::German, HubSection::Drafts) => "Entwürfe",
+            (InterfaceLanguage::English, HubSection::Drafts) => "Drafts",
+            (InterfaceLanguage::German, HubSection::Settings) => "Einstellungen",
+            (InterfaceLanguage::English, HubSection::Settings) => "Settings",
         }
-        entries
+    }
+
+    pub fn area_rail(&self) -> Vec<RailEntry> {
+        let chats_unread: u32 = self
+            .visible_conversations()
+            .iter()
+            .map(|chat| chat.unread_count)
+            .sum();
+        [
+            ("nav-today", RailIcon::Today, HubSection::Today),
+            ("nav-cal", RailIcon::Calendar, HubSection::Calendar),
+            ("nav-chats", RailIcon::Chats, HubSection::Chats),
+            ("nav-calls", RailIcon::Calls, HubSection::Calls),
+            ("nav-drafts", RailIcon::Drafts, HubSection::Drafts),
+            ("nav-settings", RailIcon::Settings, HubSection::Settings),
+        ]
+        .into_iter()
+        .map(|(id, icon, section)| RailEntry {
+            id,
+            icon,
+            hover_name: self.rail_hover_name(section).to_string(),
+            paints_text_label: false,
+            section,
+            unread_count: (section == HubSection::Chats && chats_unread > 0)
+                .then_some(chats_unread),
+        })
+        .collect()
     }
     pub fn context_filter(&self) -> ContextFilter {
         self.context_filter
+    }
+
+    /// Context filter on the title bar: All, Work, Personal.
+    pub fn title_bar_context_filters(&self) -> [ContextFilter; 3] {
+        [
+            ContextFilter::All,
+            ContextFilter::Work,
+            ContextFilter::Personal,
+        ]
     }
     pub fn set_context_filter(&mut self, filter: ContextFilter) {
         self.context_filter = filter;
@@ -639,6 +647,197 @@ mod tests {
     }
 
     #[test]
+    fn title_bar_keeps_context_filter_all_work_and_personal() {
+        let store = SqliteHubStore::open_in_memory().expect("open store");
+        let hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+        assert_eq!(
+            hub.title_bar_context_filters(),
+            [
+                ContextFilter::All,
+                ContextFilter::Work,
+                ContextFilter::Personal,
+            ]
+        );
+    }
+
+    #[test]
+    fn hub_reports_the_six_icon_rail_sections_in_order() {
+        let store = SqliteHubStore::open_in_memory().expect("open store");
+        let hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+        let sections: Vec<HubSection> = hub
+            .area_rail()
+            .into_iter()
+            .map(|entry| entry.section)
+            .collect();
+        assert_eq!(
+            sections,
+            vec![
+                HubSection::Today,
+                HubSection::Calendar,
+                HubSection::Chats,
+                HubSection::Calls,
+                HubSection::Drafts,
+                HubSection::Settings,
+            ]
+        );
+    }
+
+    #[test]
+    fn icon_rail_entry_exposes_an_icon_and_a_hover_name() {
+        let store = SqliteHubStore::open_in_memory().expect("open store");
+        let hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+        let rows: Vec<(HubSection, RailIcon, String, bool)> = hub
+            .area_rail()
+            .into_iter()
+            .map(|entry| {
+                (
+                    entry.section,
+                    entry.icon,
+                    entry.hover_name,
+                    entry.paints_text_label,
+                )
+            })
+            .collect();
+        assert_eq!(
+            rows,
+            vec![
+                (
+                    HubSection::Today,
+                    RailIcon::Today,
+                    "Heute".to_string(),
+                    false
+                ),
+                (
+                    HubSection::Calendar,
+                    RailIcon::Calendar,
+                    "Kalender".to_string(),
+                    false,
+                ),
+                (
+                    HubSection::Chats,
+                    RailIcon::Chats,
+                    "Chats".to_string(),
+                    false
+                ),
+                (
+                    HubSection::Calls,
+                    RailIcon::Calls,
+                    "Calls".to_string(),
+                    false
+                ),
+                (
+                    HubSection::Drafts,
+                    RailIcon::Drafts,
+                    "Entwürfe".to_string(),
+                    false,
+                ),
+                (
+                    HubSection::Settings,
+                    RailIcon::Settings,
+                    "Einstellungen".to_string(),
+                    false,
+                ),
+            ]
+        );
+    }
+
+    #[test]
+    fn chats_icon_unread_count_is_present_only_when_greater_than_zero() {
+        use xbabel_core::{ConversationKind, ConversationSummary};
+
+        let store = SqliteHubStore::open_in_memory().expect("open store");
+        let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+        let chats = hub
+            .area_rail()
+            .into_iter()
+            .find(|entry| entry.section == HubSection::Chats)
+            .expect("chats rail");
+        assert_eq!(chats.unread_count, None);
+        assert_eq!(chats.hover_name, "Chats");
+
+        hub.cached_conversations.push(ConversationSummary {
+            id: "ada".into(),
+            account_id: AccountId("work".into()),
+            context: ContextKind::Work,
+            kind: ConversationKind::Direct,
+            title: "Ada".into(),
+            unread_count: 2,
+            latest_line: String::new(),
+            presence: None,
+            direct_participant_email: None,
+        });
+        hub.cached_conversations.push(ConversationSummary {
+            id: "bob".into(),
+            account_id: AccountId("work".into()),
+            context: ContextKind::Work,
+            kind: ConversationKind::Direct,
+            title: "Bob".into(),
+            unread_count: 3,
+            latest_line: String::new(),
+            presence: None,
+            direct_participant_email: None,
+        });
+        let chats = hub
+            .area_rail()
+            .into_iter()
+            .find(|entry| entry.section == HubSection::Chats)
+            .expect("chats rail");
+        assert_eq!(chats.unread_count, Some(5));
+        assert_eq!(chats.hover_name, "Chats");
+    }
+
+    #[test]
+    fn switching_interface_language_changes_the_rail_hover_name() {
+        let store = SqliteHubStore::open_in_memory().expect("open store");
+        let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+        hub.resolve_interface_language("de");
+        let german: Vec<(HubSection, String)> = hub
+            .area_rail()
+            .into_iter()
+            .map(|entry| (entry.section, entry.hover_name))
+            .collect();
+        hub.set_interface_language(InterfaceLanguage::English)
+            .expect("save language");
+        let english: Vec<(HubSection, String)> = hub
+            .area_rail()
+            .into_iter()
+            .map(|entry| (entry.section, entry.hover_name))
+            .collect();
+        assert_eq!(
+            german
+                .iter()
+                .map(|(section, _)| *section)
+                .collect::<Vec<_>>(),
+            english
+                .iter()
+                .map(|(section, _)| *section)
+                .collect::<Vec<_>>()
+        );
+        assert_eq!(
+            german,
+            vec![
+                (HubSection::Today, "Heute".to_string()),
+                (HubSection::Calendar, "Kalender".to_string()),
+                (HubSection::Chats, "Chats".to_string()),
+                (HubSection::Calls, "Calls".to_string()),
+                (HubSection::Drafts, "Entwürfe".to_string()),
+                (HubSection::Settings, "Einstellungen".to_string()),
+            ]
+        );
+        assert_eq!(
+            english,
+            vec![
+                (HubSection::Today, "Today".to_string()),
+                (HubSection::Calendar, "Calendar".to_string()),
+                (HubSection::Chats, "Chats".to_string()),
+                (HubSection::Calls, "Calls".to_string()),
+                (HubSection::Drafts, "Drafts".to_string()),
+                (HubSection::Settings, "Settings".to_string()),
+            ]
+        );
+    }
+
+    #[test]
     fn rail_lists_heute_directly_above_calendar() {
         let store = SqliteHubStore::open_in_memory().expect("open store");
         let hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
@@ -646,7 +845,7 @@ mod tests {
             .area_rail()
             .into_iter()
             .take(2)
-            .map(|entry| (entry.section, entry.label))
+            .map(|entry| (entry.section, entry.hover_name))
             .collect();
         assert_eq!(
             top,

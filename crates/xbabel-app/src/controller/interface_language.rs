@@ -68,6 +68,7 @@ impl HubController {
         self.persist_config()
     }
 
+    #[cfg_attr(not(test), allow(dead_code))]
     pub fn areas_heading(&self) -> &'static str {
         match self.interface_language {
             InterfaceLanguage::German => "BEREICHE",
@@ -4426,9 +4427,9 @@ impl HubController {
             InterfaceLanguage::German => format!(
                 " Das Konto «{account_label}» verlässt die Liste und seine Geheimnisse gehen verloren."
             ),
-            InterfaceLanguage::English => format!(
-                " The Account «{account_label}» leaves the list and its secrets go."
-            ),
+            InterfaceLanguage::English => {
+                format!(" The Account «{account_label}» leaves the list and its secrets go.")
+            }
         }
     }
 
@@ -8059,7 +8060,10 @@ mod tests {
             hub.settings_connect_account_or_service(),
             "+ Connect account or service"
         );
-        assert_eq!(hub.settings_calendar_sources_heading(2), "CalendarSources (2)");
+        assert_eq!(
+            hub.settings_calendar_sources_heading(2),
+            "CalendarSources (2)"
+        );
         assert_eq!(hub.settings_mail_sources_heading(1), "MailSources (1)");
         assert_eq!(
             hub.settings_address_book_sources_heading(3),
@@ -8070,7 +8074,10 @@ mod tests {
             hub.settings_connect_account_or_service(),
             "+ Account oder Dienst verbinden"
         );
-        assert_eq!(hub.settings_calendar_sources_heading(2), "Kalenderquellen (2)");
+        assert_eq!(
+            hub.settings_calendar_sources_heading(2),
+            "Kalenderquellen (2)"
+        );
         assert_eq!(hub.settings_mail_sources_heading(1), "Mailquellen (1)");
         assert_eq!(
             hub.settings_address_book_sources_heading(3),
@@ -8296,7 +8303,7 @@ mod tests {
             .into_iter()
             .find(|entry| entry.section == HubSection::Today)
             .expect("today rail");
-        assert_eq!(today.label, "Today");
+        assert_eq!(today.hover_name, "Today");
     }
 
     #[test]
@@ -8309,7 +8316,7 @@ mod tests {
             .into_iter()
             .find(|entry| entry.section == HubSection::Calendar)
             .expect("calendar rail");
-        assert_eq!(calendar.label, "Calendar");
+        assert_eq!(calendar.hover_name, "Calendar");
     }
 
     #[test]
@@ -8322,7 +8329,7 @@ mod tests {
             .into_iter()
             .find(|entry| entry.section == HubSection::Chats)
             .expect("chats rail");
-        assert_eq!(chats.label, "Chats");
+        assert_eq!(chats.hover_name, "Chats");
     }
 
     #[test]
@@ -8335,7 +8342,7 @@ mod tests {
             .into_iter()
             .find(|entry| entry.section == HubSection::Calls)
             .expect("calls rail");
-        assert_eq!(calls.label, "Calls");
+        assert_eq!(calls.hover_name, "Calls");
     }
 
     #[test]
@@ -8371,7 +8378,7 @@ mod tests {
             .into_iter()
             .find(|entry| entry.section == HubSection::Drafts)
             .expect("drafts rail");
-        assert_eq!(drafts.label, "Drafts (0)");
+        assert_eq!(drafts.hover_name, "Drafts");
     }
 
     #[test]
@@ -8386,7 +8393,7 @@ mod tests {
             .into_iter()
             .find(|entry| entry.section == HubSection::Today)
             .expect("today rail");
-        assert_eq!(today.label, "Today");
+        assert_eq!(today.hover_name, "Today");
     }
 
     #[test]

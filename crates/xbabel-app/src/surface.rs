@@ -826,6 +826,23 @@ pub fn shell_chrome(piece: ShellChrome) -> ChromeFace {
     }
 }
 
+/// Icon rail column. Narrower than the labeled rail it replaces (`shell_geometry().rail_width_px`).
+pub fn icon_rail_width_px() -> u16 {
+    64
+}
+
+/// The title bar's leading cluster is not forced to the icon-rail width.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct TitleBarLeadingCluster {
+    pub forced_width_px: Option<u16>,
+}
+
+pub fn title_bar_leading_cluster() -> TitleBarLeadingCluster {
+    TitleBarLeadingCluster {
+        forced_width_px: None,
+    }
+}
+
 /// Variant B shell column widths and shared insets (ADR-0020; `spikes/hub-shell-layout`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct ShellGeometry {
@@ -1017,6 +1034,26 @@ pub fn rejected_scroll_policy_is_product_default(_policy: RejectedScrollPolicy) 
     false
 }
 
+/// Active rail icon uses the quiet gold tint. It is not the filled gold role.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct IconRailPaint {
+    pub tint: Option<SurfaceColor>,
+    pub card: Option<SurfaceColor>,
+}
+
+pub fn icon_rail_icon(state: NavigationState) -> IconRailPaint {
+    match state {
+        NavigationState::Active => IconRailPaint {
+            tint: Some(ChromeRole::QuietGoldTint.color()),
+            card: None,
+        },
+        NavigationState::Inactive => IconRailPaint {
+            tint: None,
+            card: None,
+        },
+    }
+}
+
 pub fn navigation(state: NavigationState) -> NavigationPaint {
     let text = chrome_color(ChromeRole::Text);
     match state {
@@ -1034,6 +1071,34 @@ pub fn navigation(state: NavigationState) -> NavigationPaint {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn title_bar_leading_cluster_is_not_forced_to_the_icon_rail_width() {
+        assert_ne!(
+            title_bar_leading_cluster().forced_width_px,
+            Some(icon_rail_width_px())
+        );
+    }
+
+    #[test]
+    fn inactive_icon_rail_has_no_card_surface() {
+        let paint = icon_rail_icon(NavigationState::Inactive);
+        assert_eq!(paint.card, None);
+        assert_ne!(paint.card, Some(ChromeRole::Card.color()));
+    }
+
+    #[test]
+    fn active_icon_rail_uses_quiet_gold_tint_not_filled_gold() {
+        let paint = icon_rail_icon(NavigationState::Active);
+        assert_eq!(paint.tint, Some(ChromeRole::QuietGoldTint.color()));
+        assert_ne!(paint.tint, Some(ChromeRole::FilledGold.color()));
+    }
+
+    #[test]
+    fn icon_rail_width_is_narrower_than_the_labeled_rail() {
+        assert!(icon_rail_width_px() < shell_geometry().rail_width_px);
+        assert_eq!(shell_geometry().rail_width_px, 220);
+    }
 
     #[test]
     fn shell_geometry_rail_width_matches_variant_b_spike() {

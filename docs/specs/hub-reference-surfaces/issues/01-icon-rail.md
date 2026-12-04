@@ -6,10 +6,10 @@
 
 **Touches:** `crates/xbabel-app/src/surface.rs`, `crates/xbabel-app/src/main.rs`, `crates/xbabel-app/src/controller/mod.rs`
 
-**Status:** claimed
+**Status:** done
 
-- [ ] The **Hub** reports exactly those six rail sections, in that order, with no added section. Each entry exposes an icon identity and a hover name, and the row itself is not a text label. The Chats unread count is present only when it is greater than zero.
-- [ ] The hover name follows the active **InterfaceLanguage**. Switching language changes the hint and leaves the six sections in place.
-- [ ] The **surface** seam reports an icon-rail width token narrower than the labeled rail it replaces, a quiet gold tint for the active icon that is not the filled gold role, and no card surface for an inactive icon. The title bar's leading cluster is not forced to that rail width token.
-- [ ] The **Context** filter stays **All**, **Work**, and **Personal** on the title bar.
-- [ ] Headless test on `HubController` for the rail entries, the unread count, and the hover name. Headless test on the **surface** seam for the rail token, the tint, and the title-bar width.
+- [x] The **Hub** reports exactly those six rail sections, in that order, with no added section. Each entry exposes an icon identity and a hover name, and the row itself is not a text label. The Chats unread count is present only when it is greater than zero.
+- [x] The hover name follows the active **InterfaceLanguage**. Switching language changes the hint and leaves the six sections in place.
+- [x] The **surface** seam reports an icon-rail width token narrower than the labeled rail it replaces, a quiet gold tint for the active icon that is not the filled gold role, and no card surface for an inactive icon. The title bar's leading cluster is not forced to that rail width token.
+- [x] The **Context** filter stays **All**, **Work**, and **Personal** on the title bar.
+- [x] Headless test on `HubController` for the rail entries, the unread count, and the hover name. Headless test on the **surface** seam for the rail token, the tint, and the title-bar width.

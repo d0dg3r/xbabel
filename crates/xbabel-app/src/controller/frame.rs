@@ -2,6 +2,7 @@ use super::*;
 
 /// Compact **Account** / source health counts for the left rail footer.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[cfg_attr(not(test), allow(dead_code))]
 pub struct RailHealthSummary {
     pub account_count: usize,
     pub source_count: usize,
@@ -19,6 +20,7 @@ impl HubController {
     }
 
     /// Compact **Account** and source health counts for the left rail footer.
+    #[cfg_attr(not(test), allow(dead_code))]
     pub fn rail_health_summary(&self) -> RailHealthSummary {
         let calendar = self.config.calendar_sources.iter();
         let mail = self.config.mail_sources.iter();
@@ -38,6 +40,7 @@ impl HubController {
     }
 
     /// First line of the rail health footer in the active **InterfaceLanguage**.
+    #[cfg_attr(not(test), allow(dead_code))]
     pub fn rail_health_account_line(&self) -> String {
         let count = self.rail_health_summary().account_count;
         match self.interface_language {
@@ -53,6 +56,7 @@ impl HubController {
     }
 
     /// Second line of the rail health footer in the active **InterfaceLanguage**.
+    #[cfg_attr(not(test), allow(dead_code))]
     pub fn rail_health_sources_line(&self) -> String {
         let summary = self.rail_health_summary();
         match self.interface_language {
@@ -156,7 +160,7 @@ mod tests {
             .into_iter()
             .find(|entry| entry.section == HubSection::Chats)
             .expect("chats rail");
-        assert_eq!(chats.label, "Chats");
+        assert_eq!(chats.hover_name, "Chats");
     }
 
     #[test]
@@ -169,7 +173,7 @@ mod tests {
             .into_iter()
             .find(|entry| entry.section == HubSection::Calls)
             .expect("calls rail");
-        assert_eq!(calls.label, "Calls");
+        assert_eq!(calls.hover_name, "Calls");
     }
 
     #[test]
@@ -182,7 +186,7 @@ mod tests {
             .into_iter()
             .find(|entry| entry.section == HubSection::Chats)
             .expect("chats rail");
-        assert_eq!(chats.label, "Chats");
+        assert_eq!(chats.hover_name, "Chats");
     }
 
     #[test]
@@ -195,7 +199,7 @@ mod tests {
             .into_iter()
             .find(|entry| entry.section == HubSection::Calls)
             .expect("calls rail");
-        assert_eq!(calls.label, "Calls");
+        assert_eq!(calls.hover_name, "Calls");
     }
 
     #[test]
@@ -232,7 +236,8 @@ mod tests {
             .into_iter()
             .find(|entry| entry.section == HubSection::Chats)
             .expect("chats rail");
-        assert_eq!(chats.label, "Chats (5)");
+        assert_eq!(chats.unread_count, Some(5));
+        assert_eq!(chats.hover_name, "Chats");
     }
 
     #[test]
@@ -272,7 +277,8 @@ mod tests {
             .into_iter()
             .find(|entry| entry.section == HubSection::Chats)
             .expect("chats rail");
-        assert_eq!(chats.label, "Chats (1)");
+        assert_eq!(chats.unread_count, Some(1));
+        assert_eq!(chats.hover_name, "Chats");
     }
 
     #[test]
