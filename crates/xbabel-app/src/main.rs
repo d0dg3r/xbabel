@@ -3,6 +3,7 @@
 mod babelfish;
 mod call_pictures;
 mod controller;
+mod linux_hotkeys;
 mod linux_tray;
 mod surface;
 mod ui_calendar;
@@ -256,6 +257,7 @@ impl XbabelHubView {
         hub.set_teams_graph_probe(Box::new(CdpGraphProbe));
         hub.open_hub(HubOpenMode::Interactive);
         linux_tray::install_from_session_environment(&mut hub);
+        linux_hotkeys::install_from_session_environment(&mut hub);
         let jitsi_default = hub.config().default_jitsi_base_url.clone();
         let jitsi_base_input = cx.new(|cx| {
             InputState::new(window, cx)
@@ -441,6 +443,9 @@ impl XbabelHubView {
                                     let _ = view.hub.dispatch_tray_action(action);
                                     focus
                                 });
+                        for id in linux_hotkeys::take_portal_shortcut_presses() {
+                            let _ = view.hub.dispatch_hotkey(id);
+                        }
                         view.hub.sync_tray();
                         if raise_hub {
                             cx.activate(true);
