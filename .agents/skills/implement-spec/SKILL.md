@@ -57,7 +57,7 @@ Each checkbox names its seam (`docs/agents/issue-tracker.md`). Under `/implement
 
 8. Once all tickets are complete, call the Skill tool with `code-review` on the integration branch (fixed point = branch the integration diverged from). Fix all issues raised by the code review in a single fresh **implementer subagent**.
 
-9. If a draft PR exists, mark it ready for review. Otherwise, resolve each ticket the way the issue tracker closes work, and report the integration branch. If step 4 owed a GitHub draft PR and none exists yet, open it here before reporting.
+9. **Close the spec (hard stop).** After the review fix (if any) is on the integration tip and every ticket file is `Status: done`, set `docs/specs/<slug>/spec.md` to `**Status:** done` and remove the `` (`ready-for-agent`) `` marker from that slug in `docs/specs/README.md`. Commit that on the integration branch. If a draft PR exists, mark it ready for review. Otherwise report the integration branch. If step 4 owed a GitHub draft PR and none exists yet, open it here before reporting.
 
 10. Clean up all **implementer subagent** worktrees, then delete the local ticket branches from the integration worktree: `git -C <integration-worktree> branch -d <ticket-branch>` after `git -C <integration-worktree> merge-base --is-ancestor <tip> HEAD`. `git branch -d` uses the HEAD of the checkout it runs in, so the same command in a different feature checkout reports the branch unmerged. Every compound shell starts with `export PATH="/usr/bin:/bin:/usr/local/bin:/usr/sbin:/sbin:$PATH"`.
 

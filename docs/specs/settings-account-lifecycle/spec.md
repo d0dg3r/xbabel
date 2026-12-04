@@ -1,6 +1,6 @@
 # Feature Spec: Settings Account Lifecycle
 
-**Status:** ready-for-agent
+**Status:** done
 
 ## Problem Statement
 
