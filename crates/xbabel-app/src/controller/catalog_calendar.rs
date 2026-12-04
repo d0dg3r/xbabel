@@ -381,12 +381,13 @@ impl HubController {
         names[(month as usize).saturating_sub(1).min(names.len() - 1)]
     }
 
+    #[cfg_attr(not(test), allow(dead_code))]
     pub fn calendar_day_heading(&self, date: NaiveDate) -> String {
         let weekday = self.calendar_weekday_short(date.weekday());
         format!("{weekday} {}", self.visible_date(date))
     }
 
-    fn calendar_weekday_short(&self, weekday: Weekday) -> &'static str {
+    pub fn calendar_weekday_short(&self, weekday: Weekday) -> &'static str {
         let names = match self.interface_language {
             InterfaceLanguage::German => ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"],
             InterfaceLanguage::English => ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"],

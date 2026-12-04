@@ -1836,9 +1836,11 @@ impl Render for XbabelHubView {
                             .rounded(surface::shell_geometry_px(inset.workspace_radius_px))
                             .overflow_hidden()
                             .child(self.render_center(cx))
-                            .when(self.hub.calendar_inspector_visible(), |el| {
-                                el.child(self.render_inspector(cx))
-                            }),
+                            .when(
+                                self.hub.calendar_inspector_visible()
+                                    && self.hub.selected_event().is_some(),
+                                |el| el.child(self.render_inspector(cx)),
+                            ),
                     )
             })
             .when(self.palette_open, |el| {
