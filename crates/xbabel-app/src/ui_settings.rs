@@ -2028,7 +2028,7 @@ impl XbabelHubView {
         let catalog = self.hub.settings_onboarding_catalog();
         let back_label = self.hub.settings_back_to_account_label();
 
-        let sources: Vec<CalendarSourceConfig> = self.hub.config().calendar_sources.clone();
+        let sources = self.hub.settings_mixed_calendar_rows();
         let work_default_sources = self
             .hub
             .settings_eligible_default_calendars(ContextKind::Work);
@@ -2874,18 +2874,18 @@ impl XbabelHubView {
                         )
                     })
                     .children(sources.into_iter().enumerate().map(|(idx, src)| {
-                        let id_toggle = src.id.clone();
-                        let id_color = src.id.clone();
-                        let source_id = src.id.clone();
+                        let id_toggle = src.source_id.clone();
+                        let id_color = src.source_id.clone();
+                        let source_id = src.source_id.clone();
                         let next_enabled = !src.enabled;
                         let dot_color = parse_hex_color(&src.color_hex);
                         let next_color = next_swatch(&src.color_hex);
-                        let access_badge = self.hub.settings_access_label(src.writable);
+                        let access_badge = src.access_label.clone();
                         let armed_question = self
                             .hub
                             .settings_source_removal_question()
-                            .filter(|q| q.source_id == src.id);
-                        let armed = armed_question.is_some();
+                            .filter(|q| q.source_id == src.source_id);
+                        let armed = src.removal_armed;
                         let mut actions = h_flex().gap_2().child(Self::settings_choice_button(
                             ("src-toggle", idx),
                             self.hub.settings_switch_label(src.enabled),
@@ -2969,7 +2969,38 @@ impl XbabelHubView {
                                                 cx.notify();
                                             })),
                                     )
-                                    .child(div().font_family(surface::settings_body().family).font_weight(FontWeight(f32::from(surface::settings_body().weight))).text_size(px(f32::from(surface::settings_body().size_px))).text_color(Self::settings_rgba(surface::settings_body().color)).child(src.name))
+                                    .child(
+                                        v_flex()
+                                            .gap_0()
+                                            .child(
+                                                div()
+                                                    .font_family(surface::settings_body().family)
+                                                    .font_weight(FontWeight(f32::from(
+                                                        surface::settings_body().weight,
+                                                    )))
+                                                    .text_size(px(f32::from(
+                                                        surface::settings_body().size_px,
+                                                    )))
+                                                    .text_color(Self::settings_rgba(
+                                                        surface::settings_body().color,
+                                                    ))
+                                                    .child(src.name.clone()),
+                                            )
+                                            .child(
+                                                div()
+                                                    .font_family(surface::settings_meta().family)
+                                                    .font_weight(FontWeight(f32::from(
+                                                        surface::settings_meta().weight,
+                                                    )))
+                                                    .text_size(px(f32::from(
+                                                        surface::settings_meta().size_px,
+                                                    )))
+                                                    .text_color(Self::settings_rgba(
+                                                        surface::settings_meta().color,
+                                                    ))
+                                                    .child(src.account_label.clone()),
+                                            ),
+                                    )
                                     .child(
                                         div()
                                             .font_family(surface::settings_meta().family).font_weight(FontWeight(f32::from(surface::settings_meta().weight))).text_size(px(f32::from(surface::settings_meta().size_px))).text_color(Self::settings_rgba(surface::settings_meta().color))
@@ -3412,12 +3443,13 @@ impl XbabelHubView {
                                                 )
                                                 .children(work_default_sources.iter().enumerate().map(
                                                     |(i, s)| {
-                                                        let sid = s.id.clone();
+                                                        let sid = s.source_id.clone();
                                                         let active = work_default_id.as_deref()
                                                             == Some(sid.as_str());
-                                                        Self::settings_choice_button(
+                                                        Self::settings_labeled_choice_button(
                                                             ("def-work", i),
                                                             s.name.clone(),
+                                                            s.account_label.clone(),
                                                             active,
                                                             move |this, _, _| {
                                                                 let _ = this
@@ -3465,12 +3497,13 @@ impl XbabelHubView {
                                                 .children(
                                                     personal_default_sources.iter().enumerate().map(
                                                     |(i, s)| {
-                                                        let sid = s.id.clone();
+                                                        let sid = s.source_id.clone();
                                                         let active = pers_default_id.as_deref()
                                                             == Some(sid.as_str());
-                                                        Self::settings_choice_button(
+                                                        Self::settings_labeled_choice_button(
                                                             ("def-pers", i),
                                                             s.name.clone(),
+                                                            s.account_label.clone(),
                                                             active,
                                                             move |this, _, _| {
                                                                 let _ = this

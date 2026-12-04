@@ -58,6 +58,20 @@ pub struct SettingsAccountCalendarRow {
     pub removal_armed: bool,
 }
 
+/// One **CalendarSource** on a shared **Settings** list (mixed calendars or **Context** default choice).
+/// The **Hub** label of its **Account** sits under the calendar name.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SettingsSharedCalendarRow {
+    pub source_id: String,
+    pub name: String,
+    pub account_label: String,
+    pub color_hex: String,
+    pub access_label: String,
+    pub enabled: bool,
+    pub can_remove: bool,
+    pub removal_armed: bool,
+}
+
 /// One owned **MailSource** or **AddressBookSource** row on an **Account** detail card.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SettingsAccountOwnedSourceRow {
@@ -1537,19 +1551,51 @@ impl HubController {
         }
     }
 
+    /// Mixed calendar list rows: every **CalendarSource**, each with its **Account** **Hub** label.
+    pub fn settings_mixed_calendar_rows(&self) -> Vec<SettingsSharedCalendarRow> {
+        self.config
+            .calendar_sources
+            .iter()
+            .map(|source| self.shared_calendar_row(source))
+            .collect()
+    }
+
     /// Switched-on, writable **CalendarSource**s that may become the default of this **Context**.
+    /// Each row carries the **Hub** label of its **Account** under the calendar name.
     pub fn settings_eligible_default_calendars(
         &self,
         context: ContextKind,
-    ) -> Vec<CalendarSourceConfig> {
+    ) -> Vec<SettingsSharedCalendarRow> {
         self.config
             .calendar_sources
             .iter()
             .filter(|source| {
                 source.enabled && source.writable && source.context == context
             })
-            .cloned()
+            .map(|source| self.shared_calendar_row(source))
             .collect()
+    }
+
+    fn shared_calendar_row(&self, source: &CalendarSourceConfig) -> SettingsSharedCalendarRow {
+        let armed = self.armed_source_removal.as_deref();
+        SettingsSharedCalendarRow {
+            source_id: source.id.clone(),
+            name: source.name.clone(),
+            account_label: self.hub_account_label(&source.account_id),
+            color_hex: source.color_hex.clone(),
+            access_label: self.settings_access_label(source.writable).into(),
+            enabled: source.enabled,
+            can_remove: true,
+            removal_armed: armed == Some(source.id.as_str()),
+        }
+    }
+
+    fn hub_account_label(&self, account_id: &AccountId) -> String {
+        self.collect_settings_account_summaries()
+            .into_iter()
+            .find(|summary| &summary.account_id == account_id)
+            .map(|summary| summary.title)
+            .unwrap_or_else(|| account_id.0.clone())
     }
 
     /// Set-as-default action label for an **Account** calendar row.
@@ -6863,15 +6909,89 @@ mod tests {
         let work_ids: Vec<_> = hub
             .settings_eligible_default_calendars(ContextKind::Work)
             .into_iter()
-            .map(|source| source.id)
+            .map(|source| source.source_id)
             .collect();
         assert_eq!(work_ids, vec!["src-work".to_string()]);
 
         let personal_ids: Vec<_> = hub
             .settings_eligible_default_calendars(ContextKind::Personal)
             .into_iter()
-            .map(|source| source.id)
+            .map(|source| source.source_id)
             .collect();
         assert_eq!(personal_ids, vec!["src-personal".to_string()]);
+    }
+
+    #[test]
+    fn mixed_list_and_default_choice_rows_include_the_account_hub_label() {
+        use xbabel_core::{
+            AccountId, CalendarSourceConfig, CalendarSourceKind, ContextKind, ProviderKind,
+        };
+        use xbabel_store::AccountConfig;
+
+        let work_id = AccountId("teams:org:1".into());
+        let personal_id = AccountId("teams:personal:1".into());
+        let config = HubConfig {
+            accounts: vec![
+                AccountConfig {
+                    id: work_id.clone(),
+                    display_name: "Example AG".into(),
+                    provider: ProviderKind::TeamsOrg,
+                    context: ContextKind::Work,
+                },
+                AccountConfig {
+                    id: personal_id.clone(),
+                    display_name: "Microsoft Privat".into(),
+                    provider: ProviderKind::TeamsPersonal,
+                    context: ContextKind::Personal,
+                },
+            ],
+            calendar_sources: vec![
+                CalendarSourceConfig {
+                    id: "src-work".into(),
+                    account_id: work_id,
+                    kind: CalendarSourceKind::OutlookTeams,
+                    context: ContextKind::Work,
+                    name: "Kalender".into(),
+                    color_hex: "#60A5FA".into(),
+                    enabled: true,
+                    writable: true,
+                    url: "https://graph.microsoft.com/v1.0/me/calendar".into(),
+                    username: None,
+                },
+                CalendarSourceConfig {
+                    id: "src-personal".into(),
+                    account_id: personal_id,
+                    kind: CalendarSourceKind::OutlookTeams,
+                    context: ContextKind::Personal,
+                    name: "Kalender".into(),
+                    color_hex: "#A78BFA".into(),
+                    enabled: true,
+                    writable: true,
+                    url: "https://graph.microsoft.com/v1.0/me/calendar".into(),
+                    username: None,
+                },
+            ],
+            ..HubConfig::default()
+        };
+        let hub =
+            HubController::boot(config, Box::new(SqliteHubStore::open_in_memory().expect("store")))
+                .expect("boot");
+
+        let mixed = hub.settings_mixed_calendar_rows();
+        assert_eq!(mixed.len(), 2);
+        assert_eq!(mixed[0].name, "Kalender");
+        assert_eq!(mixed[0].account_label, "Example AG");
+        assert_eq!(mixed[1].name, "Kalender");
+        assert_eq!(mixed[1].account_label, "Microsoft Privat");
+
+        let work_choice = hub.settings_eligible_default_calendars(ContextKind::Work);
+        assert_eq!(work_choice.len(), 1);
+        assert_eq!(work_choice[0].name, "Kalender");
+        assert_eq!(work_choice[0].account_label, "Example AG");
+
+        let personal_choice = hub.settings_eligible_default_calendars(ContextKind::Personal);
+        assert_eq!(personal_choice.len(), 1);
+        assert_eq!(personal_choice[0].name, "Kalender");
+        assert_eq!(personal_choice[0].account_label, "Microsoft Privat");
     }
 }

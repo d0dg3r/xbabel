@@ -46,7 +46,7 @@ use xbabel_core::{
 use xbabel_slack::{SlackOauthPkce, exchange_slack_oauth_code};
 use xbabel_stage::chromium::ChromiumStageController;
 use xbabel_store::{
-    CalendarSourceConfig, HubConfig, OsKeyringSecretStore, SecretStore, SqliteHubStore, XdgPaths,
+    HubConfig, OsKeyringSecretStore, SecretStore, SqliteHubStore, XdgPaths,
     load_config,
 };
 use xbabel_teams::session::{TeamsLaunchMode, TeamsSessionManager, install_runtime_graph_token};
@@ -713,6 +713,61 @@ impl XbabelHubView {
                 cx.notify();
             }))
             .child(label.into())
+    }
+
+    /// **Context** default choice: calendar name with the **Account** **Hub** label under it.
+    fn settings_labeled_choice_button<
+        T: Into<ElementId>,
+        U: Into<SharedString>,
+        S: Into<SharedString>,
+        V: Fn(&mut Self, &mut Window, &mut Context<Self>) + 'static,
+    >(
+        id: T,
+        label: U,
+        account_label: S,
+        active: bool,
+        on_click: V,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement + use<T, U, S, V> {
+        let paint = surface::settings_choice(if active {
+            surface::NavigationState::Active
+        } else {
+            surface::NavigationState::Inactive
+        });
+        let copy = surface::settings_body();
+        let meta = surface::settings_meta();
+        div()
+            .id(id)
+            .px_2()
+            .py_1()
+            .cursor_pointer()
+            .when_some(paint.background, |row, background| {
+                row.rounded_md().bg(Self::settings_rgba(background))
+            })
+            .on_click(cx.listener(move |this, _, window, cx| {
+                on_click(this, window, cx);
+                cx.notify();
+            }))
+            .child(
+                v_flex()
+                    .gap_0()
+                    .child(
+                        div()
+                            .font_family(copy.family)
+                            .font_weight(FontWeight(f32::from(copy.weight)))
+                            .text_size(px(f32::from(copy.size_px)))
+                            .text_color(Self::settings_rgba(paint.text))
+                            .child(label.into()),
+                    )
+                    .child(
+                        div()
+                            .font_family(meta.family)
+                            .font_weight(FontWeight(f32::from(meta.weight)))
+                            .text_size(px(f32::from(meta.size_px)))
+                            .text_color(Self::settings_rgba(meta.color))
+                            .child(account_label.into()),
+                    ),
+            )
     }
 
     fn settings_action_button<
