@@ -6,7 +6,7 @@
 
 **Touches:** `crates/xbabel-core/src/domain.rs`, `crates/xbabel-teams/src/org_chat.rs`, `crates/xbabel-teams/src/personal_chat.rs`, `crates/xbabel-app/src/surface.rs`, `crates/xbabel-app/src/controller/chats.rs`, `crates/xbabel-app/src/ui_calendar.rs`
 
-**Status:** ready-for-agent
+**Status:** claimed
 
 - [ ] The core split turns one fenced block, and a Teams `<pre>` or `<code>` region, into one **CodeBlock**, and leaves the surrounding words as the message text. Two blocks stay two **CodeBlock**s, in order. A missing language stays absent. A message with no code gains no **CodeBlock**.
 - [ ] The **Hub**, for an open **Conversation** or **Channel**, exposes that **CodeBlock**'s source text and optional language name, and the copyable source is that same text.
