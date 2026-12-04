@@ -2455,6 +2455,7 @@ mod tests {
                 "select_input:default".to_string(),
                 "select_output:default".to_string(),
                 "select_camera:default".to_string(),
+                "set_mic_settings:auto:false".to_string(),
                 "hangup".to_string(),
                 format!("place:{conv_id}"),
                 "refresh_devices".to_string(),
@@ -2462,6 +2463,7 @@ mod tests {
                 "select_input:default".to_string(),
                 "select_output:default".to_string(),
                 "select_camera:default".to_string(),
+                "set_mic_settings:auto:false".to_string(),
             ]
         );
     }
@@ -2591,6 +2593,7 @@ mod tests {
                 "select_input:default".to_string(),
                 "select_output:default".to_string(),
                 "select_camera:default".to_string(),
+                "set_mic_settings:auto:false".to_string(),
                 "mute:true".to_string(),
                 "mute:false".to_string(),
                 "mute:false".to_string(),
@@ -2777,6 +2780,7 @@ mod tests {
                 "select_input:default".to_string(),
                 "select_output:default".to_string(),
                 "select_camera:default".to_string(),
+                "set_mic_settings:auto:false".to_string(),
                 "camera:true".to_string(),
                 "camera:false".to_string(),
             ]
@@ -2867,6 +2871,7 @@ mod tests {
                 "select_input:default".to_string(),
                 "select_output:default".to_string(),
                 "select_camera:default".to_string(),
+                "set_mic_settings:auto:false".to_string(),
                 "list_cameras".to_string(),
                 "select_camera:cam-2".to_string(),
             ]
@@ -3595,6 +3600,7 @@ mod tests {
                 "select_input:default".to_string(),
                 "select_output:default".to_string(),
                 "select_camera:default".to_string(),
+                "set_mic_settings:auto:false".to_string(),
             ]
         );
     }
@@ -3725,6 +3731,7 @@ mod tests {
                 "select_input:default".to_string(),
                 "select_output:default".to_string(),
                 "select_camera:default".to_string(),
+                "set_mic_settings:auto:false".to_string(),
             ]
         );
     }
@@ -3892,6 +3899,7 @@ mod tests {
                 "select_input:default".to_string(),
                 "select_output:default".to_string(),
                 "select_camera:default".to_string(),
+                "set_mic_settings:auto:false".to_string(),
             ]
         );
 
