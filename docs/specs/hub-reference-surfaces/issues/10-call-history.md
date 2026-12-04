@@ -6,7 +6,7 @@
 
 **Touches:** `crates/xbabel-store/src/config.rs`, `crates/xbabel-app/src/controller/chats.rs`, `crates/xbabel-app/src/ui_calendar.rs`, `crates/xbabel-app/src/ui_call_cockpit.rs`
 
-**Status:** ready-for-agent
+**Status:** claimed
 
 - [ ] The **Hub**, while no **Call** is up, lists past **Call**s with direction, counterpart, time, duration, and **Account** badge. While a **Call** is up, the cockpit stays and this list is not the front surface.
 - [ ] All shows every row in the active **Context**. Missed shows only an incoming **Call** that ended without being answered. Incoming and Outgoing show those directions. A failed outgoing **Call** is Outgoing and is not Missed.
