@@ -6,7 +6,7 @@
 
 **Touches:** `crates/xbabel-store/src/config.rs`, `crates/xbabel-app/src/controller/settings_areas.rs`, `crates/xbabel-app/src/ui_settings.rs`
 
-**Status:** ready-for-agent
+**Status:** claimed
 
 - [ ] The **Hub** reports the sound switch on when nothing is stored, and on when the stored value is unknown. Turning it off stores off. Turning it on again stores on. Choosing the value that is already saved writes nothing.
 - [ ] While the switch is off, an incoming **Call** and a new unread **Conversation** produce no sound. While it is on, quiet hours for the active **Context** still gate those sounds. Changing the switch leaves the quiet-hours flags unchanged, and changing quiet hours leaves the switch.
