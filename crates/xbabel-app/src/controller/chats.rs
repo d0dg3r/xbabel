@@ -1021,6 +1021,7 @@ impl HubController {
             health: SessionHealth,
             listed: Result<Vec<ConversationSummary>, String>,
             list_error: Option<String>,
+            from_page_one: bool,
             channels: Result<Vec<ChannelSummary>, ProviderError>,
         }
 
@@ -1034,23 +1035,25 @@ impl HubController {
                     .get(&account_id)
                     .copied()
                     .unwrap_or_else(|| provider.session_health());
-                let listed =
-                    if health == SessionHealth::Connected && provider.has_conversation_page(1) {
-                        match provider.list_conversation_page(1) {
-                            Ok(list) => Ok(list),
-                            Err(err) if err.is_gated() => {
-                                provider.list_conversations().map_err(|err| err.message)
-                            }
-                            Err(err) => Err(err.message),
+                let from_page_one =
+                    health == SessionHealth::Connected && provider.has_conversation_page(1);
+                let listed = if from_page_one {
+                    match provider.list_conversation_page(1) {
+                        Ok(list) => Ok(list),
+                        Err(err) if err.is_gated() => {
+                            provider.list_conversations().map_err(|err| err.message)
                         }
-                    } else {
-                        provider.list_conversations().map_err(|err| err.message)
-                    };
+                        Err(err) => Err(err.message),
+                    }
+                } else {
+                    provider.list_conversations().map_err(|err| err.message)
+                };
                 InboxSnapshot {
                     account_id,
                     health,
                     listed,
                     list_error: provider.conversation_list_error(),
+                    from_page_one,
                     channels: provider.list_channels(),
                 }
             })
@@ -1062,6 +1065,7 @@ impl HubController {
             health,
             listed,
             list_error,
+            from_page_one,
             channels,
         } in snapshots
         {
@@ -1086,13 +1090,21 @@ impl HubController {
             if let Some(message) = list_error {
                 errors.push(message);
             }
-            let presence = self
-                .presence_providers
-                .iter()
-                .find(|provider| provider.account_id() == &account_id)
-                .and_then(|provider| provider.current_presence().ok());
-            self.replace_account_conversations(&account_id, list, presence, local_hour);
-            self.conversation_pages_listed.insert(account_id.clone(), 1);
+            let keep_cached = !from_page_one
+                && list.is_empty()
+                && self
+                    .cached_conversations
+                    .iter()
+                    .any(|chat| chat.account_id == account_id);
+            if !keep_cached {
+                let presence = self
+                    .presence_providers
+                    .iter()
+                    .find(|provider| provider.account_id() == &account_id)
+                    .and_then(|provider| provider.current_presence().ok());
+                self.replace_account_conversations(&account_id, list, presence, local_hour);
+                self.conversation_pages_listed.insert(account_id.clone(), 1);
+            }
             match channels {
                 Ok(channels) => {
                     if !(channels.is_empty()
@@ -5461,6 +5473,21 @@ mod tests {
         let transport = OrgPageScript(std::sync::Arc::new(OrgPageAnswers {
             answers: std::sync::Mutex::new(
                 vec![
+                    (
+                        200,
+                        serde_json::json!({
+                            "conversations": [{
+                                "id": "19:ada_me@unq.gbl.spaces",
+                                "threadProperties": {
+                                    "productThreadType": "OneToOneChat",
+                                    "topic": "Ada Lovelace"
+                                },
+                                "properties": { "alerts": "0" },
+                                "lastMessage": { "content": "hello", "imdisplayname": "Ada Lovelace" }
+                            }],
+                            "_metadata": { "backwardLink": "https://chatsvc.test/older" }
+                        }),
+                    ),
                     (
                         200,
                         serde_json::json!({
