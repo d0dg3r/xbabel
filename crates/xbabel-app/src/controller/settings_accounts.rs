@@ -256,6 +256,13 @@ impl HubController {
             SettingsStudioPaneMode::AccountDetail(selected) if selected == account_id => {}
             _ => return None,
         }
+        self.removal_question_for(account_id)
+    }
+
+    fn removal_question_for(
+        &self,
+        account_id: &AccountId,
+    ) -> Option<SettingsAccountRemovalQuestion> {
         let label = self
             .collect_settings_account_summaries()
             .into_iter()
@@ -282,7 +289,7 @@ impl HubController {
             return None;
         }
         self.armed_account_removal = Some(account_id.clone());
-        self.settings_account_removal_question()
+        self.removal_question_for(account_id)
     }
 
     /// Clear the armed removal question. The **Account** and its backing stay.
