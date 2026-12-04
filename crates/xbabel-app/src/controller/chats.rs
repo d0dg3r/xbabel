@@ -192,6 +192,16 @@ pub struct HubAlert {
     pub desktop: bool,
 }
 
+/// The one ringtone built into the Hub. Not a file and not a desktop sound theme.
+pub const HUB_RINGTONE_SAMPLES: &[i16] = &[0, 8_000, 16_000, 8_000, 0, -8_000, -16_000, -8_000];
+
+/// Ringtone playing on the saved speaker while a Call is ringing.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CallRingtone {
+    pub speaker: xbabel_core::DeviceChoice,
+    pub samples: &'static [i16],
+}
+
 /// One **DirectoryPerson** hit plus an optional linked **Person** (never an AddressBook write).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct DirectorySearchHit {
@@ -2405,6 +2415,7 @@ impl HubController {
             account_id: account_id.clone(),
             state: CallState::RingingIncoming,
         });
+        self.ringing_local_hour = Some(local_hour);
         self.incoming_on_stage = false;
         let context = self
             .config
@@ -2427,6 +2438,34 @@ impl HubController {
             sound: self.hub_notification_sound() && allowed,
             desktop: allowed,
         }
+    }
+
+    /// The one ringtone the Hub ships, on the saved speaker, while a Call is ringing.
+    #[cfg_attr(not(test), allow(dead_code))]
+    pub fn call_ringtone(&self) -> Option<CallRingtone> {
+        let ringing = self
+            .call_banner
+            .as_ref()
+            .is_some_and(|banner| banner.state == CallState::RingingIncoming);
+        if !ringing || !self.hub_notification_sound() {
+            return None;
+        }
+        let account_id = self.call_banner.as_ref()?.account_id.clone();
+        let hour = self.ringing_local_hour?;
+        let context = self
+            .config
+            .accounts
+            .iter()
+            .find(|account| account.id == account_id)
+            .map(|account| account.context)
+            .unwrap_or(ContextKind::Work);
+        if !self.quiet_allows(context, hour) {
+            return None;
+        }
+        Some(CallRingtone {
+            speaker: self.hub_call_devices().speaker,
+            samples: HUB_RINGTONE_SAMPLES,
+        })
     }
 
     pub fn answer_call(&mut self, account_id: &AccountId) -> Result<(), ProviderError> {
@@ -6138,6 +6177,8 @@ mod tests {
                 },
             ]
         );
+    }
+
     #[test]
     fn hub_places_own_messages_on_the_right_and_other_messages_on_the_left() {
         let org = AccountId("teams-org".into());
@@ -6753,5 +6794,160 @@ mod tests {
             Some("ada@example.com")
         );
         assert_eq!(english.time, "14:05");
+    }
+
+    #[test]
+    fn a_ringing_call_plays_the_built_in_ringtone_on_the_saved_speaker() {
+        use xbabel_core::{DeviceChoice, SipTransport};
+
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot_with_secrets(
+            HubConfig::default(),
+            None,
+            Box::new(store),
+            Box::new(xbabel_store::InMemorySecretStore::default()),
+        )
+        .expect("boot");
+        hub.add_sip_account(
+            "Home",
+            "sip:pbx.example.test",
+            "1001",
+            "pw",
+            ContextKind::Work,
+            SipTransport::Udp,
+        )
+        .expect("sip");
+        let account_id = hub.config().sip_endpoints[0].account_id.clone();
+        hub.set_hub_call_speaker(DeviceChoice::Device("spk-usb".into()))
+            .expect("save speaker");
+        hub.receive_incoming_call(&account_id, 10);
+        assert_eq!(
+            hub.call_banner().map(|banner| banner.state),
+            Some(CallState::RingingIncoming)
+        );
+        let ringtone = hub.call_ringtone().expect("ringtone while ringing");
+        assert_eq!(ringtone.speaker, DeviceChoice::Device("spk-usb".into()));
+        assert_eq!(
+            ringtone.samples,
+            &[0, 8_000, 16_000, 8_000, 0, -8_000, -16_000, -8_000]
+        );
+    }
+
+    #[test]
+    fn ringtone_stays_silent_when_the_notification_sound_is_off() {
+        use xbabel_core::{DeviceChoice, SipTransport};
+
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot_with_secrets(
+            HubConfig::default(),
+            None,
+            Box::new(store),
+            Box::new(xbabel_store::InMemorySecretStore::default()),
+        )
+        .expect("boot");
+        hub.add_sip_account(
+            "Home",
+            "sip:pbx.example.test",
+            "1001",
+            "pw",
+            ContextKind::Work,
+            SipTransport::Udp,
+        )
+        .expect("sip");
+        let account_id = hub.config().sip_endpoints[0].account_id.clone();
+        hub.set_hub_call_speaker(DeviceChoice::Device("spk-usb".into()))
+            .expect("save speaker");
+        let work = hub.config().work_quiet_hours.clone();
+        let personal = hub.config().personal_quiet_hours.clone();
+        hub.set_hub_notification_sound(false)
+            .expect("sound off");
+        hub.receive_incoming_call(&account_id, 10);
+        assert_eq!(
+            hub.call_banner().map(|banner| banner.state),
+            Some(CallState::RingingIncoming)
+        );
+        assert!(hub.call_ringtone().is_none());
+        assert_eq!(hub.config().work_quiet_hours, work);
+        assert_eq!(hub.config().personal_quiet_hours, personal);
+        assert_eq!(
+            hub.hub_call_devices().speaker,
+            DeviceChoice::Device("spk-usb".into())
+        );
+    }
+
+    #[test]
+    fn ringtone_stays_silent_when_quiet_hours_apply() {
+        use xbabel_core::SipTransport;
+
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot_with_secrets(
+            HubConfig::default(),
+            None,
+            Box::new(store),
+            Box::new(xbabel_store::InMemorySecretStore::default()),
+        )
+        .expect("boot");
+        hub.add_sip_account(
+            "Home",
+            "sip:pbx.example.test",
+            "1001",
+            "pw",
+            ContextKind::Work,
+            SipTransport::Udp,
+        )
+        .expect("sip");
+        let account_id = hub.config().sip_endpoints[0].account_id.clone();
+        assert!(hub.hub_notification_sound());
+        hub.receive_incoming_call(&account_id, 22);
+        assert_eq!(
+            hub.call_banner().map(|banner| banner.state),
+            Some(CallState::RingingIncoming)
+        );
+        assert!(hub.call_ringtone().is_none());
+        assert!(hub.hub_notification_sound());
+    }
+
+    #[test]
+    fn mute_answer_and_hangup_still_dispatch_while_the_ringtone_is_silent() {
+        use xbabel_core::{HotkeyId, SipTransport};
+
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot_with_secrets(
+            HubConfig::default(),
+            None,
+            Box::new(store),
+            Box::new(xbabel_store::InMemorySecretStore::default()),
+        )
+        .expect("boot");
+        hub.add_sip_account(
+            "Home",
+            "sip:pbx.example.test",
+            "1001",
+            "pw",
+            ContextKind::Work,
+            SipTransport::Udp,
+        )
+        .expect("sip");
+        let account_id = hub.config().sip_endpoints[0].account_id.clone();
+        hub.set_hub_notification_sound(false)
+            .expect("sound off");
+        hub.receive_incoming_call(&account_id, 10);
+        assert!(hub.call_ringtone().is_none());
+
+        hub.dispatch_hotkey(HotkeyId::Mute).expect("mute while ringing");
+        assert!(hub.is_call_muted());
+
+        hub.dispatch_hotkey(HotkeyId::Answer)
+            .expect("answer while ringing");
+        assert_eq!(
+            hub.call_banner().map(|banner| banner.state),
+            Some(CallState::Connected)
+        );
+        assert!(hub.call_ringtone().is_none());
+
+        hub.dispatch_hotkey(HotkeyId::Hangup)
+            .expect("hangup while active");
+        assert!(hub.call_banner().is_none());
+        assert!(hub.call_ringtone().is_none());
     }
 }

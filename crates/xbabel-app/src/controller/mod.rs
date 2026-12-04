@@ -211,6 +211,8 @@ pub struct HubController {
     live_typing_hints: HashMap<String, Vec<xbabel_core::TypingHint>>,
     live_participant_presence: HashMap<(AccountId, String), PresenceStatus>,
     call_banner: Option<CallBanner>,
+    /// Local hour captured when the current Call started ringing.
+    ringing_local_hour: Option<u8>,
     /// Outgoing dialing progress (Calling vs Ringing) while the banner is `Dialing`.
     outgoing_call_progress: Option<xbabel_core::CallProgress>,
     call_chat_unread_count: u32,
@@ -433,6 +435,7 @@ impl HubController {
             live_typing_hints: HashMap::new(),
             live_participant_presence: HashMap::new(),
             call_banner: None,
+            ringing_local_hour: None,
             outgoing_call_progress: None,
             call_chat_unread_count: 0,
             incoming_offer: None,
