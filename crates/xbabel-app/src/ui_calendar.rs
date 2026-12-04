@@ -85,6 +85,11 @@ fn code_block_card_el(source: &str, language: Option<&str>) -> AnyElement {
         .into_any_element()
 }
 
+fn hub_civil_today(hub: &HubController) -> NaiveDate {
+    let zone: chrono_tz::Tz = hub.hub_time_zone().parse().unwrap_or(chrono_tz::UTC);
+    Utc::now().with_timezone(&zone).date_naive()
+}
+
 fn calendar_grid_column_min_w() -> gpui::Pixels {
     surface::shell_geometry_px(surface::shell_geometry().calendar_column_min_width_px)
 }
@@ -1737,77 +1742,169 @@ impl XbabelHubView {
                     })),
             )
     }
-    pub(crate) fn render_week_grid(
-        &self,
-        events: &[&UnifiedEvent],
-        selected_id: Option<&str>,
-        cx: &mut Context<Self>,
-    ) -> impl IntoElement {
-        let week_start = self.hub.anchor_date().week(Weekday::Mon).first_day();
-        let days: Vec<NaiveDate> = (0..7).map(|i| week_start + Duration::days(i)).collect();
-
-        h_flex()
-            .flex_1()
-            .gap_2()
-            .children(days.into_iter().enumerate().map(|(day_idx, day)| {
-                let day_events: Vec<&UnifiedEvent> = events
-                    .iter()
-                    .copied()
-                    .filter(|ev| event_falls_on_day(ev, day))
-                    .collect();
-                let is_today = day == Local::now().date_naive();
-                let header_color = if is_today { GOLD } else { TEXT_MAIN };
-
+    fn calendar_week_rail(&self, stage: &controller::CalendarStage) -> impl IntoElement {
+        let first = NaiveDate::from_ymd_opt(stage.mini_month.year, stage.mini_month.month, 1)
+            .unwrap_or_else(|| self.hub.anchor_date());
+        let grid_start = first.week(Weekday::Mon).first_day();
+        v_flex()
+            .w(px(168.))
+            .gap_3()
+            .child(
                 v_flex()
-                    .flex_1()
-                    .min_w(calendar_grid_column_min_w())
-                    .h_full()
-                    .p_2()
-                    .rounded_md()
-                    .bg(rgb(PANEL_BG))
-                    .border_1()
-                    .border_color(rgb(if is_today { GOLD } else { BORDER_HEX }))
-                    .gap_2()
+                    .gap_1()
                     .child(
                         div()
                             .text_xs()
-                            .font_bold()
-                            .text_color(rgb(header_color))
-                            .child(self.hub.calendar_day_heading(day)),
+                            .font_semibold()
+                            .text_color(rgb(TEXT_MAIN))
+                            .child(format!(
+                                "{:02}.{}",
+                                stage.mini_month.month, stage.mini_month.year
+                            )),
                     )
-                    .children(day_events.into_iter().enumerate().map(|(ev_idx, ev)| {
-                        let ev_id = ev.id.clone();
-                        let all_day = ev
-                            .all_day_date
-                            .as_deref()
-                            .map(|day| self.hub.calendar_all_day_dated(day))
-                            .unwrap_or_default();
-                        let border = if selected_id == Some(ev.id.as_str()) {
-                            GOLD
-                        } else {
-                            BORDER_HEX
-                        };
-                        div()
-                            .id(("wk-ev", day_idx * 100 + ev_idx))
-                            .p_2()
-                            .rounded_sm()
-                            .bg(surface_rgba(surface::calendar_card()))
-                            .border_1()
-                            .border_color(rgb(border))
-                            .cursor_pointer()
-                            .on_click(cx.listener(move |this, _, _, cx| {
-                                this.hub.select_event(&ev_id);
-                                cx.notify();
-                            }))
-                            .child(div().text_xs().font_semibold().child(ev.title.clone()))
+                    .children((0..6).map(|row| {
+                        h_flex().gap_1().children((0..7).map(|col| {
+                            let day = grid_start + Duration::days(row * 7 + col);
+                            let in_month = day.month() == first.month();
+                            div()
+                                .w(px(18.))
+                                .text_xs()
+                                .text_color(rgb(if in_month { TEXT_MAIN } else { TEXT_MUTED }))
+                                .child(if in_month {
+                                    day.format("%d").to_string()
+                                } else {
+                                    String::new()
+                                })
+                        }))
+                    })),
+            )
+            .child(
+                v_flex()
+                    .gap_1()
+                    .children(stage.sources.iter().map(|source| {
+                        let color =
+                            surface::calendar_source_color(parse_hex_color(&source.color_hex));
+                        h_flex()
+                            .items_center()
+                            .gap_2()
+                            .child(
+                                div()
+                                    .w(px(8.))
+                                    .h(px(8.))
+                                    .rounded_full()
+                                    .bg(surface_rgba(color)),
+                            )
                             .child(
                                 div()
                                     .text_xs()
-                                    .text_color(rgb(TEXT_MUTED))
-                                    .child(format_short_time(ev, &all_day)),
+                                    .text_color(rgb(TEXT_MAIN))
+                                    .child(source.name.clone()),
                             )
-                    }))
-            }))
+                    })),
+            )
+    }
+    pub(crate) fn render_week_grid(
+        &self,
+        selected_id: Option<&str>,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement + use<> {
+        let stage = self.hub.calendar_stage();
+        let visible = self.hub.visible_events();
+        let today = hub_civil_today(&self.hub);
+        let line = surface::calendar_today_line();
+        let columns = usize::from(surface::calendar_week_grid_days());
+        let rail = self.calendar_week_rail(&stage);
+
+        h_flex().flex_1().gap_3().min_w_0().child(rail).child(
+            h_flex()
+                .flex_1()
+                .gap_2()
+                .children(
+                    stage
+                        .days
+                        .iter()
+                        .take(columns)
+                        .enumerate()
+                        .map(|(day_idx, day)| {
+                            let is_today = day.date == today;
+                            let header_color = if is_today {
+                                surface_rgba(line.color)
+                            } else {
+                                rgb(TEXT_MAIN)
+                            };
+                            v_flex()
+                                .flex_1()
+                                .min_w(calendar_grid_column_min_w())
+                                .h_full()
+                                .p_2()
+                                .rounded_md()
+                                .bg(rgb(PANEL_BG))
+                                .border_1()
+                                .border_color(if is_today {
+                                    surface_rgba(line.color)
+                                } else {
+                                    rgb(BORDER_HEX)
+                                })
+                                .when_some(line.fill.filter(|_| is_today), |column, fill| {
+                                    column.bg(surface_rgba(fill))
+                                })
+                                .gap_2()
+                                .child(
+                                    div()
+                                        .text_xs()
+                                        .font_bold()
+                                        .text_color(header_color)
+                                        .child(self.hub.calendar_day_heading(day.date)),
+                                )
+                                .children(day.events.iter().enumerate().filter_map(
+                                    |(ev_idx, event)| {
+                                        let ev = visible
+                                            .iter()
+                                            .copied()
+                                            .find(|row| row.id == event.id)?;
+                                        let ev_id = ev.id.clone();
+                                        let all_day = ev
+                                            .all_day_date
+                                            .as_deref()
+                                            .map(|day| self.hub.calendar_all_day_dated(day))
+                                            .unwrap_or_default();
+                                        let source = surface::calendar_source_color(
+                                            parse_hex_color(&event.color_hex),
+                                        );
+                                        Some(
+                                            div()
+                                                .id(("wk-ev", day_idx * 100 + ev_idx))
+                                                .p_2()
+                                                .rounded_sm()
+                                                .bg(surface_rgba(surface::calendar_card()))
+                                                .border_1()
+                                                .border_color(surface_rgba(source))
+                                                .when(selected_id == Some(ev.id.as_str()), |card| {
+                                                    card.border_2()
+                                                })
+                                                .cursor_pointer()
+                                                .on_click(cx.listener(move |this, _, _, cx| {
+                                                    this.hub.select_event(&ev_id);
+                                                    cx.notify();
+                                                }))
+                                                .child(
+                                                    div()
+                                                        .text_xs()
+                                                        .font_semibold()
+                                                        .child(ev.title.clone()),
+                                                )
+                                                .child(
+                                                    div()
+                                                        .text_xs()
+                                                        .text_color(rgb(TEXT_MUTED))
+                                                        .child(format_short_time(ev, &all_day)),
+                                                ),
+                                        )
+                                    },
+                                ))
+                        }),
+                ),
+        )
     }
     pub(crate) fn render_month_grid(
         &self,
@@ -2830,7 +2927,7 @@ impl XbabelHubView {
                             .render_day_columns(&events, selected_id.as_deref(), cx)
                             .into_any_element(),
                         CalendarView::Week => self
-                            .render_week_grid(&events, selected_id.as_deref(), cx)
+                            .render_week_grid(selected_id.as_deref(), cx)
                             .into_any_element(),
                         CalendarView::Month => self
                             .render_month_grid(&events, selected_id.as_deref(), cx)

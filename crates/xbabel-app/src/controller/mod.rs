@@ -337,6 +337,7 @@ mod stage;
 mod startup;
 mod today;
 
+pub use calendar::CalendarStage;
 pub use call_cockpit::{CockpitParticipantChip, CockpitWidgetPanel, CockpitWidgetPill};
 pub use call_history::CallHistoryFilter;
 #[cfg(test)]

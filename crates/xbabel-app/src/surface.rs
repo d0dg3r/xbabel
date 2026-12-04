@@ -249,6 +249,25 @@ pub fn calendar_source_color(hex: u32) -> SurfaceColor {
     SurfaceColor::Opaque(hex)
 }
 
+/// Seven columns in the calendar week.
+pub fn calendar_week_grid_days() -> u8 {
+    7
+}
+
+/// Gold line on today. The line is not a filled gold button.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct TodayLinePaint {
+    pub color: SurfaceColor,
+    pub fill: Option<SurfaceColor>,
+}
+
+pub fn calendar_today_line() -> TodayLinePaint {
+    TodayLinePaint {
+        color: SurfaceColor::Opaque(0xF5_C5_42),
+        fill: None,
+    }
+}
+
 pub fn calendar_chrome() -> &'static [ChromeRole] {
     &[
         ChromeRole::Navy,
@@ -2505,6 +2524,18 @@ mod tests {
             }
         }
         panic!("OS/2 table missing");
+    }
+
+    #[test]
+    fn calendar_week_reports_a_seven_day_grid_and_a_gold_today_line() {
+        assert_eq!(calendar_week_grid_days(), 7);
+        let line = calendar_today_line();
+        assert_eq!(line.color, SurfaceColor::Opaque(0xF5_C5_42));
+        assert_eq!(line.fill, None);
+        assert_ne!(line.fill, Some(ChromeRole::FilledGold.color()));
+        let source = calendar_source_color(0x2D_D4_BF);
+        let chrome: Vec<SurfaceColor> = calendar_chrome().iter().map(|role| role.color()).collect();
+        assert!(!chrome.contains(&source));
     }
 
     #[test]
