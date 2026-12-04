@@ -2553,6 +2553,7 @@ impl HubController {
         self.finish_call_history(account_id);
         self.outgoing_call_progress = None;
         self.call_banner = None;
+        self.call_started_epoch_secs = None;
         self.call_video_account = None;
         self.active_call_conversation_id = None;
         self.call_chat_unread_count = 0;
@@ -3155,6 +3156,7 @@ impl HubController {
                         .is_some_and(|banner| banner.account_id == account_id)
                     {
                         self.call_banner = None;
+                        self.call_started_epoch_secs = None;
                         self.call_video_account = None;
                         self.active_call_conversation_id = None;
                         self.call_chat_unread_count = 0;
@@ -3278,6 +3280,7 @@ impl HubController {
                         b.account_id == account_id && b.state == CallState::RingingIncoming
                     }) {
                         self.call_banner = None;
+                        self.call_started_epoch_secs = None;
                     }
                 }
             }
@@ -3324,6 +3327,7 @@ impl HubController {
             }
             Some(CallState::Dialing) => {
                 self.call_video_account = None;
+                self.call_started_epoch_secs = None;
                 self.call_audio_refreshed = false;
                 self.call_cameras_refreshed = false;
                 self.call_banner = Some(CallBanner {
@@ -3345,6 +3349,9 @@ impl HubController {
             account_id: account_id.clone(),
             state: CallState::Connected,
         });
+        if self.call_started_epoch_secs.is_none() {
+            self.call_started_epoch_secs = Some(Utc::now().timestamp());
+        }
         self.call_video_account = Some(account_id.clone());
         self.set_section(HubSection::Calls);
         // Hub-owned Call media (tiles / shared screen) stays in-window — no second Teams window.

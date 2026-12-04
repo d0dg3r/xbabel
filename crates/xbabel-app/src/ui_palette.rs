@@ -85,13 +85,20 @@ impl XbabelHubView {
         )
         .unwrap_or(face.button);
 
+        let backdrop_bg = rgba(0x0506_09B8);
+        let modal_bg = surface_rgba(surface::ObsidianElevation::PopoverBackdrop.color());
+        let border_default = surface_rgba(surface::ObsidianBorder::Default.color());
+        let border_subtle = surface_rgba(surface::ObsidianBorder::Subtle.color());
+        let text_muted = surface_rgba(surface::ObsidianText::Muted.color());
+        let accent = surface_rgba(surface::ObsidianAccent::Champagne.color());
+
         v_flex()
             .id("palette-backdrop")
             .absolute()
             .inset_0()
-            .bg(rgba(0x040712CC))
+            .bg(backdrop_bg)
             .items_center()
-            .pt(px(72.))
+            .pt(px(76.))
             .on_mouse_down(
                 MouseButton::Left,
                 cx.listener(|this, _, window, cx| this.close_palette(window, cx)),
@@ -99,16 +106,16 @@ impl XbabelHubView {
             .child(
                 v_flex()
                     .id("palette-card")
-                    .w(px(620.))
+                    .w(px(580.))
                     .max_h(px(520.))
                     .overflow_hidden()
                     .shadow_lg()
                     .p_4()
                     .gap_3()
-                    .rounded_lg()
-                    .bg(surface_rgba(face.card))
+                    .rounded(px(10.))
+                    .bg(modal_bg)
                     .border_1()
-                    .border_color(surface_rgba(face.meta.color))
+                    .border_color(border_default)
                     .on_mouse_down(
                         MouseButton::Left,
                         cx.listener(|_, _, _, cx| cx.stop_propagation()),
@@ -118,20 +125,33 @@ impl XbabelHubView {
                             .flex_shrink_0()
                             .items_center()
                             .justify_between()
+                            .pb_2()
+                            .border_b_1()
+                            .border_color(border_subtle)
                             .child(
-                                div()
-                                    .font_family(face.title.family)
-                                    .font_weight(FontWeight(f32::from(face.title.weight)))
-                                    .text_size(px(f32::from(face.title.size_px)))
-                                    .text_color(surface_rgba(face.title.color))
-                                    .child(self.hub.palette_title()),
+                                h_flex()
+                                    .items_center()
+                                    .gap_2()
+                                    .child(
+                                        svg()
+                                            .path(surface::LucideIcon::Search.asset_path())
+                                            .size(px(15.))
+                                            .text_color(accent),
+                                    )
+                                    .child(
+                                        div()
+                                            .font_family(face.title.family)
+                                            .font_weight(FontWeight::SEMIBOLD)
+                                            .text_size(px(14.))
+                                            .text_color(surface_rgba(face.title.color))
+                                            .child(self.hub.palette_title()),
+                                    ),
                             )
                             .child(
                                 div()
-                                    .font_family(face.meta.family)
-                                    .font_weight(FontWeight(f32::from(face.meta.weight)))
-                                    .text_size(px(f32::from(face.meta.size_px)))
-                                    .text_color(surface_rgba(face.meta.color))
+                                    .font_family("JetBrains Mono")
+                                    .text_size(px(11.))
+                                    .text_color(text_muted)
                                     .child(self.hub.palette_key_hint()),
                             ),
                     )

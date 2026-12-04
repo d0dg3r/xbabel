@@ -4,12 +4,12 @@
 
 **Blocked by:** 01
 
-**Status:** ready-for-agent
+**Status:** done
 
 **Touches:** `crates/xbabel-app/src/surface.rs`, `crates/xbabel-app/src/controller/`, `crates/xbabel-app/src/main.rs`, `crates/xbabel-app/src/ui_palette.rs`
 
-- [ ] `surface.rs` exposes Inset Workspace geometry tokens (topbar height, 52px rail width, 10px workspace radius, 2px active rail indicator) while preserving the ADR-0020 minimum window floor.
-- [ ] `HubController` exposes a topbar **Live-Meeting / Call Pill** view model that switches cleanly between upcoming-meeting countdown (with join action) and active **Call** state (title, elapsed duration, mute toggle, hangup, jump-to-Calls).
-- [ ] Global keyboard shortcuts `1`–`6` switch the six rail sections when no text input is focused, and `Ctrl+K` opens the Obsidian-styled command palette modal.
-- [ ] Shell chrome (`render_titlebar`, `render_rail`, `render`) paints the `#0A0C0F` frame, segmented **Context** switcher, centered `Ctrl+K` bar, persistent pill, and rounded `#111419` inset workspace.
-- [ ] Seam tests on `surface` and `HubController` pass and `./scripts/quality-gate.sh` is green.
+- [x] `surface.rs` exposes Inset Workspace geometry tokens (topbar height, 52px rail width, 10px workspace radius, 2px active rail indicator) while preserving the ADR-0020 minimum window floor.
+- [x] `HubController` exposes a topbar **Live-Meeting / Call Pill** view model that switches cleanly between upcoming-meeting countdown (with join action) and active **Call** state (title, elapsed duration, mute toggle, hangup, jump-to-Calls).
+- [x] Global keyboard shortcuts `1`–`6` switch the six rail sections when no text input is focused, and `Ctrl+K` opens the Obsidian-styled command palette modal.
+- [x] Shell chrome (`render_titlebar`, `render_rail`, `render`) paints the `#0A0C0F` frame, segmented **Context** switcher, centered `Ctrl+K` bar, persistent pill, and rounded `#111419` inset workspace.
+- [x] Seam tests on `surface` and `HubController` pass and `./scripts/quality-gate.sh` is green.

@@ -1,5 +1,39 @@
 use super::*;
 
+/// Persistent topbar **Live-Meeting / Call Pill** view model (ADR-0025).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum TopbarLivePill {
+    UpcomingMeeting {
+        event_id: String,
+        title: String,
+        countdown_label: String,
+        join_label: &'static str,
+    },
+    ActiveCall {
+        account_id: AccountId,
+        title: String,
+        elapsed_label: String,
+        muted: bool,
+        mute_label: &'static str,
+        hangup_label: &'static str,
+        jump_label: &'static str,
+    },
+    ActiveStage {
+        title: String,
+        elapsed_label: String,
+        muted: bool,
+        mute_label: &'static str,
+        leave_label: &'static str,
+    },
+}
+
+/// Own presence avatar badge shown on the right end of the topbar (ADR-0025).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TopbarSelfBadge {
+    pub initials: String,
+    pub presence: PresenceStatus,
+}
+
 /// Compact **Account** / source health counts for the left rail footer.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[cfg_attr(not(test), allow(dead_code))]
@@ -11,6 +45,122 @@ pub struct RailHealthSummary {
 }
 
 impl HubController {
+    /// Persistent topbar **Live-Meeting / Call Pill** view model.
+    pub fn topbar_live_pill(&self, now: DateTime<Local>) -> Option<TopbarLivePill> {
+        let now_secs = now.timestamp();
+        if let Some(banner) = self
+            .call_banner
+            .as_ref()
+            .filter(|banner| matches!(banner.state, CallState::Dialing | CallState::Connected))
+        {
+            let title = self
+                .active_call_conversation_id
+                .as_deref()
+                .and_then(|cid| {
+                    self.cached_conversations
+                        .iter()
+                        .find(|chat| chat.id == cid)
+                        .map(|chat| chat.title.clone())
+                })
+                .unwrap_or_else(|| self.account_display_name(&banner.account_id));
+            let elapsed_secs = self
+                .call_started_epoch_secs
+                .map(|started| (now_secs - started).max(0))
+                .unwrap_or(0);
+            return Some(TopbarLivePill::ActiveCall {
+                account_id: banner.account_id.clone(),
+                title,
+                elapsed_label: format_elapsed_duration(elapsed_secs),
+                muted: self.call_muted,
+                mute_label: self.call_mute_toggle_label(),
+                hangup_label: self.calls_hangup_label(),
+                jump_label: self.calls_back_to_call_label(),
+            });
+        }
+
+        if let Some(stage) = &self.active_stage {
+            let elapsed_secs = (now_secs - stage.started_epoch_secs).max(0);
+            let mute_label = match (self.interface_language, stage.muted) {
+                (InterfaceLanguage::German, true) => "Stumm aufheben",
+                (InterfaceLanguage::German, false) => "Stummschalten",
+                (InterfaceLanguage::English, true) => "Unmute",
+                (InterfaceLanguage::English, false) => "Mute",
+            };
+            return Some(TopbarLivePill::ActiveStage {
+                title: stage.title.clone(),
+                elapsed_label: format_elapsed_duration(elapsed_secs),
+                muted: stage.muted,
+                mute_label,
+                leave_label: self.meeting_stage_leave_label(),
+            });
+        }
+
+        let day = now.date_naive();
+        let mut events: Vec<&UnifiedEvent> = self
+            .visible_events()
+            .into_iter()
+            .filter(|ev| {
+                ev.all_day_date.is_none()
+                    && event_local_date(ev) == Some(day)
+                    && ev.end_epoch_secs > now_secs
+                    && !ev.meeting_links.is_empty()
+            })
+            .collect();
+        events.sort_by_key(|ev| ev.start_epoch_secs);
+        let ev = events.into_iter().next()?;
+        let diff_secs = ev.start_epoch_secs - now_secs;
+        let countdown_label = format_meeting_countdown(diff_secs, self.interface_language);
+        let join_label = match self.interface_language {
+            InterfaceLanguage::German => "Beitreten",
+            InterfaceLanguage::English => "Join",
+        };
+        Some(TopbarLivePill::UpcomingMeeting {
+            event_id: ev.id.clone(),
+            title: ev.title.clone(),
+            countdown_label,
+            join_label,
+        })
+    }
+
+    /// Switch the active rail section using global `1`–`6` shortcuts when no text input is focused.
+    pub fn switch_section_by_shortcut(&mut self, key: &str, text_input_focused: bool) -> bool {
+        if text_input_focused {
+            return false;
+        }
+        let target = match key {
+            "1" => HubSection::Today,
+            "2" => HubSection::Calendar,
+            "3" => HubSection::Chats,
+            "4" => HubSection::Calls,
+            "5" => HubSection::Drafts,
+            "6" => HubSection::Settings,
+            _ => return false,
+        };
+        self.set_section(target);
+        true
+    }
+
+    /// Own avatar initials and presence status for the right end of the topbar.
+    pub fn topbar_self_badge(&self) -> TopbarSelfBadge {
+        let primary = self.config.accounts.first();
+        let initials = primary
+            .map(|account| initials_from_name(&account.display_name))
+            .filter(|s| !s.is_empty())
+            .unwrap_or_else(|| "XB".into());
+        let presence =
+            if self.call_banner.as_ref().is_some_and(|banner| {
+                matches!(banner.state, CallState::Dialing | CallState::Connected)
+            }) || self.active_stage.is_some()
+            {
+                PresenceStatus::InCall
+            } else {
+                primary
+                    .and_then(|account| self.presence_by_account.get(&account.id).copied())
+                    .unwrap_or(PresenceStatus::Available)
+            };
+        TopbarSelfBadge { initials, presence }
+    }
+
     /// Whether the right-hand Calendar Inspector belongs in the shell for the active section.
     ///
     /// True only on **Calendar**. **Today** keeps its own inline inspector; **Settings**,
@@ -81,6 +231,60 @@ impl HubController {
                 )
             }
         }
+    }
+}
+
+fn initials_from_name(name: &str) -> String {
+    let mut parts = name.split_whitespace();
+    let first = parts.next().and_then(|word| word.chars().next());
+    let second = parts.next().and_then(|word| word.chars().next());
+    match (first, second) {
+        (Some(a), Some(b)) => format!("{}{}", a.to_uppercase(), b.to_uppercase()),
+        (Some(a), None) => {
+            let mut chars = name.trim().chars();
+            let first = chars.next().unwrap_or(a);
+            match chars.next() {
+                Some(b) => format!("{}{}", first.to_uppercase(), b.to_uppercase()),
+                None => first.to_uppercase().to_string(),
+            }
+        }
+        _ => String::new(),
+    }
+}
+
+fn format_elapsed_duration(elapsed_secs: i64) -> String {
+    let total = elapsed_secs.max(0) as u64;
+    let hours = total / 3600;
+    let minutes = (total % 3600) / 60;
+    let seconds = total % 60;
+    if hours > 0 {
+        format!("{hours}:{minutes:02}:{seconds:02}")
+    } else {
+        format!("{minutes:02}:{seconds:02}")
+    }
+}
+
+fn format_meeting_countdown(diff_secs: i64, language: InterfaceLanguage) -> String {
+    if diff_secs <= 0 {
+        return match language {
+            InterfaceLanguage::German => "Jetzt".into(),
+            InterfaceLanguage::English => "Now".into(),
+        };
+    }
+    let minutes = (diff_secs + 59) / 60;
+    if minutes < 60 {
+        return match language {
+            InterfaceLanguage::German => format!("in {minutes} Min."),
+            InterfaceLanguage::English => format!("in {minutes} min"),
+        };
+    }
+    let hours = minutes / 60;
+    let rem_min = minutes % 60;
+    match (language, rem_min) {
+        (InterfaceLanguage::German, 0) => format!("in {hours} Std."),
+        (InterfaceLanguage::German, m) => format!("in {hours} Std. {m} Min."),
+        (InterfaceLanguage::English, 0) => format!("in {hours}h"),
+        (InterfaceLanguage::English, m) => format!("in {hours}h {m}m"),
     }
 }
 
@@ -544,6 +748,184 @@ mod tests {
         assert_eq!(
             hub.rail_health_sources_line(),
             "1 Quellen (1 aktiv) · 1 Warnung"
+        );
+    }
+
+    #[test]
+    fn topbar_live_pill_shows_upcoming_meeting_countdown_and_join_label() {
+        use chrono::TimeZone;
+        use xbabel_core::{MeetingLink, MeetingPlatform, UnifiedEvent};
+
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+        hub.resolve_interface_language("de");
+        let now = Local.with_ymd_and_hms(2026, 6, 15, 10, 0, 0).unwrap();
+        let start = now.timestamp() + 12 * 60;
+        let end = start + 30 * 60;
+        hub.cached_events.push(UnifiedEvent {
+            id: "ev-standup".into(),
+            title: "Architektur-Sync".into(),
+            start_epoch_secs: start,
+            end_epoch_secs: end,
+            meeting_links: vec![MeetingLink {
+                platform: MeetingPlatform::Teams,
+                url: "https://teams.microsoft.com/l/meetup-join/sync".into(),
+            }],
+            ..UnifiedEvent::default()
+        });
+
+        assert_eq!(
+            hub.topbar_live_pill(now),
+            Some(TopbarLivePill::UpcomingMeeting {
+                event_id: "ev-standup".into(),
+                title: "Architektur-Sync".into(),
+                countdown_label: "in 12 Min.".into(),
+                join_label: "Beitreten",
+            })
+        );
+    }
+
+    #[test]
+    fn topbar_live_pill_switches_to_active_call_with_elapsed_duration_and_controls() {
+        use chrono::TimeZone;
+        use xbabel_core::{AccountId, CallState, ContextKind, ProviderKind};
+        use xbabel_store::AccountConfig;
+
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let config = HubConfig {
+            accounts: vec![AccountConfig {
+                id: AccountId("work".into()),
+                display_name: "Arbeit Teams".into(),
+                provider: ProviderKind::TeamsOrg,
+                context: ContextKind::Work,
+            }],
+            ..HubConfig::default()
+        };
+        let mut hub = HubController::boot(config, Box::new(store)).expect("boot");
+        hub.resolve_interface_language("de");
+        let now = Local.with_ymd_and_hms(2026, 6, 15, 10, 5, 42).unwrap();
+        hub.call_banner = Some(CallBanner {
+            account_id: AccountId("work".into()),
+            state: CallState::Connected,
+        });
+        hub.call_started_epoch_secs = Some(now.timestamp() - 195);
+        hub.call_muted = true;
+
+        assert_eq!(
+            hub.topbar_live_pill(now),
+            Some(TopbarLivePill::ActiveCall {
+                account_id: AccountId("work".into()),
+                title: "Arbeit Teams".into(),
+                elapsed_label: "03:15".into(),
+                muted: true,
+                mute_label: "Stumm aufheben",
+                hangup_label: "Auflegen",
+                jump_label: "Zurück zum Call",
+            })
+        );
+    }
+
+    #[test]
+    fn topbar_live_pill_switches_to_active_stage_when_meeting_stage_is_running() {
+        use chrono::TimeZone;
+        use xbabel_core::{MeetingLink, MeetingPlatform, UnifiedEvent};
+
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+        hub.resolve_interface_language("de");
+        let start = Local.with_ymd_and_hms(2026, 6, 15, 10, 0, 0).unwrap();
+        hub.cached_events.push(UnifiedEvent {
+            id: "ev-jitsi".into(),
+            title: "Sprint Review".into(),
+            start_epoch_secs: start.timestamp(),
+            end_epoch_secs: start.timestamp() + 3600,
+            meeting_links: vec![MeetingLink {
+                platform: MeetingPlatform::Jitsi,
+                url: "https://meet.jit.si/sprint-review".into(),
+            }],
+            ..UnifiedEvent::default()
+        });
+        hub.join_event_meeting("ev-jitsi", start.timestamp())
+            .expect("join stage");
+        let later = Local.with_ymd_and_hms(2026, 6, 15, 10, 2, 5).unwrap();
+
+        assert_eq!(
+            hub.topbar_live_pill(later),
+            Some(TopbarLivePill::ActiveStage {
+                title: "Sprint Review".into(),
+                elapsed_label: "02:05".into(),
+                muted: false,
+                mute_label: "Stummschalten",
+                leave_label: "Verlassen",
+            })
+        );
+    }
+
+    #[test]
+    fn rail_shortcut_digit_switches_section_when_no_text_input_is_focused() {
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+
+        assert!(hub.switch_section_by_shortcut("2", false));
+        assert_eq!(hub.section(), HubSection::Calendar);
+        assert!(hub.switch_section_by_shortcut("3", false));
+        assert_eq!(hub.section(), HubSection::Chats);
+        assert!(hub.switch_section_by_shortcut("4", false));
+        assert_eq!(hub.section(), HubSection::Calls);
+        assert!(hub.switch_section_by_shortcut("5", false));
+        assert_eq!(hub.section(), HubSection::Drafts);
+        assert!(hub.switch_section_by_shortcut("6", false));
+        assert_eq!(hub.section(), HubSection::Settings);
+        assert!(hub.switch_section_by_shortcut("1", false));
+        assert_eq!(hub.section(), HubSection::Today);
+    }
+
+    #[test]
+    fn rail_shortcut_digit_is_ignored_when_text_input_is_focused() {
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+
+        assert!(!hub.switch_section_by_shortcut("3", true));
+        assert_eq!(hub.section(), HubSection::Today);
+    }
+
+    #[test]
+    fn area_rail_entries_carry_one_through_six_shortcut_digits() {
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+        let digits: Vec<char> = hub
+            .area_rail()
+            .into_iter()
+            .map(|entry| entry.shortcut_digit)
+            .collect();
+        assert_eq!(digits, vec!['1', '2', '3', '4', '5', '6']);
+    }
+
+    #[test]
+    fn topbar_self_badge_derives_initials_and_presence_from_primary_account() {
+        use xbabel_core::{AccountId, ContextKind, PresenceStatus, ProviderKind};
+        use xbabel_store::AccountConfig;
+
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let config = HubConfig {
+            accounts: vec![AccountConfig {
+                id: AccountId("work".into()),
+                display_name: "Joe Weber".into(),
+                provider: ProviderKind::TeamsOrg,
+                context: ContextKind::Work,
+            }],
+            ..HubConfig::default()
+        };
+        let mut hub = HubController::boot(config, Box::new(store)).expect("boot");
+        hub.presence_by_account
+            .insert(AccountId("work".into()), PresenceStatus::Busy);
+
+        assert_eq!(
+            hub.topbar_self_badge(),
+            TopbarSelfBadge {
+                initials: "JW".into(),
+                presence: PresenceStatus::Busy,
+            }
         );
     }
 }

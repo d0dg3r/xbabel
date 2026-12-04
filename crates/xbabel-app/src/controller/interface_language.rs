@@ -4499,6 +4499,7 @@ impl HubController {
     }
 
     /// Rail heading above the context filters.
+    #[cfg_attr(not(test), allow(dead_code))]
     pub fn context_heading(&self) -> &'static str {
         match self.interface_language {
             InterfaceLanguage::German => "KONTEXT",

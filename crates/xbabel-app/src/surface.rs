@@ -1286,9 +1286,31 @@ pub fn shell_chrome(piece: ShellChrome) -> ChromeFace {
     }
 }
 
+/// Inset Workspace shell frame geometry tokens (ADR-0025).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct InsetWorkspaceGeometry {
+    pub topbar_height_px: u16,
+    pub rail_width_px: u16,
+    pub workspace_radius_px: u16,
+    pub active_rail_indicator_width_px: u16,
+    pub workspace_inset_right_px: u16,
+    pub workspace_inset_bottom_px: u16,
+}
+
+pub fn inset_workspace_geometry() -> InsetWorkspaceGeometry {
+    InsetWorkspaceGeometry {
+        topbar_height_px: 44,
+        rail_width_px: 52,
+        workspace_radius_px: 10,
+        active_rail_indicator_width_px: 2,
+        workspace_inset_right_px: 8,
+        workspace_inset_bottom_px: 8,
+    }
+}
+
 /// Icon rail column. Narrower than the labeled rail it replaces (`shell_geometry().rail_width_px`).
 pub fn icon_rail_width_px() -> u16 {
-    64
+    inset_workspace_geometry().rail_width_px
 }
 
 /// The title bar's leading cluster is not forced to the icon-rail width.
@@ -3220,5 +3242,24 @@ mod tests {
             assert!(!badge.code.is_empty());
             assert!((14..=15).contains(&badge.size_px));
         }
+    }
+
+    #[test]
+    fn inset_workspace_geometry_exposes_obsidian_craft_frame_tokens() {
+        let inset = inset_workspace_geometry();
+        assert_eq!(inset.topbar_height_px, 44);
+        assert_eq!(inset.rail_width_px, 52);
+        assert_eq!(icon_rail_width_px(), 52);
+        assert_eq!(inset.workspace_radius_px, 10);
+        assert_eq!(inset.active_rail_indicator_width_px, 2);
+        assert_eq!(inset.workspace_inset_right_px, 8);
+        assert_eq!(inset.workspace_inset_bottom_px, 8);
+        assert_eq!(
+            min_window_size(),
+            MinWindowSize {
+                width_px: 1024,
+                height_px: 640,
+            }
+        );
     }
 }

@@ -104,7 +104,9 @@ pub struct RailEntry {
     /// The row paints an icon. The section name is only `hover_name`.
     pub paints_text_label: bool,
     pub section: HubSection,
-    /// Chats only, and only when the count is greater than zero.
+    /// Global `1`–`6` shortcut keycap shown in the rail hover tooltip.
+    pub shortcut_digit: char,
+    /// Unread/pending badge count when greater than zero.
     pub unread_count: Option<u32>,
 }
 
@@ -211,6 +213,7 @@ pub struct HubController {
     live_typing_hints: HashMap<String, Vec<xbabel_core::TypingHint>>,
     live_participant_presence: HashMap<(AccountId, String), PresenceStatus>,
     call_banner: Option<CallBanner>,
+    call_started_epoch_secs: Option<i64>,
     /// Local hour captured when the current Call started ringing.
     ringing_local_hour: Option<u8>,
     /// Outgoing dialing progress (Calling vs Ringing) while the banner is `Dialing`.
@@ -323,6 +326,7 @@ mod connect_copy;
 mod dial;
 mod drafts;
 mod frame;
+pub use frame::TopbarLivePill;
 mod hub_backup;
 mod hub_call_devices;
 mod hub_text_size;
@@ -437,6 +441,7 @@ impl HubController {
             live_typing_hints: HashMap::new(),
             live_participant_presence: HashMap::new(),
             call_banner: None,
+            call_started_epoch_secs: None,
             ringing_local_hour: None,
             outgoing_call_progress: None,
             call_chat_unread_count: 0,
@@ -571,23 +576,33 @@ impl HubController {
             .iter()
             .map(|chat| chat.unread_count)
             .sum();
+        let pending_drafts = self.drafts_badge_count().unwrap_or(0) as u32;
         [
-            ("nav-today", RailIcon::Today, HubSection::Today),
-            ("nav-cal", RailIcon::Calendar, HubSection::Calendar),
-            ("nav-chats", RailIcon::Chats, HubSection::Chats),
-            ("nav-calls", RailIcon::Calls, HubSection::Calls),
-            ("nav-drafts", RailIcon::Drafts, HubSection::Drafts),
-            ("nav-settings", RailIcon::Settings, HubSection::Settings),
+            ("nav-today", RailIcon::Today, HubSection::Today, '1'),
+            ("nav-cal", RailIcon::Calendar, HubSection::Calendar, '2'),
+            ("nav-chats", RailIcon::Chats, HubSection::Chats, '3'),
+            ("nav-calls", RailIcon::Calls, HubSection::Calls, '4'),
+            ("nav-drafts", RailIcon::Drafts, HubSection::Drafts, '5'),
+            (
+                "nav-settings",
+                RailIcon::Settings,
+                HubSection::Settings,
+                '6',
+            ),
         ]
         .into_iter()
-        .map(|(id, icon, section)| RailEntry {
+        .map(|(id, icon, section, shortcut_digit)| RailEntry {
             id,
             icon,
             hover_name: self.rail_hover_name(section).to_string(),
             paints_text_label: false,
             section,
-            unread_count: (section == HubSection::Chats && chats_unread > 0)
-                .then_some(chats_unread),
+            shortcut_digit,
+            unread_count: match section {
+                HubSection::Chats if chats_unread > 0 => Some(chats_unread),
+                HubSection::Drafts if pending_drafts > 0 => Some(pending_drafts),
+                _ => None,
+            },
         })
         .collect()
     }
