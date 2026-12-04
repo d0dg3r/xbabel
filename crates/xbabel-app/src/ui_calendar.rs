@@ -46,13 +46,21 @@ fn today_card_bg() -> Rgba {
     surface_rgba(surface::today_card())
 }
 
-fn code_block_card_el(source: &str, language: Option<&str>) -> AnyElement {
+fn code_block_card_el(
+    source: &str,
+    language: Option<&str>,
+    copy_label: &str,
+    copy_id: impl Into<ElementId>,
+    clipboard_text: String,
+    cx: &mut Context<XbabelHubView>,
+) -> AnyElement {
     let paint = surface::code_block_card(language);
-    let source_color = paint
-        .syntax_colors
-        .first()
-        .copied()
-        .unwrap_or_else(|| surface::ChromeRole::Text.color());
+    let plain = surface::ChromeRole::Text.color();
+    let mut source_row = h_flex().flex_wrap().w_full();
+    for span in surface::code_syntax_spans(source, language) {
+        let color = span.color.unwrap_or(plain);
+        source_row = source_row.child(div().text_color(surface_rgba(color)).child(span.text));
+    }
     let mut card = div()
         .mt_2()
         .w_full()
@@ -60,8 +68,7 @@ fn code_block_card_el(source: &str, language: Option<&str>) -> AnyElement {
         .rounded_md()
         .bg(surface_rgba(paint.surface))
         .font_family(paint.source_family)
-        .text_size(px(13.0))
-        .text_color(surface_rgba(source_color));
+        .text_size(px(13.0));
     if let Some(name) = language {
         card = card.child(
             div()
@@ -72,6 +79,7 @@ fn code_block_card_el(source: &str, language: Option<&str>) -> AnyElement {
         );
     }
     let copy = div()
+        .id(copy_id)
         .mt_1()
         .font_family("Inter")
         .text_size(px(12.0))
@@ -79,10 +87,12 @@ fn code_block_card_el(source: &str, language: Option<&str>) -> AnyElement {
         .when_some(paint.copy_fill, |button, fill| {
             button.bg(surface_rgba(fill))
         })
-        .child("Kopieren");
-    card.child(source.to_string())
-        .child(copy)
-        .into_any_element()
+        .cursor_pointer()
+        .on_click(cx.listener(move |_, _, _, cx| {
+            cx.write_to_clipboard(gpui::ClipboardItem::new_string(clipboard_text.clone()));
+        }))
+        .child(copy_label.to_string());
+    card.child(source_row).child(copy).into_any_element()
 }
 
 fn hub_civil_today(hub: &HubController) -> NaiveDate {
@@ -594,7 +604,19 @@ impl XbabelHubView {
                                         .unwrap_or("");
                                     let language =
                                         shown.and_then(|block| block.language.as_deref());
-                                    line_el = line_el.child(code_block_card_el(source, language));
+                                    let clipboard_text = shown
+                                        .map(|block| {
+                                            self.hub.code_block_clipboard_text(block).to_string()
+                                        })
+                                        .unwrap_or_default();
+                                    line_el = line_el.child(code_block_card_el(
+                                        source,
+                                        language,
+                                        self.hub.code_block_copy_label(),
+                                        format!("code-block-copy-{block_at}"),
+                                        clipboard_text,
+                                        cx,
+                                    ));
                                 }
                             }
                             if !parts.is_empty() {

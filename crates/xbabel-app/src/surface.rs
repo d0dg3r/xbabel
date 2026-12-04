@@ -418,6 +418,55 @@ pub fn code_block_card(language: Option<&str>) -> CodeBlockCardPaint {
     }
 }
 
+/// One painted piece of a **CodeBlock** source.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct CodeSyntaxSpan {
+    pub text: String,
+    pub color: Option<SurfaceColor>,
+}
+
+/// Splits a known-language source into muted syntax spans.
+/// An unknown language stays one plain span.
+pub fn code_syntax_spans(source: &str, language: Option<&str>) -> Vec<CodeSyntaxSpan> {
+    if language.is_none() {
+        return vec![CodeSyntaxSpan {
+            text: source.to_string(),
+            color: None,
+        }];
+    }
+    let mut spans = Vec::new();
+    let mut rest = source;
+    while !rest.is_empty() {
+        let ch = rest.chars().next().expect("remaining source");
+        let (kind, len) = if ch.is_ascii_alphabetic() || ch == '_' {
+            (
+                0,
+                rest.find(|c: char| !c.is_ascii_alphanumeric() && c != '_')
+                    .unwrap_or(rest.len()),
+            )
+        } else if ch.is_ascii_digit() {
+            (
+                1,
+                rest.find(|c: char| !c.is_ascii_digit())
+                    .unwrap_or(rest.len()),
+            )
+        } else {
+            (
+                2,
+                rest.find(|c: char| c.is_ascii_alphanumeric() || c == '_')
+                    .unwrap_or(rest.len()),
+            )
+        };
+        let (text, tail) = rest.split_at(len);
+        spans.push(CodeSyntaxSpan {
+            text: text.to_string(),
+            color: Some(CODE_SYNTAX[kind]),
+        });
+        rest = tail;
+    }
+    spans
+}
+
 /// An action drawn in the message column. A commit or enter is not one of these.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum MessageColumnAction {
@@ -1703,6 +1752,19 @@ mod tests {
         let paint = code_block_card(Some("rust"));
         assert_eq!(paint.surface, ChromeRole::Card.color());
         assert_eq!(paint.source_family, "monospace");
+    }
+
+    #[test]
+    fn known_language_code_uses_more_than_one_syntax_color() {
+        let spans = code_syntax_spans("fn main() {}", Some("rust"));
+        let text: String = spans.iter().map(|span| span.text.as_str()).collect();
+        assert_eq!(text, "fn main() {}");
+        assert!(spans.windows(2).any(|pair| pair[0].color != pair[1].color));
+        let allowed = code_block_card(Some("rust")).syntax_colors;
+        for span in spans {
+            let color = span.color.expect("known language span");
+            assert!(allowed.contains(&color));
+        }
     }
 
     #[test]

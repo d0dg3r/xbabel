@@ -409,7 +409,7 @@ impl XbabelHubView {
             audio_popover_open: false,
         };
 
-        if !view.hub.config().calendar_sources.is_empty() {
+        if view.hub.sync_clock_has_calendar_or_mail() {
             view.trigger_sync(cx);
         }
         cx.spawn(async move |this, cx| {
@@ -443,7 +443,7 @@ impl XbabelHubView {
                     .await;
                 let keep_going = this
                     .update(cx, |view, cx| {
-                        if !view.hub.config().calendar_sources.is_empty() {
+                        if view.hub.sync_clock_has_calendar_or_mail() {
                             view.trigger_sync(cx);
                         }
                     })

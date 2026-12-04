@@ -1074,6 +1074,12 @@ impl HubController {
             .unwrap_or_default()
     }
 
+    /// Text the CodeBlock copy control places on the clipboard.
+    pub fn code_block_clipboard_text<'a>(&self, block: &'a OpenCodeBlock) -> &'a str {
+        let _ = self;
+        block.copy_source.as_str()
+    }
+
     pub fn open_thread(&self) -> Option<&OpenThread> {
         self.open_thread.as_ref()
     }
@@ -6077,6 +6083,31 @@ mod tests {
         assert_eq!(blocks[0].source, "let x = 1;");
         assert_eq!(blocks[0].language.as_deref(), Some("rust"));
         assert_eq!(blocks[0].copy_source, "let x = 1;");
+    }
+
+    #[test]
+    fn copying_an_open_code_block_uses_its_copy_source() {
+        use xbabel_core::MessagePart;
+
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+        hub.open_thread = Some(OpenThread {
+            conversation_id: "19:ada".into(),
+            lines: vec![ChatLine {
+                id: "1".into(),
+                body: String::new(),
+                parts: vec![MessagePart::CodeBlock {
+                    source: "let x = 1;".into(),
+                    language: Some("rust".into()),
+                }],
+                edited: false,
+                deleted: false,
+                from_self: false,
+            }],
+        });
+
+        let blocks = hub.open_code_blocks();
+        assert_eq!(hub.code_block_clipboard_text(&blocks[0]), "let x = 1;");
     }
 
     #[test]

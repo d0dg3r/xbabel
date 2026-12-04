@@ -461,6 +461,15 @@ impl ChatProvider for SlackHttpChatProvider {
         Ok(filter_inbox_conversations(&out))
     }
 
+    fn latest_message_epoch_secs(&self, conversation_id: &str) -> Option<i64> {
+        let lines = self.latest_messages(conversation_id).ok()?;
+        let ts = lines.last()?.id.parse::<f64>().ok()?;
+        if !ts.is_finite() || ts < 0.0 {
+            return None;
+        }
+        Some(ts.trunc() as i64)
+    }
+
     fn latest_messages(&self, conversation_id: &str) -> Result<Vec<ChatLine>, ProviderError> {
         #[derive(Debug, Deserialize)]
         struct HistResp {

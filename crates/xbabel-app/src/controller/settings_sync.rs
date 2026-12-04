@@ -42,6 +42,15 @@ impl HubController {
         None
     }
 
+    /// The sync clock runs when a calendar source or a mail source is enabled.
+    pub fn sync_clock_has_calendar_or_mail(&self) -> bool {
+        self.config
+            .calendar_sources
+            .iter()
+            .any(|source| source.enabled)
+            || self.config.mail_sources.iter().any(|source| source.enabled)
+    }
+
     /// IANA name of the Hub clock. Empty means the operating system's zone.
     #[cfg_attr(not(test), allow(dead_code))]
     pub fn hub_time_zone(&self) -> String {
@@ -273,6 +282,33 @@ active_end_hour = 18
         hub.sync_person_mail_now(synced_at);
         assert!(!hub.is_mail_sync_due(synced_at + 4 * 60));
         assert!(hub.is_mail_sync_due(synced_at + 5 * 60));
+    }
+
+    #[test]
+    fn mail_without_a_calendar_still_counts_for_the_sync_clock() {
+        use xbabel_core::{AccountId, MailSourceConfig, MailSourceKind};
+
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mail_only = HubConfig {
+            mail_sources: vec![MailSourceConfig {
+                id: "src-imap-1".into(),
+                account_id: AccountId("imap-1".into()),
+                kind: MailSourceKind::Imap,
+                context: ContextKind::Work,
+                name: "Postfach".into(),
+                enabled: true,
+                url: "imap.example.ch".into(),
+                username: Some("ada".into()),
+                imap_port: Some(993),
+            }],
+            ..HubConfig::default()
+        };
+        let hub = HubController::boot(mail_only, Box::new(store)).expect("boot");
+        assert!(hub.sync_clock_has_calendar_or_mail());
+
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+        assert!(!hub.sync_clock_has_calendar_or_mail());
     }
 
     #[test]

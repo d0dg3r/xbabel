@@ -76,6 +76,14 @@ impl HubController {
         }
     }
 
+    /// Copy control on a CodeBlock card in the active **InterfaceLanguage**.
+    pub fn code_block_copy_label(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => "Kopieren",
+            InterfaceLanguage::English => "Copy",
+        }
+    }
+
     pub fn settings_rail_label(&self) -> String {
         match self.interface_language {
             InterfaceLanguage::German => "Accounts & Einstellungen",
@@ -8424,5 +8432,11 @@ mod tests {
         let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
         hub.resolve_interface_language("en");
         assert_eq!(hub.areas_heading(), "AREAS");
+    }
+
+    #[test]
+    fn english_code_block_copy_label_reads_copy() {
+        let hub = english_hub();
+        assert_eq!(hub.code_block_copy_label(), "Copy");
     }
 }

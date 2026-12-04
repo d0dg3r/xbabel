@@ -83,3 +83,12 @@ fn plain_body_on_slack_conversation_gains_no_code_block() {
     assert_eq!(lines[0].body, "use `let` here");
     assert!(lines[0].parts.is_empty());
 }
+
+#[test]
+fn slack_history_reports_the_message_ts_as_epoch_seconds() {
+    let base = serve_once(r#"{"ok":true,"messages":[{"ts":"2.0","text":"use `let` here"}]}"#);
+    let provider =
+        SlackHttpChatProvider::new(AccountId("slack-1".into()), "xoxp-test".into(), base);
+
+    assert_eq!(provider.latest_message_epoch_secs("D1"), Some(2));
+}

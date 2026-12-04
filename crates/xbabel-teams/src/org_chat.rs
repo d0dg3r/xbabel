@@ -694,6 +694,13 @@ impl ChatProvider for TeamsOrgLibraryChat {
         Ok(summaries)
     }
 
+    fn latest_message_epoch_secs(&self, conversation_id: &str) -> Option<i64> {
+        self.last_arrival_ms
+            .get(conversation_id)
+            .copied()
+            .map(|arrival_ms| arrival_ms / 1000)
+    }
+
     fn latest_messages(&self, conversation_id: &str) -> Result<Vec<ChatLine>, ProviderError> {
         if let Some(message) = &self.history_error {
             return Err(ProviderError::new(message.clone()));
