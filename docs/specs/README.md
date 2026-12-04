@@ -34,5 +34,6 @@ Current specs:
 - [Settings Account Sources](settings-account-sources/spec.md)
 - [Settings Hub Text Size](settings-hub-text-size/spec.md)
 - [Settings Hub Call Devices](settings-hub-call-devices/spec.md)
+- [Hub Reference Surfaces](hub-reference-surfaces/spec.md) (`ready-for-agent`)
 
 See [docs/agents/issue-tracker.md](../agents/issue-tracker.md) for status conventions.

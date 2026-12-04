@@ -1,10 +1,10 @@
 # The Hub Keeps Its Own Surface System
 
-The native **Hub** should feel as finished as current Teams, without becoming Teams. It keeps its labeled rail, **Context** filter, and sections, and draws them from one shared surface system. Teams is the finish bar, not the layout.
+The native **Hub** should feel as finished as current Teams, without becoming Teams. It keeps its **Context** filter and sections, and draws them from one shared surface system. The rail is icons ([ADR-0023](0023-icon-rail.md)), not a labeled list. Teams is the finish bar, not the layout.
 
 ## Considered Options
 
-- **Clone the Teams shell** (narrow icon rail, Fluent purple): rejected. The **Hub** already has a structure worth keeping. Copying Teams would throw away the rail, the filter, and the section model.
+- **Clone the Teams shell** (Fluent purple, drop the **Context** filter and the section model): rejected. The **Hub** already has a structure worth keeping. The narrow icon rail alone is [ADR-0023](0023-icon-rail.md).
 - **Restyle one section first** (Calendar, Chats, or Settings): rejected. Those interiors inherit a shared shell. Redesigning them before the shell exists would paint the same hex values a second time.
 - **Leave GPUI for a web shell** so the chrome can be CSS: rejected. [ADR-0002](0002-rust-gpui-greenfield-and-linux-first.md) already chose GPUI. Inter ships with the app under the SIL Open Font License. The **Hub** does not depend on Inter being installed on the machine.
 - **Keep teal as a second brand color** next to gold: rejected for chrome. Gold stays the only brand accent on the existing navy surfaces. Warning and error stay status colors. A calendar's chosen source color stays a source color.
