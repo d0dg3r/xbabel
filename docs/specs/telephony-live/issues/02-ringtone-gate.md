@@ -6,7 +6,7 @@
 
 **Touches:** `crates/xbabel-app/src/controller/chats.rs`
 
-**Status:** ready-for-agent
+**Status:** claimed
 
 - [ ] The **Hub** plays one built-in ringtone on the saved speaker while a **Call** is ringing, the **Hub**-wide notification sound is on, and Quiet Hours for the active **Context** do not apply.
 - [ ] The ringtone stays silent when that notification sound is off. Quiet Hours and the saved speaker stay as they were.
