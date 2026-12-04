@@ -4831,13 +4831,12 @@ mod tests {
             .add_teams_account("Microsoft Privat", TeamsAccountKind::Personal, ContextKind::Personal)
             .expect("personal");
         let kept_source = hub
-            .add_ics_source(
-                "Feiertage ZH",
-                "https://feiertage.ch/zh.ics",
-                ContextKind::Personal,
-                "#475569",
-            )
-            .expect("ics");
+            .config()
+            .calendar_sources
+            .iter()
+            .find(|source| source.account_id == kept.account_id)
+            .map(|source| source.id.clone())
+            .expect("personal calendar");
         hub.set_context_default_calendar(ContextKind::Work, Some("src-teams-1".into()))
             .expect("work default");
         hub.set_context_default_calendar(ContextKind::Personal, Some(kept_source.clone()))
