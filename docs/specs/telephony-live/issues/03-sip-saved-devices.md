@@ -6,9 +6,9 @@
 
 **Touches:** `crates/xbabel-app/src/controller/chats.rs`, `crates/xbabel-app/src/controller/hub_call_devices.rs`
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] The **Hub** starts a SIP **Call** on the saved speaker and microphone. A missing or unknown choice is the system device. **HubTextSize** stays unchanged.
-- [ ] Changing speaker or microphone during that **Call** does not replace the saved **HubCallDevices**.
-- [ ] The SIP **Call** does not open the saved camera, and it does not apply noise suppression or music mode. A Teams **Call** keeps the media path it already had.
-- [ ] Headless test on `HubController` for each checkbox above.
+- [x] The **Hub** starts a SIP **Call** on the saved speaker and microphone. A missing or unknown choice is the system device. **HubTextSize** stays unchanged.
+- [x] Changing speaker or microphone during that **Call** does not replace the saved **HubCallDevices**.
+- [x] The SIP **Call** does not open the saved camera, and it does not apply noise suppression or music mode. A Teams **Call** keeps the media path it already had.
+- [x] Headless test on `HubController` for each checkbox above.
