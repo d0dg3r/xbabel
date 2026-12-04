@@ -6,7 +6,7 @@
 
 **Touches:** `crates/xbabel-sip/src/lib.rs`
 
-**Status:** ready-for-agent
+**Status:** claimed
 
 - [ ] The SIP adapter delivers samples from a local loopback **Call** to a virtual sink. G.711 and audio-only stay as they are.
 - [ ] The fake registrar and the fake **CallProvider** still serve **Hub** tests. This slice does not add a **Hub** seam.
