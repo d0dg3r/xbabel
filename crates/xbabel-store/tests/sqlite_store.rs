@@ -183,3 +183,36 @@ fn cache_boot_leaves_group_participant_email_empty() {
     let listed = store.list_conversations().expect("list conversations");
     assert_eq!(listed, vec![group]);
 }
+
+#[test]
+fn forget_calendar_sources_drops_account_when_its_source_leaves_a_merged_event() {
+    let mut store = SqliteHubStore::open_in_memory().expect("open in-memory sqlite store");
+    let work = AccountId("work-teams".into());
+    let personal = AccountId("personal-google".into());
+    let merged = UnifiedEvent {
+        id: "ev-merged".into(),
+        ical_uid: Some("uid-merged".into()),
+        title: "Shared Sync".into(),
+        start_epoch_secs: 1_700_001_000,
+        end_epoch_secs: 1_700_004_600,
+        source_accounts: vec![work.clone(), personal.clone()],
+        source_ids: vec!["cal-work".into(), "cal-personal".into()],
+        meeting_links: vec![],
+        ..UnifiedEvent::default()
+    };
+    store.upsert_unified_event(&merged).expect("upsert merged");
+
+    store
+        .forget_calendar_sources(
+            &["cal-work".into()],
+            &[("cal-personal".into(), personal.clone())],
+        )
+        .expect("forget work source");
+
+    let events = store
+        .list_events_in_range(1_700_000_000, 1_700_100_000)
+        .expect("query");
+    assert_eq!(events.len(), 1);
+    assert_eq!(events[0].source_ids, vec!["cal-personal".to_string()]);
+    assert_eq!(events[0].source_accounts, vec![personal]);
+}

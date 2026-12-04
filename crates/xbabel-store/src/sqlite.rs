@@ -492,21 +492,37 @@ impl HubStore for SqliteHubStore {
         Ok(())
     }
 
-    fn forget_calendar_sources(&mut self, removed_source_ids: &[String]) -> Result<(), StoreError> {
+    fn forget_calendar_sources(
+        &mut self,
+        removed_source_ids: &[String],
+        remaining_source_owners: &[(String, AccountId)],
+    ) -> Result<(), StoreError> {
         if removed_source_ids.is_empty() {
             return Ok(());
         }
+        let removed: std::collections::HashSet<&str> =
+            removed_source_ids.iter().map(String::as_str).collect();
+        let owners: std::collections::HashMap<&str, &AccountId> = remaining_source_owners
+            .iter()
+            .map(|(id, account)| (id.as_str(), account))
+            .collect();
         let events = self.list_events_in_range(i64::MIN / 2, i64::MAX / 2)?;
         for mut event in events {
             let before = event.source_ids.len();
-            event
-                .source_ids
-                .retain(|id| !removed_source_ids.iter().any(|removed| removed == id));
+            event.source_ids.retain(|id| !removed.contains(id.as_str()));
             if event.source_ids.len() == before {
                 continue;
             }
+            let mut accounts = Vec::new();
+            for source_id in &event.source_ids {
+                if let Some(account) = owners.get(source_id.as_str())
+                    && !accounts.iter().any(|existing| existing == *account)
+                {
+                    accounts.push((*account).clone());
+                }
+            }
+            event.source_accounts = accounts;
             if event.source_ids.is_empty() {
-                event.source_accounts.clear();
                 self.conn
                     .execute(
                         "DELETE FROM unified_events WHERE id = ?1",

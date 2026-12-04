@@ -362,7 +362,7 @@ impl HubController {
     /// unless this was the last source of a source-only **Account**.
     pub fn commit_settings_source_removal(&mut self) -> Result<(), StoreError> {
         let Some(source_id) = self.armed_source_removal.clone() else {
-            return Err(StoreError::new(self.settings_unknown_source("")));
+            return Err(StoreError::new(self.settings_source_removal_not_armed()));
         };
         let account_id = self
             .config
@@ -418,8 +418,14 @@ impl HubController {
             self.config
                 .calendar_sources
                 .retain(|source| source.id != source_id);
+            let remaining_owners: Vec<(String, AccountId)> = self
+                .config
+                .calendar_sources
+                .iter()
+                .map(|source| (source.id.clone(), source.account_id.clone()))
+                .collect();
             self.store
-                .forget_calendar_sources(std::slice::from_ref(&source_id))?;
+                .forget_calendar_sources(std::slice::from_ref(&source_id), &remaining_owners)?;
             self.refresh_from_store()?;
         }
         if let Some(account_id) = mail_account {
@@ -6441,6 +6447,19 @@ mod tests {
                 .as_deref(),
             Some("stays")
         );
+    }
+
+    #[test]
+    fn commit_settings_source_removal_without_arm_returns_not_armed() {
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+        hub.resolve_interface_language("en");
+
+        let err = hub
+            .commit_settings_source_removal()
+            .expect_err("unarmed commit must fail");
+        assert_eq!(err.message, hub.settings_source_removal_not_armed());
+        assert!(hub.settings_source_removal_question().is_none());
     }
 
     #[test]
