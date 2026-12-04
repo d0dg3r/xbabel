@@ -6,7 +6,7 @@
 
 **Touches:** `crates/xbabel-app/src/controller/hub_backup.rs`
 
-**Status:** ready-for-agent
+**Status:** claimed
 
 - [ ] The **Hub** imports a **HubBackup** taken at «Grösser» back to «Grösser» and the sizes 22, 16, and 14. The **InterfaceLanguage** from that backup stays in place.
 - [ ] The **Hub** imports a **HubBackup** that has no **HubTextSize** as «Standard» and the sizes 20, 14, and 12.
