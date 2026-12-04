@@ -44,6 +44,7 @@ fn settings_area_button_id(area: SettingsArea) -> &'static str {
         SettingsArea::Devices => "settings-area-devices",
         SettingsArea::Notifications => "settings-area-notifications",
         SettingsArea::Startup => "settings-area-startup",
+        SettingsArea::Sync => "settings-area-sync",
         SettingsArea::Hub => "settings-area-hub",
         SettingsArea::Babelfish => "settings-area-babelfish",
         SettingsArea::HubBackup => "settings-area-backup",
@@ -2116,6 +2117,9 @@ impl XbabelHubView {
             || fields.contains(&SettingsField::LaunchSection);
         let startup_flat =
             self.hub.settings_page_shape(SettingsArea::Startup) == SettingsPageShape::Flat;
+        let show_sync = fields.contains(&SettingsField::SyncInterval)
+            || fields.contains(&SettingsField::TimeZone);
+        let sync_flat = self.hub.settings_page_shape(SettingsArea::Sync) == SettingsPageShape::Flat;
         let show_hub = show_jitsi
             || show_quiet_hours
             || show_default_calendars
@@ -3648,6 +3652,9 @@ impl XbabelHubView {
             .when(show_startup && startup_flat, |el| {
                 el.child(self.startup_page(identified, cx))
             })
+            .when(show_sync && sync_flat, |el| {
+                el.child(self.sync_page(identified, cx))
+            })
             .when(show_babelfish, |el| {
                 let babelfish_card = self.hub.settings_babelfish_studio_card();
                 let babelfish_save = self.hub.settings_babelfish_studio_save_label();
@@ -3982,6 +3989,92 @@ impl XbabelHubView {
                                 active,
                                 move |this, _, _| {
                                     let _ = this.hub.set_hub_launch_section(section);
+                                },
+                                cx,
+                            )
+                        },
+                    )),
+            )
+    }
+
+    fn sync_page(
+        &self,
+        identified: Option<SettingsField>,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement + use<> {
+        let minutes = self.hub.hub_sync_interval_minutes();
+        let interval_label = self.hub.settings_field_label(SettingsField::SyncInterval);
+        let zone_label = self.hub.settings_field_label(SettingsField::TimeZone);
+        let choices = [5_u16, 15, 60]
+            .into_iter()
+            .map(|choice| (choice.to_string(), choice == minutes, choice))
+            .collect();
+        v_flex()
+            .p_4()
+            .rounded_lg()
+            .bg(Self::settings_rgba(surface::settings_card()))
+            .border_1()
+            .border_color(rgb(BORDER_HEX))
+            .gap_3()
+            .child(self.sync_interval_row(
+                "sync-interval",
+                interval_label,
+                identified == Some(SettingsField::SyncInterval),
+                choices,
+                cx,
+            ))
+            .child(
+                v_flex()
+                    .id("sync-time-zone")
+                    .gap_2()
+                    .child(
+                        div()
+                            .when(
+                                identified == Some(SettingsField::TimeZone),
+                                Self::tint_identified,
+                            )
+                            .font_family(surface::settings_meta().family)
+                            .font_weight(FontWeight(f32::from(surface::settings_meta().weight)))
+                            .text_size(px(f32::from(self.step_size(surface::ShellStep::Meta))))
+                            .text_color(Self::settings_rgba(surface::settings_meta().color))
+                            .child(zone_label),
+                    )
+                    .child(Input::new(&self.sync_time_zone_input)),
+            )
+    }
+
+    fn sync_interval_row(
+        &self,
+        id: &'static str,
+        label: String,
+        marked: bool,
+        choices: Vec<(String, bool, u16)>,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement + use<> {
+        v_flex()
+            .id(id)
+            .gap_2()
+            .child(
+                div()
+                    .when(marked, Self::tint_identified)
+                    .font_family(surface::settings_meta().family)
+                    .font_weight(FontWeight(f32::from(surface::settings_meta().weight)))
+                    .text_size(px(f32::from(self.step_size(surface::ShellStep::Meta))))
+                    .text_color(Self::settings_rgba(surface::settings_meta().color))
+                    .child(label),
+            )
+            .child(
+                h_flex()
+                    .gap_1()
+                    .flex_wrap()
+                    .children(choices.into_iter().enumerate().map(
+                        |(index, (choice_label, active, minutes))| {
+                            self.settings_choice_button(
+                                (id, index),
+                                choice_label,
+                                active,
+                                move |this, _, _| {
+                                    let _ = this.hub.set_hub_sync_interval_minutes(minutes);
                                 },
                                 cx,
                             )

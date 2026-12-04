@@ -16,7 +16,7 @@ pub(crate) use xbabel_calendar::outlook::{
     OUTLOOK_GRAPH_API_BASE, OutlookEventWrite, outlook_calendar_source_url,
 };
 pub(crate) use xbabel_calendar::sync::{
-    SYNC_INTERVAL_SECS, SourceSyncError, SyncReport, caldav_secret_key, rsvp_on_source,
+    SourceSyncError, SyncReport, caldav_secret_key, rsvp_on_source,
     sync_calendar_sources, write_event_to_source, write_google_event_to_source,
     write_outlook_event_to_source,
 };
@@ -264,6 +264,7 @@ pub struct HubController {
     composer_prefill: Option<ComposerPrefill>,
     event_editor_prefill: Option<EventEditorPrefill>,
     last_sync_epoch_secs: Option<i64>,
+    last_mail_sync_epoch_secs: Option<i64>,
     last_sync_errors: Vec<SourceSyncError>,
     person_mail_index: PersonMailIndex,
     person_sheet: Option<PersonSheet>,
@@ -327,6 +328,7 @@ mod settings_accounts;
 mod settings_areas;
 mod settings_catalog;
 mod settings_studio;
+mod settings_sync;
 mod stage;
 mod startup;
 mod today;
@@ -469,6 +471,7 @@ impl HubController {
             composer_prefill: None,
             event_editor_prefill: None,
             last_sync_epoch_secs: None,
+            last_mail_sync_epoch_secs: None,
             last_sync_errors: Vec::new(),
             person_mail_index: PersonMailIndex::default(),
             person_sheet: None,

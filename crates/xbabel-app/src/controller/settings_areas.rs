@@ -8,6 +8,7 @@ pub enum SettingsArea {
     Devices,
     Notifications,
     Startup,
+    Sync,
     Hub,
     Babelfish,
     HubBackup,
@@ -56,6 +57,8 @@ pub enum SettingsField {
     NotificationSound,
     StartAtLogin,
     LaunchSection,
+    SyncInterval,
+    TimeZone,
 }
 
 /// One search match: an area name, or a field inside an area.
@@ -111,6 +114,10 @@ impl HubController {
             InterfaceLanguage::German => "Anmeldung und Bereich",
             InterfaceLanguage::English => "Login and section",
         };
+        let sync_subtitle = match self.interface_language {
+            InterfaceLanguage::German => "Kalender, Mail, Zeitzone",
+            InterfaceLanguage::English => "Calendar, mail, time zone",
+        };
         let hub_subtitle = match self.interface_language {
             InterfaceLanguage::German => "Sprache, Standardkalender, Jitsi",
             InterfaceLanguage::English => "Language, default calendars, Jitsi",
@@ -157,6 +164,12 @@ impl HubController {
                 count_badge: None,
             },
             SettingsAreaEntry {
+                area: SettingsArea::Sync,
+                name: "Sync".into(),
+                subtitle: sync_subtitle.into(),
+                count_badge: None,
+            },
+            SettingsAreaEntry {
                 area: SettingsArea::Hub,
                 name: "Hub".into(),
                 subtitle: hub_subtitle.into(),
@@ -182,7 +195,9 @@ impl HubController {
         let page = match area {
             SettingsArea::Accounts => SettingsSurfacePage::AccountStudio,
             SettingsArea::Devices => SettingsSurfacePage::Devices,
-            SettingsArea::Notifications | SettingsArea::Startup => return SettingsPageShape::Flat,
+            SettingsArea::Notifications | SettingsArea::Startup | SettingsArea::Sync => {
+                return SettingsPageShape::Flat
+            }
             SettingsArea::Hub | SettingsArea::Babelfish | SettingsArea::HubBackup => {
                 SettingsSurfacePage::Studio
             }
@@ -221,6 +236,9 @@ impl HubController {
             SettingsArea::Notifications => vec![SettingsField::NotificationSound],
             SettingsArea::Startup => {
                 vec![SettingsField::StartAtLogin, SettingsField::LaunchSection]
+            }
+            SettingsArea::Sync => {
+                vec![SettingsField::SyncInterval, SettingsField::TimeZone]
             }
             SettingsArea::Hub => vec![
                 SettingsField::WorkDefaultCalendar,
@@ -278,6 +296,7 @@ impl HubController {
                 let field = match area.area {
                     SettingsArea::Notifications => Some(SettingsField::NotificationSound),
                     SettingsArea::Startup => Some(SettingsField::LaunchSection),
+                    SettingsArea::Sync => Some(SettingsField::SyncInterval),
                     _ => None,
                 };
                 hits.push(SettingsSearchHit {
@@ -384,6 +403,8 @@ impl HubController {
             SettingsField::NotificationSound => ("Benachrichtigungen", "Notifications"),
             SettingsField::StartAtLogin => ("Beim Anmelden öffnen", "Open at login"),
             SettingsField::LaunchSection => ("Bereich", "Section"),
+            SettingsField::SyncInterval => ("Intervall", "Interval"),
+            SettingsField::TimeZone => ("Zeitzone", "Time zone"),
         };
         match self.interface_language {
             InterfaceLanguage::German => german,
@@ -471,6 +492,7 @@ mod tests {
                 "Geräte".to_string(),
                 "Benachrichtigungen".to_string(),
                 "Start".to_string(),
+                "Sync".to_string(),
                 "Hub".to_string(),
                 "Babelfish".to_string(),
                 "Sicherung".to_string(),
@@ -495,6 +517,7 @@ mod tests {
                 "Devices".to_string(),
                 "Notifications".to_string(),
                 "Startup".to_string(),
+                "Sync".to_string(),
                 "Hub".to_string(),
                 "Babelfish".to_string(),
                 "Backup".to_string(),

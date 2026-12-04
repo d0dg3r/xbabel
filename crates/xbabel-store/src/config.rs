@@ -125,6 +125,13 @@ pub struct HubConfig {
     pub start_at_login: bool,
     #[serde(default)]
     pub launch_section: HubLaunchSection,
+    #[serde(
+        default = "default_sync_interval_minutes",
+        deserialize_with = "deserialize_sync_interval_minutes"
+    )]
+    pub sync_interval_minutes: u16,
+    #[serde(default)]
+    pub time_zone: String,
     #[serde(default)]
     pub call_cockpit: CallCockpitLayout,
 }
@@ -143,6 +150,60 @@ fn default_mirror_self_view() -> bool {
 
 fn default_notification_sound() -> bool {
     true
+}
+
+fn default_sync_interval_minutes() -> u16 {
+    15
+}
+
+fn accepted_sync_interval_minutes(value: i64) -> u16 {
+    match value {
+        5 => 5,
+        15 => 15,
+        60 => 60,
+        _ => 15,
+    }
+}
+
+fn deserialize_sync_interval_minutes<'de, D>(deserializer: D) -> Result<u16, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    struct Interval;
+
+    impl<'de> serde::de::Visitor<'de> for Interval {
+        type Value = u16;
+
+        fn expecting(&self, formatter: &mut std::fmt::Formatter) -> std::fmt::Result {
+            formatter.write_str("5, 15, or 60 minutes")
+        }
+
+        fn visit_i64<E>(self, value: i64) -> Result<u16, E>
+        where
+            E: serde::de::Error,
+        {
+            Ok(accepted_sync_interval_minutes(value))
+        }
+
+        fn visit_u64<E>(self, value: u64) -> Result<u16, E>
+        where
+            E: serde::de::Error,
+        {
+            Ok(accepted_sync_interval_minutes(i64::try_from(value).unwrap_or(0)))
+        }
+
+        fn visit_str<E>(self, value: &str) -> Result<u16, E>
+        where
+            E: serde::de::Error,
+        {
+            Ok(value
+                .parse::<i64>()
+                .map(accepted_sync_interval_minutes)
+                .unwrap_or(15))
+        }
+    }
+
+    deserializer.deserialize_any(Interval)
 }
 
 fn deserialize_notification_sound<'de, D>(deserializer: D) -> Result<bool, D::Error>
@@ -224,6 +285,8 @@ impl Default for HubConfig {
             notification_sound: true,
             start_at_login: false,
             launch_section: HubLaunchSection::Today,
+            sync_interval_minutes: 15,
+            time_zone: String::new(),
             call_cockpit: CallCockpitLayout::default(),
         }
     }
