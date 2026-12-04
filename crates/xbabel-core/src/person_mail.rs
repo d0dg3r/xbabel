@@ -123,7 +123,7 @@ impl PersonMailIndex {
         let remaining_mail_emails: HashSet<String> = self
             .messages
             .iter()
-            .flat_map(|message| linkable_addresses(message))
+            .flat_map(linkable_addresses)
             .collect();
         let mut present_emails: HashSet<String> = self
             .people
@@ -172,7 +172,7 @@ impl PersonMailIndex {
             .messages
             .iter()
             .filter(|message| message.source_id == source_id)
-            .flat_map(|message| linkable_addresses(message))
+            .flat_map(linkable_addresses)
             .collect();
         self.messages.retain(|message| message.source_id != source_id);
         let address_book_emails: HashSet<String> = self
@@ -183,7 +183,7 @@ impl PersonMailIndex {
         let remaining_mail_emails: HashSet<String> = self
             .messages
             .iter()
-            .flat_map(|message| linkable_addresses(message))
+            .flat_map(linkable_addresses)
             .collect();
         self.people.retain(|person| {
             let identified_by_address_book = person
