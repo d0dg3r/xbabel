@@ -1,6 +1,6 @@
 # Feature Spec: Hub Obsidian Craft UI
 
-**Status:** ready-for-agent
+**Status:** done
 
 ## Problem Statement
 

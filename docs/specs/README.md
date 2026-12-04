@@ -36,6 +36,6 @@ Current specs:
 - [Settings Hub Call Devices](settings-hub-call-devices/spec.md)
 - [Hub Reference Surfaces](hub-reference-surfaces/spec.md)
 - [Live Telephony](telephony-live/spec.md)
-- [Hub Obsidian Craft UI](hub-obsidian-craft/spec.md) (`ready-for-agent`)
+- [Hub Obsidian Craft UI](hub-obsidian-craft/spec.md)
 
 See [docs/agents/issue-tracker.md](../agents/issue-tracker.md) for status conventions.
