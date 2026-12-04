@@ -2742,6 +2742,43 @@ camera = "system"
     }
 
     #[test]
+    fn an_unknown_sip_device_choice_is_the_system_device_when_the_catalog_is_empty() {
+        use xbabel_core::SipTransport;
+        use xbabel_store::InMemorySecretStore;
+
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot_with_secrets(
+            HubConfig::default(),
+            None,
+            Box::new(store),
+            Box::new(InMemorySecretStore::default()),
+        )
+        .expect("boot");
+        let endpoint_id = hub
+            .add_sip_account(
+                "Home",
+                "sip:pbx.example.test",
+                "1001",
+                "pw",
+                ContextKind::Work,
+                SipTransport::Udp,
+            )
+            .expect("sip");
+        hub.set_hub_call_microphone(DeviceChoice::Device("mic-gone".into()))
+            .expect("save unknown microphone");
+        hub.set_hub_call_speaker(DeviceChoice::Device("spk-gone".into()))
+            .expect("save unknown speaker");
+        hub.refresh_hub_call_devices()
+            .expect("empty device catalog");
+        hub.place_sip_call(&endpoint_id, "sip:1002@pbx.example.test")
+            .expect("place");
+
+        let devices = hub.sip_call_devices().expect("sip call devices");
+        assert_eq!(devices.microphone, DeviceChoice::SystemDefault);
+        assert_eq!(devices.speaker, DeviceChoice::SystemDefault);
+    }
+
+    #[test]
     fn starting_a_sip_call_leaves_hub_text_size() {
         use xbabel_core::SipTransport;
         use xbabel_store::InMemorySecretStore;

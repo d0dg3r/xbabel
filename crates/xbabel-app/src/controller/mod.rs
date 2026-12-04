@@ -257,6 +257,8 @@ pub struct HubController {
     pending_clear_video_pictures: bool,
     call_media_override: Option<xbabel_core::CallMediaSurface>,
     call_muted: bool,
+    /// Tone the start/poll path queued for the saved speaker. No sound card.
+    queued_ringtone: Option<chats::CallRingtone>,
     conversation_participants: HashMap<String, Vec<xbabel_core::Participant>>,
     cockpit_selected_participant_id: Option<String>,
     cockpit_opened_mail_id: Option<String>,
@@ -473,6 +475,7 @@ impl HubController {
             pending_clear_video_pictures: false,
             call_media_override: None,
             call_muted: false,
+            queued_ringtone: None,
             conversation_participants: HashMap::new(),
             cockpit_selected_participant_id: None,
             cockpit_opened_mail_id: None,

@@ -3,6 +3,7 @@
 mod babelfish;
 mod call_pictures;
 mod controller;
+mod linux_dbus;
 mod linux_hotkeys;
 mod linux_tray;
 mod surface;
@@ -492,6 +493,7 @@ impl XbabelHubView {
                         for id in linux_hotkeys::take_portal_shortcut_presses() {
                             let _ = view.hub.dispatch_hotkey(id);
                         }
+                        linux_hotkeys::apply_portal_grant(&mut view.hub);
                         view.hub.sync_tray();
                         if raise_hub {
                             cx.activate(true);

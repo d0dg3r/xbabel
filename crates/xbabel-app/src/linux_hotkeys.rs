@@ -13,6 +13,10 @@ use std::time::Duration;
 use std::sync::Arc;
 
 use crate::controller::HubController;
+use crate::linux_dbus::{
+    DbusMessage, align_to, begin_array, body_u32, end_array, fields_for, next_serial, parse_string,
+    push_sig, push_str, read_message, unix_bus_path, write_message,
+};
 use xbabel_core::{HotkeyBinding, HotkeyId, Hotkeys, ProviderError};
 
 #[cfg(test)]
@@ -100,16 +104,38 @@ pub fn take_portal_shortcut_presses() -> Vec<HotkeyId> {
 /// leaves the shortcut surface unset, so the Hub still reports the shortcut-missing sentence.
 pub fn install_from_session_environment(hub: &mut HubController) {
     let address = std::env::var("DBUS_SESSION_BUS_ADDRESS").unwrap_or_default();
+    install_from_bus_address(hub, &address);
+}
+
+/// Bind shortcuts on one bus address. An empty address is a missing portal.
+pub fn install_from_bus_address(hub: &mut HubController, address: &str) {
     if address.is_empty() {
         install_at_linux_hub_start(hub, PortalShortcutSession::missing());
         return;
     }
-    if let Some(hotkeys) = open_portal(&address) {
+    if let Some(hotkeys) = open_portal(address) {
         hub.attach_hotkeys(Box::new(hotkeys));
         let _ = hub.install_default_call_hotkeys();
+        apply_portal_grant(hub);
         return;
     }
     install_at_linux_hub_start(hub, PortalShortcutSession::missing());
+}
+
+fn portal_grant_denied() -> &'static std::sync::atomic::AtomicBool {
+    static DENIED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+    &DENIED
+}
+
+fn note_portal_grant_denied() {
+    portal_grant_denied().store(true, std::sync::atomic::Ordering::SeqCst);
+}
+
+/// Drop the shortcut surface after a denied or cancelled BindShortcuts grant.
+pub fn apply_portal_grant(hub: &mut HubController) {
+    if portal_grant_denied().swap(false, std::sync::atomic::Ordering::SeqCst) {
+        hub.detach_hotkeys();
+    }
 }
 
 struct PortalHotkeys {
@@ -175,6 +201,7 @@ fn portal_bind_and_listen(
         }
     }
     if bind_shortcuts(&mut stream, &mut serial, &session_path, &chords).is_err() {
+        note_portal_grant_denied();
         return;
     }
     while let Ok(message) = read_message(&mut stream) {
@@ -190,35 +217,6 @@ fn connect_bus(address: &str) -> Option<UnixStream> {
         .set_write_timeout(Some(Duration::from_secs(2)))
         .ok()?;
     Some(stream)
-}
-
-fn unix_bus_path(address: &str) -> Option<std::path::PathBuf> {
-    let spec = address.split(',').next()?;
-    let path = spec.strip_prefix("unix:path=")?;
-    let path = dbus_unescape(path);
-    if path.is_empty() {
-        return None;
-    }
-    Some(std::path::PathBuf::from(path))
-}
-
-fn dbus_unescape(raw: &str) -> String {
-    let bytes = raw.as_bytes();
-    let mut out = Vec::with_capacity(bytes.len());
-    let mut index = 0;
-    while index < bytes.len() {
-        if bytes[index] == b'%'
-            && index + 2 < bytes.len()
-            && let Ok(value) = u8::from_str_radix(&raw[index + 1..index + 3], 16)
-        {
-            out.push(value);
-            index += 3;
-            continue;
-        }
-        out.push(bytes[index]);
-        index += 1;
-    }
-    String::from_utf8_lossy(&out).into_owned()
 }
 
 fn uid_hex() -> Option<String> {
@@ -358,7 +356,7 @@ fn bind_shortcuts(
     let Some((code, _)) = wait_for_response(stream, &request_path) else {
         return Err(std::io::Error::other("portal response"));
     };
-    if code == 2 {
+    if code != 0 {
         return Err(std::io::Error::other("portal bind"));
     }
     Ok(())
@@ -433,7 +431,7 @@ fn wait_for_response(stream: &mut UnixStream, request_path: &str) -> Option<(u32
     }
 }
 
-fn note_activation(message: &RawMessage) {
+fn note_activation(message: &DbusMessage) {
     if message.kind == 4
         && message.member.as_deref() == Some("Activated")
         && let Some(id) = activated_id(&message.body)
@@ -454,32 +452,12 @@ fn activated_id(body: &[u8]) -> Option<HotkeyId> {
     }
 }
 
-fn fields_for(
-    destination: Option<&str>,
-    path: &str,
-    interface: &str,
-    member: &str,
-    signature: &str,
-) -> Vec<u8> {
-    let mut fields = Vec::new();
-    if let Some(destination) = destination {
-        push_field(&mut fields, 6, "s", |buf| push_str(buf, destination));
-    }
-    push_field(&mut fields, 1, "o", |buf| push_str(buf, path));
-    push_field(&mut fields, 2, "s", |buf| push_str(buf, interface));
-    push_field(&mut fields, 3, "s", |buf| push_str(buf, member));
-    if !signature.is_empty() {
-        push_field(&mut fields, 8, "g", |buf| push_sig(buf, signature));
-    }
-    fields
-}
-
 fn call_method(
     stream: &mut UnixStream,
     serial: &mut u32,
     fields: &[u8],
     body: &[u8],
-) -> std::io::Result<RawMessage> {
+) -> std::io::Result<DbusMessage> {
     let sent = next_serial(serial);
     write_message(stream, 1, sent, fields, body)?;
     loop {
@@ -494,188 +472,6 @@ fn call_method(
     }
 }
 
-fn next_serial(serial: &mut u32) -> u32 {
-    let current = *serial;
-    *serial = serial.wrapping_add(1);
-    if *serial == 0 {
-        *serial = 1;
-    }
-    current
-}
-
-fn write_message(
-    stream: &mut UnixStream,
-    kind: u8,
-    serial: u32,
-    fields: &[u8],
-    body: &[u8],
-) -> std::io::Result<()> {
-    let mut out = vec![b'l', kind, 0, 1];
-    out.extend_from_slice(&u32::try_from(body.len()).unwrap_or(0).to_le_bytes());
-    out.extend_from_slice(&serial.to_le_bytes());
-    out.extend_from_slice(&u32::try_from(fields.len()).unwrap_or(0).to_le_bytes());
-    out.extend_from_slice(fields);
-    while out.len() % 8 != 0 {
-        out.push(0);
-    }
-    out.extend_from_slice(body);
-    stream.write_all(&out)
-}
-
-struct RawMessage {
-    kind: u8,
-    reply_serial: Option<u32>,
-    path: Option<String>,
-    member: Option<String>,
-    body: Vec<u8>,
-}
-
-fn read_message(stream: &mut UnixStream) -> std::io::Result<RawMessage> {
-    let mut header = [0u8; 16];
-    stream.read_exact(&mut header)?;
-    if header[0] != b'l' {
-        return Err(std::io::Error::other("dbus endian"));
-    }
-    let body_len = u32::from_le_bytes(header[4..8].try_into().unwrap_or([0; 4])) as usize;
-    let fields_len = u32::from_le_bytes(header[12..16].try_into().unwrap_or([0; 4])) as usize;
-    if body_len > 1_048_576 || fields_len > 65_536 {
-        return Err(std::io::Error::other("dbus size"));
-    }
-    let mut fields = vec![0u8; fields_len];
-    stream.read_exact(&mut fields)?;
-    let pad = (8 - ((16 + fields_len) % 8)) % 8;
-    if pad > 0 {
-        let mut padding = vec![0u8; pad];
-        stream.read_exact(&mut padding)?;
-    }
-    let mut body = vec![0u8; body_len];
-    if body_len > 0 {
-        stream.read_exact(&mut body)?;
-    }
-    let parsed = parse_fields(&fields);
-    Ok(RawMessage {
-        kind: header[1],
-        reply_serial: parsed.reply_serial,
-        path: parsed.path,
-        member: parsed.member,
-        body,
-    })
-}
-
-struct ParsedFields {
-    path: Option<String>,
-    member: Option<String>,
-    reply_serial: Option<u32>,
-}
-
-fn parse_fields(buf: &[u8]) -> ParsedFields {
-    let mut parsed = ParsedFields {
-        path: None,
-        member: None,
-        reply_serial: None,
-    };
-    let mut index = 0;
-    while index < buf.len() {
-        while index < buf.len() && index % 8 != 0 {
-            index += 1;
-        }
-        if index >= buf.len() {
-            break;
-        }
-        let code = buf[index];
-        index += 1;
-        let Some(sig_len) = buf.get(index).copied() else {
-            break;
-        };
-        index += 1;
-        if index + sig_len as usize >= buf.len() {
-            break;
-        }
-        let sig = std::str::from_utf8(&buf[index..index + sig_len as usize]).unwrap_or("");
-        index += sig_len as usize + 1;
-        match sig {
-            "s" | "o" => {
-                let Some(value) = parse_string(buf, &mut index) else {
-                    break;
-                };
-                match code {
-                    1 => parsed.path = Some(value),
-                    3 => parsed.member = Some(value),
-                    _ => {}
-                }
-            }
-            "g" => {
-                let Some(len) = buf.get(index).copied() else {
-                    break;
-                };
-                index += 1 + len as usize + 1;
-            }
-            "u" => {
-                index = align_index(index, 4);
-                let Some(bytes) = buf.get(index..index + 4) else {
-                    break;
-                };
-                let value = u32::from_le_bytes(bytes.try_into().unwrap_or([0; 4]));
-                index += 4;
-                if code == 5 {
-                    parsed.reply_serial = Some(value);
-                }
-            }
-            _ => break,
-        }
-    }
-    parsed
-}
-
-fn parse_string(buf: &[u8], index: &mut usize) -> Option<String> {
-    *index = align_index(*index, 4);
-    let bytes = buf.get(*index..*index + 4)?;
-    let len = u32::from_le_bytes(bytes.try_into().ok()?) as usize;
-    *index += 4;
-    let text = buf.get(*index..*index + len)?;
-    if buf.get(*index + len) != Some(&0) {
-        return None;
-    }
-    *index += len + 1;
-    String::from_utf8(text.to_vec()).ok()
-}
-
-fn body_u32(body: &[u8]) -> Option<u32> {
-    let bytes = body.get(0..4)?;
-    Some(u32::from_le_bytes(bytes.try_into().ok()?))
-}
-
-fn align_index(index: usize, alignment: usize) -> usize {
-    index.div_ceil(alignment) * alignment
-}
-
-fn align_to(buf: &mut Vec<u8>, alignment: usize) {
-    while !buf.len().is_multiple_of(alignment) {
-        buf.push(0);
-    }
-}
-
-fn push_str(buf: &mut Vec<u8>, value: &str) {
-    let len = u32::try_from(value.len()).unwrap_or(0);
-    align_to(buf, 4);
-    buf.extend_from_slice(&len.to_le_bytes());
-    buf.extend_from_slice(value.as_bytes());
-    buf.push(0);
-}
-
-fn push_sig(buf: &mut Vec<u8>, value: &str) {
-    buf.push(u8::try_from(value.len()).unwrap_or(0));
-    buf.extend_from_slice(value.as_bytes());
-    buf.push(0);
-}
-
-fn push_field(buf: &mut Vec<u8>, code: u8, signature: &str, value: impl FnOnce(&mut Vec<u8>)) {
-    align_to(buf, 8);
-    buf.push(code);
-    push_sig(buf, signature);
-    value(buf);
-}
-
 fn push_dict(buf: &mut Vec<u8>, entries: &[(&str, &str)]) {
     let (len_at, start) = begin_array(buf, 8);
     for (key, value) in entries {
@@ -687,23 +483,13 @@ fn push_dict(buf: &mut Vec<u8>, entries: &[(&str, &str)]) {
     end_array(buf, len_at, start);
 }
 
-fn begin_array(buf: &mut Vec<u8>, element_align: usize) -> (usize, usize) {
-    align_to(buf, 4);
-    let len_at = buf.len();
-    buf.extend_from_slice(&0u32.to_le_bytes());
-    align_to(buf, element_align);
-    (len_at, buf.len())
-}
-
-fn end_array(buf: &mut [u8], len_at: usize, start: usize) {
-    let len = u32::try_from(buf.len() - start).unwrap_or(0);
-    buf[len_at..len_at + 4].copy_from_slice(&len.to_le_bytes());
-}
-
 #[cfg(test)]
 mod tests {
     use super::install_at_linux_hub_start;
     use crate::controller::HubController;
+    use crate::linux_dbus::push_field;
+    use std::io::Write;
+    use std::os::unix::net::{UnixListener, UnixStream};
     use xbabel_core::{HotkeyBinding, HotkeyId};
     use xbabel_store::{HubConfig, SqliteHubStore};
 
@@ -833,5 +619,142 @@ mod tests {
             .expect("sip");
         let account_id = hub.config().sip_endpoints[0].account_id.clone();
         (hub, endpoint_id, account_id)
+    }
+
+    #[test]
+    fn a_denied_or_cancelled_portal_grant_reports_the_missing_shortcut_sentence_and_still_places_a_call()
+     {
+        use std::time::{Duration, Instant};
+        use xbabel_core::{CallState, InterfaceLanguage};
+
+        for code in [1u32, 2] {
+            let dir = tempfile::tempdir().expect("portal dir");
+            let path = dir.path().join("bus");
+            let listener = UnixListener::bind(&path).expect("portal socket");
+            let address = format!("unix:path={}", path.display());
+            let (done_tx, done_rx) = std::sync::mpsc::channel();
+            std::thread::spawn(move || serve_bind_response(listener, code, done_tx));
+
+            let (mut hub, endpoint_id, _account_id) = sip_hub();
+            super::install_from_bus_address(&mut hub, &address);
+            assert_eq!(
+                done_rx.recv_timeout(Duration::from_secs(2)),
+                Ok(code),
+                "BindShortcuts response {code}"
+            );
+            let deadline = Instant::now() + Duration::from_secs(2);
+            loop {
+                super::apply_portal_grant(&mut hub);
+                if hub.install_default_call_hotkeys().is_err() {
+                    break;
+                }
+                assert!(
+                    Instant::now() < deadline,
+                    "shortcut surface stayed bound after BindShortcuts {code}"
+                );
+                std::thread::sleep(Duration::from_millis(10));
+            }
+            let missing = hub
+                .install_default_call_hotkeys()
+                .expect_err("no shortcut surface");
+            assert_eq!(missing.message, "Keine Hotkey-Oberfläche gebunden");
+            hub.set_interface_language(InterfaceLanguage::English)
+                .expect("english");
+            let missing = hub
+                .install_default_call_hotkeys()
+                .expect_err("no shortcut surface");
+            assert_eq!(missing.message, "No hotkey surface is bound");
+            hub.place_sip_call(&endpoint_id, "sip:1002@pbx.example.test")
+                .expect("place");
+            assert_eq!(
+                hub.call_banner().map(|banner| banner.state),
+                Some(CallState::Connected)
+            );
+        }
+    }
+
+    fn serve_bind_response(listener: UnixListener, code: u32, done: std::sync::mpsc::Sender<u32>) {
+        let mut stream = listener.accept().expect("portal accept").0;
+        stream
+            .set_read_timeout(Some(std::time::Duration::from_secs(2)))
+            .expect("timeout");
+        let auth = super::read_auth_line(&mut stream).expect("auth");
+        assert!(auth.contains("AUTH"), "{auth}");
+        stream.write_all(b"OK\r\n").expect("ok");
+        let begin = super::read_auth_line(&mut stream).expect("begin");
+        assert!(begin.contains("BEGIN"), "{begin}");
+        let mut serial = 1u32;
+        loop {
+            let message = super::read_message(&mut stream).expect("dbus");
+            let member = message.member.clone().unwrap_or_default();
+            match member.as_str() {
+                "Hello" => reply_string(&mut stream, &mut serial, message.serial, ":1.42"),
+                "AddMatch" => reply_empty(&mut stream, &mut serial, message.serial),
+                "CreateSession" => {
+                    let path = "/org/freedesktop/portal/desktop/request/1/xbabel_create";
+                    reply_string(&mut stream, &mut serial, message.serial, path);
+                    signal_response(
+                        &mut stream,
+                        &mut serial,
+                        path,
+                        0,
+                        "/org/freedesktop/portal/desktop/session/xbabel_session",
+                    );
+                }
+                "BindShortcuts" => {
+                    let path = "/org/freedesktop/portal/desktop/request/1/xbabel_bind";
+                    reply_string(&mut stream, &mut serial, message.serial, path);
+                    signal_response(&mut stream, &mut serial, path, code, "");
+                    let _ = done.send(code);
+                    return;
+                }
+                _ => {}
+            }
+        }
+    }
+
+    fn reply_string(stream: &mut UnixStream, serial: &mut u32, reply_to: u32, value: &str) {
+        let mut fields = Vec::new();
+        push_field(&mut fields, 5, "u", |buf| push_u32(buf, reply_to));
+        push_field(&mut fields, 8, "g", |buf| super::push_sig(buf, "s"));
+        let mut body = Vec::new();
+        super::push_str(&mut body, value);
+        super::write_message(stream, 2, super::next_serial(serial), &fields, &body)
+            .expect("method return");
+    }
+
+    fn reply_empty(stream: &mut UnixStream, serial: &mut u32, reply_to: u32) {
+        let mut fields = Vec::new();
+        push_field(&mut fields, 5, "u", |buf| push_u32(buf, reply_to));
+        super::write_message(stream, 2, super::next_serial(serial), &fields, &[])
+            .expect("empty return");
+    }
+
+    fn signal_response(
+        stream: &mut UnixStream,
+        serial: &mut u32,
+        path: &str,
+        code: u32,
+        extra: &str,
+    ) {
+        let fields = super::fields_for(
+            None,
+            path,
+            "org.freedesktop.portal.Request",
+            "Response",
+            "ua{sv}",
+        );
+        let mut body = Vec::new();
+        push_u32(&mut body, code);
+        if !extra.is_empty() {
+            super::push_str(&mut body, extra);
+        }
+        super::write_message(stream, 4, super::next_serial(serial), &fields, &body)
+            .expect("response signal");
+    }
+
+    fn push_u32(buf: &mut Vec<u8>, value: u32) {
+        super::align_to(buf, 4);
+        buf.extend_from_slice(&value.to_le_bytes());
     }
 }

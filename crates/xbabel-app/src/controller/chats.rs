@@ -636,6 +636,11 @@ impl HubController {
         self.hotkeys = Some(hotkeys);
     }
 
+    /// A denied portal grant leaves no shortcut surface bound.
+    pub fn detach_hotkeys(&mut self) {
+        self.hotkeys = None;
+    }
+
     #[cfg_attr(not(test), allow(dead_code))]
     pub fn install_default_call_hotkeys(&mut self) -> Result<(), ProviderError> {
         let defaults = [
@@ -2356,6 +2361,7 @@ impl HubController {
             }
             alert = Some(self.receive_incoming_call(&account_id, local_hour));
         }
+        self.queued_ringtone = self.call_ringtone();
         alert
     }
 
@@ -2466,6 +2472,12 @@ impl HubController {
             speaker: self.hub_call_devices().speaker,
             samples: HUB_RINGTONE_SAMPLES,
         })
+    }
+
+    /// Tone queued by the Hub poll for the saved speaker. Empty until that poll runs.
+    #[cfg_attr(not(test), allow(dead_code))]
+    pub fn queued_call_ringtone(&self) -> Option<CallRingtone> {
+        self.queued_ringtone.clone()
     }
 
     pub fn answer_call(&mut self, account_id: &AccountId) -> Result<(), ProviderError> {
@@ -3348,7 +3360,8 @@ impl HubController {
     }
 
     /// A saved device missing from a loaded catalog is the system device.
-    /// An empty catalog leaves the saved key, so a SIP **Call** still starts on it.
+    /// An empty loaded catalog has no known choice, so the saved key is the system device.
+    /// A choice that is in the catalog stays that choice. A catalog that was not loaded leaves the saved key.
     fn sip_device_or_system(
         saved: xbabel_core::DeviceChoice,
         known: &[xbabel_core::AudioDevice],
@@ -3356,9 +3369,7 @@ impl HubController {
     ) -> xbabel_core::DeviceChoice {
         match saved {
             xbabel_core::DeviceChoice::Device(key)
-                if catalog_loaded
-                    && !known.is_empty()
-                    && !known.iter().any(|device| device.key == key) =>
+                if catalog_loaded && !known.iter().any(|device| device.key == key) =>
             {
                 xbabel_core::DeviceChoice::SystemDefault
             }
@@ -6834,6 +6845,41 @@ mod tests {
     }
 
     #[test]
+    fn poll_queues_the_built_in_ringtone_for_the_saved_speaker_while_ringing() {
+        use xbabel_core::{DeviceChoice, SipTransport};
+
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot_with_secrets(
+            HubConfig::default(),
+            None,
+            Box::new(store),
+            Box::new(xbabel_store::InMemorySecretStore::default()),
+        )
+        .expect("boot");
+        hub.add_sip_account(
+            "Home",
+            "sip:pbx.example.test",
+            "1001",
+            "pw",
+            ContextKind::Work,
+            SipTransport::Udp,
+        )
+        .expect("sip");
+        let account_id = hub.config().sip_endpoints[0].account_id.clone();
+        hub.set_hub_call_speaker(DeviceChoice::Device("spk-usb".into()))
+            .expect("save speaker");
+        hub.receive_incoming_call(&account_id, 10);
+        assert!(hub.queued_call_ringtone().is_none());
+        hub.poll_calls(10);
+        let queued = hub.queued_call_ringtone().expect("queued tone");
+        assert_eq!(queued.speaker, DeviceChoice::Device("spk-usb".into()));
+        assert_eq!(
+            queued.samples,
+            &[0, 8_000, 16_000, 8_000, 0, -8_000, -16_000, -8_000]
+        );
+    }
+
+    #[test]
     fn ringtone_stays_silent_when_the_notification_sound_is_off() {
         use xbabel_core::{DeviceChoice, SipTransport};
 
@@ -6859,8 +6905,7 @@ mod tests {
             .expect("save speaker");
         let work = hub.config().work_quiet_hours.clone();
         let personal = hub.config().personal_quiet_hours.clone();
-        hub.set_hub_notification_sound(false)
-            .expect("sound off");
+        hub.set_hub_notification_sound(false).expect("sound off");
         hub.receive_incoming_call(&account_id, 10);
         assert_eq!(
             hub.call_banner().map(|banner| banner.state),
@@ -6929,12 +6974,12 @@ mod tests {
         )
         .expect("sip");
         let account_id = hub.config().sip_endpoints[0].account_id.clone();
-        hub.set_hub_notification_sound(false)
-            .expect("sound off");
+        hub.set_hub_notification_sound(false).expect("sound off");
         hub.receive_incoming_call(&account_id, 10);
         assert!(hub.call_ringtone().is_none());
 
-        hub.dispatch_hotkey(HotkeyId::Mute).expect("mute while ringing");
+        hub.dispatch_hotkey(HotkeyId::Mute)
+            .expect("mute while ringing");
         assert!(hub.is_call_muted());
 
         hub.dispatch_hotkey(HotkeyId::Answer)
