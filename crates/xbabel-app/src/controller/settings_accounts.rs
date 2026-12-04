@@ -1,4 +1,9 @@
 use super::*;
+use xbabel_mail::{carddav_secret_key, imap_secret_key};
+use xbabel_matrix::matrix_secret_key;
+use xbabel_sip::sip_secret_key;
+use xbabel_slack::slack_secret_key;
+use xbabel_talk::talk_secret_key;
 
 /// One **Settings** **Account** row in the Master list.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -66,7 +71,15 @@ pub enum SettingsAccountAction {
     Stop,
     SyncNow,
     ToggleEnable,
+    SignInAgain,
     Remove,
+}
+
+/// Re-authentication form for an **Account** whose secret can be replaced.
+/// Identity text is fixed; the commit replaces only the keyring secret.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SettingsAccountReauthenticationForm {
+    pub identity: String,
 }
 
 /// Live status for a **Settings** **Account** row.
@@ -167,6 +180,14 @@ impl HubController {
         let address_book_sources = self.address_book_rows_for_account(&summary.account_id);
         let error_banner = self.error_banner_for_account(&summary.account_id);
         let enabled = self.settings_account_enabled(&summary.account_id);
+        let mut actions = provider.detail_actions();
+        if self.account_offers_reauthentication(&summary.account_id) {
+            let insert_at = actions
+                .iter()
+                .position(|action| *action == SettingsAccountAction::Remove)
+                .unwrap_or(actions.len());
+            actions.insert(insert_at, SettingsAccountAction::SignInAgain);
+        }
         Some(SettingsAccountDetail {
             account_id: summary.account_id,
             title: summary.title,
@@ -181,11 +202,111 @@ impl HubController {
             security_session_line: provider.security_session_line(self).into(),
             error_banner,
             enabled,
-            actions: provider.detail_actions(),
+            actions,
             calendar_sources,
             mail_sources,
             address_book_sources,
         })
+    }
+
+    /// Fixed-identity form when this **Account** can replace a keyring secret or OAuth grant.
+    pub fn settings_account_reauthentication_form(
+        &self,
+        account_id: &AccountId,
+    ) -> Option<SettingsAccountReauthenticationForm> {
+        if !self.account_offers_reauthentication(account_id) {
+            return None;
+        }
+        let identity = self
+            .collect_settings_account_summaries()
+            .into_iter()
+            .find(|summary| &summary.account_id == account_id)?
+            .identity;
+        Some(SettingsAccountReauthenticationForm { identity })
+    }
+
+    fn account_offers_reauthentication(&self, account_id: &AccountId) -> bool {
+        let Some(summary) = self
+            .collect_settings_account_summaries()
+            .into_iter()
+            .find(|summary| &summary.account_id == account_id)
+        else {
+            return false;
+        };
+        let provider = self.studio_provider_for_summary(&summary);
+        if matches!(
+            provider,
+            StudioProvider::TeamsOrg
+                | StudioProvider::TeamsPersonal
+                | StudioProvider::Ics
+                | StudioProvider::Plugin
+        ) {
+            return false;
+        }
+        self.replaceable_secret_keys(account_id)
+            .iter()
+            .any(|key| self.secret_is_present(key))
+    }
+
+    fn secret_is_present(&self, key: &str) -> bool {
+        self.secrets
+            .get_secret(key)
+            .ok()
+            .flatten()
+            .is_some_and(|value| !value.is_empty())
+    }
+
+    fn replaceable_secret_keys(&self, account_id: &AccountId) -> Vec<String> {
+        let mut keys = vec![caldav_secret_key(account_id), google_secret_key(account_id)];
+        for endpoint in self
+            .config
+            .sip_endpoints
+            .iter()
+            .filter(|endpoint| &endpoint.account_id == account_id)
+        {
+            keys.push(sip_secret_key(account_id, &endpoint.id));
+        }
+        for source in self
+            .config
+            .mail_sources
+            .iter()
+            .filter(|source| &source.account_id == account_id)
+        {
+            keys.push(imap_secret_key(account_id, &source.id));
+        }
+        for source in self
+            .config
+            .address_book_sources
+            .iter()
+            .filter(|source| &source.account_id == account_id)
+        {
+            keys.push(carddav_secret_key(account_id, &source.id));
+        }
+        for account in self
+            .config
+            .matrix_accounts
+            .iter()
+            .filter(|account| &account.account_id == account_id)
+        {
+            keys.push(matrix_secret_key(account_id, &account.id));
+        }
+        for account in self
+            .config
+            .slack_accounts
+            .iter()
+            .filter(|account| &account.account_id == account_id)
+        {
+            keys.push(slack_secret_key(account_id, &account.id));
+        }
+        for account in self
+            .config
+            .talk_accounts
+            .iter()
+            .filter(|account| &account.account_id == account_id)
+        {
+            keys.push(talk_secret_key(account_id, &account.id));
+        }
+        keys
     }
 
     /// Store the name the **Hub** shows for this **Account**.
@@ -899,6 +1020,10 @@ impl HubController {
             SettingsAccountAction::ToggleEnable => match self.interface_language {
                 InterfaceLanguage::German => "Aktivieren / Deaktivieren".into(),
                 InterfaceLanguage::English => "Toggle enable".into(),
+            },
+            SettingsAccountAction::SignInAgain => match self.interface_language {
+                InterfaceLanguage::German => "Erneut anmelden".into(),
+                InterfaceLanguage::English => "Sign in again".into(),
             },
             SettingsAccountAction::Remove => self.settings_delete_account().into(),
         }
@@ -2824,5 +2949,100 @@ mod tests {
             hub.config().personal_default_calendar_id.as_deref(),
             Some("cal-stay")
         );
+    }
+
+    #[test]
+    fn reauthentication_is_offered_for_a_keyring_secret_and_an_oauth_grant() {
+        use xbabel_calendar::caldav::DiscoveredCalendar;
+        use xbabel_calendar::google::{GoogleCalendarInfo, GoogleOAuthSecret};
+
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+        let added = hub
+            .add_caldav_sources(
+                "iCloud",
+                "joe@icloud.example.com",
+                "old-app-password",
+                ContextKind::Personal,
+                vec![DiscoveredCalendar {
+                    name: "Familie".into(),
+                    url: "https://caldav.icloud.com/123/calendars/family/".into(),
+                    color_hex: "#F5C542".into(),
+                    writable: true,
+                }],
+            )
+            .expect("caldav");
+        let caldav_id = hub
+            .config()
+            .calendar_sources
+            .iter()
+            .find(|source| source.id == added[0])
+            .expect("caldav source")
+            .account_id
+            .clone();
+        hub.add_google_calendar_sources(
+            "Google Work".into(),
+            Some("joe@work.example".into()),
+            ContextKind::Work,
+            &GoogleOAuthSecret {
+                client_id: "gcal-client-id".into(),
+                client_secret: Some("google-client-secret-value".into()),
+                refresh_token: "1//original-refresh".into(),
+                token_endpoint: None,
+            },
+            "https://www.googleapis.com/calendar/v3",
+            vec![GoogleCalendarInfo {
+                id: "primary".into(),
+                summary: "Arbeit".into(),
+                primary: true,
+                writable: true,
+                background_color: Some("#4285F4".into()),
+            }],
+        )
+        .expect("google");
+        let google_id = hub
+            .config()
+            .accounts
+            .iter()
+            .find(|account| account.display_name == "Google Work")
+            .expect("google account")
+            .id
+            .clone();
+
+        hub.select_settings_account(caldav_id.clone());
+        let caldav = hub.settings_account_detail().expect("caldav detail");
+        assert!(
+            caldav
+                .actions
+                .contains(&SettingsAccountAction::SignInAgain)
+        );
+        assert_eq!(
+            hub.settings_account_action_label(SettingsAccountAction::SignInAgain),
+            "Erneut anmelden"
+        );
+        let form = hub
+            .settings_account_reauthentication_form(&caldav_id)
+            .expect("caldav form");
+        assert_eq!(
+            form.identity,
+            "joe@icloud.example.com · https://caldav.icloud.com/123/calendars/family/"
+        );
+
+        hub.resolve_interface_language("en");
+        hub.select_settings_account(google_id.clone());
+        let google = hub.settings_account_detail().expect("google detail");
+        assert!(
+            google
+                .actions
+                .contains(&SettingsAccountAction::SignInAgain)
+        );
+        assert_eq!(
+            hub.settings_account_action_label(SettingsAccountAction::SignInAgain),
+            "Sign in again"
+        );
+        let form = hub
+            .settings_account_reauthentication_form(&google_id)
+            .expect("google form");
+        assert_eq!(form.identity, "joe@work.example");
     }
 }
