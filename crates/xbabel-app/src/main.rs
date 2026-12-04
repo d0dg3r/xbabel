@@ -55,17 +55,17 @@ use xbabel_store::{
 use xbabel_teams::session::{TeamsLaunchMode, TeamsSessionManager, install_runtime_graph_token};
 use xbabel_teams::{TeamsAccountKind, TeamsSessionSpec};
 
-const BG_NAVY: u32 = 0x0B132B;
-const RAIL_BG: u32 = 0x091024;
-const PANEL_BG: u32 = 0x111C3D;
-const BORDER_HEX: u32 = 0x24366B;
-const GOLD: u32 = 0xF5C542;
+const BG_NAVY: u32 = 0x111419;
+const RAIL_BG: u32 = 0x0A0C0F;
+const PANEL_BG: u32 = 0x14181F;
+const BORDER_HEX: u32 = 0x242B38;
+const GOLD: u32 = 0xD4A84B;
 const AMBER_WARN_BG: u32 = 0x451A03;
-const AMBER_WARN_TEXT: u32 = 0xFBBF24;
-const TEXT_MAIN: u32 = 0xF8FAFC;
-const TEXT_MUTED: u32 = 0x94A3B8;
+const AMBER_WARN_TEXT: u32 = 0xE09F3E;
+const TEXT_MAIN: u32 = 0xF3F5F8;
+const TEXT_MUTED: u32 = 0x9BA3B0;
 
-const COLOR_SWATCHES: [&str; 4] = ["#F5C542", "#2DD4BF", "#FB923C", "#60A5FA"];
+const COLOR_SWATCHES: [&str; 4] = ["#D4A84B", "#3FB97C", "#E09F3E", "#5B8DEF"];
 
 fn surface_rgba(color: surface::SurfaceColor) -> Rgba {
     match color {
@@ -1557,11 +1557,13 @@ fn main() {
             .run(move |cx| {
                 gpui_kit::init(cx);
                 cx.text_system()
-                    .add_fonts(vec![
-                        std::borrow::Cow::Borrowed(surface::inter_regular()),
-                        std::borrow::Cow::Borrowed(surface::inter_semibold()),
-                    ])
-                    .expect("load bundled Inter");
+                    .add_fonts(
+                        surface::bundled_fonts()
+                            .into_iter()
+                            .map(std::borrow::Cow::Borrowed)
+                            .collect(),
+                    )
+                    .expect("load bundled Obsidian Craft fonts");
                 gpui_kit::component::Theme::change(gpui_kit::component::ThemeMode::Dark, None, cx);
                 let mut hub_opt = Some(hub);
                 let tokio_runtime = tokio_runtime.clone();

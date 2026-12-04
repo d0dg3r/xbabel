@@ -575,7 +575,7 @@ mod tests {
         let paints = settings_front_actions(hub.settings_onboarding_front_actions());
         let filled = paints
             .iter()
-            .filter(|paint| paint.background == Some(SurfaceColor::Opaque(0xF5_C5_42)))
+            .filter(|paint| paint.background == Some(SurfaceColor::Opaque(0xD4_A8_4B)))
             .count();
         assert_eq!(filled, 1);
         assert_eq!(paints.len(), 1);

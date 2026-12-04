@@ -12,6 +12,151 @@ pub enum SurfaceColor {
     Wash(u32),
 }
 
+/// Neutral obsidian/graphite elevation ladder (ADR-0025).
+#[allow(dead_code)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ObsidianElevation {
+    /// Outer shell frame (topbar + 52px icon rail): `#0A0C0F`.
+    ShellCanvas,
+    /// Inset workspace canvas (10px radius, 1px hairline border): `#111419`.
+    Workspace,
+    /// Conversation list, calendar sidebar, context inspector: `#14181F`.
+    Panel,
+    /// Composer, cards, popovers, code header: `#191E27`.
+    Elevated,
+    /// Interactive hover surface: `#1E2430`.
+    Hover,
+    /// Active/selected surface: `#242B38`.
+    Active,
+    /// Recessed input surface: `#0E1116`.
+    Input,
+    /// Code block body surface: `#0D1015`.
+    CodeBody,
+    /// High-opacity popover/modal backdrop: `rgba(15, 18, 24, 0.96)`.
+    PopoverBackdrop,
+}
+
+#[allow(dead_code)]
+impl ObsidianElevation {
+    pub fn color(self) -> SurfaceColor {
+        match self {
+            Self::ShellCanvas => SurfaceColor::Opaque(0x0A_0C_0F),
+            Self::Workspace => SurfaceColor::Opaque(0x11_14_19),
+            Self::Panel => SurfaceColor::Opaque(0x14_18_1F),
+            Self::Elevated => SurfaceColor::Opaque(0x19_1E_27),
+            Self::Hover => SurfaceColor::Opaque(0x1E_24_30),
+            Self::Active => SurfaceColor::Opaque(0x24_2B_38),
+            Self::Input => SurfaceColor::Opaque(0x0E1116),
+            Self::CodeBody => SurfaceColor::Opaque(0x0D_10_15),
+            Self::PopoverBackdrop => SurfaceColor::Wash(0x0F12_18F5),
+        }
+    }
+}
+
+/// 1px hairline RGBA borders for Obsidian Craft (ADR-0025).
+#[allow(dead_code)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ObsidianBorder {
+    /// `rgba(255, 255, 255, 0.055)`
+    Subtle,
+    /// `rgba(255, 255, 255, 0.09)`
+    Default,
+    /// `rgba(255, 255, 255, 0.16)`
+    Strong,
+}
+
+#[allow(dead_code)]
+impl ObsidianBorder {
+    pub fn color(self) -> SurfaceColor {
+        match self {
+            Self::Subtle => SurfaceColor::Wash(0xFFFF_FF0E),
+            Self::Default => SurfaceColor::Wash(0xFFFF_FF17),
+            Self::Strong => SurfaceColor::Wash(0xFFFF_FF29),
+        }
+    }
+}
+
+/// Neutral text hierarchy for Obsidian Craft (ADR-0025).
+#[allow(dead_code)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ObsidianText {
+    /// `#F3F5F8`
+    Primary,
+    /// `#9BA3B0`
+    Secondary,
+    /// `#636B78`
+    Muted,
+}
+
+#[allow(dead_code)]
+impl ObsidianText {
+    pub fn color(self) -> SurfaceColor {
+        match self {
+            Self::Primary => SurfaceColor::Opaque(0xF3_F5_F8),
+            Self::Secondary => SurfaceColor::Opaque(0x9B_A3_B0),
+            Self::Muted => SurfaceColor::Opaque(0x63_6B_78),
+        }
+    }
+}
+
+/// Refined Champagne Gold accent roles for Obsidian Craft (ADR-0025).
+#[allow(dead_code)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ObsidianAccent {
+    /// Solid single-commit accent: `#D4A84B`.
+    Champagne,
+    /// Hover state on Champagne accent: `#E0B65B`.
+    ChampagneHover,
+    /// High-contrast ink on Champagne fill: `#0A0C0F`.
+    OnChampagne,
+    /// Quiet selection tint: `rgba(212, 168, 75, 0.13)`.
+    Tint,
+    /// Subtle wash (e.g. own Pro-Stream message): `rgba(212, 168, 75, 0.045)`.
+    SubtleWash,
+    /// Accent border: `rgba(212, 168, 75, 0.30)`.
+    Border,
+}
+
+#[allow(dead_code)]
+impl ObsidianAccent {
+    pub fn color(self) -> SurfaceColor {
+        match self {
+            Self::Champagne => SurfaceColor::Opaque(0xD4_A8_4B),
+            Self::ChampagneHover => SurfaceColor::Opaque(0xE0_B6_5B),
+            Self::OnChampagne => SurfaceColor::Opaque(0x0A_0C_0F),
+            Self::Tint => SurfaceColor::Wash(0xD4A8_4B21),
+            Self::SubtleWash => SurfaceColor::Wash(0xD4A8_4B0B),
+            Self::Border => SurfaceColor::Wash(0xD4A8_4B4D),
+        }
+    }
+}
+
+/// Desaturated presence and health status roles for Obsidian Craft (ADR-0025).
+#[allow(dead_code)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PresenceStatusRole {
+    /// `#3FB97C`
+    Online,
+    /// `#E09F3E`
+    Away,
+    /// `#E05D5D`
+    Busy,
+    /// `#58606E`
+    Offline,
+}
+
+#[allow(dead_code)]
+impl PresenceStatusRole {
+    pub fn color(self) -> SurfaceColor {
+        match self {
+            Self::Online => SurfaceColor::Opaque(0x3F_B9_7C),
+            Self::Away => SurfaceColor::Opaque(0xE0_9F_3E),
+            Self::Busy => SurfaceColor::Opaque(0xE0_5D_5D),
+            Self::Offline => SurfaceColor::Opaque(0x58_60_6E),
+        }
+    }
+}
+
 /// How the shell paints one rail item or one Context filter.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct NavigationPaint {
@@ -33,12 +178,12 @@ pub enum ChromeRole {
 impl ChromeRole {
     pub fn color(self) -> SurfaceColor {
         match self {
-            Self::Navy => SurfaceColor::Opaque(0x09_10_24),
-            Self::QuietGoldTint => SurfaceColor::Wash(0xF5C5_4233),
-            Self::Text => SurfaceColor::Opaque(0xF8_FA_FC),
-            Self::Muted => SurfaceColor::Opaque(0x94_A3_B8),
-            Self::Card => SurfaceColor::Opaque(0x16_24_4C),
-            Self::FilledGold => SurfaceColor::Opaque(0xF5_C5_42),
+            Self::Navy => ObsidianElevation::ShellCanvas.color(),
+            Self::QuietGoldTint => ObsidianAccent::Tint.color(),
+            Self::Text => ObsidianText::Primary.color(),
+            Self::Muted => ObsidianText::Secondary.color(),
+            Self::Card => ObsidianElevation::Elevated.color(),
+            Self::FilledGold => ObsidianAccent::Champagne.color(),
         }
     }
 }
@@ -75,14 +220,166 @@ pub fn inter_regular() -> &'static [u8] {
     include_bytes!("../../../assets/fonts/Inter-Regular.ttf")
 }
 
+pub fn inter_medium() -> &'static [u8] {
+    include_bytes!("../../../assets/fonts/Inter-Medium.ttf")
+}
+
 pub fn inter_semibold() -> &'static [u8] {
     include_bytes!("../../../assets/fonts/Inter-SemiBold.ttf")
+}
+
+pub fn jetbrains_mono_regular() -> &'static [u8] {
+    include_bytes!("../../../assets/fonts/JetBrainsMono-Regular.ttf")
+}
+
+pub fn jetbrains_mono_medium() -> &'static [u8] {
+    include_bytes!("../../../assets/fonts/JetBrainsMono-Medium.ttf")
+}
+
+/// All bundled Obsidian Craft font faces loaded at GPUI startup (ADR-0025).
+pub fn bundled_fonts() -> [&'static [u8]; 5] {
+    [
+        inter_regular(),
+        inter_medium(),
+        inter_semibold(),
+        jetbrains_mono_regular(),
+        jetbrains_mono_medium(),
+    ]
 }
 
 /// Ships beside the face. The shell loads the bytes; this text is the license.
 #[allow(dead_code)]
 pub fn inter_license() -> &'static str {
     include_str!("../../../assets/fonts/LICENSE.txt")
+}
+
+/// SIL Open Font License for bundled JetBrains Mono faces.
+#[allow(dead_code)]
+pub fn jetbrains_mono_license() -> &'static str {
+    include_str!("../../../assets/fonts/JETBRAINS_MONO_LICENSE.txt")
+}
+
+/// Unified Lucide SVG icon set (1.5px stroke, ISC license) for Obsidian Craft (ADR-0025).
+#[allow(dead_code)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum LucideIcon {
+    Sun,
+    Calendar,
+    MessageSquare,
+    Phone,
+    FileText,
+    Settings,
+    Search,
+    Video,
+    Mic,
+    PanelRight,
+    Code,
+    Paperclip,
+    Sparkles,
+    Close,
+}
+
+#[allow(dead_code)]
+impl LucideIcon {
+    pub fn all() -> [Self; 14] {
+        [
+            Self::Sun,
+            Self::Calendar,
+            Self::MessageSquare,
+            Self::Phone,
+            Self::FileText,
+            Self::Settings,
+            Self::Search,
+            Self::Video,
+            Self::Mic,
+            Self::PanelRight,
+            Self::Code,
+            Self::Paperclip,
+            Self::Sparkles,
+            Self::Close,
+        ]
+    }
+
+    pub fn asset_path(self) -> &'static str {
+        match self {
+            Self::Sun => "icons/lucide/sun.svg",
+            Self::Calendar => "icons/lucide/calendar.svg",
+            Self::MessageSquare => "icons/lucide/message-square.svg",
+            Self::Phone => "icons/lucide/phone.svg",
+            Self::FileText => "icons/lucide/file-text.svg",
+            Self::Settings => "icons/lucide/settings.svg",
+            Self::Search => "icons/lucide/search.svg",
+            Self::Video => "icons/lucide/video.svg",
+            Self::Mic => "icons/lucide/mic.svg",
+            Self::PanelRight => "icons/lucide/panel-right.svg",
+            Self::Code => "icons/lucide/code.svg",
+            Self::Paperclip => "icons/lucide/paperclip.svg",
+            Self::Sparkles => "icons/lucide/sparkles.svg",
+            Self::Close => "icons/lucide/x.svg",
+        }
+    }
+
+    pub fn svg_str(self) -> &'static str {
+        match self {
+            Self::Sun => include_str!("../../../assets/icons/lucide/sun.svg"),
+            Self::Calendar => include_str!("../../../assets/icons/lucide/calendar.svg"),
+            Self::MessageSquare => include_str!("../../../assets/icons/lucide/message-square.svg"),
+            Self::Phone => include_str!("../../../assets/icons/lucide/phone.svg"),
+            Self::FileText => include_str!("../../../assets/icons/lucide/file-text.svg"),
+            Self::Settings => include_str!("../../../assets/icons/lucide/settings.svg"),
+            Self::Search => include_str!("../../../assets/icons/lucide/search.svg"),
+            Self::Video => include_str!("../../../assets/icons/lucide/video.svg"),
+            Self::Mic => include_str!("../../../assets/icons/lucide/mic.svg"),
+            Self::PanelRight => include_str!("../../../assets/icons/lucide/panel-right.svg"),
+            Self::Code => include_str!("../../../assets/icons/lucide/code.svg"),
+            Self::Paperclip => include_str!("../../../assets/icons/lucide/paperclip.svg"),
+            Self::Sparkles => include_str!("../../../assets/icons/lucide/sparkles.svg"),
+            Self::Close => include_str!("../../../assets/icons/lucide/x.svg"),
+        }
+    }
+
+    pub fn svg_bytes(self) -> &'static [u8] {
+        self.svg_str().as_bytes()
+    }
+}
+
+/// ISC License notice shipped with bundled Lucide SVG icons.
+#[allow(dead_code)]
+pub fn lucide_license() -> &'static str {
+    include_str!("../../../assets/icons/lucide/LICENSE.txt")
+}
+
+/// 15px **Provider** micro-icon descriptor anchored to an avatar corner (ADR-0025).
+#[allow(dead_code)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ProviderMicroIcon {
+    pub code: &'static str,
+    pub accent: SurfaceColor,
+    pub size_px: u16,
+}
+
+#[allow(dead_code)]
+pub fn provider_micro_icon(kind: &xbabel_core::ProviderKind) -> ProviderMicroIcon {
+    use xbabel_core::ProviderKind;
+    let (code, accent) = match kind {
+        ProviderKind::TeamsOrg | ProviderKind::TeamsPersonal => {
+            ("T", SurfaceColor::Opaque(0x8C_9B_F0))
+        }
+        ProviderKind::Slack => ("S", SurfaceColor::Opaque(0xD9_8A_A8)),
+        ProviderKind::Matrix => ("M", SurfaceColor::Opaque(0x7C_C7_A4)),
+        ProviderKind::NextcloudTalk => ("N", SurfaceColor::Opaque(0x78_B7_E6)),
+        ProviderKind::Sip => ("P", ObsidianAccent::Champagne.color()),
+        ProviderKind::Jitsi => ("J", SurfaceColor::Opaque(0x78_B7_E6)),
+        ProviderKind::GoogleMeet => ("G", SurfaceColor::Opaque(0x7C_C7_A4)),
+        ProviderKind::Zoom => ("Z", SurfaceColor::Opaque(0x5B_8D_EF)),
+        ProviderKind::BigBlueButton => ("B", SurfaceColor::Opaque(0x8C_9B_F0)),
+        ProviderKind::ExternalPlugin(_) => ("E", ObsidianText::Secondary.color()),
+    };
+    ProviderMicroIcon {
+        code,
+        accent,
+        size_px: 15,
+    }
 }
 
 pub fn rail_and_filter_copy() -> RailCopy {
@@ -198,7 +495,7 @@ pub fn shell_type(step: ShellStep) -> TypeFace {
 
 /// Inter step at a **HubTextSize** the controller already chose.
 pub fn shell_type_px(step: ShellStep, size_px: u16) -> TypeFace {
-    let ink = SurfaceColor::Opaque(0xF8_FA_FC);
+    let ink = ObsidianText::Primary.color();
     match step {
         ShellStep::Title => TypeFace {
             family: "Inter",
@@ -219,7 +516,7 @@ pub fn shell_type_px(step: ShellStep, size_px: u16) -> TypeFace {
             weight: 400,
             size_px,
             muted: true,
-            color: SurfaceColor::Opaque(0x94_A3_B8),
+            color: ObsidianText::Secondary.color(),
         },
     }
 }
@@ -263,7 +560,7 @@ pub struct TodayLinePaint {
 
 pub fn calendar_today_line() -> TodayLinePaint {
     TodayLinePaint {
-        color: SurfaceColor::Opaque(0xF5_C5_42),
+        color: ObsidianAccent::Champagne.color(),
         fill: None,
     }
 }
@@ -293,7 +590,7 @@ pub fn page_shell(_page: ShellPage) -> PageShell {
         header_count: 1,
         header: shell_type(ShellStep::Title),
         steps: [ShellStep::Title, ShellStep::Body, ShellStep::Meta],
-        card: SurfaceColor::Opaque(0x16_24_4C),
+        card: ObsidianElevation::Elevated.color(),
     }
 }
 
@@ -323,9 +620,9 @@ pub struct ShellActionPaint {
 }
 
 pub fn paint_actions(actions: &[ShellAction]) -> Vec<ShellActionPaint> {
-    let gold = SurfaceColor::Opaque(0xF5_C5_42);
-    let on_gold = ChromeRole::Navy.color();
-    let text = SurfaceColor::Opaque(0xF8_FA_FC);
+    let gold = ObsidianAccent::Champagne.color();
+    let on_gold = ObsidianAccent::OnChampagne.color();
+    let text = ObsidianText::Primary.color();
     let mut filled = false;
     actions
         .iter()
@@ -502,11 +799,11 @@ pub struct StatusPaint {
 pub fn status(role: StatusRole) -> StatusPaint {
     match role {
         StatusRole::Warning => StatusPaint {
-            color: SurfaceColor::Opaque(0xFB_BF_24),
+            color: PresenceStatusRole::Away.color(),
             button_background: None,
         },
         StatusRole::Error => StatusPaint {
-            color: SurfaceColor::Opaque(0xF8_71_71),
+            color: PresenceStatusRole::Busy.color(),
             button_background: None,
         },
     }
@@ -534,13 +831,13 @@ pub fn type_step(step: TypeStep) -> TypePaint {
             family: "Inter",
             weight: 400,
             size_px: 14,
-            color: SurfaceColor::Opaque(0xF8_FA_FC),
+            color: ObsidianText::Primary.color(),
         },
         TypeStep::Meta => TypePaint {
             family: "Inter",
             weight: 400,
             size_px: 12,
-            color: SurfaceColor::Opaque(0x94_A3_B8),
+            color: ObsidianText::Secondary.color(),
         },
     }
 }
@@ -551,7 +848,7 @@ pub fn today_page_header() -> TypePaint {
         family: "Inter",
         weight: 600,
         size_px: 20,
-        color: SurfaceColor::Opaque(0xF8_FA_FC),
+        color: ObsidianText::Primary.color(),
     }
 }
 
@@ -582,13 +879,13 @@ pub fn today_action_paints(actions: &[TodayAction]) -> Vec<ActionPaint> {
             TodayAction::CommitOrEnter if !filled => {
                 filled = true;
                 ActionPaint {
-                    fill: Some(SurfaceColor::Opaque(0xF5_C5_42)),
-                    text: SurfaceColor::Opaque(0x09_10_24),
+                    fill: Some(ObsidianAccent::Champagne.color()),
+                    text: ObsidianAccent::OnChampagne.color(),
                 }
             }
             TodayAction::CommitOrEnter | TodayAction::Other => ActionPaint {
                 fill: None,
-                text: SurfaceColor::Opaque(0xF8_FA_FC),
+                text: ObsidianText::Primary.color(),
             },
         })
         .collect()
@@ -650,11 +947,11 @@ pub struct DraftsShell {
 }
 
 pub fn drafts_shell(front: DraftsFront) -> DraftsShell {
-    let text = SurfaceColor::Opaque(0xF8_FA_FC);
+    let text = ObsidianText::Primary.color();
     let filled_gold = match front {
         DraftsFront::Enter => Some(ActionRole {
-            fill: Some(SurfaceColor::Opaque(0xF5_C5_42)),
-            text: ChromeRole::Navy.color(),
+            fill: Some(ObsidianAccent::Champagne.color()),
+            text: ObsidianAccent::OnChampagne.color(),
         }),
         DraftsFront::Idle => None,
     };
@@ -675,9 +972,9 @@ pub fn drafts_shell(front: DraftsFront) -> DraftsShell {
             family: "Inter",
             weight: 400,
             size_px: 12,
-            color: SurfaceColor::Opaque(0x94_A3_B8),
+            color: ObsidianText::Secondary.color(),
         },
-        card: SurfaceColor::Opaque(0x16_24_4C),
+        card: ObsidianElevation::Elevated.color(),
         filled_gold,
         secondary: ActionRole {
             fill: None,
@@ -692,7 +989,7 @@ pub fn settings_page_headers() -> &'static [TypeRole] {
         family: "Inter",
         weight: 600,
         size_px: 20,
-        color: SurfaceColor::Opaque(0xF8_FA_FC),
+        color: SurfaceColor::Opaque(0xF3_F5_F8),
     }]
 }
 
@@ -701,7 +998,7 @@ pub fn settings_body() -> TypeRole {
         family: "Inter",
         weight: 400,
         size_px: 14,
-        color: SurfaceColor::Opaque(0xF8_FA_FC),
+        color: ObsidianText::Primary.color(),
     }
 }
 
@@ -710,13 +1007,13 @@ pub fn settings_meta() -> TypeRole {
         family: "Inter",
         weight: 400,
         size_px: 12,
-        color: SurfaceColor::Opaque(0x94_A3_B8),
+        color: ObsidianText::Secondary.color(),
     }
 }
 
-/// One card step on the navy family. Not a second brand color.
+/// One card step on the Obsidian elevation ladder. Not a second brand color.
 pub fn settings_card() -> SurfaceColor {
-    SurfaceColor::Opaque(0x16_24_4C)
+    ObsidianElevation::Elevated.color()
 }
 
 /// How one Settings action is painted. Filled gold is only the commit or enter action.
@@ -735,12 +1032,12 @@ pub struct ButtonPaint {
 pub fn settings_action(action: SettingsAction) -> ButtonPaint {
     match action {
         SettingsAction::CommitOrEnter => ButtonPaint {
-            background: Some(SurfaceColor::Opaque(0xF5_C5_42)),
-            text: SurfaceColor::Opaque(0x09_10_24),
+            background: Some(ObsidianAccent::Champagne.color()),
+            text: ObsidianAccent::OnChampagne.color(),
         },
         SettingsAction::Other => ButtonPaint {
             background: None,
-            text: SurfaceColor::Opaque(0xF8_FA_FC),
+            text: ObsidianText::Primary.color(),
         },
     }
 }
@@ -788,8 +1085,8 @@ pub enum SettingsStatus {
 
 pub fn settings_status(status: SettingsStatus) -> SurfaceColor {
     match status {
-        SettingsStatus::Warning => SurfaceColor::Opaque(0xFB_BF_24),
-        SettingsStatus::Error => SurfaceColor::Opaque(0xF8_71_71),
+        SettingsStatus::Warning => PresenceStatusRole::Away.color(),
+        SettingsStatus::Error => PresenceStatusRole::Busy.color(),
     }
 }
 
@@ -801,14 +1098,14 @@ pub fn settings_choice(state: NavigationState) -> NavigationPaint {
 /// Colors Settings chrome may paint. Teal is not one of them.
 pub fn settings_chrome() -> &'static [SurfaceColor] {
     &[
-        SurfaceColor::Opaque(0x09_10_24),
-        SurfaceColor::Opaque(0x16_24_4C),
-        SurfaceColor::Opaque(0xF8_FA_FC),
-        SurfaceColor::Opaque(0x94_A3_B8),
-        SurfaceColor::Wash(0xF5C5_4233),
-        SurfaceColor::Opaque(0xF5_C5_42),
-        SurfaceColor::Opaque(0xFB_BF_24),
-        SurfaceColor::Opaque(0xF8_71_71),
+        SurfaceColor::Opaque(0x0A_0C_0F),
+        SurfaceColor::Opaque(0x19_1E_27),
+        SurfaceColor::Opaque(0xF3_F5_F8),
+        SurfaceColor::Opaque(0x9B_A3_B0),
+        SurfaceColor::Wash(0xD4A8_4B21),
+        SurfaceColor::Opaque(0xD4_A8_4B),
+        SurfaceColor::Opaque(0xE0_9F_3E),
+        SurfaceColor::Opaque(0xE0_5D_5D),
     ]
 }
 
@@ -920,11 +1217,11 @@ pub fn chrome_status(piece: ShellChrome, role: StatusRole) -> StatusPaint {
     let _ = piece;
     match role {
         StatusRole::Warning => StatusPaint {
-            color: SurfaceColor::Opaque(0xFB_BF_24),
+            color: PresenceStatusRole::Away.color(),
             button_background: None,
         },
         StatusRole::Error => StatusPaint {
-            color: SurfaceColor::Opaque(0xF8_71_71),
+            color: PresenceStatusRole::Busy.color(),
             button_background: None,
         },
     }
@@ -964,7 +1261,7 @@ pub struct ChromeFace {
 
 pub fn shell_chrome(piece: ShellChrome) -> ChromeFace {
     let _ = piece;
-    let text = SurfaceColor::Opaque(0xF8_FA_FC);
+    let text = ObsidianText::Primary.color();
     ChromeFace {
         title: TypeRole {
             family: "Inter",
@@ -982,9 +1279,9 @@ pub fn shell_chrome(piece: ShellChrome) -> ChromeFace {
             family: "Inter",
             weight: 400,
             size_px: 12,
-            color: SurfaceColor::Opaque(0x94_A3_B8),
+            color: ObsidianText::Secondary.color(),
         },
-        card: SurfaceColor::Opaque(0x16_24_4C),
+        card: ObsidianElevation::Elevated.color(),
         button: ActionRole { fill: None, text },
     }
 }
@@ -1518,15 +1815,15 @@ mod tests {
     #[test]
     fn active_navigation_is_a_quiet_gold_tint() {
         let paint = navigation(NavigationState::Active);
-        assert_eq!(paint.background, Some(SurfaceColor::Wash(0xF5C5_4233)));
-        assert_eq!(paint.text, SurfaceColor::Opaque(0xF8_FA_FC));
+        assert_eq!(paint.background, Some(SurfaceColor::Wash(0xD4A8_4B21)));
+        assert_eq!(paint.text, SurfaceColor::Opaque(0xF3_F5_F8));
     }
 
     #[test]
     fn inactive_navigation_is_text_only() {
         let paint = navigation(NavigationState::Inactive);
         assert_eq!(paint.background, None);
-        assert_eq!(paint.text, SurfaceColor::Opaque(0xF8_FA_FC));
+        assert_eq!(paint.text, SurfaceColor::Opaque(0xF3_F5_F8));
     }
 
     #[test]
@@ -1538,9 +1835,9 @@ mod tests {
         assert_eq!(
             colors,
             vec![
-                SurfaceColor::Opaque(0x09_10_24),
-                SurfaceColor::Wash(0xF5C5_4233),
-                SurfaceColor::Opaque(0xF8_FA_FC),
+                SurfaceColor::Opaque(0x0A_0C_0F),
+                SurfaceColor::Wash(0xD4A8_4B21),
+                SurfaceColor::Opaque(0xF3_F5_F8),
             ]
         );
     }
@@ -1647,7 +1944,7 @@ mod tests {
         assert_eq!(body.size_px, 14);
         assert_eq!(meta.size_px, 12);
         assert!(meta.muted);
-        assert_eq!(meta.color, SurfaceColor::Opaque(0x94_A3_B8));
+        assert_eq!(meta.color, SurfaceColor::Opaque(0x9B_A3_B0));
     }
 
     #[test]
@@ -1660,12 +1957,12 @@ mod tests {
 
     #[test]
     fn chats_person_sheet_and_calls_share_one_navy_card() {
-        let card = SurfaceColor::Opaque(0x16_24_4C);
+        let card = SurfaceColor::Opaque(0x19_1E_27);
         for page in [ShellPage::Chats, ShellPage::PersonSheet, ShellPage::Calls] {
             assert_eq!(page_shell(page).card, card);
         }
         assert_ne!(card, ChromeRole::Navy.color());
-        assert_ne!(card, SurfaceColor::Opaque(0xF5_C5_42));
+        assert_ne!(card, SurfaceColor::Opaque(0xD4_A8_4B));
     }
 
     #[test]
@@ -1673,7 +1970,7 @@ mod tests {
         let paint = paint_actions(&[ShellAction::Send]);
         assert_eq!(paint.len(), 1);
         assert_eq!(paint[0].action, ShellAction::Send);
-        assert_eq!(paint[0].background, Some(SurfaceColor::Opaque(0xF5_C5_42)));
+        assert_eq!(paint[0].background, Some(SurfaceColor::Opaque(0xD4_A8_4B)));
         assert_eq!(paint[0].text, ChromeRole::Navy.color());
     }
 
@@ -1682,13 +1979,13 @@ mod tests {
         let paint = paint_actions(&[ShellAction::Answer]);
         assert_eq!(paint.len(), 1);
         assert_eq!(paint[0].action, ShellAction::Answer);
-        assert_eq!(paint[0].background, Some(SurfaceColor::Opaque(0xF5_C5_42)));
+        assert_eq!(paint[0].background, Some(SurfaceColor::Opaque(0xD4_A8_4B)));
         assert_eq!(paint[0].text, ChromeRole::Navy.color());
     }
 
     #[test]
     fn other_actions_on_chats_the_person_sheet_and_calls_are_text() {
-        let text = SurfaceColor::Opaque(0xF8_FA_FC);
+        let text = SurfaceColor::Opaque(0xF3_F5_F8);
         for action in [
             ShellAction::PlaceCall,
             ShellAction::Refresh,
@@ -1711,7 +2008,7 @@ mod tests {
 
     #[test]
     fn a_surface_shows_at_most_one_filled_gold_button() {
-        let gold = SurfaceColor::Opaque(0xF5_C5_42);
+        let gold = SurfaceColor::Opaque(0xD4_A8_4B);
         let paint = paint_actions(&[ShellAction::Answer, ShellAction::Send]);
         assert_eq!(paint.len(), 2);
         let filled = paint
@@ -1722,7 +2019,7 @@ mod tests {
         assert_eq!(paint[0].action, ShellAction::Answer);
         assert_eq!(paint[0].background, Some(gold));
         assert_eq!(paint[1].background, None);
-        assert_eq!(paint[1].text, SurfaceColor::Opaque(0xF8_FA_FC));
+        assert_eq!(paint[1].text, SurfaceColor::Opaque(0xF3_F5_F8));
     }
 
     #[test]
@@ -1825,14 +2122,14 @@ mod tests {
     #[test]
     fn warning_on_these_surfaces_stays_a_status_color() {
         let warning = status(StatusRole::Warning);
-        assert_eq!(warning.color, SurfaceColor::Opaque(0xFB_BF_24));
+        assert_eq!(warning.color, SurfaceColor::Opaque(0xE0_9F_3E));
         assert_eq!(warning.button_background, None);
     }
 
     #[test]
     fn error_on_these_surfaces_stays_a_status_color() {
         let error = status(StatusRole::Error);
-        assert_eq!(error.color, SurfaceColor::Opaque(0xF8_71_71));
+        assert_eq!(error.color, SurfaceColor::Opaque(0xE0_5D_5D));
         assert_eq!(error.button_background, None);
     }
 
@@ -1841,7 +2138,7 @@ mod tests {
         let header = calendar_page_header();
         assert_eq!(header.family, "Inter");
         assert_eq!(header.weight, 600);
-        assert_eq!(header.color, SurfaceColor::Opaque(0xF8_FA_FC));
+        assert_eq!(header.color, SurfaceColor::Opaque(0xF3_F5_F8));
     }
 
     #[test]
@@ -1856,7 +2153,7 @@ mod tests {
         assert_eq!(body.family, "Inter");
         assert_eq!(body.weight, 400);
         assert_eq!(body.size_px, 14);
-        assert_eq!(body.color, SurfaceColor::Opaque(0xF8_FA_FC));
+        assert_eq!(body.color, SurfaceColor::Opaque(0xF3_F5_F8));
     }
 
     #[test]
@@ -1866,40 +2163,40 @@ mod tests {
         assert_eq!(meta.weight, 400);
         assert_eq!(meta.size_px, 12);
         assert_eq!(calendar_body().size_px, 14);
-        assert_eq!(meta.color, SurfaceColor::Opaque(0x94_A3_B8));
+        assert_eq!(meta.color, SurfaceColor::Opaque(0x9B_A3_B0));
     }
 
     #[test]
     fn active_calendar_view_is_a_quiet_gold_tint() {
         let paint = calendar_view(NavigationState::Active);
-        assert_eq!(paint.background, Some(SurfaceColor::Wash(0xF5C5_4233)));
-        assert_eq!(paint.text, SurfaceColor::Opaque(0xF8_FA_FC));
+        assert_eq!(paint.background, Some(SurfaceColor::Wash(0xD4A8_4B21)));
+        assert_eq!(paint.text, SurfaceColor::Opaque(0xF3_F5_F8));
     }
 
     #[test]
     fn inactive_calendar_view_is_text_only() {
         let paint = calendar_view(NavigationState::Inactive);
         assert_eq!(paint.background, None);
-        assert_eq!(paint.text, SurfaceColor::Opaque(0xF8_FA_FC));
+        assert_eq!(paint.text, SurfaceColor::Opaque(0xF3_F5_F8));
     }
 
     #[test]
     fn calendar_cards_use_the_shared_navy_card_surface() {
-        assert_eq!(calendar_card(), SurfaceColor::Opaque(0x16_24_4C));
+        assert_eq!(calendar_card(), SurfaceColor::Opaque(0x19_1E_27));
     }
 
     #[test]
     fn calendar_commit_or_enter_action_is_filled_gold() {
         let paint = calendar_action(CalendarAction::CommitOrEnter);
-        assert_eq!(paint.fill, Some(SurfaceColor::Opaque(0xF5_C5_42)));
-        assert_eq!(paint.text, SurfaceColor::Opaque(0x09_10_24));
+        assert_eq!(paint.fill, Some(SurfaceColor::Opaque(0xD4_A8_4B)));
+        assert_eq!(paint.text, SurfaceColor::Opaque(0x0A_0C_0F));
     }
 
     #[test]
     fn calendar_secondary_action_is_text_only() {
         let paint = calendar_action(CalendarAction::Secondary);
         assert_eq!(paint.fill, None);
-        assert_eq!(paint.text, SurfaceColor::Opaque(0xF8_FA_FC));
+        assert_eq!(paint.text, SurfaceColor::Opaque(0xF3_F5_F8));
     }
 
     #[test]
@@ -1909,7 +2206,7 @@ mod tests {
             CalendarAction::CommitOrEnter,
             CalendarAction::CommitOrEnter,
         ]);
-        assert_eq!(paints[1].fill, Some(SurfaceColor::Opaque(0xF5_C5_42)));
+        assert_eq!(paints[1].fill, Some(SurfaceColor::Opaque(0xD4_A8_4B)));
         assert_eq!(paints[0].fill, None);
         assert_eq!(paints[2].fill, None);
     }
@@ -1940,12 +2237,12 @@ mod tests {
         assert_eq!(
             colors,
             vec![
-                SurfaceColor::Opaque(0x09_10_24),
-                SurfaceColor::Opaque(0x16_24_4C),
-                SurfaceColor::Wash(0xF5C5_4233),
-                SurfaceColor::Opaque(0xF8_FA_FC),
-                SurfaceColor::Opaque(0x94_A3_B8),
-                SurfaceColor::Opaque(0xF5_C5_42),
+                SurfaceColor::Opaque(0x0A_0C_0F),
+                SurfaceColor::Opaque(0x19_1E_27),
+                SurfaceColor::Wash(0xD4A8_4B21),
+                SurfaceColor::Opaque(0xF3_F5_F8),
+                SurfaceColor::Opaque(0x9B_A3_B0),
+                SurfaceColor::Opaque(0xD4_A8_4B),
             ]
         );
     }
@@ -1980,7 +2277,7 @@ mod tests {
     fn drafts_other_actions_are_text() {
         let secondary = drafts_shell(DraftsFront::Enter).secondary;
         assert_eq!(secondary.fill, None);
-        assert_eq!(secondary.text, SurfaceColor::Opaque(0xF8_FA_FC));
+        assert_eq!(secondary.text, SurfaceColor::Opaque(0xF3_F5_F8));
     }
 
     #[test]
@@ -1988,15 +2285,15 @@ mod tests {
         let action = drafts_shell(DraftsFront::Enter)
             .filled_gold
             .expect("enter action");
-        assert_eq!(action.fill, Some(SurfaceColor::Opaque(0xF5_C5_42)));
-        assert_eq!(action.text, SurfaceColor::Opaque(0x09_10_24));
+        assert_eq!(action.fill, Some(SurfaceColor::Opaque(0xD4_A8_4B)));
+        assert_eq!(action.text, SurfaceColor::Opaque(0x0A_0C_0F));
     }
 
     #[test]
     fn drafts_card_is_a_step_on_the_navy_surface() {
         assert_eq!(
             drafts_shell(DraftsFront::Enter).card,
-            SurfaceColor::Opaque(0x16_24_4C)
+            SurfaceColor::Opaque(0x19_1E_27)
         );
         assert_ne!(
             drafts_shell(DraftsFront::Enter).card,
@@ -2011,8 +2308,8 @@ mod tests {
         assert_eq!(shell.meta.weight, 400);
         assert_eq!(shell.meta.size_px, 12);
         assert!(shell.meta.size_px < shell.body.size_px);
-        assert_eq!(shell.meta.color, SurfaceColor::Opaque(0x94_A3_B8));
-        assert_eq!(shell.body.color, SurfaceColor::Opaque(0xF8_FA_FC));
+        assert_eq!(shell.meta.color, SurfaceColor::Opaque(0x9B_A3_B0));
+        assert_eq!(shell.body.color, SurfaceColor::Opaque(0xF3_F5_F8));
     }
 
     #[test]
@@ -2022,7 +2319,7 @@ mod tests {
         assert_eq!(headers[0].family, "Inter");
         assert_eq!(headers[0].weight, 600);
         assert_eq!(headers[0].size_px, 20);
-        assert_eq!(headers[0].color, SurfaceColor::Opaque(0xF8_FA_FC));
+        assert_eq!(headers[0].color, SurfaceColor::Opaque(0xF3_F5_F8));
     }
 
     #[test]
@@ -2053,30 +2350,30 @@ mod tests {
         assert_eq!(meta.weight, 400);
         assert_eq!(meta.size_px, 12);
         assert_eq!(settings_body().size_px, 14);
-        assert_eq!(meta.color, SurfaceColor::Opaque(0x94_A3_B8));
-        assert_eq!(settings_body().color, SurfaceColor::Opaque(0xF8_FA_FC));
+        assert_eq!(meta.color, SurfaceColor::Opaque(0x9B_A3_B0));
+        assert_eq!(settings_body().color, SurfaceColor::Opaque(0xF3_F5_F8));
     }
 
     #[test]
     fn settings_cards_are_one_navy_family_surface() {
         let card = settings_card();
-        assert_eq!(card, SurfaceColor::Opaque(0x16_24_4C));
-        assert_ne!(card, SurfaceColor::Opaque(0xF5_C5_42));
+        assert_eq!(card, SurfaceColor::Opaque(0x19_1E_27));
+        assert_ne!(card, SurfaceColor::Opaque(0xD4_A8_4B));
         assert_ne!(card, SurfaceColor::Opaque(0x2D_D4_BF));
     }
 
     #[test]
     fn settings_commit_or_enter_is_the_filled_gold_button() {
         let paint = settings_action(SettingsAction::CommitOrEnter);
-        assert_eq!(paint.background, Some(SurfaceColor::Opaque(0xF5_C5_42)));
-        assert_eq!(paint.text, SurfaceColor::Opaque(0x09_10_24));
+        assert_eq!(paint.background, Some(SurfaceColor::Opaque(0xD4_A8_4B)));
+        assert_eq!(paint.text, SurfaceColor::Opaque(0x0A_0C_0F));
     }
 
     #[test]
     fn other_settings_actions_are_text() {
         let paint = settings_action(SettingsAction::Other);
         assert_eq!(paint.background, None);
-        assert_eq!(paint.text, SurfaceColor::Opaque(0xF8_FA_FC));
+        assert_eq!(paint.text, SurfaceColor::Opaque(0xF3_F5_F8));
     }
 
     #[test]
@@ -2086,7 +2383,7 @@ mod tests {
             SettingsAction::Other,
             SettingsAction::CommitOrEnter,
         ]);
-        assert_eq!(paints[0].background, Some(SurfaceColor::Opaque(0xF5_C5_42)));
+        assert_eq!(paints[0].background, Some(SurfaceColor::Opaque(0xD4_A8_4B)));
         assert_eq!(paints[1].background, None);
         assert_eq!(paints[2].background, None);
     }
@@ -2096,7 +2393,7 @@ mod tests {
         let paints = settings_front_actions(settings_babelfish_studio_actions());
         let filled = paints
             .iter()
-            .filter(|paint| paint.background == Some(SurfaceColor::Opaque(0xF5_C5_42)))
+            .filter(|paint| paint.background == Some(SurfaceColor::Opaque(0xD4_A8_4B)))
             .count();
         assert_eq!(filled, 1);
         assert_eq!(paints.len(), 1);
@@ -2107,7 +2404,7 @@ mod tests {
         let paints = settings_front_actions(settings_hub_backup_studio_actions());
         let filled = paints
             .iter()
-            .filter(|paint| paint.background == Some(SurfaceColor::Opaque(0xF5_C5_42)))
+            .filter(|paint| paint.background == Some(SurfaceColor::Opaque(0xD4_A8_4B)))
             .count();
         assert_eq!(filled, 1);
         assert!(paints.len() >= 4);
@@ -2117,11 +2414,11 @@ mod tests {
     fn settings_warning_stays_a_status_color() {
         assert_eq!(
             settings_status(SettingsStatus::Warning),
-            SurfaceColor::Opaque(0xFB_BF_24)
+            SurfaceColor::Opaque(0xE0_9F_3E)
         );
         assert_ne!(
             settings_status(SettingsStatus::Warning),
-            SurfaceColor::Opaque(0xF5_C5_42)
+            SurfaceColor::Opaque(0xD4_A8_4B)
         );
     }
 
@@ -2129,19 +2426,19 @@ mod tests {
     fn settings_error_stays_a_status_color() {
         assert_eq!(
             settings_status(SettingsStatus::Error),
-            SurfaceColor::Opaque(0xF8_71_71)
+            SurfaceColor::Opaque(0xE0_5D_5D)
         );
         assert_ne!(
             settings_status(SettingsStatus::Error),
-            SurfaceColor::Opaque(0xF5_C5_42)
+            SurfaceColor::Opaque(0xD4_A8_4B)
         );
     }
 
     #[test]
     fn selected_settings_choice_is_a_quiet_gold_tint() {
         let paint = settings_choice(NavigationState::Active);
-        assert_eq!(paint.background, Some(SurfaceColor::Wash(0xF5C5_4233)));
-        assert_ne!(paint.background, Some(SurfaceColor::Opaque(0xF5_C5_42)));
+        assert_eq!(paint.background, Some(SurfaceColor::Wash(0xD4A8_4B21)));
+        assert_ne!(paint.background, Some(SurfaceColor::Opaque(0xD4_A8_4B)));
     }
 
     #[test]
@@ -2149,14 +2446,14 @@ mod tests {
         assert_eq!(
             settings_chrome(),
             &[
-                SurfaceColor::Opaque(0x09_10_24),
-                SurfaceColor::Opaque(0x16_24_4C),
-                SurfaceColor::Opaque(0xF8_FA_FC),
-                SurfaceColor::Opaque(0x94_A3_B8),
-                SurfaceColor::Wash(0xF5C5_4233),
-                SurfaceColor::Opaque(0xF5_C5_42),
-                SurfaceColor::Opaque(0xFB_BF_24),
-                SurfaceColor::Opaque(0xF8_71_71),
+                SurfaceColor::Opaque(0x0A_0C_0F),
+                SurfaceColor::Opaque(0x19_1E_27),
+                SurfaceColor::Opaque(0xF3_F5_F8),
+                SurfaceColor::Opaque(0x9B_A3_B0),
+                SurfaceColor::Wash(0xD4A8_4B21),
+                SurfaceColor::Opaque(0xD4_A8_4B),
+                SurfaceColor::Opaque(0xE0_9F_3E),
+                SurfaceColor::Opaque(0xE0_5D_5D),
             ]
         );
     }
@@ -2167,14 +2464,14 @@ mod tests {
         assert_eq!(meta.family, "Inter");
         assert_eq!(meta.weight, 400);
         assert_eq!(meta.size_px, 12);
-        assert_eq!(meta.color, SurfaceColor::Opaque(0x94_A3_B8));
+        assert_eq!(meta.color, SurfaceColor::Opaque(0x9B_A3_B0));
         assert!(meta.size_px < type_step(TypeStep::Body).size_px);
     }
 
     #[test]
     fn today_cards_are_one_navy_surface_step() {
         assert_eq!(today_card(), ChromeRole::Card.color());
-        assert_ne!(today_card(), SurfaceColor::Opaque(0xF5_C5_42));
+        assert_ne!(today_card(), SurfaceColor::Opaque(0xD4_A8_4B));
         assert_ne!(today_card(), SurfaceColor::Opaque(0x2D_D4_BF));
         assert_ne!(today_card(), ChromeRole::Navy.color());
     }
@@ -2185,8 +2482,8 @@ mod tests {
         assert_eq!(
             paints,
             vec![ActionPaint {
-                fill: Some(SurfaceColor::Opaque(0xF5_C5_42)),
-                text: SurfaceColor::Opaque(0x09_10_24),
+                fill: Some(SurfaceColor::Opaque(0xD4_A8_4B)),
+                text: SurfaceColor::Opaque(0x0A_0C_0F),
             }]
         );
     }
@@ -2198,7 +2495,7 @@ mod tests {
             paints,
             vec![ActionPaint {
                 fill: None,
-                text: SurfaceColor::Opaque(0xF8_FA_FC),
+                text: SurfaceColor::Opaque(0xF3_F5_F8),
             }]
         );
     }
@@ -2211,11 +2508,11 @@ mod tests {
             vec![
                 ActionPaint {
                     fill: None,
-                    text: SurfaceColor::Opaque(0xF8_FA_FC),
+                    text: SurfaceColor::Opaque(0xF3_F5_F8),
                 },
                 ActionPaint {
                     fill: None,
-                    text: SurfaceColor::Opaque(0xF8_FA_FC),
+                    text: SurfaceColor::Opaque(0xF3_F5_F8),
                 },
             ]
         );
@@ -2232,16 +2529,16 @@ mod tests {
             paints,
             vec![
                 ActionPaint {
-                    fill: Some(SurfaceColor::Opaque(0xF5_C5_42)),
-                    text: SurfaceColor::Opaque(0x09_10_24),
+                    fill: Some(SurfaceColor::Opaque(0xD4_A8_4B)),
+                    text: SurfaceColor::Opaque(0x0A_0C_0F),
                 },
                 ActionPaint {
                     fill: None,
-                    text: SurfaceColor::Opaque(0xF8_FA_FC),
+                    text: SurfaceColor::Opaque(0xF3_F5_F8),
                 },
                 ActionPaint {
                     fill: None,
-                    text: SurfaceColor::Opaque(0xF8_FA_FC),
+                    text: SurfaceColor::Opaque(0xF3_F5_F8),
                 },
             ]
         );
@@ -2303,24 +2600,24 @@ mod tests {
                     family: "Inter",
                     weight: 600,
                     size_px: 20,
-                    color: SurfaceColor::Opaque(0xF8_FA_FC),
+                    color: SurfaceColor::Opaque(0xF3_F5_F8),
                 },
                 body: TypeRole {
                     family: "Inter",
                     weight: 400,
                     size_px: 14,
-                    color: SurfaceColor::Opaque(0xF8_FA_FC),
+                    color: SurfaceColor::Opaque(0xF3_F5_F8),
                 },
                 meta: TypeRole {
                     family: "Inter",
                     weight: 400,
                     size_px: 12,
-                    color: SurfaceColor::Opaque(0x94_A3_B8),
+                    color: SurfaceColor::Opaque(0x9B_A3_B0),
                 },
-                card: SurfaceColor::Opaque(0x16_24_4C),
+                card: SurfaceColor::Opaque(0x19_1E_27),
                 button: ActionRole {
                     fill: None,
-                    text: SurfaceColor::Opaque(0xF8_FA_FC),
+                    text: SurfaceColor::Opaque(0xF3_F5_F8),
                 },
             }
         );
@@ -2335,24 +2632,24 @@ mod tests {
                     family: "Inter",
                     weight: 600,
                     size_px: 20,
-                    color: SurfaceColor::Opaque(0xF8_FA_FC),
+                    color: SurfaceColor::Opaque(0xF3_F5_F8),
                 },
                 body: TypeRole {
                     family: "Inter",
                     weight: 400,
                     size_px: 14,
-                    color: SurfaceColor::Opaque(0xF8_FA_FC),
+                    color: SurfaceColor::Opaque(0xF3_F5_F8),
                 },
                 meta: TypeRole {
                     family: "Inter",
                     weight: 400,
                     size_px: 12,
-                    color: SurfaceColor::Opaque(0x94_A3_B8),
+                    color: SurfaceColor::Opaque(0x9B_A3_B0),
                 },
-                card: SurfaceColor::Opaque(0x16_24_4C),
+                card: SurfaceColor::Opaque(0x19_1E_27),
                 button: ActionRole {
                     fill: None,
-                    text: SurfaceColor::Opaque(0xF8_FA_FC),
+                    text: SurfaceColor::Opaque(0xF3_F5_F8),
                 },
             }
         );
@@ -2367,24 +2664,24 @@ mod tests {
                     family: "Inter",
                     weight: 600,
                     size_px: 20,
-                    color: SurfaceColor::Opaque(0xF8_FA_FC),
+                    color: SurfaceColor::Opaque(0xF3_F5_F8),
                 },
                 body: TypeRole {
                     family: "Inter",
                     weight: 400,
                     size_px: 14,
-                    color: SurfaceColor::Opaque(0xF8_FA_FC),
+                    color: SurfaceColor::Opaque(0xF3_F5_F8),
                 },
                 meta: TypeRole {
                     family: "Inter",
                     weight: 400,
                     size_px: 12,
-                    color: SurfaceColor::Opaque(0x94_A3_B8),
+                    color: SurfaceColor::Opaque(0x9B_A3_B0),
                 },
-                card: SurfaceColor::Opaque(0x16_24_4C),
+                card: SurfaceColor::Opaque(0x19_1E_27),
                 button: ActionRole {
                     fill: None,
-                    text: SurfaceColor::Opaque(0xF8_FA_FC),
+                    text: SurfaceColor::Opaque(0xF3_F5_F8),
                 },
             }
         );
@@ -2394,44 +2691,44 @@ mod tests {
     fn section_behind_an_open_editor_shows_no_filled_gold() {
         let (fill, text) = section_button(
             FrontSurface::Cover(FrontCover::Editor),
-            Some(SurfaceColor::Opaque(0xF5_C5_42)),
-            SurfaceColor::Opaque(0x09_10_24),
+            Some(SurfaceColor::Opaque(0xD4_A8_4B)),
+            SurfaceColor::Opaque(0x0A_0C_0F),
         );
         assert_eq!(fill, None);
-        assert_eq!(text, SurfaceColor::Opaque(0xF8_FA_FC));
+        assert_eq!(text, SurfaceColor::Opaque(0xF3_F5_F8));
     }
 
     #[test]
     fn section_behind_an_open_sheet_shows_no_filled_gold() {
         let (fill, text) = section_button(
             FrontSurface::Cover(FrontCover::Sheet),
-            Some(SurfaceColor::Opaque(0xF5_C5_42)),
-            SurfaceColor::Opaque(0x0B_13_2B),
+            Some(SurfaceColor::Opaque(0xD4_A8_4B)),
+            SurfaceColor::Opaque(0x0A_0C_0F),
         );
         assert_eq!(fill, None);
-        assert_eq!(text, SurfaceColor::Opaque(0xF8_FA_FC));
+        assert_eq!(text, SurfaceColor::Opaque(0xF3_F5_F8));
     }
 
     #[test]
     fn section_behind_an_open_command_palette_shows_no_filled_gold() {
         let (fill, text) = section_button(
             FrontSurface::Cover(FrontCover::CommandPalette),
-            Some(SurfaceColor::Opaque(0xF5_C5_42)),
-            SurfaceColor::Opaque(0x09_10_24),
+            Some(SurfaceColor::Opaque(0xD4_A8_4B)),
+            SurfaceColor::Opaque(0x0A_0C_0F),
         );
         assert_eq!(fill, None);
-        assert_eq!(text, SurfaceColor::Opaque(0xF8_FA_FC));
+        assert_eq!(text, SurfaceColor::Opaque(0xF3_F5_F8));
     }
 
     #[test]
     fn section_in_front_keeps_its_filled_gold_button() {
         let (fill, text) = section_button(
             FrontSurface::Section,
-            Some(SurfaceColor::Opaque(0xF5_C5_42)),
-            SurfaceColor::Opaque(0x09_10_24),
+            Some(SurfaceColor::Opaque(0xD4_A8_4B)),
+            SurfaceColor::Opaque(0x0A_0C_0F),
         );
-        assert_eq!(fill, Some(SurfaceColor::Opaque(0xF5_C5_42)));
-        assert_eq!(text, SurfaceColor::Opaque(0x09_10_24));
+        assert_eq!(fill, Some(SurfaceColor::Opaque(0xD4_A8_4B)));
+        assert_eq!(text, SurfaceColor::Opaque(0x0A_0C_0F));
     }
 
     #[test]
@@ -2444,8 +2741,8 @@ mod tests {
         assert_eq!(
             front_commit(FrontSurface::Cover(FrontCover::Editor), Commit::Present),
             Some(ActionRole {
-                fill: Some(SurfaceColor::Opaque(0xF5_C5_42)),
-                text: SurfaceColor::Opaque(0x09_10_24),
+                fill: Some(SurfaceColor::Opaque(0xD4_A8_4B)),
+                text: SurfaceColor::Opaque(0x0A_0C_0F),
             })
         );
     }
@@ -2468,8 +2765,8 @@ mod tests {
                 false
             ),
             Some(ActionRole {
-                fill: Some(SurfaceColor::Opaque(0xF5_C5_42)),
-                text: SurfaceColor::Opaque(0x09_10_24),
+                fill: Some(SurfaceColor::Opaque(0xD4_A8_4B)),
+                text: SurfaceColor::Opaque(0x0A_0C_0F),
             })
         );
     }
@@ -2542,17 +2839,17 @@ mod tests {
     #[test]
     fn reminder_warning_is_a_status_color_not_a_filled_gold_button() {
         let paint = chrome_status(ShellChrome::ReminderBanner, StatusRole::Warning);
-        assert_eq!(paint.color, SurfaceColor::Opaque(0xFB_BF_24));
+        assert_eq!(paint.color, SurfaceColor::Opaque(0xE0_9F_3E));
         assert_eq!(paint.button_background, None);
-        assert_ne!(paint.color, SurfaceColor::Opaque(0xF5_C5_42));
+        assert_ne!(paint.color, SurfaceColor::Opaque(0xD4_A8_4B));
     }
 
     #[test]
     fn stage_bar_error_is_a_status_color_not_a_filled_gold_button() {
         let paint = chrome_status(ShellChrome::StageBar, StatusRole::Error);
-        assert_eq!(paint.color, SurfaceColor::Opaque(0xF8_71_71));
+        assert_eq!(paint.color, SurfaceColor::Opaque(0xE0_5D_5D));
         assert_eq!(paint.button_background, None);
-        assert_ne!(paint.color, SurfaceColor::Opaque(0xF5_C5_42));
+        assert_ne!(paint.color, SurfaceColor::Opaque(0xD4_A8_4B));
     }
 
     #[test]
@@ -2564,8 +2861,8 @@ mod tests {
 
     #[test]
     fn surface_palette_has_no_light_variant() {
-        assert_eq!(palette_hex(SurfaceColor::Opaque(0x09_10_24)), 0x09_10_24);
-        assert_eq!(palette_hex(SurfaceColor::Wash(0xF5C5_4233)), 0xF5C5_4233);
+        assert_eq!(palette_hex(SurfaceColor::Opaque(0x0A_0C_0F)), 0x0A_0C_0F);
+        assert_eq!(palette_hex(SurfaceColor::Wash(0xD4A8_4B21)), 0xD4A8_4B21);
     }
 
     fn palette_hex(color: SurfaceColor) -> u32 {
@@ -2592,7 +2889,7 @@ mod tests {
     fn calendar_week_reports_a_seven_day_grid_and_a_gold_today_line() {
         assert_eq!(calendar_week_grid_days(), 7);
         let line = calendar_today_line();
-        assert_eq!(line.color, SurfaceColor::Opaque(0xF5_C5_42));
+        assert_eq!(line.color, SurfaceColor::Opaque(0xD4_A8_4B));
         assert_eq!(line.fill, None);
         assert_ne!(line.fill, Some(ChromeRole::FilledGold.color()));
         let source = calendar_source_color(0x2D_D4_BF);
@@ -2610,5 +2907,318 @@ mod tests {
             settings_page_arrangement(SettingsSurfacePage::AccountStudio),
             SettingsPageArrangement::MasterDetail
         );
+    }
+
+    #[test]
+    fn obsidian_elevation_ladder_exposes_neutral_graphite_steps() {
+        assert_eq!(
+            ObsidianElevation::ShellCanvas.color(),
+            SurfaceColor::Opaque(0x0A_0C_0F)
+        );
+        assert_eq!(
+            ObsidianElevation::Workspace.color(),
+            SurfaceColor::Opaque(0x11_14_19)
+        );
+        assert_eq!(
+            ObsidianElevation::Panel.color(),
+            SurfaceColor::Opaque(0x14_18_1F)
+        );
+        assert_eq!(
+            ObsidianElevation::Elevated.color(),
+            SurfaceColor::Opaque(0x19_1E_27)
+        );
+        assert_eq!(
+            ObsidianElevation::Hover.color(),
+            SurfaceColor::Opaque(0x1E_24_30)
+        );
+        assert_eq!(
+            ObsidianElevation::Active.color(),
+            SurfaceColor::Opaque(0x24_2B_38)
+        );
+        assert_eq!(
+            ObsidianElevation::Input.color(),
+            SurfaceColor::Opaque(0x0E1116)
+        );
+        assert_eq!(
+            ObsidianElevation::CodeBody.color(),
+            SurfaceColor::Opaque(0x0D_10_15)
+        );
+        assert_eq!(
+            ObsidianElevation::PopoverBackdrop.color(),
+            SurfaceColor::Wash(0x0F12_18F5)
+        );
+    }
+
+    #[test]
+    fn obsidian_borders_use_white_alpha_hairlines() {
+        assert_eq!(
+            ObsidianBorder::Subtle.color(),
+            SurfaceColor::Wash(0xFFFF_FF0E)
+        );
+        assert_eq!(
+            ObsidianBorder::Default.color(),
+            SurfaceColor::Wash(0xFFFF_FF17)
+        );
+        assert_eq!(
+            ObsidianBorder::Strong.color(),
+            SurfaceColor::Wash(0xFFFF_FF29)
+        );
+    }
+
+    #[test]
+    fn obsidian_text_hierarchy_exposes_primary_secondary_and_muted() {
+        assert_eq!(
+            ObsidianText::Primary.color(),
+            SurfaceColor::Opaque(0xF3_F5_F8)
+        );
+        assert_eq!(
+            ObsidianText::Secondary.color(),
+            SurfaceColor::Opaque(0x9B_A3_B0)
+        );
+        assert_eq!(
+            ObsidianText::Muted.color(),
+            SurfaceColor::Opaque(0x63_6B_78)
+        );
+    }
+
+    #[test]
+    fn champagne_accent_exposes_solid_hover_tint_wash_and_border() {
+        assert_eq!(
+            ObsidianAccent::Champagne.color(),
+            SurfaceColor::Opaque(0xD4_A8_4B)
+        );
+        assert_eq!(
+            ObsidianAccent::ChampagneHover.color(),
+            SurfaceColor::Opaque(0xE0_B6_5B)
+        );
+        assert_eq!(
+            ObsidianAccent::OnChampagne.color(),
+            SurfaceColor::Opaque(0x0A_0C_0F)
+        );
+        assert_eq!(
+            ObsidianAccent::Tint.color(),
+            SurfaceColor::Wash(0xD4A8_4B21)
+        );
+        assert_eq!(
+            ObsidianAccent::SubtleWash.color(),
+            SurfaceColor::Wash(0xD4A8_4B0B)
+        );
+        assert_eq!(
+            ObsidianAccent::Border.color(),
+            SurfaceColor::Wash(0xD4A8_4B4D)
+        );
+    }
+
+    #[test]
+    fn obsidian_presence_status_uses_desaturated_roles() {
+        assert_eq!(
+            PresenceStatusRole::Online.color(),
+            SurfaceColor::Opaque(0x3F_B9_7C)
+        );
+        assert_eq!(
+            PresenceStatusRole::Away.color(),
+            SurfaceColor::Opaque(0xE0_9F_3E)
+        );
+        assert_eq!(
+            PresenceStatusRole::Busy.color(),
+            SurfaceColor::Opaque(0xE0_5D_5D)
+        );
+        assert_eq!(
+            PresenceStatusRole::Offline.color(),
+            SurfaceColor::Opaque(0x58_60_6E)
+        );
+    }
+
+    #[test]
+    fn chrome_roles_drop_legacy_navy_and_bright_gold_for_obsidian_craft() {
+        let legacy = [
+            SurfaceColor::Opaque(0x09_10_24),
+            SurfaceColor::Opaque(0x16_24_4C),
+            SurfaceColor::Opaque(0xF5_C5_42),
+            SurfaceColor::Wash(0xF5C5_4233),
+        ];
+        for role in [
+            ChromeRole::Navy,
+            ChromeRole::QuietGoldTint,
+            ChromeRole::Text,
+            ChromeRole::Muted,
+            ChromeRole::Card,
+            ChromeRole::FilledGold,
+        ] {
+            assert!(
+                !legacy.contains(&role.color()),
+                "{role:?} still uses legacy ADR-0017 color"
+            );
+        }
+        assert_eq!(ChromeRole::Navy.color(), SurfaceColor::Opaque(0x0A_0C_0F));
+        assert_eq!(ChromeRole::Card.color(), SurfaceColor::Opaque(0x19_1E_27));
+        assert_eq!(
+            ChromeRole::FilledGold.color(),
+            SurfaceColor::Opaque(0xD4_A8_4B)
+        );
+        assert_eq!(
+            ChromeRole::QuietGoldTint.color(),
+            SurfaceColor::Wash(0xD4A8_4B21)
+        );
+        assert_eq!(ChromeRole::Text.color(), SurfaceColor::Opaque(0xF3_F5_F8));
+        assert_eq!(ChromeRole::Muted.color(), SurfaceColor::Opaque(0x9B_A3_B0));
+    }
+
+    #[test]
+    fn inter_medium_ships_as_weight_500_opentype_font() {
+        let bytes = inter_medium();
+        assert!(bytes.len() > 20_000);
+        let magic = &bytes[..4];
+        assert!(
+            magic == [0x00, 0x01, 0x00, 0x00] || magic == *b"OTTO",
+            "bundled Inter-Medium is an OpenType font"
+        );
+        let inter_utf16_be = [0x00, b'I', 0x00, b'n', 0x00, b't', 0x00, b'e', 0x00, b'r'];
+        assert!(
+            bytes
+                .windows(inter_utf16_be.len())
+                .any(|window| window == inter_utf16_be),
+            "bundled face names Inter"
+        );
+        let medium_utf16_be = [
+            0x00, b'M', 0x00, b'e', 0x00, b'd', 0x00, b'i', 0x00, b'u', 0x00, b'm',
+        ];
+        assert!(
+            bytes
+                .windows(medium_utf16_be.len())
+                .any(|window| window == medium_utf16_be),
+            "bundled face names Medium"
+        );
+        assert_eq!(open_type_weight_class(bytes), 500);
+    }
+
+    #[test]
+    fn jetbrains_mono_regular_ships_as_weight_400_opentype_font() {
+        let bytes = jetbrains_mono_regular();
+        assert!(bytes.len() > 20_000);
+        let magic = &bytes[..4];
+        assert!(
+            magic == [0x00, 0x01, 0x00, 0x00] || magic == *b"OTTO",
+            "bundled JetBrainsMono-Regular is an OpenType font"
+        );
+        let jb_utf16_be = [
+            0x00, b'J', 0x00, b'e', 0x00, b't', 0x00, b'B', 0x00, b'r', 0x00, b'a', 0x00, b'i',
+            0x00, b'n', 0x00, b's',
+        ];
+        assert!(
+            bytes
+                .windows(jb_utf16_be.len())
+                .any(|window| window == jb_utf16_be),
+            "bundled face names JetBrains Mono"
+        );
+        assert_eq!(open_type_weight_class(bytes), 400);
+    }
+
+    #[test]
+    fn jetbrains_mono_medium_ships_as_weight_500_opentype_font_with_ofl_license() {
+        let bytes = jetbrains_mono_medium();
+        assert!(bytes.len() > 20_000);
+        let magic = &bytes[..4];
+        assert!(
+            magic == [0x00, 0x01, 0x00, 0x00] || magic == *b"OTTO",
+            "bundled JetBrainsMono-Medium is an OpenType font"
+        );
+        let medium_utf16_be = [
+            0x00, b'M', 0x00, b'e', 0x00, b'd', 0x00, b'i', 0x00, b'u', 0x00, b'm',
+        ];
+        assert!(
+            bytes
+                .windows(medium_utf16_be.len())
+                .any(|window| window == medium_utf16_be),
+            "bundled face names Medium"
+        );
+        assert_eq!(open_type_weight_class(bytes), 500);
+        assert!(jetbrains_mono_license().contains("SIL Open Font License"));
+    }
+
+    #[test]
+    fn bundled_fonts_exposes_all_five_obsidian_craft_faces() {
+        let fonts = bundled_fonts();
+        assert_eq!(fonts.len(), 5);
+        assert!(fonts.contains(&inter_regular()));
+        assert!(fonts.contains(&inter_medium()));
+        assert!(fonts.contains(&inter_semibold()));
+        assert!(fonts.contains(&jetbrains_mono_regular()));
+        assert!(fonts.contains(&jetbrains_mono_medium()));
+    }
+
+    #[test]
+    fn lucide_icons_expose_1_5px_stroke_svgs_for_all_hub_roles() {
+        let required = [
+            LucideIcon::Sun,
+            LucideIcon::Calendar,
+            LucideIcon::MessageSquare,
+            LucideIcon::Phone,
+            LucideIcon::FileText,
+            LucideIcon::Settings,
+            LucideIcon::Search,
+            LucideIcon::Video,
+            LucideIcon::Mic,
+            LucideIcon::PanelRight,
+            LucideIcon::Code,
+            LucideIcon::Paperclip,
+            LucideIcon::Sparkles,
+            LucideIcon::Close,
+        ];
+        assert_eq!(LucideIcon::all(), required);
+        for icon in required {
+            let svg = icon.svg_str();
+            assert!(svg.contains("<svg"), "{icon:?} missing <svg>");
+            assert!(
+                svg.contains("stroke-width=\"1.5\""),
+                "{icon:?} must use 1.5px stroke"
+            );
+            assert!(
+                icon.asset_path().starts_with("icons/lucide/")
+                    && icon.asset_path().ends_with(".svg"),
+                "{icon:?} asset path must live under icons/lucide/*.svg"
+            );
+        }
+        assert!(lucide_license().contains("ISC License"));
+    }
+
+    #[test]
+    fn provider_micro_icon_exposes_15px_badge_for_each_provider() {
+        use xbabel_core::ProviderKind;
+
+        let teams = provider_micro_icon(&ProviderKind::TeamsOrg);
+        assert_eq!(teams.code, "T");
+        assert_eq!(teams.accent, SurfaceColor::Opaque(0x8C_9B_F0));
+        assert_eq!(teams.size_px, 15);
+
+        let slack = provider_micro_icon(&ProviderKind::Slack);
+        assert_eq!(slack.code, "S");
+        assert_eq!(slack.accent, SurfaceColor::Opaque(0xD9_8A_A8));
+        assert_eq!(slack.size_px, 15);
+
+        let matrix = provider_micro_icon(&ProviderKind::Matrix);
+        assert_eq!(matrix.code, "M");
+        assert_eq!(matrix.accent, SurfaceColor::Opaque(0x7C_C7_A4));
+
+        let talk = provider_micro_icon(&ProviderKind::NextcloudTalk);
+        assert_eq!(talk.code, "N");
+        assert_eq!(talk.accent, SurfaceColor::Opaque(0x78_B7_E6));
+
+        let sip = provider_micro_icon(&ProviderKind::Sip);
+        assert_eq!(sip.code, "P");
+        assert_eq!(sip.accent, ObsidianAccent::Champagne.color());
+
+        for kind in [
+            ProviderKind::TeamsPersonal,
+            ProviderKind::Jitsi,
+            ProviderKind::GoogleMeet,
+            ProviderKind::Zoom,
+            ProviderKind::BigBlueButton,
+            ProviderKind::ExternalPlugin("custom".into()),
+        ] {
+            let badge = provider_micro_icon(&kind);
+            assert!(!badge.code.is_empty());
+            assert!((14..=15).contains(&badge.size_px));
+        }
     }
 }

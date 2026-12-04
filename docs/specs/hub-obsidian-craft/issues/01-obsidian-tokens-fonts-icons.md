@@ -4,12 +4,12 @@
 
 **Blocked by:** None (can start immediately)
 
-**Status:** ready-for-agent
+**Status:** done
 
 **Touches:** `crates/xbabel-app/src/surface.rs`, `crates/xbabel-app/src/main.rs`, `assets/fonts/`, `assets/icons/`
 
-- [ ] `surface.rs` exposes the full Obsidian Craft elevation, hairline border, text, Champagne Gold accent, and desaturated status color roles (no saturated `#091024` / `#16244C` / `#F5C542` chrome roles remaining).
-- [ ] Single filled primary commit-or-enter button discipline holds on the front surface using Champagne Gold (`#D4A84B`), with secondary actions staying text/subtle.
-- [ ] `Inter-Medium.ttf`, `JetBrainsMono-Regular.ttf`, and `JetBrainsMono-Medium.ttf` ship under `assets/fonts/` (with licenses), are exposed by `surface.rs`, and are loaded at GPUI startup.
-- [ ] `surface.rs` exposes the Lucide SVG icon set (rail sections, search, phone, video, mic, inspector, code, attach, sparkles, close) and **Provider** micro-icon descriptors.
-- [ ] All unit tests on the `surface` seam pass and `./scripts/quality-gate.sh` is green.
+- [x] `surface.rs` exposes the full Obsidian Craft elevation, hairline border, text, Champagne Gold accent, and desaturated status color roles (no saturated `#091024` / `#16244C` / `#F5C542` chrome roles remaining).
+- [x] Single filled primary commit-or-enter button discipline holds on the front surface using Champagne Gold (`#D4A84B`), with secondary actions staying text/subtle.
+- [x] `Inter-Medium.ttf`, `JetBrainsMono-Regular.ttf`, and `JetBrainsMono-Medium.ttf` ship under `assets/fonts/` (with licenses), are exposed by `surface.rs`, and are loaded at GPUI startup.
+- [x] `surface.rs` exposes the Lucide SVG icon set (rail sections, search, phone, video, mic, inspector, code, attach, sparkles, close) and **Provider** micro-icon descriptors.
+- [x] All unit tests on the `surface` seam pass and `./scripts/quality-gate.sh` is green.
