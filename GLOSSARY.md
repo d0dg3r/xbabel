@@ -116,6 +116,10 @@ _Avoid_: Locale, bilingual labels
 The single text size of the **Hub**, either the standard size or one step larger. Title, body, and meta share that step. It is not the **InterfaceLanguage**, and it does not size a **MeetingStage**.
 _Avoid_: Theme, zoom, density, font, display scaling
 
+**HubCallDevices**:
+The **Hub**'s saved microphone, speaker, and camera, each the system default or one device. A **Call** starts from them. A choice made during the **Call** does not replace them, and they do not apply to a **MeetingStage**.
+_Avoid_: Audio settings, sound devices, input device
+
 **HubBackup**:
 A named, passphrase-sealed copy of the **Hub** configuration, its secrets, and each Teams **Account**'s **Session** profile. Calendar, mail, chat, and **DraftProposal** history sit outside it. The live **Session** still keeps secrets in the OS keyring.
 _Avoid_: Settings export, plain config file, token dump, full data dump

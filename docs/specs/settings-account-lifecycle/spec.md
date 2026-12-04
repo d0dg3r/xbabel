@@ -65,7 +65,7 @@ Shell copy and the card follow the controller model. They are not a second autom
 
 - Removing or recoloring a single **CalendarSource**, **MailSource**, or **AddressBookSource** without removing the **Account**, and choosing the default calendar from the card (program step 2).
 - A light theme, type size, or density. ADR-0017 keeps dark mode.
-- Microphone, camera, and speaker choice.
+- Microphone, camera, and speaker choice, specified in [`settings-hub-call-devices`](../settings-hub-call-devices/spec.md).
 - Notification sounds, desktop popups, or per-**Account** badge-only alerts beyond **Context** quiet hours.
 - Autostart and which section opens on launch. A Teams **Session** without a window stays ADR-0015.
 - Sync interval and time zone.
@@ -77,5 +77,5 @@ Shell copy and the card follow the controller model. They are not a second autom
 
 - Glossary: **Account** (the **Hub** label is separate from the **Provider** identity), **Context**, **Session**, **Settings**, **CalendarSource**, **MailSource**, **AddressBookSource**, **Conversation**, **Channel**, **DraftProposal**, **InterfaceLanguage**.
 - ADR-0004 and ADR-0018: secrets stay in the OS keyring; Teams tokens stay off plain disk. ADR-0017: one surface system, dark mode, at most one filled gold button on the front surface.
-- Program after this spec, each its own spec when its turn comes: (2) sources on the **Account** ([`settings-account-sources`](../settings-account-sources/spec.md)), (3) **HubTextSize** ([`settings-hub-text-size`](../settings-hub-text-size/spec.md)), (4) call devices, (5) notifications, (6) startup, (7) sync interval and time zone.
+- Program after this spec, each its own spec when its turn comes: (2) sources on the **Account** ([`settings-account-sources`](../settings-account-sources/spec.md)), (3) **HubTextSize** ([`settings-hub-text-size`](../settings-hub-text-size/spec.md)), (4) **HubCallDevices** ([`settings-hub-call-devices`](../settings-hub-call-devices/spec.md)), (5) notifications, (6) startup, (7) sync interval and time zone.
 - README roadmap row 6 points here. `docs/HANDOFF.md` is not the work list.
