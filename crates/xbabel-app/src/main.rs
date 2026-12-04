@@ -1422,15 +1422,28 @@ impl XbabelHubView {
                             .child(
                                 svg()
                                     .path("icons/xbabel-mark.svg")
-                                    .size(px(26.))
+                                    .size(px(28.))
                                     .text_color(accent),
                             )
                             .child(
-                                div()
-                                    .text_size(px(13.5))
-                                    .font_weight(FontWeight::SEMIBOLD)
-                                    .text_color(text_primary)
-                                    .child("xbabel"),
+                                v_flex()
+                                    .gap_0()
+                                    .child(
+                                        h_flex()
+                                            .items_baseline()
+                                            .text_size(px(15.))
+                                            .line_height(px(17.))
+                                            .font_weight(FontWeight::BOLD)
+                                            .child(div().text_color(accent).child("x"))
+                                            .child(div().text_color(text_primary).child("Babel")),
+                                    )
+                                    .child(
+                                        div()
+                                            .text_size(px(8.5))
+                                            .line_height(px(10.))
+                                            .text_color(text_muted)
+                                            .child("MEET · CHAT · CAL"),
+                                    ),
                             ),
                     )
                     .child(context_seg),

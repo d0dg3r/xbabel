@@ -2,21 +2,15 @@
   <!-- Deep midnight navy app icon squircle -->
   <rect x="56" y="56" width="912" height="912" rx="208" ry="208" fill="#0B132B" />
 
-  <!-- xbabel X-Fisch monogram (Babelfish gold) -->
-  <g transform="translate(8, 0)" fill="#F5C542" fill-rule="evenodd">
-    <!-- Left curved fish head with negative-space eye cutout -->
-    <path d="M 332 282
-             C 226 346, 172 426, 172 512
-             C 172 598, 226 678, 332 742
-             L 470 512 Z
-             M 340 456
-             A 38 38 0 1 0 264 456
-             A 38 38 0 1 0 340 456 Z" />
-
-    <!-- Center bold X -->
-    <polygon points="363,257 455,257 562,435.33 669,257 761,257 608,512 761,767 669,767 562,588.67 455,767 363,767 516,512" />
-
-    <!-- Right tail fin chevron -->
-    <polygon points="747.6,356 835.6,356 742,512 835.6,668 747.6,668 654,512" />
+  <!-- xBabel Equalizer-Babelfisch monogram (Babelfish gold) -->
+  <g fill="#F5C542">
+    <rect x="162" y="352" width="56" height="320" rx="28" />
+    <rect x="254" y="438" width="56" height="148" rx="28" />
+    <rect x="346" y="366" width="56" height="292" rx="28" />
+    <rect x="438" y="290" width="56" height="444" rx="28" />
+    <rect x="530" y="216" width="56" height="592" rx="28" />
+    <rect x="622" y="290" width="56" height="444" rx="28" />
+    <rect x="714" y="366" width="56" height="292" rx="28" />
+    <rect x="806" y="438" width="56" height="148" rx="28" />
   </g>
 </svg>
