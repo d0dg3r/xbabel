@@ -71,7 +71,9 @@ impl XbabelHubView {
             .gap_2()
             .p_3()
             .w_full()
-            .bg(card)
+            .bg(surface_rgba(surface::ObsidianElevation::Panel.color()))
+            .border_1()
+            .border_color(surface_rgba(surface::ObsidianBorder::Default.color()))
             .rounded_md()
             .child(
                 h_flex()
@@ -100,7 +102,9 @@ impl XbabelHubView {
                         .p_2()
                         .rounded_md()
                         .bg(card)
-                        .text_color(rgb(TEXT_MAIN))
+                        .border_1()
+                        .border_color(surface_rgba(surface::ObsidianBorder::Subtle.color()))
+                        .text_color(surface_rgba(surface::ObsidianText::Primary.color()))
                         .child(body),
                 )
             })

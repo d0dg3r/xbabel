@@ -13,15 +13,16 @@ struct DraggedCockpitPreview {
 
 impl Render for DraggedCockpitPreview {
     fn render(&mut self, _window: &mut Window, _cx: &mut Context<Self>) -> impl IntoElement {
+        let calls_surface = surface::calls_obsidian_surface();
         div()
             .px_3()
             .py_1()
             .rounded_md()
-            .bg(rgb(PANEL_BG))
+            .bg(surface_rgba(calls_surface.floating_dock_bg))
             .border_1()
-            .border_color(rgb(GOLD))
+            .border_color(surface_rgba(calls_surface.active_border))
             .text_xs()
-            .text_color(rgb(TEXT_MAIN))
+            .text_color(surface_rgba(surface::ObsidianText::Primary.color()))
             .child(self.label.clone())
     }
 }
@@ -220,6 +221,7 @@ impl XbabelHubView {
                 h_flex()
                     .gap_1()
                     .children(filters.into_iter().enumerate().map(|(idx, filter)| {
+                        let calls_surface = surface::calls_obsidian_surface();
                         let label = labels[idx];
                         let active = filter == selected;
                         div()
@@ -229,7 +231,11 @@ impl XbabelHubView {
                             .rounded_sm()
                             .cursor_pointer()
                             .border_1()
-                            .border_color(rgb(if active { GOLD } else { BORDER_HEX }))
+                            .border_color(surface_rgba(if active {
+                                calls_surface.active_border
+                            } else {
+                                calls_surface.border_default
+                            }))
                             .on_click(cx.listener(move |this, _, _, cx| {
                                 this.hub.set_call_history_filter(filter);
                                 cx.notify();
@@ -245,6 +251,7 @@ impl XbabelHubView {
                     .child(Self::shell_text(meta, self.hub.calls_empty_label()))
                     .into_any_element()
             } else {
+                let calls_surface = surface::calls_obsidian_surface();
                 v_flex()
                     .id("call-history-scroll")
                     .flex_1()
@@ -259,9 +266,9 @@ impl XbabelHubView {
                             .gap_2()
                             .p_2()
                             .rounded_sm()
-                            .bg(rgb(RAIL_BG))
+                            .bg(surface_rgba(calls_surface.card_bg))
                             .border_1()
-                            .border_color(rgb(BORDER_HEX))
+                            .border_color(surface_rgba(calls_surface.border_subtle))
                             .child(
                                 v_flex()
                                     .min_w_0()
@@ -274,7 +281,11 @@ impl XbabelHubView {
                             .child(
                                 v_flex()
                                     .items_end()
-                                    .child(Self::shell_text(meta, row.duration.clone()))
+                                    .child(
+                                        div()
+                                            .font_family(calls_surface.timer_font_family)
+                                            .child(Self::shell_text(meta, row.duration.clone())),
+                                    )
                                     .child(Self::shell_text(meta, row.account_badge.clone())),
                             )
                     }))
@@ -397,15 +408,16 @@ impl XbabelHubView {
     ) -> impl IntoElement {
         let paints = self.chats_and_calls_paints();
         let meta = self.shell_face(surface::ShellPage::Calls, surface::ShellStep::Meta);
+        let calls_surface = surface::calls_obsidian_surface();
         h_flex()
             .id("call-cockpit-toolbar")
             .items_center()
             .gap_2()
             .p_2()
             .rounded_md()
-            .bg(rgb(RAIL_BG))
+            .bg(surface_rgba(calls_surface.side_panel_bg))
             .border_1()
-            .border_color(rgb(BORDER_HEX))
+            .border_color(surface_rgba(calls_surface.border_default))
             .child(self.render_compact_directory_search("call-cockpit", meta, &paints, cx))
             .children(pills.iter().map(|pill| {
                 let widget = pill.widget;
@@ -453,7 +465,6 @@ impl XbabelHubView {
         let audio_input_id = account_id.clone();
         let audio_output_id = account_id.clone();
         let audio_refresh_id = account_id.clone();
-        let card = surface_rgba(surface::page_shell(surface::ShellPage::Calls).card);
         let body = self.shell_face(surface::ShellPage::Calls, surface::ShellStep::Body);
         let meta = self.shell_face(surface::ShellPage::Calls, surface::ShellStep::Meta);
         let camera_toggle_label = self.hub.call_camera_toggle_label();
@@ -475,15 +486,16 @@ impl XbabelHubView {
             .map(|opt| opt.label.clone())
             .unwrap_or_else(|| self.hub.calls_default_camera_label().to_owned());
 
+        let calls_surface = surface::calls_obsidian_surface();
         let controls = h_flex()
             .items_center()
             .justify_between()
             .gap_2()
             .p_2()
             .rounded_md()
-            .bg(rgb(PANEL_BG))
+            .bg(surface_rgba(calls_surface.floating_dock_bg))
             .border_1()
-            .border_color(rgb(BORDER_HEX))
+            .border_color(surface_rgba(calls_surface.border_default))
             .child(
                 h_flex()
                     .items_center()
@@ -501,11 +513,17 @@ impl XbabelHubView {
                                 .px_2()
                                 .py_0p5()
                                 .rounded_sm()
-                                .bg(rgb(BG_NAVY))
+                                .bg(surface_rgba(calls_surface.side_panel_bg))
                                 .border_1()
-                                .border_color(color.unwrap_or_else(|| rgb(BORDER_HEX)))
+                                .border_color(
+                                    color.unwrap_or_else(|| {
+                                        surface_rgba(calls_surface.border_default)
+                                    }),
+                                )
                                 .text_xs()
-                                .text_color(color.unwrap_or_else(|| rgb(TEXT_MAIN)))
+                                .text_color(color.unwrap_or_else(|| {
+                                    surface_rgba(surface::ObsidianText::Primary.color())
+                                }))
                                 .child(health.summary),
                         )
                     }),
@@ -625,7 +643,9 @@ impl XbabelHubView {
                                 .py_1()
                                 .rounded_sm()
                                 .cursor_pointer()
-                                .when(opt.selected, |row| row.bg(rgb(BORDER_HEX)))
+                                .when(opt.selected, |row| {
+                                    row.bg(surface_rgba(calls_surface.selected_row_bg))
+                                })
                                 .on_click(cx.listener(move |this, _, _, cx| {
                                     let _ =
                                         this.hub.select_call_audio_input(&account, choice.clone());
@@ -652,7 +672,9 @@ impl XbabelHubView {
                                 .py_1()
                                 .rounded_sm()
                                 .cursor_pointer()
-                                .when(opt.selected, |row| row.bg(rgb(BORDER_HEX)))
+                                .when(opt.selected, |row| {
+                                    row.bg(surface_rgba(calls_surface.selected_row_bg))
+                                })
                                 .on_click(cx.listener(move |this, _, _, cx| {
                                     let _ =
                                         this.hub.select_call_audio_output(&account, choice.clone());
@@ -666,9 +688,9 @@ impl XbabelHubView {
                 .gap_2()
                 .p_3()
                 .rounded_md()
-                .bg(rgb(PANEL_BG))
+                .bg(surface_rgba(calls_surface.floating_dock_bg))
                 .border_1()
-                .border_color(rgb(BORDER_HEX))
+                .border_color(surface_rgba(calls_surface.border_default))
                 .child(Self::shell_text(body, audio_popover_state.noise_heading))
                 .child(noise_row)
                 .child(Self::shell_text(
@@ -696,9 +718,9 @@ impl XbabelHubView {
                 .gap_1()
                 .p_2()
                 .rounded_md()
-                .bg(rgb(PANEL_BG))
+                .bg(surface_rgba(calls_surface.floating_dock_bg))
                 .border_1()
-                .border_color(rgb(BORDER_HEX))
+                .border_color(surface_rgba(calls_surface.border_default))
                 .children(camera_options.into_iter().enumerate().map(|(idx, opt)| {
                     let account = select_cam_id.clone();
                     let choice = opt.choice.clone();
@@ -713,7 +735,9 @@ impl XbabelHubView {
                         .py_1()
                         .rounded_sm()
                         .cursor_pointer()
-                        .when(opt.selected, |row| row.bg(rgb(BORDER_HEX)))
+                        .when(opt.selected, |row| {
+                            row.bg(surface_rgba(calls_surface.selected_row_bg))
+                        })
                         .on_click(cx.listener(move |this, _, _, cx| {
                             let _ = this.hub.select_call_camera(&account, choice.clone());
                             this.camera_picker_open = false;
@@ -729,9 +753,9 @@ impl XbabelHubView {
                 .gap_1()
                 .p_2()
                 .rounded_md()
-                .bg(rgb(PANEL_BG))
+                .bg(surface_rgba(calls_surface.floating_dock_bg))
                 .border_1()
-                .border_color(rgb(BORDER_HEX));
+                .border_color(surface_rgba(calls_surface.border_default));
             match share_state.picker {
                 xbabel_core::SharePicker::Portal => {
                     menu = menu
@@ -811,9 +835,9 @@ impl XbabelHubView {
             .p_4()
             .gap_3()
             .rounded_lg()
-            .bg(card)
+            .bg(surface_rgba(calls_surface.stage_bg))
             .border_1()
-            .border_color(rgb(BORDER_HEX));
+            .border_color(surface_rgba(calls_surface.border_default));
 
         if let Some(vm) = stage_vm {
             for section in media_stage_sections(&vm) {
@@ -833,9 +857,9 @@ impl XbabelHubView {
                                         .h(px(96.))
                                         .rounded_md()
                                         .overflow_hidden()
-                                        .bg(rgb(PANEL_BG))
+                                        .bg(surface_rgba(calls_surface.tile_bg))
                                         .border_1()
-                                        .border_color(rgb(BORDER_HEX))
+                                        .border_color(surface_rgba(calls_surface.border_subtle))
                                         .when_some(tile_image, |box_el, image| {
                                             box_el.child(
                                                 img(ImageSource::Render(image))
@@ -851,7 +875,7 @@ impl XbabelHubView {
                                                 .px_1p5()
                                                 .py_0p5()
                                                 .rounded_sm()
-                                                .bg(rgba(0x091024CC))
+                                                .bg(surface_rgba(calls_surface.overlay_chip_bg))
                                                 .child(Self::shell_text(
                                                     meta,
                                                     tile.display_name.clone(),
@@ -879,9 +903,9 @@ impl XbabelHubView {
                                     .min_h(px(220.))
                                     .rounded_md()
                                     .overflow_hidden()
-                                    .bg(rgb(BG_NAVY))
+                                    .bg(surface_rgba(calls_surface.stage_bg))
                                     .border_1()
-                                    .border_color(rgb(BORDER_HEX))
+                                    .border_color(surface_rgba(calls_surface.border_default))
                                     .child(
                                         div().px_2().py_1().child(Self::shell_text(meta, heading)),
                                     )
@@ -911,9 +935,9 @@ impl XbabelHubView {
                                         .min_h(px(160.))
                                         .rounded_lg()
                                         .overflow_hidden()
-                                        .bg(rgb(PANEL_BG))
+                                        .bg(surface_rgba(calls_surface.tile_bg))
                                         .border_1()
-                                        .border_color(rgb(BORDER_HEX))
+                                        .border_color(surface_rgba(calls_surface.border_subtle))
                                         .when_some(tile_image, |box_el, image| {
                                             box_el.child(
                                                 img(ImageSource::Render(image))
@@ -929,7 +953,7 @@ impl XbabelHubView {
                                                 .px_2()
                                                 .py_1()
                                                 .rounded_sm()
-                                                .bg(rgba(0x091024CC))
+                                                .bg(surface_rgba(calls_surface.overlay_chip_bg))
                                                 .child(Self::shell_text(
                                                     body,
                                                     tile.display_name.clone(),
@@ -958,8 +982,8 @@ impl XbabelHubView {
                         .rounded_lg()
                         .overflow_hidden()
                         .border_1()
-                        .border_color(rgb(GOLD))
-                        .bg(rgb(PANEL_BG))
+                        .border_color(surface_rgba(calls_surface.active_border))
+                        .bg(surface_rgba(calls_surface.tile_bg))
                         .when_some(pip_image, |box_el, image| {
                             box_el.child(
                                 img(ImageSource::Render(image))
@@ -975,7 +999,7 @@ impl XbabelHubView {
                                 .px_2()
                                 .py_0p5()
                                 .rounded_sm()
-                                .bg(rgba(0x091024CC))
+                                .bg(surface_rgba(calls_surface.overlay_chip_bg))
                                 .child(Self::shell_text(meta, pip.label)),
                         ),
                 );
@@ -1020,6 +1044,7 @@ impl XbabelHubView {
                 .into_any_element(),
         };
 
+        let calls_surface = surface::calls_obsidian_surface();
         v_flex()
             .id(format!("cockpit-slot-{slot_tag}"))
             .flex_1()
@@ -1030,9 +1055,11 @@ impl XbabelHubView {
             .rounded_lg()
             .bg(card)
             .border_1()
-            .border_color(rgb(BORDER_HEX))
-            .drag_over::<DraggedCockpitWidget>(|style, _, _, _| {
-                style.border_2().border_color(rgb(GOLD))
+            .border_color(surface_rgba(calls_surface.border_default))
+            .drag_over::<DraggedCockpitWidget>(move |style, _, _, _| {
+                style
+                    .border_2()
+                    .border_color(surface_rgba(calls_surface.active_border))
             })
             .on_drop(
                 cx.listener(move |this, dragged: &DraggedCockpitWidget, _, cx| {
@@ -1048,7 +1075,7 @@ impl XbabelHubView {
                     .gap_2()
                     .pb_2()
                     .border_b_1()
-                    .border_color(rgb(BORDER_HEX))
+                    .border_color(surface_rgba(calls_surface.border_subtle))
                     .cursor_grab()
                     .on_drag(DraggedCockpitWidget { widget }, move |dragged, _, _, cx| {
                         let label = match dragged.widget {
@@ -1170,7 +1197,7 @@ impl XbabelHubView {
                         };
                         row = row
                             .when_some(transcript.line_background, |el, bg| el.bg(surface_rgba(bg)))
-                            .text_color(rgb(TEXT_MAIN))
+                            .text_color(surface_rgba(surface::ObsidianText::Primary.color()))
                             .child(body);
                         row
                     })),
@@ -1313,14 +1340,19 @@ impl XbabelHubView {
                             .join(", "),
                     )
                 };
+                let calls_surface = surface::calls_obsidian_surface();
                 v_flex()
                     .id(SharedString::from(format!("cockpit-mail-{message_id}")))
                     .p_2()
                     .gap_1()
                     .rounded_md()
-                    .bg(rgb(PANEL_BG))
+                    .bg(surface_rgba(calls_surface.side_panel_bg))
                     .border_1()
-                    .border_color(rgb(if item.expanded { GOLD } else { BORDER_HEX }))
+                    .border_color(surface_rgba(if item.expanded {
+                        calls_surface.active_border
+                    } else {
+                        calls_surface.border_subtle
+                    }))
                     .cursor_pointer()
                     .on_click(cx.listener(move |this, _, _, cx| {
                         this.hub.toggle_cockpit_mail_open(&message_id);
@@ -1341,7 +1373,9 @@ impl XbabelHubView {
                                 div()
                                     .pt_1()
                                     .text_xs()
-                                    .text_color(rgb(TEXT_MAIN))
+                                    .text_color(surface_rgba(
+                                        surface::ObsidianText::Primary.color(),
+                                    ))
                                     .child(text),
                             )
                         })
@@ -1430,18 +1464,24 @@ impl XbabelHubView {
                             .to_string()
                     })
                     .unwrap_or_default();
+                let calls_surface = surface::calls_obsidian_surface();
                 v_flex()
                     .p_2()
                     .gap_0p5()
                     .rounded_md()
-                    .bg(rgb(PANEL_BG))
+                    .bg(surface_rgba(calls_surface.side_panel_bg))
                     .border_1()
-                    .border_color(rgb(BORDER_HEX))
+                    .border_color(surface_rgba(calls_surface.border_subtle))
                     .child(Self::shell_text(body, ev.title))
-                    .child(Self::shell_text(meta, start))
+                    .child(
+                        div()
+                            .font_family(calls_surface.timer_font_family)
+                            .child(Self::shell_text(meta, start)),
+                    )
             }))
             .child(Self::shell_text(meta, free_heading))
             .children(vm.free_slots.into_iter().enumerate().map(|(idx, slot)| {
+                let calls_surface = surface::calls_obsidian_surface();
                 let label = slot.label.clone();
                 h_flex()
                     .items_center()
@@ -1449,9 +1489,9 @@ impl XbabelHubView {
                     .gap_2()
                     .p_2()
                     .rounded_md()
-                    .bg(rgb(PANEL_BG))
+                    .bg(surface_rgba(calls_surface.side_panel_bg))
                     .border_1()
-                    .border_color(rgb(BORDER_HEX))
+                    .border_color(surface_rgba(calls_surface.border_subtle))
                     .child(Self::shell_text(meta, label))
                     .child(Self::pill_button(
                         format!("cockpit-pick-slot-{idx}"),

@@ -54,16 +54,6 @@ use xbabel_store::{
 use xbabel_teams::session::{TeamsLaunchMode, TeamsSessionManager, install_runtime_graph_token};
 use xbabel_teams::{TeamsAccountKind, TeamsSessionSpec};
 
-const BG_NAVY: u32 = 0x111419;
-const RAIL_BG: u32 = 0x0A0C0F;
-const PANEL_BG: u32 = 0x14181F;
-const BORDER_HEX: u32 = 0x242B38;
-const GOLD: u32 = 0xD4A84B;
-const AMBER_WARN_BG: u32 = 0x451A03;
-const AMBER_WARN_TEXT: u32 = 0xE09F3E;
-const TEXT_MAIN: u32 = 0xF3F5F8;
-const TEXT_MUTED: u32 = 0x9BA3B0;
-
 const COLOR_SWATCHES: [&str; 4] = ["#D4A84B", "#3FB97C", "#E09F3E", "#5B8DEF"];
 
 fn surface_rgba(color: surface::SurfaceColor) -> Rgba {
@@ -80,7 +70,7 @@ fn rail_label(label: impl Into<SharedString>) -> impl IntoElement {
         .font_weight(FontWeight(f32::from(copy.weight)))
         .text_size(px(f32::from(copy.size_px)))
         .line_height(px(f32::from(copy.line_px)))
-        .text_color(rgb(TEXT_MUTED))
+        .text_color(surface_rgba(surface::ObsidianText::Secondary.color()))
         .child(label.into())
 }
 
@@ -647,7 +637,7 @@ impl XbabelHubView {
             .unwrap_or(surface::ShellActionPaint {
                 action,
                 background: None,
-                text: surface::SurfaceColor::Opaque(0xF8_FA_FC),
+                text: surface::ObsidianText::Primary.color(),
             });
         div()
             .id(id)
@@ -787,6 +777,8 @@ impl XbabelHubView {
         on_click: V,
         cx: &mut Context<Self>,
     ) -> impl IntoElement + use<T, U, V> {
+        let obsidian = surface::settings_obsidian_surface();
+        let switch = surface::settings_switch_paint(active);
         let paint = surface::settings_choice(if active {
             surface::NavigationState::Active
         } else {
@@ -794,22 +786,51 @@ impl XbabelHubView {
         });
         let mut copy = surface::settings_body();
         copy.size_px = self.step_size(surface::ShellStep::Body);
-        div()
+        h_flex()
             .id(id)
+            .items_center()
+            .gap_2()
             .px_2()
             .py_1()
+            .rounded_md()
+            .border_1()
+            .border_color(Self::settings_rgba(if active {
+                obsidian.active_border
+            } else {
+                obsidian.border_subtle
+            }))
             .font_family(copy.family)
             .font_weight(FontWeight(f32::from(copy.weight)))
             .text_size(px(f32::from(copy.size_px)))
             .text_color(Self::settings_rgba(paint.text))
             .cursor_pointer()
             .when_some(paint.background, |row, background| {
-                row.rounded_md().bg(Self::settings_rgba(background))
+                row.bg(Self::settings_rgba(background))
             })
             .on_click(cx.listener(move |this, _, window, cx| {
                 on_click(this, window, cx);
                 cx.notify();
             }))
+            .child(
+                div()
+                    .w(px(14.))
+                    .h(px(8.))
+                    .rounded_full()
+                    .bg(Self::settings_rgba(switch.track_bg))
+                    .border_1()
+                    .border_color(Self::settings_rgba(switch.border))
+                    .flex()
+                    .items_center()
+                    .when(active, |el| el.justify_end())
+                    .px(px(1.))
+                    .child(
+                        div()
+                            .w(px(5.))
+                            .h(px(5.))
+                            .rounded_full()
+                            .bg(Self::settings_rgba(switch.thumb_bg)),
+                    ),
+            )
             .child(label.into())
     }
 
@@ -1897,7 +1918,7 @@ fn format_short_time(ev: &UnifiedEvent, all_day: &str) -> String {
 
 fn parse_hex_color(hex: &str) -> u32 {
     let trimmed = hex.trim().trim_start_matches('#');
-    u32::from_str_radix(trimmed, 16).unwrap_or(GOLD)
+    u32::from_str_radix(trimmed, 16).unwrap_or(0xD4_A8_4B)
 }
 
 /// Split `host` or `host:port` for IMAP onboarding (default port stays unset → 993).

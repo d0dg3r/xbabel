@@ -546,6 +546,35 @@ pub fn calendar_source_color(hex: u32) -> SurfaceColor {
     SurfaceColor::Opaque(hex)
 }
 
+/// Obsidian Craft calendar event card paint: desaturated source-tinted fill + 3px left bar (ADR-0025).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct CalendarEventCardPaint {
+    pub left_bar_width_px: u16,
+    pub left_bar_color: SurfaceColor,
+    pub fill: SurfaceColor,
+    pub border: SurfaceColor,
+    pub title_color: SurfaceColor,
+    pub time_color: SurfaceColor,
+    pub time_font_family: &'static str,
+}
+
+pub fn calendar_event_card(source_hex: u32, selected: bool) -> CalendarEventCardPaint {
+    let rgb = source_hex & 0x00FF_FFFF;
+    CalendarEventCardPaint {
+        left_bar_width_px: 3,
+        left_bar_color: SurfaceColor::Opaque(rgb),
+        fill: SurfaceColor::Wash((rgb << 8) | 0x24),
+        border: if selected {
+            ObsidianAccent::Champagne.color()
+        } else {
+            ObsidianBorder::Subtle.color()
+        },
+        title_color: ObsidianText::Primary.color(),
+        time_color: ObsidianText::Secondary.color(),
+        time_font_family: "JetBrains Mono",
+    }
+}
+
 /// Seven columns in the calendar week.
 pub fn calendar_week_grid_days() -> u8 {
     7
@@ -562,6 +591,32 @@ pub fn calendar_today_line() -> TodayLinePaint {
     TodayLinePaint {
         color: ObsidianAccent::Champagne.color(),
         fill: None,
+    }
+}
+
+/// Obsidian Craft Calendar pane, grid, and current-time line roles (ADR-0025).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct CalendarObsidianSurface {
+    pub sidebar_bg: SurfaceColor,
+    pub cell_bg: SurfaceColor,
+    pub out_of_month_bg: SurfaceColor,
+    pub grid_border: SurfaceColor,
+    pub card_border: SurfaceColor,
+    pub now_line_color: SurfaceColor,
+    pub now_line_height_px: u16,
+    pub mono_font_family: &'static str,
+}
+
+pub fn calendar_obsidian_surface() -> CalendarObsidianSurface {
+    CalendarObsidianSurface {
+        sidebar_bg: ObsidianElevation::Panel.color(),
+        cell_bg: ObsidianElevation::Panel.color(),
+        out_of_month_bg: ObsidianElevation::Input.color(),
+        grid_border: ObsidianBorder::Subtle.color(),
+        card_border: ObsidianBorder::Default.color(),
+        now_line_color: calendar_today_line().color,
+        now_line_height_px: 2,
+        mono_font_family: "JetBrains Mono",
     }
 }
 
@@ -813,6 +868,27 @@ pub fn status(role: StatusRole) -> StatusPaint {
     }
 }
 
+/// Obsidian Craft desaturated status banner wash + border + ink (ADR-0025).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct StatusBannerPaint {
+    pub background: SurfaceColor,
+    pub border: SurfaceColor,
+    pub text: SurfaceColor,
+}
+
+pub fn status_banner_paint(role: StatusRole) -> StatusBannerPaint {
+    let text = status(role).color;
+    let rgb = match text {
+        SurfaceColor::Opaque(hex) => hex & 0x00FF_FFFF,
+        SurfaceColor::Wash(hex) => (hex >> 8) & 0x00FF_FFFF,
+    };
+    StatusBannerPaint {
+        background: SurfaceColor::Wash((rgb << 8) | 0x1F),
+        border: SurfaceColor::Wash((rgb << 8) | 0x4D),
+        text,
+    }
+}
+
 /// One Inter step. The page header is the title step.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct TypePaint {
@@ -859,6 +935,30 @@ pub fn today_page_header() -> TypePaint {
 /// One card surface, a step above the rail navy. Not a second brand color.
 pub fn today_card() -> SurfaceColor {
     ChromeRole::Card.color()
+}
+
+/// Obsidian Craft **Today** section elevation, hairline borders, and agenda bar roles (ADR-0025).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct TodayObsidianSurface {
+    pub hero_bg: SurfaceColor,
+    pub card_bg: SurfaceColor,
+    pub elevated_bg: SurfaceColor,
+    pub card_border: SurfaceColor,
+    pub hero_border: SurfaceColor,
+    pub agenda_bar_width_px: u16,
+    pub time_font_family: &'static str,
+}
+
+pub fn today_obsidian_surface() -> TodayObsidianSurface {
+    TodayObsidianSurface {
+        hero_bg: ObsidianElevation::Panel.color(),
+        card_bg: ObsidianElevation::Panel.color(),
+        elevated_bg: today_card(),
+        card_border: ObsidianBorder::Subtle.color(),
+        hero_border: ObsidianBorder::Default.color(),
+        agenda_bar_width_px: 3,
+        time_font_family: "JetBrains Mono",
+    }
 }
 
 /// An action on Today. Only a commit or enter may take the filled gold role.
@@ -987,6 +1087,24 @@ pub fn drafts_shell(front: DraftsFront) -> DraftsShell {
     }
 }
 
+/// Obsidian Craft **DraftProposal** master-detail elevation & hairline border roles (ADR-0025).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct DraftsObsidianSurface {
+    pub list_panel_bg: SurfaceColor,
+    pub preview_card_bg: SurfaceColor,
+    pub border_subtle: SurfaceColor,
+    pub border_default: SurfaceColor,
+}
+
+pub fn drafts_obsidian_surface() -> DraftsObsidianSurface {
+    DraftsObsidianSurface {
+        list_panel_bg: ObsidianElevation::Panel.color(),
+        preview_card_bg: ObsidianElevation::Elevated.color(),
+        border_subtle: ObsidianBorder::Subtle.color(),
+        border_default: ObsidianBorder::Default.color(),
+    }
+}
+
 /// Settings shows one page header, in the title step.
 pub fn settings_page_headers() -> &'static [TypeRole] {
     &[TypeRole {
@@ -1018,6 +1136,54 @@ pub fn settings_meta() -> TypeRole {
 /// One card step on the Obsidian elevation ladder. Not a second brand color.
 pub fn settings_card() -> SurfaceColor {
     ObsidianElevation::Elevated.color()
+}
+
+/// Obsidian Craft **Settings** navigation, canvas, and hairline border roles (ADR-0025).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct SettingsObsidianSurface {
+    pub nav_panel_bg: SurfaceColor,
+    pub detail_canvas_bg: SurfaceColor,
+    pub card_bg: SurfaceColor,
+    pub border_subtle: SurfaceColor,
+    pub border_default: SurfaceColor,
+    pub active_tint: SurfaceColor,
+    pub active_border: SurfaceColor,
+}
+
+pub fn settings_obsidian_surface() -> SettingsObsidianSurface {
+    SettingsObsidianSurface {
+        nav_panel_bg: ObsidianElevation::Panel.color(),
+        detail_canvas_bg: ObsidianElevation::Workspace.color(),
+        card_bg: settings_card(),
+        border_subtle: ObsidianBorder::Subtle.color(),
+        border_default: ObsidianBorder::Default.color(),
+        active_tint: ObsidianAccent::Tint.color(),
+        active_border: ObsidianAccent::Border.color(),
+    }
+}
+
+/// Obsidian Craft toggle switch paint for **Settings** (ADR-0025).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct SettingsSwitchPaint {
+    pub track_bg: SurfaceColor,
+    pub thumb_bg: SurfaceColor,
+    pub border: SurfaceColor,
+}
+
+pub fn settings_switch_paint(enabled: bool) -> SettingsSwitchPaint {
+    if enabled {
+        SettingsSwitchPaint {
+            track_bg: ObsidianAccent::Champagne.color(),
+            thumb_bg: ObsidianAccent::OnChampagne.color(),
+            border: ObsidianAccent::Champagne.color(),
+        }
+    } else {
+        SettingsSwitchPaint {
+            track_bg: ObsidianElevation::Active.color(),
+            thumb_bg: ObsidianText::Secondary.color(),
+            border: ObsidianBorder::Default.color(),
+        }
+    }
 }
 
 /// How one Settings action is painted. Filled gold is only the commit or enter action.
@@ -1620,6 +1786,38 @@ pub fn calls_idle_arrangement() -> CallsIdleArrangement {
         ],
         stage_layout: stage_layout_mode(HubStageSurface::CallsIdle),
         main_column_layout: StageLayoutMode::MaxMeasure,
+    }
+}
+
+/// Obsidian Craft **Calls** idle side-column & live cinema-dark cockpit surface roles (ADR-0025).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct CallsObsidianSurface {
+    pub side_panel_bg: SurfaceColor,
+    pub stage_bg: SurfaceColor,
+    pub tile_bg: SurfaceColor,
+    pub card_bg: SurfaceColor,
+    pub floating_dock_bg: SurfaceColor,
+    pub overlay_chip_bg: SurfaceColor,
+    pub selected_row_bg: SurfaceColor,
+    pub border_subtle: SurfaceColor,
+    pub border_default: SurfaceColor,
+    pub active_border: SurfaceColor,
+    pub timer_font_family: &'static str,
+}
+
+pub fn calls_obsidian_surface() -> CallsObsidianSurface {
+    CallsObsidianSurface {
+        side_panel_bg: ObsidianElevation::Panel.color(),
+        stage_bg: ObsidianElevation::ShellCanvas.color(),
+        tile_bg: ObsidianElevation::Panel.color(),
+        card_bg: ObsidianElevation::Elevated.color(),
+        floating_dock_bg: ObsidianElevation::PopoverBackdrop.color(),
+        overlay_chip_bg: ObsidianElevation::PopoverBackdrop.color(),
+        selected_row_bg: ObsidianElevation::Active.color(),
+        border_subtle: ObsidianBorder::Subtle.color(),
+        border_default: ObsidianBorder::Default.color(),
+        active_border: ObsidianAccent::Champagne.color(),
+        timer_font_family: "JetBrains Mono",
     }
 }
 
@@ -3549,5 +3747,108 @@ mod tests {
         assert_eq!(inspector.border_left, ObsidianBorder::Subtle.color());
         assert_eq!(inspector.card_border, ObsidianBorder::Subtle.color());
         assert_eq!(inspector.mono_font_family, "JetBrains Mono");
+    }
+
+    #[test]
+    fn calendar_event_card_preserves_source_color_with_desaturated_fill_and_3px_left_bar() {
+        let idle = calendar_event_card(0x2D_D4_BF, false);
+        assert_eq!(idle.left_bar_width_px, 3);
+        assert_eq!(idle.left_bar_color, SurfaceColor::Opaque(0x2D_D4_BF));
+        assert_eq!(idle.fill, SurfaceColor::Wash(0x2DD4_BF24));
+        assert_eq!(idle.border, ObsidianBorder::Subtle.color());
+        assert_eq!(idle.title_color, SurfaceColor::Opaque(0xF3_F5_F8));
+        assert_eq!(idle.time_color, SurfaceColor::Opaque(0x9B_A3_B0));
+        assert_eq!(idle.time_font_family, "JetBrains Mono");
+
+        let selected = calendar_event_card(0x2D_D4_BF, true);
+        assert_eq!(selected.border, SurfaceColor::Opaque(0xD4_A8_4B));
+    }
+
+    #[test]
+    fn calendar_obsidian_surface_uses_panel_sidebar_hairline_borders_and_champagne_now_line() {
+        let cal = calendar_obsidian_surface();
+        assert_eq!(cal.sidebar_bg, SurfaceColor::Opaque(0x14_18_1F));
+        assert_eq!(cal.cell_bg, SurfaceColor::Opaque(0x14_18_1F));
+        assert_eq!(cal.out_of_month_bg, SurfaceColor::Opaque(0x0E1116));
+        assert_eq!(cal.grid_border, ObsidianBorder::Subtle.color());
+        assert_eq!(cal.card_border, ObsidianBorder::Default.color());
+        assert_eq!(cal.now_line_color, SurfaceColor::Opaque(0xD4_A8_4B));
+        assert_eq!(cal.now_line_height_px, 2);
+        assert_eq!(cal.mono_font_family, "JetBrains Mono");
+    }
+
+    #[test]
+    fn today_obsidian_surface_uses_obsidian_cards_hairline_borders_and_3px_agenda_bar() {
+        let today = today_obsidian_surface();
+        assert_eq!(today.hero_bg, SurfaceColor::Opaque(0x14_18_1F));
+        assert_eq!(today.card_bg, SurfaceColor::Opaque(0x14_18_1F));
+        assert_eq!(today.elevated_bg, SurfaceColor::Opaque(0x19_1E_27));
+        assert_eq!(today.card_border, ObsidianBorder::Subtle.color());
+        assert_eq!(today.hero_border, ObsidianBorder::Default.color());
+        assert_eq!(today.agenda_bar_width_px, 3);
+        assert_eq!(today.time_font_family, "JetBrains Mono");
+    }
+
+    #[test]
+    fn drafts_obsidian_surface_uses_panel_list_elevated_preview_and_hairline_borders() {
+        let drafts = drafts_obsidian_surface();
+        assert_eq!(drafts.list_panel_bg, SurfaceColor::Opaque(0x14_18_1F));
+        assert_eq!(drafts.preview_card_bg, SurfaceColor::Opaque(0x19_1E_27));
+        assert_eq!(drafts.border_subtle, ObsidianBorder::Subtle.color());
+        assert_eq!(drafts.border_default, ObsidianBorder::Default.color());
+    }
+
+    #[test]
+    fn settings_obsidian_surface_uses_panel_nav_elevated_cards_and_hairline_borders() {
+        let settings = settings_obsidian_surface();
+        assert_eq!(settings.nav_panel_bg, SurfaceColor::Opaque(0x14_18_1F));
+        assert_eq!(settings.detail_canvas_bg, SurfaceColor::Opaque(0x11_14_19));
+        assert_eq!(settings.card_bg, SurfaceColor::Opaque(0x19_1E_27));
+        assert_eq!(settings.border_subtle, ObsidianBorder::Subtle.color());
+        assert_eq!(settings.border_default, ObsidianBorder::Default.color());
+        assert_eq!(settings.active_tint, ObsidianAccent::Tint.color());
+        assert_eq!(settings.active_border, ObsidianAccent::Border.color());
+    }
+
+    #[test]
+    fn settings_switch_paint_uses_champagne_when_enabled_and_obsidian_active_when_disabled() {
+        let on = settings_switch_paint(true);
+        assert_eq!(on.track_bg, SurfaceColor::Opaque(0xD4_A8_4B));
+        assert_eq!(on.thumb_bg, SurfaceColor::Opaque(0x0A_0C_0F));
+        assert_eq!(on.border, ObsidianAccent::Champagne.color());
+
+        let off = settings_switch_paint(false);
+        assert_eq!(off.track_bg, SurfaceColor::Opaque(0x24_2B_38));
+        assert_eq!(off.thumb_bg, SurfaceColor::Opaque(0x9B_A3_B0));
+        assert_eq!(off.border, ObsidianBorder::Default.color());
+    }
+
+    #[test]
+    fn calls_obsidian_surface_uses_panel_side_cinema_stage_and_popover_floating_dock() {
+        let calls = calls_obsidian_surface();
+        assert_eq!(calls.side_panel_bg, SurfaceColor::Opaque(0x14_18_1F));
+        assert_eq!(calls.stage_bg, SurfaceColor::Opaque(0x0A_0C_0F));
+        assert_eq!(calls.tile_bg, SurfaceColor::Opaque(0x14_18_1F));
+        assert_eq!(calls.card_bg, SurfaceColor::Opaque(0x19_1E_27));
+        assert_eq!(calls.floating_dock_bg, ObsidianElevation::PopoverBackdrop.color());
+        assert_eq!(calls.overlay_chip_bg, ObsidianElevation::PopoverBackdrop.color());
+        assert_eq!(calls.selected_row_bg, SurfaceColor::Opaque(0x24_2B_38));
+        assert_eq!(calls.border_subtle, ObsidianBorder::Subtle.color());
+        assert_eq!(calls.border_default, ObsidianBorder::Default.color());
+        assert_eq!(calls.active_border, SurfaceColor::Opaque(0xD4_A8_4B));
+        assert_eq!(calls.timer_font_family, "JetBrains Mono");
+    }
+
+    #[test]
+    fn status_banner_paint_uses_desaturated_obsidian_washes_not_legacy_amber() {
+        let warn = status_banner_paint(StatusRole::Warning);
+        assert_eq!(warn.background, SurfaceColor::Wash(0xE09F_3E1F));
+        assert_eq!(warn.border, SurfaceColor::Wash(0xE09F_3E4D));
+        assert_eq!(warn.text, SurfaceColor::Opaque(0xE0_9F_3E));
+
+        let err = status_banner_paint(StatusRole::Error);
+        assert_eq!(err.background, SurfaceColor::Wash(0xE05D_5D1F));
+        assert_eq!(err.border, SurfaceColor::Wash(0xE05D_5D4D));
+        assert_eq!(err.text, SurfaceColor::Opaque(0xE0_5D_5D));
     }
 }

@@ -42,10 +42,6 @@ fn inter_line(
         .child(label.into())
 }
 
-fn today_card_bg() -> Rgba {
-    surface_rgba(surface::today_card())
-}
-
 struct CodeBlockCardProps<'a> {
     source: &'a str,
     language: Option<&'a str>,
@@ -72,7 +68,7 @@ fn code_block_card_el(
         clipboard_text,
     } = props;
     let paint = surface::pro_stream_code_card(language);
-    let plain = surface::SurfaceColor::Opaque(0xCF_D8_E6);
+    let plain = surface::ObsidianText::Primary.color();
     let mut source_row = h_flex().flex_wrap().w_full();
     for span in surface::code_syntax_spans(source, language) {
         let color = span.color.unwrap_or(plain);
@@ -239,9 +235,9 @@ impl XbabelHubView {
                         .p_2()
                         .gap_1()
                         .rounded_md()
-                        .bg(rgb(PANEL_BG))
+                        .bg(surface_rgba(surface::ObsidianElevation::Elevated.color()))
                         .border_1()
-                        .border_color(rgb(BORDER_HEX))
+                        .border_color(surface_rgba(surface::ObsidianBorder::Default.color()))
                         .when(rows.is_empty(), |panel| {
                             panel.child(Self::shell_text(
                                 meta,
@@ -274,9 +270,9 @@ impl XbabelHubView {
                                 .gap_2()
                                 .p_2()
                                 .rounded_sm()
-                                .bg(rgb(RAIL_BG))
+                                .bg(surface_rgba(surface::ObsidianElevation::Panel.color()))
                                 .border_1()
-                                .border_color(rgb(BORDER_HEX))
+                                .border_color(surface_rgba(surface::ObsidianBorder::Subtle.color()))
                                 .child(
                                     v_flex()
                                         .id(("directory-hit-open", idx))
@@ -2165,15 +2161,16 @@ impl XbabelHubView {
             let hangup_label = self.hub.calls_hangup_label();
             let call_health = self.hub.call_health_indicator();
             let warning = surface::status(surface::StatusRole::Warning);
+            let warn_banner = surface::status_banner_paint(surface::StatusRole::Warning);
             let paints = self.chats_and_calls_paints();
             let body = self.shell_face(surface::ShellPage::Calls, surface::ShellStep::Body);
             let meta = self.shell_face(surface::ShellPage::Calls, surface::ShellStep::Meta);
             h_flex()
                 .p_3()
                 .rounded_md()
-                .bg(rgb(AMBER_WARN_BG))
+                .bg(surface_rgba(warn_banner.background))
                 .border_1()
-                .border_color(surface_rgba(warning.color))
+                .border_color(surface_rgba(warn_banner.border))
                 .when_some(warning.button_background, |row, background| {
                     row.bg(surface_rgba(background))
                 })
@@ -2200,11 +2197,15 @@ impl XbabelHubView {
                                     .px_2()
                                     .py_0p5()
                                     .rounded_sm()
-                                    .bg(rgb(BG_NAVY))
+                                    .bg(surface_rgba(surface::ObsidianElevation::Panel.color()))
                                     .border_1()
-                                    .border_color(color.unwrap_or_else(|| rgb(BORDER_HEX)))
+                                    .border_color(color.unwrap_or_else(|| {
+                                        surface_rgba(surface::ObsidianBorder::Default.color())
+                                    }))
                                     .text_xs()
-                                    .text_color(color.unwrap_or_else(|| rgb(TEXT_MAIN)))
+                                    .text_color(color.unwrap_or_else(|| {
+                                        surface_rgba(surface::ObsidianText::Primary.color())
+                                    }))
                                     .child(health.summary),
                             )
                         }),
@@ -2615,12 +2616,13 @@ impl XbabelHubView {
             ));
         }
 
+        let cal = surface::calendar_obsidian_surface();
         v_flex()
             .p_4()
             .rounded_lg()
-            .bg(rgb(PANEL_BG))
+            .bg(surface_rgba(surface::ObsidianElevation::Elevated.color()))
             .border_1()
-            .border_color(rgb(BORDER_HEX))
+            .border_color(surface_rgba(cal.card_border))
             .gap_3()
             .child(
                 h_flex()
@@ -2664,7 +2666,7 @@ impl XbabelHubView {
                     .child(
                         div()
                             .text_xs()
-                            .text_color(rgb(TEXT_MUTED))
+                            .text_color(surface_rgba(surface::ObsidianText::Secondary.color()))
                             .child(self.hub.calendar_repeat_label()),
                     )
                     .children(repeat_buttons),
@@ -2676,7 +2678,7 @@ impl XbabelHubView {
                     .child(
                         div()
                             .text_xs()
-                            .text_color(rgb(TEXT_MUTED))
+                            .text_color(surface_rgba(surface::ObsidianText::Secondary.color()))
                             .child(self.hub.calendar_online_meeting()),
                     )
                     .child(Self::pill_button(
@@ -2726,7 +2728,7 @@ impl XbabelHubView {
                         .child(
                             div()
                                 .text_xs()
-                                .text_color(rgb(TEXT_MUTED))
+                                .text_color(surface_rgba(surface::ObsidianText::Secondary.color()))
                                 .child(self.hub.calendar_extra_calendars()),
                         )
                         .children(extra_buttons),
@@ -2771,7 +2773,9 @@ impl XbabelHubView {
                         el.child(
                             div()
                                 .text_xs()
-                                .text_color(rgb(AMBER_WARN_TEXT))
+                                .text_color(surface_rgba(
+                                    surface::status(surface::StatusRole::Warning).color,
+                                ))
                                 .child(status),
                         )
                     }),
@@ -2783,12 +2787,17 @@ impl XbabelHubView {
         selected_id: Option<&str>,
         cx: &mut Context<Self>,
     ) -> impl IntoElement {
+        let cal = surface::calendar_obsidian_surface();
         let all_day: Vec<&UnifiedEvent> = events
             .iter()
             .copied()
             .filter(|e| e.all_day_date.is_some())
             .collect();
         let positioned = layout_day_events(events);
+        let now_local = Local::now();
+        let now_minute = (now_local.hour() as f32 * 60.0) + now_local.minute() as f32;
+        let now_top_px = ((now_minute - 360.0).max(0.0) / 960.0 * 480.0).min(508.0);
+        let show_now_line = self.hub.anchor_date() == hub_civil_today(&self.hub);
 
         v_flex()
             .flex_1()
@@ -2800,9 +2809,9 @@ impl XbabelHubView {
                         .children(all_day.into_iter().enumerate().map(|(idx, ev)| {
                             let ev_id = ev.id.clone();
                             let border = if selected_id == Some(ev.id.as_str()) {
-                                GOLD
+                                surface::ObsidianAccent::Champagne.color()
                             } else {
-                                BORDER_HEX
+                                cal.card_border
                             };
                             div()
                                 .id(("ad-ev", idx))
@@ -2811,7 +2820,7 @@ impl XbabelHubView {
                                 .rounded_md()
                                 .bg(surface_rgba(surface::calendar_card()))
                                 .border_1()
-                                .border_color(rgb(border))
+                                .border_color(surface_rgba(border))
                                 .text_xs()
                                 .font_semibold()
                                 .cursor_pointer()
@@ -2829,17 +2838,24 @@ impl XbabelHubView {
                     .w_full()
                     .h(px(520.))
                     .rounded_lg()
-                    .bg(rgb(PANEL_BG))
+                    .bg(surface_rgba(cal.cell_bg))
                     .border_1()
-                    .border_color(rgb(BORDER_HEX))
+                    .border_color(surface_rgba(cal.grid_border))
                     .children(positioned.into_iter().enumerate().map(|(idx, pos)| {
                         let ev = pos.event;
                         let ev_id = ev.id.clone();
-                        let border = if selected_id == Some(ev.id.as_str()) {
-                            GOLD
-                        } else {
-                            BORDER_HEX
-                        };
+                        let source_hex = self
+                            .hub
+                            .config()
+                            .calendar_sources
+                            .iter()
+                            .find(|src| ev.source_accounts.contains(&src.account_id))
+                            .map(|src| parse_hex_color(&src.color_hex))
+                            .unwrap_or(0xD4_A8_4B);
+                        let card_paint = surface::calendar_event_card(
+                            source_hex,
+                            selected_id == Some(ev.id.as_str()),
+                        );
                         let local_start = DateTime::from_timestamp(ev.start_epoch_secs, 0)
                             .map(|dt| dt.with_timezone(&Local))
                             .unwrap_or_else(Local::now);
@@ -2870,9 +2886,11 @@ impl XbabelHubView {
                             .h(px(height_px))
                             .p_2()
                             .rounded_md()
-                            .bg(surface_rgba(surface::calendar_card()))
+                            .bg(surface_rgba(card_paint.fill))
                             .border_1()
-                            .border_color(rgb(border))
+                            .border_color(surface_rgba(card_paint.border))
+                            .border_l(px(f32::from(card_paint.left_bar_width_px)))
+                            .border_color(surface_rgba(card_paint.left_bar_color))
                             .cursor_pointer()
                             .on_click(cx.listener(move |this, _, _, cx| {
                                 this.hub.select_event(&ev_id);
@@ -2882,33 +2900,65 @@ impl XbabelHubView {
                                 div()
                                     .text_xs()
                                     .font_semibold()
-                                    .text_color(rgb(TEXT_MAIN))
+                                    .text_color(surface_rgba(card_paint.title_color))
                                     .child(ev.title.clone()),
                             )
                             .child(
                                 div()
+                                    .font_family(card_paint.time_font_family)
                                     .text_xs()
-                                    .text_color(rgb(TEXT_MUTED))
+                                    .text_color(surface_rgba(card_paint.time_color))
                                     .child(format_event_time(&self.hub, ev)),
                             )
-                    })),
+                    }))
+                    .when(show_now_line, |grid| {
+                        grid.child(
+                            h_flex()
+                                .id("calendar-day-now-line")
+                                .absolute()
+                                .top(px(now_top_px + 8.0))
+                                .left_0()
+                                .right_0()
+                                .items_center()
+                                .child(
+                                    div()
+                                        .w(px(7.))
+                                        .h(px(7.))
+                                        .rounded_full()
+                                        .bg(surface_rgba(cal.now_line_color)),
+                                )
+                                .child(
+                                    div()
+                                        .flex_1()
+                                        .h(px(f32::from(cal.now_line_height_px)))
+                                        .bg(surface_rgba(cal.now_line_color)),
+                                ),
+                        )
+                    }),
             )
     }
     fn calendar_week_rail(&self, stage: &controller::CalendarStage) -> impl IntoElement {
+        let cal = surface::calendar_obsidian_surface();
         let first = NaiveDate::from_ymd_opt(stage.mini_month.year, stage.mini_month.month, 1)
             .unwrap_or_else(|| self.hub.anchor_date());
         let grid_start = first.week(Weekday::Mon).first_day();
         v_flex()
-            .w(px(168.))
+            .w(px(176.))
+            .p_3()
+            .rounded_lg()
+            .bg(surface_rgba(cal.sidebar_bg))
+            .border_1()
+            .border_color(surface_rgba(cal.grid_border))
             .gap_3()
             .child(
                 v_flex()
                     .gap_1()
                     .child(
                         div()
+                            .font_family(cal.mono_font_family)
                             .text_xs()
                             .font_semibold()
-                            .text_color(rgb(TEXT_MAIN))
+                            .text_color(surface_rgba(surface::ObsidianText::Primary.color()))
                             .child(format!(
                                 "{:02}.{}",
                                 stage.mini_month.month, stage.mini_month.year
@@ -2920,8 +2970,13 @@ impl XbabelHubView {
                             let in_month = day.month() == first.month();
                             div()
                                 .w(px(18.))
+                                .font_family(cal.mono_font_family)
                                 .text_xs()
-                                .text_color(rgb(if in_month { TEXT_MAIN } else { TEXT_MUTED }))
+                                .text_color(surface_rgba(if in_month {
+                                    surface::ObsidianText::Primary.color()
+                                } else {
+                                    surface::ObsidianText::Muted.color()
+                                }))
                                 .child(if in_month {
                                     day.format("%d").to_string()
                                 } else {
@@ -2949,7 +3004,9 @@ impl XbabelHubView {
                             .child(
                                 div()
                                     .text_xs()
-                                    .text_color(rgb(TEXT_MAIN))
+                                    .text_color(surface_rgba(
+                                        surface::ObsidianText::Primary.color(),
+                                    ))
                                     .child(source.name.clone()),
                             )
                     })),
@@ -2963,6 +3020,7 @@ impl XbabelHubView {
         let stage = self.hub.calendar_stage();
         let visible = self.hub.visible_events();
         let today = hub_civil_today(&self.hub);
+        let cal = surface::calendar_obsidian_surface();
         let line = surface::calendar_today_line();
         let columns = usize::from(surface::calendar_week_grid_days());
         let rail = self.calendar_week_rail(&stage);
@@ -2982,7 +3040,7 @@ impl XbabelHubView {
                             let header_color = if is_today {
                                 surface_rgba(line.color)
                             } else {
-                                rgb(TEXT_MAIN)
+                                surface_rgba(surface::ObsidianText::Primary.color())
                             };
                             v_flex()
                                 .flex_1()
@@ -2990,12 +3048,12 @@ impl XbabelHubView {
                                 .h_full()
                                 .p_2()
                                 .rounded_md()
-                                .bg(rgb(PANEL_BG))
+                                .bg(surface_rgba(cal.cell_bg))
                                 .border_1()
                                 .border_color(if is_today {
-                                    surface_rgba(line.color)
+                                    surface_rgba(surface::ObsidianAccent::Border.color())
                                 } else {
-                                    rgb(BORDER_HEX)
+                                    surface_rgba(cal.grid_border)
                                 })
                                 .when_some(line.fill.filter(|_| is_today), |column, fill| {
                                     column.bg(surface_rgba(fill))
@@ -3008,6 +3066,27 @@ impl XbabelHubView {
                                         .text_color(header_color)
                                         .child(self.hub.calendar_day_heading(day.date)),
                                 )
+                                .when(is_today, |column| {
+                                    column.child(
+                                        h_flex()
+                                            .id("calendar-week-now-line")
+                                            .w_full()
+                                            .items_center()
+                                            .child(
+                                                div()
+                                                    .w(px(6.))
+                                                    .h(px(6.))
+                                                    .rounded_full()
+                                                    .bg(surface_rgba(cal.now_line_color)),
+                                            )
+                                            .child(
+                                                div()
+                                                    .flex_1()
+                                                    .h(px(f32::from(cal.now_line_height_px)))
+                                                    .bg(surface_rgba(cal.now_line_color)),
+                                            ),
+                                    )
+                                })
                                 .children(day.events.iter().enumerate().filter_map(
                                     |(ev_idx, event)| {
                                         let ev = visible
@@ -3020,20 +3099,18 @@ impl XbabelHubView {
                                             .as_deref()
                                             .map(|day| self.hub.calendar_all_day_dated(day))
                                             .unwrap_or_default();
-                                        let source = surface::calendar_source_color(
+                                        let card_paint = surface::calendar_event_card(
                                             parse_hex_color(&event.color_hex),
+                                            selected_id == Some(ev.id.as_str()),
                                         );
                                         Some(
-                                            div()
+                                            h_flex()
                                                 .id(("wk-ev", day_idx * 100 + ev_idx))
-                                                .p_2()
                                                 .rounded_sm()
-                                                .bg(surface_rgba(surface::calendar_card()))
+                                                .overflow_hidden()
+                                                .bg(surface_rgba(card_paint.fill))
                                                 .border_1()
-                                                .border_color(surface_rgba(source))
-                                                .when(selected_id == Some(ev.id.as_str()), |card| {
-                                                    card.border_2()
-                                                })
+                                                .border_color(surface_rgba(card_paint.border))
                                                 .cursor_pointer()
                                                 .on_click(cx.listener(move |this, _, _, cx| {
                                                     this.hub.select_event(&ev_id);
@@ -3041,15 +3118,42 @@ impl XbabelHubView {
                                                 }))
                                                 .child(
                                                     div()
-                                                        .text_xs()
-                                                        .font_semibold()
-                                                        .child(ev.title.clone()),
+                                                        .w(px(f32::from(
+                                                            card_paint.left_bar_width_px,
+                                                        )))
+                                                        .flex_shrink_0()
+                                                        .h_full()
+                                                        .bg(surface_rgba(
+                                                            card_paint.left_bar_color,
+                                                        )),
                                                 )
                                                 .child(
-                                                    div()
-                                                        .text_xs()
-                                                        .text_color(rgb(TEXT_MUTED))
-                                                        .child(format_short_time(ev, &all_day)),
+                                                    v_flex()
+                                                        .flex_1()
+                                                        .min_w_0()
+                                                        .p_2()
+                                                        .child(
+                                                            div()
+                                                                .text_xs()
+                                                                .font_semibold()
+                                                                .text_color(surface_rgba(
+                                                                    card_paint.title_color,
+                                                                ))
+                                                                .child(ev.title.clone()),
+                                                        )
+                                                        .child(
+                                                            div()
+                                                                .font_family(
+                                                                    card_paint.time_font_family,
+                                                                )
+                                                                .text_xs()
+                                                                .text_color(surface_rgba(
+                                                                    card_paint.time_color,
+                                                                ))
+                                                                .child(format_short_time(
+                                                                    ev, &all_day,
+                                                                )),
+                                                        ),
                                                 ),
                                         )
                                     },
@@ -3064,6 +3168,7 @@ impl XbabelHubView {
         selected_id: Option<&str>,
         cx: &mut Context<Self>,
     ) -> impl IntoElement {
+        let cal = surface::calendar_obsidian_surface();
         let first_of_month = NaiveDate::from_ymd_opt(
             self.hub.anchor_date().year(),
             self.hub.anchor_date().month(),
@@ -3087,15 +3192,24 @@ impl XbabelHubView {
                     .min_w(calendar_grid_column_min_w())
                     .p_2()
                     .rounded_sm()
-                    .bg(rgb(if in_month { PANEL_BG } else { RAIL_BG }))
+                    .bg(surface_rgba(if in_month {
+                        cal.cell_bg
+                    } else {
+                        cal.out_of_month_bg
+                    }))
                     .border_1()
-                    .border_color(rgb(BORDER_HEX))
+                    .border_color(surface_rgba(cal.grid_border))
                     .gap_1()
                     .child(
                         div()
+                            .font_family(cal.mono_font_family)
                             .text_xs()
                             .font_semibold()
-                            .text_color(rgb(if in_month { TEXT_MAIN } else { TEXT_MUTED }))
+                            .text_color(surface_rgba(if in_month {
+                                surface::ObsidianText::Primary.color()
+                            } else {
+                                surface::ObsidianText::Muted.color()
+                            }))
                             .child(day.format("%d").to_string()),
                     )
                     .children(
@@ -3105,26 +3219,45 @@ impl XbabelHubView {
                             .enumerate()
                             .map(|(ev_idx, ev)| {
                                 let ev_id = ev.id.clone();
-                                let border = if selected_id == Some(ev.id.as_str()) {
-                                    GOLD
-                                } else {
-                                    BORDER_HEX
-                                };
-                                div()
+                                let source_hex = self
+                                    .hub
+                                    .config()
+                                    .calendar_sources
+                                    .iter()
+                                    .find(|src| ev.source_accounts.contains(&src.account_id))
+                                    .map(|src| parse_hex_color(&src.color_hex))
+                                    .unwrap_or(0xD4_A8_4B);
+                                let card_paint = surface::calendar_event_card(
+                                    source_hex,
+                                    selected_id == Some(ev.id.as_str()),
+                                );
+                                h_flex()
                                     .id(("mo-ev", (row * 7 + col) as usize * 10 + ev_idx))
-                                    .px_1()
-                                    .py_0p5()
                                     .rounded_sm()
-                                    .bg(surface_rgba(surface::calendar_card()))
+                                    .overflow_hidden()
+                                    .bg(surface_rgba(card_paint.fill))
                                     .border_1()
-                                    .border_color(rgb(border))
-                                    .text_xs()
+                                    .border_color(surface_rgba(card_paint.border))
                                     .cursor_pointer()
                                     .on_click(cx.listener(move |this, _, _, cx| {
                                         this.hub.select_event(&ev_id);
                                         cx.notify();
                                     }))
-                                    .child(ev.title.clone())
+                                    .child(
+                                        div()
+                                            .w(px(f32::from(card_paint.left_bar_width_px)))
+                                            .flex_shrink_0()
+                                            .h_full()
+                                            .bg(surface_rgba(card_paint.left_bar_color)),
+                                    )
+                                    .child(
+                                        div()
+                                            .px_1p5()
+                                            .py_0p5()
+                                            .text_xs()
+                                            .text_color(surface_rgba(card_paint.title_color))
+                                            .child(ev.title.clone()),
+                                    )
                             }),
                     )
             }))
@@ -3135,6 +3268,7 @@ impl XbabelHubView {
         paints: &mut TodayPaints,
         cx: &mut Context<Self>,
     ) -> impl IntoElement + use<> {
+        let today_surface = surface::today_obsidian_surface();
         match self.hub.today_slot(Local::now()) {
             controller::TodaySlot::Empty => div()
                 .id("today-slot")
@@ -3142,9 +3276,9 @@ impl XbabelHubView {
                 .h(px(88.))
                 .p_4()
                 .rounded_lg()
-                .bg(today_card_bg())
+                .bg(surface_rgba(today_surface.hero_bg))
                 .border_1()
-                .border_color(rgb(BORDER_HEX))
+                .border_color(surface_rgba(today_surface.hero_border))
                 .child(inter_line(
                     surface::TypeStep::Body,
                     self.step_size(surface::ShellStep::Body),
@@ -3281,9 +3415,9 @@ impl XbabelHubView {
                     .h(px(slot_h))
                     .p_4()
                     .rounded_lg()
-                    .bg(today_card_bg())
+                    .bg(surface_rgba(today_surface.hero_bg))
                     .border_1()
-                    .border_color(rgb(BORDER_HEX))
+                    .border_color(surface_rgba(today_surface.hero_border))
                     .justify_between()
                     .gap_2()
                     .child(
@@ -3328,9 +3462,9 @@ impl XbabelHubView {
                     .h(px(88.))
                     .p_4()
                     .rounded_lg()
-                    .bg(today_card_bg())
+                    .bg(surface_rgba(today_surface.hero_bg))
                     .border_1()
-                    .border_color(rgb(BORDER_HEX))
+                    .border_color(surface_rgba(today_surface.hero_border))
                     .flex()
                     .items_center()
                     .justify_between()
@@ -3359,9 +3493,9 @@ impl XbabelHubView {
                     .h(px(88.))
                     .p_4()
                     .rounded_lg()
-                    .bg(today_card_bg())
+                    .bg(surface_rgba(today_surface.hero_bg))
                     .border_1()
-                    .border_color(rgb(BORDER_HEX))
+                    .border_color(surface_rgba(today_surface.hero_border))
                     .flex()
                     .items_center()
                     .justify_between()
@@ -3414,6 +3548,7 @@ impl XbabelHubView {
         paints: &mut TodayPaints,
         cx: &mut Context<Self>,
     ) -> impl IntoElement + use<> {
+        let today_surface = surface::today_obsidian_surface();
         let agenda = self.hub.today_agenda(Local::now());
         if self.hub.selected_event().is_some() {
             self.render_today_inspector(paints, cx).into_any_element()
@@ -3423,9 +3558,9 @@ impl XbabelHubView {
                 .flex_1()
                 .p_4()
                 .rounded_lg()
-                .bg(today_card_bg())
+                .bg(surface_rgba(today_surface.card_bg))
                 .border_1()
-                .border_color(rgb(BORDER_HEX))
+                .border_color(surface_rgba(today_surface.card_border))
                 .child(inter_line(
                     surface::TypeStep::Body,
                     self.step_size(surface::ShellStep::Body),
@@ -3439,7 +3574,7 @@ impl XbabelHubView {
                 .gap_2()
                 .children(agenda.into_iter().enumerate().map(|(idx, row)| {
                     let event_id = row.event_id.clone();
-                    let dot = (!row.source_color_hex.is_empty()).then(|| {
+                    let bar = (!row.source_color_hex.is_empty()).then(|| {
                         surface::calendar_source_color(parse_hex_color(&row.source_color_hex))
                     });
                     h_flex()
@@ -3448,28 +3583,33 @@ impl XbabelHubView {
                         .gap_3()
                         .p_3()
                         .rounded_md()
-                        .bg(today_card_bg())
+                        .bg(surface_rgba(today_surface.card_bg))
                         .border_1()
-                        .border_color(rgb(BORDER_HEX))
+                        .border_color(surface_rgba(today_surface.card_border))
                         .cursor_pointer()
                         .on_click(cx.listener(move |this, _, _, cx| {
                             this.hub.select_event(&event_id);
                             cx.notify();
                         }))
-                        .when_some(dot, |el, color| {
+                        .when_some(bar, |el, color| {
                             el.child(
                                 div()
-                                    .w(px(12.))
-                                    .h(px(12.))
+                                    .w(px(f32::from(today_surface.agenda_bar_width_px)))
+                                    .h(px(20.))
                                     .rounded_full()
                                     .bg(surface_rgba(color)),
                             )
                         })
-                        .child(div().min_w(px(96.)).child(inter_line(
-                            surface::TypeStep::Meta,
-                            self.step_size(surface::ShellStep::Meta),
-                            row.time_label,
-                        )))
+                        .child(
+                            div()
+                                .min_w(px(96.))
+                                .font_family(today_surface.time_font_family)
+                                .child(inter_line(
+                                    surface::TypeStep::Meta,
+                                    self.step_size(surface::ShellStep::Meta),
+                                    row.time_label,
+                                )),
+                        )
                         .child(inter_line(
                             surface::TypeStep::Body,
                             self.step_size(surface::ShellStep::Body),
@@ -3485,6 +3625,7 @@ impl XbabelHubView {
         selected_id: Option<&str>,
         cx: &mut Context<Self>,
     ) -> impl IntoElement {
+        let cal = surface::calendar_obsidian_surface();
         v_flex()
             .flex_1()
             .gap_2()
@@ -3492,7 +3633,11 @@ impl XbabelHubView {
                 let ev_id = ev.id.clone();
                 let join_ev_id = ev.id.clone();
                 let is_selected = selected_id == Some(ev.id.as_str());
-                let border = if is_selected { GOLD } else { BORDER_HEX };
+                let border = if is_selected {
+                    surface::ObsidianAccent::Champagne.color()
+                } else {
+                    cal.grid_border
+                };
                 let first_link = ev.meeting_links.first().cloned();
                 let platform_badge = first_link
                     .as_ref()
@@ -3504,9 +3649,9 @@ impl XbabelHubView {
                     .id(("ev-row", idx))
                     .p_3()
                     .rounded_md()
-                    .bg(rgb(PANEL_BG))
+                    .bg(surface_rgba(cal.cell_bg))
                     .border_1()
-                    .border_color(rgb(border))
+                    .border_color(surface_rgba(border))
                     .cursor_pointer()
                     .on_click(cx.listener(move |this, _, _, cx| {
                         this.hub.select_event(&ev_id);
@@ -3563,10 +3708,14 @@ impl XbabelHubView {
                             ),
                     )
                     .child(
-                        div().text_xs().text_color(rgb(TEXT_MUTED)).child(
-                            self.hub
-                                .calendar_agenda_meta(&time_summary, ev.source_accounts.len()),
-                        ),
+                        div()
+                            .font_family(cal.mono_font_family)
+                            .text_xs()
+                            .text_color(surface_rgba(surface::ObsidianText::Secondary.color()))
+                            .child(
+                                self.hub
+                                    .calendar_agenda_meta(&time_summary, ev.source_accounts.len()),
+                            ),
                     )
             }))
     }
@@ -3575,6 +3724,7 @@ impl XbabelHubView {
         paints: &mut TodayPaints,
         cx: &mut Context<Self>,
     ) -> impl IntoElement + use<> {
+        let today_surface = surface::today_obsidian_surface();
         let column = self.hub.today_unread_column();
         let rows = if column.rows.is_empty() {
             inter_line(
@@ -3592,9 +3742,9 @@ impl XbabelHubView {
                         .id(("today-unread", idx))
                         .p_3()
                         .rounded_md()
-                        .bg(today_card_bg())
+                        .bg(surface_rgba(today_surface.card_bg))
                         .border_1()
-                        .border_color(rgb(BORDER_HEX))
+                        .border_color(surface_rgba(today_surface.card_border))
                         .cursor_pointer()
                         .on_click(cx.listener(move |this, _, _, cx| {
                             let _ = this.hub.open_today_unread(&conversation_id);
@@ -3629,13 +3779,19 @@ impl XbabelHubView {
                                         .gap_2()
                                         .items_center()
                                         .child(
-                                            div().px_2().rounded_full().bg(rgb(BORDER_HEX)).child(
-                                                inter_line(
+                                            div()
+                                                .px_2()
+                                                .rounded_full()
+                                                .bg(surface_rgba(today_surface.elevated_bg))
+                                                .border_1()
+                                                .border_color(surface_rgba(
+                                                    today_surface.card_border,
+                                                ))
+                                                .child(inter_line(
                                                     surface::TypeStep::Meta,
                                                     self.step_size(surface::ShellStep::Meta),
                                                     row.account_badge.clone(),
-                                                ),
-                                            ),
+                                                )),
                                         )
                                         .child(inter_line(
                                             surface::TypeStep::Meta,
@@ -3724,7 +3880,7 @@ impl XbabelHubView {
             div()
                 .text_lg()
                 .font_bold()
-                .text_color(rgb(TEXT_MAIN))
+                .text_color(surface_rgba(surface::ObsidianText::Primary.color()))
                 .child(heading)
                 .into_any_element()
         }
@@ -3863,7 +4019,7 @@ impl XbabelHubView {
             .justify_between()
             .pb_3()
             .border_b_1()
-            .border_color(rgb(BORDER_HEX))
+            .border_color(surface_rgba(surface::ObsidianBorder::Subtle.color()))
             .child(
                 h_flex()
                     .items_center()
@@ -4048,7 +4204,7 @@ impl XbabelHubView {
                         .rounded_lg()
                         .bg(surface_rgba(surface::calendar_card()))
                         .border_1()
-                        .border_color(rgb(BORDER_HEX))
+                        .border_color(surface_rgba(surface::ObsidianBorder::Default.color()))
                         .child(
                             div()
                                 .font_family(body.family)
@@ -4425,6 +4581,7 @@ impl XbabelHubView {
         paints: &mut TodayPaints,
         cx: &mut Context<Self>,
     ) -> impl IntoElement + use<> {
+        let today_surface = surface::today_obsidian_surface();
         let back = paints.take();
         v_flex()
             .id("today-inspector")
@@ -4433,9 +4590,9 @@ impl XbabelHubView {
             .gap_3()
             .p_4()
             .rounded_lg()
-            .bg(today_card_bg())
+            .bg(surface_rgba(today_surface.card_bg))
             .border_1()
-            .border_color(rgb(BORDER_HEX))
+            .border_color(surface_rgba(today_surface.card_border))
             .child(self.today_role_button(
                 "today-back-to-agenda",
                 self.hub.today_back_to_agenda(),
@@ -4565,7 +4722,7 @@ impl XbabelHubView {
                     } else {
                         div()
                             .text_xs()
-                            .text_color(rgb(TEXT_MUTED))
+                            .text_color(surface_rgba(surface::ObsidianText::Secondary.color()))
                             .child(format_event_time(&self.hub, ev))
                             .into_any_element()
                     })
@@ -4647,13 +4804,16 @@ impl XbabelHubView {
                         )
                     })
                     .when(!conflicts.is_empty(), |el| {
+                        let warn = surface::status_banner_paint(surface::StatusRole::Warning);
                         el.child(
                             div()
                                 .p_2()
                                 .rounded_md()
-                                .bg(rgb(AMBER_WARN_BG))
+                                .bg(surface_rgba(warn.background))
+                                .border_1()
+                                .border_color(surface_rgba(warn.border))
                                 .text_xs()
-                                .text_color(rgb(AMBER_WARN_TEXT))
+                                .text_color(surface_rgba(warn.text))
                                 .child(self.hub.calendar_conflict_line(&conflict_names)),
                         )
                     })
@@ -4724,7 +4884,9 @@ impl XbabelHubView {
                                 .child(
                                     div()
                                         .text_xs()
-                                        .text_color(rgb(TEXT_MUTED))
+                                        .text_color(surface_rgba(
+                                            surface::ObsidianText::Secondary.color(),
+                                        ))
                                         .child(self.hub.calendar_rsvp()),
                                 )
                                 .child(
@@ -4787,7 +4949,7 @@ impl XbabelHubView {
             }
             None => div()
                 .text_xs()
-                .text_color(rgb(TEXT_MUTED))
+                .text_color(surface_rgba(surface::ObsidianText::Secondary.color()))
                 .child(self.hub.calendar_select_prompt())
                 .into_any_element(),
         }
@@ -4798,16 +4960,16 @@ impl XbabelHubView {
             .w(inspector_w)
             .flex_none()
             .h_full()
-            .bg(rgb(RAIL_BG))
+            .bg(surface_rgba(surface::ObsidianElevation::Panel.color()))
             .border_l_1()
-            .border_color(rgb(BORDER_HEX))
+            .border_color(surface_rgba(surface::ObsidianBorder::Subtle.color()))
             .p_4()
             .gap_3()
             .child(
                 div()
                     .text_xs()
                     .font_semibold()
-                    .text_color(rgb(TEXT_MUTED))
+                    .text_color(surface_rgba(surface::ObsidianText::Secondary.color()))
                     .child(self.hub.calendar_inspector()),
             )
             .child(self.inspector_details(None, cx))

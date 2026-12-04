@@ -8,12 +8,12 @@
 
 **Blocked by:** 01, 02
 
-**Status:** ready-for-agent
+**Status:** done
 
 **Touches:** `crates/xbabel-app/src/ui_calendar.rs`, `crates/xbabel-app/src/ui_call_cockpit.rs`, `crates/xbabel-app/src/ui_drafts.rs`, `crates/xbabel-app/src/ui_settings.rs`, `crates/xbabel-app/src/surface.rs`
 
-- [ ] **Today**, Calendar, **Calls**, Drafts, and **Settings** consume only Obsidian Craft roles from `surface.rs` (zero remaining `#091024`, `#16244C`, or `#F5C542` literals in `crates/xbabel-app/src/`).
-- [ ] Calendar preserves per-**CalendarSource** colors (desaturated fill + 3px left bar) and paints the current-time line in Champagne Gold (`#D4A84B`).
-- [ ] **Settings** toggles, account cards, and section navigation use Obsidian Craft elevation and hairline borders without altering **Settings** studio structure or persistence.
-- [ ] **Calls** idle view and live cockpit consume Obsidian Craft tokens while keeping existing widget placement and calling behavior intact.
-- [ ] `./scripts/check-agent-guardrails.sh` and `./scripts/quality-gate.sh` are green.
+- [x] **Today**, Calendar, **Calls**, Drafts, and **Settings** consume only Obsidian Craft roles from `surface.rs` (zero remaining `#091024`, `#16244C`, or `#F5C542` literals in `crates/xbabel-app/src/`).
+- [x] Calendar preserves per-**CalendarSource** colors (desaturated fill + 3px left bar) and paints the current-time line in Champagne Gold (`#D4A84B`).
+- [x] **Settings** toggles, account cards, and section navigation use Obsidian Craft elevation and hairline borders without altering **Settings** studio structure or persistence.
+- [x] **Calls** idle view and live cockpit consume Obsidian Craft tokens while keeping existing widget placement and calling behavior intact.
+- [x] `./scripts/check-agent-guardrails.sh` and `./scripts/quality-gate.sh` are green.

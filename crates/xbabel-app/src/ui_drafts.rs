@@ -34,6 +34,7 @@ impl XbabelHubView {
         }
 
         let geometry = surface::shell_geometry();
+        let obsidian = surface::drafts_obsidian_surface();
         let preview_measure = surface::drafts_preview_content_max_measure_px();
         let list_scroll = surface::content_pane_scroll_ownership(
             surface::ContentPaneScrollRegion::DraftProposalDraftsList,
@@ -80,6 +81,11 @@ impl XbabelHubView {
                     .w(surface::shell_geometry_px(geometry.drafts_list_width_px))
                     .min_h_0()
                     .h_full()
+                    .p_3()
+                    .rounded_lg()
+                    .bg(surface_rgba(obsidian.list_panel_bg))
+                    .border_1()
+                    .border_color(surface_rgba(obsidian.border_subtle))
                     .gap_2()
                     .child(drafts_type(shell.page_header, self.hub.drafts_heading()))
                     .child(drafts_type(shell.meta, self.hub.drafts_context_filter()))
@@ -113,9 +119,9 @@ impl XbabelHubView {
                             .gap_3()
                             .p_4()
                             .rounded_lg()
-                            .bg(surface_rgba(shell.card))
+                            .bg(surface_rgba(obsidian.preview_card_bg))
                             .border_1()
-                            .border_color(rgb(BORDER_HEX))
+                            .border_color(surface_rgba(obsidian.border_default))
                             .child(drafts_type(
                                 shell.body,
                                 selected_kind.unwrap_or(self.hub.drafts_preview_title()),

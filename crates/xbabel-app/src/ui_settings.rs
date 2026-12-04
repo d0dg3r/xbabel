@@ -62,6 +62,7 @@ impl XbabelHubView {
     where
         V: Fn(&mut Self, &mut Window, &mut Context<Self>) + 'static,
     {
+        let obsidian = surface::settings_obsidian_surface();
         let paint = surface::settings_choice(if active {
             surface::NavigationState::Active
         } else {
@@ -79,9 +80,16 @@ impl XbabelHubView {
             .px_2()
             .py_1()
             .gap_0p5()
+            .rounded_md()
+            .border_1()
+            .border_color(Self::settings_rgba(if active {
+                obsidian.active_border
+            } else {
+                obsidian.border_subtle
+            }))
             .cursor_pointer()
             .when_some(paint.background, |row, background| {
-                row.rounded_md().bg(Self::settings_rgba(background))
+                row.bg(Self::settings_rgba(background))
             })
             .on_click(cx.listener(move |this, _, window, cx| {
                 on_click(this, window, cx);
@@ -132,6 +140,7 @@ impl XbabelHubView {
         let master_scroll = surface::content_pane_scroll_ownership(
             surface::ContentPaneScrollRegion::SettingsMaster,
         );
+        let obsidian = surface::settings_obsidian_surface();
         let mut list = v_flex()
             .id("settings-account-master")
             .w(px(280.))
@@ -142,9 +151,9 @@ impl XbabelHubView {
             .when(surface::vertical_scrollbar_owned(master_scroll), |el| {
                 el.overflow_y_scroll()
             })
-            .bg(Self::settings_rgba(surface::ChromeRole::Navy.color()))
+            .bg(Self::settings_rgba(obsidian.nav_panel_bg))
             .border_r_1()
-            .border_color(rgb(BORDER_HEX));
+            .border_color(Self::settings_rgba(obsidian.border_subtle));
         for group in groups {
             let heading = self.hub.settings_account_group_heading(group.context);
             list = list.child(
@@ -208,7 +217,9 @@ impl XbabelHubView {
                                     .font_family(body.family)
                                     .font_weight(FontWeight(600.))
                                     .text_size(px(11.))
-                                    .text_color(rgb(0xFFFFFF))
+                                    .text_color(Self::settings_rgba(
+                                        surface::ObsidianText::Primary.color(),
+                                    ))
                                     .child(account.provider_badge_code.clone()),
                             )
                             .child(
@@ -350,7 +361,9 @@ impl XbabelHubView {
             .rounded_lg()
             .bg(Self::settings_rgba(surface::settings_card()))
             .border_1()
-            .border_color(rgb(BORDER_HEX))
+            .border_color(Self::settings_rgba(
+    surface::settings_obsidian_surface().border_default,
+))
             .gap_3()
             .child(
                 h_flex()
@@ -373,7 +386,9 @@ impl XbabelHubView {
                                     .font_family(body.family)
                                     .font_weight(FontWeight(600.))
                                     .text_size(px(12.))
-                                    .text_color(rgb(0xFFFFFF))
+                                    .text_color(Self::settings_rgba(
+                                        surface::ObsidianText::Primary.color(),
+                                    ))
                                     .child(detail.provider_badge_code.clone()),
                             )
                             .child(
@@ -622,16 +637,19 @@ impl XbabelHubView {
                     }),
             );
         if let Some(banner) = detail.error_banner.clone() {
+            let warn = surface::status_banner_paint(surface::StatusRole::Warning);
             card = card.child(
                 div()
                     .id("settings-account-error-banner")
                     .p_3()
                     .rounded_md()
-                    .bg(rgb(AMBER_WARN_BG))
+                    .bg(Self::settings_rgba(warn.background))
+                    .border_1()
+                    .border_color(Self::settings_rgba(warn.border))
                     .font_family(meta.family)
                     .font_weight(FontWeight(f32::from(meta.weight)))
                     .text_size(px(f32::from(meta.size_px)))
-                    .text_color(rgb(AMBER_WARN_TEXT))
+                    .text_color(Self::settings_rgba(warn.text))
                     .child(banner),
             );
         }
@@ -2181,6 +2199,7 @@ impl XbabelHubView {
         let search_hits = self.hub.settings_search_hits();
         let search_empty = self.hub.settings_search_empty_result();
         let filled_gold = std::cell::Cell::new(false);
+        let obsidian = surface::settings_obsidian_surface();
         let mut areas = v_flex()
             .id("settings-area-navigation")
             .w(px(200.))
@@ -2189,9 +2208,9 @@ impl XbabelHubView {
             .gap_2()
             .p_4()
             .when(area_nav_hidden, |col| col.overflow_hidden())
-            .bg(Self::settings_rgba(surface::ChromeRole::Navy.color()))
+            .bg(Self::settings_rgba(obsidian.nav_panel_bg))
             .border_r_1()
-            .border_color(rgb(BORDER_HEX))
+            .border_color(Self::settings_rgba(obsidian.border_subtle))
             .child(Input::new(&self.settings_search_input));
         if let Some(message) = search_empty {
             areas = areas.child(
@@ -2325,7 +2344,9 @@ impl XbabelHubView {
                             .rounded_lg()
                             .bg(Self::settings_rgba(surface::settings_card()))
                             .border_1()
-                            .border_color(rgb(BORDER_HEX))
+                            .border_color(Self::settings_rgba(
+    surface::settings_obsidian_surface().border_default,
+))
                             .gap_3()
                             .child(
                                 div()
@@ -2447,7 +2468,9 @@ impl XbabelHubView {
                             .rounded_lg()
                             .bg(Self::settings_rgba(surface::settings_card()))
                             .border_1()
-                            .border_color(rgb(BORDER_HEX))
+                            .border_color(Self::settings_rgba(
+    surface::settings_obsidian_surface().border_default,
+))
                             .gap_3()
                             .child(
                                 h_flex()
@@ -2610,7 +2633,9 @@ impl XbabelHubView {
                     .rounded_lg()
                     .bg(Self::settings_rgba(surface::settings_card()))
                     .border_1()
-                    .border_color(rgb(BORDER_HEX))
+                    .border_color(Self::settings_rgba(
+    surface::settings_obsidian_surface().border_default,
+))
                     .gap_3()
                     .child(
                         div()
@@ -2795,7 +2820,7 @@ impl XbabelHubView {
                                         .border_color(Self::settings_rgba(if selected {
                                             surface::settings_body().color
                                         } else {
-                                            surface::ChromeRole::Navy.color()
+                                            surface::settings_obsidian_surface().border_default
                                         }))
                                         .cursor_pointer()
                                         .on_click(cx.listener(move |this, _, _, cx| {
@@ -2829,7 +2854,9 @@ impl XbabelHubView {
                         .rounded_lg()
                         .bg(Self::settings_rgba(surface::settings_card()))
                         .border_1()
-                        .border_color(rgb(BORDER_HEX))
+                        .border_color(Self::settings_rgba(
+    surface::settings_obsidian_surface().border_default,
+))
                         .gap_2()
                         .child(
                             div()
@@ -2926,7 +2953,9 @@ impl XbabelHubView {
                     .rounded_lg()
                     .bg(Self::settings_rgba(surface::settings_card()))
                     .border_1()
-                    .border_color(rgb(BORDER_HEX))
+                    .border_color(Self::settings_rgba(
+    surface::settings_obsidian_surface().border_default,
+))
                     .gap_2()
                     .child(
                         div()
@@ -3106,7 +3135,9 @@ impl XbabelHubView {
                         .rounded_lg()
                         .bg(Self::settings_rgba(surface::settings_card()))
                         .border_1()
-                        .border_color(rgb(BORDER_HEX))
+                        .border_color(Self::settings_rgba(
+    surface::settings_obsidian_surface().border_default,
+))
                         .gap_2()
                         .child(
                             div()
@@ -3249,7 +3280,9 @@ impl XbabelHubView {
                             .rounded_lg()
                             .bg(Self::settings_rgba(surface::settings_card()))
                             .border_1()
-                            .border_color(rgb(BORDER_HEX))
+                            .border_color(Self::settings_rgba(
+    surface::settings_obsidian_surface().border_default,
+))
                             .gap_3()
                             .child(
                                 div()
@@ -3422,7 +3455,9 @@ impl XbabelHubView {
                             .rounded_lg()
                             .bg(Self::settings_rgba(surface::settings_card()))
                             .border_1()
-                            .border_color(rgb(BORDER_HEX))
+                            .border_color(Self::settings_rgba(
+    surface::settings_obsidian_surface().border_default,
+))
                             .gap_3()
                             .child(
                                 div()
@@ -3699,7 +3734,9 @@ impl XbabelHubView {
                         .rounded_lg()
                         .bg(Self::settings_rgba(surface::settings_card()))
                         .border_1()
-                        .border_color(rgb(BORDER_HEX))
+                        .border_color(Self::settings_rgba(
+    surface::settings_obsidian_surface().border_default,
+))
                         .gap_3()
                         .child(
                             h_flex()
@@ -3970,7 +4007,9 @@ impl XbabelHubView {
             .rounded_lg()
             .bg(Self::settings_rgba(surface::settings_card()))
             .border_1()
-            .border_color(rgb(BORDER_HEX))
+            .border_color(Self::settings_rgba(
+    surface::settings_obsidian_surface().border_default,
+))
             .gap_3()
             .child(self.devices_switch_row(
                 "startup-login",
@@ -4048,7 +4087,9 @@ impl XbabelHubView {
             .rounded_lg()
             .bg(Self::settings_rgba(surface::settings_card()))
             .border_1()
-            .border_color(rgb(BORDER_HEX))
+            .border_color(Self::settings_rgba(
+    surface::settings_obsidian_surface().border_default,
+))
             .gap_3()
             .child(self.sync_interval_row(
                 "sync-interval",
@@ -4131,7 +4172,9 @@ impl XbabelHubView {
             .rounded_lg()
             .bg(Self::settings_rgba(surface::settings_card()))
             .border_1()
-            .border_color(rgb(BORDER_HEX))
+            .border_color(Self::settings_rgba(
+    surface::settings_obsidian_surface().border_default,
+))
             .gap_3()
             .child(self.devices_switch_row(
                 "notifications-sound",
@@ -4168,7 +4211,9 @@ impl XbabelHubView {
             .rounded_lg()
             .bg(Self::settings_rgba(surface::settings_card()))
             .border_1()
-            .border_color(rgb(BORDER_HEX))
+            .border_color(Self::settings_rgba(
+    surface::settings_obsidian_surface().border_default,
+))
             .gap_3()
             .child(
                 self.devices_choice_row(
@@ -4309,7 +4354,9 @@ impl XbabelHubView {
             .rounded_lg()
             .bg(Self::settings_rgba(surface::settings_card()))
             .border_1()
-            .border_color(rgb(BORDER_HEX))
+            .border_color(Self::settings_rgba(
+    surface::settings_obsidian_surface().border_default,
+))
             .gap_3()
             .child(
                 div()
