@@ -293,27 +293,6 @@ impl XbabelHubView {
             })
     }
 
-    pub(crate) fn render_calls_idle_side_column(&self, cx: &mut Context<Self>) -> impl IntoElement {
-        let arrangement = surface::calls_idle_arrangement();
-        let side_scroll =
-            surface::content_pane_scroll_ownership(surface::ContentPaneScrollRegion::CallsSide);
-        v_flex()
-            .w(surface::shell_geometry_px(arrangement.side_width_px))
-            .min_h_0()
-            .h_full()
-            .gap_2()
-            .child(
-                v_flex()
-                    .id("calls-side-scroll")
-                    .flex_1()
-                    .min_h_0()
-                    .when(surface::vertical_scrollbar_owned(side_scroll), |col| {
-                        col.overflow_y_scroll()
-                    })
-                    .child(self.render_session_starts("call-session", cx)),
-            )
-    }
-
     pub(crate) fn render_call_cockpit(
         &mut self,
         account_id: AccountId,

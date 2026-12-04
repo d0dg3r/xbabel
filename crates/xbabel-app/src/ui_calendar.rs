@@ -2176,16 +2176,24 @@ impl XbabelHubView {
     pub(crate) fn render_calls(&mut self, cx: &mut Context<Self>) -> impl IntoElement {
         let active_call = self.hub.active_call_account().cloned();
         let arrangement = surface::calls_idle_arrangement();
-        let shell_gap = surface::shell_geometry_px(surface::shell_geometry().gap_px);
+        let calls_surface = surface::calls_obsidian_surface();
         let paints = self.chats_and_calls_paints();
         let meta = self.shell_face(surface::ShellPage::Calls, surface::ShellStep::Meta);
         let error = surface::status(surface::StatusRole::Error);
+        let text_primary = surface_rgba(surface::ObsidianText::Primary.color());
+        let text_muted = surface_rgba(surface::ObsidianText::Muted.color());
+        let border_subtle = surface_rgba(calls_surface.border_subtle);
+        let border_default = surface_rgba(calls_surface.border_default);
+
         v_flex()
             .flex_1()
+            .h_full()
             .min_h_0()
-            .gap_2()
+            .min_w_0()
             .children(self.hub.chat_error().map(|err| {
                 div()
+                    .px(px(20.))
+                    .pt(px(10.))
                     .text_xs()
                     .text_color(surface_rgba(error.color))
                     .child(self.hub.settings_shown_message(err))
@@ -2193,41 +2201,118 @@ impl XbabelHubView {
             .child(if let Some(account_id) = active_call {
                 self.render_call_cockpit(account_id, cx).into_any_element()
             } else {
+                let stage_box = v_flex()
+                    .flex_1()
+                    .w_full()
+                    .min_h(px(320.))
+                    .rounded(px(10.))
+                    .bg(surface_rgba(calls_surface.stage_bg))
+                    .border_1()
+                    .border_color(border_default)
+                    .items_center()
+                    .justify_center()
+                    .gap(px(14.))
+                    .child(
+                        div()
+                            .size(px(56.))
+                            .rounded_full()
+                            .bg(surface_rgba(calls_surface.card_bg))
+                            .border_1()
+                            .border_color(border_default)
+                            .flex()
+                            .items_center()
+                            .justify_center()
+                            .child(
+                                svg()
+                                    .path(surface::LucideIcon::Phone.asset_path())
+                                    .size(px(22.))
+                                    .text_color(surface_rgba(
+                                        surface::ObsidianAccent::Champagne.color(),
+                                    )),
+                            ),
+                    )
+                    .child(
+                        div()
+                            .text_size(px(15.))
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .text_color(text_primary)
+                            .child(self.hub.calls_empty_label()),
+                    )
+                    .child(
+                        h_flex()
+                            .mt(px(8.))
+                            .px(px(12.))
+                            .py(px(6.))
+                            .gap(px(10.))
+                            .rounded_full()
+                            .bg(surface_rgba(calls_surface.floating_dock_bg))
+                            .border_1()
+                            .border_color(border_default)
+                            .items_center()
+                            .child(
+                                svg()
+                                    .path(surface::LucideIcon::Mic.asset_path())
+                                    .size(px(15.))
+                                    .text_color(text_muted),
+                            )
+                            .child(
+                                svg()
+                                    .path(surface::LucideIcon::Video.asset_path())
+                                    .size(px(15.))
+                                    .text_color(text_muted),
+                            ),
+                    );
+
                 h_flex()
                     .flex_1()
                     .h_full()
                     .min_h_0()
                     .w_full()
                     .items_stretch()
-                    .gap(shell_gap)
-                    .child(self.render_calls_idle_side_column(cx))
                     .child(
-                        h_flex()
+                        v_flex()
                             .flex_1()
                             .h_full()
                             .min_h_0()
                             .min_w_0()
-                            .items_stretch()
-                            .justify_center()
+                            .p(px(24.))
+                            .gap(px(16.))
                             .child(
-                                v_flex()
-                                    .w_full()
-                                    .max_w(surface::shell_geometry_px(
-                                        arrangement.main_max_measure_px,
-                                    ))
-                                    .flex_1()
-                                    .h_full()
-                                    .min_h_0()
-                                    .gap_3()
-                                    .child(self.render_compact_directory_search(
-                                        "call-idle",
-                                        meta,
-                                        &paints,
-                                        cx,
-                                    ))
-                                    .child(self.render_dial_and_speed_dials(meta, &paints, cx))
-                                    .child(self.render_call_history(meta, cx)),
-                            ),
+                                h_flex()
+                                    .items_center()
+                                    .justify_between()
+                                    .child(
+                                        div()
+                                            .text_size(px(15.))
+                                            .font_weight(FontWeight::SEMIBOLD)
+                                            .text_color(text_primary)
+                                            .child(self.hub.section_heading()),
+                                    ),
+                            )
+                            .child(stage_box),
+                    )
+                    .child(
+                        v_flex()
+                            .id("calls-right-panel")
+                            .w(surface::shell_geometry_px(arrangement.side_width_px))
+                            .flex_none()
+                            .h_full()
+                            .min_h_0()
+                            .overflow_y_scroll()
+                            .p(px(16.))
+                            .gap(px(16.))
+                            .bg(surface_rgba(calls_surface.side_panel_bg))
+                            .border_l_1()
+                            .border_color(border_subtle)
+                            .child(self.render_session_starts("call-session", cx))
+                            .child(self.render_compact_directory_search(
+                                "call-idle",
+                                meta,
+                                &paints,
+                                cx,
+                            ))
+                            .child(self.render_dial_and_speed_dials(meta, &paints, cx))
+                            .child(self.render_call_history(meta, cx)),
                     )
                     .into_any_element()
             })
@@ -3107,7 +3192,34 @@ impl XbabelHubView {
                                     .h_full()
                                     .bg(surface_rgba(card_paint.left_bar_color)),
                             )
-                            .child(
+                            .child(if height_px < 44.0 {
+                                h_flex()
+                                    .flex_1()
+                                    .min_w_0()
+                                    .px(px(7.))
+                                    .gap(px(6.))
+                                    .items_center()
+                                    .overflow_hidden()
+                                    .child(
+                                        div()
+                                            .flex_1()
+                                            .min_w_0()
+                                            .text_size(px(11.5))
+                                            .font_weight(FontWeight::SEMIBOLD)
+                                            .text_color(surface_rgba(card_paint.title_color))
+                                            .truncate()
+                                            .child(ev.title.clone()),
+                                    )
+                                    .child(
+                                        div()
+                                            .flex_none()
+                                            .font_family(card_paint.time_font_family)
+                                            .text_size(px(10.5))
+                                            .text_color(surface_rgba(card_paint.time_color))
+                                            .child(format_short_time(ev, &all_day)),
+                                    )
+                                    .into_any_element()
+                            } else {
                                 v_flex()
                                     .flex_1()
                                     .min_w_0()
@@ -3128,8 +3240,9 @@ impl XbabelHubView {
                                             .text_size(px(10.5))
                                             .text_color(surface_rgba(card_paint.time_color))
                                             .child(format_short_time(ev, &all_day)),
-                                    ),
-                            )
+                                    )
+                                    .into_any_element()
+                            })
                             .into_any_element(),
                     );
                 }
@@ -3866,6 +3979,11 @@ impl XbabelHubView {
         let all_chats = column.show_all_chats.then(|| paints.take());
         v_flex()
             .w(px(380.))
+            .p_4()
+            .rounded(px(9.))
+            .bg(surface_rgba(today_surface.card_bg))
+            .border_1()
+            .border_color(surface_rgba(today_surface.card_border))
             .gap_2()
             .child(rows)
             .when_some(all_chats, |column, paint| {
@@ -4431,7 +4549,7 @@ impl XbabelHubView {
 
         let flush_section = matches!(
             self.hub.section(),
-            HubSection::Chats | HubSection::Settings | HubSection::Drafts
+            HubSection::Chats | HubSection::Calls | HubSection::Settings | HubSection::Drafts
         );
         let flush_calendar = on_calendar && !self.editor_open;
         let mut root = v_flex().flex_1().h_full().min_h_0().min_w_0();

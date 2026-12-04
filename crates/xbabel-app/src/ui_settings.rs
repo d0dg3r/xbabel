@@ -493,6 +493,8 @@ impl XbabelHubView {
                                     .child(
                                         div()
                                             .id("settings-account-reauthentication-identity")
+                                            .min_w_0()
+                                            .truncate()
                                             .font_family(meta.family)
                                             .font_weight(FontWeight(f32::from(meta.weight)))
                                             .text_size(px(f32::from(meta.size_px)))
