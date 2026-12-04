@@ -1983,14 +1983,44 @@ impl XbabelHubView {
         let now_secs = Utc::now().timestamp();
 
         cx.spawn(async move |this, cx| {
-            let (events, synced, errors) = cx
+            let first = cx
                 .background_executor()
-                .spawn(async move {
-                    let secrets = OsKeyringSecretStore;
-                    let _ = &secrets as &dyn SecretStore;
-                    fetch_all_enabled_sources(&config_snapshot.calendar_sources, &secrets, now_secs)
+                .spawn({
+                    let config_snapshot = config_snapshot.clone();
+                    async move {
+                        let secrets = OsKeyringSecretStore;
+                        let _ = &secrets as &dyn SecretStore;
+                        fetch_all_enabled_sources(
+                            &config_snapshot.calendar_sources,
+                            &secrets,
+                            now_secs,
+                        )
+                    }
                 })
                 .await;
+
+            let renewed = this
+                .update(cx, |view, _cx| {
+                    view.hub
+                        .renew_graph_tokens_after_outlook_lifetime_errors(&first.2)
+                })
+                .unwrap_or(0);
+
+            let (events, synced, errors) = if renewed > 0 {
+                cx.background_executor()
+                    .spawn(async move {
+                        let secrets = OsKeyringSecretStore;
+                        let _ = &secrets as &dyn SecretStore;
+                        fetch_all_enabled_sources(
+                            &config_snapshot.calendar_sources,
+                            &secrets,
+                            now_secs,
+                        )
+                    })
+                    .await
+            } else {
+                first
+            };
 
             let _ = this.update(cx, |view, cx| {
                 view.sync_in_flight = false;

@@ -42,6 +42,13 @@ fn steady_window(window: TeamsWindow) -> SteadyTeamsWindow {
     }
 }
 
+/// `NoFreshToken` detail without `invalid_grant` / `interaction_required` still needs a sign-in window.
+pub(crate) fn teams_no_fresh_token_needs_sign_in(message: &str) -> bool {
+    message.contains("no fresh token")
+        && !message.contains("invalid_grant")
+        && !message.contains("interaction_required")
+}
+
 #[cfg_attr(not(test), allow(dead_code))]
 pub(crate) trait TeamsSessionStatusProbe: Send {
     fn status(&mut self, account_id: &AccountId, port: u16) -> TeamsProbeStatus;
@@ -830,6 +837,52 @@ impl HubController {
         self.teams_graph_probe = Some(probe);
     }
 
+    /// Re-reads Graph tokens from the live Teams page when Outlook sync got `Invalid token lifetime`.
+    pub(crate) fn renew_graph_tokens_after_outlook_lifetime_errors(
+        &mut self,
+        errors: &[SourceSyncError],
+    ) -> usize {
+        use xbabel_calendar::outlook::outlook_token_lifetime_invalid;
+
+        let mut renewed = 0usize;
+        let mut seen = HashSet::new();
+        for error in errors {
+            if !outlook_token_lifetime_invalid(&error.message) {
+                continue;
+            }
+            let Some(source) = self
+                .config
+                .calendar_sources
+                .iter()
+                .find(|source| source.id == error.source_id)
+            else {
+                continue;
+            };
+            if source.kind != CalendarSourceKind::OutlookTeams {
+                continue;
+            }
+            let account_id = source.account_id.clone();
+            if !seen.insert(account_id.clone()) {
+                continue;
+            }
+            let Some(port) = self.live_ports.get(&account_id).copied() else {
+                continue;
+            };
+            let token = if let Some(probe) = self.teams_graph_probe.as_mut() {
+                probe.graph_token(&account_id, port)
+            } else {
+                CdpGraphProbe.graph_token(&account_id, port)
+            };
+            let Some(token) = token else {
+                continue;
+            };
+            if install_runtime_graph_token(&mut *self.secrets, &account_id, &token).is_ok() {
+                renewed += 1;
+            }
+        }
+        renewed
+    }
+
     #[cfg_attr(not(test), allow(dead_code))]
     pub(crate) fn set_teams_session_probe(&mut self, probe: Box<dyn TeamsSessionStatusProbe>) {
         self.teams_session_probe = Some(probe);
@@ -931,6 +984,14 @@ impl HubController {
         {
             self.remember_window(account_id, next);
         }
+    }
+
+    /// Chat got `no fresh token` without a refresh refusal: the page cache is thin, so open sign-in.
+    pub(crate) fn note_teams_chat_token_failure(&mut self, account_id: &AccountId, message: &str) {
+        if !teams_no_fresh_token_needs_sign_in(message) {
+            return;
+        }
+        self.open_sign_in_window(account_id);
     }
 
     fn restart_windowless_after_sign_in(&mut self, account_id: &AccountId) {
@@ -1603,6 +1664,60 @@ mod tests {
     }
 
     #[test]
+    fn lifetime_invalid_outlook_sync_renews_the_graph_token_in_the_secret_store() {
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot_with_secrets(
+            HubConfig::default(),
+            None,
+            Box::new(store),
+            Box::new(InMemorySecretStore::default()),
+        )
+        .expect("boot");
+        hub.add_teams_account("Arbeit", TeamsAccountKind::Org, ContextKind::Work)
+            .expect("teams");
+        let account_id = hub.teams_session_specs()[0].account_id.clone();
+        hub.config.calendar_sources.push(CalendarSourceConfig {
+            id: "cal-1".into(),
+            account_id: account_id.clone(),
+            kind: CalendarSourceKind::OutlookTeams,
+            context: ContextKind::Work,
+            name: "Tresorhaus Berlin Calendar".into(),
+            color_hex: "#60A5FA".into(),
+            enabled: true,
+            writable: false,
+            url: "https://graph.microsoft.com/v1.0/me/calendars/primary".into(),
+            username: None,
+        });
+        hub.secrets_mut()
+            .set_secret(
+                &xbabel_core::outlook_graph_secret_key(&account_id),
+                "stale-graph-token",
+            )
+            .expect("stale");
+
+        struct FreshGraphProbe;
+        impl TeamsGraphProbe for FreshGraphProbe {
+            fn graph_token(&mut self, _account_id: &AccountId, _port: u16) -> Option<String> {
+                Some("fresh-graph-token".into())
+            }
+        }
+        hub.set_teams_graph_probe(Box::new(FreshGraphProbe));
+        hub.live_ports.insert(account_id.clone(), 19_290);
+
+        let renewed = hub.renew_graph_tokens_after_outlook_lifetime_errors(&[SourceSyncError {
+            source_id: "cal-1".into(),
+            source_name: "Tresorhaus Berlin Calendar".into(),
+            message: "Outlook calendarView HTTP 401: {\"error\":{\"code\":\"InvalidAuthenticationToken\",\"message\":\"Invalid token lifetime.\"}}".into(),
+        }]);
+        assert_eq!(renewed, 1);
+        let stored = hub
+            .secrets()
+            .get_secret(&xbabel_core::outlook_graph_secret_key(&account_id))
+            .expect("secret read");
+        assert_eq!(stored.as_deref(), Some("fresh-graph-token"));
+    }
+
+    #[test]
     fn running_session_stores_graph_token_only_in_the_secret_store() {
         let dir = tempfile::tempdir().expect("dir");
         let cfg_path = dir.path().join("config.toml");
@@ -1659,6 +1774,34 @@ mod tests {
         fn status(&mut self, _account_id: &AccountId, _port: u16) -> TeamsProbeStatus {
             self.status
         }
+    }
+
+    #[test]
+    fn no_fresh_token_without_refresh_refusal_opens_the_sign_in_window() {
+        let spawn = RecordingProcessSpawner::with_binary("chromium-test");
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+        hub.add_teams_account("Arbeit", TeamsAccountKind::Org, ContextKind::Work)
+            .expect("org");
+        let _profiles = attach_recording_runtime(&mut hub, spawn.clone());
+        hub.open_hub(HubOpenMode::Interactive);
+        let account_id = hub.teams_session_specs()[0].account_id.clone();
+
+        hub.note_teams_chat_token_failure(
+            &account_id,
+            "no fresh token for https://ic3.teams.office.com/Teams.AccessAsUser.All [teams: page visible, 18 plain / 2 sealed cache entries (2 opened)]",
+        );
+
+        let commands = spawn.commands();
+        assert_eq!(commands.len(), 2, "chat token failure opens the window");
+        assert!(
+            commands[1]
+                .args
+                .iter()
+                .any(|arg| arg.starts_with("--app=https://teams.cloud.microsoft/")),
+            "NoFreshToken without refresh refusal opens the sign-in window"
+        );
+        assert!(commands[1].args.iter().all(|arg| arg != "--headless=new"));
     }
 
     #[test]
@@ -3740,7 +3883,7 @@ mod tests {
         );
         let thread = hub.open_thread().expect("open Personal thread");
         assert_eq!(thread.lines.len(), 1);
-        assert_eq!(thread.lines[0].body, "<p>Hoi Joe!</p>");
+        assert_eq!(thread.lines[0].body, "Hoi Joe!");
 
         hub.send_conversation_text("19:mia_me@unq.gbl.spaces", "Bis bald!")
             .expect("sending Personal text must execute live page-fetch");

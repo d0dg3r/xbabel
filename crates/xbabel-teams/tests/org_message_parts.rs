@@ -32,6 +32,39 @@ impl MessageTransport for &Canned {
 }
 
 #[tokio::test]
+async fn html_and_addmember_control_messages_are_shown_as_plain_chat_text() {
+    let transport = Canned {
+        answers: Mutex::new(
+            vec![json!({
+                "messages": [
+                    {
+                        "id": "100",
+                        "content": "<p>hi</p>",
+                        "messagetype": "RichText/Html"
+                    },
+                    {
+                        "id": "101",
+                        "content": "<addmember><eventtime>1767265959909</eventtime><initiator>8:live:.cid.example</initiator></addmember>",
+                        "messagetype": "ThreadActivity/AddMember"
+                    }
+                ],
+                "_metadata": {}
+            })]
+            .into(),
+        ),
+        requests: Mutex::new(Vec::new()),
+    };
+
+    let lines = latest_org_messages(&transport, "19:ada_me@unq.gbl.spaces", "emea")
+        .await
+        .expect("latest Org messages should succeed on a fake MessageTransport");
+
+    assert_eq!(lines.len(), 1);
+    assert_eq!(lines[0].id, "100");
+    assert_eq!(lines[0].body, "hi");
+}
+
+#[tokio::test]
 async fn file_on_org_conversation_message_appears_as_part() {
     let transport = Canned {
         answers: Mutex::new(

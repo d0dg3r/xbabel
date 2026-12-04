@@ -1286,6 +1286,7 @@ impl HubController {
             let list = match listed {
                 Ok(list) => list,
                 Err(err) => {
+                    self.note_teams_chat_token_failure(&account_id, &err);
                     errors.push(err);
                     continue;
                 }

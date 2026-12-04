@@ -325,7 +325,7 @@ async fn loads_personal_history_from_teams_live_page_fetch() {
 
     assert_eq!(lines.len(), 1);
     assert_eq!(lines[0].id, "1001");
-    assert_eq!(lines[0].body, "<p>Ship the hub</p>");
+    assert_eq!(lines[0].body, "Ship the hub");
 
     let urls = transport.requests.lock().unwrap().clone();
     assert!(
@@ -750,7 +750,7 @@ fn personal_library_chat_reads_history_live_on_teams_live() {
 
     assert_eq!(lines.len(), 1);
     assert_eq!(lines[0].id, "5001");
-    assert_eq!(lines[0].body, "<p>Hoi Joe!</p>");
+    assert_eq!(lines[0].body, "Hoi Joe!");
     let urls = requests.lock().unwrap();
     assert!(
         urls.iter().any(|req| {
