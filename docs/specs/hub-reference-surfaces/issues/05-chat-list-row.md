@@ -6,7 +6,7 @@
 
 **Touches:** `crates/xbabel-app/src/controller/chats.rs`, `crates/xbabel-app/src/ui_calendar.rs`
 
-**Status:** ready-for-agent
+**Status:** claimed
 
 - [ ] The **Hub** keeps the **Account** badge on the row, and keeps the Direct **Participant** email when it is known. Adding the preview does not drop either.
 - [ ] The **Hub** exposes initials from the row title. It exposes an image only when the **Provider** already supplied one, and no image otherwise.
