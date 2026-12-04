@@ -6,10 +6,10 @@
 
 **Touches:** `crates/xbabel-app/src/controller/chats.rs`
 
-**Status:** claimed
+**Status:** done
 
-- [ ] The **Hub** plays one built-in ringtone on the saved speaker while a **Call** is ringing, the **Hub**-wide notification sound is on, and Quiet Hours for the active **Context** do not apply.
-- [ ] The ringtone stays silent when that notification sound is off. Quiet Hours and the saved speaker stay as they were.
-- [ ] The ringtone stays silent when Quiet Hours for the active **Context** apply. The notification sound switch stays as it was.
-- [ ] Mute, Answer, and Hangup still dispatch while the ringtone is silent and a **Call** is ringing or active.
-- [ ] Headless test on `HubController` for each checkbox above.
+- [x] The **Hub** plays one built-in ringtone on the saved speaker while a **Call** is ringing, the **Hub**-wide notification sound is on, and Quiet Hours for the active **Context** do not apply.
+- [x] The ringtone stays silent when that notification sound is off. Quiet Hours and the saved speaker stay as they were.
+- [x] The ringtone stays silent when Quiet Hours for the active **Context** apply. The notification sound switch stays as it was.
+- [x] Mute, Answer, and Hangup still dispatch while the ringtone is silent and a **Call** is ringing or active.
+- [x] Headless test on `HubController` for each checkbox above.
