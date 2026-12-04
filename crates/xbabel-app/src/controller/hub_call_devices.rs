@@ -43,6 +43,14 @@ impl HubCallDeviceRole {
     }
 }
 
+/// Speaker and microphone the active SIP **Call** is using.
+#[cfg_attr(not(test), allow(dead_code))]
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SipCallDevices {
+    pub microphone: xbabel_core::DeviceChoice,
+    pub speaker: xbabel_core::DeviceChoice,
+}
+
 /// Card model for the saved **HubCallDevices**. It reports the saved choices, not the live in-call selection.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct HubCallDevicesCard {
@@ -152,6 +160,19 @@ fn with_missing_saved_device(
 }
 
 impl HubController {
+    /// Speaker and microphone of the active SIP **Call**. Absent when that **Call** is not up.
+    #[cfg_attr(not(test), allow(dead_code))]
+    pub fn sip_call_devices(&self) -> Option<SipCallDevices> {
+        let account_id = self.active_hub_call_account()?;
+        if !self.account_is_sip(&account_id) {
+            return None;
+        }
+        Some(SipCallDevices {
+            microphone: self.selected_audio_input.clone(),
+            speaker: self.selected_audio_output.clone(),
+        })
+    }
+
     /// Saved **HubCallDevices** as device choices. A fresh Hub reports the system default for all three.
     pub fn hub_call_devices(&self) -> HubCallDeviceChoices {
         let saved = &self.config.hub_call_devices;
@@ -2406,6 +2427,431 @@ camera = "system"
             std::fs::read_to_string(&path).expect("read configuration again"),
             stored
         );
+    }
+
+    #[test]
+    fn sip_call_starts_on_the_saved_speaker_and_microphone() {
+        use xbabel_core::SipTransport;
+        use xbabel_store::InMemorySecretStore;
+
+        let dir = tempfile::tempdir().expect("tempdir");
+        let path = dir.path().join("config.toml");
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot_with_secrets(
+            HubConfig::default(),
+            Some(path),
+            Box::new(store),
+            Box::new(InMemorySecretStore::default()),
+        )
+        .expect("boot");
+        let endpoint_id = hub
+            .add_sip_account(
+                "Home",
+                "sip:pbx.example.test",
+                "1001",
+                "pw",
+                ContextKind::Work,
+                SipTransport::Udp,
+            )
+            .expect("sip");
+        hub.set_hub_call_microphone(DeviceChoice::Device("mic-usb".into()))
+            .expect("save microphone");
+        hub.set_hub_call_speaker(DeviceChoice::Device("spk-usb".into()))
+            .expect("save speaker");
+        hub.place_sip_call(&endpoint_id, "sip:1002@pbx.example.test")
+            .expect("place");
+
+        let devices = hub.sip_call_devices().expect("sip call devices");
+        assert_eq!(devices.microphone, DeviceChoice::Device("mic-usb".into()));
+        assert_eq!(devices.speaker, DeviceChoice::Device("spk-usb".into()));
+    }
+
+    #[test]
+    fn a_missing_sip_device_choice_is_the_system_device() {
+        use xbabel_core::SipTransport;
+        use xbabel_store::InMemorySecretStore;
+
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot_with_secrets(
+            HubConfig::default(),
+            None,
+            Box::new(store),
+            Box::new(InMemorySecretStore::default()),
+        )
+        .expect("boot");
+        let endpoint_id = hub
+            .add_sip_account(
+                "Home",
+                "sip:pbx.example.test",
+                "1001",
+                "pw",
+                ContextKind::Work,
+                SipTransport::Udp,
+            )
+            .expect("sip");
+        hub.place_sip_call(&endpoint_id, "sip:1002@pbx.example.test")
+            .expect("place");
+
+        let devices = hub.sip_call_devices().expect("sip call devices");
+        assert_eq!(devices.microphone, DeviceChoice::SystemDefault);
+        assert_eq!(devices.speaker, DeviceChoice::SystemDefault);
+    }
+
+    #[test]
+    fn an_unknown_sip_device_choice_is_the_system_device() {
+        use std::cell::RefCell;
+        use std::rc::Rc;
+        use xbabel_core::{AudioDevice, DeviceLists, SipTransport};
+        use xbabel_store::InMemorySecretStore;
+        use xbabel_teams::org_call::{FakeOrgCallTransport, TeamsOrgLibraryCall};
+        use xbabel_teams::org_chat::TeamsOrgLibraryChat;
+
+        let work = AccountId("teams-work".into());
+        let config = HubConfig {
+            accounts: vec![AccountConfig {
+                id: work.clone(),
+                display_name: "Arbeit".into(),
+                provider: ProviderKind::TeamsOrg,
+                context: ContextKind::Work,
+            }],
+            ..HubConfig::default()
+        };
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot_with_secrets(
+            config,
+            None,
+            Box::new(store),
+            Box::new(InMemorySecretStore::default()),
+        )
+        .expect("boot");
+        hub.attach_org_library_chat(TeamsOrgLibraryChat::connected(work.clone(), Vec::new()));
+        hub.attach_org_library_call(
+            TeamsOrgLibraryCall::connected(
+                work,
+                FakeOrgCallTransport::recording(Rc::new(RefCell::new(Vec::new()))),
+            )
+            .with_devices_fixture(DeviceLists {
+                inputs: vec![AudioDevice {
+                    index: 1,
+                    key: "mic-usb".into(),
+                    name: "Shure MV7".into(),
+                }],
+                outputs: vec![AudioDevice {
+                    index: 1,
+                    key: "spk-usb".into(),
+                    name: "Jabra Speaker".into(),
+                }],
+            }),
+        );
+        hub.refresh_hub_call_devices().expect("list known devices");
+        hub.set_hub_call_microphone(DeviceChoice::Device("mic-gone".into()))
+            .expect("save unknown microphone");
+        hub.set_hub_call_speaker(DeviceChoice::Device("spk-gone".into()))
+            .expect("save unknown speaker");
+        let endpoint_id = hub
+            .add_sip_account(
+                "Home",
+                "sip:pbx.example.test",
+                "1001",
+                "pw",
+                ContextKind::Work,
+                SipTransport::Udp,
+            )
+            .expect("sip");
+        hub.place_sip_call(&endpoint_id, "sip:1002@pbx.example.test")
+            .expect("place");
+
+        let devices = hub.sip_call_devices().expect("sip call devices");
+        assert_eq!(devices.microphone, DeviceChoice::SystemDefault);
+        assert_eq!(devices.speaker, DeviceChoice::SystemDefault);
+    }
+
+    #[test]
+    fn starting_a_sip_call_leaves_hub_text_size() {
+        use xbabel_core::SipTransport;
+        use xbabel_store::InMemorySecretStore;
+
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot_with_secrets(
+            HubConfig::default(),
+            None,
+            Box::new(store),
+            Box::new(InMemorySecretStore::default()),
+        )
+        .expect("boot");
+        hub.set_hub_text_size(HubTextSize::Larger)
+            .expect("larger text");
+        let endpoint_id = hub
+            .add_sip_account(
+                "Home",
+                "sip:pbx.example.test",
+                "1001",
+                "pw",
+                ContextKind::Work,
+                SipTransport::Udp,
+            )
+            .expect("sip");
+        hub.place_sip_call(&endpoint_id, "sip:1002@pbx.example.test")
+            .expect("place");
+
+        assert_eq!(hub.hub_text_size(), HubTextSize::Larger);
+    }
+
+    #[test]
+    fn changing_the_speaker_during_a_sip_call_leaves_the_saved_hub_call_devices() {
+        use xbabel_core::SipTransport;
+        use xbabel_store::InMemorySecretStore;
+
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot_with_secrets(
+            HubConfig::default(),
+            None,
+            Box::new(store),
+            Box::new(InMemorySecretStore::default()),
+        )
+        .expect("boot");
+        let endpoint_id = hub
+            .add_sip_account(
+                "Home",
+                "sip:pbx.example.test",
+                "1001",
+                "pw",
+                ContextKind::Work,
+                SipTransport::Udp,
+            )
+            .expect("sip");
+        hub.set_hub_call_microphone(DeviceChoice::Device("mic-usb".into()))
+            .expect("save microphone");
+        hub.set_hub_call_speaker(DeviceChoice::Device("spk-usb".into()))
+            .expect("save speaker");
+        hub.place_sip_call(&endpoint_id, "sip:1002@pbx.example.test")
+            .expect("place");
+        let account_id = hub.config().sip_endpoints[0].account_id.clone();
+        hub.select_call_audio_output(&account_id, DeviceChoice::Device("spk-desk".into()))
+            .expect("speaker for this call");
+
+        let live = hub.sip_call_devices().expect("sip call devices");
+        assert_eq!(live.speaker, DeviceChoice::Device("spk-desk".into()));
+        assert_eq!(
+            hub.hub_call_devices().speaker,
+            DeviceChoice::Device("spk-usb".into())
+        );
+        assert_eq!(
+            hub.hub_call_devices().microphone,
+            DeviceChoice::Device("mic-usb".into())
+        );
+    }
+
+    #[test]
+    fn changing_the_microphone_during_a_sip_call_leaves_the_saved_hub_call_devices() {
+        use xbabel_core::SipTransport;
+        use xbabel_store::InMemorySecretStore;
+
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot_with_secrets(
+            HubConfig::default(),
+            None,
+            Box::new(store),
+            Box::new(InMemorySecretStore::default()),
+        )
+        .expect("boot");
+        let endpoint_id = hub
+            .add_sip_account(
+                "Home",
+                "sip:pbx.example.test",
+                "1001",
+                "pw",
+                ContextKind::Work,
+                SipTransport::Udp,
+            )
+            .expect("sip");
+        hub.set_hub_call_microphone(DeviceChoice::Device("mic-usb".into()))
+            .expect("save microphone");
+        hub.set_hub_call_speaker(DeviceChoice::Device("spk-usb".into()))
+            .expect("save speaker");
+        hub.place_sip_call(&endpoint_id, "sip:1002@pbx.example.test")
+            .expect("place");
+        let account_id = hub.config().sip_endpoints[0].account_id.clone();
+        hub.select_call_audio_input(&account_id, DeviceChoice::Device("mic-desk".into()))
+            .expect("microphone for this call");
+
+        let live = hub.sip_call_devices().expect("sip call devices");
+        assert_eq!(live.microphone, DeviceChoice::Device("mic-desk".into()));
+        assert_eq!(
+            hub.hub_call_devices().microphone,
+            DeviceChoice::Device("mic-usb".into())
+        );
+        assert_eq!(
+            hub.hub_call_devices().speaker,
+            DeviceChoice::Device("spk-usb".into())
+        );
+    }
+
+    #[test]
+    fn a_sip_call_does_not_open_the_saved_camera() {
+        use xbabel_core::SipTransport;
+        use xbabel_store::InMemorySecretStore;
+
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot_with_secrets(
+            HubConfig::default(),
+            None,
+            Box::new(store),
+            Box::new(InMemorySecretStore::default()),
+        )
+        .expect("boot");
+        let endpoint_id = hub
+            .add_sip_account(
+                "Home",
+                "sip:pbx.example.test",
+                "1001",
+                "pw",
+                ContextKind::Work,
+                SipTransport::Udp,
+            )
+            .expect("sip");
+        hub.set_hub_call_camera(DeviceChoice::Device("cam-usb".into()))
+            .expect("save camera");
+        hub.place_sip_call(&endpoint_id, "sip:1002@pbx.example.test")
+            .expect("place");
+
+        assert!(!hub.active_call_camera());
+        assert_eq!(hub.selected_camera(), &DeviceChoice::SystemDefault);
+        assert!(hub.call_cameras().is_empty());
+        assert_eq!(
+            hub.hub_call_devices().camera,
+            DeviceChoice::Device("cam-usb".into())
+        );
+    }
+
+    #[test]
+    fn a_sip_call_does_not_apply_noise_suppression() {
+        use xbabel_core::{NoiseSuppression, SipTransport};
+        use xbabel_store::InMemorySecretStore;
+
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot_with_secrets(
+            HubConfig::default(),
+            None,
+            Box::new(store),
+            Box::new(InMemorySecretStore::default()),
+        )
+        .expect("boot");
+        let endpoint_id = hub
+            .add_sip_account(
+                "Home",
+                "sip:pbx.example.test",
+                "1001",
+                "pw",
+                ContextKind::Work,
+                SipTransport::Udp,
+            )
+            .expect("sip");
+        hub.place_sip_call(&endpoint_id, "sip:1002@pbx.example.test")
+            .expect("place");
+
+        assert_eq!(
+            hub.call_mic_settings().noise_suppression,
+            NoiseSuppression::Auto
+        );
+    }
+
+    #[test]
+    fn a_sip_call_does_not_apply_music_mode() {
+        use xbabel_core::SipTransport;
+        use xbabel_store::InMemorySecretStore;
+
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot_with_secrets(
+            HubConfig::default(),
+            None,
+            Box::new(store),
+            Box::new(InMemorySecretStore::default()),
+        )
+        .expect("boot");
+        let endpoint_id = hub
+            .add_sip_account(
+                "Home",
+                "sip:pbx.example.test",
+                "1001",
+                "pw",
+                ContextKind::Work,
+                SipTransport::Udp,
+            )
+            .expect("sip");
+        hub.place_sip_call(&endpoint_id, "sip:1002@pbx.example.test")
+            .expect("place");
+
+        assert!(!hub.call_mic_settings().music_mode);
+    }
+
+    #[test]
+    fn a_teams_call_keeps_the_microphone_speaker_and_camera_path() {
+        use std::cell::RefCell;
+        use std::rc::Rc;
+        use xbabel_core::{AudioDevice, CameraDevice, ConversationKind, DeviceLists};
+        use xbabel_teams::org_call::{FakeOrgCallTransport, TeamsOrgLibraryCall};
+        use xbabel_teams::org_chat::TeamsOrgLibraryChat;
+
+        let work = AccountId("teams-work".into());
+        let config = HubConfig {
+            accounts: vec![AccountConfig {
+                id: work.clone(),
+                display_name: "Arbeit".into(),
+                provider: ProviderKind::TeamsOrg,
+                context: ContextKind::Work,
+            }],
+            ..HubConfig::default()
+        };
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(config, Box::new(store)).expect("boot");
+        let log = Rc::new(RefCell::new(Vec::new()));
+        hub.attach_org_library_chat(TeamsOrgLibraryChat::connected(
+            work.clone(),
+            vec![xbabel_core::ConversationSummary {
+                id: "19:ada@unq.gbl.spaces".into(),
+                account_id: work.clone(),
+                context: ContextKind::Work,
+                kind: ConversationKind::Direct,
+                title: "Ada".into(),
+                unread_count: 0,
+                latest_line: "hi".into(),
+                presence: None,
+                direct_participant_email: None,
+            }],
+        ));
+        hub.attach_org_library_call(
+            TeamsOrgLibraryCall::connected(work, FakeOrgCallTransport::recording(Rc::clone(&log)))
+                .with_devices_fixture(DeviceLists {
+                    inputs: vec![AudioDevice {
+                        index: 1,
+                        key: "mic-usb".into(),
+                        name: "Shure MV7".into(),
+                    }],
+                    outputs: vec![AudioDevice {
+                        index: 1,
+                        key: "spk-usb".into(),
+                        name: "Jabra Speaker".into(),
+                    }],
+                })
+                .with_cameras_fixture(vec![CameraDevice {
+                    key: "cam-usb".into(),
+                    name: "USB Camera".into(),
+                }]),
+        );
+        hub.set_hub_call_microphone(DeviceChoice::Device("mic-usb".into()))
+            .expect("save microphone");
+        hub.set_hub_call_speaker(DeviceChoice::Device("spk-usb".into()))
+            .expect("save speaker");
+        hub.set_hub_call_camera(DeviceChoice::Device("cam-usb".into()))
+            .expect("save camera");
+        hub.refresh_live_inbox();
+        hub.place_call("19:ada@unq.gbl.spaces").expect("call");
+
+        let applied = |name: &str| log.borrow().iter().any(|entry| entry.as_str() == name);
+        assert!(applied("select_input:mic-usb"));
+        assert!(applied("select_output:spk-usb"));
+        assert!(applied("select_camera:cam-usb"));
     }
 
     #[test]

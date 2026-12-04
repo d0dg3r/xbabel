@@ -2483,11 +2483,16 @@ impl HubController {
     }
 
     /// Select the active microphone device via `CallCommand::SelectInput`.
+    /// On a SIP **Call** the choice lasts for that **Call** and is not saved.
     pub fn select_call_audio_input(
         &mut self,
         account_id: &AccountId,
         choice: xbabel_core::DeviceChoice,
     ) -> Result<(), ProviderError> {
+        if self.sip_call_is_up(account_id) {
+            self.selected_audio_input = choice;
+            return Ok(());
+        }
         let events = {
             let provider = self.call_provider_mut(account_id)?;
             provider
@@ -2502,11 +2507,16 @@ impl HubController {
     }
 
     /// Select the active speaker device via `CallCommand::SelectOutput`.
+    /// On a SIP **Call** the choice lasts for that **Call** and is not saved.
     pub fn select_call_audio_output(
         &mut self,
         account_id: &AccountId,
         choice: xbabel_core::DeviceChoice,
     ) -> Result<(), ProviderError> {
+        if self.sip_call_is_up(account_id) {
+            self.selected_audio_output = choice;
+            return Ok(());
+        }
         let events = {
             let provider = self.call_provider_mut(account_id)?;
             provider
@@ -3155,11 +3165,59 @@ impl HubController {
         self.apply_saved_hub_call_devices_once(&account_id);
     }
 
+    /// A saved device missing from a loaded catalog is the system device.
+    /// An empty catalog leaves the saved key, so a SIP **Call** still starts on it.
+    fn sip_device_or_system(
+        saved: xbabel_core::DeviceChoice,
+        known: &[xbabel_core::AudioDevice],
+        catalog_loaded: bool,
+    ) -> xbabel_core::DeviceChoice {
+        match saved {
+            xbabel_core::DeviceChoice::Device(key)
+                if catalog_loaded
+                    && !known.is_empty()
+                    && !known.iter().any(|device| device.key == key) =>
+            {
+                xbabel_core::DeviceChoice::SystemDefault
+            }
+            other => other,
+        }
+    }
+
+    fn sip_call_is_up(&self, account_id: &AccountId) -> bool {
+        self.account_is_sip(account_id)
+            && self.call_banner.as_ref().is_some_and(|banner| {
+                &banner.account_id == account_id
+                    && matches!(banner.state, CallState::Dialing | CallState::Connected)
+            })
+    }
+
+    pub(super) fn account_is_sip(&self, account_id: &AccountId) -> bool {
+        self.config
+            .accounts
+            .iter()
+            .any(|account| &account.id == account_id && account.provider == ProviderKind::Sip)
+    }
+
     /// Applies the saved **HubCallDevices** through the in-call select commands, once per **Call**.
     /// A saved device absent from the refreshed list is the system default for that role only.
     /// A failed refresh leaves the Call unapplied so a later Connected event can try again.
+    /// A SIP **Call** reads the saved speaker and microphone and does not open the camera.
     fn apply_saved_hub_call_devices_once(&mut self, account_id: &AccountId) {
         if self.hub_call_devices_applied {
+            return;
+        }
+        if self.account_is_sip(account_id) {
+            self.hub_call_devices_applied = true;
+            let saved = self.hub_call_devices();
+            let catalog_loaded = self.hub_listed_devices_refreshed;
+            self.selected_audio_input = Self::sip_device_or_system(
+                saved.microphone,
+                &self.hub_listed_inputs,
+                catalog_loaded,
+            );
+            self.selected_audio_output =
+                Self::sip_device_or_system(saved.speaker, &self.hub_listed_outputs, catalog_loaded);
             return;
         }
         // Held for the attempt so a Connected event drained mid-refresh cannot start a second apply.
