@@ -566,7 +566,24 @@ impl XbabelHubView {
                                                 .hub
                                                 .arm_settings_account_removal(&account_id);
                                         }
-                                        SettingsAccountAction::Disconnect => {}
+                                        SettingsAccountAction::Disconnect => {
+                                            match this.hub.commit_settings_account_removal() {
+                                                Ok(()) => {
+                                                    this.onboarding_status = Some(onboarding_notice(
+                                                        this.hub.settings_account_deleted(),
+                                                        false,
+                                                    ));
+                                                }
+                                                Err(err) => {
+                                                    this.onboarding_status = Some(onboarding_notice(
+                                                        this.hub.settings_delete_failed(
+                                                            &err.to_string(),
+                                                        ),
+                                                        false,
+                                                    ));
+                                                }
+                                            }
+                                        }
                                         SettingsAccountAction::CancelRemoval => {
                                             this.hub.cancel_settings_account_removal();
                                         }

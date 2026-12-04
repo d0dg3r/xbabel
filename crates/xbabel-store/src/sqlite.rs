@@ -444,6 +444,12 @@ impl HubStore for SqliteHubStore {
                 params![account_id.0],
             )
             .map_err(|err| StoreError::new(format!("delete channels failed: {err}")))?;
+        self.conn
+            .execute(
+                "DELETE FROM draft_proposals WHERE account_id = ?1",
+                params![account_id.0],
+            )
+            .map_err(|err| StoreError::new(format!("delete drafts failed: {err}")))?;
         let events = self.list_events_in_range(i64::MIN / 2, i64::MAX / 2)?;
         for mut event in events {
             if !event.source_accounts.iter().any(|id| id == account_id) {
