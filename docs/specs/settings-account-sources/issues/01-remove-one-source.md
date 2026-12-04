@@ -6,7 +6,7 @@
 
 **Touches:** `crates/xbabel-app/src/controller/settings.rs`, `crates/xbabel-app/src/controller/settings_accounts.rs`, `crates/xbabel-app/src/ui_settings.rs`, `crates/xbabel-store/src/sqlite.rs`
 
-**Status:** ready-for-agent
+**Status:** claimed
 
 - [ ] The **Hub** arms removal of one **CalendarSource**, **MailSource**, or **AddressBookSource** and deletes nothing. A switched-off source and a read-only **CalendarSource** can be armed.
 - [ ] Cancel clears the question and leaves the source, its secret, its local stock, and the **Account** unchanged.
