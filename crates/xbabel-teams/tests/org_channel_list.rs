@@ -109,6 +109,7 @@ async fn org_library_chat_provider_lists_channels_beside_conversations() {
         SharedCanned(Arc::new(transport)),
         AccountId("teams-org".into()),
         "emea",
+        "account-mri",
     )
     .await
     .expect("fetch Org library chat");

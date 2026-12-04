@@ -61,9 +61,13 @@ async fn lists_personal_conversation_summaries_from_csa_without_browser() {
         requests: Mutex::new(Vec::new()),
     };
 
-    let summaries = list_personal_conversations(&transport, &AccountId("teams-personal".into()))
-        .await
-        .expect("Personal list should succeed on a fake MessageTransport");
+    let summaries = list_personal_conversations(
+        &transport,
+        &AccountId("teams-personal".into()),
+        "account-mri",
+    )
+    .await
+    .expect("Personal list should succeed on a fake MessageTransport");
 
     assert_eq!(summaries.len(), 1);
     let row = &summaries[0];
@@ -118,12 +122,64 @@ async fn personal_direct_uses_the_other_csa_member_email() {
         requests: Mutex::new(Vec::new()),
     };
 
-    let summaries = list_personal_conversations(&transport, &AccountId("teams-personal".into()))
-        .await
-        .expect("Personal list should succeed on a fake MessageTransport");
+    let summaries = list_personal_conversations(
+        &transport,
+        &AccountId("teams-personal".into()),
+        "account-mri",
+    )
+    .await
+    .expect("Personal list should succeed on a fake MessageTransport");
 
     assert_eq!(summaries.len(), 1);
     assert_eq!(summaries[0].kind, ConversationKind::Direct);
+    assert_eq!(
+        summaries[0].direct_participant_email.as_deref(),
+        Some("ada@example.com")
+    );
+}
+
+#[tokio::test]
+async fn personal_direct_skips_the_signed_in_member_without_is_last_message_from_me() {
+    let transport = Canned {
+        answers: Mutex::new(
+            vec![json!({
+                "chats": [{
+                    "id": "19:ada_me@unq.gbl.spaces",
+                    "isOneOnOne": true,
+                    "title": "",
+                    "lastMessage": {
+                        "content": "Ship the hub",
+                        "imdisplayname": "Joe Example",
+                        "from": "8:live:signed-in-guid"
+                    },
+                    "members": [
+                        {
+                            "mri": "8:live:signed-in-guid",
+                            "friendlyName": "Joe Example",
+                            "email": "joe@example.com"
+                        },
+                        {
+                            "mri": "8:live:ada",
+                            "friendlyName": "Ada Lovelace",
+                            "email": "ada@example.com"
+                        }
+                    ]
+                }],
+                "metadata": { "syncToken": "x" }
+            })]
+            .into(),
+        ),
+        requests: Mutex::new(Vec::new()),
+    };
+
+    let summaries = list_personal_conversations(
+        &transport,
+        &AccountId("teams-personal".into()),
+        "signed-in-guid",
+    )
+    .await
+    .expect("Personal list should succeed on a fake MessageTransport");
+
     assert_eq!(
         summaries[0].direct_participant_email.as_deref(),
         Some("ada@example.com")
@@ -165,9 +221,13 @@ async fn personal_direct_leaves_participant_email_empty_without_csa_member_email
         requests: Mutex::new(Vec::new()),
     };
 
-    let summaries = list_personal_conversations(&transport, &AccountId("teams-personal".into()))
-        .await
-        .expect("Personal list should succeed on a fake MessageTransport");
+    let summaries = list_personal_conversations(
+        &transport,
+        &AccountId("teams-personal".into()),
+        "account-mri",
+    )
+    .await
+    .expect("Personal list should succeed on a fake MessageTransport");
 
     assert_eq!(summaries.len(), 1);
     assert_eq!(summaries[0].direct_participant_email, None);
@@ -214,9 +274,13 @@ async fn personal_list_keeps_one_csa_snapshot_without_a_next_page() {
         requests: Mutex::new(Vec::new()),
     };
 
-    let summaries = list_personal_conversations(&transport, &AccountId("teams-personal".into()))
-        .await
-        .expect("Personal list should succeed on a fake MessageTransport");
+    let summaries = list_personal_conversations(
+        &transport,
+        &AccountId("teams-personal".into()),
+        "account-mri",
+    )
+    .await
+    .expect("Personal list should succeed on a fake MessageTransport");
 
     assert_eq!(
         summaries
@@ -328,6 +392,7 @@ async fn personal_library_chat_provider_lists_cached_summaries() {
     let provider = TeamsPersonalLibraryChat::fetch_with_transport(
         &transport,
         AccountId("teams-personal".into()),
+        "account-mri",
     )
     .await
     .expect("fetch Personal library chat");

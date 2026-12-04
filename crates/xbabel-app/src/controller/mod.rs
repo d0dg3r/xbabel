@@ -21,10 +21,11 @@ pub(crate) use xbabel_calendar::sync::{
     write_outlook_event_to_source,
 };
 pub(crate) use xbabel_core::{
-    AccountId, CalendarSourceKind, CallProvider, CallState, ChannelSummary, ChatLine, ChatProvider,
-    ContextFilter, ContextKind, ConversationKind, ConversationSummary, MeetingLink,
-    MeetingPlatform, PersonMailIndex, PresenceProvider, PresenceStatus, ProviderError,
-    ProviderKind, RsvpStatus, SessionHealth, UnifiedEvent, detect_meeting_platform,
+    AccountId, CONVERSATION_ARCHIVE_PAGE_CAP, CalendarSourceKind, CallProvider, CallState,
+    ChannelSummary, ChatLine, ChatProvider, ContextFilter, ContextKind, ConversationKind,
+    ConversationSummary, MeetingLink, MeetingPlatform, PersonMailIndex, PresenceProvider,
+    PresenceStatus, ProviderError, ProviderKind, RsvpStatus, SessionHealth, UnifiedEvent,
+    detect_meeting_platform,
 };
 pub(crate) use xbabel_sip::{FakeSipRegistrar, SipRegistrar};
 pub(crate) use xbabel_stage::MeetingStageController;
@@ -942,8 +943,14 @@ mod tests {
         }));
         hub.refresh_live_inbox();
 
+        let ada = hub
+            .visible_conversations()
+            .into_iter()
+            .find(|chat| chat.id == "ada")
+            .expect("ada")
+            .clone();
         assert_eq!(
-            hub.direct_participant_email_line("ada").as_deref(),
+            HubController::direct_participant_email_line(&ada).as_deref(),
             Some("ada@example.com")
         );
     }
@@ -974,7 +981,13 @@ mod tests {
         }));
         hub.refresh_live_inbox();
 
-        assert_eq!(hub.direct_participant_email_line("team"), None);
+        let team = hub
+            .visible_conversations()
+            .into_iter()
+            .find(|chat| chat.id == "team")
+            .expect("team")
+            .clone();
+        assert_eq!(HubController::direct_participant_email_line(&team), None);
     }
 
     #[test]
@@ -1001,7 +1014,33 @@ mod tests {
         }));
         hub.refresh_live_inbox();
 
-        assert_eq!(hub.direct_participant_email_line("ada"), None);
+        let ada = hub
+            .visible_conversations()
+            .into_iter()
+            .find(|chat| chat.id == "ada")
+            .expect("ada")
+            .clone();
+        assert_eq!(HubController::direct_participant_email_line(&ada), None);
+    }
+
+    #[test]
+    fn direct_participant_email_line_reads_the_summary_in_hand() {
+        let chat = ConversationSummary {
+            id: "19:ada@unq.gbl.spaces".into(),
+            account_id: AccountId("teams-org".into()),
+            context: ContextKind::Work,
+            kind: ConversationKind::Direct,
+            title: "Ada Lovelace".into(),
+            unread_count: 0,
+            latest_line: String::new(),
+            presence: None,
+            direct_participant_email: Some("ada@example.com".into()),
+        };
+
+        assert_eq!(
+            HubController::direct_participant_email_line(&chat).as_deref(),
+            Some("ada@example.com")
+        );
     }
 
     #[test]
@@ -8930,6 +8969,106 @@ while True:
     }
 
     #[test]
+    fn hub_refresh_replaces_cached_conversations_with_an_empty_first_page() {
+        use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
+
+        struct RefreshingChat {
+            account_id: AccountId,
+            page_one_fetches: AtomicU32,
+            offers_older_page: AtomicBool,
+        }
+
+        impl ChatProvider for RefreshingChat {
+            fn account_id(&self) -> &AccountId {
+                &self.account_id
+            }
+
+            fn session_health(&self) -> SessionHealth {
+                SessionHealth::Connected
+            }
+
+            fn list_conversations(&self) -> Result<Vec<ConversationSummary>, ProviderError> {
+                Ok(vec![archive_summary(
+                    "teams-org",
+                    ContextKind::Work,
+                    "19:stale@unq.gbl.spaces",
+                    "Stale Cache",
+                    ConversationKind::Direct,
+                )])
+            }
+
+            fn latest_messages(
+                &self,
+                _conversation_id: &str,
+            ) -> Result<Vec<ChatLine>, ProviderError> {
+                Ok(Vec::new())
+            }
+
+            fn send_text(
+                &mut self,
+                _conversation_id: &str,
+                _text: &str,
+            ) -> Result<(), ProviderError> {
+                Ok(())
+            }
+
+            fn mark_read(&mut self, _conversation_id: &str) -> Result<(), ProviderError> {
+                Ok(())
+            }
+
+            fn list_channels(&self) -> Result<Vec<ChannelSummary>, ProviderError> {
+                Ok(Vec::new())
+            }
+
+            fn has_conversation_page(&self, page: u32) -> bool {
+                page == 1 || (page == 2 && self.offers_older_page.load(Ordering::SeqCst))
+            }
+
+            fn list_conversation_page(
+                &self,
+                page: u32,
+            ) -> Result<Vec<ConversationSummary>, ProviderError> {
+                if page == 1 {
+                    let fetch = self.page_one_fetches.fetch_add(1, Ordering::SeqCst);
+                    if fetch == 0 {
+                        self.offers_older_page.store(true, Ordering::SeqCst);
+                        return Ok(vec![archive_summary(
+                            "teams-org",
+                            ContextKind::Work,
+                            "19:ada@unq.gbl.spaces",
+                            "Ada Lovelace",
+                            ConversationKind::Direct,
+                        )]);
+                    }
+                    self.offers_older_page.store(false, Ordering::SeqCst);
+                    return Ok(Vec::new());
+                }
+                Ok(vec![archive_summary(
+                    "teams-org",
+                    ContextKind::Work,
+                    "19:grace@unq.gbl.spaces",
+                    "Grace Hopper",
+                    ConversationKind::Direct,
+                )])
+            }
+        }
+
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(dual_teams_hub_config(), Box::new(store)).expect("boot");
+        hub.attach_chat_provider(Box::new(RefreshingChat {
+            account_id: AccountId("teams-org".into()),
+            page_one_fetches: AtomicU32::new(0),
+            offers_older_page: AtomicBool::new(true),
+        }));
+        hub.refresh_live_inbox();
+        hub.load_more_conversations();
+        hub.refresh_live_inbox();
+
+        assert_eq!(visible_titles(&hub), Vec::<String>::new());
+        assert_eq!(hub.load_more_conversations_label(), None);
+    }
+
+    #[test]
     fn hub_hides_load_more_when_a_personal_account_has_no_next_page() {
         let store = SqliteHubStore::open_in_memory().expect("store");
         let mut hub = HubController::boot(dual_teams_hub_config(), Box::new(store)).expect("boot");
@@ -8967,6 +9106,55 @@ while True:
 
         assert_eq!(visible_titles(&hub), vec!["Family".to_string()]);
         assert_eq!(hub.load_more_conversations_label(), None);
+    }
+
+    #[test]
+    fn hub_refresh_shows_profile_batch_error_and_keeps_the_listed_direct() {
+        struct ProfileErrorChat {
+            account_id: AccountId,
+            conversations: Vec<ConversationSummary>,
+        }
+
+        impl ChatProvider for ProfileErrorChat {
+            fn account_id(&self) -> &AccountId {
+                &self.account_id
+            }
+            fn session_health(&self) -> SessionHealth {
+                SessionHealth::Connected
+            }
+            fn list_conversations(&self) -> Result<Vec<ConversationSummary>, ProviderError> {
+                Ok(self.conversations.clone())
+            }
+            fn conversation_list_error(&self) -> Option<String> {
+                Some("HTTP 500: profiles down (chatsvc)".into())
+            }
+            fn latest_messages(&self, _: &str) -> Result<Vec<ChatLine>, ProviderError> {
+                Ok(Vec::new())
+            }
+            fn send_text(&mut self, _: &str, _: &str) -> Result<(), ProviderError> {
+                Ok(())
+            }
+            fn mark_read(&mut self, _: &str) -> Result<(), ProviderError> {
+                Ok(())
+            }
+        }
+
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(dual_teams_hub_config(), Box::new(store)).expect("boot");
+        hub.attach_chat_provider(Box::new(ProfileErrorChat {
+            account_id: AccountId("teams-org".into()),
+            conversations: vec![archive_summary(
+                "teams-org",
+                ContextKind::Work,
+                "19:ada@unq.gbl.spaces",
+                "Ada Lovelace",
+                ConversationKind::Direct,
+            )],
+        }));
+        hub.refresh_live_inbox();
+
+        assert_eq!(visible_titles(&hub), vec!["Ada Lovelace".to_string()]);
+        assert_eq!(hub.chat_error(), Some("HTTP 500: profiles down (chatsvc)"));
     }
 
     #[test]

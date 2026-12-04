@@ -12,7 +12,7 @@ Treat the Chats **Conversation** list as a **bounded archive**: Org loads page 1
 
 ## User Stories
 
-1. As a user, I want Org **Conversation** sync to load the first page of Direct, group, and bot chats, so that Chats opens quickly with recent threads.
+1. As a user, I want Org **Conversation** sync to load the first page of Direct, group, and bot chats, so that Chats opens quickly with recent Conversations.
 2. As a user, I want a «Weitere laden…» control when an Org **Account** still has an older page, so that I can pull more of my archive without leaving the **Hub**.
 3. As a user, I want each «Weitere laden…» click to append the next Org page for every **Account** that still has room under its cap when **Context** is All, so that one control advances Work and Personal together without separate buttons.
 4. As a user, I want «Weitere laden…» in Work or Personal **Context** to advance only **Account**s visible in that **Context**, so that a filtered inbox does not fetch hidden **Account**s.
@@ -22,12 +22,12 @@ Treat the Chats **Conversation** list as a **bounded archive**: Org loads page 1
 8. As a user, I want each Teams **Account** to keep its own page cursor and cap, so that one **Account**'s archive depth does not consume the other's.
 9. As a user, I want Personal **Conversation**s to appear from the single CSA updates snapshot, so that Personal stays honest when that path has no Org-style paging.
 10. As a user, I want Personal not to show «Weitere laden…» solely to fake Org parity, so that I am not invited to load pages that do not exist.
-11. As a user, I want Meeting chats to stay out of the **Conversation** list, so that the inbox remains Direct, group, and bot threads.
+11. As a user, I want Meeting chats to stay out of the **Conversation** list, so that the inbox remains Direct, group, and bot Conversations.
 12. As a user, I want **Channel**s to stay in their own list beside **Conversation**s, so that this archive change does not turn channels into chat rows.
-13. As a user, I want every **Conversation** row to keep showing my **Account** badge, so that I still see which of my identities owns the thread.
+13. As a user, I want every **Conversation** row to keep showing my **Account** badge, so that I still see which of my identities owns the Conversation.
 14. As a user, I want a Direct **Conversation** row to show the other **Participant**'s email under the title when that email is known, so that two people with the same display name are distinguishable.
 15. As a user, I want a Direct row with no known **Participant** email to omit the address line entirely, so that the **Hub** does not invent an identifier.
-16. As a user, I want group **Conversation**s to omit the address line, so that a multi-party thread is not forced into a single peer email.
+16. As a user, I want group **Conversation**s to omit the address line, so that a multi-party Conversation is not forced into a single peer email.
 17. As a user, I want bot **Conversation**s without an email to omit the address line, so that bots follow the same «known email only» rule.
 18. As a user, I want Org Direct emails to come from a batched profile lookup of the other **Participant**'s MRI for each loaded page, so that list JSON without member emails still yields an address when the directory knows one.
 19. As a user, I want that Org profile batch to exclude my own MRI for the **Account**, so that my address never appears as the counterpart on my Direct.
@@ -38,7 +38,7 @@ Treat the Chats **Conversation** list as a **bounded archive**: Org loads page 1
 24. As a user, I want the **Context** filter to keep applying to newly load-more'd **Conversation**s, so that Work never shows Personal rows and vice versa.
 25. As a user, I want a failed page fetch or profile batch to keep already listed **Conversation**s and surface the error, so that a partial failure does not wipe the inbox.
 26. As a user, I want unread counts and latest lines on newly loaded pages to follow the same quiet-hours badge rules as today, so that archive depth does not change notification policy.
-27. As a user, I want opening a load-more'd **Conversation** to read and send the same way as a first-page one once the **Session** is up, so that older threads are first-class.
+27. As a user, I want opening a load-more'd **Conversation** to read and send the same way as a first-page one once the **Session** is up, so that older Conversations are first-class.
 28. As a user, I want the command palette to keep searching only **UnifiedEvent**s, so that this feature does not expand palette search to chats.
 
 ## Implementation Decisions
@@ -48,7 +48,7 @@ Treat the Chats **Conversation** list as a **bounded archive**: Org loads page 1
 - **Org paging.** Org listing uses the existing chatsvc conversation pages (`pageSize` 50). Sync and refresh request only the first page URL. Load-more follows `_metadata.backwardLink` / next page URL. Hard cap: five pages per **Account** per refresh cycle. After the cap or a missing next link, the Hub hides load-more for that **Account**.
 - **Hub load-more.** One «Weitere laden…» control. In **Context** All it advances every Teams **Account** that still has capacity and a next page. In Work or Personal it advances only **Account**s in that **Context**. Appended summaries merge into the cached list; they do not replace first-page rows still present.
 - **Refresh.** Chats refresh clears load-more depth and re-fetches page 1 per **Account**, rewriting that **Account**'s cached summaries from the new first page (and Personal's CSA snapshot) rather than retaining prior deeper pages.
-- **Org email enrichment.** For each loaded Org page, collect peer MRIs for Direct threads, exclude the signed-in **Account**'s own MRI, batch `UserProfiles` / short-profile fetch, and write resolved emails onto those summaries before cache upsert. Missing profiles leave the email empty.
+- **Org email enrichment.** For each loaded Org page, collect peer MRIs for Direct Conversations, exclude the signed-in **Account**'s own MRI, batch `UserProfiles` / short-profile fetch, and write resolved emails onto those summaries before cache upsert. Missing profiles leave the email empty.
 - **Personal email.** Map CSA `members[].email` (other member) onto the Direct summary when present; no mandatory second profile API for Personal in this cut.
 - **Tokens.** Profile and listing calls stay on the live **Session** transport. No Microsoft tokens or cookies are written to config, logs, or SQLite (ADR-0004 / ADR-0018).
 - **Channels and meetings.** Kind filtering unchanged: Meeting chats stay out of the **Conversation** list; **Channel**s remain a separate list.

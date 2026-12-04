@@ -772,8 +772,8 @@ impl XbabelHubView {
                                                         chat.title.clone(),
                                                     ))
                                                     .when_some(
-                                                        self.hub.direct_participant_email_line(
-                                                            &chat.id,
+                                                        HubController::direct_participant_email_line(
+                                                            chat,
                                                         ),
                                                         |title, email| {
                                                             title.child(Self::shell_text(
@@ -1069,16 +1069,9 @@ impl XbabelHubView {
                                         &paints,
                                         cx,
                                     ))
-                                    .child(
-                                        v_flex()
-                                            .flex_1()
-                                            .min_h_0()
-                                            .justify_center()
-                                            .child(Self::shell_text(
-                                                meta,
-                                                self.hub.calls_empty_label(),
-                                            )),
-                                    ),
+                                    .child(v_flex().flex_1().min_h_0().justify_center().child(
+                                        Self::shell_text(meta, self.hub.calls_empty_label()),
+                                    )),
                             ),
                     )
                     .into_any_element()
@@ -2999,13 +2992,7 @@ impl XbabelHubView {
                         .child(self.hub.calendar_sync_notice(&msg)),
                 )
             })
-            .child(
-                div()
-                    .flex_1()
-                    .min_h_0()
-                    .min_w_0()
-                    .child(body),
-            )
+            .child(div().flex_1().min_h_0().min_w_0().child(body))
     }
     fn render_today_inspector(
         &self,
@@ -3379,8 +3366,7 @@ impl XbabelHubView {
         }
     }
     pub(crate) fn render_inspector(&self, cx: &mut Context<Self>) -> impl IntoElement {
-        let inspector_w =
-            surface::shell_geometry_px(surface::shell_geometry().inspector_width_px);
+        let inspector_w = surface::shell_geometry_px(surface::shell_geometry().inspector_width_px);
         v_flex()
             .w(inspector_w)
             .flex_none()

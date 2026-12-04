@@ -219,7 +219,7 @@ impl HubController {
                 account_badge: self.account_display_name(&chat.account_id),
                 unread_count: chat.unread_count,
                 latest_line: chat.latest_line.clone(),
-                direct_participant_email: self.direct_participant_email_line(&chat.id),
+                direct_participant_email: Self::direct_participant_email_line(chat),
             })
             .collect();
         TodayUnreadColumn {

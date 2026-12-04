@@ -102,6 +102,7 @@ async fn org_sync_offers_an_older_page_without_fetching_it() {
         transport.clone(),
         AccountId("teams-org".into()),
         "emea",
+        "account-mri",
     )
     .await
     .expect("first Org page");
@@ -141,6 +142,7 @@ fn org_load_more_follows_the_backward_link() {
             transport.clone(),
             AccountId("teams-org".into()),
             "emea",
+            "account-mri",
         ))
         .expect("first Org page");
 
@@ -206,6 +208,7 @@ fn org_paging_stops_after_five_pages() {
             transport.clone(),
             AccountId("teams-org".into()),
             "emea",
+            "account-mri",
         ))
         .expect("first Org page");
 
@@ -243,6 +246,7 @@ fn org_paging_stops_when_there_is_no_older_link() {
             transport.clone(),
             AccountId("teams-org".into()),
             "emea",
+            "account-mri",
         ))
         .expect("first Org page");
 
@@ -295,6 +299,7 @@ async fn org_direct_email_comes_from_the_profile_batch() {
         transport.clone(),
         AccountId("teams-org".into()),
         "emea",
+        "account-mri",
     )
     .await
     .expect("first Org page");
@@ -323,15 +328,20 @@ async fn org_missing_profile_leaves_the_direct_email_empty() {
         (200, json!({"value": []})),
     ]);
 
-    let provider =
-        TeamsOrgLibraryChat::fetch_with_transport(transport, AccountId("teams-org".into()), "emea")
-            .await
-            .expect("first Org page");
+    let provider = TeamsOrgLibraryChat::fetch_with_transport(
+        transport,
+        AccountId("teams-org".into()),
+        "emea",
+        "me",
+    )
+    .await
+    .expect("first Org page");
 
     let listed = provider.list_conversations().expect("page 1");
     assert_eq!(listed[0].title, "Ada Lovelace");
     assert_eq!(listed[0].direct_participant_email, None);
     assert_ne!(listed[0].title, "8:orgid:ada-guid");
+    assert_eq!(provider.conversation_list_error(), None);
 }
 
 #[tokio::test]
@@ -377,6 +387,7 @@ async fn org_profile_batch_excludes_the_signed_in_account_mri() {
         transport.clone(),
         AccountId("teams-org".into()),
         "emea",
+        "me",
     )
     .await
     .expect("first Org page");
@@ -407,15 +418,23 @@ async fn org_profile_batch_failure_keeps_the_listed_direct() {
         (500, json!({"error": "profiles down"})),
     ]);
 
-    let provider =
-        TeamsOrgLibraryChat::fetch_with_transport(transport, AccountId("teams-org".into()), "emea")
-            .await
-            .expect("listed Direct stays when the profile batch fails");
+    let provider = TeamsOrgLibraryChat::fetch_with_transport(
+        transport,
+        AccountId("teams-org".into()),
+        "emea",
+        "me",
+    )
+    .await
+    .expect("listed Direct stays when the profile batch fails");
 
     let listed = provider.list_conversations().expect("page 1");
     assert_eq!(listed.len(), 1);
     assert_eq!(listed[0].title, "Ada Lovelace");
     assert_eq!(listed[0].direct_participant_email, None);
+    let error = provider
+        .conversation_list_error()
+        .expect("failed profile batch surfaces an error");
+    assert!(error.contains("500"), "{error}");
 }
 
 #[test]
@@ -439,6 +458,7 @@ fn org_older_page_failure_keeps_the_first_page() {
             transport,
             AccountId("teams-org".into()),
             "emea",
+            "account-mri",
         ))
         .expect("first Org page");
 
@@ -487,6 +507,7 @@ fn org_older_page_sets_the_direct_participant_email() {
             transport,
             AccountId("teams-org".into()),
             "emea",
+            "account-mri",
         ))
         .expect("first Org page");
 
@@ -537,6 +558,7 @@ fn org_older_page_leaves_meeting_chats_out_of_the_conversation_list() {
             transport,
             AccountId("teams-org".into()),
             "emea",
+            "account-mri",
         ))
         .expect("first Org page");
     let older = provider.list_conversation_page(2).expect("older Org page");
@@ -577,6 +599,7 @@ fn org_older_page_keeps_channels_on_their_own_list() {
             transport,
             AccountId("teams-org".into()),
             "emea",
+            "account-mri",
         ))
         .expect("first Org page");
     let older = provider.list_conversation_page(2).expect("older Org page");
@@ -586,6 +609,161 @@ fn org_older_page_keeps_channels_on_their_own_list() {
             .all(|row| row.id != "19:channel-general@thread.tacv2")
     );
     let channels = provider.list_channels().expect("Channel list");
-    assert_eq!(channels.len(), 1);
-    assert_eq!(channels[0].title, "General");
+    assert!(
+        channels.is_empty(),
+        "older pages must not add Channel rows, got {channels:?}"
+    );
+}
+
+fn direct_roster(id: &str, title: &str, members: &[&str]) -> Value {
+    json!({
+        "id": id,
+        "threadProperties": {
+            "productThreadType": "OneToOneChat",
+            "topic": title
+        },
+        "properties": { "alerts": "0" },
+        "lastMessage": { "content": "hello", "imdisplayname": title },
+        "members": members.iter().map(|member| json!({ "id": member })).collect::<Vec<_>>()
+    })
+}
+
+#[test]
+fn org_profile_batch_excludes_the_directory_identity_mri_on_every_page() {
+    let runtime = tokio::runtime::Builder::new_multi_thread()
+        .enable_all()
+        .build()
+        .expect("tokio runtime");
+    let transport = SharedScript::new(vec![
+        (
+            200,
+            json!({
+                "conversations": [direct_roster(
+                    "19:ada_me@unq.gbl.spaces",
+                    "Ada Lovelace",
+                    &["8:orgid:signed-in-guid", "8:orgid:me"],
+                )],
+                "_metadata": { "backwardLink": "https://chatsvc.test/older" }
+            }),
+        ),
+        (
+            200,
+            json!({"value": [
+                {
+                    "mri": "8:orgid:me",
+                    "objectId": "me",
+                    "email": "literal-me@example.com"
+                },
+                {
+                    "mri": "8:orgid:signed-in-guid",
+                    "objectId": "signed-in-guid",
+                    "email": "joe@example.com"
+                }
+            ]}),
+        ),
+        (
+            200,
+            json!({
+                "conversations": [direct_roster(
+                    "19:grace_me@unq.gbl.spaces",
+                    "Grace Hopper",
+                    &["8:orgid:signed-in-guid", "8:orgid:grace-guid"],
+                )],
+                "_metadata": {}
+            }),
+        ),
+        (
+            200,
+            json!({"value": [
+                {
+                    "mri": "8:orgid:grace-guid",
+                    "objectId": "grace-guid",
+                    "email": "grace@example.com"
+                },
+                {
+                    "mri": "8:orgid:signed-in-guid",
+                    "objectId": "signed-in-guid",
+                    "email": "joe@example.com"
+                }
+            ]}),
+        ),
+    ]);
+    let provider = runtime
+        .block_on(TeamsOrgLibraryChat::fetch_with_transport(
+            transport.clone(),
+            AccountId("teams-org".into()),
+            "emea",
+            "signed-in-guid",
+        ))
+        .expect("first Org page");
+
+    let listed = provider.list_conversations().expect("page 1");
+    assert_eq!(
+        listed[0].direct_participant_email.as_deref(),
+        Some("literal-me@example.com")
+    );
+    let older = provider.list_conversation_page(2).expect("older Org page");
+    assert_eq!(
+        older[0].direct_participant_email.as_deref(),
+        Some("grace@example.com")
+    );
+    assert_eq!(
+        transport.bodies(),
+        vec![json!(["8:orgid:me"]), json!(["8:orgid:grace-guid"]),]
+    );
+}
+
+#[test]
+fn org_refresh_page_one_replaces_the_list_and_drops_a_stale_older_page() {
+    let runtime = tokio::runtime::Builder::new_multi_thread()
+        .enable_all()
+        .build()
+        .expect("tokio runtime");
+    let transport = SharedScript::new(vec![
+        (
+            200,
+            json!({
+                "conversations": [direct("19:ada_me@unq.gbl.spaces", "Ada Lovelace")],
+                "_metadata": { "backwardLink": "https://chatsvc.test/older" }
+            }),
+        ),
+        (
+            200,
+            json!({
+                "conversations": [direct("19:grace_me@unq.gbl.spaces", "Grace Hopper")],
+                "_metadata": {}
+            }),
+        ),
+        (
+            200,
+            json!({
+                "conversations": [],
+                "_metadata": {}
+            }),
+        ),
+    ]);
+
+    let provider = runtime
+        .block_on(TeamsOrgLibraryChat::fetch_with_transport(
+            transport.clone(),
+            AccountId("teams-org".into()),
+            "emea",
+            "account-mri",
+        ))
+        .expect("first Org page");
+    provider.list_conversation_page(2).expect("older Org page");
+
+    let refreshed = provider.list_conversation_page(1).expect("refresh page 1");
+    assert!(refreshed.is_empty());
+    assert!(
+        provider
+            .list_conversations()
+            .expect("cached page 1")
+            .is_empty()
+    );
+    assert!(!provider.has_conversation_page(2));
+    assert_eq!(
+        transport.urls(),
+        vec![FIRST_PAGE_URL, "https://chatsvc.test/older", FIRST_PAGE_URL,]
+    );
 }

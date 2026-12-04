@@ -2,9 +2,6 @@ use chrono::Timelike;
 
 use super::*;
 
-/// Hard cap: five Conversation pages per Account per refresh cycle (ADR-0022).
-const CONVERSATION_ARCHIVE_PAGE_CAP: u32 = 5;
-
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SessionUse {
     Down,
@@ -198,13 +195,12 @@ impl HubController {
         visible
     }
 
-    /// Direct **Participant** email under a Chats row title, when the summary carries it.
-    pub fn direct_participant_email_line(&self, conversation_id: &str) -> Option<String> {
-        self.visible_conversations()
-            .into_iter()
-            .find(|chat| chat.id == conversation_id)
-            .filter(|chat| chat.kind == ConversationKind::Direct)
-            .and_then(|chat| chat.direct_participant_email.clone())
+    /// Direct **Participant** email under a Chats or Today row, from the summary already in hand.
+    pub fn direct_participant_email_line(chat: &ConversationSummary) -> Option<String> {
+        if chat.kind != ConversationKind::Direct {
+            return None;
+        }
+        chat.direct_participant_email.clone()
     }
 
     /// Org **Channel** list beside Conversations. Empty in Personal Context.
@@ -1024,17 +1020,39 @@ impl HubController {
             account_id: AccountId,
             health: SessionHealth,
             listed: Result<Vec<ConversationSummary>, String>,
+            list_error: Option<String>,
             channels: Result<Vec<ChannelSummary>, ProviderError>,
         }
 
         let snapshots: Vec<InboxSnapshot> = self
             .chat_providers
             .iter()
-            .map(|provider| InboxSnapshot {
-                account_id: provider.account_id().clone(),
-                health: provider.session_health(),
-                listed: provider.list_conversations().map_err(|err| err.message),
-                channels: provider.list_channels(),
+            .map(|provider| {
+                let account_id = provider.account_id().clone();
+                let health = self
+                    .observed_health
+                    .get(&account_id)
+                    .copied()
+                    .unwrap_or_else(|| provider.session_health());
+                let listed =
+                    if health == SessionHealth::Connected && provider.has_conversation_page(1) {
+                        match provider.list_conversation_page(1) {
+                            Ok(list) => Ok(list),
+                            Err(err) if err.is_gated() => {
+                                provider.list_conversations().map_err(|err| err.message)
+                            }
+                            Err(err) => Err(err.message),
+                        }
+                    } else {
+                        provider.list_conversations().map_err(|err| err.message)
+                    };
+                InboxSnapshot {
+                    account_id,
+                    health,
+                    listed,
+                    list_error: provider.conversation_list_error(),
+                    channels: provider.list_channels(),
+                }
             })
             .collect();
 
@@ -1043,6 +1061,7 @@ impl HubController {
             account_id,
             health,
             listed,
+            list_error,
             channels,
         } in snapshots
         {
@@ -1064,22 +1083,16 @@ impl HubController {
             if health != SessionHealth::Connected {
                 continue;
             }
-            if list.is_empty()
-                && self
-                    .cached_conversations
-                    .iter()
-                    .any(|chat| chat.account_id == account_id)
-            {
-                // Keep conversation cache; still refresh channels when the provider answers.
-            } else {
-                let presence = self
-                    .presence_providers
-                    .iter()
-                    .find(|provider| provider.account_id() == &account_id)
-                    .and_then(|provider| provider.current_presence().ok());
-                self.replace_account_conversations(&account_id, list, presence, local_hour);
-                self.conversation_pages_listed.insert(account_id.clone(), 1);
+            if let Some(message) = list_error {
+                errors.push(message);
             }
+            let presence = self
+                .presence_providers
+                .iter()
+                .find(|provider| provider.account_id() == &account_id)
+                .and_then(|provider| provider.current_presence().ok());
+            self.replace_account_conversations(&account_id, list, presence, local_hour);
+            self.conversation_pages_listed.insert(account_id.clone(), 1);
             match channels {
                 Ok(channels) => {
                     if !(channels.is_empty()
@@ -5496,6 +5509,7 @@ mod tests {
                 transport,
                 AccountId("teams-org".into()),
                 "emea",
+                "account-mri",
             ))
             .expect("Org provider");
         let org = AccountId("teams-org".into());
@@ -5523,9 +5537,14 @@ mod tests {
                 .collect::<Vec<_>>(),
             vec!["Ada Lovelace", "Grace Hopper"]
         );
+        let grace = hub
+            .visible_conversations()
+            .into_iter()
+            .find(|chat| chat.id == "19:grace_me@unq.gbl.spaces")
+            .expect("grace")
+            .clone();
         assert_eq!(
-            hub.direct_participant_email_line("19:grace_me@unq.gbl.spaces")
-                .as_deref(),
+            HubController::direct_participant_email_line(&grace).as_deref(),
             Some("grace@example.com")
         );
     }

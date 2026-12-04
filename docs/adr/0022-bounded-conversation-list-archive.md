@@ -12,6 +12,6 @@ The Chats **Conversation** list is a bounded archive, not a full Teams import: O
 ## Consequences
 
 - Load-more and page cursors are per **Account**; refresh resets depth to page 1.
-- After the cap, the Hub hides load-more even if Teams still has older threads.
+- After the cap, the Hub hides load-more even if Teams still has older Conversations.
 - Org list enrichment depends on profile batching; missing profiles leave the email line off (honest empty), never a fabricated address.
 - Spec: `docs/specs/conversation-list-archive/spec.md`.

@@ -188,7 +188,7 @@ where
 struct OrgPagingState {
     next_url: Option<String>,
     pages_loaded: u32,
-    channels: Vec<ChannelSummary>,
+    conversations: Vec<ConversationSummary>,
 }
 
 #[derive(Clone, Debug)]
@@ -234,6 +234,7 @@ pub struct TeamsOrgLibraryChat {
     directory_hits: Vec<DirectoryPerson>,
     directory_search_error: Option<String>,
     my_user_id: String,
+    profile_error: Option<String>,
     typing_hints: Vec<TypingHint>,
     read_receipts: Vec<ReadReceipt>,
     live_directory: Option<OrgLiveDirectoryHandle>,
@@ -269,6 +270,7 @@ impl TeamsOrgLibraryChat {
             directory_hits: Vec::new(),
             directory_search_error: None,
             my_user_id: "me".into(),
+            profile_error: None,
             typing_hints: Vec::new(),
             read_receipts: Vec::new(),
             live_directory: None,
@@ -388,7 +390,19 @@ impl TeamsOrgLibraryChat {
                 .iter_mut()
                 .find(|row| row.id == conversation_id)
         {
-            summary.latest_line = line.body;
+            summary.latest_line = line.body.clone();
+        }
+        if !line.body.is_empty()
+            && let Some(paging) = &self.paging
+        {
+            let mut state = paging.state.lock().expect("Org-Paging");
+            if let Some(summary) = state
+                .conversations
+                .iter_mut()
+                .find(|row| row.id == conversation_id)
+            {
+                summary.latest_line = line.body;
+            }
         }
     }
 
@@ -435,6 +449,7 @@ impl TeamsOrgLibraryChat {
         transport: T,
         account_id: AccountId,
         region: &str,
+        signed_in_mri: &str,
     ) -> Result<Self, ProviderError>
     where
         T: MessageTransport + Clone + Send + Sync + 'static,
@@ -449,16 +464,21 @@ impl TeamsOrgLibraryChat {
             .map_err(|err| ProviderError::new(err.to_string()))?;
         let mut conversations =
             summaries_from_conversations(&page.conversations, &account_id, ContextKind::Work);
-        enrich_direct_emails(
+        let profile_error = enrich_direct_emails(
             transport.clone(),
             region,
             &page.conversations,
             &mut conversations,
-            "me",
+            signed_in_mri,
         )
-        .await?;
+        .await
+        .err()
+        .map(|err| err.message);
         let channels = channel_summaries_from_conversations(&page.conversations, &account_id);
-        let mut provider = Self::connected_with_channels(account_id, conversations, channels);
+        let mut provider =
+            Self::connected_with_channels(account_id, conversations.clone(), channels);
+        provider.my_user_id = signed_in_mri.to_owned();
+        provider.profile_error = profile_error;
         provider.paging = Some(OrgPaging {
             transport,
             runtime,
@@ -466,8 +486,37 @@ impl TeamsOrgLibraryChat {
             state: Arc::new(Mutex::new(OrgPagingState {
                 next_url: page.next_url,
                 pages_loaded: 1,
-                channels: Vec::new(),
+                conversations: conversations.clone(),
             })),
+        });
+        Ok(provider)
+    }
+
+    /// Live Org Session: same first-page fetch as [`Self::fetch_with_transport`], then directory search.
+    /// The signed-in MRI is the directory [`SearchIdentity`], not the literal `me`.
+    pub async fn attach_live_session(
+        session: session::Session,
+        account_id: AccountId,
+        identity: SearchIdentity,
+        display_name: impl Into<String>,
+    ) -> Result<Self, ProviderError> {
+        let runtime = tokio::runtime::Handle::try_current()
+            .map_err(|_| ProviderError::new("Org-Paging braucht eine Tokio-Runtime"))?;
+        let signed_in_mri = identity.user_id.clone();
+        let transport = SessionPageTransport {
+            session: session.clone(),
+        };
+        let mut provider = Self::fetch_with_transport(
+            transport,
+            account_id,
+            chatsvc::pins::DEFAULT_REGION,
+            &signed_in_mri,
+        )
+        .await?;
+        provider.display_name = display_name.into();
+        provider.live_directory = Some(OrgLiveDirectoryHandle {
+            runtime,
+            transport: Arc::new(OrgSessionDirectoryTransport::new(session, identity)),
         });
         Ok(provider)
     }
@@ -523,6 +572,41 @@ impl TeamsOrgLibraryChat {
         }
         Ok(())
     }
+
+    /// Re-request Org page 1 and reset the older-page cursor. A failed fetch leaves the cache.
+    fn refresh_first_page(&self) -> Result<Vec<ConversationSummary>, ProviderError> {
+        let Some(paging) = &self.paging else {
+            return Ok(self.conversations.clone());
+        };
+        let transport = paging.transport.clone();
+        let region = paging.region.clone();
+        let account_id = self.account_id.clone();
+        let my_user_id = self.my_user_id.clone();
+        let (summaries, next_url) = run_on_runtime(&paging.runtime, move || async move {
+            let listing = ChatListing::with_transport(transport.clone(), &region);
+            let url = listing.first_page_url(50);
+            let page = listing
+                .page(&url)
+                .await
+                .map_err(|err| ProviderError::new(err.to_string()))?;
+            let mut summaries =
+                summaries_from_conversations(&page.conversations, &account_id, ContextKind::Work);
+            enrich_direct_emails(
+                transport,
+                &region,
+                &page.conversations,
+                &mut summaries,
+                &my_user_id,
+            )
+            .await?;
+            Ok((summaries, page.next_url))
+        })?;
+        let mut state = paging.state.lock().expect("Org-Paging");
+        state.pages_loaded = 1;
+        state.next_url = next_url;
+        state.conversations = summaries.clone();
+        Ok(summaries)
+    }
 }
 
 impl ChatProvider for TeamsOrgLibraryChat {
@@ -535,16 +619,27 @@ impl ChatProvider for TeamsOrgLibraryChat {
     }
 
     fn list_conversations(&self) -> Result<Vec<ConversationSummary>, ProviderError> {
+        if let Some(paging) = &self.paging {
+            return Ok(paging
+                .state
+                .lock()
+                .expect("Org-Paging")
+                .conversations
+                .clone());
+        }
         Ok(self.conversations.clone())
     }
 
+    fn conversation_list_error(&self) -> Option<String> {
+        self.profile_error.clone()
+    }
+
     fn has_conversation_page(&self, page: u32) -> bool {
-        const ORG_CONVERSATION_PAGE_CAP: u32 = 5;
         let Some(paging) = &self.paging else {
             return false;
         };
         let state = paging.state.lock().expect("Org-Paging");
-        (1..=ORG_CONVERSATION_PAGE_CAP).contains(&page)
+        (1..=xbabel_core::CONVERSATION_ARCHIVE_PAGE_CAP).contains(&page)
             && state.pages_loaded > 0
             && (page <= state.pages_loaded
                 || (page == state.pages_loaded + 1 && state.next_url.is_some()))
@@ -552,7 +647,7 @@ impl ChatProvider for TeamsOrgLibraryChat {
 
     fn list_conversation_page(&self, page: u32) -> Result<Vec<ConversationSummary>, ProviderError> {
         if page == 1 {
-            return self.list_conversations();
+            return self.refresh_first_page();
         }
         if !self.has_conversation_page(page) {
             return Err(ProviderError::new("keine weitere Org-Conversation-Seite"));
@@ -575,41 +670,26 @@ impl ChatProvider for TeamsOrgLibraryChat {
         let region = paging.region.clone();
         let account_id = self.account_id.clone();
         let my_user_id = self.my_user_id.clone();
-        let (summaries, channels, next_url) =
-            run_on_runtime(&paging.runtime, move || async move {
-                let page = ChatListing::with_transport(transport.clone(), &region)
-                    .page(&url)
-                    .await
-                    .map_err(|err| ProviderError::new(err.to_string()))?;
-                let mut summaries = summaries_from_conversations(
-                    &page.conversations,
-                    &account_id,
-                    ContextKind::Work,
-                );
-                enrich_direct_emails(
-                    transport,
-                    &region,
-                    &page.conversations,
-                    &mut summaries,
-                    &my_user_id,
-                )
-                .await?;
-                let channels =
-                    channel_summaries_from_conversations(&page.conversations, &account_id);
-                Ok((summaries, channels, page.next_url))
-            })?;
+        let (summaries, next_url) = run_on_runtime(&paging.runtime, move || async move {
+            let page = ChatListing::with_transport(transport.clone(), &region)
+                .page(&url)
+                .await
+                .map_err(|err| ProviderError::new(err.to_string()))?;
+            let mut summaries =
+                summaries_from_conversations(&page.conversations, &account_id, ContextKind::Work);
+            enrich_direct_emails(
+                transport,
+                &region,
+                &page.conversations,
+                &mut summaries,
+                &my_user_id,
+            )
+            .await?;
+            Ok((summaries, page.next_url))
+        })?;
         let mut state = paging.state.lock().expect("Org-Paging");
         state.pages_loaded = page;
         state.next_url = next_url;
-        for channel in channels {
-            if state
-                .channels
-                .iter()
-                .all(|existing| existing.id != channel.id)
-            {
-                state.channels.push(channel);
-            }
-        }
         Ok(summaries)
     }
 
@@ -643,16 +723,7 @@ impl ChatProvider for TeamsOrgLibraryChat {
     }
 
     fn list_channels(&self) -> Result<Vec<ChannelSummary>, ProviderError> {
-        let mut channels = self.channels.clone();
-        if let Some(paging) = &self.paging {
-            let state = paging.state.lock().expect("Org-Paging");
-            for channel in &state.channels {
-                if channels.iter().all(|existing| existing.id != channel.id) {
-                    channels.push(channel.clone());
-                }
-            }
-        }
-        Ok(channels)
+        Ok(self.channels.clone())
     }
 
     fn add_reaction(
@@ -803,6 +874,16 @@ impl ChatProvider for TeamsOrgLibraryChat {
             .any(|row| row.id == conversation.id)
         {
             self.conversations.push(conversation.clone());
+        }
+        if let Some(paging) = &self.paging {
+            let mut state = paging.state.lock().expect("Org-Paging");
+            if !state
+                .conversations
+                .iter()
+                .any(|row| row.id == conversation.id)
+            {
+                state.conversations.push(conversation.clone());
+            }
         }
         Ok((conversation, participant))
     }
@@ -1617,6 +1698,19 @@ pub async fn mark_org_read<T: MessageTransport>(
         .map_err(|err| ProviderError::new(err.to_string()))
 }
 
+#[derive(Clone)]
+struct SessionPageTransport {
+    session: session::Session,
+}
+
+impl MessageTransport for SessionPageTransport {
+    async fn send(&self, request: Request) -> chatsvc::Result<ApiResponse> {
+        chatsvc::messages::SessionMessageTransport::new(&self.session)
+            .send(request)
+            .await
+    }
+}
+
 struct AsCsa<T>(T);
 
 impl<T: MessageTransport + Sync> CsaTransport for AsCsa<T> {
@@ -1646,12 +1740,10 @@ where
     if peer_ids.is_empty() {
         return Ok(());
     }
-    let Ok(profiles) = UserProfiles::with_transport(AsCsa(transport), region)
+    let profiles = UserProfiles::with_transport(AsCsa(transport), region)
         .fetch(&peer_ids)
         .await
-    else {
-        return Ok(());
-    };
+        .map_err(|err| ProviderError::new(err.to_string()))?;
     let emails: HashMap<String, String> = profiles
         .into_iter()
         .filter_map(|profile| {
