@@ -2396,6 +2396,17 @@ impl HubController {
         self.call_muted
     }
 
+    /// Live self-view mirror for the **Call** that is up.
+    pub fn call_self_view_mirrored(&self) -> bool {
+        self.call_self_view_mirrored
+    }
+
+    /// Changes the live self-view mirror for this **Call** and leaves the saved mirror.
+    #[cfg_attr(not(test), allow(dead_code))]
+    pub fn set_call_self_view_mirrored(&mut self, mirrored: bool) {
+        self.call_self_view_mirrored = mirrored;
+    }
+
     /// Toggle microphone mute in both directions based on current local/server-synced state.
     pub fn toggle_mute(&mut self, account_id: &AccountId) -> Result<bool, ProviderError> {
         let next = !self.call_muted;
@@ -2897,7 +2908,7 @@ impl HubController {
         let self_view_pip = self.active_call_camera.then(|| CallSelfViewPip {
             video_key: xbabel_core::VideoKey::LocalCamera,
             label: self.calls_self_view_label().to_owned(),
-            mirrored: true,
+            mirrored: self.call_self_view_mirrored(),
         });
         Some(CallStageViewModel {
             account_id,
@@ -3177,11 +3188,17 @@ impl HubController {
             .collect();
         let camera_keys: Vec<String> = cameras.iter().map(|device| device.key.clone()).collect();
         let saved = self.hub_call_devices();
-        self.select_call_audio_input(
-            account_id,
-            Self::listed_device_or_default(saved.microphone.clone(), &input_keys),
-        )
-        .is_ok()
+        let mic = xbabel_core::MicSettings {
+            noise_suppression: self.hub_noise_suppression(),
+            music_mode: self.hub_music_mode(),
+        };
+        let mirror = self.hub_mirror_self_view();
+        let applied = self
+            .select_call_audio_input(
+                account_id,
+                Self::listed_device_or_default(saved.microphone.clone(), &input_keys),
+            )
+            .is_ok()
             && self
                 .select_call_audio_output(
                     account_id,
@@ -3194,6 +3211,11 @@ impl HubController {
                     Self::listed_device_or_default(saved.camera, &camera_keys),
                 )
                 .is_ok()
+            && self.set_call_mic_settings(account_id, mic).is_ok();
+        if applied {
+            self.call_self_view_mirrored = mirror;
+        }
+        applied
     }
 
     fn listed_device_or_default(

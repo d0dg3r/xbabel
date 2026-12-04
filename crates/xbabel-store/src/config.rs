@@ -7,7 +7,8 @@ use std::path::{Path, PathBuf};
 use xbabel_core::{
     AccountId, AddressBookSourceConfig, CalendarSourceConfig, CallCockpitLayout, ContextKind,
     HubCallDevices, HubTextSize, InterfaceLanguage, MailSourceConfig, MatrixAccountConfig,
-    PluginAccountConfig, ProviderKind, SipEndpointConfig, SlackAccountConfig, TalkAccountConfig,
+    NoiseSuppression, PluginAccountConfig, ProviderKind, SipEndpointConfig, SlackAccountConfig,
+    TalkAccountConfig,
 };
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -110,6 +111,12 @@ pub struct HubConfig {
     #[serde(default)]
     pub hub_call_devices: HubCallDevices,
     #[serde(default)]
+    pub noise_suppression: NoiseSuppression,
+    #[serde(default)]
+    pub music_mode: bool,
+    #[serde(default = "default_mirror_self_view")]
+    pub mirror_self_view: bool,
+    #[serde(default)]
     pub call_cockpit: CallCockpitLayout,
 }
 
@@ -119,6 +126,10 @@ fn default_personal_quiet_hours() -> QuietHoursConfig {
         active_start_hour: 8,
         active_end_hour: 22,
     }
+}
+
+fn default_mirror_self_view() -> bool {
+    true
 }
 
 impl Default for HubConfig {
@@ -142,6 +153,9 @@ impl Default for HubConfig {
             interface_language: None,
             hub_text_size: HubTextSize::Standard,
             hub_call_devices: HubCallDevices::default(),
+            noise_suppression: NoiseSuppression::Auto,
+            music_mode: false,
+            mirror_self_view: true,
             call_cockpit: CallCockpitLayout::default(),
         }
     }

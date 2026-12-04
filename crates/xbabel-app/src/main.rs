@@ -18,9 +18,9 @@ use chrono::{
 };
 use controller::{
     CalendarView, CdpGraphProbe, EventDraft, HubController, HubOpenMode, HubSection, HubTextSize,
-    InterfaceLanguage, MeetingLinkChoice, OnboardingProviderKind, PaletteItem, PaletteOutcome,
-    RailIcon, SettingsAccountAction, SettingsAccountStatus, SettingsArea, SettingsAreaEntry,
-    SettingsField, SettingsStudioCard, SettingsStudioPaneMode, local_day_changed,
+    InterfaceLanguage, MeetingLinkChoice, OnboardingProviderKind,     PaletteItem, PaletteOutcome, RailIcon, SettingsAccountAction, SettingsAccountStatus,
+    SettingsArea, SettingsAreaEntry, SettingsField, SettingsPageShape, SettingsStudioCard,
+    SettingsStudioPaneMode, local_day_changed,
 };
 use gpui_kit::component::{
     StyledExt as _, h_flex,

@@ -239,6 +239,8 @@ pub struct HubController {
     call_cameras_refreshed: bool,
     /// Saved **HubCallDevices** were already applied for the **Call** that is up.
     hub_call_devices_applied: bool,
+    /// Live self-view mirror for the **Call** that is up. The saved mirror is separate.
+    call_self_view_mirrored: bool,
     hub_listed_outputs: Vec<xbabel_core::AudioDevice>,
     hub_listed_cameras: Vec<xbabel_core::CameraDevice>,
     selected_audio_input: xbabel_core::DeviceChoice,
@@ -339,7 +341,7 @@ pub use session_lifecycle::{CdpGraphProbe, HubOpenMode};
 #[allow(unused_imports)]
 pub(crate) use session_lifecycle::{LiveTeamsEvent, TokioLiveTeamsBridge};
 pub use settings_accounts::{SettingsAccountAction, SettingsAccountStatus};
-pub use settings_areas::{SettingsArea, SettingsAreaEntry, SettingsField};
+pub use settings_areas::{SettingsArea, SettingsAreaEntry, SettingsField, SettingsPageShape};
 #[allow(unused_imports)]
 pub use settings_catalog::{
     OnboardingFieldFlags, OnboardingProviderCatalogEntry, OnboardingProviderKind,
@@ -440,6 +442,7 @@ impl HubController {
             call_audio_refreshed: false,
             call_cameras_refreshed: false,
             hub_call_devices_applied: false,
+            call_self_view_mirrored: true,
             hub_listed_outputs: Vec::new(),
             hub_listed_cameras: Vec::new(),
             selected_audio_input: xbabel_core::DeviceChoice::SystemDefault,
@@ -2651,6 +2654,7 @@ mod tests {
                 "select_input:default".to_string(),
                 "select_output:default".to_string(),
                 "select_camera:default".to_string(),
+                "set_mic_settings:auto:false".to_string(),
                 "hangup".to_string(),
                 format!("place:{conv_id}"),
                 "refresh_devices".to_string(),
@@ -2658,6 +2662,7 @@ mod tests {
                 "select_input:default".to_string(),
                 "select_output:default".to_string(),
                 "select_camera:default".to_string(),
+                "set_mic_settings:auto:false".to_string(),
             ]
         );
     }
@@ -2787,6 +2792,7 @@ mod tests {
                 "select_input:default".to_string(),
                 "select_output:default".to_string(),
                 "select_camera:default".to_string(),
+                "set_mic_settings:auto:false".to_string(),
                 "mute:true".to_string(),
                 "mute:false".to_string(),
                 "mute:false".to_string(),
@@ -2973,6 +2979,7 @@ mod tests {
                 "select_input:default".to_string(),
                 "select_output:default".to_string(),
                 "select_camera:default".to_string(),
+                "set_mic_settings:auto:false".to_string(),
                 "camera:true".to_string(),
                 "camera:false".to_string(),
             ]
@@ -3063,6 +3070,7 @@ mod tests {
                 "select_input:default".to_string(),
                 "select_output:default".to_string(),
                 "select_camera:default".to_string(),
+                "set_mic_settings:auto:false".to_string(),
                 "list_cameras".to_string(),
                 "select_camera:cam-2".to_string(),
             ]
@@ -3791,6 +3799,7 @@ mod tests {
                 "select_input:default".to_string(),
                 "select_output:default".to_string(),
                 "select_camera:default".to_string(),
+                "set_mic_settings:auto:false".to_string(),
             ]
         );
     }
@@ -3921,6 +3930,7 @@ mod tests {
                 "select_input:default".to_string(),
                 "select_output:default".to_string(),
                 "select_camera:default".to_string(),
+                "set_mic_settings:auto:false".to_string(),
             ]
         );
     }
@@ -4088,6 +4098,7 @@ mod tests {
                 "select_input:default".to_string(),
                 "select_output:default".to_string(),
                 "select_camera:default".to_string(),
+                "set_mic_settings:auto:false".to_string(),
             ]
         );
 

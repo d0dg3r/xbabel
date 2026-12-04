@@ -113,6 +113,9 @@ fn missing_config_returns_defaults_and_round_trips_without_secrets() {
         interface_language: None,
         hub_text_size: xbabel_core::HubTextSize::Standard,
         hub_call_devices: xbabel_core::HubCallDevices::default(),
+        noise_suppression: xbabel_core::NoiseSuppression::Auto,
+        music_mode: false,
+        mirror_self_view: true,
         call_cockpit: xbabel_core::CallCockpitLayout::default(),
     };
 

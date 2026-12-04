@@ -1816,7 +1816,7 @@ mod tests {
 
     #[test]
     fn a_confirmed_import_restores_saved_microphone_speaker_and_camera_and_keeps_the_backup_language()
-    {
+     {
         use xbabel_core::DeviceChoice;
 
         let dir = tempfile::tempdir().expect("tempdir");
@@ -1847,6 +1847,50 @@ mod tests {
         assert_eq!(devices.speaker, DeviceChoice::Device("spk-usb".into()));
         assert_eq!(devices.camera, DeviceChoice::Device("cam-usb".into()));
         assert_eq!(hub.interface_language(), InterfaceLanguage::English);
+    }
+
+    #[test]
+    fn a_confirmed_import_restores_noise_music_and_mirror_and_keeps_the_account_studio() {
+        use xbabel_core::NoiseSuppression;
+
+        let dir = tempfile::tempdir().expect("tempdir");
+        let account_id = AccountId("studio-keep".into());
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot_with_secrets(
+            HubConfig {
+                accounts: vec![AccountConfig {
+                    id: account_id.clone(),
+                    display_name: "Studio".into(),
+                    provider: ProviderKind::TeamsOrg,
+                    context: ContextKind::Work,
+                }],
+                ..HubConfig::default()
+            },
+            Some(dir.path().join("config.toml")),
+            Box::new(store),
+            Box::new(xbabel_store::InMemorySecretStore::default()),
+        )
+        .expect("boot");
+        hub.select_settings_account(account_id.clone());
+        hub.set_hub_noise_suppression(NoiseSuppression::Low)
+            .expect("backup noise");
+        hub.set_hub_music_mode(true).expect("backup music");
+        hub.set_hub_mirror_self_view(false).expect("backup mirror");
+        hub.create_hub_backup("Koffer", "correct horse", "correct horse")
+            .expect("create");
+        hub.set_hub_noise_suppression(NoiseSuppression::Off)
+            .expect("live noise");
+        hub.set_hub_music_mode(false).expect("live music");
+        hub.set_hub_mirror_self_view(true).expect("live mirror");
+        hub.begin_hub_backup_import_from_list("Koffer", "correct horse")
+            .expect("unseal");
+        hub.confirm_hub_backup_import().expect("confirm");
+        assert_eq!(hub.hub_noise_suppression(), NoiseSuppression::Low);
+        assert!(hub.hub_music_mode());
+        assert!(!hub.hub_mirror_self_view());
+        let detail = hub.settings_account_detail().expect("account studio");
+        assert_eq!(detail.account_id, account_id);
+        assert_eq!(detail.title, "Studio");
     }
 
     #[test]
@@ -1890,6 +1934,59 @@ mod tests {
         assert_eq!(devices.microphone, DeviceChoice::SystemDefault);
         assert_eq!(devices.speaker, DeviceChoice::SystemDefault);
         assert_eq!(devices.camera, DeviceChoice::SystemDefault);
+    }
+
+    #[test]
+    fn a_backup_without_the_devices_page_restores_defaults_and_keeps_its_account() {
+        use xbabel_core::NoiseSuppression;
+
+        let dir = tempfile::tempdir().expect("tempdir");
+        let mut hub = boot_hub(dir.path());
+        hub.set_hub_noise_suppression(NoiseSuppression::Low)
+            .expect("live noise");
+        hub.set_hub_music_mode(true).expect("live music");
+        hub.set_hub_mirror_self_view(false).expect("live mirror");
+        let account_id = AccountId("studio-keep".into());
+        let mut config = serde_json::to_value(HubConfig {
+            accounts: vec![AccountConfig {
+                id: account_id.clone(),
+                display_name: "Studio".into(),
+                provider: ProviderKind::TeamsOrg,
+                context: ContextKind::Work,
+            }],
+            ..HubConfig::default()
+        })
+        .expect("config value");
+        let object = config.as_object_mut().expect("config object");
+        object.remove("noise_suppression");
+        object.remove("music_mode");
+        object.remove("mirror_self_view");
+        let payload = serde_json::to_vec(&serde_json::json!({
+            "config": config,
+            "secrets": [],
+            "profiles": [],
+        }))
+        .expect("payload");
+        let sealed = seal_payload(
+            "correct horse",
+            &payload,
+            &|error| error.to_string(),
+            &|error| error.to_string(),
+            &|error| error.to_string(),
+            &|error| error.to_string(),
+        )
+        .expect("seal");
+        let aside = dir.path().join("old.bin");
+        std::fs::write(&aside, sealed).expect("write sealed backup");
+        hub.begin_hub_backup_import_from_file(&aside, "correct horse")
+            .expect("unseal");
+        hub.confirm_hub_backup_import().expect("confirm");
+        assert_eq!(hub.hub_noise_suppression(), NoiseSuppression::Auto);
+        assert!(!hub.hub_music_mode());
+        assert!(hub.hub_mirror_self_view());
+        hub.select_settings_account(account_id.clone());
+        let detail = hub.settings_account_detail().expect("account studio");
+        assert_eq!(detail.account_id, account_id);
     }
 
     #[test]

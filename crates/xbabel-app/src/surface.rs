@@ -674,6 +674,31 @@ pub fn settings_chrome() -> &'static [SurfaceColor] {
     ]
 }
 
+/// Which settings page the shell is painting.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SettingsSurfacePage {
+    AccountStudio,
+    Devices,
+    Studio,
+}
+
+/// Flat page, account master-detail, or a studio card page.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SettingsPageArrangement {
+    MasterDetail,
+    Flat,
+    Studio,
+}
+
+/// Geräte is a flat page. The Account studio stays master-detail.
+pub fn settings_page_arrangement(page: SettingsSurfacePage) -> SettingsPageArrangement {
+    match page {
+        SettingsSurfacePage::AccountStudio => SettingsPageArrangement::MasterDetail,
+        SettingsSurfacePage::Devices => SettingsPageArrangement::Flat,
+        SettingsSurfacePage::Studio => SettingsPageArrangement::Studio,
+    }
+}
+
 /// An editor, a sheet, or the command palette covering the section.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum FrontCover {
@@ -2347,5 +2372,17 @@ mod tests {
             }
         }
         panic!("OS/2 table missing");
+    }
+
+    #[test]
+    fn devices_settings_page_is_flat_not_master_detail() {
+        assert_eq!(
+            settings_page_arrangement(SettingsSurfacePage::Devices),
+            SettingsPageArrangement::Flat
+        );
+        assert_eq!(
+            settings_page_arrangement(SettingsSurfacePage::AccountStudio),
+            SettingsPageArrangement::MasterDetail
+        );
     }
 }
