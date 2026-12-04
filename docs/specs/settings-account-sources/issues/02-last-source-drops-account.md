@@ -6,9 +6,9 @@
 
 **Touches:** `crates/xbabel-app/src/controller/settings_accounts.rs`, `crates/xbabel-app/src/ui_settings.rs`
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] The **Hub** question for the last source of a source-only **Account** names that **Account** leaving the list and its secrets going, as well as the local stock of the source.
-- [ ] Commit of that last source removes the list row and the **Account** secrets.
-- [ ] The question for a source that is not the last, and for a source of a configuration **Account**, does not say that the **Account** leaves. That **Account** row stays.
-- [ ] Headless test on `HubController` for each checkbox above.
+- [x] The **Hub** question for the last source of a source-only **Account** names that **Account** leaving the list and its secrets going, as well as the local stock of the source.
+- [x] Commit of that last source removes the list row and the **Account** secrets.
+- [x] The question for a source that is not the last, and for a source of a configuration **Account**, does not say that the **Account** leaves. That **Account** row stays.
+- [x] Headless test on `HubController` for each checkbox above.

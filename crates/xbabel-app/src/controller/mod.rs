@@ -272,6 +272,8 @@ pub struct HubController {
     pending_hub_backup_import: Option<Vec<u8>>,
     /// **Account** whose removal question is armed. Absent means nothing is armed.
     armed_account_removal: Option<AccountId>,
+    /// Source whose removal question is armed. Absent means no source is armed.
+    armed_source_removal: Option<String>,
 }
 
 mod calendar;
@@ -455,6 +457,7 @@ impl HubController {
             ),
             pending_hub_backup_import: None,
             armed_account_removal: None,
+            armed_source_removal: None,
         };
         hub.config.call_cockpit.normalize();
         hub.restore_persisted_chat_providers()?;

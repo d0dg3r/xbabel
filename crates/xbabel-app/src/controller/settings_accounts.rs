@@ -43,15 +43,36 @@ pub struct SettingsAccountDetail {
 }
 
 /// One owned **CalendarSource** row on an **Account** detail card.
+/// The open card does not repeat the **Account** **Hub** label under the calendar name.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SettingsAccountCalendarRow {
     pub source_id: String,
     pub name: String,
+    /// Always `None` on the open **Account** card — the card title is already the **Account**.
+    pub account_label: Option<String>,
     pub color_hex: String,
     pub access_label: String,
     pub enabled: bool,
     pub default_for_work: bool,
     pub default_for_personal: bool,
+    /// Switched-on, writable, of this **Context**, and not already the default.
+    pub can_set_as_default: bool,
+    pub can_remove: bool,
+    pub removal_armed: bool,
+}
+
+/// One **CalendarSource** on a shared **Settings** list (mixed calendars or **Context** default choice).
+/// The **Hub** label of its **Account** sits under the calendar name.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SettingsSharedCalendarRow {
+    pub source_id: String,
+    pub name: String,
+    pub account_label: String,
+    pub color_hex: String,
+    pub access_label: String,
+    pub enabled: bool,
+    pub can_remove: bool,
+    pub removal_armed: bool,
 }
 
 /// One owned **MailSource** or **AddressBookSource** row on an **Account** detail card.
@@ -60,6 +81,8 @@ pub struct SettingsAccountOwnedSourceRow {
     pub source_id: String,
     pub name: String,
     pub enabled: bool,
+    pub can_remove: bool,
+    pub removal_armed: bool,
 }
 
 /// **Provider**-appropriate action on an **Account** detail card.
@@ -88,6 +111,23 @@ pub struct SettingsAccountReauthenticationForm {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SettingsAccountRemovalQuestion {
     pub account_id: AccountId,
+    pub label: String,
+    pub prompt: String,
+}
+
+/// Kind of **Settings** source row that can be removed on its own.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SettingsSourceKind {
+    Calendar,
+    Mail,
+    AddressBook,
+}
+
+/// Armed removal question for one source. Arming records the question and deletes nothing.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SettingsSourceRemovalQuestion {
+    pub source_id: String,
+    pub kind: SettingsSourceKind,
     pub label: String,
     pub prompt: String,
 }
@@ -277,6 +317,7 @@ impl HubController {
     }
 
     /// Arm removal of this **Account**. Nothing is deleted until the question is committed.
+    /// Disarms any armed source-removal question.
     pub fn arm_settings_account_removal(
         &mut self,
         account_id: &AccountId,
@@ -288,8 +329,275 @@ impl HubController {
         if !present {
             return None;
         }
+        self.armed_source_removal = None;
         self.armed_account_removal = Some(account_id.clone());
         self.removal_question_for(account_id)
+    }
+
+    /// Arm removal of one **CalendarSource**, **MailSource**, or **AddressBookSource**.
+    /// Nothing is deleted until the question is committed. Disarms any armed
+    /// **Account** question and any other source question.
+    pub fn arm_settings_source_removal(
+        &mut self,
+        source_id: &str,
+    ) -> Option<SettingsSourceRemovalQuestion> {
+        let question = self.source_removal_question_for(source_id)?;
+        self.armed_account_removal = None;
+        self.armed_source_removal = Some(source_id.to_string());
+        Some(question)
+    }
+
+    /// The armed source-removal question, when one source is armed.
+    pub fn settings_source_removal_question(&self) -> Option<SettingsSourceRemovalQuestion> {
+        let source_id = self.armed_source_removal.as_deref()?;
+        self.source_removal_question_for(source_id)
+    }
+
+    /// Clear the armed source-removal question. The source and its backing stay.
+    pub fn cancel_settings_source_removal(&mut self) {
+        self.armed_source_removal = None;
+    }
+
+    /// Commit the armed source removal: drop that source. The **Account** stays
+    /// unless this was the last source of a source-only **Account**.
+    pub fn commit_settings_source_removal(&mut self) -> Result<(), StoreError> {
+        let Some(source_id) = self.armed_source_removal.clone() else {
+            return Err(StoreError::new(self.settings_source_removal_not_armed()));
+        };
+        let account_id = self
+            .config
+            .calendar_sources
+            .iter()
+            .find(|source| source.id == source_id)
+            .map(|source| source.account_id.clone())
+            .or_else(|| {
+                self.config
+                    .mail_sources
+                    .iter()
+                    .find(|source| source.id == source_id)
+                    .map(|source| source.account_id.clone())
+            })
+            .or_else(|| {
+                self.config
+                    .address_book_sources
+                    .iter()
+                    .find(|source| source.id == source_id)
+                    .map(|source| source.account_id.clone())
+            });
+        let Some(account_id) = account_id else {
+            self.armed_source_removal = None;
+            return Err(StoreError::new(self.settings_unknown_source(&source_id)));
+        };
+        let drops_source_only = self
+            .account_label_if_last_source_only(&account_id, &source_id)
+            .is_some();
+        let mail_account = self
+            .config
+            .mail_sources
+            .iter()
+            .find(|source| source.id == source_id)
+            .map(|source| source.account_id.clone());
+        let address_book_account = self
+            .config
+            .address_book_sources
+            .iter()
+            .find(|source| source.id == source_id)
+            .map(|source| source.account_id.clone());
+        let calendar = self
+            .config
+            .calendar_sources
+            .iter()
+            .any(|source| source.id == source_id);
+        if calendar {
+            if self.config.work_default_calendar_id.as_deref() == Some(source_id.as_str()) {
+                self.config.work_default_calendar_id = None;
+            }
+            if self.config.personal_default_calendar_id.as_deref() == Some(source_id.as_str()) {
+                self.config.personal_default_calendar_id = None;
+            }
+            self.config
+                .calendar_sources
+                .retain(|source| source.id != source_id);
+            let remaining_owners: Vec<(String, AccountId)> = self
+                .config
+                .calendar_sources
+                .iter()
+                .map(|source| (source.id.clone(), source.account_id.clone()))
+                .collect();
+            self.store
+                .forget_calendar_sources(std::slice::from_ref(&source_id), &remaining_owners)?;
+            self.refresh_from_store()?;
+        }
+        if let Some(account_id) = mail_account {
+            self.config
+                .mail_sources
+                .retain(|source| source.id != source_id);
+            self.secrets
+                .delete_secret(&imap_secret_key(&account_id, &source_id))?;
+            self.person_mail_index.forget_mail_source(&source_id);
+        }
+        if let Some(account_id) = address_book_account {
+            self.config
+                .address_book_sources
+                .retain(|source| source.id != source_id);
+            self.secrets
+                .delete_secret(&carddav_secret_key(&account_id, &source_id))?;
+            self.person_mail_index
+                .forget_address_book_source(&source_id);
+        }
+        if drops_source_only {
+            let mut secret_keys = self.replaceable_secret_keys(&account_id);
+            secret_keys.push(xbabel_core::outlook_graph_secret_key(&account_id));
+            for key in secret_keys {
+                self.secrets.delete_secret(&key)?;
+            }
+        }
+        self.armed_source_removal = None;
+        self.persist_config()
+    }
+
+    fn source_removal_question_for(
+        &self,
+        source_id: &str,
+    ) -> Option<SettingsSourceRemovalQuestion> {
+        if let Some(source) = self
+            .config
+            .calendar_sources
+            .iter()
+            .find(|source| source.id == source_id)
+        {
+            let label = source.name.clone();
+            let prompt = self.source_removal_prompt_for(&source.account_id, source_id, &label);
+            return Some(SettingsSourceRemovalQuestion {
+                source_id: source.id.clone(),
+                kind: SettingsSourceKind::Calendar,
+                prompt,
+                label,
+            });
+        }
+        if let Some(source) = self
+            .config
+            .mail_sources
+            .iter()
+            .find(|source| source.id == source_id)
+        {
+            let label = source.name.clone();
+            let prompt = self.source_removal_prompt_for(&source.account_id, source_id, &label);
+            return Some(SettingsSourceRemovalQuestion {
+                source_id: source.id.clone(),
+                kind: SettingsSourceKind::Mail,
+                prompt,
+                label,
+            });
+        }
+        if let Some(source) = self
+            .config
+            .address_book_sources
+            .iter()
+            .find(|source| source.id == source_id)
+        {
+            let label = source.name.clone();
+            let prompt = self.source_removal_prompt_for(&source.account_id, source_id, &label);
+            return Some(SettingsSourceRemovalQuestion {
+                source_id: source.id.clone(),
+                kind: SettingsSourceKind::AddressBook,
+                prompt,
+                label,
+            });
+        }
+        None
+    }
+
+    fn source_removal_prompt_for(
+        &self,
+        account_id: &AccountId,
+        source_id: &str,
+        source_label: &str,
+    ) -> String {
+        let mut prompt = self.settings_source_removal_prompt(source_label);
+        if let Some(account_label) =
+            self.account_label_if_last_source_only(account_id, source_id)
+        {
+            prompt.push_str(
+                &self.settings_source_removal_account_leaves_clause(&account_label),
+            );
+        }
+        let is_default = self.config.work_default_calendar_id.as_deref() == Some(source_id)
+            || self.config.personal_default_calendar_id.as_deref() == Some(source_id);
+        if is_default {
+            prompt.push_str(self.settings_source_removal_default_goes_clause());
+        }
+        prompt
+    }
+
+    /// When removing `source_id` would drop a source-only **Account**, return that
+    /// **Account**'s Hub label. Configuration rows and sibling sources keep the **Account**.
+    fn account_label_if_last_source_only(
+        &self,
+        account_id: &AccountId,
+        source_id: &str,
+    ) -> Option<String> {
+        if !self.account_is_source_only(account_id) {
+            return None;
+        }
+        let remaining = self
+            .config
+            .calendar_sources
+            .iter()
+            .filter(|source| &source.account_id == account_id && source.id != source_id)
+            .count()
+            + self
+                .config
+                .mail_sources
+                .iter()
+                .filter(|source| &source.account_id == account_id && source.id != source_id)
+                .count()
+            + self
+                .config
+                .address_book_sources
+                .iter()
+                .filter(|source| &source.account_id == account_id && source.id != source_id)
+                .count();
+        if remaining > 0 {
+            return None;
+        }
+        self.collect_settings_account_summaries()
+            .into_iter()
+            .find(|summary| &summary.account_id == account_id)
+            .map(|summary| summary.title)
+    }
+
+    fn account_is_source_only(&self, account_id: &AccountId) -> bool {
+        !self
+            .config
+            .accounts
+            .iter()
+            .any(|account| &account.id == account_id)
+            && !self
+                .config
+                .sip_endpoints
+                .iter()
+                .any(|endpoint| &endpoint.account_id == account_id)
+            && !self
+                .config
+                .matrix_accounts
+                .iter()
+                .any(|account| &account.account_id == account_id)
+            && !self
+                .config
+                .slack_accounts
+                .iter()
+                .any(|account| &account.account_id == account_id)
+            && !self
+                .config
+                .talk_accounts
+                .iter()
+                .any(|account| &account.account_id == account_id)
+            && !self
+                .config
+                .plugin_accounts
+                .iter()
+                .any(|account| &account.account_id == account_id)
     }
 
     /// Clear the armed removal question. The **Account** and its backing stay.
@@ -882,23 +1190,39 @@ impl HubController {
     fn calendar_rows_for_account(&self, account_id: &AccountId) -> Vec<SettingsAccountCalendarRow> {
         let work_default = self.config.work_default_calendar_id.as_deref();
         let personal_default = self.config.personal_default_calendar_id.as_deref();
+        let armed = self.armed_source_removal.as_deref();
         self.config
             .calendar_sources
             .iter()
             .filter(|source| &source.account_id == account_id)
-            .map(|source| SettingsAccountCalendarRow {
-                source_id: source.id.clone(),
-                name: source.name.clone(),
-                color_hex: source.color_hex.clone(),
-                access_label: self.settings_access_label(source.writable).into(),
-                enabled: source.enabled,
-                default_for_work: work_default == Some(source.id.as_str()),
-                default_for_personal: personal_default == Some(source.id.as_str()),
+            .map(|source| {
+                let default_for_work = work_default == Some(source.id.as_str());
+                let default_for_personal = personal_default == Some(source.id.as_str());
+                let is_context_default = match source.context {
+                    ContextKind::Work => default_for_work,
+                    ContextKind::Personal => default_for_personal,
+                };
+                SettingsAccountCalendarRow {
+                    source_id: source.id.clone(),
+                    name: source.name.clone(),
+                    account_label: None,
+                    color_hex: source.color_hex.clone(),
+                    access_label: self.settings_access_label(source.writable).into(),
+                    enabled: source.enabled,
+                    default_for_work,
+                    default_for_personal,
+                    can_set_as_default: source.enabled
+                        && source.writable
+                        && !is_context_default,
+                    can_remove: true,
+                    removal_armed: armed == Some(source.id.as_str()),
+                }
             })
             .collect()
     }
 
     fn mail_rows_for_account(&self, account_id: &AccountId) -> Vec<SettingsAccountOwnedSourceRow> {
+        let armed = self.armed_source_removal.as_deref();
         self.config
             .mail_sources
             .iter()
@@ -907,6 +1231,8 @@ impl HubController {
                 source_id: source.id.clone(),
                 name: source.name.clone(),
                 enabled: source.enabled,
+                can_remove: true,
+                removal_armed: armed == Some(source.id.as_str()),
             })
             .collect()
     }
@@ -915,6 +1241,7 @@ impl HubController {
         &self,
         account_id: &AccountId,
     ) -> Vec<SettingsAccountOwnedSourceRow> {
+        let armed = self.armed_source_removal.as_deref();
         self.config
             .address_book_sources
             .iter()
@@ -923,6 +1250,8 @@ impl HubController {
                 source_id: source.id.clone(),
                 name: source.name.clone(),
                 enabled: source.enabled,
+                can_remove: true,
+                removal_armed: armed == Some(source.id.as_str()),
             })
             .collect()
     }
@@ -1229,6 +1558,61 @@ impl HubController {
             (InterfaceLanguage::German, ContextKind::Personal) => "Standard Privat".into(),
             (InterfaceLanguage::English, ContextKind::Work) => "Default Work".into(),
             (InterfaceLanguage::English, ContextKind::Personal) => "Default Personal".into(),
+        }
+    }
+
+    /// Mixed calendar list rows: every **CalendarSource**, each with its **Account** **Hub** label.
+    pub fn settings_mixed_calendar_rows(&self) -> Vec<SettingsSharedCalendarRow> {
+        self.config
+            .calendar_sources
+            .iter()
+            .map(|source| self.shared_calendar_row(source))
+            .collect()
+    }
+
+    /// Switched-on, writable **CalendarSource**s that may become the default of this **Context**.
+    /// Each row carries the **Hub** label of its **Account** under the calendar name.
+    pub fn settings_eligible_default_calendars(
+        &self,
+        context: ContextKind,
+    ) -> Vec<SettingsSharedCalendarRow> {
+        self.config
+            .calendar_sources
+            .iter()
+            .filter(|source| {
+                source.enabled && source.writable && source.context == context
+            })
+            .map(|source| self.shared_calendar_row(source))
+            .collect()
+    }
+
+    fn shared_calendar_row(&self, source: &CalendarSourceConfig) -> SettingsSharedCalendarRow {
+        let armed = self.armed_source_removal.as_deref();
+        SettingsSharedCalendarRow {
+            source_id: source.id.clone(),
+            name: source.name.clone(),
+            account_label: self.hub_account_label(&source.account_id),
+            color_hex: source.color_hex.clone(),
+            access_label: self.settings_access_label(source.writable).into(),
+            enabled: source.enabled,
+            can_remove: true,
+            removal_armed: armed == Some(source.id.as_str()),
+        }
+    }
+
+    fn hub_account_label(&self, account_id: &AccountId) -> String {
+        self.collect_settings_account_summaries()
+            .into_iter()
+            .find(|summary| &summary.account_id == account_id)
+            .map(|summary| summary.title)
+            .unwrap_or_else(|| account_id.0.clone())
+    }
+
+    /// Set-as-default action label for an **Account** calendar row.
+    pub fn settings_set_as_default_label(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => "Als Standard",
+            InterfaceLanguage::English => "Set as default",
         }
     }
 
@@ -2914,6 +3298,7 @@ mod tests {
                     unread_count: 1,
                     latest_line: "Ship the hub".into(),
                     presence: None,
+                    direct_participant_email: None,
                 })
                 .expect("seed conversation");
             store
@@ -2926,6 +3311,7 @@ mod tests {
                     unread_count: 0,
                     latest_line: "Stay put".into(),
                     presence: None,
+                    direct_participant_email: None,
                 })
                 .expect("seed other conversation");
             store
@@ -3854,6 +4240,7 @@ mod tests {
                 unread_count: 1,
                 latest_line: "Ship the hub".into(),
                 presence: None,
+                    direct_participant_email: None,
             })
             .expect("seed conversation");
         store
@@ -4124,6 +4511,7 @@ mod tests {
                 unread_count: 1,
                 latest_line: "Ship the hub".into(),
                 presence: None,
+                    direct_participant_email: None,
             })
             .expect("seed conversation");
         store
@@ -4341,6 +4729,7 @@ mod tests {
                     unread_count: 0,
                     latest_line: "line".into(),
                     presence: None,
+                    direct_participant_email: None,
                 })
                 .expect("seed conversation");
         }
@@ -4498,13 +4887,12 @@ mod tests {
             .add_teams_account("Microsoft Privat", TeamsAccountKind::Personal, ContextKind::Personal)
             .expect("personal");
         let kept_source = hub
-            .add_ics_source(
-                "Feiertage ZH",
-                "https://feiertage.ch/zh.ics",
-                ContextKind::Personal,
-                "#475569",
-            )
-            .expect("ics");
+            .config()
+            .calendar_sources
+            .iter()
+            .find(|source| source.account_id == kept.account_id)
+            .map(|source| source.id.clone())
+            .expect("personal calendar");
         hub.set_context_default_calendar(ContextKind::Work, Some("src-teams-1".into()))
             .expect("work default");
         hub.set_context_default_calendar(ContextKind::Personal, Some(kept_source.clone()))
@@ -4630,5 +5018,2182 @@ mod tests {
             assert!(!sqlite_text.contains(secret), "{secret}");
             assert!(!log_text.contains(secret), "{secret}");
         }
+    }
+
+    #[test]
+    fn arming_calendar_source_removal_deletes_nothing() {
+        use xbabel_core::{
+            AccountId, CalendarSourceConfig, CalendarSourceKind, ContextKind, ProviderKind,
+            UnifiedEvent,
+        };
+        use xbabel_store::{AccountConfig, HubStore};
+
+        let account_id = AccountId("teams:org:1".into());
+        let source_id = "src-teams-1";
+        let config = HubConfig {
+            accounts: vec![AccountConfig {
+                id: account_id.clone(),
+                display_name: "Example AG".into(),
+                provider: ProviderKind::TeamsOrg,
+                context: ContextKind::Work,
+            }],
+            calendar_sources: vec![CalendarSourceConfig {
+                id: source_id.into(),
+                account_id: account_id.clone(),
+                kind: CalendarSourceKind::OutlookTeams,
+                context: ContextKind::Work,
+                name: "Kalender".into(),
+                color_hex: "#60A5FA".into(),
+                enabled: true,
+                writable: true,
+                url: "https://graph.microsoft.com/v1.0/me/calendar".into(),
+                username: Some("joe@example.com".into()),
+            }],
+            ..HubConfig::default()
+        };
+        let mut store = SqliteHubStore::open_in_memory().expect("store");
+        store
+            .upsert_unified_event(&UnifiedEvent {
+                id: "ev-only".into(),
+                ical_uid: Some("uid-only".into()),
+                title: "Stand-up".into(),
+                start_epoch_secs: 1_700_000_000,
+                end_epoch_secs: 1_700_003_600,
+                all_day_date: None,
+                all_day_end_date: None,
+                description: None,
+                location: None,
+                source_accounts: vec![account_id.clone()],
+                source_ids: vec![source_id.into()],
+                read_only: false,
+                rsvp_status: None,
+                remote_href: None,
+                etag: None,
+                meeting_links: Vec::new(),
+            })
+            .expect("seed event");
+        let mut hub = HubController::boot(config, Box::new(store)).expect("boot");
+        hub.secrets_mut()
+            .set_secret(
+                &xbabel_core::outlook_graph_secret_key(&account_id),
+                "graph-token-stays",
+            )
+            .expect("secret");
+
+        let question = hub
+            .arm_settings_source_removal(source_id)
+            .expect("armed");
+        assert_eq!(question.source_id, source_id);
+        assert_eq!(question.label, "Kalender");
+
+        assert_eq!(hub.config().calendar_sources.len(), 1);
+        assert_eq!(hub.config().accounts.len(), 1);
+        assert_eq!(
+            hub.secrets()
+                .get_secret(&xbabel_core::outlook_graph_secret_key(&account_id))
+                .expect("secret read")
+                .as_deref(),
+            Some("graph-token-stays")
+        );
+        assert_eq!(hub.visible_events().len(), 1);
+        assert_eq!(hub.visible_events()[0].id, "ev-only");
+    }
+
+    #[test]
+    fn switched_off_calendar_source_can_be_armed_for_removal() {
+        use xbabel_core::{
+            AccountId, CalendarSourceConfig, CalendarSourceKind, ContextKind, ProviderKind,
+        };
+        use xbabel_store::AccountConfig;
+
+        let account_id = AccountId("teams:org:1".into());
+        let source_id = "src-off";
+        let config = HubConfig {
+            accounts: vec![AccountConfig {
+                id: account_id.clone(),
+                display_name: "Example AG".into(),
+                provider: ProviderKind::TeamsOrg,
+                context: ContextKind::Work,
+            }],
+            calendar_sources: vec![CalendarSourceConfig {
+                id: source_id.into(),
+                account_id: account_id.clone(),
+                kind: CalendarSourceKind::OutlookTeams,
+                context: ContextKind::Work,
+                name: "Aus".into(),
+                color_hex: "#60A5FA".into(),
+                enabled: false,
+                writable: true,
+                url: "https://graph.microsoft.com/v1.0/me/calendar".into(),
+                username: None,
+            }],
+            ..HubConfig::default()
+        };
+        let mut hub =
+            HubController::boot(config, Box::new(SqliteHubStore::open_in_memory().expect("store")))
+                .expect("boot");
+
+        let question = hub
+            .arm_settings_source_removal(source_id)
+            .expect("armed");
+        assert_eq!(question.source_id, source_id);
+        assert!(!hub.config().calendar_sources[0].enabled);
+    }
+
+    #[test]
+    fn read_only_calendar_source_can_be_armed_for_removal() {
+        use xbabel_core::{AccountId, CalendarSourceConfig, CalendarSourceKind, ContextKind};
+
+        let account_id = AccountId("ics:1".into());
+        let source_id = "src-ics";
+        let config = HubConfig {
+            calendar_sources: vec![CalendarSourceConfig {
+                id: source_id.into(),
+                account_id: account_id.clone(),
+                kind: CalendarSourceKind::IcsFeed,
+                context: ContextKind::Work,
+                name: "Feiertage ZH".into(),
+                color_hex: "#475569".into(),
+                enabled: true,
+                writable: false,
+                url: "https://feiertage.ch/zh.ics".into(),
+                username: None,
+            }],
+            ..HubConfig::default()
+        };
+        let mut hub =
+            HubController::boot(config, Box::new(SqliteHubStore::open_in_memory().expect("store")))
+                .expect("boot");
+
+        let question = hub
+            .arm_settings_source_removal(source_id)
+            .expect("armed");
+        assert_eq!(question.source_id, source_id);
+        assert!(!hub.config().calendar_sources[0].writable);
+    }
+
+    #[test]
+    fn arming_mail_source_removal_deletes_nothing() {
+        use xbabel_core::{AccountId, ContextKind, MailSourceConfig, MailSourceKind};
+
+        let account_id = AccountId("imap:1".into());
+        let source_id = "mail-1";
+        let config = HubConfig {
+            mail_sources: vec![MailSourceConfig {
+                id: source_id.into(),
+                account_id: account_id.clone(),
+                kind: MailSourceKind::Imap,
+                context: ContextKind::Work,
+                name: "Posteingang".into(),
+                enabled: true,
+                url: "imap.example.ch".into(),
+                username: Some("joe".into()),
+                imap_port: Some(993),
+            }],
+            ..HubConfig::default()
+        };
+        let mut hub =
+            HubController::boot(config, Box::new(SqliteHubStore::open_in_memory().expect("store")))
+                .expect("boot");
+        hub.secrets_mut()
+            .set_secret(&imap_secret_key(&account_id, source_id), "imap-secret")
+            .expect("secret");
+
+        let question = hub
+            .arm_settings_source_removal(source_id)
+            .expect("armed");
+        assert_eq!(question.source_id, source_id);
+        assert_eq!(question.kind, SettingsSourceKind::Mail);
+        assert_eq!(hub.config().mail_sources.len(), 1);
+        assert_eq!(
+            hub.secrets()
+                .get_secret(&imap_secret_key(&account_id, source_id))
+                .expect("secret read")
+                .as_deref(),
+            Some("imap-secret")
+        );
+    }
+
+    #[test]
+    fn arming_address_book_source_removal_deletes_nothing() {
+        use xbabel_core::{
+            AccountId, AddressBookSourceConfig, AddressBookSourceKind, ContextKind,
+        };
+
+        let account_id = AccountId("carddav:1".into());
+        let source_id = "ab-1";
+        let config = HubConfig {
+            address_book_sources: vec![AddressBookSourceConfig {
+                id: source_id.into(),
+                account_id: account_id.clone(),
+                kind: AddressBookSourceKind::CardDav,
+                context: ContextKind::Work,
+                name: "Kontakte".into(),
+                enabled: true,
+                url: "https://contacts.example.ch".into(),
+                username: Some("joe".into()),
+            }],
+            ..HubConfig::default()
+        };
+        let mut hub =
+            HubController::boot(config, Box::new(SqliteHubStore::open_in_memory().expect("store")))
+                .expect("boot");
+        hub.secrets_mut()
+            .set_secret(&carddav_secret_key(&account_id, source_id), "carddav-secret")
+            .expect("secret");
+
+        let question = hub
+            .arm_settings_source_removal(source_id)
+            .expect("armed");
+        assert_eq!(question.source_id, source_id);
+        assert_eq!(question.kind, SettingsSourceKind::AddressBook);
+        assert_eq!(hub.config().address_book_sources.len(), 1);
+        assert_eq!(
+            hub.secrets()
+                .get_secret(&carddav_secret_key(&account_id, source_id))
+                .expect("secret read")
+                .as_deref(),
+            Some("carddav-secret")
+        );
+    }
+
+    #[test]
+    fn cancelling_source_removal_clears_the_question_and_keeps_the_source() {
+        use xbabel_core::{
+            AccountId, CalendarSourceConfig, CalendarSourceKind, ContextKind, ProviderKind,
+            UnifiedEvent,
+        };
+        use xbabel_store::{AccountConfig, HubStore};
+
+        let account_id = AccountId("teams:org:1".into());
+        let source_id = "src-teams-1";
+        let sibling_id = "src-teams-2";
+        let config = HubConfig {
+            accounts: vec![AccountConfig {
+                id: account_id.clone(),
+                display_name: "Example AG".into(),
+                provider: ProviderKind::TeamsOrg,
+                context: ContextKind::Work,
+            }],
+            calendar_sources: vec![
+                CalendarSourceConfig {
+                    id: source_id.into(),
+                    account_id: account_id.clone(),
+                    kind: CalendarSourceKind::OutlookTeams,
+                    context: ContextKind::Work,
+                    name: "Kalender".into(),
+                    color_hex: "#60A5FA".into(),
+                    enabled: true,
+                    writable: true,
+                    url: "https://graph.microsoft.com/v1.0/me/calendar".into(),
+                    username: Some("joe@example.com".into()),
+                },
+                CalendarSourceConfig {
+                    id: sibling_id.into(),
+                    account_id: account_id.clone(),
+                    kind: CalendarSourceKind::OutlookTeams,
+                    context: ContextKind::Work,
+                    name: "Ferien".into(),
+                    color_hex: "#94A3B8".into(),
+                    enabled: true,
+                    writable: true,
+                    url: "https://graph.microsoft.com/v1.0/me/calendars/ferien".into(),
+                    username: Some("joe@example.com".into()),
+                },
+            ],
+            ..HubConfig::default()
+        };
+        let mut store = SqliteHubStore::open_in_memory().expect("store");
+        store
+            .upsert_unified_event(&UnifiedEvent {
+                id: "ev-only".into(),
+                ical_uid: Some("uid-only".into()),
+                title: "Stand-up".into(),
+                start_epoch_secs: 1_700_000_000,
+                end_epoch_secs: 1_700_003_600,
+                all_day_date: None,
+                all_day_end_date: None,
+                description: None,
+                location: None,
+                source_accounts: vec![account_id.clone()],
+                source_ids: vec![source_id.into()],
+                read_only: false,
+                rsvp_status: None,
+                remote_href: None,
+                etag: None,
+                meeting_links: Vec::new(),
+            })
+            .expect("seed event");
+        let mut hub = HubController::boot(config, Box::new(store)).expect("boot");
+        hub.secrets_mut()
+            .set_secret(
+                &xbabel_core::outlook_graph_secret_key(&account_id),
+                "graph-token-stays",
+            )
+            .expect("secret");
+        hub.arm_settings_source_removal(source_id)
+            .expect("armed");
+
+        hub.cancel_settings_source_removal();
+
+        assert!(hub.settings_source_removal_question().is_none());
+        assert_eq!(hub.config().calendar_sources.len(), 2);
+        assert_eq!(hub.config().accounts.len(), 1);
+        assert_eq!(
+            hub.secrets()
+                .get_secret(&xbabel_core::outlook_graph_secret_key(&account_id))
+                .expect("secret read")
+                .as_deref(),
+            Some("graph-token-stays")
+        );
+        assert_eq!(hub.visible_events().len(), 1);
+    }
+
+    #[test]
+    fn committing_calendar_source_removal_keeps_siblings_account_session_and_account_secret() {
+        use xbabel_core::{
+            AccountId, CalendarSourceConfig, CalendarSourceKind, ContextKind, ProviderKind,
+        };
+        use xbabel_store::AccountConfig;
+
+        let account_id = AccountId("teams:org:1".into());
+        let source_id = "src-teams-1";
+        let sibling_id = "src-teams-2";
+        let config = HubConfig {
+            accounts: vec![AccountConfig {
+                id: account_id.clone(),
+                display_name: "Example AG".into(),
+                provider: ProviderKind::TeamsOrg,
+                context: ContextKind::Work,
+            }],
+            calendar_sources: vec![
+                CalendarSourceConfig {
+                    id: source_id.into(),
+                    account_id: account_id.clone(),
+                    kind: CalendarSourceKind::OutlookTeams,
+                    context: ContextKind::Work,
+                    name: "Kalender".into(),
+                    color_hex: "#60A5FA".into(),
+                    enabled: true,
+                    writable: true,
+                    url: "https://graph.microsoft.com/v1.0/me/calendar".into(),
+                    username: Some("joe@example.com".into()),
+                },
+                CalendarSourceConfig {
+                    id: sibling_id.into(),
+                    account_id: account_id.clone(),
+                    kind: CalendarSourceKind::OutlookTeams,
+                    context: ContextKind::Work,
+                    name: "Ferien".into(),
+                    color_hex: "#94A3B8".into(),
+                    enabled: true,
+                    writable: true,
+                    url: "https://graph.microsoft.com/v1.0/me/calendars/ferien".into(),
+                    username: Some("joe@example.com".into()),
+                },
+            ],
+            ..HubConfig::default()
+        };
+        let mut hub =
+            HubController::boot(config, Box::new(SqliteHubStore::open_in_memory().expect("store")))
+                .expect("boot");
+        hub.secrets_mut()
+            .set_secret(
+                &xbabel_core::outlook_graph_secret_key(&account_id),
+                "graph-token-stays",
+            )
+            .expect("secret");
+        hub.mark_session_teams_client(&account_id);
+        assert_eq!(hub.session_use(&account_id), SessionUse::TeamsClient);
+
+        hub.arm_settings_source_removal(source_id)
+            .expect("armed");
+        hub.commit_settings_source_removal()
+            .expect("commit");
+
+        assert!(hub.settings_source_removal_question().is_none());
+        assert_eq!(
+            hub.config()
+                .calendar_sources
+                .iter()
+                .map(|source| source.id.as_str())
+                .collect::<Vec<_>>(),
+            vec![sibling_id]
+        );
+        assert_eq!(hub.config().accounts.len(), 1);
+        assert_eq!(hub.config().accounts[0].id, account_id);
+        assert_eq!(hub.session_use(&account_id), SessionUse::TeamsClient);
+        assert_eq!(
+            hub.secrets()
+                .get_secret(&xbabel_core::outlook_graph_secret_key(&account_id))
+                .expect("secret read")
+                .as_deref(),
+            Some("graph-token-stays")
+        );
+    }
+
+    #[test]
+    fn committing_mail_source_removal_drops_its_imap_secret_and_keeps_account_secret() {
+        use xbabel_core::{
+            AccountId, CalendarSourceConfig, CalendarSourceKind, ContextKind, MailSourceConfig,
+            MailSourceKind, ProviderKind,
+        };
+        use xbabel_store::AccountConfig;
+
+        let account_id = AccountId("acct:mixed".into());
+        let mail_id = "mail-1";
+        let cal_id = "cal-1";
+        let config = HubConfig {
+            accounts: vec![AccountConfig {
+                id: account_id.clone(),
+                display_name: "Gemischt".into(),
+                provider: ProviderKind::ExternalPlugin("caldav".into()),
+                context: ContextKind::Work,
+            }],
+            calendar_sources: vec![CalendarSourceConfig {
+                id: cal_id.into(),
+                account_id: account_id.clone(),
+                kind: CalendarSourceKind::CalDav,
+                context: ContextKind::Work,
+                name: "Kalender".into(),
+                color_hex: "#60A5FA".into(),
+                enabled: true,
+                writable: true,
+                url: "https://cal.example.ch".into(),
+                username: Some("joe".into()),
+            }],
+            mail_sources: vec![MailSourceConfig {
+                id: mail_id.into(),
+                account_id: account_id.clone(),
+                kind: MailSourceKind::Imap,
+                context: ContextKind::Work,
+                name: "Posteingang".into(),
+                enabled: true,
+                url: "imap.example.ch".into(),
+                username: Some("joe".into()),
+                imap_port: Some(993),
+            }],
+            ..HubConfig::default()
+        };
+        let mut hub =
+            HubController::boot(config, Box::new(SqliteHubStore::open_in_memory().expect("store")))
+                .expect("boot");
+        hub.secrets_mut()
+            .set_secret(&caldav_secret_key(&account_id), "account-secret")
+            .expect("account secret");
+        hub.secrets_mut()
+            .set_secret(&imap_secret_key(&account_id, mail_id), "imap-secret")
+            .expect("imap secret");
+
+        hub.arm_settings_source_removal(mail_id)
+            .expect("armed");
+        hub.commit_settings_source_removal()
+            .expect("commit");
+
+        assert!(hub.config().mail_sources.is_empty());
+        assert_eq!(hub.config().calendar_sources.len(), 1);
+        assert_eq!(hub.config().accounts.len(), 1);
+        assert_eq!(
+            hub.secrets()
+                .get_secret(&caldav_secret_key(&account_id))
+                .expect("account secret read")
+                .as_deref(),
+            Some("account-secret")
+        );
+        assert_eq!(
+            hub.secrets()
+                .get_secret(&imap_secret_key(&account_id, mail_id))
+                .expect("imap secret read"),
+            None
+        );
+    }
+
+    #[test]
+    fn committing_calendar_source_removal_drops_events_that_used_only_that_source() {
+        use xbabel_core::{
+            AccountId, CalendarSourceConfig, CalendarSourceKind, ContextKind, ProviderKind,
+            UnifiedEvent,
+        };
+        use xbabel_store::{AccountConfig, HubStore};
+
+        let account_id = AccountId("teams:org:1".into());
+        let source_id = "src-drop";
+        let sibling_id = "src-keep";
+        let config = HubConfig {
+            accounts: vec![AccountConfig {
+                id: account_id.clone(),
+                display_name: "Example AG".into(),
+                provider: ProviderKind::TeamsOrg,
+                context: ContextKind::Work,
+            }],
+            calendar_sources: vec![
+                CalendarSourceConfig {
+                    id: source_id.into(),
+                    account_id: account_id.clone(),
+                    kind: CalendarSourceKind::OutlookTeams,
+                    context: ContextKind::Work,
+                    name: "Drop".into(),
+                    color_hex: "#60A5FA".into(),
+                    enabled: true,
+                    writable: true,
+                    url: "https://graph.microsoft.com/v1.0/me/calendar".into(),
+                    username: None,
+                },
+                CalendarSourceConfig {
+                    id: sibling_id.into(),
+                    account_id: account_id.clone(),
+                    kind: CalendarSourceKind::OutlookTeams,
+                    context: ContextKind::Work,
+                    name: "Keep".into(),
+                    color_hex: "#94A3B8".into(),
+                    enabled: true,
+                    writable: true,
+                    url: "https://graph.microsoft.com/v1.0/me/calendars/keep".into(),
+                    username: None,
+                },
+            ],
+            ..HubConfig::default()
+        };
+        let mut store = SqliteHubStore::open_in_memory().expect("store");
+        store
+            .upsert_unified_event(&UnifiedEvent {
+                id: "ev-only".into(),
+                ical_uid: Some("uid-only".into()),
+                title: "Only dropped".into(),
+                start_epoch_secs: 1_700_000_000,
+                end_epoch_secs: 1_700_003_600,
+                all_day_date: None,
+                all_day_end_date: None,
+                description: None,
+                location: None,
+                source_accounts: vec![account_id.clone()],
+                source_ids: vec![source_id.into()],
+                read_only: false,
+                rsvp_status: None,
+                remote_href: None,
+                etag: None,
+                meeting_links: Vec::new(),
+            })
+            .expect("seed");
+        let mut hub = HubController::boot(config, Box::new(store)).expect("boot");
+
+        hub.arm_settings_source_removal(source_id)
+            .expect("armed");
+        hub.commit_settings_source_removal()
+            .expect("commit");
+
+        assert!(hub.visible_events().is_empty());
+    }
+
+    #[test]
+    fn committing_calendar_source_removal_keeps_merged_events_without_that_source() {
+        use xbabel_core::{
+            AccountId, CalendarSourceConfig, CalendarSourceKind, ContextKind, ProviderKind,
+            UnifiedEvent,
+        };
+        use xbabel_store::{AccountConfig, HubStore};
+
+        let account_id = AccountId("teams:org:1".into());
+        let source_id = "src-drop";
+        let sibling_id = "src-keep";
+        let config = HubConfig {
+            accounts: vec![AccountConfig {
+                id: account_id.clone(),
+                display_name: "Example AG".into(),
+                provider: ProviderKind::TeamsOrg,
+                context: ContextKind::Work,
+            }],
+            calendar_sources: vec![
+                CalendarSourceConfig {
+                    id: source_id.into(),
+                    account_id: account_id.clone(),
+                    kind: CalendarSourceKind::OutlookTeams,
+                    context: ContextKind::Work,
+                    name: "Drop".into(),
+                    color_hex: "#60A5FA".into(),
+                    enabled: true,
+                    writable: true,
+                    url: "https://graph.microsoft.com/v1.0/me/calendar".into(),
+                    username: None,
+                },
+                CalendarSourceConfig {
+                    id: sibling_id.into(),
+                    account_id: account_id.clone(),
+                    kind: CalendarSourceKind::OutlookTeams,
+                    context: ContextKind::Work,
+                    name: "Keep".into(),
+                    color_hex: "#94A3B8".into(),
+                    enabled: true,
+                    writable: true,
+                    url: "https://graph.microsoft.com/v1.0/me/calendars/keep".into(),
+                    username: None,
+                },
+            ],
+            ..HubConfig::default()
+        };
+        let mut store = SqliteHubStore::open_in_memory().expect("store");
+        store
+            .upsert_unified_event(&UnifiedEvent {
+                id: "ev-merged".into(),
+                ical_uid: Some("uid-merged".into()),
+                title: "Merged".into(),
+                start_epoch_secs: 1_700_000_000,
+                end_epoch_secs: 1_700_003_600,
+                all_day_date: None,
+                all_day_end_date: None,
+                description: None,
+                location: None,
+                source_accounts: vec![account_id.clone()],
+                source_ids: vec![source_id.into(), sibling_id.into()],
+                read_only: false,
+                rsvp_status: None,
+                remote_href: None,
+                etag: None,
+                meeting_links: Vec::new(),
+            })
+            .expect("seed");
+        let mut hub = HubController::boot(config, Box::new(store)).expect("boot");
+
+        hub.arm_settings_source_removal(source_id)
+            .expect("armed");
+        hub.commit_settings_source_removal()
+            .expect("commit");
+
+        let events = hub.visible_events();
+        assert_eq!(events.len(), 1);
+        assert_eq!(events[0].id, "ev-merged");
+        assert_eq!(events[0].source_ids, vec![sibling_id]);
+    }
+
+    #[test]
+    fn committing_mail_source_removal_drops_its_mail_messages() {
+        use xbabel_core::{
+            AccountId, ContextFilter, ContextKind, MailMessage, MailSourceConfig, MailSourceKind,
+        };
+
+        let account_id = AccountId("imap:1".into());
+        let mail_id = "mail-drop";
+        let keep_id = "mail-keep";
+        let config = HubConfig {
+            mail_sources: vec![
+                MailSourceConfig {
+                    id: mail_id.into(),
+                    account_id: account_id.clone(),
+                    kind: MailSourceKind::Imap,
+                    context: ContextKind::Work,
+                    name: "Drop".into(),
+                    enabled: true,
+                    url: "imap.example.ch".into(),
+                    username: Some("joe".into()),
+                    imap_port: Some(993),
+                },
+                MailSourceConfig {
+                    id: keep_id.into(),
+                    account_id: account_id.clone(),
+                    kind: MailSourceKind::Imap,
+                    context: ContextKind::Work,
+                    name: "Keep".into(),
+                    enabled: true,
+                    url: "imap2.example.ch".into(),
+                    username: Some("joe".into()),
+                    imap_port: Some(993),
+                },
+            ],
+            ..HubConfig::default()
+        };
+        let mut hub =
+            HubController::boot(config, Box::new(SqliteHubStore::open_in_memory().expect("store")))
+                .expect("boot");
+        let person_id = hub
+            .person_mail_index_mut()
+            .ensure_person_for_email("Ada", "ada@ch.example.com");
+        hub.person_mail_index_mut().ingest_mail(vec![
+            MailMessage {
+                id: "m-drop".into(),
+                source_id: mail_id.into(),
+                context: ContextKind::Work,
+                subject: "Gone".into(),
+                snippet: "bye".into(),
+                sent_at_epoch_secs: 1_700_000_000,
+                from: vec!["ada@ch.example.com".into()],
+                to: vec!["joe@ch.example.com".into()],
+                cc: Vec::new(),
+                bcc: Vec::new(),
+                body: None,
+                attachments: Vec::new(),
+            },
+            MailMessage {
+                id: "m-keep".into(),
+                source_id: keep_id.into(),
+                context: ContextKind::Work,
+                subject: "Stays".into(),
+                snippet: "hi".into(),
+                sent_at_epoch_secs: 1_700_000_100,
+                from: vec!["ada@ch.example.com".into()],
+                to: vec!["joe@ch.example.com".into()],
+                cc: Vec::new(),
+                bcc: Vec::new(),
+                body: None,
+                attachments: Vec::new(),
+            },
+        ]);
+
+        hub.arm_settings_source_removal(mail_id)
+            .expect("armed");
+        hub.commit_settings_source_removal()
+            .expect("commit");
+
+        let subjects: Vec<_> = hub
+            .person_mail_index()
+            .history_for(&person_id, ContextFilter::All, 1_700_100_000)
+            .into_iter()
+            .map(|message| message.subject)
+            .collect();
+        assert_eq!(subjects, vec!["Stays".to_string()]);
+    }
+
+    #[test]
+    fn committing_address_book_source_removal_keeps_people_from_another_source() {
+        use xbabel_core::{
+            AccountId, AddressBookEntry, AddressBookSourceConfig, AddressBookSourceKind,
+            ContextKind,
+        };
+
+        let account_id = AccountId("carddav:1".into());
+        let drop_id = "ab-drop";
+        let keep_id = "ab-keep";
+        let config = HubConfig {
+            address_book_sources: vec![
+                AddressBookSourceConfig {
+                    id: drop_id.into(),
+                    account_id: account_id.clone(),
+                    kind: AddressBookSourceKind::CardDav,
+                    context: ContextKind::Work,
+                    name: "Drop".into(),
+                    enabled: true,
+                    url: "https://contacts.example.ch/drop".into(),
+                    username: Some("joe".into()),
+                },
+                AddressBookSourceConfig {
+                    id: keep_id.into(),
+                    account_id: account_id.clone(),
+                    kind: AddressBookSourceKind::CardDav,
+                    context: ContextKind::Work,
+                    name: "Keep".into(),
+                    enabled: true,
+                    url: "https://contacts.example.ch/keep".into(),
+                    username: Some("joe".into()),
+                },
+            ],
+            ..HubConfig::default()
+        };
+        let mut hub =
+            HubController::boot(config, Box::new(SqliteHubStore::open_in_memory().expect("store")))
+                .expect("boot");
+        hub.person_mail_index_mut().ingest_address_book(vec![
+            AddressBookEntry {
+                source_id: drop_id.into(),
+                display_name: "Ada".into(),
+                emails: vec!["ada@ch.example.com".into()],
+                phones: Vec::new(),
+                context: ContextKind::Work,
+            },
+            AddressBookEntry {
+                source_id: keep_id.into(),
+                display_name: "Ada".into(),
+                emails: vec!["ada@ch.example.com".into()],
+                phones: Vec::new(),
+                context: ContextKind::Work,
+            },
+        ]);
+
+        hub.arm_settings_source_removal(drop_id)
+            .expect("armed");
+        hub.commit_settings_source_removal()
+            .expect("commit");
+
+        assert_eq!(hub.person_mail_index().people().len(), 1);
+        assert_eq!(
+            hub.person_mail_index().people()[0].emails,
+            vec!["ada@ch.example.com".to_string()]
+        );
+    }
+
+    #[test]
+    fn committing_address_book_source_removal_drops_people_only_from_that_source() {
+        use xbabel_core::{
+            AccountId, AddressBookEntry, AddressBookSourceConfig, AddressBookSourceKind,
+            ContextKind,
+        };
+
+        let account_id = AccountId("carddav:1".into());
+        let drop_id = "ab-drop";
+        let keep_id = "ab-keep";
+        let config = HubConfig {
+            address_book_sources: vec![
+                AddressBookSourceConfig {
+                    id: drop_id.into(),
+                    account_id: account_id.clone(),
+                    kind: AddressBookSourceKind::CardDav,
+                    context: ContextKind::Work,
+                    name: "Drop".into(),
+                    enabled: true,
+                    url: "https://contacts.example.ch/drop".into(),
+                    username: Some("joe".into()),
+                },
+                AddressBookSourceConfig {
+                    id: keep_id.into(),
+                    account_id: account_id.clone(),
+                    kind: AddressBookSourceKind::CardDav,
+                    context: ContextKind::Work,
+                    name: "Keep".into(),
+                    enabled: true,
+                    url: "https://contacts.example.ch/keep".into(),
+                    username: Some("joe".into()),
+                },
+            ],
+            ..HubConfig::default()
+        };
+        let mut hub =
+            HubController::boot(config, Box::new(SqliteHubStore::open_in_memory().expect("store")))
+                .expect("boot");
+        hub.person_mail_index_mut().ingest_address_book(vec![
+            AddressBookEntry {
+                source_id: drop_id.into(),
+                display_name: "Only Drop".into(),
+                emails: vec!["only@ch.example.com".into()],
+                phones: Vec::new(),
+                context: ContextKind::Work,
+            },
+            AddressBookEntry {
+                source_id: keep_id.into(),
+                display_name: "Keeper".into(),
+                emails: vec!["keep@ch.example.com".into()],
+                phones: Vec::new(),
+                context: ContextKind::Work,
+            },
+        ]);
+
+        hub.arm_settings_source_removal(drop_id)
+            .expect("armed");
+        hub.commit_settings_source_removal()
+            .expect("commit");
+
+        let emails: Vec<_> = hub
+            .person_mail_index()
+            .people()
+            .iter()
+            .flat_map(|person| person.emails.iter().cloned())
+            .collect();
+        assert_eq!(emails, vec!["keep@ch.example.com".to_string()]);
+    }
+
+    #[test]
+    fn committing_address_book_source_removal_keeps_person_identified_by_remaining_mail() {
+        use xbabel_core::{
+            AccountId, AddressBookEntry, AddressBookSourceConfig, AddressBookSourceKind,
+            ContextKind, MailMessage, MailSourceConfig, MailSourceKind,
+        };
+
+        let account_id = AccountId("google:1".into());
+        let ab_id = "ab-drop";
+        let mail_id = "mail-keep";
+        let config = HubConfig {
+            mail_sources: vec![MailSourceConfig {
+                id: mail_id.into(),
+                account_id: account_id.clone(),
+                kind: MailSourceKind::Gmail,
+                context: ContextKind::Work,
+                name: "Postfach".into(),
+                enabled: true,
+                url: "gmail".into(),
+                username: None,
+                imap_port: None,
+            }],
+            address_book_sources: vec![AddressBookSourceConfig {
+                id: ab_id.into(),
+                account_id: account_id.clone(),
+                kind: AddressBookSourceKind::GooglePeople,
+                context: ContextKind::Work,
+                name: "Kontakte".into(),
+                enabled: true,
+                url: "people".into(),
+                username: None,
+            }],
+            ..HubConfig::default()
+        };
+        let mut hub =
+            HubController::boot(config, Box::new(SqliteHubStore::open_in_memory().expect("store")))
+                .expect("boot");
+        hub.person_mail_index_mut().ingest_address_book(vec![AddressBookEntry {
+            source_id: ab_id.into(),
+            display_name: "Ada".into(),
+            emails: vec!["ada@ch.example.com".into()],
+            phones: Vec::new(),
+            context: ContextKind::Work,
+        }]);
+        hub.person_mail_index_mut().ingest_mail(vec![MailMessage {
+            id: "m-keep".into(),
+            source_id: mail_id.into(),
+            context: ContextKind::Work,
+            subject: "Hallo".into(),
+            snippet: "hi".into(),
+            sent_at_epoch_secs: 1_700_000_000,
+            from: vec!["ada@ch.example.com".into()],
+            to: vec!["joe@ch.example.com".into()],
+            cc: Vec::new(),
+            bcc: Vec::new(),
+            body: None,
+            attachments: Vec::new(),
+        }]);
+
+        hub.arm_settings_source_removal(ab_id)
+            .expect("armed");
+        hub.commit_settings_source_removal()
+            .expect("commit");
+
+        assert!(
+            hub.person_mail_index()
+                .resolve_by_email("ada@ch.example.com")
+                .is_some()
+        );
+    }
+
+    #[test]
+    fn committing_mail_source_removal_drops_mail_only_person() {
+        use xbabel_core::{
+            AccountId, ContextKind, MailMessage, MailSourceConfig, MailSourceKind,
+        };
+
+        let account_id = AccountId("imap:1".into());
+        let mail_id = "mail-only";
+        let config = HubConfig {
+            mail_sources: vec![MailSourceConfig {
+                id: mail_id.into(),
+                account_id: account_id.clone(),
+                kind: MailSourceKind::Imap,
+                context: ContextKind::Work,
+                name: "Postfach".into(),
+                enabled: true,
+                url: "imap.example.ch".into(),
+                username: Some("joe".into()),
+                imap_port: Some(993),
+            }],
+            ..HubConfig::default()
+        };
+        let mut hub =
+            HubController::boot(config, Box::new(SqliteHubStore::open_in_memory().expect("store")))
+                .expect("boot");
+        hub.person_mail_index_mut()
+            .ensure_person_for_email("Ada", "ada@ch.example.com");
+        hub.person_mail_index_mut().ingest_mail(vec![MailMessage {
+            id: "m-only".into(),
+            source_id: mail_id.into(),
+            context: ContextKind::Work,
+            subject: "Nur hier".into(),
+            snippet: "bye".into(),
+            sent_at_epoch_secs: 1_700_000_000,
+            from: vec!["ada@ch.example.com".into()],
+            to: vec!["joe@ch.example.com".into()],
+            cc: Vec::new(),
+            bcc: Vec::new(),
+            body: None,
+            attachments: Vec::new(),
+        }]);
+
+        hub.arm_settings_source_removal(mail_id)
+            .expect("armed");
+        hub.commit_settings_source_removal()
+            .expect("commit");
+
+        assert!(hub.person_mail_index().people().is_empty());
+    }
+
+    #[test]
+    fn armed_source_removal_names_the_source_and_loss_of_local_stock() {
+        use xbabel_core::{
+            AccountId, CalendarSourceConfig, CalendarSourceKind, ContextKind, ProviderKind,
+        };
+        use xbabel_store::AccountConfig;
+
+        let account_id = AccountId("teams:org:1".into());
+        let source_id = "src-teams-1";
+        let config = HubConfig {
+            accounts: vec![AccountConfig {
+                id: account_id.clone(),
+                display_name: "Example AG".into(),
+                provider: ProviderKind::TeamsOrg,
+                context: ContextKind::Work,
+            }],
+            calendar_sources: vec![CalendarSourceConfig {
+                id: source_id.into(),
+                account_id: account_id.clone(),
+                kind: CalendarSourceKind::OutlookTeams,
+                context: ContextKind::Work,
+                name: "Kalender".into(),
+                color_hex: "#60A5FA".into(),
+                enabled: true,
+                writable: true,
+                url: "https://graph.microsoft.com/v1.0/me/calendar".into(),
+                username: None,
+            }],
+            ..HubConfig::default()
+        };
+        let mut hub =
+            HubController::boot(config, Box::new(SqliteHubStore::open_in_memory().expect("store")))
+                .expect("boot");
+
+        let question = hub
+            .arm_settings_source_removal(source_id)
+            .expect("armed");
+        assert_eq!(question.label, "Kalender");
+        assert_eq!(
+            question.prompt,
+            "«Kalender»: der lokale Bestand dieser Quelle geht verloren."
+        );
+
+        hub.resolve_interface_language("en");
+        let question = hub
+            .settings_source_removal_question()
+            .expect("still armed");
+        assert_eq!(
+            question.prompt,
+            "«Kalender»: the local stock of this source will go away."
+        );
+    }
+
+    #[test]
+    fn toggling_or_recoloring_an_armed_source_does_not_disarm_removal() {
+        use xbabel_core::{
+            AccountId, CalendarSourceConfig, CalendarSourceKind, ContextKind, ProviderKind,
+        };
+        use xbabel_store::AccountConfig;
+
+        let account_id = AccountId("teams:org:1".into());
+        let source_id = "src-teams-1";
+        let config = HubConfig {
+            accounts: vec![AccountConfig {
+                id: account_id.clone(),
+                display_name: "Example AG".into(),
+                provider: ProviderKind::TeamsOrg,
+                context: ContextKind::Work,
+            }],
+            calendar_sources: vec![CalendarSourceConfig {
+                id: source_id.into(),
+                account_id: account_id.clone(),
+                kind: CalendarSourceKind::OutlookTeams,
+                context: ContextKind::Work,
+                name: "Kalender".into(),
+                color_hex: "#60A5FA".into(),
+                enabled: true,
+                writable: true,
+                url: "https://graph.microsoft.com/v1.0/me/calendar".into(),
+                username: None,
+            }],
+            ..HubConfig::default()
+        };
+        let mut hub =
+            HubController::boot(config, Box::new(SqliteHubStore::open_in_memory().expect("store")))
+                .expect("boot");
+        hub.arm_settings_source_removal(source_id)
+            .expect("armed");
+
+        hub.toggle_calendar_source(source_id, false)
+            .expect("toggle");
+        hub.set_source_color(source_id, "#F59E0B")
+            .expect("color");
+
+        let question = hub
+            .settings_source_removal_question()
+            .expect("still armed");
+        assert_eq!(question.source_id, source_id);
+        assert!(!hub.config().calendar_sources[0].enabled);
+        assert_eq!(hub.config().calendar_sources[0].color_hex, "#F59E0B");
+    }
+
+    #[test]
+    fn account_card_source_rows_expose_removal_for_calendar_mail_and_address_book() {
+        use xbabel_core::{
+            AccountId, AddressBookSourceConfig, AddressBookSourceKind, CalendarSourceConfig,
+            CalendarSourceKind, ContextKind, MailSourceConfig, MailSourceKind, ProviderKind,
+        };
+        use xbabel_store::AccountConfig;
+
+        let account_id = AccountId("acct:1".into());
+        let config = HubConfig {
+            accounts: vec![AccountConfig {
+                id: account_id.clone(),
+                display_name: "Gemischt".into(),
+                provider: ProviderKind::ExternalPlugin("caldav".into()),
+                context: ContextKind::Work,
+            }],
+            calendar_sources: vec![CalendarSourceConfig {
+                id: "cal-1".into(),
+                account_id: account_id.clone(),
+                kind: CalendarSourceKind::CalDav,
+                context: ContextKind::Work,
+                name: "Kalender".into(),
+                color_hex: "#60A5FA".into(),
+                enabled: true,
+                writable: true,
+                url: "https://cal.example.ch".into(),
+                username: Some("joe".into()),
+            }],
+            mail_sources: vec![MailSourceConfig {
+                id: "mail-1".into(),
+                account_id: account_id.clone(),
+                kind: MailSourceKind::Imap,
+                context: ContextKind::Work,
+                name: "Posteingang".into(),
+                enabled: true,
+                url: "imap.example.ch".into(),
+                username: Some("joe".into()),
+                imap_port: Some(993),
+            }],
+            address_book_sources: vec![AddressBookSourceConfig {
+                id: "ab-1".into(),
+                account_id: account_id.clone(),
+                kind: AddressBookSourceKind::CardDav,
+                context: ContextKind::Work,
+                name: "Kontakte".into(),
+                enabled: true,
+                url: "https://contacts.example.ch".into(),
+                username: Some("joe".into()),
+            }],
+            ..HubConfig::default()
+        };
+        let mut hub =
+            HubController::boot(config, Box::new(SqliteHubStore::open_in_memory().expect("store")))
+                .expect("boot");
+        hub.select_settings_account(account_id.clone());
+        let detail = hub.settings_account_detail().expect("detail");
+        assert!(detail.calendar_sources[0].can_remove);
+        assert!(detail.mail_sources[0].can_remove);
+        assert!(detail.address_book_sources[0].can_remove);
+
+        hub.arm_settings_source_removal("cal-1").expect("arm cal");
+        let detail = hub.settings_account_detail().expect("armed cal");
+        assert!(detail.calendar_sources[0].removal_armed);
+        assert!(!detail.mail_sources[0].removal_armed);
+    }
+
+    #[test]
+    fn armed_last_source_removal_of_source_only_account_names_account_leaving_and_secrets() {
+        use xbabel_core::{AccountId, CalendarSourceConfig, CalendarSourceKind, ContextKind};
+
+        let account_id = AccountId("ics:orphan".into());
+        let source_id = "cal-orphan";
+        let config = HubConfig {
+            calendar_sources: vec![CalendarSourceConfig {
+                id: source_id.into(),
+                account_id: account_id.clone(),
+                kind: CalendarSourceKind::IcsFeed,
+                context: ContextKind::Personal,
+                name: "Feiertage ZH".into(),
+                color_hex: "#475569".into(),
+                enabled: true,
+                writable: false,
+                url: "https://feiertage.ch/zh.ics".into(),
+                username: None,
+            }],
+            ..HubConfig::default()
+        };
+        let mut hub =
+            HubController::boot(config, Box::new(SqliteHubStore::open_in_memory().expect("store")))
+                .expect("boot");
+
+        let question = hub
+            .arm_settings_source_removal(source_id)
+            .expect("armed");
+        assert_eq!(question.label, "Feiertage ZH");
+        assert_eq!(
+            question.prompt,
+            "«Feiertage ZH»: der lokale Bestand dieser Quelle geht verloren. Das Konto «Feiertage ZH» verlässt die Liste und seine Geheimnisse gehen verloren."
+        );
+
+        hub.resolve_interface_language("en");
+        let question = hub
+            .settings_source_removal_question()
+            .expect("still armed");
+        assert_eq!(
+            question.prompt,
+            "«Feiertage ZH»: the local stock of this source will go away. The Account «Feiertage ZH» leaves the list and its secrets go."
+        );
+    }
+
+    #[test]
+    fn committing_last_source_of_source_only_account_removes_list_row_and_secrets() {
+        use xbabel_core::{AccountId, CalendarSourceConfig, CalendarSourceKind, ContextKind};
+
+        let account_id = AccountId("caldav:orphan".into());
+        let source_id = "cal-orphan";
+        let config = HubConfig {
+            calendar_sources: vec![CalendarSourceConfig {
+                id: source_id.into(),
+                account_id: account_id.clone(),
+                kind: CalendarSourceKind::CalDav,
+                context: ContextKind::Work,
+                name: "Privatkalender".into(),
+                color_hex: "#60A5FA".into(),
+                enabled: true,
+                writable: true,
+                url: "https://cal.example.ch".into(),
+                username: Some("joe".into()),
+            }],
+            ..HubConfig::default()
+        };
+        let mut hub =
+            HubController::boot(config, Box::new(SqliteHubStore::open_in_memory().expect("store")))
+                .expect("boot");
+        hub.secrets_mut()
+            .set_secret(&caldav_secret_key(&account_id), "account-secret")
+            .expect("secret");
+        assert_eq!(hub.settings_account_count(), 1);
+
+        hub.arm_settings_source_removal(source_id)
+            .expect("armed");
+        hub.commit_settings_source_removal()
+            .expect("commit");
+
+        assert!(hub.settings_source_removal_question().is_none());
+        assert!(hub.config().calendar_sources.is_empty());
+        assert_eq!(hub.settings_account_count(), 0);
+        assert_eq!(
+            hub.secrets()
+                .get_secret(&caldav_secret_key(&account_id))
+                .expect("secret read"),
+            None
+        );
+    }
+
+    #[test]
+    fn source_removal_question_omits_account_leaving_when_account_stays() {
+        use xbabel_core::{
+            AccountId, CalendarSourceConfig, CalendarSourceKind, ContextKind, ProviderKind,
+        };
+        use xbabel_store::AccountConfig;
+
+        let sibling_id = AccountId("ics:siblings".into());
+        let configured_id = AccountId("teams:org:1".into());
+        let config = HubConfig {
+            accounts: vec![AccountConfig {
+                id: configured_id.clone(),
+                display_name: "Example AG".into(),
+                provider: ProviderKind::TeamsOrg,
+                context: ContextKind::Work,
+            }],
+            calendar_sources: vec![
+                CalendarSourceConfig {
+                    id: "ics-a".into(),
+                    account_id: sibling_id.clone(),
+                    kind: CalendarSourceKind::IcsFeed,
+                    context: ContextKind::Personal,
+                    name: "Feiertage ZH".into(),
+                    color_hex: "#475569".into(),
+                    enabled: true,
+                    writable: false,
+                    url: "https://feiertage.ch/zh.ics".into(),
+                    username: None,
+                },
+                CalendarSourceConfig {
+                    id: "ics-b".into(),
+                    account_id: sibling_id.clone(),
+                    kind: CalendarSourceKind::IcsFeed,
+                    context: ContextKind::Personal,
+                    name: "Schulferien".into(),
+                    color_hex: "#94A3B8".into(),
+                    enabled: true,
+                    writable: false,
+                    url: "https://feiertage.ch/schulferien.ics".into(),
+                    username: None,
+                },
+                CalendarSourceConfig {
+                    id: "teams-cal".into(),
+                    account_id: configured_id.clone(),
+                    kind: CalendarSourceKind::OutlookTeams,
+                    context: ContextKind::Work,
+                    name: "Kalender".into(),
+                    color_hex: "#60A5FA".into(),
+                    enabled: true,
+                    writable: true,
+                    url: "https://graph.microsoft.com/v1.0/me/calendar".into(),
+                    username: None,
+                },
+            ],
+            ..HubConfig::default()
+        };
+        let mut hub =
+            HubController::boot(config, Box::new(SqliteHubStore::open_in_memory().expect("store")))
+                .expect("boot");
+
+        let sibling_question = hub
+            .arm_settings_source_removal("ics-a")
+            .expect("arm sibling");
+        assert_eq!(
+            sibling_question.prompt,
+            "«Feiertage ZH»: der lokale Bestand dieser Quelle geht verloren."
+        );
+        assert!(!sibling_question.prompt.contains("verlässt die Liste"));
+        hub.commit_settings_source_removal()
+            .expect("commit sibling");
+        assert_eq!(hub.settings_account_count(), 2);
+        assert!(
+            hub.collect_settings_account_summaries()
+                .iter()
+                .any(|summary| summary.account_id == sibling_id)
+        );
+
+        let configured_question = hub
+            .arm_settings_source_removal("teams-cal")
+            .expect("arm configured");
+        assert_eq!(
+            configured_question.prompt,
+            "«Kalender»: der lokale Bestand dieser Quelle geht verloren."
+        );
+        assert!(!configured_question.prompt.contains("verlässt die Liste"));
+        hub.commit_settings_source_removal()
+            .expect("commit configured");
+        assert_eq!(hub.settings_account_count(), 2);
+        assert!(
+            hub.collect_settings_account_summaries()
+                .iter()
+                .any(|summary| summary.account_id == configured_id)
+        );
+        assert!(hub.config().calendar_sources.iter().all(|source| source.id != "teams-cal"));
+        assert_eq!(hub.config().accounts.len(), 1);
+    }
+
+    #[test]
+    fn arming_source_removal_disarms_account_and_other_source_and_deletes_nothing() {
+        use xbabel_core::{
+            AccountId, CalendarSourceConfig, CalendarSourceKind, ContextKind, ProviderKind,
+        };
+        use xbabel_store::AccountConfig;
+
+        let account_id = AccountId("teams:org:1".into());
+        let first_id = "cal-first";
+        let second_id = "cal-second";
+        let config = HubConfig {
+            accounts: vec![AccountConfig {
+                id: account_id.clone(),
+                display_name: "Example AG".into(),
+                provider: ProviderKind::TeamsOrg,
+                context: ContextKind::Work,
+            }],
+            calendar_sources: vec![
+                CalendarSourceConfig {
+                    id: first_id.into(),
+                    account_id: account_id.clone(),
+                    kind: CalendarSourceKind::OutlookTeams,
+                    context: ContextKind::Work,
+                    name: "Kalender".into(),
+                    color_hex: "#60A5FA".into(),
+                    enabled: true,
+                    writable: true,
+                    url: "https://graph.microsoft.com/v1.0/me/calendar".into(),
+                    username: None,
+                },
+                CalendarSourceConfig {
+                    id: second_id.into(),
+                    account_id: account_id.clone(),
+                    kind: CalendarSourceKind::OutlookTeams,
+                    context: ContextKind::Work,
+                    name: "Feiertage".into(),
+                    color_hex: "#475569".into(),
+                    enabled: true,
+                    writable: false,
+                    url: "https://graph.microsoft.com/v1.0/me/calendars/holidays".into(),
+                    username: None,
+                },
+            ],
+            ..HubConfig::default()
+        };
+        let mut hub =
+            HubController::boot(config, Box::new(SqliteHubStore::open_in_memory().expect("store")))
+                .expect("boot");
+        hub.secrets_mut()
+            .set_secret(&caldav_secret_key(&account_id), "stays")
+            .expect("secret");
+        hub.select_settings_account(account_id.clone());
+        hub.arm_settings_account_removal(&account_id)
+            .expect("arm account");
+        hub.arm_settings_source_removal(first_id)
+            .expect("arm first source");
+
+        assert!(hub.settings_account_removal_question().is_none());
+        let first = hub
+            .settings_source_removal_question()
+            .expect("first source armed");
+        assert_eq!(first.source_id, first_id);
+
+        hub.arm_settings_source_removal(second_id)
+            .expect("arm second source");
+        let second = hub
+            .settings_source_removal_question()
+            .expect("second source armed");
+        assert_eq!(second.source_id, second_id);
+        assert!(hub.settings_account_removal_question().is_none());
+
+        let detail = hub.settings_account_detail().expect("detail");
+        assert!(!detail.calendar_sources[0].removal_armed);
+        assert!(detail.calendar_sources[1].removal_armed);
+        assert!(!detail.actions.contains(&SettingsAccountAction::Disconnect));
+        assert_eq!(hub.config().accounts.len(), 1);
+        assert_eq!(hub.config().calendar_sources.len(), 2);
+        assert_eq!(
+            hub.secrets()
+                .get_secret(&caldav_secret_key(&account_id))
+                .expect("secret read")
+                .as_deref(),
+            Some("stays")
+        );
+    }
+
+    #[test]
+    fn commit_settings_source_removal_without_arm_returns_not_armed() {
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+        hub.resolve_interface_language("en");
+
+        let err = hub
+            .commit_settings_source_removal()
+            .expect_err("unarmed commit must fail");
+        assert_eq!(err.message, hub.settings_source_removal_not_armed());
+        assert!(hub.settings_source_removal_question().is_none());
+    }
+
+    #[test]
+    fn arming_account_removal_disarms_source_and_keeps_disconnect_on_card() {
+        use xbabel_core::{
+            AccountId, CalendarSourceConfig, CalendarSourceKind, ContextKind, ProviderKind,
+        };
+        use xbabel_store::AccountConfig;
+
+        let account_id = AccountId("teams:org:1".into());
+        let source_id = "cal-1";
+        let config = HubConfig {
+            accounts: vec![AccountConfig {
+                id: account_id.clone(),
+                display_name: "Example AG".into(),
+                provider: ProviderKind::TeamsOrg,
+                context: ContextKind::Work,
+            }],
+            calendar_sources: vec![CalendarSourceConfig {
+                id: source_id.into(),
+                account_id: account_id.clone(),
+                kind: CalendarSourceKind::OutlookTeams,
+                context: ContextKind::Work,
+                name: "Kalender".into(),
+                color_hex: "#60A5FA".into(),
+                enabled: true,
+                writable: true,
+                url: "https://graph.microsoft.com/v1.0/me/calendar".into(),
+                username: None,
+            }],
+            ..HubConfig::default()
+        };
+        let mut hub =
+            HubController::boot(config, Box::new(SqliteHubStore::open_in_memory().expect("store")))
+                .expect("boot");
+        hub.secrets_mut()
+            .set_secret(&caldav_secret_key(&account_id), "stays")
+            .expect("secret");
+        hub.select_settings_account(account_id.clone());
+        hub.arm_settings_source_removal(source_id)
+            .expect("arm source");
+
+        hub.arm_settings_account_removal(&account_id)
+            .expect("arm account");
+
+        assert!(hub.settings_source_removal_question().is_none());
+        let account_question = hub
+            .settings_account_removal_question()
+            .expect("account armed");
+        assert_eq!(account_question.account_id, account_id);
+
+        let detail = hub.settings_account_detail().expect("detail");
+        assert!(!detail.calendar_sources[0].removal_armed);
+        assert!(detail.actions.contains(&SettingsAccountAction::Disconnect));
+        assert!(detail.actions.contains(&SettingsAccountAction::CancelRemoval));
+        assert_eq!(hub.config().accounts.len(), 1);
+        assert_eq!(hub.config().calendar_sources.len(), 1);
+        assert_eq!(hub.config().calendar_sources[0].id, source_id);
+        assert_eq!(
+            hub.secrets()
+                .get_secret(&caldav_secret_key(&account_id))
+                .expect("secret read")
+                .as_deref(),
+            Some("stays")
+        );
+    }
+
+    #[test]
+    fn set_context_default_calendar_rejects_a_switched_off_source() {
+        use xbabel_core::{
+            AccountId, CalendarSourceConfig, CalendarSourceKind, ContextKind, ProviderKind,
+        };
+        use xbabel_store::AccountConfig;
+
+        let account_id = AccountId("teams:org:1".into());
+        let source_id = "src-off";
+        let config = HubConfig {
+            accounts: vec![AccountConfig {
+                id: account_id.clone(),
+                display_name: "Example AG".into(),
+                provider: ProviderKind::TeamsOrg,
+                context: ContextKind::Work,
+            }],
+            calendar_sources: vec![CalendarSourceConfig {
+                id: source_id.into(),
+                account_id: account_id.clone(),
+                kind: CalendarSourceKind::OutlookTeams,
+                context: ContextKind::Work,
+                name: "Aus".into(),
+                color_hex: "#60A5FA".into(),
+                enabled: false,
+                writable: true,
+                url: "https://graph.microsoft.com/v1.0/me/calendar".into(),
+                username: None,
+            }],
+            work_default_calendar_id: None,
+            ..HubConfig::default()
+        };
+        let mut hub =
+            HubController::boot(config, Box::new(SqliteHubStore::open_in_memory().expect("store")))
+                .expect("boot");
+
+        let err = hub
+            .set_context_default_calendar(ContextKind::Work, Some(source_id.into()))
+            .expect_err("switched-off source must not become the default");
+        assert!(hub.config().work_default_calendar_id.is_none(), "{err}");
+    }
+
+    #[test]
+    fn set_context_default_calendar_rejects_a_read_only_source() {
+        use xbabel_core::{AccountId, CalendarSourceConfig, CalendarSourceKind, ContextKind};
+
+        let account_id = AccountId("ics:1".into());
+        let source_id = "src-ro";
+        let config = HubConfig {
+            calendar_sources: vec![CalendarSourceConfig {
+                id: source_id.into(),
+                account_id: account_id.clone(),
+                kind: CalendarSourceKind::IcsFeed,
+                context: ContextKind::Work,
+                name: "Feiertage CH".into(),
+                color_hex: "#F59E0B".into(),
+                enabled: true,
+                writable: false,
+                url: "https://example.ch/holidays.ics".into(),
+                username: None,
+            }],
+            work_default_calendar_id: None,
+            ..HubConfig::default()
+        };
+        let mut hub =
+            HubController::boot(config, Box::new(SqliteHubStore::open_in_memory().expect("store")))
+                .expect("boot");
+
+        let err = hub
+            .set_context_default_calendar(ContextKind::Work, Some(source_id.into()))
+            .expect_err("read-only source must not become the default");
+        assert!(hub.config().work_default_calendar_id.is_none(), "{err}");
+    }
+
+    #[test]
+    fn set_context_default_calendar_rejects_a_source_of_the_other_context() {
+        use xbabel_core::{
+            AccountId, CalendarSourceConfig, CalendarSourceKind, ContextKind, ProviderKind,
+        };
+        use xbabel_store::AccountConfig;
+
+        let account_id = AccountId("teams:personal:1".into());
+        let source_id = "src-personal";
+        let config = HubConfig {
+            accounts: vec![AccountConfig {
+                id: account_id.clone(),
+                display_name: "Privat".into(),
+                provider: ProviderKind::TeamsPersonal,
+                context: ContextKind::Personal,
+            }],
+            calendar_sources: vec![CalendarSourceConfig {
+                id: source_id.into(),
+                account_id: account_id.clone(),
+                kind: CalendarSourceKind::OutlookTeams,
+                context: ContextKind::Personal,
+                name: "Privatkalender".into(),
+                color_hex: "#60A5FA".into(),
+                enabled: true,
+                writable: true,
+                url: "https://graph.microsoft.com/v1.0/me/calendar".into(),
+                username: None,
+            }],
+            work_default_calendar_id: None,
+            ..HubConfig::default()
+        };
+        let mut hub =
+            HubController::boot(config, Box::new(SqliteHubStore::open_in_memory().expect("store")))
+                .expect("boot");
+
+        let err = hub
+            .set_context_default_calendar(ContextKind::Work, Some(source_id.into()))
+            .expect_err("Personal source must not become the Work default");
+        assert!(hub.config().work_default_calendar_id.is_none(), "{err}");
+    }
+
+    #[test]
+    fn account_card_and_context_choice_set_the_same_context_default() {
+        use xbabel_core::{
+            AccountId, CalendarSourceConfig, CalendarSourceKind, ContextKind, ProviderKind,
+        };
+        use xbabel_store::AccountConfig;
+
+        let account_id = AccountId("teams:org:1".into());
+        let source_id = "src-work";
+        let other_id = "src-other";
+        let config = HubConfig {
+            accounts: vec![AccountConfig {
+                id: account_id.clone(),
+                display_name: "Example AG".into(),
+                provider: ProviderKind::TeamsOrg,
+                context: ContextKind::Work,
+            }],
+            calendar_sources: vec![
+                CalendarSourceConfig {
+                    id: source_id.into(),
+                    account_id: account_id.clone(),
+                    kind: CalendarSourceKind::OutlookTeams,
+                    context: ContextKind::Work,
+                    name: "Kalender".into(),
+                    color_hex: "#60A5FA".into(),
+                    enabled: true,
+                    writable: true,
+                    url: "https://graph.microsoft.com/v1.0/me/calendar".into(),
+                    username: None,
+                },
+                CalendarSourceConfig {
+                    id: other_id.into(),
+                    account_id: account_id.clone(),
+                    kind: CalendarSourceKind::OutlookTeams,
+                    context: ContextKind::Work,
+                    name: "Pikett".into(),
+                    color_hex: "#38BDF8".into(),
+                    enabled: true,
+                    writable: true,
+                    url: "https://graph.microsoft.com/v1.0/me/calendars/pikett".into(),
+                    username: None,
+                },
+            ],
+            work_default_calendar_id: None,
+            ..HubConfig::default()
+        };
+        let mut hub =
+            HubController::boot(config, Box::new(SqliteHubStore::open_in_memory().expect("store")))
+                .expect("boot");
+        hub.select_settings_account(account_id.clone());
+
+        hub.set_context_default_calendar(ContextKind::Work, Some(source_id.into()))
+            .expect("Context choice and Account card share this API");
+
+        assert_eq!(
+            hub.config().work_default_calendar_id.as_deref(),
+            Some(source_id)
+        );
+        let detail = hub.settings_account_detail().expect("detail");
+        assert!(detail.calendar_sources[0].default_for_work);
+        assert!(!detail.calendar_sources[0].can_set_as_default);
+        assert!(!detail.calendar_sources[1].default_for_work);
+        assert!(detail.calendar_sources[1].can_set_as_default);
+    }
+
+    #[test]
+    fn switching_off_the_current_default_clears_it_and_selects_no_other() {
+        use xbabel_core::{
+            AccountId, CalendarSourceConfig, CalendarSourceKind, ContextKind, ProviderKind,
+        };
+        use xbabel_store::AccountConfig;
+
+        let account_id = AccountId("teams:org:1".into());
+        let default_id = "src-default";
+        let other_id = "src-other";
+        let config = HubConfig {
+            accounts: vec![AccountConfig {
+                id: account_id.clone(),
+                display_name: "Example AG".into(),
+                provider: ProviderKind::TeamsOrg,
+                context: ContextKind::Work,
+            }],
+            calendar_sources: vec![
+                CalendarSourceConfig {
+                    id: default_id.into(),
+                    account_id: account_id.clone(),
+                    kind: CalendarSourceKind::OutlookTeams,
+                    context: ContextKind::Work,
+                    name: "Kalender".into(),
+                    color_hex: "#60A5FA".into(),
+                    enabled: true,
+                    writable: true,
+                    url: "https://graph.microsoft.com/v1.0/me/calendar".into(),
+                    username: None,
+                },
+                CalendarSourceConfig {
+                    id: other_id.into(),
+                    account_id: account_id.clone(),
+                    kind: CalendarSourceKind::OutlookTeams,
+                    context: ContextKind::Work,
+                    name: "Pikett".into(),
+                    color_hex: "#38BDF8".into(),
+                    enabled: true,
+                    writable: true,
+                    url: "https://graph.microsoft.com/v1.0/me/calendars/pikett".into(),
+                    username: None,
+                },
+            ],
+            work_default_calendar_id: Some(default_id.into()),
+            ..HubConfig::default()
+        };
+        let mut hub =
+            HubController::boot(config, Box::new(SqliteHubStore::open_in_memory().expect("store")))
+                .expect("boot");
+
+        hub.toggle_calendar_source(default_id, false)
+            .expect("switch off");
+
+        assert!(hub.config().work_default_calendar_id.is_none());
+        assert_eq!(
+            hub.config()
+                .calendar_sources
+                .iter()
+                .find(|source| source.id == other_id)
+                .map(|source| source.enabled),
+            Some(true)
+        );
+    }
+
+    #[test]
+    fn removing_the_current_default_clears_it_and_selects_no_other() {
+        use xbabel_core::{
+            AccountId, CalendarSourceConfig, CalendarSourceKind, ContextKind, ProviderKind,
+        };
+        use xbabel_store::AccountConfig;
+
+        let account_id = AccountId("teams:org:1".into());
+        let default_id = "src-default";
+        let other_id = "src-other";
+        let config = HubConfig {
+            accounts: vec![AccountConfig {
+                id: account_id.clone(),
+                display_name: "Example AG".into(),
+                provider: ProviderKind::TeamsOrg,
+                context: ContextKind::Work,
+            }],
+            calendar_sources: vec![
+                CalendarSourceConfig {
+                    id: default_id.into(),
+                    account_id: account_id.clone(),
+                    kind: CalendarSourceKind::OutlookTeams,
+                    context: ContextKind::Work,
+                    name: "Kalender".into(),
+                    color_hex: "#60A5FA".into(),
+                    enabled: true,
+                    writable: true,
+                    url: "https://graph.microsoft.com/v1.0/me/calendar".into(),
+                    username: None,
+                },
+                CalendarSourceConfig {
+                    id: other_id.into(),
+                    account_id: account_id.clone(),
+                    kind: CalendarSourceKind::OutlookTeams,
+                    context: ContextKind::Work,
+                    name: "Pikett".into(),
+                    color_hex: "#38BDF8".into(),
+                    enabled: true,
+                    writable: true,
+                    url: "https://graph.microsoft.com/v1.0/me/calendars/pikett".into(),
+                    username: None,
+                },
+            ],
+            work_default_calendar_id: Some(default_id.into()),
+            ..HubConfig::default()
+        };
+        let mut hub =
+            HubController::boot(config, Box::new(SqliteHubStore::open_in_memory().expect("store")))
+                .expect("boot");
+        hub.arm_settings_source_removal(default_id)
+            .expect("armed");
+        hub.commit_settings_source_removal()
+            .expect("commit");
+
+        assert!(hub.config().work_default_calendar_id.is_none());
+        assert_eq!(
+            hub.config()
+                .calendar_sources
+                .iter()
+                .map(|source| source.id.as_str())
+                .collect::<Vec<_>>(),
+            vec![other_id]
+        );
+    }
+
+    #[test]
+    fn armed_source_removal_mentions_default_loss_only_when_source_is_default() {
+        use xbabel_core::{
+            AccountId, CalendarSourceConfig, CalendarSourceKind, ContextKind, ProviderKind,
+        };
+        use xbabel_store::AccountConfig;
+
+        let account_id = AccountId("teams:org:1".into());
+        let default_id = "src-default";
+        let other_id = "src-other";
+        let config = HubConfig {
+            accounts: vec![AccountConfig {
+                id: account_id.clone(),
+                display_name: "Example AG".into(),
+                provider: ProviderKind::TeamsOrg,
+                context: ContextKind::Work,
+            }],
+            calendar_sources: vec![
+                CalendarSourceConfig {
+                    id: default_id.into(),
+                    account_id: account_id.clone(),
+                    kind: CalendarSourceKind::OutlookTeams,
+                    context: ContextKind::Work,
+                    name: "Kalender".into(),
+                    color_hex: "#60A5FA".into(),
+                    enabled: true,
+                    writable: true,
+                    url: "https://graph.microsoft.com/v1.0/me/calendar".into(),
+                    username: None,
+                },
+                CalendarSourceConfig {
+                    id: other_id.into(),
+                    account_id: account_id.clone(),
+                    kind: CalendarSourceKind::OutlookTeams,
+                    context: ContextKind::Work,
+                    name: "Pikett".into(),
+                    color_hex: "#38BDF8".into(),
+                    enabled: true,
+                    writable: true,
+                    url: "https://graph.microsoft.com/v1.0/me/calendars/pikett".into(),
+                    username: None,
+                },
+            ],
+            work_default_calendar_id: Some(default_id.into()),
+            ..HubConfig::default()
+        };
+        let mut hub =
+            HubController::boot(config, Box::new(SqliteHubStore::open_in_memory().expect("store")))
+                .expect("boot");
+
+        let default_question = hub
+            .arm_settings_source_removal(default_id)
+            .expect("armed default");
+        assert_eq!(
+            default_question.prompt,
+            "«Kalender»: der lokale Bestand dieser Quelle geht verloren. Der Standard dieses Kontexts geht verloren."
+        );
+        assert!(
+            !default_question.prompt.contains("Pikett"),
+            "must not name a successor"
+        );
+
+        let other_question = hub
+            .arm_settings_source_removal(other_id)
+            .expect("armed other");
+        assert_eq!(
+            other_question.prompt,
+            "«Pikett»: der lokale Bestand dieser Quelle geht verloren."
+        );
+    }
+
+    #[test]
+    fn setting_the_default_leaves_an_armed_source_question_armed() {
+        use xbabel_core::{
+            AccountId, CalendarSourceConfig, CalendarSourceKind, ContextKind, ProviderKind,
+        };
+        use xbabel_store::AccountConfig;
+
+        let account_id = AccountId("teams:org:1".into());
+        let armed_id = "src-armed";
+        let default_id = "src-default";
+        let config = HubConfig {
+            accounts: vec![AccountConfig {
+                id: account_id.clone(),
+                display_name: "Example AG".into(),
+                provider: ProviderKind::TeamsOrg,
+                context: ContextKind::Work,
+            }],
+            calendar_sources: vec![
+                CalendarSourceConfig {
+                    id: armed_id.into(),
+                    account_id: account_id.clone(),
+                    kind: CalendarSourceKind::OutlookTeams,
+                    context: ContextKind::Work,
+                    name: "Kalender".into(),
+                    color_hex: "#60A5FA".into(),
+                    enabled: true,
+                    writable: true,
+                    url: "https://graph.microsoft.com/v1.0/me/calendar".into(),
+                    username: None,
+                },
+                CalendarSourceConfig {
+                    id: default_id.into(),
+                    account_id: account_id.clone(),
+                    kind: CalendarSourceKind::OutlookTeams,
+                    context: ContextKind::Work,
+                    name: "Pikett".into(),
+                    color_hex: "#38BDF8".into(),
+                    enabled: true,
+                    writable: true,
+                    url: "https://graph.microsoft.com/v1.0/me/calendars/pikett".into(),
+                    username: None,
+                },
+            ],
+            ..HubConfig::default()
+        };
+        let mut hub =
+            HubController::boot(config, Box::new(SqliteHubStore::open_in_memory().expect("store")))
+                .expect("boot");
+        hub.arm_settings_source_removal(armed_id)
+            .expect("armed");
+
+        hub.set_context_default_calendar(ContextKind::Work, Some(default_id.into()))
+            .expect("set default");
+
+        let question = hub
+            .settings_source_removal_question()
+            .expect("still armed");
+        assert_eq!(question.source_id, armed_id);
+        assert_eq!(
+            hub.config().work_default_calendar_id.as_deref(),
+            Some(default_id)
+        );
+    }
+
+    #[test]
+    fn work_default_calendar_choices_exclude_personal_and_ineligible_sources() {
+        use xbabel_core::{
+            AccountId, CalendarSourceConfig, CalendarSourceKind, ContextKind, ProviderKind,
+        };
+        use xbabel_store::AccountConfig;
+
+        let work_id = AccountId("teams:org:1".into());
+        let personal_id = AccountId("teams:personal:1".into());
+        let config = HubConfig {
+            accounts: vec![
+                AccountConfig {
+                    id: work_id.clone(),
+                    display_name: "Arbeit".into(),
+                    provider: ProviderKind::TeamsOrg,
+                    context: ContextKind::Work,
+                },
+                AccountConfig {
+                    id: personal_id.clone(),
+                    display_name: "Privat".into(),
+                    provider: ProviderKind::TeamsPersonal,
+                    context: ContextKind::Personal,
+                },
+            ],
+            calendar_sources: vec![
+                CalendarSourceConfig {
+                    id: "src-work".into(),
+                    account_id: work_id.clone(),
+                    kind: CalendarSourceKind::OutlookTeams,
+                    context: ContextKind::Work,
+                    name: "Arbeit".into(),
+                    color_hex: "#60A5FA".into(),
+                    enabled: true,
+                    writable: true,
+                    url: "https://graph.microsoft.com/v1.0/me/calendar".into(),
+                    username: None,
+                },
+                CalendarSourceConfig {
+                    id: "src-off".into(),
+                    account_id: work_id.clone(),
+                    kind: CalendarSourceKind::OutlookTeams,
+                    context: ContextKind::Work,
+                    name: "Aus".into(),
+                    color_hex: "#38BDF8".into(),
+                    enabled: false,
+                    writable: true,
+                    url: "https://graph.microsoft.com/v1.0/me/calendars/off".into(),
+                    username: None,
+                },
+                CalendarSourceConfig {
+                    id: "src-ro".into(),
+                    account_id: work_id.clone(),
+                    kind: CalendarSourceKind::OutlookTeams,
+                    context: ContextKind::Work,
+                    name: "Nur lesen".into(),
+                    color_hex: "#F59E0B".into(),
+                    enabled: true,
+                    writable: false,
+                    url: "https://graph.microsoft.com/v1.0/me/calendars/ro".into(),
+                    username: None,
+                },
+                CalendarSourceConfig {
+                    id: "src-personal".into(),
+                    account_id: personal_id.clone(),
+                    kind: CalendarSourceKind::OutlookTeams,
+                    context: ContextKind::Personal,
+                    name: "Privat".into(),
+                    color_hex: "#A78BFA".into(),
+                    enabled: true,
+                    writable: true,
+                    url: "https://graph.microsoft.com/v1.0/me/calendar".into(),
+                    username: None,
+                },
+            ],
+            ..HubConfig::default()
+        };
+        let hub =
+            HubController::boot(config, Box::new(SqliteHubStore::open_in_memory().expect("store")))
+                .expect("boot");
+
+        let work_ids: Vec<_> = hub
+            .settings_eligible_default_calendars(ContextKind::Work)
+            .into_iter()
+            .map(|source| source.source_id)
+            .collect();
+        assert_eq!(work_ids, vec!["src-work".to_string()]);
+
+        let personal_ids: Vec<_> = hub
+            .settings_eligible_default_calendars(ContextKind::Personal)
+            .into_iter()
+            .map(|source| source.source_id)
+            .collect();
+        assert_eq!(personal_ids, vec!["src-personal".to_string()]);
+    }
+
+    #[test]
+    fn mixed_list_and_default_choice_rows_include_the_account_hub_label() {
+        use xbabel_core::{
+            AccountId, CalendarSourceConfig, CalendarSourceKind, ContextKind, ProviderKind,
+        };
+        use xbabel_store::AccountConfig;
+
+        let work_id = AccountId("teams:org:1".into());
+        let personal_id = AccountId("teams:personal:1".into());
+        let config = HubConfig {
+            accounts: vec![
+                AccountConfig {
+                    id: work_id.clone(),
+                    display_name: "Example AG".into(),
+                    provider: ProviderKind::TeamsOrg,
+                    context: ContextKind::Work,
+                },
+                AccountConfig {
+                    id: personal_id.clone(),
+                    display_name: "Microsoft Privat".into(),
+                    provider: ProviderKind::TeamsPersonal,
+                    context: ContextKind::Personal,
+                },
+            ],
+            calendar_sources: vec![
+                CalendarSourceConfig {
+                    id: "src-work".into(),
+                    account_id: work_id,
+                    kind: CalendarSourceKind::OutlookTeams,
+                    context: ContextKind::Work,
+                    name: "Kalender".into(),
+                    color_hex: "#60A5FA".into(),
+                    enabled: true,
+                    writable: true,
+                    url: "https://graph.microsoft.com/v1.0/me/calendar".into(),
+                    username: None,
+                },
+                CalendarSourceConfig {
+                    id: "src-personal".into(),
+                    account_id: personal_id,
+                    kind: CalendarSourceKind::OutlookTeams,
+                    context: ContextKind::Personal,
+                    name: "Kalender".into(),
+                    color_hex: "#A78BFA".into(),
+                    enabled: true,
+                    writable: true,
+                    url: "https://graph.microsoft.com/v1.0/me/calendar".into(),
+                    username: None,
+                },
+            ],
+            ..HubConfig::default()
+        };
+        let hub =
+            HubController::boot(config, Box::new(SqliteHubStore::open_in_memory().expect("store")))
+                .expect("boot");
+
+        let mixed = hub.settings_mixed_calendar_rows();
+        assert_eq!(mixed.len(), 2);
+        assert_eq!(mixed[0].name, "Kalender");
+        assert_eq!(mixed[0].account_label, "Example AG");
+        assert_eq!(mixed[1].name, "Kalender");
+        assert_eq!(mixed[1].account_label, "Microsoft Privat");
+
+        let work_choice = hub.settings_eligible_default_calendars(ContextKind::Work);
+        assert_eq!(work_choice.len(), 1);
+        assert_eq!(work_choice[0].name, "Kalender");
+        assert_eq!(work_choice[0].account_label, "Example AG");
+
+        let personal_choice = hub.settings_eligible_default_calendars(ContextKind::Personal);
+        assert_eq!(personal_choice.len(), 1);
+        assert_eq!(personal_choice[0].name, "Kalender");
+        assert_eq!(personal_choice[0].account_label, "Microsoft Privat");
+    }
+
+    #[test]
+    fn account_card_calendar_rows_omit_account_label_and_keep_distinct_colors() {
+        use xbabel_core::{
+            AccountId, CalendarSourceConfig, CalendarSourceKind, ContextKind, ProviderKind,
+        };
+        use xbabel_store::AccountConfig;
+
+        let account_id = AccountId("teams:org:1".into());
+        let config = HubConfig {
+            accounts: vec![AccountConfig {
+                id: account_id.clone(),
+                display_name: "Example AG".into(),
+                provider: ProviderKind::TeamsOrg,
+                context: ContextKind::Work,
+            }],
+            calendar_sources: vec![
+                CalendarSourceConfig {
+                    id: "src-a".into(),
+                    account_id: account_id.clone(),
+                    kind: CalendarSourceKind::OutlookTeams,
+                    context: ContextKind::Work,
+                    name: "Kalender".into(),
+                    color_hex: "#60A5FA".into(),
+                    enabled: true,
+                    writable: true,
+                    url: "https://graph.microsoft.com/v1.0/me/calendar".into(),
+                    username: None,
+                },
+                CalendarSourceConfig {
+                    id: "src-b".into(),
+                    account_id: account_id.clone(),
+                    kind: CalendarSourceKind::OutlookTeams,
+                    context: ContextKind::Work,
+                    name: "Kalender".into(),
+                    color_hex: "#F59E0B".into(),
+                    enabled: true,
+                    writable: true,
+                    url: "https://graph.microsoft.com/v1.0/me/calendars/b".into(),
+                    username: None,
+                },
+            ],
+            ..HubConfig::default()
+        };
+        let mut hub =
+            HubController::boot(config, Box::new(SqliteHubStore::open_in_memory().expect("store")))
+                .expect("boot");
+        hub.select_settings_account(account_id);
+
+        let detail = hub.settings_account_detail().expect("detail");
+        assert_eq!(detail.calendar_sources.len(), 2);
+        assert_eq!(detail.calendar_sources[0].name, "Kalender");
+        assert_eq!(detail.calendar_sources[1].name, "Kalender");
+        assert!(detail.calendar_sources[0].account_label.is_none());
+        assert!(detail.calendar_sources[1].account_label.is_none());
+        assert_eq!(detail.calendar_sources[0].color_hex, "#60A5FA");
+        assert_eq!(detail.calendar_sources[1].color_hex, "#F59E0B");
     }
 }

@@ -4153,6 +4153,26 @@ impl HubController {
         }
     }
 
+    /// Commit of source removal when nothing is armed.
+    pub fn settings_source_removal_not_armed(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => "Keine Quellen-Trennung vorbereitet",
+            InterfaceLanguage::English => "no source removal is armed",
+        }
+    }
+
+    /// **CalendarSource** that cannot become the default of a **Context**.
+    pub fn settings_default_calendar_not_eligible(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => {
+                "Nur eine eingeschaltete, beschreibbare Quelle dieses Kontexts darf Standard sein"
+            }
+            InterfaceLanguage::English => {
+                "Only a switched-on, writable source of this Context may be the default"
+            }
+        }
+    }
+
     /// Missing chat-plugin account.
     pub fn settings_plugin_account_not_found(&self, plugin_id: &str) -> String {
         match self.interface_language {
@@ -4388,11 +4408,51 @@ impl HubController {
         }
     }
 
+    /// Armed source-removal question. Names the source and the loss of its local stock.
+    pub fn settings_source_removal_prompt(&self, label: &str) -> String {
+        match self.interface_language {
+            InterfaceLanguage::German => {
+                format!("«{label}»: der lokale Bestand dieser Quelle geht verloren.")
+            }
+            InterfaceLanguage::English => {
+                format!("«{label}»: the local stock of this source will go away.")
+            }
+        }
+    }
+
+    /// Extra clause when committing would drop a source-only **Account**.
+    pub fn settings_source_removal_account_leaves_clause(&self, account_label: &str) -> String {
+        match self.interface_language {
+            InterfaceLanguage::German => format!(
+                " Das Konto «{account_label}» verlässt die Liste und seine Geheimnisse gehen verloren."
+            ),
+            InterfaceLanguage::English => format!(
+                " The Account «{account_label}» leaves the list and its secrets go."
+            ),
+        }
+    }
+
+    /// Extra clause when the source is the default of its **Context**. Names no successor.
+    pub fn settings_source_removal_default_goes_clause(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => " Der Standard dieses Kontexts geht verloren.",
+            InterfaceLanguage::English => " The default of this Context will go.",
+        }
+    }
+
     /// Remove-account button in the active **InterfaceLanguage**.
     pub fn settings_delete_account(&self) -> &'static str {
         match self.interface_language {
             InterfaceLanguage::German => "Konto löschen",
             InterfaceLanguage::English => "Delete account",
+        }
+    }
+
+    /// Remove-source button that arms the source-removal question.
+    pub fn settings_remove_source(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => "Entfernen",
+            InterfaceLanguage::English => "Remove",
         }
     }
 
@@ -7520,6 +7580,25 @@ mod tests {
     fn english_unknown_source_error_names_the_source() {
         let hub = english_hub();
         assert_eq!(hub.settings_unknown_source("src-1"), "unknown source src-1");
+    }
+
+    #[test]
+    fn english_source_removal_not_armed_error() {
+        let hub = english_hub();
+        assert_eq!(
+            hub.settings_source_removal_not_armed(),
+            "no source removal is armed"
+        );
+    }
+
+    #[test]
+    fn german_source_removal_not_armed_error() {
+        let mut hub = english_hub();
+        hub.resolve_interface_language("de");
+        assert_eq!(
+            hub.settings_source_removal_not_armed(),
+            "Keine Quellen-Trennung vorbereitet"
+        );
     }
 
     #[test]

@@ -97,6 +97,7 @@ fn normalize_list(emails: &[String]) -> Vec<String> {
 #[derive(Debug, Default)]
 pub struct PersonMailIndex {
     people: Vec<Person>,
+    address_book_entries: Vec<AddressBookEntry>,
     messages: Vec<MailMessage>,
     /// message id -> person ids linked via From/To/Cc
     links: HashMap<String, HashSet<PersonId>>,
@@ -108,7 +109,49 @@ impl PersonMailIndex {
     }
 
     pub fn ingest_address_book(&mut self, entries: Vec<AddressBookEntry>) {
-        self.people = merge_address_book_entries(entries);
+        self.address_book_entries = entries;
+        self.people = merge_address_book_entries(self.address_book_entries.clone());
+        self.recompute_links();
+    }
+
+    /// Drop **AddressBookSource** contributions and rebuild **Person**s from what remains.
+    pub fn forget_address_book_source(&mut self, source_id: &str) {
+        let previous_people = self.people.clone();
+        self.address_book_entries
+            .retain(|entry| entry.source_id != source_id);
+        self.people = merge_address_book_entries(self.address_book_entries.clone());
+        let remaining_mail_emails: HashSet<String> = self
+            .messages
+            .iter()
+            .flat_map(linkable_addresses)
+            .collect();
+        let mut present_emails: HashSet<String> = self
+            .people
+            .iter()
+            .flat_map(|person| person.emails.iter().cloned())
+            .collect();
+        for person in previous_people {
+            let identified_by_mail = person
+                .emails
+                .iter()
+                .any(|email| remaining_mail_emails.contains(email));
+            if !identified_by_mail {
+                continue;
+            }
+            if person
+                .emails
+                .iter()
+                .any(|email| present_emails.contains(email))
+            {
+                continue;
+            }
+            for email in &person.emails {
+                present_emails.insert(email.clone());
+            }
+            self.people.push(person);
+        }
+        self.people
+            .sort_by(|left, right| left.id.0.cmp(&right.id.0));
         self.recompute_links();
     }
 
@@ -120,6 +163,45 @@ impl PersonMailIndex {
                 self.messages.push(message);
             }
         }
+        self.recompute_links();
+    }
+
+    /// Drop **MailMessage**s that belong only to this **MailSource**.
+    pub fn forget_mail_source(&mut self, source_id: &str) {
+        let removed_emails: HashSet<String> = self
+            .messages
+            .iter()
+            .filter(|message| message.source_id == source_id)
+            .flat_map(linkable_addresses)
+            .collect();
+        self.messages.retain(|message| message.source_id != source_id);
+        let address_book_emails: HashSet<String> = self
+            .address_book_entries
+            .iter()
+            .flat_map(|entry| normalize_list(&entry.emails))
+            .collect();
+        let remaining_mail_emails: HashSet<String> = self
+            .messages
+            .iter()
+            .flat_map(linkable_addresses)
+            .collect();
+        self.people.retain(|person| {
+            let identified_by_address_book = person
+                .emails
+                .iter()
+                .any(|email| address_book_emails.contains(email));
+            let identified_by_remaining_mail = person
+                .emails
+                .iter()
+                .any(|email| remaining_mail_emails.contains(email));
+            if identified_by_address_book || identified_by_remaining_mail {
+                return true;
+            }
+            !person
+                .emails
+                .iter()
+                .any(|email| removed_emails.contains(email))
+        });
         self.recompute_links();
     }
 

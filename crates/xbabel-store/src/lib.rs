@@ -89,6 +89,14 @@ pub trait HubStore: DraftStore {
         account_id: &AccountId,
         removed_source_ids: &[String],
     ) -> Result<(), StoreError>;
+    /// Strip removed **CalendarSource** ids from **UnifiedEvent**s.
+    /// Rebuild `source_accounts` from `remaining_source_owners` for leftover
+    /// `source_ids`. An event with no remaining sources is deleted. Conversations stay.
+    fn forget_calendar_sources(
+        &mut self,
+        removed_source_ids: &[String],
+        remaining_source_owners: &[(String, AccountId)],
+    ) -> Result<(), StoreError>;
     /// Point stored **Conversation**s and **DraftProposal**s of one **Account** at a **Context**.
     fn set_account_history_context(
         &mut self,

@@ -711,7 +711,12 @@ impl XbabelHubView {
                             ),
                     );
                 }
-                calendars = calendars.child(row.child(Self::settings_choice_button(
+                let id_remove = source.source_id.clone();
+                let id_default = source.source_id.clone();
+                let default_context = detail.context;
+                let can_set_as_default = source.can_set_as_default;
+                let removal_armed = source.removal_armed;
+                let mut actions = h_flex().gap_2().child(Self::settings_choice_button(
                     ("detail-src-toggle", idx),
                     self.hub.settings_switch_label(source.enabled),
                     source.enabled,
@@ -719,7 +724,89 @@ impl XbabelHubView {
                         let _ = this.hub.toggle_calendar_source(&id_toggle, next_enabled);
                     },
                     cx,
-                )));
+                ));
+                if can_set_as_default {
+                    actions = actions.child(self.settings_action_button(
+                        ("detail-src-default", idx),
+                        self.hub.settings_set_as_default_label(),
+                        false,
+                        filled_gold,
+                        move |this, _, cx| {
+                            let _ = this.hub.set_context_default_calendar(
+                                default_context,
+                                Some(id_default.clone()),
+                            );
+                            cx.notify();
+                        },
+                        cx,
+                    ));
+                }
+                if removal_armed {
+                    actions = actions
+                        .child(self.settings_action_button(
+                            ("detail-src-disconnect", idx),
+                            self.hub
+                                .settings_account_action_label(SettingsAccountAction::Disconnect),
+                            false,
+                            filled_gold,
+                            move |this, _, cx| {
+                                if let Err(err) = this.hub.commit_settings_source_removal() {
+                                    this.onboarding_status = Some(onboarding_notice(
+                                        this.hub.settings_delete_failed(&err.to_string()),
+                                        false,
+                                    ));
+                                }
+                                cx.notify();
+                            },
+                            cx,
+                        ))
+                        .child(self.settings_action_button(
+                            ("detail-src-cancel", idx),
+                            self.hub.settings_account_action_label(
+                                SettingsAccountAction::CancelRemoval,
+                            ),
+                            false,
+                            filled_gold,
+                            move |this, _, cx| {
+                                this.hub.cancel_settings_source_removal();
+                                cx.notify();
+                            },
+                            cx,
+                        ));
+                } else if source.can_remove {
+                    actions = actions.child(self.settings_action_button(
+                        ("detail-src-remove", idx),
+                        self.hub.settings_remove_source(),
+                        false,
+                        filled_gold,
+                        move |this, _, cx| {
+                            let _ = this.hub.arm_settings_source_removal(&id_remove);
+                            cx.notify();
+                        },
+                        cx,
+                    ));
+                }
+                row = row.child(actions);
+                if removal_armed
+                    && let Some(question) = self.hub.settings_source_removal_question()
+                    && question.source_id == source.source_id
+                {
+                    calendars = calendars.child(
+                        v_flex()
+                            .gap_1()
+                            .child(row)
+                            .child(
+                                div()
+                                    .font_family(meta.family)
+                                    .font_weight(FontWeight(f32::from(meta.weight)))
+                                    .text_size(px(f32::from(meta.size_px)))
+                                    .text_color(Self::settings_rgba(meta.color))
+                                    .child(question.prompt),
+                            ),
+                    );
+                } else {
+                    calendars = calendars.child(row);
+                }
             }
             card = card.child(calendars);
         }
@@ -740,32 +827,98 @@ impl XbabelHubView {
                 );
             for (idx, source) in detail.mail_sources.iter().enumerate() {
                 let id_toggle = source.source_id.clone();
+                let id_remove = source.source_id.clone();
                 let next_enabled = !source.enabled;
-                mails = mails.child(
-                    h_flex()
-                        .items_center()
-                        .justify_between()
-                        .p_2()
-                        .rounded_md()
-                        .bg(Self::settings_rgba(surface::settings_card()))
-                        .child(
-                            div()
-                                .font_family(body.family)
-                                .font_weight(FontWeight(f32::from(body.weight)))
-                                .text_size(px(f32::from(body.size_px)))
-                                .text_color(Self::settings_rgba(body.color))
-                                .child(source.name.clone()),
-                        )
-                        .child(Self::settings_choice_button(
-                            ("detail-mail-toggle", idx),
-                            self.hub.settings_switch_label(source.enabled),
-                            source.enabled,
-                            move |this, _, _| {
-                                let _ = this.hub.toggle_mail_source(&id_toggle, next_enabled);
+                let removal_armed = source.removal_armed;
+                let mut actions = h_flex().gap_2().child(Self::settings_choice_button(
+                    ("detail-mail-toggle", idx),
+                    self.hub.settings_switch_label(source.enabled),
+                    source.enabled,
+                    move |this, _, _| {
+                        let _ = this.hub.toggle_mail_source(&id_toggle, next_enabled);
+                    },
+                    cx,
+                ));
+                if removal_armed {
+                    actions = actions
+                        .child(self.settings_action_button(
+                            ("detail-mail-disconnect", idx),
+                            self.hub
+                                .settings_account_action_label(SettingsAccountAction::Disconnect),
+                            false,
+                            filled_gold,
+                            move |this, _, cx| {
+                                if let Err(err) = this.hub.commit_settings_source_removal() {
+                                    this.onboarding_status = Some(onboarding_notice(
+                                        this.hub.settings_delete_failed(&err.to_string()),
+                                        false,
+                                    ));
+                                }
+                                cx.notify();
                             },
                             cx,
-                        )),
-                );
+                        ))
+                        .child(self.settings_action_button(
+                            ("detail-mail-cancel", idx),
+                            self.hub.settings_account_action_label(
+                                SettingsAccountAction::CancelRemoval,
+                            ),
+                            false,
+                            filled_gold,
+                            move |this, _, cx| {
+                                this.hub.cancel_settings_source_removal();
+                                cx.notify();
+                            },
+                            cx,
+                        ));
+                } else if source.can_remove {
+                    actions = actions.child(self.settings_action_button(
+                        ("detail-mail-remove", idx),
+                        self.hub.settings_remove_source(),
+                        false,
+                        filled_gold,
+                        move |this, _, cx| {
+                            let _ = this.hub.arm_settings_source_removal(&id_remove);
+                            cx.notify();
+                        },
+                        cx,
+                    ));
+                }
+                let row = h_flex()
+                    .items_center()
+                    .justify_between()
+                    .p_2()
+                    .rounded_md()
+                    .bg(Self::settings_rgba(surface::settings_card()))
+                    .child(
+                        div()
+                            .font_family(body.family)
+                            .font_weight(FontWeight(f32::from(body.weight)))
+                            .text_size(px(f32::from(body.size_px)))
+                            .text_color(Self::settings_rgba(body.color))
+                            .child(source.name.clone()),
+                    )
+                    .child(actions);
+                if removal_armed
+                    && let Some(question) = self.hub.settings_source_removal_question()
+                    && question.source_id == source.source_id
+                {
+                    mails = mails.child(
+                        v_flex()
+                            .gap_1()
+                            .child(row)
+                            .child(
+                                div()
+                                    .font_family(meta.family)
+                                    .font_weight(FontWeight(f32::from(meta.weight)))
+                                    .text_size(px(f32::from(meta.size_px)))
+                                    .text_color(Self::settings_rgba(meta.color))
+                                    .child(question.prompt),
+                            ),
+                    );
+                } else {
+                    mails = mails.child(row);
+                }
             }
             card = card.child(mails);
         }
@@ -787,34 +940,100 @@ impl XbabelHubView {
                 );
             for (idx, source) in detail.address_book_sources.iter().enumerate() {
                 let id_toggle = source.source_id.clone();
+                let id_remove = source.source_id.clone();
                 let next_enabled = !source.enabled;
-                books = books.child(
-                    h_flex()
-                        .items_center()
-                        .justify_between()
-                        .p_2()
-                        .rounded_md()
-                        .bg(Self::settings_rgba(surface::settings_card()))
-                        .child(
-                            div()
-                                .font_family(body.family)
-                                .font_weight(FontWeight(f32::from(body.weight)))
-                                .text_size(px(f32::from(body.size_px)))
-                                .text_color(Self::settings_rgba(body.color))
-                                .child(source.name.clone()),
-                        )
-                        .child(Self::settings_choice_button(
-                            ("detail-ab-toggle", idx),
-                            self.hub.settings_switch_label(source.enabled),
-                            source.enabled,
-                            move |this, _, _| {
-                                let _ = this
-                                    .hub
-                                    .toggle_address_book_source(&id_toggle, next_enabled);
+                let removal_armed = source.removal_armed;
+                let mut actions = h_flex().gap_2().child(Self::settings_choice_button(
+                    ("detail-ab-toggle", idx),
+                    self.hub.settings_switch_label(source.enabled),
+                    source.enabled,
+                    move |this, _, _| {
+                        let _ = this
+                            .hub
+                            .toggle_address_book_source(&id_toggle, next_enabled);
+                    },
+                    cx,
+                ));
+                if removal_armed {
+                    actions = actions
+                        .child(self.settings_action_button(
+                            ("detail-ab-disconnect", idx),
+                            self.hub
+                                .settings_account_action_label(SettingsAccountAction::Disconnect),
+                            false,
+                            filled_gold,
+                            move |this, _, cx| {
+                                if let Err(err) = this.hub.commit_settings_source_removal() {
+                                    this.onboarding_status = Some(onboarding_notice(
+                                        this.hub.settings_delete_failed(&err.to_string()),
+                                        false,
+                                    ));
+                                }
+                                cx.notify();
                             },
                             cx,
-                        )),
-                );
+                        ))
+                        .child(self.settings_action_button(
+                            ("detail-ab-cancel", idx),
+                            self.hub.settings_account_action_label(
+                                SettingsAccountAction::CancelRemoval,
+                            ),
+                            false,
+                            filled_gold,
+                            move |this, _, cx| {
+                                this.hub.cancel_settings_source_removal();
+                                cx.notify();
+                            },
+                            cx,
+                        ));
+                } else if source.can_remove {
+                    actions = actions.child(self.settings_action_button(
+                        ("detail-ab-remove", idx),
+                        self.hub.settings_remove_source(),
+                        false,
+                        filled_gold,
+                        move |this, _, cx| {
+                            let _ = this.hub.arm_settings_source_removal(&id_remove);
+                            cx.notify();
+                        },
+                        cx,
+                    ));
+                }
+                let row = h_flex()
+                    .items_center()
+                    .justify_between()
+                    .p_2()
+                    .rounded_md()
+                    .bg(Self::settings_rgba(surface::settings_card()))
+                    .child(
+                        div()
+                            .font_family(body.family)
+                            .font_weight(FontWeight(f32::from(body.weight)))
+                            .text_size(px(f32::from(body.size_px)))
+                            .text_color(Self::settings_rgba(body.color))
+                            .child(source.name.clone()),
+                    )
+                    .child(actions);
+                if removal_armed
+                    && let Some(question) = self.hub.settings_source_removal_question()
+                    && question.source_id == source.source_id
+                {
+                    books = books.child(
+                        v_flex()
+                            .gap_1()
+                            .child(row)
+                            .child(
+                                div()
+                                    .font_family(meta.family)
+                                    .font_weight(FontWeight(f32::from(meta.weight)))
+                                    .text_size(px(f32::from(meta.size_px)))
+                                    .text_color(Self::settings_rgba(meta.color))
+                                    .child(question.prompt),
+                            ),
+                    );
+                } else {
+                    books = books.child(row);
+                }
             }
             card = card.child(books);
         }
@@ -1809,12 +2028,13 @@ impl XbabelHubView {
         let catalog = self.hub.settings_onboarding_catalog();
         let back_label = self.hub.settings_back_to_account_label();
 
-        let sources: Vec<CalendarSourceConfig> = self.hub.config().calendar_sources.clone();
-        let writable_sources: Vec<CalendarSourceConfig> = sources
-            .iter()
-            .filter(|s| s.enabled && s.writable)
-            .cloned()
-            .collect();
+        let sources = self.hub.settings_mixed_calendar_rows();
+        let work_default_sources = self
+            .hub
+            .settings_eligible_default_calendars(ContextKind::Work);
+        let personal_default_sources = self
+            .hub
+            .settings_eligible_default_calendars(ContextKind::Personal);
         let work_default_id = self.hub.config().work_default_calendar_id.clone();
         let pers_default_id = self.hub.config().personal_default_calendar_id.clone();
         let work_qh = self.hub.config().work_quiet_hours.clone();
@@ -2654,14 +2874,77 @@ impl XbabelHubView {
                         )
                     })
                     .children(sources.into_iter().enumerate().map(|(idx, src)| {
-                        let id_toggle = src.id.clone();
-                        let id_color = src.id.clone();
+                        let id_toggle = src.source_id.clone();
+                        let id_color = src.source_id.clone();
+                        let source_id = src.source_id.clone();
                         let next_enabled = !src.enabled;
                         let dot_color = parse_hex_color(&src.color_hex);
                         let next_color = next_swatch(&src.color_hex);
-                        let access_badge = self.hub.settings_access_label(src.writable);
-                        let account_id = src.account_id.clone();
-                        h_flex()
+                        let access_badge = src.access_label.clone();
+                        let armed_question = self
+                            .hub
+                            .settings_source_removal_question()
+                            .filter(|q| q.source_id == src.source_id);
+                        let armed = src.removal_armed;
+                        let mut actions = h_flex().gap_2().child(Self::settings_choice_button(
+                            ("src-toggle", idx),
+                            self.hub.settings_switch_label(src.enabled),
+                            src.enabled,
+                            move |this, _, _| {
+                                let _ = this
+                                    .hub
+                                    .toggle_calendar_source(&id_toggle, next_enabled);
+                            },
+                            cx,
+                        ));
+                        if armed {
+                            actions = actions
+                                .child(self.settings_action_button(
+                                    ("src-disconnect", idx),
+                                    self.hub.settings_account_action_label(
+                                        SettingsAccountAction::Disconnect,
+                                    ),
+                                    false,
+                                    &filled_gold,
+                                    move |this, _, cx| {
+                                        if let Err(err) = this.hub.commit_settings_source_removal()
+                                        {
+                                            this.onboarding_status = Some(onboarding_notice(
+                                                this.hub.settings_delete_failed(&err.to_string()),
+                                                false,
+                                            ));
+                                        }
+                                        cx.notify();
+                                    },
+                                    cx,
+                                ))
+                                .child(self.settings_action_button(
+                                    ("src-cancel", idx),
+                                    self.hub.settings_account_action_label(
+                                        SettingsAccountAction::CancelRemoval,
+                                    ),
+                                    false,
+                                    &filled_gold,
+                                    move |this, _, cx| {
+                                        this.hub.cancel_settings_source_removal();
+                                        cx.notify();
+                                    },
+                                    cx,
+                                ));
+                        } else {
+                            actions = actions.child(self.settings_action_button(
+                                ("src-delete", idx),
+                                self.hub.settings_remove_source(),
+                                false,
+                                &filled_gold,
+                                move |this, _, cx| {
+                                    let _ = this.hub.arm_settings_source_removal(&source_id);
+                                    cx.notify();
+                                },
+                                cx,
+                            ));
+                        }
+                        let row = h_flex()
                             .items_center()
                             .justify_between()
                             .p_2()
@@ -2686,47 +2969,65 @@ impl XbabelHubView {
                                                 cx.notify();
                                             })),
                                     )
-                                    .child(div().font_family(surface::settings_body().family).font_weight(FontWeight(f32::from(surface::settings_body().weight))).text_size(px(f32::from(surface::settings_body().size_px))).text_color(Self::settings_rgba(surface::settings_body().color)).child(src.name))
+                                    .child(
+                                        v_flex()
+                                            .gap_0()
+                                            .child(
+                                                div()
+                                                    .font_family(surface::settings_body().family)
+                                                    .font_weight(FontWeight(f32::from(
+                                                        surface::settings_body().weight,
+                                                    )))
+                                                    .text_size(px(f32::from(
+                                                        surface::settings_body().size_px,
+                                                    )))
+                                                    .text_color(Self::settings_rgba(
+                                                        surface::settings_body().color,
+                                                    ))
+                                                    .child(src.name.clone()),
+                                            )
+                                            .child(
+                                                div()
+                                                    .font_family(surface::settings_meta().family)
+                                                    .font_weight(FontWeight(f32::from(
+                                                        surface::settings_meta().weight,
+                                                    )))
+                                                    .text_size(px(f32::from(
+                                                        surface::settings_meta().size_px,
+                                                    )))
+                                                    .text_color(Self::settings_rgba(
+                                                        surface::settings_meta().color,
+                                                    ))
+                                                    .child(src.account_label.clone()),
+                                            ),
+                                    )
                                     .child(
                                         div()
                                             .font_family(surface::settings_meta().family).font_weight(FontWeight(f32::from(surface::settings_meta().weight))).text_size(px(f32::from(surface::settings_meta().size_px))).text_color(Self::settings_rgba(surface::settings_meta().color))
                                             .child(access_badge),
                                     ),
                             )
-                            .child(
-                                h_flex()
-                                    .gap_2()
-                                    .child(Self::settings_choice_button(
-                                        ("src-toggle", idx),
-                                        self.hub.settings_switch_label(src.enabled),
-                                        src.enabled,
-                                        move |this, _, _| {
-                                            let _ = this
-                                                .hub
-                                                .toggle_calendar_source(&id_toggle, next_enabled);
-                                        },
-                                        cx,
-                                    ))
-                                    .child(self.settings_action_button(
-                                        ("src-delete", idx),
-                                        self.hub.settings_delete_account(),
-                                        false, &filled_gold,
-                                        move |this, _, cx| {
-                                            this.hub.stop_teams_account(&account_id);
-                                            match this.hub.remove_account(&account_id) {
-                                                Ok(()) => {
-                                                    this.onboarding_status =
-                                                        Some(onboarding_notice(this.hub.settings_account_deleted(), false));
-                                                }
-                                                Err(err) => {
-                                                    this.onboarding_status = Some(onboarding_notice(this.hub.settings_delete_failed(&err.to_string()), false));
-                                                }
-                                            }
-                                            cx.notify();
-                                        },
-                                        cx,
-                                    )),
-                            )
+                            .child(actions);
+                        if let Some(question) = armed_question {
+                            v_flex()
+                                .gap_1()
+                                .child(row)
+                                .child(
+                                    div()
+                                        .font_family(surface::settings_meta().family)
+                                        .font_weight(FontWeight(f32::from(
+                                            surface::settings_meta().weight,
+                                        )))
+                                        .text_size(px(f32::from(surface::settings_meta().size_px)))
+                                        .text_color(Self::settings_rgba(
+                                            surface::settings_meta().color,
+                                        ))
+                                        .child(question.prompt),
+                                )
+                                .into_any_element()
+                        } else {
+                            row.into_any_element()
+                        }
                     })),
                 )
             })
@@ -3102,7 +3403,11 @@ impl XbabelHubView {
                                             )),
                                     )
                             })
-                            .when(show_default_calendars && !writable_sources.is_empty(), |card_el| {
+                            .when(
+                                show_default_calendars
+                                    && (!work_default_sources.is_empty()
+                                        || !personal_default_sources.is_empty()),
+                                |card_el| {
                                 card_el.child(
                                     h_flex()
                                         .gap_3()
@@ -3136,14 +3441,15 @@ impl XbabelHubView {
                                                             SettingsField::WorkDefaultCalendar,
                                                         )),
                                                 )
-                                                .children(writable_sources.iter().enumerate().map(
+                                                .children(work_default_sources.iter().enumerate().map(
                                                     |(i, s)| {
-                                                        let sid = s.id.clone();
+                                                        let sid = s.source_id.clone();
                                                         let active = work_default_id.as_deref()
                                                             == Some(sid.as_str());
-                                                        Self::settings_choice_button(
+                                                        Self::settings_labeled_choice_button(
                                                             ("def-work", i),
                                                             s.name.clone(),
+                                                            s.account_label.clone(),
                                                             active,
                                                             move |this, _, _| {
                                                                 let _ = this
@@ -3188,14 +3494,16 @@ impl XbabelHubView {
                                                             SettingsField::PersonalDefaultCalendar,
                                                         )),
                                                 )
-                                                .children(writable_sources.iter().enumerate().map(
+                                                .children(
+                                                    personal_default_sources.iter().enumerate().map(
                                                     |(i, s)| {
-                                                        let sid = s.id.clone();
+                                                        let sid = s.source_id.clone();
                                                         let active = pers_default_id.as_deref()
                                                             == Some(sid.as_str());
-                                                        Self::settings_choice_button(
+                                                        Self::settings_labeled_choice_button(
                                                             ("def-pers", i),
                                                             s.name.clone(),
+                                                            s.account_label.clone(),
                                                             active,
                                                             move |this, _, _| {
                                                                 let _ = this
