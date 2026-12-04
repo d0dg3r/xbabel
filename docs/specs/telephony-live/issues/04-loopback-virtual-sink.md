@@ -8,7 +8,7 @@
 
 **Status:** done
 
-- [x] The SIP adapter delivers samples from a local loopback **Call** to a virtual sink. G.711 and audio-only stay as they are.
+- [x] The SIP crate delivers samples from a local loopback **Call** to a virtual sink. G.711 and audio-only stay as they are.
 - [x] The fake registrar and the fake **CallProvider** still serve **Hub** tests. This slice does not add a **Hub** seam.
 - [x] The loopback test opens no sound card, no session bus, and no registrar.
-- [x] Headless test on the SIP adapter for each checkbox above.
+- [x] Headless test on the SIP crate for each checkbox above.

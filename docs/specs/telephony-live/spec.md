@@ -12,7 +12,7 @@ On Linux, the **Hub** binds a StatusNotifier tray and the three global shortcuts
 
 SIP playback and capture use the saved speaker and microphone, or the system device when the choice is missing. A change during a SIP **Call** lasts for that **Call** only. The ringtone is one short tone built into the **Hub**, on that speaker. It stays silent when the **Hub**-wide notification sound is off, and when Quiet Hours for the active **Context** apply. Shortcuts on a ringing or active **Call** still work.
 
-A missing tray service or a missing portal does not stop the **Hub**. One sentence in the active **InterfaceLanguage** says what is missing. One rejected shortcut leaves the other two bound. The automated proof that SIP audio left the adapter is samples at a virtual sink. Hearing it, and a call through a real registrar, stay a manual check.
+A missing tray service or a missing portal does not stop the **Hub**. One sentence in the active **InterfaceLanguage** says what is missing. One rejected shortcut leaves the other two bound. The automated proof that SIP audio left the SIP crate is samples at a virtual sink. Hearing it, and a call through a real registrar, stay a manual check.
 
 ## User Stories
 
@@ -52,7 +52,7 @@ A missing tray service or a missing portal does not stop the **Hub**. One senten
 34. As a user, I want no ringtone when the **Hub**-wide notification sound is off, so that one switch silences the ring.
 35. As a user, I want no ringtone when Quiet Hours for the active **Context** apply, so that the existing hours still gate the ring.
 36. As a user, I want shortcuts on a ringing or active **Call** to keep working during Quiet Hours and while the notification sound is off, so that silence is not a locked line.
-37. As a user, I want a SIP loopback **Call** to deliver audio samples to a virtual sink, so that the adapter is proven without a sound card.
+37. As a user, I want a SIP loopback **Call** to deliver audio samples to a virtual sink, so that the SIP crate is proven without a sound card.
 38. As a user, I want that proof to need no registrar and no D-Bus session, so that a test run stays hermetic.
 39. As a user, I want hearing the loopback on real speakers to stay a manual check, so that a machine without a device can still pass.
 40. As a user, I want a call through a real registrar to stay a manual check, so that CI never needs a PBX password.
@@ -62,21 +62,21 @@ A missing tray service or a missing portal does not stop the **Hub**. One senten
 
 ## Implementation Decisions
 
-- **Two existing seams.** The **Hub** controller reports tray state, tray and shortcut actions, the missing-service sentences, ringtone gating, and the speaker and microphone a SIP **Call** starts with. The SIP adapter proves that a local loopback delivers samples to a virtual sink. StatusNotifier and the portal are wired at process start and are not a third test seam.
+- **Two existing seams.** The **Hub** controller reports tray state, tray and shortcut actions, the missing-service sentences, ringtone gating, and the speaker and microphone a SIP **Call** starts with. The SIP crate proves that a local loopback delivers samples to a virtual sink. StatusNotifier and the portal are wired at process start and are not a third test seam.
 - **Bind at start.** Tray and shortcuts attach when the **Hub** starts. The shortcut path is the XDG desktop portal GlobalShortcuts (ADR-0024). The tray is a StatusNotifier item. The stored chords are the chords that bind. Defaults stay the media mute key, `Super+Shift+A`, and `Super+Shift+H`. `Ctrl+K` is never bound.
 - **One Call.** Tray state is Idle, Ringing, or In Call for the single **Call** the **Hub** already allows, SIP or Teams. Tray actions and shortcut dispatches call the same controls the in-app surface calls, including Reject on the tray. A tray action with no **Call** returns the sentence the **Hub** already returns for that action.
 - **Degraded desktop.** A missing tray service, a missing portal, or a denied portal permission leaves the **Hub** running. The tray failure and the shortcut failure are separate sentences in the active **InterfaceLanguage**. One rejected binding does not remove the other two. There is no system dialog.
 - **SIP devices.** Playback and capture read the saved speaker and microphone. A missing or unknown choice is the system device. The camera is not opened. A change during the **Call** is not written back to **HubCallDevices**. Noise suppression and music mode are not applied on this path. Teams media is not retargeted.
 - **Ringtone.** One built-in tone, played to the saved speaker. It does not play when the **Hub**-wide notification sound is off, and it does not play when Quiet Hours for the active **Context** apply. Those hours stay the hours the **Hub** already stores. Shortcuts are not gated by either switch.
-- **Proof.** The adapter test runs two local endpoints and asserts that samples reach a virtual sink. It does not open a sound card, a session bus, or a registrar. Ears on a real device, and a call through a real registrar, are manual. G.711 and audio-only stay as ADR-0008 left them.
+- **Proof.** The SIP crate test runs two local endpoints and asserts that samples reach a virtual sink. It does not open a sound card, a session bus, or a registrar. Ears on a real device, and a call through a real registrar, are manual. G.711 and audio-only stay as ADR-0008 left them.
 - **Secrets and scope.** The SIP password stays in the OS keyring. No Teams token is written to a plain file. TLS, TURN, Hold, SIP video, and a PBX admin surface are not part of this program.
 
 ## Testing Decisions
 
-A good test asserts what the **Hub** reports and what the SIP adapter emits. It does not draw GPUI, does not open a sound card, does not talk to D-Bus, and does not register with a PBX.
+A good test asserts what the **Hub** reports and what the SIP crate emits. It does not draw GPUI, does not open a sound card, does not talk to D-Bus, and does not register with a PBX.
 
 - **Hub controller.** Tray state follows the **Call**. Answer, Reject, Mute, and Hangup from the tray, and Mute, Answer, and Hangup from a shortcut, hit the same controls as the in-app surface. A tray action with no **Call** returns the existing sentence. A missing tray service and a missing shortcut surface each return one sentence in the active **InterfaceLanguage**, and the **Hub** still places a **Call**. One rejected binding leaves the other two. The ringtone is suppressed when the notification sound is off and when Quiet Hours apply, and a shortcut still dispatches during that silence. A SIP **Call** reports the saved speaker and microphone, or the system device when the choice is missing, and a mid-**Call** change does not replace **HubCallDevices**. Prior art is the tray and hotkey tests on the recording doubles.
-- **SIP adapter.** A local loopback delivers samples to a virtual sink. The fake registrar and the fake **CallProvider** remain the doubles the **Hub** tests use. Prior art is the in-memory SIP provider and Spike D's loopback shape, minus any claim about a real device.
+- **SIP crate.** A local loopback delivers samples to a virtual sink. The fake registrar and the fake **CallProvider** remain the doubles the **Hub** tests use. Prior art is the in-memory SIP provider and Spike D's loopback shape, minus any claim about a real device.
 - **Not a seam.** StatusNotifier and the portal grab have no automated test. The recording tray and the recording shortcuts stay the doubles.
 
 ## Out of Scope
