@@ -635,9 +635,7 @@ impl HubController {
                 Err(err) => errors.push(err.message),
             }
         }
-        if let Some(message) = errors.into_iter().next() {
-            self.chat_error = Some(message);
-        }
+        self.chat_error = errors.into_iter().next();
     }
 
     fn account_can_load_more(&self, provider: &dyn ChatProvider) -> bool {
