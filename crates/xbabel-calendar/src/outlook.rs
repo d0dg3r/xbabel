@@ -18,6 +18,15 @@ pub fn outlook_secret_key(account_id: &AccountId) -> String {
     xbabel_core::outlook_graph_secret_key(account_id)
 }
 
+/// Graph rejected the keyring Bearer as expired or otherwise unusable for calendar sync.
+pub fn outlook_token_lifetime_invalid(message: &str) -> bool {
+    message.contains("InvalidAuthenticationToken")
+        || message.contains("Invalid token lifetime")
+        || (message.contains("ErrorAccessDenied")
+            && message.contains("Calendars.Read")
+            && message.contains("Files.ReadWrite"))
+}
+
 pub fn outlook_calendar_source_url(api_base: &str, calendar_id: &str) -> String {
     let encoded: String = url::form_urlencoded::byte_serialize(calendar_id.as_bytes()).collect();
     format!("{}/calendars/{}", api_base.trim_end_matches('/'), encoded)

@@ -115,7 +115,7 @@ pub fn read_graph_access_token(debug_port: u16) -> Result<Option<String>, Provid
         .ok_or_else(|| ProviderError::new("Kein aktives Teams-Browser-Target gefunden"))?;
 
     let js = format!(
-        "(() => {{ {}\n return xbabelReadGraphToken(); }})()",
+        "(async () => {{ {}\n return await xbabelAcquireGraphToken(); }})()",
         include_str!("graph_token.js")
     );
 
@@ -123,7 +123,7 @@ pub fn read_graph_access_token(debug_port: u16) -> Result<Option<String>, Provid
         &target.web_socket_debugger_url,
         21,
         "Runtime.evaluate",
-        json!({ "expression": js, "returnByValue": true }),
+        json!({ "expression": js, "returnByValue": true, "awaitPromise": true }),
     )?;
     let token = eval_resp["result"]["result"]["value"]
         .as_str()

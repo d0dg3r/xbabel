@@ -1269,6 +1269,13 @@ fn chat_lines_from_messages(messages: &[Value], my_user_id: &str) -> Vec<ChatLin
 }
 
 pub(crate) fn chat_line_from_message(message: &Value, my_user_id: &str) -> Option<ChatLine> {
+    let message_type = message
+        .get("messagetype")
+        .and_then(Value::as_str)
+        .unwrap_or("");
+    if message_type.starts_with("ThreadActivity/") || message_type.starts_with("Control/") {
+        return None;
+    }
     let id = message.get("id").and_then(|value| {
         value.as_str().map(str::to_owned).or_else(|| {
             value
@@ -1278,6 +1285,9 @@ pub(crate) fn chat_line_from_message(message: &Value, my_user_id: &str) -> Optio
         })
     })?;
     let raw = message.get("content").and_then(Value::as_str).unwrap_or("");
+    if raw.trim_start().starts_with("<addmember") {
+        return None;
+    }
     let split = split_message_code_blocks(raw);
     let mut parts = file_parts(message);
     parts.extend(card_parts(message));
@@ -1288,12 +1298,20 @@ pub(crate) fn chat_line_from_message(message: &Value, my_user_id: &str) -> Optio
     let deleted = property_timestamp_set(message, "deletetime");
     Some(ChatLine {
         id,
-        body: split.text,
+        body: plain_chat_body(&split.text),
         parts,
         edited,
         deleted,
         from_self: message_from_self(message, my_user_id),
     })
+}
+
+fn plain_chat_body(text: &str) -> String {
+    if text.contains('<') {
+        chatsvc::strip_html(text)
+    } else {
+        text.to_owned()
+    }
 }
 
 fn message_from_self(message: &Value, my_user_id: &str) -> bool {

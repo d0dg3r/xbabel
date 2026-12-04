@@ -1193,6 +1193,11 @@ fn rail_glyph(icon: RailIcon) -> gpui_kit::assets::IconName {
     }
 }
 
+/// Lucide bundle the Hub registers so rail glyphs such as Phone and MessageSquare resolve.
+fn hub_assets() -> gpui_kit::assets::AllAssets {
+    gpui_kit::assets::AllAssets
+}
+
 impl Render for XbabelHubView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         self.schedule_account_label_sync(window, cx);
@@ -1548,7 +1553,7 @@ fn main() {
         );
 
         gpui_kit::application()
-            .with_assets(gpui_kit::assets::Assets)
+            .with_assets(hub_assets())
             .run(move |cx| {
                 gpui_kit::init(cx);
                 cx.text_system()
@@ -1588,6 +1593,34 @@ fn main() {
         Ok(())
     })
     .expect("start hub");
+}
+
+#[cfg(test)]
+mod hub_assets_tests {
+    use gpui_kit::AssetSource;
+
+    use super::hub_assets;
+
+    #[test]
+    fn hub_assets_include_rail_phone_and_message_square() {
+        let assets = hub_assets();
+        assert!(
+            assets
+                .load("icons/phone.svg")
+                .ok()
+                .flatten()
+                .is_some_and(|bytes| !bytes.is_empty()),
+            "icons/phone.svg missing from Hub assets"
+        );
+        assert!(
+            assets
+                .load("icons/message-square.svg")
+                .ok()
+                .flatten()
+                .is_some_and(|bytes| !bytes.is_empty()),
+            "icons/message-square.svg missing from Hub assets"
+        );
+    }
 }
 
 #[cfg(test)]

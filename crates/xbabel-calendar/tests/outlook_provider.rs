@@ -6,7 +6,8 @@ use std::thread;
 use serde_json::json;
 use xbabel_calendar::outlook::{
     OutlookEventWrite, fetch_outlook_calendar_view, outlook_calendar_source_url,
-    rsvp_outlook_event, split_outlook_calendar_source_url, upsert_outlook_event,
+    outlook_token_lifetime_invalid, rsvp_outlook_event, split_outlook_calendar_source_url,
+    upsert_outlook_event,
 };
 use xbabel_calendar::{SourceEventRecord, merge_calendar_events};
 use xbabel_core::{AccountId, CalendarSourceKind, MeetingPlatform, RsvpStatus};
@@ -166,4 +167,19 @@ fn fetches_outlook_calendar_view_merges_with_caldav_and_creates_teams_meeting_an
         split_outlook_calendar_source_url(&src_url),
         Some((api_base, "primary".to_string()))
     );
+}
+
+#[test]
+fn outlook_token_lifetime_invalid_matches_graph_401_body() {
+    let message = "Outlook calendarView HTTP 401: {\"error\":{\"code\":\"InvalidAuthenticationToken\",\"message\":\"Invalid token lifetime.\"}}";
+    assert!(outlook_token_lifetime_invalid(message));
+    assert!(!outlook_token_lifetime_invalid(
+        "Outlook calendarView HTTP 403: forbidden: scope"
+    ));
+}
+
+#[test]
+fn outlook_token_lifetime_invalid_matches_files_only_access_denied() {
+    let message = "Outlook calendarView HTTP 403: {\"error\":{\"code\":\"ErrorAccessDenied\",\"message\":\"Access is denied. Check credentials and try again.\",\"innererror\":{\"message\":\"Access to this API requires the following permissions: 'Calendars.Read'. However, the application only has the following permissions granted: 'Files.ReadWrite'.\"}}}";
+    assert!(outlook_token_lifetime_invalid(message));
 }
