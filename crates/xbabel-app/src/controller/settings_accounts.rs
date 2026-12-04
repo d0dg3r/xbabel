@@ -298,6 +298,7 @@ impl HubController {
     }
 
     /// Arm removal of this **Account**. Nothing is deleted until the question is committed.
+    /// Disarms any armed source-removal question.
     pub fn arm_settings_account_removal(
         &mut self,
         account_id: &AccountId,
@@ -309,6 +310,7 @@ impl HubController {
         if !present {
             return None;
         }
+        self.armed_source_removal = None;
         self.armed_account_removal = Some(account_id.clone());
         self.removal_question_for(account_id)
     }
@@ -6215,6 +6217,71 @@ mod tests {
         assert!(!detail.actions.contains(&SettingsAccountAction::Disconnect));
         assert_eq!(hub.config().accounts.len(), 1);
         assert_eq!(hub.config().calendar_sources.len(), 2);
+        assert_eq!(
+            hub.secrets()
+                .get_secret(&caldav_secret_key(&account_id))
+                .expect("secret read")
+                .as_deref(),
+            Some("stays")
+        );
+    }
+
+    #[test]
+    fn arming_account_removal_disarms_source_and_keeps_disconnect_on_card() {
+        use xbabel_core::{
+            AccountId, CalendarSourceConfig, CalendarSourceKind, ContextKind, ProviderKind,
+        };
+        use xbabel_store::AccountConfig;
+
+        let account_id = AccountId("teams:org:1".into());
+        let source_id = "cal-1";
+        let config = HubConfig {
+            accounts: vec![AccountConfig {
+                id: account_id.clone(),
+                display_name: "Example AG".into(),
+                provider: ProviderKind::TeamsOrg,
+                context: ContextKind::Work,
+            }],
+            calendar_sources: vec![CalendarSourceConfig {
+                id: source_id.into(),
+                account_id: account_id.clone(),
+                kind: CalendarSourceKind::OutlookTeams,
+                context: ContextKind::Work,
+                name: "Kalender".into(),
+                color_hex: "#60A5FA".into(),
+                enabled: true,
+                writable: true,
+                url: "https://graph.microsoft.com/v1.0/me/calendar".into(),
+                username: None,
+            }],
+            ..HubConfig::default()
+        };
+        let mut hub =
+            HubController::boot(config, Box::new(SqliteHubStore::open_in_memory().expect("store")))
+                .expect("boot");
+        hub.secrets_mut()
+            .set_secret(&caldav_secret_key(&account_id), "stays")
+            .expect("secret");
+        hub.select_settings_account(account_id.clone());
+        hub.arm_settings_source_removal(source_id)
+            .expect("arm source");
+
+        hub.arm_settings_account_removal(&account_id)
+            .expect("arm account");
+
+        assert!(hub.settings_source_removal_question().is_none());
+        let account_question = hub
+            .settings_account_removal_question()
+            .expect("account armed");
+        assert_eq!(account_question.account_id, account_id);
+
+        let detail = hub.settings_account_detail().expect("detail");
+        assert!(!detail.calendar_sources[0].removal_armed);
+        assert!(detail.actions.contains(&SettingsAccountAction::Disconnect));
+        assert!(detail.actions.contains(&SettingsAccountAction::CancelRemoval));
+        assert_eq!(hub.config().accounts.len(), 1);
+        assert_eq!(hub.config().calendar_sources.len(), 1);
+        assert_eq!(hub.config().calendar_sources[0].id, source_id);
         assert_eq!(
             hub.secrets()
                 .get_secret(&caldav_secret_key(&account_id))
