@@ -20,6 +20,7 @@ pub enum SettingsField {
     PersonalQuietHours,
     JitsiBaseUrl,
     InterfaceLanguage,
+    HubTextSize,
     BabelfishOptIn,
     BabelfishOllamaUrl,
     BabelfishModel,
@@ -136,6 +137,7 @@ impl HubController {
                 SettingsField::PersonalQuietHours,
                 SettingsField::JitsiBaseUrl,
                 SettingsField::InterfaceLanguage,
+                SettingsField::HubTextSize,
             ],
             SettingsArea::Babelfish => vec![
                 SettingsField::BabelfishOptIn,
@@ -256,6 +258,7 @@ impl HubController {
             SettingsField::PersonalQuietHours => ("Ruhezeiten Privat", "Personal quiet hours"),
             SettingsField::JitsiBaseUrl => ("Jitsi-Basis-URL", "Jitsi base URL"),
             SettingsField::InterfaceLanguage => ("Sprache", "Language"),
+            SettingsField::HubTextSize => ("Schriftgrösse", "Text size"),
             SettingsField::BabelfishOptIn => ("Babelfish einschalten", "Turn Babelfish on"),
             SettingsField::BabelfishOllamaUrl => ("Ollama-URL", "Ollama URL"),
             SettingsField::BabelfishModel => ("Modell", "Model"),
@@ -445,6 +448,7 @@ mod tests {
                 SettingsField::PersonalQuietHours,
                 SettingsField::JitsiBaseUrl,
                 SettingsField::InterfaceLanguage,
+                SettingsField::HubTextSize,
             ]
         );
     }

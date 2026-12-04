@@ -23,6 +23,9 @@ impl XbabelHubView {
             surface::DraftsFront::Idle
         };
         let mut shell = surface::drafts_shell(front);
+        shell.page_header.size_px = self.step_size(surface::ShellStep::Title);
+        shell.body.size_px = self.step_size(surface::ShellStep::Body);
+        shell.meta.size_px = self.step_size(surface::ShellStep::Meta);
         if let Some(enter) = shell.filled_gold.as_mut() {
             let (fill, text) =
                 surface::section_button(self.front_surface(), enter.fill, enter.text);
@@ -49,10 +52,8 @@ impl XbabelHubView {
                     let id_for_select = id.clone();
                     let row_id = format!("draft-row-{id}");
                     let active = selected_id.as_deref() == Some(id.as_str());
-                    let title = draft_list_title(
-                        &draft.body,
-                        self.hub.draft_kind_label(draft.kind),
-                    );
+                    let title =
+                        draft_list_title(&draft.body, self.hub.draft_kind_label(draft.kind));
                     Self::navigation_control(
                         row_id,
                         title,
@@ -124,15 +125,13 @@ impl XbabelHubView {
                                     .id("drafts-preview-scroll")
                                     .flex_1()
                                     .min_h_0()
-                                    .when(surface::vertical_scrollbar_owned(preview_scroll), |col| {
-                                        col.overflow_y_scroll()
-                                    })
+                                    .when(
+                                        surface::vertical_scrollbar_owned(preview_scroll),
+                                        |col| col.overflow_y_scroll(),
+                                    )
                                     .child(if preview_body.is_empty() {
-                                        drafts_type(
-                                            shell.meta,
-                                            self.hub.drafts_preview_prompt(),
-                                        )
-                                        .into_any_element()
+                                        drafts_type(shell.meta, self.hub.drafts_preview_prompt())
+                                            .into_any_element()
                                     } else {
                                         drafts_type(shell.body, preview_body).into_any_element()
                                     }),
@@ -153,6 +152,7 @@ impl XbabelHubView {
                                                 }
                                                 cx.notify();
                                             },
+                                            shell.body.size_px,
                                             cx,
                                         ))
                                         .child(drafts_action(
@@ -163,6 +163,7 @@ impl XbabelHubView {
                                                 let _ = this.hub.discard_draft(&discard_id);
                                                 cx.notify();
                                             },
+                                            shell.body.size_px,
                                             cx,
                                         )),
                                 )
@@ -194,6 +195,7 @@ fn drafts_action<T, U, V>(
     label: U,
     action: surface::ActionRole,
     on_click: V,
+    body_px: u16,
     cx: &mut Context<XbabelHubView>,
 ) -> impl IntoElement + use<T, U, V>
 where
@@ -201,7 +203,8 @@ where
     U: Into<SharedString>,
     V: Fn(&mut XbabelHubView, &mut Window, &mut Context<XbabelHubView>) + 'static,
 {
-    let copy = surface::drafts_shell(surface::DraftsFront::Idle).body;
+    let mut copy = surface::drafts_shell(surface::DraftsFront::Idle).body;
+    copy.size_px = body_px;
     div()
         .id(id)
         .px_3()

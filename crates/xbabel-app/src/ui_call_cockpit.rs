@@ -97,14 +97,10 @@ fn audio_button_caption(state: &controller::CallAudioPopoverState) -> String {
 }
 
 impl XbabelHubView {
-    pub(crate) fn render_calls_idle_side_column(
-        &self,
-        cx: &mut Context<Self>,
-    ) -> impl IntoElement {
+    pub(crate) fn render_calls_idle_side_column(&self, cx: &mut Context<Self>) -> impl IntoElement {
         let arrangement = surface::calls_idle_arrangement();
-        let side_scroll = surface::content_pane_scroll_ownership(
-            surface::ContentPaneScrollRegion::CallsSide,
-        );
+        let side_scroll =
+            surface::content_pane_scroll_ownership(surface::ContentPaneScrollRegion::CallsSide);
         v_flex()
             .w(surface::shell_geometry_px(arrangement.side_width_px))
             .min_h_0()
@@ -174,9 +170,10 @@ impl XbabelHubView {
                                         .flex_1()
                                         .min_h_0()
                                         .gap_2()
-                                        .when(surface::vertical_scrollbar_owned(side_scroll), |col| {
-                                            col.overflow_y_scroll()
-                                        })
+                                        .when(
+                                            surface::vertical_scrollbar_owned(side_scroll),
+                                            |col| col.overflow_y_scroll(),
+                                        )
                                         .when_some(view.right_top, |col, panel| {
                                             col.child(
                                                 div()
@@ -214,7 +211,7 @@ impl XbabelHubView {
         cx: &mut Context<Self>,
     ) -> impl IntoElement {
         let paints = self.chats_and_calls_paints();
-        let meta = Self::shell_face(surface::ShellPage::Calls, surface::ShellStep::Meta);
+        let meta = self.shell_face(surface::ShellPage::Calls, surface::ShellStep::Meta);
         h_flex()
             .id("call-cockpit-toolbar")
             .items_center()
@@ -272,8 +269,8 @@ impl XbabelHubView {
         let audio_output_id = account_id.clone();
         let audio_refresh_id = account_id.clone();
         let card = surface_rgba(surface::page_shell(surface::ShellPage::Calls).card);
-        let body = Self::shell_face(surface::ShellPage::Calls, surface::ShellStep::Body);
-        let meta = Self::shell_face(surface::ShellPage::Calls, surface::ShellStep::Meta);
+        let body = self.shell_face(surface::ShellPage::Calls, surface::ShellStep::Body);
+        let meta = self.shell_face(surface::ShellPage::Calls, surface::ShellStep::Meta);
         let camera_toggle_label = self.hub.call_camera_toggle_label();
         let camera_options = self.hub.call_camera_picker_options();
         let audio_popover_state = self.hub.call_audio_popover_state();
@@ -819,8 +816,8 @@ impl XbabelHubView {
         cx: &mut Context<Self>,
     ) -> impl IntoElement {
         let card = surface_rgba(surface::page_shell(surface::ShellPage::Calls).card);
-        let body_face = Self::shell_face(surface::ShellPage::Calls, surface::ShellStep::Body);
-        let meta_face = Self::shell_face(surface::ShellPage::Calls, surface::ShellStep::Meta);
+        let body_face = self.shell_face(surface::ShellPage::Calls, surface::ShellStep::Body);
+        let meta_face = self.shell_face(surface::ShellPage::Calls, surface::ShellStep::Meta);
         let widget = panel.widget;
         let slot = panel.slot;
         let tag = widget_element_tag(widget);

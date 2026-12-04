@@ -27,8 +27,13 @@ impl TodayPaints {
     }
 }
 
-fn inter_line(step: surface::TypeStep, label: impl Into<SharedString>) -> impl IntoElement {
-    let paint = surface::type_step(step);
+fn inter_line(
+    step: surface::TypeStep,
+    size_px: u16,
+    label: impl Into<SharedString>,
+) -> impl IntoElement {
+    let mut paint = surface::type_step(step);
+    paint.size_px = size_px;
     div()
         .font_family(paint.family)
         .font_weight(FontWeight(f32::from(paint.weight)))
@@ -248,8 +253,8 @@ impl XbabelHubView {
     pub(crate) fn render_chats(&mut self, cx: &mut Context<Self>) -> impl IntoElement {
         let paints = self.chats_and_calls_paints();
         let card = surface_rgba(surface::page_shell(surface::ShellPage::Chats).card);
-        let body = Self::shell_face(surface::ShellPage::Chats, surface::ShellStep::Body);
-        let meta = Self::shell_face(surface::ShellPage::Chats, surface::ShellStep::Meta);
+        let body = self.shell_face(surface::ShellPage::Chats, surface::ShellStep::Body);
+        let meta = self.shell_face(surface::ShellPage::Chats, surface::ShellStep::Meta);
         let error = surface::status(surface::StatusRole::Error);
         let transcript = surface::conversation_transcript();
         let sheet = self
@@ -883,8 +888,8 @@ impl XbabelHubView {
             let call_health = self.hub.call_health_indicator();
             let warning = surface::status(surface::StatusRole::Warning);
             let paints = self.chats_and_calls_paints();
-            let body = Self::shell_face(surface::ShellPage::Calls, surface::ShellStep::Body);
-            let meta = Self::shell_face(surface::ShellPage::Calls, surface::ShellStep::Meta);
+            let body = self.shell_face(surface::ShellPage::Calls, surface::ShellStep::Body);
+            let meta = self.shell_face(surface::ShellPage::Calls, surface::ShellStep::Meta);
             h_flex()
                 .p_3()
                 .rounded_md()
@@ -1027,7 +1032,7 @@ impl XbabelHubView {
         let arrangement = surface::calls_idle_arrangement();
         let shell_gap = surface::shell_geometry_px(surface::shell_geometry().gap_px);
         let paints = self.chats_and_calls_paints();
-        let meta = Self::shell_face(surface::ShellPage::Calls, surface::ShellStep::Meta);
+        let meta = self.shell_face(surface::ShellPage::Calls, surface::ShellStep::Meta);
         let error = surface::status(surface::StatusRole::Error);
         v_flex()
             .flex_1()
@@ -1465,7 +1470,9 @@ impl XbabelHubView {
                         } else {
                             surface::shell_chrome(surface::ShellChrome::CommandPalette).button
                         };
-                        let copy = surface::shell_chrome(surface::ShellChrome::CommandPalette).body;
+                        let mut copy =
+                            surface::shell_chrome(surface::ShellChrome::CommandPalette).body;
+                        copy.size_px = self.step_size(surface::ShellStep::Body);
                         div()
                             .id("ed-save")
                             .px_3()
@@ -1771,6 +1778,7 @@ impl XbabelHubView {
                 .border_color(rgb(BORDER_HEX))
                 .child(inter_line(
                     surface::TypeStep::Body,
+                    self.step_size(surface::ShellStep::Body),
                     self.hub.today_nothing_to_join(),
                 ))
                 .into_any_element(),
@@ -1809,7 +1817,7 @@ impl XbabelHubView {
                 if actions.answer {
                     let paint = paints.take();
                     let answer_audio_id = answer_audio_id.clone();
-                    action_row = action_row.child(Self::today_role_button(
+                    action_row = action_row.child(self.today_role_button(
                         "today-call-answer-audio",
                         answer_audio_label,
                         paint,
@@ -1824,7 +1832,7 @@ impl XbabelHubView {
                     ));
                     let video_paint = paints.take();
                     let answer_video_id = answer_video_id.clone();
-                    action_row = action_row.child(Self::today_role_button(
+                    action_row = action_row.child(self.today_role_button(
                         "today-call-answer-video",
                         answer_video_label,
                         video_paint,
@@ -1841,7 +1849,7 @@ impl XbabelHubView {
                 if actions.reject {
                     let paint = paints.take();
                     let reject_id = reject_id.clone();
-                    action_row = action_row.child(Self::today_role_button(
+                    action_row = action_row.child(self.today_role_button(
                         "today-call-reject",
                         reject_label,
                         paint,
@@ -1855,7 +1863,7 @@ impl XbabelHubView {
                 if actions.mute {
                     let paint = paints.take();
                     let mute_id = mute_id.clone();
-                    action_row = action_row.child(Self::today_role_button(
+                    action_row = action_row.child(self.today_role_button(
                         "today-call-mute",
                         mute_label,
                         paint,
@@ -1868,7 +1876,7 @@ impl XbabelHubView {
                 }
                 if let Some(bar) = self.hub.compact_active_call_bar() {
                     let paint = paints.take();
-                    action_row = action_row.child(Self::today_role_button(
+                    action_row = action_row.child(self.today_role_button(
                         "today-call-back-to-call",
                         bar.back_to_call_label,
                         paint,
@@ -1882,7 +1890,7 @@ impl XbabelHubView {
                 if actions.hangup {
                     let paint = paints.take();
                     let hangup_id = hangup_id.clone();
-                    action_row = action_row.child(Self::today_role_button(
+                    action_row = action_row.child(self.today_role_button(
                         "today-call-hangup",
                         hangup_label,
                         paint,
@@ -1914,7 +1922,11 @@ impl XbabelHubView {
                             .items_center()
                             .justify_between()
                             .gap_3()
-                            .child(inter_line(surface::TypeStep::Body, slot_label))
+                            .child(inter_line(
+                                surface::TypeStep::Body,
+                                self.step_size(surface::ShellStep::Body),
+                                slot_label,
+                            ))
                             .child(action_row),
                     )
                     .when_some(stage_line, |slot, line: controller::TodayStageLine| {
@@ -1925,9 +1937,10 @@ impl XbabelHubView {
                                 .gap_3()
                                 .child(inter_line(
                                     surface::TypeStep::Meta,
+                                    self.step_size(surface::ShellStep::Meta),
                                     format!("{} · {}", line.title, line.running),
                                 ))
-                                .child(Self::today_role_button(
+                                .child(self.today_role_button(
                                     "today-slot-stage-leave",
                                     line.leave_label,
                                     leave_paint.expect("leave paint"),
@@ -1955,9 +1968,10 @@ impl XbabelHubView {
                     .gap_3()
                     .child(inter_line(
                         surface::TypeStep::Body,
+                        self.step_size(surface::ShellStep::Body),
                         format!("{} · {}", line.title, line.running),
                     ))
-                    .child(Self::today_role_button(
+                    .child(self.today_role_button(
                         "today-stage-leave",
                         line.leave_label,
                         leave_paint,
@@ -1997,10 +2011,18 @@ impl XbabelHubView {
                     .child(
                         v_flex()
                             .gap_1()
-                            .child(inter_line(surface::TypeStep::Meta, time_label))
-                            .child(inter_line(surface::TypeStep::Body, title)),
+                            .child(inter_line(
+                                surface::TypeStep::Meta,
+                                self.step_size(surface::ShellStep::Meta),
+                                time_label,
+                            ))
+                            .child(inter_line(
+                                surface::TypeStep::Body,
+                                self.step_size(surface::ShellStep::Body),
+                                title,
+                            )),
                     )
-                    .child(Self::today_role_button(
+                    .child(self.today_role_button(
                         "today-slot-join",
                         self.hub.calendar_join_now(),
                         join_paint,
@@ -2037,6 +2059,7 @@ impl XbabelHubView {
                 .border_color(rgb(BORDER_HEX))
                 .child(inter_line(
                     surface::TypeStep::Body,
+                    self.step_size(surface::ShellStep::Body),
                     self.hub.today_day_is_free(),
                 ))
                 .into_any_element()
@@ -2073,12 +2096,16 @@ impl XbabelHubView {
                                     .bg(surface_rgba(color)),
                             )
                         })
-                        .child(
-                            div()
-                                .min_w(px(96.))
-                                .child(inter_line(surface::TypeStep::Meta, row.time_label)),
-                        )
-                        .child(inter_line(surface::TypeStep::Body, row.title))
+                        .child(div().min_w(px(96.)).child(inter_line(
+                            surface::TypeStep::Meta,
+                            self.step_size(surface::ShellStep::Meta),
+                            row.time_label,
+                        )))
+                        .child(inter_line(
+                            surface::TypeStep::Body,
+                            self.step_size(surface::ShellStep::Body),
+                            row.title,
+                        ))
                 }))
                 .into_any_element()
         }
@@ -2142,7 +2169,8 @@ impl XbabelHubView {
                                         let paint = surface::calendar_action(
                                             surface::CalendarAction::Secondary,
                                         );
-                                        let copy = surface::calendar_body();
+                                        let mut copy = surface::calendar_body();
+                                        copy.size_px = self.step_size(surface::ShellStep::Body);
                                         el.child(
                                             div()
                                                 .id(("agenda-join", idx))
@@ -2180,7 +2208,12 @@ impl XbabelHubView {
     ) -> impl IntoElement + use<> {
         let column = self.hub.today_unread_column();
         let rows = if column.rows.is_empty() {
-            inter_line(surface::TypeStep::Meta, self.hub.today_nothing_unread()).into_any_element()
+            inter_line(
+                surface::TypeStep::Meta,
+                self.step_size(surface::ShellStep::Meta),
+                self.hub.today_nothing_unread(),
+            )
+            .into_any_element()
         } else {
             v_flex()
                 .gap_2()
@@ -2208,6 +2241,7 @@ impl XbabelHubView {
                                         .gap_1()
                                         .child(inter_line(
                                             surface::TypeStep::Body,
+                                            self.step_size(surface::ShellStep::Body),
                                             row.title.clone(),
                                         ))
                                         .when_some(
@@ -2215,6 +2249,7 @@ impl XbabelHubView {
                                             |title, email| {
                                                 title.child(inter_line(
                                                     surface::TypeStep::Meta,
+                                                    self.step_size(surface::ShellStep::Meta),
                                                     email,
                                                 ))
                                             },
@@ -2228,17 +2263,23 @@ impl XbabelHubView {
                                             div().px_2().rounded_full().bg(rgb(BORDER_HEX)).child(
                                                 inter_line(
                                                     surface::TypeStep::Meta,
+                                                    self.step_size(surface::ShellStep::Meta),
                                                     row.account_badge.clone(),
                                                 ),
                                             ),
                                         )
                                         .child(inter_line(
                                             surface::TypeStep::Meta,
+                                            self.step_size(surface::ShellStep::Meta),
                                             row.unread_count.to_string(),
                                         )),
                                 ),
                         )
-                        .child(inter_line(surface::TypeStep::Meta, row.latest_line.clone()))
+                        .child(inter_line(
+                            surface::TypeStep::Meta,
+                            self.step_size(surface::ShellStep::Meta),
+                            row.latest_line.clone(),
+                        ))
                 }))
                 .into_any_element()
         };
@@ -2248,7 +2289,7 @@ impl XbabelHubView {
             .gap_2()
             .child(rows)
             .when_some(all_chats, |column, paint| {
-                column.child(Self::today_role_button(
+                column.child(self.today_role_button(
                     "today-all-chats",
                     self.hub.today_all_chats(),
                     paint,
@@ -2293,7 +2334,8 @@ impl XbabelHubView {
     fn section_page_header(&self) -> impl IntoElement {
         let heading = self.hub.section_heading();
         if self.hub.section() == HubSection::Today {
-            let header = surface::today_page_header();
+            let mut header = surface::today_page_header();
+            header.size_px = self.step_size(surface::ShellStep::Title);
             div()
                 .font_family(header.family)
                 .font_weight(FontWeight(f32::from(header.weight)))
@@ -2308,7 +2350,7 @@ impl XbabelHubView {
             } else {
                 surface::ShellPage::Calls
             };
-            Self::shell_text(Self::shell_face(page, surface::ShellStep::Title), heading)
+            Self::shell_text(self.shell_face(page, surface::ShellStep::Title), heading)
         } else {
             div()
                 .text_lg()
@@ -2372,13 +2414,15 @@ impl XbabelHubView {
         U: Into<SharedString>,
         V: Fn(&mut Self, &mut Window, &mut Context<Self>) + 'static,
     >(
+        &self,
         id: T,
         label: U,
         paint: surface::ActionPaint,
         on_click: V,
         cx: &mut Context<Self>,
     ) -> impl IntoElement + use<T, U, V> {
-        let body = surface::type_step(surface::TypeStep::Body);
+        let mut body = surface::type_step(surface::TypeStep::Body);
+        body.size_px = self.step_size(surface::ShellStep::Body);
         div()
             .id(id)
             .when(paint.fill.is_some(), |button| {
@@ -2440,8 +2484,10 @@ impl XbabelHubView {
             surface::ActionPaint { fill, text }
         })
         .collect();
-        let page_header = surface::calendar_page_header();
-        let meta = surface::calendar_meta();
+        let mut page_header = surface::calendar_page_header();
+        page_header.size_px = self.step_size(surface::ShellStep::Title);
+        let mut meta = surface::calendar_meta();
+        meta.size_px = self.step_size(surface::ShellStep::Meta);
 
         let header = h_flex()
             .items_center()
@@ -2465,21 +2511,21 @@ impl XbabelHubView {
                         self.section_page_header().into_any_element()
                     })
                     .when(on_calendar, |el| {
-                        el.child(Self::calendar_action_control(
+                        el.child(self.calendar_action_control(
                             "btn-prev-period",
                             "◀",
                             paints[0],
                             |this, _, _| this.hub.step_period(-1),
                             cx,
                         ))
-                        .child(Self::calendar_action_control(
+                        .child(self.calendar_action_control(
                             "btn-today",
                             self.hub.calendar_jump_today(),
                             paints[1],
                             |this, _, _| this.hub.jump_today(Local::now()),
                             cx,
                         ))
-                        .child(Self::calendar_action_control(
+                        .child(self.calendar_action_control(
                             "btn-next-period",
                             "▶",
                             paints[2],
@@ -2500,7 +2546,7 @@ impl XbabelHubView {
                 h_flex()
                     .gap_2()
                     .child(if on_calendar {
-                        Self::calendar_action_control(
+                        self.calendar_action_control(
                             "btn-new-event",
                             self.hub.calendar_new_event(),
                             paints[3],
@@ -2513,17 +2559,18 @@ impl XbabelHubView {
                         .into_any_element()
                     } else {
                         match new_event_paint {
-                            Some(paint) => Self::today_role_button(
-                                "btn-new-event",
-                                self.hub.calendar_new_event(),
-                                paint,
-                                |this, window, cx| {
-                                    this.hub.set_section(HubSection::Calendar);
-                                    this.open_new_event_editor(window, cx);
-                                },
-                                cx,
-                            )
-                            .into_any_element(),
+                            Some(paint) => self
+                                .today_role_button(
+                                    "btn-new-event",
+                                    self.hub.calendar_new_event(),
+                                    paint,
+                                    |this, window, cx| {
+                                        this.hub.set_section(HubSection::Calendar);
+                                        this.open_new_event_editor(window, cx);
+                                    },
+                                    cx,
+                                )
+                                .into_any_element(),
                             None => Self::pill_button(
                                 "btn-new-event",
                                 self.hub.calendar_new_event(),
@@ -2538,7 +2585,7 @@ impl XbabelHubView {
                         }
                     })
                     .child(if on_calendar {
-                        Self::calendar_action_control(
+                        self.calendar_action_control(
                             "btn-sync-now",
                             if self.sync_in_flight {
                                 self.hub.calendar_sync_busy()
@@ -2552,18 +2599,19 @@ impl XbabelHubView {
                         .into_any_element()
                     } else {
                         match sync_paint {
-                            Some(paint) => Self::today_role_button(
-                                "btn-sync-now",
-                                if self.sync_in_flight {
-                                    self.hub.calendar_sync_busy()
-                                } else {
-                                    self.hub.calendar_sync_idle()
-                                },
-                                paint,
-                                |this, _, cx| this.trigger_sync(cx),
-                                cx,
-                            )
-                            .into_any_element(),
+                            Some(paint) => self
+                                .today_role_button(
+                                    "btn-sync-now",
+                                    if self.sync_in_flight {
+                                        self.hub.calendar_sync_busy()
+                                    } else {
+                                        self.hub.calendar_sync_idle()
+                                    },
+                                    paint,
+                                    |this, _, cx| this.trigger_sync(cx),
+                                    cx,
+                                )
+                                .into_any_element(),
                             None => Self::pill_button(
                                 "btn-sync-now",
                                 if self.sync_in_flight {
@@ -2579,28 +2627,28 @@ impl XbabelHubView {
                         }
                     })
                     .when(self.hub.shows_calendar_view_controls(), |row| {
-                        row.child(Self::calendar_view_control(
+                        row.child(self.calendar_view_control(
                             "view-day",
                             self.hub.calendar_view_day(),
                             view == CalendarView::Day,
                             |this, _, _| this.hub.set_calendar_view(CalendarView::Day),
                             cx,
                         ))
-                        .child(Self::calendar_view_control(
+                        .child(self.calendar_view_control(
                             "view-week",
                             self.hub.calendar_view_week(),
                             view == CalendarView::Week,
                             |this, _, _| this.hub.set_calendar_view(CalendarView::Week),
                             cx,
                         ))
-                        .child(Self::calendar_view_control(
+                        .child(self.calendar_view_control(
                             "view-month",
                             self.hub.calendar_view_month(),
                             view == CalendarView::Month,
                             |this, _, _| this.hub.set_calendar_view(CalendarView::Month),
                             cx,
                         ))
-                        .child(Self::calendar_view_control(
+                        .child(self.calendar_view_control(
                             "view-agenda",
                             self.hub.calendar_view_agenda(),
                             view == CalendarView::Agenda,
@@ -2618,8 +2666,10 @@ impl XbabelHubView {
                 if self.editor_open {
                     self.render_event_editor(cx).into_any_element()
                 } else if empty_connect {
-                    let body = surface::calendar_body();
-                    let hint = surface::calendar_meta();
+                    let mut body = surface::calendar_body();
+                    body.size_px = self.step_size(surface::ShellStep::Body);
+                    let mut hint = surface::calendar_meta();
+                    hint.size_px = self.step_size(surface::ShellStep::Meta);
                     v_flex()
                         .flex_1()
                         .items_center()
@@ -2646,7 +2696,7 @@ impl XbabelHubView {
                                 .text_color(surface_rgba(hint.color))
                                 .child(self.hub.calendar_empty_hint()),
                         )
-                        .child(Self::calendar_action_control(
+                        .child(self.calendar_action_control(
                             "empty-go-settings",
                             self.hub.calendar_connect(),
                             paints[5],
@@ -2702,7 +2752,10 @@ impl XbabelHubView {
                 let timer_str = format!("{:02}:{:02}", elapsed / 60, elapsed % 60);
                 let mute_label = self.hub.meeting_stage_mute_label();
                 let status_line = stage_status.clone();
-                let face = surface::shell_chrome(surface::ShellChrome::StageBar);
+                let mut face = surface::shell_chrome(surface::ShellChrome::StageBar);
+                face.title.size_px = self.step_size(surface::ShellStep::Title);
+                face.body.size_px = self.step_size(surface::ShellStep::Body);
+                face.meta.size_px = self.step_size(surface::ShellStep::Meta);
                 let front = self.front_surface();
                 let text_button = surface::chrome_commit(
                     surface::ShellChrome::StageBar,
@@ -2845,7 +2898,10 @@ impl XbabelHubView {
                     .primary_link
                     .as_ref()
                     .map(|link| platform_label(link.platform));
-                let face = surface::shell_chrome(surface::ShellChrome::ReminderBanner);
+                let mut face = surface::shell_chrome(surface::ShellChrome::ReminderBanner);
+                face.title.size_px = self.step_size(surface::ShellStep::Title);
+                face.body.size_px = self.step_size(surface::ShellStep::Body);
+                face.meta.size_px = self.step_size(surface::ShellStep::Meta);
                 let warning = surface::chrome_status(
                     surface::ShellChrome::ReminderBanner,
                     surface::StatusRole::Warning,
@@ -2945,7 +3001,8 @@ impl XbabelHubView {
                         surface::ShellChrome::StageBar,
                         surface::StatusRole::Error,
                     );
-                    let face = surface::shell_chrome(surface::ShellChrome::StageBar);
+                    let mut face = surface::shell_chrome(surface::ShellChrome::StageBar);
+                    face.meta.size_px = self.step_size(surface::ShellStep::Meta);
                     el.child(
                         div()
                             .p_2()
@@ -2977,7 +3034,8 @@ impl XbabelHubView {
                     surface::ShellChrome::ReminderBanner,
                     surface::StatusRole::Error,
                 );
-                let face = surface::shell_chrome(surface::ShellChrome::ReminderBanner);
+                let mut face = surface::shell_chrome(surface::ShellChrome::ReminderBanner);
+                face.meta.size_px = self.step_size(surface::ShellStep::Meta);
                 el.child(
                     div()
                         .p_2()
@@ -3010,7 +3068,7 @@ impl XbabelHubView {
             .bg(today_card_bg())
             .border_1()
             .border_color(rgb(BORDER_HEX))
-            .child(Self::today_role_button(
+            .child(self.today_role_button(
                 "today-back-to-agenda",
                 self.hub.today_back_to_agenda(),
                 back,
@@ -3070,7 +3128,7 @@ impl XbabelHubView {
                 v_flex()
                     .gap_3()
                     .child(if on_today {
-                        inter_line(surface::TypeStep::Body, ev.title.clone()).into_any_element()
+                        inter_line(surface::TypeStep::Body, self.step_size(surface::ShellStep::Body), ev.title.clone()).into_any_element()
                     } else {
                         div()
                             .text_base()
@@ -3132,7 +3190,7 @@ impl XbabelHubView {
                     })
                     .child(if on_today {
                         inter_line(
-                            surface::TypeStep::Meta,
+                            surface::TypeStep::Meta, self.step_size(surface::ShellStep::Meta),
                             format_event_time(&self.hub, ev),
                         )
                         .into_any_element()
@@ -3152,7 +3210,7 @@ impl XbabelHubView {
                                     let on_calendar =
                                         self.hub.section() == HubSection::Calendar;
                                     col.child(if on_calendar {
-                                        Self::calendar_action_control(
+                                        self.calendar_action_control(
                                             "insp-join",
                                             self.hub.calendar_join_label(platform_label(
                                                 link.platform,
@@ -3168,7 +3226,7 @@ impl XbabelHubView {
                                         match join_paint {
                                             Some(paint) => {
                                                 let join_id = join_id.clone();
-                                                Self::today_role_button(
+                                                self.today_role_button(
                                                     "insp-join",
                                                     self.hub.calendar_join_label(platform_label(
                                                         link.platform,
@@ -3200,10 +3258,11 @@ impl XbabelHubView {
                                     })
                                 })
                                 .child(if on_today {
-                                    inter_line(surface::TypeStep::Meta, link.url.clone())
+                                    inter_line(surface::TypeStep::Meta, self.step_size(surface::ShellStep::Meta), link.url.clone())
                                         .into_any_element()
                                 } else if self.hub.section() == HubSection::Calendar {
-                                    let meta = surface::calendar_meta();
+                                    let mut meta = surface::calendar_meta();
+                                    meta.size_px = self.step_size(surface::ShellStep::Meta);
                                     div()
                                         .font_family(meta.family)
                                         .text_size(px(f32::from(meta.size_px)))
@@ -3241,13 +3300,13 @@ impl XbabelHubView {
                             Some((yes, maybe, no, edit)) => v_flex()
                                 .gap_1()
                                 .child(inter_line(
-                                    surface::TypeStep::Meta,
+                                    surface::TypeStep::Meta, self.step_size(surface::ShellStep::Meta),
                                     self.hub.calendar_rsvp(),
                                 ))
                                 .child(
                                     h_flex()
                                         .gap_1()
-                                        .child(Self::today_role_button(
+                                        .child(self.today_role_button(
                                             "rsvp-yes",
                                             self.hub.calendar_rsvp_yes(),
                                             yes,
@@ -3258,7 +3317,7 @@ impl XbabelHubView {
                                             },
                                             cx,
                                         ))
-                                        .child(Self::today_role_button(
+                                        .child(self.today_role_button(
                                             "rsvp-maybe",
                                             self.hub.calendar_rsvp_maybe(),
                                             maybe,
@@ -3269,7 +3328,7 @@ impl XbabelHubView {
                                             },
                                             cx,
                                         ))
-                                        .child(Self::today_role_button(
+                                        .child(self.today_role_button(
                                             "rsvp-no",
                                             self.hub.calendar_rsvp_no(),
                                             no,
@@ -3281,7 +3340,7 @@ impl XbabelHubView {
                                             cx,
                                         )),
                                 )
-                                .child(Self::today_role_button(
+                                .child(self.today_role_button(
                                     "insp-edit",
                                     self.hub.calendar_editor_edit(),
                                     edit,

@@ -20,6 +20,29 @@ pub enum InterfaceLanguage {
     English,
 }
 
+/// The single text size of the **Hub**. Title, body, and meta share the step.
+/// A stored value that is neither step resolves to **Standard**.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum HubTextSize {
+    #[default]
+    Standard,
+    Larger,
+}
+
+impl<'de> Deserialize<'de> for HubTextSize {
+    fn deserialize<D>(deserializer: D) -> Result<Self, D::Error>
+    where
+        D: serde::Deserializer<'de>,
+    {
+        let raw = String::deserialize(deserializer)?;
+        Ok(match raw.as_str() {
+            "larger" => Self::Larger,
+            _ => Self::Standard,
+        })
+    }
+}
+
 /// Active context filter in the Hub UI.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum ContextFilter {

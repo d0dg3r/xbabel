@@ -383,6 +383,10 @@ impl HubController {
         let old_keys = self.account_secret_keys();
         let old_profiles = self.teams_profile_dirs();
         self.config = parsed.config;
+        self.hub_text_size = self.config.hub_text_size;
+        if let Some(language) = self.config.interface_language {
+            self.interface_language = language;
+        }
         self.persist_config()?;
         for key in old_keys {
             self.secrets.delete_secret(&key)?;
@@ -1785,6 +1789,65 @@ mod tests {
             imported.hub.config().default_jitsi_base_url,
             "https://meet.example.test/sealed"
         );
+    }
+
+    #[test]
+    fn a_confirmed_import_restores_larger_hub_text_size_and_keeps_the_backup_language() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let mut hub = boot_hub(dir.path());
+        hub.set_interface_language(InterfaceLanguage::English)
+            .expect("backup language");
+        hub.set_hub_text_size(HubTextSize::Larger)
+            .expect("backup larger");
+        hub.create_hub_backup("Koffer", "correct horse", "correct horse")
+            .expect("create");
+        hub.set_hub_text_size(HubTextSize::Standard)
+            .expect("live standard");
+        hub.set_interface_language(InterfaceLanguage::German)
+            .expect("live german");
+        hub.begin_hub_backup_import_from_list("Koffer", "correct horse")
+            .expect("unseal");
+        hub.confirm_hub_backup_import().expect("confirm");
+        assert_eq!(hub.hub_text_size(), HubTextSize::Larger);
+        let scale = hub.hub_text_scale();
+        assert_eq!((scale.title_px, scale.body_px, scale.meta_px), (22, 16, 14));
+        assert_eq!(hub.interface_language(), InterfaceLanguage::English);
+    }
+
+    #[test]
+    fn a_confirmed_import_without_hub_text_size_resolves_to_standard() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let mut hub = boot_hub(dir.path());
+        hub.set_hub_text_size(HubTextSize::Larger)
+            .expect("live larger");
+        let mut config = serde_json::to_value(HubConfig::default()).expect("config value");
+        config
+            .as_object_mut()
+            .expect("config object")
+            .remove("hub_text_size");
+        let payload = serde_json::to_vec(&serde_json::json!({
+            "config": config,
+            "secrets": [],
+            "profiles": [],
+        }))
+        .expect("payload");
+        let sealed = seal_payload(
+            "correct horse",
+            &payload,
+            &|error| error.to_string(),
+            &|error| error.to_string(),
+            &|error| error.to_string(),
+            &|error| error.to_string(),
+        )
+        .expect("seal");
+        let aside = dir.path().join("old.bin");
+        std::fs::write(&aside, sealed).expect("write sealed backup");
+        hub.begin_hub_backup_import_from_file(&aside, "correct horse")
+            .expect("unseal");
+        hub.confirm_hub_backup_import().expect("confirm");
+        assert_eq!(hub.hub_text_size(), HubTextSize::Standard);
+        let scale = hub.hub_text_scale();
+        assert_eq!((scale.title_px, scale.body_px, scale.meta_px), (20, 14, 12));
     }
 
     #[test]

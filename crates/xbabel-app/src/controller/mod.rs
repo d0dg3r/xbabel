@@ -264,6 +264,7 @@ pub struct HubController {
     /// **ScheduledMessage**s remembered from chatsvc (Hub does not run a send clock).
     scheduled_messages: Vec<xbabel_core::ScheduledMessage>,
     interface_language: InterfaceLanguage,
+    hub_text_size: hub_text_size::HubTextSize,
     selected_settings_area: SettingsArea,
     selected_settings_field: Option<SettingsField>,
     selected_settings_account_id: Option<AccountId>,
@@ -285,6 +286,7 @@ mod connect_copy;
 mod drafts;
 mod frame;
 mod hub_backup;
+mod hub_text_size;
 mod interface_language;
 mod palette;
 mod people;
@@ -304,6 +306,7 @@ pub use chats::{CallActions, CallAudioPopoverState, CallStageLayout, CallStageVi
 #[cfg(test)]
 pub use chats::{CallRemoteTile, CallSharedScreenStage};
 pub use drafts::drafts_rail_label;
+pub use hub_text_size::HubTextSize;
 pub use interface_language::InterfaceLanguage;
 pub use session_lifecycle::{CdpGraphProbe, HubOpenMode};
 #[allow(unused_imports)]
@@ -362,6 +365,7 @@ impl HubController {
                 .or_insert(1);
         }
         let cached_channels = store.list_channels()?;
+        let hub_text_size = config.hub_text_size;
         let mut hub = Self {
             config,
             config_path,
@@ -448,6 +452,7 @@ impl HubController {
             directory_dropdown_open: false,
             scheduled_messages: Vec::new(),
             interface_language: InterfaceLanguage::German,
+            hub_text_size,
             selected_settings_area: SettingsArea::Accounts,
             selected_settings_field: None,
             selected_settings_account_id: None,

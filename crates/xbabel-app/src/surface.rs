@@ -188,26 +188,36 @@ pub fn calendar_action(action: CalendarAction) -> ActionPaint {
 }
 
 pub fn shell_type(step: ShellStep) -> TypeFace {
+    let size_px = match step {
+        ShellStep::Title => 20,
+        ShellStep::Body => 14,
+        ShellStep::Meta => 12,
+    };
+    shell_type_px(step, size_px)
+}
+
+/// Inter step at a **HubTextSize** the controller already chose.
+pub fn shell_type_px(step: ShellStep, size_px: u16) -> TypeFace {
     let ink = SurfaceColor::Opaque(0xF8_FA_FC);
     match step {
         ShellStep::Title => TypeFace {
             family: "Inter",
             weight: 600,
-            size_px: 20,
+            size_px,
             muted: false,
             color: ink,
         },
         ShellStep::Body => TypeFace {
             family: "Inter",
             weight: 400,
-            size_px: 14,
+            size_px,
             muted: false,
             color: ink,
         },
         ShellStep::Meta => TypeFace {
             family: "Inter",
             weight: 400,
-            size_px: 12,
+            size_px,
             muted: true,
             color: SurfaceColor::Opaque(0x94_A3_B8),
         },
@@ -875,9 +885,9 @@ pub enum HubStageSurface {
 #[allow(dead_code)]
 pub fn stage_layout_mode(surface: HubStageSurface) -> StageLayoutMode {
     match surface {
-        HubStageSurface::Shell | HubStageSurface::DraftProposalDrafts | HubStageSurface::CallsIdle => {
-            StageLayoutMode::Fill
-        }
+        HubStageSurface::Shell
+        | HubStageSurface::DraftProposalDrafts
+        | HubStageSurface::CallsIdle => StageLayoutMode::Fill,
         HubStageSurface::ChatLikeReading => StageLayoutMode::MaxMeasure,
     }
 }
@@ -1142,10 +1152,7 @@ mod tests {
 
     #[test]
     fn calls_idle_arrangement_stage_uses_fill_layout_mode() {
-        assert_eq!(
-            calls_idle_arrangement().stage_layout,
-            StageLayoutMode::Fill
-        );
+        assert_eq!(calls_idle_arrangement().stage_layout, StageLayoutMode::Fill);
     }
 
     #[test]

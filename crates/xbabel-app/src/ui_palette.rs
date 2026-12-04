@@ -72,7 +72,10 @@ impl XbabelHubView {
     pub(crate) fn render_command_palette(&self, cx: &mut Context<Self>) -> impl IntoElement {
         let items = self.palette_results(cx);
         let selected_idx = self.palette_selected_idx.min(items.len().saturating_sub(1));
-        let face = surface::shell_chrome(surface::ShellChrome::CommandPalette);
+        let mut face = surface::shell_chrome(surface::ShellChrome::CommandPalette);
+        face.title.size_px = self.step_size(surface::ShellStep::Title);
+        face.body.size_px = self.step_size(surface::ShellStep::Body);
+        face.meta.size_px = self.step_size(surface::ShellStep::Meta);
         let front = self.front_surface();
         let text_button = surface::chrome_commit(
             surface::ShellChrome::CommandPalette,

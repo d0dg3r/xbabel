@@ -6,8 +6,8 @@ use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 use xbabel_core::{
     AccountId, AddressBookSourceConfig, CalendarSourceConfig, CallCockpitLayout, ContextKind,
-    InterfaceLanguage, MailSourceConfig, MatrixAccountConfig, PluginAccountConfig, ProviderKind,
-    SipEndpointConfig, SlackAccountConfig, TalkAccountConfig,
+    HubTextSize, InterfaceLanguage, MailSourceConfig, MatrixAccountConfig, PluginAccountConfig,
+    ProviderKind, SipEndpointConfig, SlackAccountConfig, TalkAccountConfig,
 };
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -106,6 +106,8 @@ pub struct HubConfig {
     #[serde(default)]
     pub interface_language: Option<InterfaceLanguage>,
     #[serde(default)]
+    pub hub_text_size: HubTextSize,
+    #[serde(default)]
     pub call_cockpit: CallCockpitLayout,
 }
 
@@ -136,6 +138,7 @@ impl Default for HubConfig {
             plugin_accounts: Vec::new(),
             babelfish: BabelfishConfig::default(),
             interface_language: None,
+            hub_text_size: HubTextSize::Standard,
             call_cockpit: CallCockpitLayout::default(),
         }
     }
