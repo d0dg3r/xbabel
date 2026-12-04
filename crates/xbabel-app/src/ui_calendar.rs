@@ -1470,7 +1470,9 @@ impl XbabelHubView {
                         } else {
                             surface::shell_chrome(surface::ShellChrome::CommandPalette).button
                         };
-                        let copy = surface::shell_chrome(surface::ShellChrome::CommandPalette).body;
+                        let mut copy =
+                            surface::shell_chrome(surface::ShellChrome::CommandPalette).body;
+                        copy.size_px = self.step_size(surface::ShellStep::Body);
                         div()
                             .id("ed-save")
                             .px_3()
@@ -2509,21 +2511,21 @@ impl XbabelHubView {
                         self.section_page_header().into_any_element()
                     })
                     .when(on_calendar, |el| {
-                        el.child(Self::calendar_action_control(
+                        el.child(self.calendar_action_control(
                             "btn-prev-period",
                             "◀",
                             paints[0],
                             |this, _, _| this.hub.step_period(-1),
                             cx,
                         ))
-                        .child(Self::calendar_action_control(
+                        .child(self.calendar_action_control(
                             "btn-today",
                             self.hub.calendar_jump_today(),
                             paints[1],
                             |this, _, _| this.hub.jump_today(Local::now()),
                             cx,
                         ))
-                        .child(Self::calendar_action_control(
+                        .child(self.calendar_action_control(
                             "btn-next-period",
                             "▶",
                             paints[2],
@@ -2544,7 +2546,7 @@ impl XbabelHubView {
                 h_flex()
                     .gap_2()
                     .child(if on_calendar {
-                        Self::calendar_action_control(
+                        self.calendar_action_control(
                             "btn-new-event",
                             self.hub.calendar_new_event(),
                             paints[3],
@@ -2583,7 +2585,7 @@ impl XbabelHubView {
                         }
                     })
                     .child(if on_calendar {
-                        Self::calendar_action_control(
+                        self.calendar_action_control(
                             "btn-sync-now",
                             if self.sync_in_flight {
                                 self.hub.calendar_sync_busy()
@@ -2694,7 +2696,7 @@ impl XbabelHubView {
                                 .text_color(surface_rgba(hint.color))
                                 .child(self.hub.calendar_empty_hint()),
                         )
-                        .child(Self::calendar_action_control(
+                        .child(self.calendar_action_control(
                             "empty-go-settings",
                             self.hub.calendar_connect(),
                             paints[5],
@@ -2750,7 +2752,10 @@ impl XbabelHubView {
                 let timer_str = format!("{:02}:{:02}", elapsed / 60, elapsed % 60);
                 let mute_label = self.hub.meeting_stage_mute_label();
                 let status_line = stage_status.clone();
-                let face = surface::shell_chrome(surface::ShellChrome::StageBar);
+                let mut face = surface::shell_chrome(surface::ShellChrome::StageBar);
+                face.title.size_px = self.step_size(surface::ShellStep::Title);
+                face.body.size_px = self.step_size(surface::ShellStep::Body);
+                face.meta.size_px = self.step_size(surface::ShellStep::Meta);
                 let front = self.front_surface();
                 let text_button = surface::chrome_commit(
                     surface::ShellChrome::StageBar,
@@ -2893,7 +2898,10 @@ impl XbabelHubView {
                     .primary_link
                     .as_ref()
                     .map(|link| platform_label(link.platform));
-                let face = surface::shell_chrome(surface::ShellChrome::ReminderBanner);
+                let mut face = surface::shell_chrome(surface::ShellChrome::ReminderBanner);
+                face.title.size_px = self.step_size(surface::ShellStep::Title);
+                face.body.size_px = self.step_size(surface::ShellStep::Body);
+                face.meta.size_px = self.step_size(surface::ShellStep::Meta);
                 let warning = surface::chrome_status(
                     surface::ShellChrome::ReminderBanner,
                     surface::StatusRole::Warning,
@@ -2993,7 +3001,8 @@ impl XbabelHubView {
                         surface::ShellChrome::StageBar,
                         surface::StatusRole::Error,
                     );
-                    let face = surface::shell_chrome(surface::ShellChrome::StageBar);
+                    let mut face = surface::shell_chrome(surface::ShellChrome::StageBar);
+                    face.meta.size_px = self.step_size(surface::ShellStep::Meta);
                     el.child(
                         div()
                             .p_2()
@@ -3025,7 +3034,8 @@ impl XbabelHubView {
                     surface::ShellChrome::ReminderBanner,
                     surface::StatusRole::Error,
                 );
-                let face = surface::shell_chrome(surface::ShellChrome::ReminderBanner);
+                let mut face = surface::shell_chrome(surface::ShellChrome::ReminderBanner);
+                face.meta.size_px = self.step_size(surface::ShellStep::Meta);
                 el.child(
                     div()
                         .p_2()
@@ -3200,7 +3210,7 @@ impl XbabelHubView {
                                     let on_calendar =
                                         self.hub.section() == HubSection::Calendar;
                                     col.child(if on_calendar {
-                                        Self::calendar_action_control(
+                                        self.calendar_action_control(
                                             "insp-join",
                                             self.hub.calendar_join_label(platform_label(
                                                 link.platform,

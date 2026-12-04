@@ -464,13 +464,13 @@ impl XbabelHubView {
     fn shell_face(&self, page: surface::ShellPage, step: surface::ShellStep) -> surface::TypeFace {
         let shell = surface::page_shell(page);
         let listed = shell.steps.into_iter().any(|candidate| candidate == step);
-        let mut face = if shell.header_count == 1 && step == surface::ShellStep::Title && listed {
-            shell.header
+        if shell.header_count == 1 && step == surface::ShellStep::Title && listed {
+            let mut face = shell.header;
+            face.size_px = self.step_size(step);
+            face
         } else {
-            surface::shell_type(step)
-        };
-        face.size_px = self.step_size(step);
-        face
+            surface::shell_type_px(step, self.step_size(step))
+        }
     }
 
     fn shell_text(face: surface::TypeFace, label: impl Into<SharedString>) -> AnyElement {
@@ -920,13 +920,15 @@ impl XbabelHubView {
         U: Into<SharedString>,
         V: Fn(&mut Self, &mut Window, &mut Context<Self>) + 'static,
     >(
+        &self,
         id: T,
         label: U,
         paint: surface::ActionPaint,
         on_click: V,
         cx: &mut Context<Self>,
     ) -> impl IntoElement + use<T, U, V> {
-        let copy = surface::calendar_body();
+        let mut copy = surface::calendar_body();
+        copy.size_px = self.step_size(surface::ShellStep::Body);
         div()
             .id(id)
             .px_3()

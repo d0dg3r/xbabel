@@ -2,10 +2,10 @@ use super::*;
 
 pub use xbabel_core::HubTextSize;
 
-/// Visible copy for the **HubTextSize** control.
+/// Visible option copy for the **HubTextSize** control.
+/// The field label comes from `settings_field_label(SettingsField::HubTextSize)`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct HubTextSizeControl {
-    pub label: String,
     pub standard_option: String,
     pub larger_option: String,
 }
@@ -50,14 +50,13 @@ impl HubController {
         self.persist_config()
     }
 
-    /// Copy for the **HubTextSize** control in the active **InterfaceLanguage**.
+    /// Option copy for the **HubTextSize** control in the active **InterfaceLanguage**.
     pub fn hub_text_size_control(&self) -> HubTextSizeControl {
-        let (label, standard_option, larger_option) = match self.interface_language {
-            InterfaceLanguage::German => ("Schriftgrösse", "Standard", "Grösser"),
-            InterfaceLanguage::English => ("Text size", "Standard", "Larger"),
+        let (standard_option, larger_option) = match self.interface_language {
+            InterfaceLanguage::German => ("Standard", "Grösser"),
+            InterfaceLanguage::English => ("Standard", "Larger"),
         };
         HubTextSizeControl {
-            label: label.into(),
             standard_option: standard_option.into(),
             larger_option: larger_option.into(),
         }
@@ -208,8 +207,11 @@ mod tests {
         let store = SqliteHubStore::open_in_memory().expect("store");
         let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
         hub.resolve_interface_language("de");
+        assert_eq!(
+            hub.settings_field_label(SettingsField::HubTextSize),
+            "Schriftgrösse"
+        );
         let control = hub.hub_text_size_control();
-        assert_eq!(control.label, "Schriftgrösse");
         assert_eq!(control.standard_option, "Standard");
         assert_eq!(control.larger_option, "Grösser");
     }
@@ -219,8 +221,11 @@ mod tests {
         let store = SqliteHubStore::open_in_memory().expect("store");
         let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
         hub.resolve_interface_language("en");
+        assert_eq!(
+            hub.settings_field_label(SettingsField::HubTextSize),
+            "Text size"
+        );
         let control = hub.hub_text_size_control();
-        assert_eq!(control.label, "Text size");
         assert_eq!(control.standard_option, "Standard");
         assert_eq!(control.larger_option, "Larger");
     }
