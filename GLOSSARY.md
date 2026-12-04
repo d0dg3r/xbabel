@@ -85,7 +85,7 @@ _Avoid_: Email, mail item, thread (when meaning one message)
 ### Calendar & Scheduling
 
 **CalendarSource**:
-A toggleable, color-coded external schedule feed exposed by an **Account** (Outlook/Teams, Google Calendar, CalDAV/iCloud, or read-only ICS), carrying its own read/write capability.
+A toggleable, color-coded external schedule exposed by an **Account** (Outlook/Teams, Google Calendar, CalDAV/iCloud, or read-only ICS), carrying its own read/write capability. At most one enabled, writable **CalendarSource** is the default for its **Context**. Listed with **CalendarSource**s of other **Account**s, it is identified by its **Account**'s Hub label.
 _Avoid_: Calendar provider, feed
 
 **UnifiedEvent**:

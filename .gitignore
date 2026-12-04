@@ -13,6 +13,10 @@ target-shared/
 *.sqlite-*
 *.db
 
+# Python bytecode from spikes
+__pycache__/
+*.py[cod]
+
 # Scratch & temporary files
 .scratch/
 spikes/**/PROTOTYPE-*
