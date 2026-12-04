@@ -335,11 +335,39 @@ impl HubController {
         self.armed_source_removal = None;
     }
 
-    /// Commit the armed source removal: drop that source. The **Account** stays.
+    /// Commit the armed source removal: drop that source. The **Account** stays
+    /// unless this was the last source of a source-only **Account**.
     pub fn commit_settings_source_removal(&mut self) -> Result<(), StoreError> {
         let Some(source_id) = self.armed_source_removal.clone() else {
             return Err(StoreError::new(self.settings_unknown_source("")));
         };
+        let account_id = self
+            .config
+            .calendar_sources
+            .iter()
+            .find(|source| source.id == source_id)
+            .map(|source| source.account_id.clone())
+            .or_else(|| {
+                self.config
+                    .mail_sources
+                    .iter()
+                    .find(|source| source.id == source_id)
+                    .map(|source| source.account_id.clone())
+            })
+            .or_else(|| {
+                self.config
+                    .address_book_sources
+                    .iter()
+                    .find(|source| source.id == source_id)
+                    .map(|source| source.account_id.clone())
+            });
+        let Some(account_id) = account_id else {
+            self.armed_source_removal = None;
+            return Err(StoreError::new(self.settings_unknown_source(&source_id)));
+        };
+        let drops_source_only = self
+            .account_label_if_last_source_only(&account_id, &source_id)
+            .is_some();
         let mail_account = self
             .config
             .mail_sources
@@ -357,12 +385,6 @@ impl HubController {
             .calendar_sources
             .iter()
             .any(|source| source.id == source_id);
-        let mail = mail_account.is_some();
-        let address_book = address_book_account.is_some();
-        if !calendar && !mail && !address_book {
-            self.armed_source_removal = None;
-            return Err(StoreError::new(self.settings_unknown_source(&source_id)));
-        }
         if calendar {
             self.config
                 .calendar_sources
@@ -387,6 +409,13 @@ impl HubController {
                 .delete_secret(&carddav_secret_key(&account_id, &source_id))?;
             self.person_mail_index
                 .forget_address_book_source(&source_id);
+        }
+        if drops_source_only {
+            let mut secret_keys = self.replaceable_secret_keys(&account_id);
+            secret_keys.push(xbabel_core::outlook_graph_secret_key(&account_id));
+            for key in secret_keys {
+                self.secrets.delete_secret(&key)?;
+            }
         }
         self.armed_source_removal = None;
         self.persist_config()
@@ -5962,6 +5991,51 @@ mod tests {
         assert_eq!(
             question.prompt,
             "«Feiertage ZH»: the local stock of this source will go away. The Account «Feiertage ZH» leaves the list and its secrets go."
+        );
+    }
+
+    #[test]
+    fn committing_last_source_of_source_only_account_removes_list_row_and_secrets() {
+        use xbabel_core::{AccountId, CalendarSourceConfig, CalendarSourceKind, ContextKind};
+
+        let account_id = AccountId("caldav:orphan".into());
+        let source_id = "cal-orphan";
+        let config = HubConfig {
+            calendar_sources: vec![CalendarSourceConfig {
+                id: source_id.into(),
+                account_id: account_id.clone(),
+                kind: CalendarSourceKind::CalDav,
+                context: ContextKind::Work,
+                name: "Privatkalender".into(),
+                color_hex: "#60A5FA".into(),
+                enabled: true,
+                writable: true,
+                url: "https://cal.example.ch".into(),
+                username: Some("joe".into()),
+            }],
+            ..HubConfig::default()
+        };
+        let mut hub =
+            HubController::boot(config, Box::new(SqliteHubStore::open_in_memory().expect("store")))
+                .expect("boot");
+        hub.secrets_mut()
+            .set_secret(&caldav_secret_key(&account_id), "account-secret")
+            .expect("secret");
+        assert_eq!(hub.settings_account_count(), 1);
+
+        hub.arm_settings_source_removal(source_id)
+            .expect("armed");
+        hub.commit_settings_source_removal()
+            .expect("commit");
+
+        assert!(hub.settings_source_removal_question().is_none());
+        assert!(hub.config().calendar_sources.is_empty());
+        assert_eq!(hub.settings_account_count(), 0);
+        assert_eq!(
+            hub.secrets()
+                .get_secret(&caldav_secret_key(&account_id))
+                .expect("secret read"),
+            None
         );
     }
 }
