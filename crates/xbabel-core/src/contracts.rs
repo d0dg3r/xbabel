@@ -102,6 +102,16 @@ pub trait ChatProvider {
         Err(ProviderError::unsupported("list_conversation_page"))
     }
 
+    /// Image this Provider already has for a Conversation. The Hub does not fetch one.
+    fn supplied_conversation_image(&self, _conversation_id: &str) -> Option<String> {
+        None
+    }
+
+    /// Epoch seconds of the latest message, when the Provider already has that time.
+    fn latest_message_epoch_secs(&self, _conversation_id: &str) -> Option<i64> {
+        None
+    }
+
     fn latest_messages(&self, conversation_id: &str) -> Result<Vec<ChatLine>, ProviderError>;
     fn send_text(&mut self, conversation_id: &str, text: &str) -> Result<(), ProviderError>;
     fn mark_read(&mut self, conversation_id: &str) -> Result<(), ProviderError>;

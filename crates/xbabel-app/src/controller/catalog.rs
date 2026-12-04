@@ -62,6 +62,13 @@ impl HubController {
         "Chats"
     }
 
+    pub fn chats_code_block_label(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => "Codeblock",
+            InterfaceLanguage::English => "Code block",
+        }
+    }
+
     pub fn chats_channels_heading(&self) -> &'static str {
         match self.interface_language {
             InterfaceLanguage::German => "Kanäle",
