@@ -370,6 +370,35 @@ pub fn message_bubble(side: MessageSide) -> MessageBubblePaint {
     MessageBubblePaint { background }
 }
 
+/// How the code card is painted.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct CodeBlockCardPaint {
+    pub surface: SurfaceColor,
+    pub source_family: &'static str,
+    pub syntax_colors: &'static [SurfaceColor],
+    pub copy_fill: Option<SurfaceColor>,
+    pub copy_text: SurfaceColor,
+}
+
+/// Muted syntax colors. Not gold, warning, or error.
+const CODE_SYNTAX: &[SurfaceColor] = &[
+    SurfaceColor::Opaque(0x93_C5_FD),
+    SurfaceColor::Opaque(0x86_EF_AC),
+    SurfaceColor::Opaque(0x94_A3_B8),
+];
+
+/// The code card sits on the card surface. The source is monospace.
+/// A known language uses the muted syntax colors. An unknown language stays plain.
+pub fn code_block_card(language: Option<&str>) -> CodeBlockCardPaint {
+    CodeBlockCardPaint {
+        surface: ChromeRole::Card.color(),
+        source_family: "monospace",
+        syntax_colors: if language.is_some() { CODE_SYNTAX } else { &[] },
+        copy_fill: None,
+        copy_text: ChromeRole::Text.color(),
+    }
+}
+
 /// An action drawn in the message column. A commit or enter is not one of these.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum MessageColumnAction {
@@ -1651,11 +1680,45 @@ mod tests {
     }
 
     #[test]
+    fn code_card_uses_the_card_surface_and_monospace() {
+        let paint = code_block_card(Some("rust"));
+        assert_eq!(paint.surface, ChromeRole::Card.color());
+        assert_eq!(paint.source_family, "monospace");
+    }
+
+    #[test]
+    fn code_card_syntax_colors_are_not_gold_warning_or_error() {
+        let paint = code_block_card(Some("rust"));
+        assert!(!paint.syntax_colors.is_empty());
+        let warning = status(StatusRole::Warning).color;
+        let error = status(StatusRole::Error).color;
+        for color in paint.syntax_colors {
+            assert_ne!(*color, ChromeRole::FilledGold.color());
+            assert_ne!(*color, ChromeRole::QuietGoldTint.color());
+            assert_ne!(*color, warning);
+            assert_ne!(*color, error);
+        }
+    }
+
+    #[test]
+    fn code_card_copy_is_a_text_action() {
+        let paint = code_block_card(Some("rust"));
+        assert_eq!(paint.copy_fill, None);
+        assert_eq!(paint.copy_text, ChromeRole::Text.color());
+        assert_ne!(paint.copy_text, ChromeRole::FilledGold.color());
+    }
+
+    #[test]
+    fn code_card_without_a_language_stays_plain_monospace() {
+        let paint = code_block_card(None);
+        assert_eq!(paint.source_family, "monospace");
+        assert!(paint.syntax_colors.is_empty());
+    }
+
+    #[test]
     fn message_column_without_a_commit_or_enter_exposes_no_filled_gold() {
-        let paints = message_column_actions(&[
-            MessageColumnAction::Other,
-            MessageColumnAction::Other,
-        ]);
+        let paints =
+            message_column_actions(&[MessageColumnAction::Other, MessageColumnAction::Other]);
         assert_eq!(paints.len(), 2);
         assert!(
             paints

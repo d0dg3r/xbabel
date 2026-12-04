@@ -16,7 +16,7 @@ use xbabel_core::{
     ProviderError, ProviderErrorKind, ReadReceipt, ScheduledMessage, SessionHealth, TypingHint,
 };
 
-use crate::org_chat::run_on_runtime;
+use crate::org_chat::{chat_line_from_message, run_on_runtime};
 
 /// Live Personal `teams.live.com` page-fetch seam for [`TeamsPersonalLibraryChat`].
 pub trait PersonalLivePageFetchTransport: Send + Sync {
@@ -522,11 +522,7 @@ pub async fn latest_personal_messages<T: MessageTransport>(
         .map_err(|err| ProviderError::new(err.to_string()))?;
     Ok(natives
         .iter()
-        .filter_map(|message| {
-            let id = message["id"].as_str()?.to_string();
-            let body = message["content"].as_str().unwrap_or("").to_string();
-            Some(ChatLine::plain(id, body))
-        })
+        .filter_map(|message| chat_line_from_message(message, ""))
         .collect())
 }
 
