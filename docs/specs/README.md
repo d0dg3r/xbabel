@@ -29,5 +29,6 @@ Current specs:
 - [Hub Shell Layout Geometry](hub-shell-layout/spec.md)
 - [Hub DiagnosticEvent](hub-diagnostic-event/spec.md)
 - [Column Scroll Contract](column-scroll-contract/spec.md)
+- [Settings Account Lifecycle](settings-account-lifecycle/spec.md) (`ready-for-agent`)
 
 See [docs/agents/issue-tracker.md](../agents/issue-tracker.md) for status conventions.

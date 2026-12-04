@@ -133,6 +133,10 @@ struct XbabelHubView {
     hub_backup_passphrase_again_input: Entity<InputState>,
     hub_backup_path_input: Entity<InputState>,
     hub_backup_import_passphrase_input: Entity<InputState>,
+    account_label_input: Entity<InputState>,
+    reauth_secret_input: Entity<InputState>,
+    account_label_bound: Option<AccountId>,
+    _account_label_sub: Subscription,
     _settings_search_sub: Subscription,
     sync_in_flight: bool,
     stage_status: Option<String>,
@@ -293,6 +297,20 @@ impl XbabelHubView {
                 }
             },
         );
+        let account_label_input =
+            cx.new(|cx| InputState::new(window, cx).placeholder(hub.settings_name_placeholder()));
+        let reauth_secret_input = cx.new(|cx| {
+            InputState::new(window, cx).placeholder(hub.settings_password_placeholder())
+        });
+        let _account_label_sub = cx.subscribe_in(
+            &account_label_input,
+            window,
+            |this: &mut Self, _, event: &InputEvent, window, cx| {
+                if matches!(event, InputEvent::PressEnter { .. } | InputEvent::Blur) {
+                    this.commit_account_label_field(window, cx);
+                }
+            },
+        );
         let mut view = Self {
             hub,
             _tokio_runtime: tokio_runtime,
@@ -317,6 +335,10 @@ impl XbabelHubView {
             hub_backup_passphrase_again_input,
             hub_backup_path_input,
             hub_backup_import_passphrase_input,
+            account_label_input,
+            reauth_secret_input,
+            account_label_bound: None,
+            _account_label_sub,
             _settings_search_sub,
             sync_in_flight: false,
             stage_status: None,
@@ -979,7 +1001,8 @@ impl XbabelHubView {
 }
 
 impl Render for XbabelHubView {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        self.schedule_account_label_sync(window, cx);
         v_flex()
             .id("xbabel-root")
             .relative()

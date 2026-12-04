@@ -42,6 +42,7 @@ Person-centric mail history — a person's messages, not an inbox — is specifi
 | **3** | Telephony & focus | Native SIP/VoIP, tray, global hotkeys, Quiet Hours. Spec: [telephony-focus](docs/specs/telephony-focus/spec.md). |
 | **4** | More work chats | Matrix, IPC plugins, Slack, Nextcloud Talk **in the tree**. |
 | **5** | Babelfish | Local MCP that may only draft. Translation and summaries stay opt-in. Spike H + [ADR-0013](docs/adr/0013-babelfish-draft-only-mcp.md) + [spec](docs/specs/babelfish-draft-mcp/spec.md) tickets `01`–`08` **done**. |
+| **6** | Settings a daily driver misses | **Account** label, **Context**, replace a secret, disconnect after a question. Then sources, appearance, call devices, notifications, startup, sync interval and time zone. First spec: [settings-account-lifecycle](docs/specs/settings-account-lifecycle/spec.md). |
 
 ## Crates
 

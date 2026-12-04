@@ -1,4 +1,9 @@
 use super::*;
+use xbabel_mail::{carddav_secret_key, imap_secret_key};
+use xbabel_matrix::matrix_secret_key;
+use xbabel_sip::sip_secret_key;
+use xbabel_slack::slack_secret_key;
+use xbabel_talk::talk_secret_key;
 
 /// One **Settings** **Account** row in the Master list.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -66,7 +71,25 @@ pub enum SettingsAccountAction {
     Stop,
     SyncNow,
     ToggleEnable,
+    SignInAgain,
     Remove,
+    Disconnect,
+    CancelRemoval,
+}
+
+/// Re-authentication form for an **Account** whose secret can be replaced.
+/// Identity text is fixed; the commit replaces only the keyring secret.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SettingsAccountReauthenticationForm {
+    pub identity: String,
+}
+
+/// Armed removal question for one **Account**. Arming records the question and deletes nothing.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SettingsAccountRemovalQuestion {
+    pub account_id: AccountId,
+    pub label: String,
+    pub prompt: String,
 }
 
 /// Live status for a **Settings** **Account** row.
@@ -167,6 +190,27 @@ impl HubController {
         let address_book_sources = self.address_book_rows_for_account(&summary.account_id);
         let error_banner = self.error_banner_for_account(&summary.account_id);
         let enabled = self.settings_account_enabled(&summary.account_id);
+        let mut actions = provider.detail_actions();
+        if self.account_offers_reauthentication(&summary.account_id) {
+            let insert_at = actions
+                .iter()
+                .position(|action| *action == SettingsAccountAction::Remove)
+                .unwrap_or(actions.len());
+            actions.insert(insert_at, SettingsAccountAction::SignInAgain);
+        }
+        if self.armed_account_removal.as_ref() == Some(&summary.account_id)
+            && let Some(remove_at) = actions
+                .iter()
+                .position(|action| *action == SettingsAccountAction::Remove)
+        {
+            actions.splice(
+                remove_at..=remove_at,
+                [
+                    SettingsAccountAction::Disconnect,
+                    SettingsAccountAction::CancelRemoval,
+                ],
+            );
+        }
         Some(SettingsAccountDetail {
             account_id: summary.account_id,
             title: summary.title,
@@ -181,11 +225,466 @@ impl HubController {
             security_session_line: provider.security_session_line(self).into(),
             error_banner,
             enabled,
-            actions: provider.detail_actions(),
+            actions,
             calendar_sources,
             mail_sources,
             address_book_sources,
         })
+    }
+
+    /// Fixed-identity form when this **Account** can replace a keyring secret or OAuth grant.
+    pub fn settings_account_reauthentication_form(
+        &self,
+        account_id: &AccountId,
+    ) -> Option<SettingsAccountReauthenticationForm> {
+        if !self.account_offers_reauthentication(account_id) {
+            return None;
+        }
+        let identity = self
+            .collect_settings_account_summaries()
+            .into_iter()
+            .find(|summary| &summary.account_id == account_id)?
+            .identity;
+        Some(SettingsAccountReauthenticationForm { identity })
+    }
+
+    /// The armed removal question, in the active **InterfaceLanguage**.
+    /// It belongs to the armed **Account**'s detail card only.
+    pub fn settings_account_removal_question(&self) -> Option<SettingsAccountRemovalQuestion> {
+        let account_id = self.armed_account_removal.as_ref()?;
+        match &self.settings_studio_pane {
+            SettingsStudioPaneMode::AccountDetail(selected) if selected == account_id => {}
+            _ => return None,
+        }
+        self.removal_question_for(account_id)
+    }
+
+    fn removal_question_for(
+        &self,
+        account_id: &AccountId,
+    ) -> Option<SettingsAccountRemovalQuestion> {
+        let label = self
+            .collect_settings_account_summaries()
+            .into_iter()
+            .find(|summary| &summary.account_id == account_id)?
+            .title;
+        let prompt = self.settings_account_removal_prompt(&label);
+        Some(SettingsAccountRemovalQuestion {
+            account_id: account_id.clone(),
+            label,
+            prompt,
+        })
+    }
+
+    /// Arm removal of this **Account**. Nothing is deleted until the question is committed.
+    pub fn arm_settings_account_removal(
+        &mut self,
+        account_id: &AccountId,
+    ) -> Option<SettingsAccountRemovalQuestion> {
+        let present = self
+            .collect_settings_account_summaries()
+            .iter()
+            .any(|summary| &summary.account_id == account_id);
+        if !present {
+            return None;
+        }
+        self.armed_account_removal = Some(account_id.clone());
+        self.removal_question_for(account_id)
+    }
+
+    /// Clear the armed removal question. The **Account** and its backing stay.
+    pub fn cancel_settings_account_removal(&mut self) {
+        self.armed_account_removal = None;
+    }
+
+    /// Commit the armed removal: drop this **Account**, its backing, its secrets, and its history.
+    pub fn commit_settings_account_removal(&mut self) -> Result<(), StoreError> {
+        let Some(account_id) = self.armed_account_removal.clone() else {
+            return Err(StoreError::new(self.settings_account_not_found("")));
+        };
+        let selected = matches!(
+            &self.settings_studio_pane,
+            SettingsStudioPaneMode::AccountDetail(id) if id == &account_id
+        );
+        self.stop_teams_account(&account_id);
+        self.remove_account(&account_id)?;
+        self.armed_account_removal = None;
+        if selected {
+            self.clear_settings_account_selection();
+        }
+        Ok(())
+    }
+
+    /// Replace the keyring secret or OAuth grant for an existing **Account** id.
+    pub fn commit_settings_account_reauthentication(
+        &mut self,
+        account_id: &AccountId,
+        secret: &str,
+    ) -> Result<(), StoreError> {
+        let secret = secret.trim();
+        if secret.is_empty() || !self.account_offers_reauthentication(account_id) {
+            return Err(StoreError::new(
+                self.settings_reauthentication_unavailable(),
+            ));
+        }
+        for key in self.credential_secret_keys(account_id) {
+            let Some(existing) = self
+                .secrets
+                .get_secret(&key)?
+                .filter(|value| !value.is_empty())
+            else {
+                continue;
+            };
+            if let Some(grant) = replaced_oauth_grant(&existing, secret) {
+                self.secrets.set_secret(&key, &grant)?;
+            } else {
+                self.secrets.set_secret(&key, secret)?;
+            }
+        }
+        Ok(())
+    }
+
+    fn account_offers_reauthentication(&self, account_id: &AccountId) -> bool {
+        let Some(summary) = self
+            .collect_settings_account_summaries()
+            .into_iter()
+            .find(|summary| &summary.account_id == account_id)
+        else {
+            return false;
+        };
+        let provider = self.studio_provider_for_summary(&summary);
+        if matches!(
+            provider,
+            StudioProvider::TeamsOrg
+                | StudioProvider::TeamsPersonal
+                | StudioProvider::Ics
+                | StudioProvider::Plugin
+        ) {
+            return false;
+        }
+        self.credential_secret_keys(account_id)
+            .iter()
+            .any(|key| self.secret_is_present(key))
+    }
+
+    /// The one keyring credential this **Account** can replace.
+    /// A Google grant is that one secret; client id and client secret stay inside it.
+    fn credential_secret_keys(&self, account_id: &AccountId) -> Vec<String> {
+        let Some(summary) = self
+            .collect_settings_account_summaries()
+            .into_iter()
+            .find(|summary| &summary.account_id == account_id)
+        else {
+            return Vec::new();
+        };
+        match self.studio_provider_for_summary(&summary) {
+            StudioProvider::Google => vec![google_secret_key(account_id)],
+            StudioProvider::AppleIcloud
+            | StudioProvider::Nextcloud
+            | StudioProvider::CustomCaldav => {
+                vec![caldav_secret_key(account_id)]
+            }
+            StudioProvider::Sip => self
+                .config
+                .sip_endpoints
+                .iter()
+                .filter(|endpoint| &endpoint.account_id == account_id)
+                .map(|endpoint| sip_secret_key(account_id, &endpoint.id))
+                .collect(),
+            StudioProvider::Imap => self
+                .config
+                .mail_sources
+                .iter()
+                .filter(|source| &source.account_id == account_id)
+                .map(|source| imap_secret_key(account_id, &source.id))
+                .collect(),
+            StudioProvider::CardDav => self
+                .config
+                .address_book_sources
+                .iter()
+                .filter(|source| &source.account_id == account_id)
+                .map(|source| carddav_secret_key(account_id, &source.id))
+                .collect(),
+            StudioProvider::Matrix => self
+                .config
+                .matrix_accounts
+                .iter()
+                .filter(|account| &account.account_id == account_id)
+                .map(|account| matrix_secret_key(account_id, &account.id))
+                .collect(),
+            StudioProvider::Slack => self
+                .config
+                .slack_accounts
+                .iter()
+                .filter(|account| &account.account_id == account_id)
+                .map(|account| slack_secret_key(account_id, &account.id))
+                .collect(),
+            StudioProvider::Talk => self
+                .config
+                .talk_accounts
+                .iter()
+                .filter(|account| &account.account_id == account_id)
+                .map(|account| talk_secret_key(account_id, &account.id))
+                .collect(),
+            StudioProvider::TeamsOrg
+            | StudioProvider::TeamsPersonal
+            | StudioProvider::Ics
+            | StudioProvider::Plugin => Vec::new(),
+        }
+    }
+
+    fn secret_is_present(&self, key: &str) -> bool {
+        self.secrets
+            .get_secret(key)
+            .ok()
+            .flatten()
+            .is_some_and(|value| !value.is_empty())
+    }
+
+    pub(crate) fn replaceable_secret_keys(&self, account_id: &AccountId) -> Vec<String> {
+        let mut keys = vec![caldav_secret_key(account_id), google_secret_key(account_id)];
+        for endpoint in self
+            .config
+            .sip_endpoints
+            .iter()
+            .filter(|endpoint| &endpoint.account_id == account_id)
+        {
+            keys.push(sip_secret_key(account_id, &endpoint.id));
+        }
+        for source in self
+            .config
+            .mail_sources
+            .iter()
+            .filter(|source| &source.account_id == account_id)
+        {
+            keys.push(imap_secret_key(account_id, &source.id));
+        }
+        for source in self
+            .config
+            .address_book_sources
+            .iter()
+            .filter(|source| &source.account_id == account_id)
+        {
+            keys.push(carddav_secret_key(account_id, &source.id));
+        }
+        for account in self
+            .config
+            .matrix_accounts
+            .iter()
+            .filter(|account| &account.account_id == account_id)
+        {
+            keys.push(matrix_secret_key(account_id, &account.id));
+        }
+        for account in self
+            .config
+            .slack_accounts
+            .iter()
+            .filter(|account| &account.account_id == account_id)
+        {
+            keys.push(slack_secret_key(account_id, &account.id));
+        }
+        for account in self
+            .config
+            .talk_accounts
+            .iter()
+            .filter(|account| &account.account_id == account_id)
+        {
+            keys.push(talk_secret_key(account_id, &account.id));
+        }
+        keys
+    }
+
+    /// Store the name the **Hub** shows for this **Account**.
+    /// Enter and leaving the field both call this.
+    pub fn commit_settings_account_label(
+        &mut self,
+        account_id: &AccountId,
+        name: &str,
+    ) -> Result<(), StoreError> {
+        let name = name.trim();
+        if name.is_empty() {
+            return Ok(());
+        }
+        if let Some(account) = self
+            .config
+            .accounts
+            .iter_mut()
+            .find(|account| &account.id == account_id)
+        {
+            account.display_name = name.to_string();
+            return self.persist_config();
+        }
+        if self.rename_listed_source_only_label(account_id, name) {
+            return self.persist_config();
+        }
+        Ok(())
+    }
+
+    /// Move this **Account** to another **Context** as soon as the detail card asks.
+    pub fn set_settings_account_context(
+        &mut self,
+        account_id: &AccountId,
+        context: ContextKind,
+    ) -> Result<(), StoreError> {
+        let mut found = false;
+        if let Some(account) = self
+            .config
+            .accounts
+            .iter_mut()
+            .find(|account| &account.id == account_id)
+        {
+            account.context = context;
+            found = true;
+        }
+        for source in &mut self.config.calendar_sources {
+            if &source.account_id == account_id {
+                let departed = source.context;
+                if departed != context {
+                    let clears_work = departed == ContextKind::Work
+                        && self.config.work_default_calendar_id.as_deref()
+                            == Some(source.id.as_str());
+                    let clears_personal = departed == ContextKind::Personal
+                        && self.config.personal_default_calendar_id.as_deref()
+                            == Some(source.id.as_str());
+                    if clears_work {
+                        self.config.work_default_calendar_id = None;
+                    }
+                    if clears_personal {
+                        self.config.personal_default_calendar_id = None;
+                    }
+                }
+                source.context = context;
+                found = true;
+            }
+        }
+        for source in &mut self.config.mail_sources {
+            if &source.account_id == account_id {
+                source.context = context;
+                found = true;
+            }
+        }
+        for source in &mut self.config.address_book_sources {
+            if &source.account_id == account_id {
+                source.context = context;
+                found = true;
+            }
+        }
+        for endpoint in &mut self.config.sip_endpoints {
+            if &endpoint.account_id == account_id {
+                endpoint.context = context;
+                found = true;
+            }
+        }
+        for account in &mut self.config.matrix_accounts {
+            if &account.account_id == account_id {
+                account.context = context;
+                found = true;
+            }
+        }
+        for account in &mut self.config.slack_accounts {
+            if &account.account_id == account_id {
+                account.context = context;
+                found = true;
+            }
+        }
+        for account in &mut self.config.talk_accounts {
+            if &account.account_id == account_id {
+                account.context = context;
+                found = true;
+            }
+        }
+        for account in &mut self.config.plugin_accounts {
+            if &account.account_id == account_id {
+                account.context = context;
+                found = true;
+            }
+        }
+        if found {
+            self.store
+                .set_account_history_context(account_id, context)?;
+            self.cached_conversations = self.store.list_conversations()?;
+            self.persist_config()?;
+        }
+        Ok(())
+    }
+
+    /// The **Settings** list title for a source-only **Account** is the first backing
+    /// record in the same order as `collect_settings_account_summaries`.
+    fn rename_listed_source_only_label(&mut self, account_id: &AccountId, name: &str) -> bool {
+        let name = name.to_string();
+        if let Some(source) = self
+            .config
+            .calendar_sources
+            .iter_mut()
+            .find(|source| &source.account_id == account_id)
+        {
+            source.name = name;
+            return true;
+        }
+        if let Some(source) = self
+            .config
+            .mail_sources
+            .iter_mut()
+            .find(|source| &source.account_id == account_id)
+        {
+            source.name = name;
+            return true;
+        }
+        if let Some(source) = self
+            .config
+            .address_book_sources
+            .iter_mut()
+            .find(|source| &source.account_id == account_id)
+        {
+            source.name = name;
+            return true;
+        }
+        if let Some(endpoint) = self
+            .config
+            .sip_endpoints
+            .iter_mut()
+            .find(|endpoint| &endpoint.account_id == account_id)
+        {
+            endpoint.name = name;
+            return true;
+        }
+        if let Some(account) = self
+            .config
+            .matrix_accounts
+            .iter_mut()
+            .find(|account| &account.account_id == account_id)
+        {
+            account.name = name;
+            return true;
+        }
+        if let Some(account) = self
+            .config
+            .slack_accounts
+            .iter_mut()
+            .find(|account| &account.account_id == account_id)
+        {
+            account.name = name;
+            return true;
+        }
+        if let Some(account) = self
+            .config
+            .talk_accounts
+            .iter_mut()
+            .find(|account| &account.account_id == account_id)
+        {
+            account.name = name;
+            return true;
+        }
+        if let Some(account) = self
+            .config
+            .plugin_accounts
+            .iter_mut()
+            .find(|account| &account.account_id == account_id)
+        {
+            account.name = name;
+            return true;
+        }
+        false
     }
 
     /// Whether the **Account** (or its chat/SIP/source backing) is enabled.
@@ -707,7 +1206,19 @@ impl HubController {
                 InterfaceLanguage::German => "Aktivieren / Deaktivieren".into(),
                 InterfaceLanguage::English => "Toggle enable".into(),
             },
+            SettingsAccountAction::SignInAgain => match self.interface_language {
+                InterfaceLanguage::German => "Erneut anmelden".into(),
+                InterfaceLanguage::English => "Sign in again".into(),
+            },
             SettingsAccountAction::Remove => self.settings_delete_account().into(),
+            SettingsAccountAction::Disconnect => match self.interface_language {
+                InterfaceLanguage::German => "Trennen".into(),
+                InterfaceLanguage::English => "Disconnect".into(),
+            },
+            SettingsAccountAction::CancelRemoval => match self.interface_language {
+                InterfaceLanguage::German => "Abbrechen".into(),
+                InterfaceLanguage::English => "Cancel".into(),
+            },
         }
     }
 
@@ -972,6 +1483,15 @@ impl HubController {
             _ => String::new(),
         }
     }
+}
+
+fn replaced_oauth_grant(existing: &str, refresh_token: &str) -> Option<String> {
+    let mut grant: GoogleOAuthSecret = serde_json::from_str(existing).ok()?;
+    if grant.client_id.is_empty() {
+        return None;
+    }
+    grant.refresh_token = refresh_token.to_string();
+    serde_json::to_string(&grant).ok()
 }
 
 impl StudioProvider {
@@ -1833,5 +2353,2282 @@ mod tests {
         assert_eq!(detail.address_book_sources[0].source_id, "src-ab-1");
         assert_eq!(detail.address_book_sources[0].name, "People");
         assert!(!detail.address_book_sources[0].enabled);
+    }
+
+    #[test]
+    fn committing_a_settings_account_label_shows_it_on_the_list_and_detail() {
+        use xbabel_core::{AccountId, ContextKind, ProviderKind};
+        use xbabel_store::AccountConfig;
+
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let config = HubConfig {
+            accounts: vec![AccountConfig {
+                id: AccountId("teams:org:1".into()),
+                display_name: "Example AG".into(),
+                provider: ProviderKind::TeamsOrg,
+                context: ContextKind::Work,
+            }],
+            ..HubConfig::default()
+        };
+        let mut hub = HubController::boot(config, Box::new(store)).expect("boot");
+        hub.select_settings_account(AccountId("teams:org:1".into()));
+        hub.commit_settings_account_label(&AccountId("teams:org:1".into()), "UCC Pro")
+            .expect("commit label");
+
+        let listed = hub
+            .settings_account_groups()
+            .into_iter()
+            .flat_map(|group| group.accounts)
+            .find(|row| row.account_id == AccountId("teams:org:1".into()))
+            .expect("list row");
+        assert_eq!(listed.title, "UCC Pro");
+        let detail = hub.settings_account_detail().expect("detail");
+        assert_eq!(detail.title, "UCC Pro");
+    }
+
+    #[test]
+    fn committing_a_settings_account_label_leaves_the_provider_identity() {
+        use xbabel_core::{
+            AccountId, CalendarSourceConfig, CalendarSourceKind, ContextKind, ProviderKind,
+        };
+        use xbabel_store::AccountConfig;
+
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let config = HubConfig {
+            accounts: vec![AccountConfig {
+                id: AccountId("teams:org:1".into()),
+                display_name: "Example AG".into(),
+                provider: ProviderKind::TeamsOrg,
+                context: ContextKind::Work,
+            }],
+            calendar_sources: vec![CalendarSourceConfig {
+                id: "src-main".into(),
+                account_id: AccountId("teams:org:1".into()),
+                kind: CalendarSourceKind::OutlookTeams,
+                context: ContextKind::Work,
+                name: "Kalender".into(),
+                color_hex: "#60A5FA".into(),
+                enabled: true,
+                writable: true,
+                url: "https://graph.microsoft.com/v1.0/me/calendar".into(),
+                username: Some("joe@example.com".into()),
+            }],
+            ..HubConfig::default()
+        };
+        let mut hub = HubController::boot(config, Box::new(store)).expect("boot");
+        hub.select_settings_account(AccountId("teams:org:1".into()));
+        hub.commit_settings_account_label(&AccountId("teams:org:1".into()), "UCC Pro")
+            .expect("commit label");
+
+        let listed = hub
+            .settings_account_groups()
+            .into_iter()
+            .flat_map(|group| group.accounts)
+            .find(|row| row.account_id == AccountId("teams:org:1".into()))
+            .expect("list row");
+        assert_eq!(listed.identity, "joe@example.com");
+        let detail = hub.settings_account_detail().expect("detail");
+        assert_eq!(detail.identity, "joe@example.com");
+    }
+
+    #[test]
+    fn committing_a_configuration_row_label_leaves_source_names() {
+        use xbabel_core::{
+            AccountId, AddressBookSourceConfig, AddressBookSourceKind, CalendarSourceConfig,
+            CalendarSourceKind, ContextKind, MailSourceConfig, MailSourceKind, ProviderKind,
+        };
+        use xbabel_store::AccountConfig;
+
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let config = HubConfig {
+            accounts: vec![AccountConfig {
+                id: AccountId("teams:org:1".into()),
+                display_name: "Example AG".into(),
+                provider: ProviderKind::TeamsOrg,
+                context: ContextKind::Work,
+            }],
+            calendar_sources: vec![CalendarSourceConfig {
+                id: "src-cal".into(),
+                account_id: AccountId("teams:org:1".into()),
+                kind: CalendarSourceKind::OutlookTeams,
+                context: ContextKind::Work,
+                name: "Kalender".into(),
+                color_hex: "#60A5FA".into(),
+                enabled: true,
+                writable: true,
+                url: "https://graph.microsoft.com/v1.0/me/calendar".into(),
+                username: Some("joe@example.com".into()),
+            }],
+            mail_sources: vec![MailSourceConfig {
+                id: "src-mail".into(),
+                account_id: AccountId("teams:org:1".into()),
+                kind: MailSourceKind::GraphMail,
+                context: ContextKind::Work,
+                name: "Posteingang".into(),
+                enabled: true,
+                url: "https://graph.microsoft.com/v1.0/me/messages".into(),
+                username: Some("joe@example.com".into()),
+                imap_port: None,
+            }],
+            address_book_sources: vec![AddressBookSourceConfig {
+                id: "src-ab".into(),
+                account_id: AccountId("teams:org:1".into()),
+                kind: AddressBookSourceKind::GraphContacts,
+                context: ContextKind::Work,
+                name: "Kontakte".into(),
+                enabled: true,
+                url: "https://graph.microsoft.com/v1.0/me/contacts".into(),
+                username: Some("joe@example.com".into()),
+            }],
+            ..HubConfig::default()
+        };
+        let mut hub = HubController::boot(config, Box::new(store)).expect("boot");
+        hub.select_settings_account(AccountId("teams:org:1".into()));
+        hub.commit_settings_account_label(&AccountId("teams:org:1".into()), "UCC Pro")
+            .expect("commit label");
+
+        let detail = hub.settings_account_detail().expect("detail");
+        assert_eq!(detail.calendar_sources[0].name, "Kalender");
+        assert_eq!(detail.mail_sources[0].name, "Posteingang");
+        assert_eq!(detail.address_book_sources[0].name, "Kontakte");
+    }
+
+    #[test]
+    fn committing_a_source_only_row_label_changes_the_listed_name_only() {
+        use xbabel_core::{
+            AccountId, AddressBookSourceConfig, AddressBookSourceKind, CalendarSourceConfig,
+            CalendarSourceKind, ContextKind, MailSourceConfig, MailSourceKind,
+        };
+
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let account_id = AccountId("ics-orphan".into());
+        let config = HubConfig {
+            calendar_sources: vec![
+                CalendarSourceConfig {
+                    id: "src-listed".into(),
+                    account_id: account_id.clone(),
+                    kind: CalendarSourceKind::IcsFeed,
+                    context: ContextKind::Personal,
+                    name: "Feiertage ZH".into(),
+                    color_hex: "#475569".into(),
+                    enabled: true,
+                    writable: false,
+                    url: "https://feiertage.ch/zh.ics".into(),
+                    username: None,
+                },
+                CalendarSourceConfig {
+                    id: "src-sibling".into(),
+                    account_id: account_id.clone(),
+                    kind: CalendarSourceKind::IcsFeed,
+                    context: ContextKind::Personal,
+                    name: "Schulferien".into(),
+                    color_hex: "#64748B".into(),
+                    enabled: true,
+                    writable: false,
+                    url: "https://feiertage.ch/ferien.ics".into(),
+                    username: None,
+                },
+            ],
+            mail_sources: vec![MailSourceConfig {
+                id: "src-mail".into(),
+                account_id: account_id.clone(),
+                kind: MailSourceKind::Imap,
+                context: ContextKind::Personal,
+                name: "Postfach".into(),
+                enabled: true,
+                url: "imap.example.ch".into(),
+                username: Some("joe".into()),
+                imap_port: Some(993),
+            }],
+            address_book_sources: vec![AddressBookSourceConfig {
+                id: "src-ab".into(),
+                account_id: account_id.clone(),
+                kind: AddressBookSourceKind::CardDav,
+                context: ContextKind::Personal,
+                name: "Kontakte".into(),
+                enabled: true,
+                url: "https://contacts.example.ch".into(),
+                username: Some("joe".into()),
+            }],
+            ..HubConfig::default()
+        };
+        let mut hub = HubController::boot(config, Box::new(store)).expect("boot");
+        hub.select_settings_account(account_id.clone());
+        hub.commit_settings_account_label(&account_id, "Kanton ZH")
+            .expect("commit label");
+
+        let listed = hub
+            .settings_account_groups()
+            .into_iter()
+            .flat_map(|group| group.accounts)
+            .find(|row| row.account_id == account_id)
+            .expect("list row");
+        assert_eq!(listed.title, "Kanton ZH");
+        let detail = hub.settings_account_detail().expect("detail");
+        assert_eq!(detail.title, "Kanton ZH");
+        assert_eq!(detail.calendar_sources[0].name, "Kanton ZH");
+        assert_eq!(detail.calendar_sources[1].name, "Schulferien");
+        assert_eq!(detail.mail_sources[0].name, "Postfach");
+        assert_eq!(detail.address_book_sources[0].name, "Kontakte");
+    }
+
+    #[test]
+    fn committing_a_blank_settings_account_label_keeps_the_previous_name() {
+        use xbabel_core::{AccountId, ContextKind, ProviderKind};
+        use xbabel_store::AccountConfig;
+
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let config = HubConfig {
+            accounts: vec![AccountConfig {
+                id: AccountId("teams:org:1".into()),
+                display_name: "Example AG".into(),
+                provider: ProviderKind::TeamsOrg,
+                context: ContextKind::Work,
+            }],
+            ..HubConfig::default()
+        };
+        let mut hub = HubController::boot(config, Box::new(store)).expect("boot");
+        hub.select_settings_account(AccountId("teams:org:1".into()));
+        hub.commit_settings_account_label(&AccountId("teams:org:1".into()), "")
+            .expect("refuse empty");
+        hub.commit_settings_account_label(&AccountId("teams:org:1".into()), "  \t")
+            .expect("refuse whitespace");
+
+        let detail = hub.settings_account_detail().expect("detail");
+        assert_eq!(detail.title, "Example AG");
+        let listed = hub
+            .settings_account_groups()
+            .into_iter()
+            .flat_map(|group| group.accounts)
+            .find(|row| row.account_id == AccountId("teams:org:1".into()))
+            .expect("list row");
+        assert_eq!(listed.title, "Example AG");
+    }
+
+    #[test]
+    fn switching_an_account_context_updates_the_detail_card_immediately() {
+        use xbabel_core::{AccountId, ContextKind, ProviderKind};
+        use xbabel_store::AccountConfig;
+
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let config = HubConfig {
+            accounts: vec![AccountConfig {
+                id: AccountId("teams:org:1".into()),
+                display_name: "Example AG".into(),
+                provider: ProviderKind::TeamsOrg,
+                context: ContextKind::Work,
+            }],
+            ..HubConfig::default()
+        };
+        let mut hub = HubController::boot(config, Box::new(store)).expect("boot");
+        hub.select_settings_account(AccountId("teams:org:1".into()));
+
+        hub.set_settings_account_context(
+            &AccountId("teams:org:1".into()),
+            ContextKind::Personal,
+        )
+        .expect("switch context");
+
+        let detail = hub.settings_account_detail().expect("detail");
+        assert_eq!(detail.context, ContextKind::Personal);
+        let groups = hub.settings_account_groups();
+        assert!(
+            groups
+                .iter()
+                .find(|group| group.context == ContextKind::Work)
+                .is_none_or(|group| group.accounts.is_empty())
+        );
+        let personal = groups
+            .iter()
+            .find(|group| group.context == ContextKind::Personal)
+            .expect("personal group");
+        assert_eq!(personal.accounts.len(), 1);
+        assert_eq!(
+            personal.accounts[0].account_id,
+            AccountId("teams:org:1".into())
+        );
+        assert_eq!(personal.accounts[0].context, ContextKind::Personal);
+    }
+
+    #[test]
+    fn switching_account_context_moves_every_backing_row() {
+        use xbabel_core::{
+            AccountId, AddressBookSourceConfig, AddressBookSourceKind, CalendarSourceConfig,
+            CalendarSourceKind, ContextKind, MailSourceConfig, MailSourceKind, MatrixAccountConfig,
+            PluginAccountConfig, ProviderKind, SipEndpointConfig, SipTransport, SlackAccountConfig,
+            TalkAccountConfig,
+        };
+        use xbabel_store::AccountConfig;
+
+        let account_id = AccountId("acct:1".into());
+        let other_id = AccountId("acct:other".into());
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let config = HubConfig {
+            accounts: vec![
+                AccountConfig {
+                    id: account_id.clone(),
+                    display_name: "Example AG".into(),
+                    provider: ProviderKind::TeamsOrg,
+                    context: ContextKind::Work,
+                },
+                AccountConfig {
+                    id: other_id.clone(),
+                    display_name: "Andere Firma".into(),
+                    provider: ProviderKind::TeamsOrg,
+                    context: ContextKind::Work,
+                },
+            ],
+            calendar_sources: vec![
+                CalendarSourceConfig {
+                    id: "cal-moved".into(),
+                    account_id: account_id.clone(),
+                    kind: CalendarSourceKind::OutlookTeams,
+                    context: ContextKind::Work,
+                    name: "Kalender".into(),
+                    color_hex: "#60A5FA".into(),
+                    enabled: true,
+                    writable: true,
+                    url: "https://graph.microsoft.com/v1.0/me/calendar".into(),
+                    username: Some("joe@example.com".into()),
+                },
+                CalendarSourceConfig {
+                    id: "cal-stays".into(),
+                    account_id: other_id.clone(),
+                    kind: CalendarSourceKind::OutlookTeams,
+                    context: ContextKind::Work,
+                    name: "Anderer Kalender".into(),
+                    color_hex: "#94A3B8".into(),
+                    enabled: true,
+                    writable: true,
+                    url: "https://graph.microsoft.com/v1.0/me/calendar".into(),
+                    username: Some("other@ch.example.com".into()),
+                },
+            ],
+            mail_sources: vec![MailSourceConfig {
+                id: "mail-moved".into(),
+                account_id: account_id.clone(),
+                kind: MailSourceKind::GraphMail,
+                context: ContextKind::Work,
+                name: "Posteingang".into(),
+                enabled: true,
+                url: "https://graph.microsoft.com/v1.0/me/messages".into(),
+                username: Some("joe@example.com".into()),
+                imap_port: None,
+            }],
+            address_book_sources: vec![AddressBookSourceConfig {
+                id: "ab-moved".into(),
+                account_id: account_id.clone(),
+                kind: AddressBookSourceKind::GraphContacts,
+                context: ContextKind::Work,
+                name: "Kontakte".into(),
+                enabled: true,
+                url: "https://graph.microsoft.com/v1.0/me/contacts".into(),
+                username: Some("joe@example.com".into()),
+            }],
+            sip_endpoints: vec![SipEndpointConfig {
+                id: "sip-moved".into(),
+                account_id: account_id.clone(),
+                context: ContextKind::Work,
+                name: "Büro".into(),
+                enabled: true,
+                registrar: "sip.example.ch".into(),
+                username: "4144".into(),
+                transport: SipTransport::Udp,
+                stun_url: None,
+            }],
+            matrix_accounts: vec![MatrixAccountConfig {
+                id: "matrix-moved".into(),
+                account_id: account_id.clone(),
+                context: ContextKind::Work,
+                name: "Matrix".into(),
+                enabled: true,
+                homeserver_url: "https://matrix.example.ch".into(),
+                user_id: "@joe:example.ch".into(),
+                device_id: "XBL09".into(),
+            }],
+            slack_accounts: vec![SlackAccountConfig {
+                id: "slack-moved".into(),
+                account_id: account_id.clone(),
+                context: ContextKind::Work,
+                name: "Slack".into(),
+                enabled: true,
+                team_id: "T123".into(),
+                team_name: "KMU-Hub".into(),
+                user_id: "U123".into(),
+            }],
+            talk_accounts: vec![TalkAccountConfig {
+                id: "talk-moved".into(),
+                account_id: account_id.clone(),
+                context: ContextKind::Work,
+                name: "Talk".into(),
+                enabled: true,
+                base_url: "https://cloud.example.ch".into(),
+                username: "joe".into(),
+            }],
+            plugin_accounts: vec![PluginAccountConfig {
+                id: "plugin-moved".into(),
+                account_id: account_id.clone(),
+                context: ContextKind::Work,
+                name: "Plugin".into(),
+                enabled: true,
+                command: "/usr/bin/true".into(),
+                args: Vec::new(),
+            }],
+            ..HubConfig::default()
+        };
+        let mut hub = HubController::boot(config, Box::new(store)).expect("boot");
+        hub.set_settings_account_context(&account_id, ContextKind::Personal)
+            .expect("switch context");
+
+        let config = hub.config();
+        assert_eq!(
+            config
+                .calendar_sources
+                .iter()
+                .find(|source| source.id == "cal-moved")
+                .expect("calendar")
+                .context,
+            ContextKind::Personal
+        );
+        assert_eq!(
+            config
+                .calendar_sources
+                .iter()
+                .find(|source| source.id == "cal-stays")
+                .expect("other calendar")
+                .context,
+            ContextKind::Work
+        );
+        assert_eq!(
+            config
+                .mail_sources
+                .iter()
+                .find(|source| source.id == "mail-moved")
+                .expect("mail")
+                .context,
+            ContextKind::Personal
+        );
+        assert_eq!(
+            config
+                .address_book_sources
+                .iter()
+                .find(|source| source.id == "ab-moved")
+                .expect("address book")
+                .context,
+            ContextKind::Personal
+        );
+        assert_eq!(
+            config
+                .sip_endpoints
+                .iter()
+                .find(|endpoint| endpoint.id == "sip-moved")
+                .expect("sip")
+                .context,
+            ContextKind::Personal
+        );
+        assert_eq!(
+            config
+                .matrix_accounts
+                .iter()
+                .find(|account| account.id == "matrix-moved")
+                .expect("matrix")
+                .context,
+            ContextKind::Personal
+        );
+        assert_eq!(
+            config
+                .slack_accounts
+                .iter()
+                .find(|account| account.id == "slack-moved")
+                .expect("slack")
+                .context,
+            ContextKind::Personal
+        );
+        assert_eq!(
+            config
+                .talk_accounts
+                .iter()
+                .find(|account| account.id == "talk-moved")
+                .expect("talk")
+                .context,
+            ContextKind::Personal
+        );
+        assert_eq!(
+            config
+                .plugin_accounts
+                .iter()
+                .find(|account| account.id == "plugin-moved")
+                .expect("plugin")
+                .context,
+            ContextKind::Personal
+        );
+        assert_eq!(
+            config
+                .accounts
+                .iter()
+                .find(|account| account.id == other_id)
+                .expect("other account")
+                .context,
+            ContextKind::Work
+        );
+    }
+
+    #[test]
+    fn switching_account_context_moves_stored_history_without_a_sync() {
+        use xbabel_core::{
+            AccountId, ChannelSummary, ContextFilter, ContextKind, ConversationKind,
+            ConversationSummary, DraftProposal, DraftProposalKind, ProviderKind,
+        };
+        use xbabel_store::{AccountConfig, DraftStore, HubStore};
+
+        let account_id = AccountId("teams:org:1".into());
+        let other_id = AccountId("teams:org:other".into());
+        let config = HubConfig {
+            accounts: vec![
+                AccountConfig {
+                    id: account_id.clone(),
+                    display_name: "Example AG".into(),
+                    provider: ProviderKind::TeamsOrg,
+                    context: ContextKind::Work,
+                },
+                AccountConfig {
+                    id: other_id.clone(),
+                    display_name: "Andere Firma".into(),
+                    provider: ProviderKind::TeamsOrg,
+                    context: ContextKind::Work,
+                },
+            ],
+            ..HubConfig::default()
+        };
+        let dir = tempfile::tempdir().expect("tempdir");
+        let path = dir.path().join("hub.sqlite");
+        {
+            let mut store = SqliteHubStore::open(&path).expect("store");
+            store
+                .upsert_conversation(&ConversationSummary {
+                    id: "chat-ada".into(),
+                    account_id: account_id.clone(),
+                    context: ContextKind::Work,
+                    kind: ConversationKind::Direct,
+                    title: "Ada Lovelace".into(),
+                    unread_count: 1,
+                    latest_line: "Ship the hub".into(),
+                    presence: None,
+                })
+                .expect("seed conversation");
+            store
+                .upsert_conversation(&ConversationSummary {
+                    id: "chat-other".into(),
+                    account_id: other_id.clone(),
+                    context: ContextKind::Work,
+                    kind: ConversationKind::Direct,
+                    title: "Other chat".into(),
+                    unread_count: 0,
+                    latest_line: "Stay put".into(),
+                    presence: None,
+                })
+                .expect("seed other conversation");
+            store
+                .upsert_channel(&ChannelSummary {
+                    id: "channel-ops".into(),
+                    account_id: account_id.clone(),
+                    title: "Ops".into(),
+                    unread_count: 2,
+                    latest_line: "Stand-up".into(),
+                })
+                .expect("seed channel");
+            store
+                .upsert_channel(&ChannelSummary {
+                    id: "channel-other".into(),
+                    account_id: other_id.clone(),
+                    title: "Other room".into(),
+                    unread_count: 0,
+                    latest_line: "Elsewhere".into(),
+                })
+                .expect("seed other channel");
+            store
+                .create_draft(&DraftProposal {
+                    id: "draft-moved".into(),
+                    kind: DraftProposalKind::ChatReply,
+                    context_id: ContextKind::Work,
+                    account_id: account_id.clone(),
+                    conversation_id: Some("chat-ada".into()),
+                    body: "Antwort an Ada".into(),
+                    event_id: None,
+                    title: None,
+                    start_epoch_secs: None,
+                    end_epoch_secs: None,
+                    description: None,
+                    location: None,
+                })
+                .expect("seed draft");
+            store
+                .create_draft(&DraftProposal {
+                    id: "draft-other".into(),
+                    kind: DraftProposalKind::ChatReply,
+                    context_id: ContextKind::Work,
+                    account_id: other_id.clone(),
+                    conversation_id: None,
+                    body: "Andere Antwort".into(),
+                    event_id: None,
+                    title: None,
+                    start_epoch_secs: None,
+                    end_epoch_secs: None,
+                    description: None,
+                    location: None,
+                })
+                .expect("seed other draft");
+        }
+        let store = SqliteHubStore::open(&path).expect("reopen store");
+        let mut hub = HubController::boot(config, Box::new(store)).expect("boot");
+        hub.set_settings_account_context(&account_id, ContextKind::Personal)
+            .expect("switch context");
+
+        hub.set_context_filter(ContextFilter::Personal);
+        let personal_chats: Vec<_> = hub
+            .visible_conversations()
+            .iter()
+            .map(|chat| chat.title.as_str())
+            .collect();
+        assert_eq!(personal_chats, vec!["Ada Lovelace"]);
+        assert_eq!(
+            hub.visible_conversations()[0].context,
+            ContextKind::Personal
+        );
+        assert_eq!(hub.visible_conversations()[0].latest_line, "Ship the hub");
+        let personal_channels: Vec<_> = hub
+            .visible_channels()
+            .iter()
+            .map(|channel| channel.title.as_str())
+            .collect();
+        assert_eq!(personal_channels, vec!["Ops"]);
+        let personal_drafts = hub.list_drafts_for_active_context().expect("drafts");
+        assert_eq!(
+            personal_drafts
+                .iter()
+                .map(|draft| draft.id.as_str())
+                .collect::<Vec<_>>(),
+            vec!["draft-moved"]
+        );
+
+        hub.set_context_filter(ContextFilter::Work);
+        let work_chats: Vec<_> = hub
+            .visible_conversations()
+            .iter()
+            .map(|chat| chat.title.as_str())
+            .collect();
+        assert_eq!(work_chats, vec!["Other chat"]);
+        let work_channels: Vec<_> = hub
+            .visible_channels()
+            .iter()
+            .map(|channel| channel.title.as_str())
+            .collect();
+        assert_eq!(work_channels, vec!["Other room"]);
+        let work_drafts = hub.list_drafts_for_active_context().expect("drafts");
+        assert_eq!(
+            work_drafts
+                .iter()
+                .map(|draft| draft.id.as_str())
+                .collect::<Vec<_>>(),
+            vec!["draft-other"]
+        );
+    }
+
+    #[test]
+    fn switching_context_shows_backing_row_channels_under_the_new_context() {
+        use xbabel_core::{
+            AccountId, ChannelSummary, ContextFilter, ContextKind, MatrixAccountConfig,
+            PluginAccountConfig, ProviderKind, SipEndpointConfig, SipTransport, SlackAccountConfig,
+            TalkAccountConfig,
+        };
+        use xbabel_store::{AccountConfig, HubStore};
+
+        let slack_id = AccountId("slack-only".into());
+        let matrix_id = AccountId("matrix-only".into());
+        let talk_id = AccountId("talk-only".into());
+        let plugin_id = AccountId("plugin-only".into());
+        let sip_id = AccountId("sip-only".into());
+        let staying_id = AccountId("teams:org:stay".into());
+        let config = HubConfig {
+            accounts: vec![AccountConfig {
+                id: staying_id.clone(),
+                display_name: "Bleibt AG".into(),
+                provider: ProviderKind::TeamsOrg,
+                context: ContextKind::Work,
+            }],
+            sip_endpoints: vec![SipEndpointConfig {
+                id: "sip-only".into(),
+                account_id: sip_id.clone(),
+                context: ContextKind::Work,
+                name: "SIP".into(),
+                enabled: true,
+                registrar: "sip.example.ch".into(),
+                username: "4144".into(),
+                transport: SipTransport::Udp,
+                stun_url: None,
+            }],
+            matrix_accounts: vec![MatrixAccountConfig {
+                id: "matrix-only".into(),
+                account_id: matrix_id.clone(),
+                context: ContextKind::Work,
+                name: "Matrix".into(),
+                enabled: true,
+                homeserver_url: "https://matrix.example.ch".into(),
+                user_id: "@joe:example.ch".into(),
+                device_id: "XBL09".into(),
+            }],
+            slack_accounts: vec![SlackAccountConfig {
+                id: "slack-only".into(),
+                account_id: slack_id.clone(),
+                context: ContextKind::Work,
+                name: "Slack".into(),
+                enabled: true,
+                team_id: "T123".into(),
+                team_name: "KMU-Hub".into(),
+                user_id: "U123".into(),
+            }],
+            talk_accounts: vec![TalkAccountConfig {
+                id: "talk-only".into(),
+                account_id: talk_id.clone(),
+                context: ContextKind::Work,
+                name: "Talk".into(),
+                enabled: true,
+                base_url: "https://cloud.example.ch".into(),
+                username: "joe".into(),
+            }],
+            plugin_accounts: vec![PluginAccountConfig {
+                id: "plugin-only".into(),
+                account_id: plugin_id.clone(),
+                context: ContextKind::Work,
+                name: "Plugin".into(),
+                enabled: true,
+                command: "/usr/bin/true".into(),
+                args: Vec::new(),
+            }],
+            ..HubConfig::default()
+        };
+        let mut store = SqliteHubStore::open_in_memory().expect("store");
+        for (id, account_id, title) in [
+            ("channel-slack", slack_id.clone(), "Slack"),
+            ("channel-matrix", matrix_id.clone(), "Matrix"),
+            ("channel-talk", talk_id.clone(), "Talk"),
+            ("channel-plugin", plugin_id.clone(), "Plugin"),
+            ("channel-sip", sip_id.clone(), "SIP"),
+            ("channel-stay", staying_id.clone(), "Bleibt"),
+        ] {
+            store
+                .upsert_channel(&ChannelSummary {
+                    id: id.into(),
+                    account_id,
+                    title: title.into(),
+                    unread_count: 0,
+                    latest_line: "Stand-up".into(),
+                })
+                .expect("seed channel");
+        }
+        let mut hub = HubController::boot(config, Box::new(store)).expect("boot");
+        for account_id in [&slack_id, &matrix_id, &talk_id, &plugin_id, &sip_id] {
+            hub.set_settings_account_context(account_id, ContextKind::Personal)
+                .expect("switch context");
+        }
+
+        hub.set_context_filter(ContextFilter::Personal);
+        let personal: Vec<_> = hub
+            .visible_channels()
+            .iter()
+            .map(|channel| channel.title.as_str())
+            .collect();
+        assert_eq!(
+            personal,
+            vec!["Matrix", "Plugin", "SIP", "Slack", "Talk"]
+        );
+
+        hub.set_context_filter(ContextFilter::Work);
+        let work: Vec<_> = hub
+            .visible_channels()
+            .iter()
+            .map(|channel| channel.title.as_str())
+            .collect();
+        assert_eq!(work, vec!["Bleibt"]);
+    }
+
+    #[test]
+    fn switching_account_context_keeps_the_running_teams_session_wanted() {
+        use std::sync::{Arc, Mutex};
+        use std::time::Duration;
+
+        use xbabel_core::{ChromiumProfileLock, RecordingProcessSpawner};
+        use xbabel_teams::TeamsAccountKind;
+        use xbabel_teams::session::{TeamsLaunchMode, TeamsSessionManager};
+
+        let spawn = RecordingProcessSpawner::with_binary("chromium-test");
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+        hub.add_teams_account("Example AG", TeamsAccountKind::Org, ContextKind::Work)
+            .expect("org");
+        let profiles = tempfile::tempdir().expect("profiles");
+        hub.attach_teams_runtime(TeamsSessionManager::with_runtime(
+            profiles.path().to_path_buf(),
+            Arc::new(Mutex::new(ChromiumProfileLock::default())),
+            Box::new(spawn.clone()),
+            Duration::ZERO,
+        ));
+        hub.open_hub(HubOpenMode::Interactive);
+
+        let account_id = AccountId("teams:org:1".into());
+        assert_eq!(hub.session_use(&account_id), SessionUse::TeamsClient);
+        assert_eq!(
+            hub.teams_runtime().launch_mode(&account_id),
+            Some(TeamsLaunchMode::Headless)
+        );
+        let launches_before = spawn.commands().len();
+
+        hub.set_settings_account_context(&account_id, ContextKind::Personal)
+            .expect("switch context");
+
+        assert_eq!(hub.session_use(&account_id), SessionUse::TeamsClient);
+        assert_eq!(
+            hub.teams_runtime().launch_mode(&account_id),
+            Some(TeamsLaunchMode::Headless)
+        );
+        assert_eq!(
+            spawn.commands().len(),
+            launches_before,
+            "a Context switch does not start or stop the Session"
+        );
+        let spec = hub
+            .teams_session_specs()
+            .into_iter()
+            .find(|spec| spec.account_id == account_id)
+            .expect("session still wanted");
+        assert_eq!(spec.partition_name, "teams-org-1");
+        assert_eq!(spec.context, ContextKind::Personal);
+    }
+
+    #[test]
+    fn switching_account_context_clears_a_departed_default_calendar() {
+        use xbabel_core::{
+            AccountId, CalendarSourceConfig, CalendarSourceKind, ContextKind, ProviderKind,
+        };
+        use xbabel_store::AccountConfig;
+
+        let moved = AccountId("teams:org:1".into());
+        let staying = AccountId("google:1".into());
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let config = HubConfig {
+            accounts: vec![
+                AccountConfig {
+                    id: moved.clone(),
+                    display_name: "Example AG".into(),
+                    provider: ProviderKind::TeamsOrg,
+                    context: ContextKind::Work,
+                },
+                AccountConfig {
+                    id: staying.clone(),
+                    display_name: "Google Privat".into(),
+                    provider: ProviderKind::TeamsPersonal,
+                    context: ContextKind::Personal,
+                },
+            ],
+            calendar_sources: vec![
+                CalendarSourceConfig {
+                    id: "cal-moved".into(),
+                    account_id: moved.clone(),
+                    kind: CalendarSourceKind::OutlookTeams,
+                    context: ContextKind::Work,
+                    name: "Arbeit".into(),
+                    color_hex: "#60A5FA".into(),
+                    enabled: true,
+                    writable: true,
+                    url: "https://graph.microsoft.com/v1.0/me/calendar".into(),
+                    username: Some("joe@example.com".into()),
+                },
+                CalendarSourceConfig {
+                    id: "cal-stay".into(),
+                    account_id: staying,
+                    kind: CalendarSourceKind::GoogleCalendar,
+                    context: ContextKind::Personal,
+                    name: "Privat".into(),
+                    color_hex: "#4285F4".into(),
+                    enabled: true,
+                    writable: true,
+                    url: "https://www.googleapis.com/calendar/v3/calendars/primary".into(),
+                    username: Some("joe@gmail.example.com".into()),
+                },
+            ],
+            work_default_calendar_id: Some("cal-moved".into()),
+            personal_default_calendar_id: Some("cal-stay".into()),
+            ..HubConfig::default()
+        };
+        let mut hub = HubController::boot(config, Box::new(store)).expect("boot");
+        hub.set_settings_account_context(&moved, ContextKind::Personal)
+            .expect("switch context");
+
+        assert_eq!(hub.config().work_default_calendar_id, None);
+        assert_eq!(
+            hub.config().personal_default_calendar_id.as_deref(),
+            Some("cal-stay")
+        );
+    }
+
+    #[test]
+    fn reauthentication_is_offered_for_a_keyring_secret_and_an_oauth_grant() {
+        use xbabel_calendar::caldav::DiscoveredCalendar;
+        use xbabel_calendar::google::{GoogleCalendarInfo, GoogleOAuthSecret};
+
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+        let added = hub
+            .add_caldav_sources(
+                "iCloud",
+                "joe@icloud.example.com",
+                "old-app-password",
+                ContextKind::Personal,
+                vec![DiscoveredCalendar {
+                    name: "Familie".into(),
+                    url: "https://caldav.icloud.com/123/calendars/family/".into(),
+                    color_hex: "#F5C542".into(),
+                    writable: true,
+                }],
+            )
+            .expect("caldav");
+        let caldav_id = hub
+            .config()
+            .calendar_sources
+            .iter()
+            .find(|source| source.id == added[0])
+            .expect("caldav source")
+            .account_id
+            .clone();
+        hub.add_google_calendar_sources(
+            "Google Work".into(),
+            Some("joe@work.example".into()),
+            ContextKind::Work,
+            &GoogleOAuthSecret {
+                client_id: "gcal-client-id".into(),
+                client_secret: Some("google-client-secret-value".into()),
+                refresh_token: "1//original-refresh".into(),
+                token_endpoint: None,
+            },
+            "https://www.googleapis.com/calendar/v3",
+            vec![GoogleCalendarInfo {
+                id: "primary".into(),
+                summary: "Arbeit".into(),
+                primary: true,
+                writable: true,
+                background_color: Some("#4285F4".into()),
+            }],
+        )
+        .expect("google");
+        let google_id = hub
+            .config()
+            .accounts
+            .iter()
+            .find(|account| account.display_name == "Google Work")
+            .expect("google account")
+            .id
+            .clone();
+
+        hub.select_settings_account(caldav_id.clone());
+        let caldav = hub.settings_account_detail().expect("caldav detail");
+        assert!(
+            caldav
+                .actions
+                .contains(&SettingsAccountAction::SignInAgain)
+        );
+        assert_eq!(
+            hub.settings_account_action_label(SettingsAccountAction::SignInAgain),
+            "Erneut anmelden"
+        );
+        let form = hub
+            .settings_account_reauthentication_form(&caldav_id)
+            .expect("caldav form");
+        assert_eq!(
+            form.identity,
+            "joe@icloud.example.com · https://caldav.icloud.com/123/calendars/family/"
+        );
+
+        hub.resolve_interface_language("en");
+        hub.select_settings_account(google_id.clone());
+        let google = hub.settings_account_detail().expect("google detail");
+        assert!(
+            google
+                .actions
+                .contains(&SettingsAccountAction::SignInAgain)
+        );
+        assert_eq!(
+            hub.settings_account_action_label(SettingsAccountAction::SignInAgain),
+            "Sign in again"
+        );
+        let form = hub
+            .settings_account_reauthentication_form(&google_id)
+            .expect("google form");
+        assert_eq!(form.identity, "joe@work.example");
+    }
+
+    #[test]
+    fn committing_reauthentication_keeps_the_account_and_replaces_the_secret() {
+        use xbabel_calendar::caldav::DiscoveredCalendar;
+
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+        let added = hub
+            .add_caldav_sources(
+                "iCloud",
+                "joe@icloud.example.com",
+                "old-app-password",
+                ContextKind::Personal,
+                vec![DiscoveredCalendar {
+                    name: "Familie".into(),
+                    url: "https://caldav.icloud.com/123/calendars/family/".into(),
+                    color_hex: "#F5C542".into(),
+                    writable: true,
+                }],
+            )
+            .expect("caldav");
+        let account_id = hub
+            .config()
+            .calendar_sources
+            .iter()
+            .find(|source| source.id == added[0])
+            .expect("caldav source")
+            .account_id
+            .clone();
+        hub.select_settings_account(account_id.clone());
+        hub.commit_settings_account_reauthentication(&account_id, "new-app-password")
+            .expect("replace secret");
+
+        assert_eq!(hub.config().accounts.len(), 1);
+        assert_eq!(hub.config().accounts[0].id, account_id);
+        assert_eq!(
+            hub.config().calendar_sources[0].username.as_deref(),
+            Some("joe@icloud.example.com")
+        );
+        assert_eq!(
+            hub.config().calendar_sources[0].url,
+            "https://caldav.icloud.com/123/calendars/family/"
+        );
+        let detail = hub.settings_account_detail().expect("detail");
+        assert_eq!(detail.account_id, account_id);
+        assert_eq!(
+            detail.identity,
+            "joe@icloud.example.com · https://caldav.icloud.com/123/calendars/family/"
+        );
+        let stored = hub
+            .secrets()
+            .get_secret(&caldav_secret_key(&account_id))
+            .expect("secret read")
+            .expect("secret present");
+        assert_eq!(stored, "new-app-password");
+    }
+
+    #[test]
+    fn reauthentication_replaces_only_that_accounts_secret() {
+        use xbabel_calendar::google::GoogleOAuthSecret;
+        use xbabel_core::{
+            AccountId, AddressBookSourceConfig, AddressBookSourceKind, CalendarSourceConfig,
+            CalendarSourceKind, ContextKind, MailSourceConfig, MailSourceKind, MatrixAccountConfig,
+            ProviderKind, SipEndpointConfig, SipTransport, SlackAccountConfig, TalkAccountConfig,
+        };
+        use xbabel_store::AccountConfig;
+
+        let account_id = AccountId("google-1".into());
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let config = HubConfig {
+            accounts: vec![AccountConfig {
+                id: account_id.clone(),
+                display_name: "Google Work".into(),
+                provider: ProviderKind::ExternalPlugin("google-calendar".into()),
+                context: ContextKind::Work,
+            }],
+            calendar_sources: vec![CalendarSourceConfig {
+                id: "cal-google".into(),
+                account_id: account_id.clone(),
+                kind: CalendarSourceKind::GoogleCalendar,
+                context: ContextKind::Work,
+                name: "Arbeit".into(),
+                color_hex: "#4285F4".into(),
+                enabled: true,
+                writable: true,
+                url: "https://www.googleapis.com/calendar/v3/calendars/primary".into(),
+                username: Some("joe@work.example".into()),
+            }],
+            mail_sources: vec![MailSourceConfig {
+                id: "mail-1".into(),
+                account_id: account_id.clone(),
+                kind: MailSourceKind::Imap,
+                context: ContextKind::Work,
+                name: "Posteingang".into(),
+                enabled: true,
+                url: "imap.example.ch".into(),
+                username: Some("joe@work.example".into()),
+                imap_port: Some(993),
+            }],
+            address_book_sources: vec![AddressBookSourceConfig {
+                id: "ab-1".into(),
+                account_id: account_id.clone(),
+                kind: AddressBookSourceKind::CardDav,
+                context: ContextKind::Work,
+                name: "Kontakte".into(),
+                enabled: true,
+                url: "https://carddav.example.ch".into(),
+                username: Some("joe@work.example".into()),
+            }],
+            sip_endpoints: vec![SipEndpointConfig {
+                id: "sip-1".into(),
+                account_id: account_id.clone(),
+                context: ContextKind::Work,
+                name: "Büro".into(),
+                enabled: true,
+                registrar: "sip.example.ch".into(),
+                username: "4144".into(),
+                transport: SipTransport::Udp,
+                stun_url: None,
+            }],
+            matrix_accounts: vec![MatrixAccountConfig {
+                id: "matrix-1".into(),
+                account_id: account_id.clone(),
+                context: ContextKind::Work,
+                name: "Matrix".into(),
+                enabled: true,
+                homeserver_url: "https://matrix.example.ch".into(),
+                user_id: "@joe:example.ch".into(),
+                device_id: "XBL09".into(),
+            }],
+            slack_accounts: vec![SlackAccountConfig {
+                id: "slack-1".into(),
+                account_id: account_id.clone(),
+                context: ContextKind::Work,
+                name: "Slack".into(),
+                enabled: true,
+                team_id: "T123".into(),
+                team_name: "KMU-Hub".into(),
+                user_id: "U123".into(),
+            }],
+            talk_accounts: vec![TalkAccountConfig {
+                id: "talk-1".into(),
+                account_id: account_id.clone(),
+                context: ContextKind::Work,
+                name: "Talk".into(),
+                enabled: true,
+                base_url: "https://cloud.example.ch".into(),
+                username: "joe".into(),
+            }],
+            ..HubConfig::default()
+        };
+        let mut hub = HubController::boot(config, Box::new(store)).expect("boot");
+        let original = GoogleOAuthSecret {
+            client_id: "gcal-client-id".into(),
+            client_secret: Some("google-client-secret-value".into()),
+            refresh_token: "1//original-refresh".into(),
+            token_endpoint: None,
+        };
+        hub.secrets_mut()
+            .set_secret(
+                &google_secret_key(&account_id),
+                &serde_json::to_string(&original).expect("grant json"),
+            )
+            .expect("google secret");
+        for (key, value) in [
+            (caldav_secret_key(&account_id), "caldav-password-stays"),
+            (imap_secret_key(&account_id, "mail-1"), "imap-password-stays"),
+            (
+                carddav_secret_key(&account_id, "ab-1"),
+                "carddav-password-stays",
+            ),
+            (sip_secret_key(&account_id, "sip-1"), "sip-password-stays"),
+            (
+                matrix_secret_key(&account_id, "matrix-1"),
+                "matrix-secret-stays",
+            ),
+            (
+                slack_secret_key(&account_id, "slack-1"),
+                "slack-secret-stays",
+            ),
+            (talk_secret_key(&account_id, "talk-1"), "talk-secret-stays"),
+        ] {
+            hub.secrets_mut().set_secret(&key, value).expect("other secret");
+        }
+
+        hub.commit_settings_account_reauthentication(&account_id, "1//replacement-refresh")
+            .expect("replace grant");
+
+        let stored: GoogleOAuthSecret = serde_json::from_str(
+            &hub.secrets()
+                .get_secret(&google_secret_key(&account_id))
+                .expect("google read")
+                .expect("google present"),
+        )
+        .expect("grant still json");
+        assert_eq!(stored.client_id, "gcal-client-id");
+        assert_eq!(
+            stored.client_secret.as_deref(),
+            Some("google-client-secret-value")
+        );
+        assert_eq!(stored.refresh_token, "1//replacement-refresh");
+        assert_eq!(
+            hub.secrets()
+                .get_secret(&caldav_secret_key(&account_id))
+                .expect("caldav read")
+                .as_deref(),
+            Some("caldav-password-stays")
+        );
+        assert_eq!(
+            hub.secrets()
+                .get_secret(&imap_secret_key(&account_id, "mail-1"))
+                .expect("imap read")
+                .as_deref(),
+            Some("imap-password-stays")
+        );
+        assert_eq!(
+            hub.secrets()
+                .get_secret(&carddav_secret_key(&account_id, "ab-1"))
+                .expect("carddav read")
+                .as_deref(),
+            Some("carddav-password-stays")
+        );
+        assert_eq!(
+            hub.secrets()
+                .get_secret(&sip_secret_key(&account_id, "sip-1"))
+                .expect("sip read")
+                .as_deref(),
+            Some("sip-password-stays")
+        );
+        assert_eq!(
+            hub.secrets()
+                .get_secret(&matrix_secret_key(&account_id, "matrix-1"))
+                .expect("matrix read")
+                .as_deref(),
+            Some("matrix-secret-stays")
+        );
+        assert_eq!(
+            hub.secrets()
+                .get_secret(&slack_secret_key(&account_id, "slack-1"))
+                .expect("slack read")
+                .as_deref(),
+            Some("slack-secret-stays")
+        );
+        assert_eq!(
+            hub.secrets()
+                .get_secret(&talk_secret_key(&account_id, "talk-1"))
+                .expect("talk read")
+                .as_deref(),
+            Some("talk-secret-stays")
+        );
+        let detail = hub.settings_account_detail().expect("detail");
+        assert_eq!(detail.identity, "joe@work.example");
+        assert_eq!(
+            hub.config().calendar_sources[0].url,
+            "https://www.googleapis.com/calendar/v3/calendars/primary"
+        );
+    }
+
+    #[test]
+    fn teams_plugin_and_secretless_ics_omit_reauthentication() {
+        use xbabel_core::{
+            AccountId, CalendarSourceConfig, CalendarSourceKind, ContextKind, PluginAccountConfig,
+            ProviderKind,
+        };
+        use xbabel_store::AccountConfig;
+
+        let teams_id = AccountId("teams:org:1".into());
+        let plugin_id = AccountId("plugin-1".into());
+        let ics_id = AccountId("ics-1".into());
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let config = HubConfig {
+            accounts: vec![
+                AccountConfig {
+                    id: teams_id.clone(),
+                    display_name: "Example AG".into(),
+                    provider: ProviderKind::TeamsOrg,
+                    context: ContextKind::Work,
+                },
+                AccountConfig {
+                    id: plugin_id.clone(),
+                    display_name: "Chat-Plugin".into(),
+                    provider: ProviderKind::ExternalPlugin("demo".into()),
+                    context: ContextKind::Work,
+                },
+                AccountConfig {
+                    id: ics_id.clone(),
+                    display_name: "Feiertage ZH".into(),
+                    provider: ProviderKind::ExternalPlugin("ics".into()),
+                    context: ContextKind::Personal,
+                },
+            ],
+            calendar_sources: vec![CalendarSourceConfig {
+                id: "src-ics".into(),
+                account_id: ics_id.clone(),
+                kind: CalendarSourceKind::IcsFeed,
+                context: ContextKind::Personal,
+                name: "Feiertage ZH".into(),
+                color_hex: "#475569".into(),
+                enabled: true,
+                writable: false,
+                url: "https://feiertage.ch/zh.ics".into(),
+                username: None,
+            }],
+            plugin_accounts: vec![PluginAccountConfig {
+                id: "src-plugin-1".into(),
+                account_id: plugin_id.clone(),
+                context: ContextKind::Work,
+                name: "Chat-Plugin".into(),
+                enabled: true,
+                command: "/usr/bin/true".into(),
+                args: Vec::new(),
+            }],
+            ..HubConfig::default()
+        };
+        let mut hub = HubController::boot(config, Box::new(store)).expect("boot");
+        hub.secrets_mut()
+            .set_secret(
+                &xbabel_core::outlook_graph_secret_key(&teams_id),
+                "eyJhbGciOi-teams-access-token",
+            )
+            .expect("graph token");
+
+        hub.select_settings_account(teams_id.clone());
+        let teams = hub.settings_account_detail().expect("teams detail");
+        assert!(
+            teams
+                .actions
+                .contains(&SettingsAccountAction::OpenTeamsWindow)
+        );
+        assert_eq!(
+            hub.settings_account_action_label(SettingsAccountAction::OpenTeamsWindow),
+            "Fenster öffnen"
+        );
+        assert!(!teams.actions.contains(&SettingsAccountAction::SignInAgain));
+        assert!(hub
+            .settings_account_reauthentication_form(&teams_id)
+            .is_none());
+
+        hub.select_settings_account(plugin_id.clone());
+        let plugin = hub.settings_account_detail().expect("plugin detail");
+        assert!(!plugin.actions.contains(&SettingsAccountAction::SignInAgain));
+        assert!(hub
+            .settings_account_reauthentication_form(&plugin_id)
+            .is_none());
+
+        hub.select_settings_account(ics_id.clone());
+        let ics = hub.settings_account_detail().expect("ics detail");
+        assert!(!ics.actions.contains(&SettingsAccountAction::SignInAgain));
+        assert!(hub.settings_account_reauthentication_form(&ics_id).is_none());
+    }
+
+    #[test]
+    fn reauthentication_keeps_teams_token_cookie_and_client_secret_off_plain_storage() {
+        use xbabel_calendar::google::{GoogleCalendarInfo, GoogleOAuthSecret};
+        use xbabel_teams::TeamsAccountKind;
+
+        struct DiagnosticsGuard;
+        impl Drop for DiagnosticsGuard {
+            fn drop(&mut self) {
+                xbabel_core::diagnostics::clear_installed_for_test();
+            }
+        }
+
+        let token = "eyJhbGciOi-teams-access-token";
+        let cookie = "ESTSAUTH=teams-session-cookie";
+        let client_secret = "google-client-secret-value";
+        let refresh = "1//replacement-refresh-token";
+
+        let dir = tempfile::tempdir().expect("tempdir");
+        xbabel_core::diagnostics::clear_installed_for_test();
+        let _guard = DiagnosticsGuard;
+        xbabel_core::diagnostics::install_in(dir.path());
+
+        let config_path = dir.path().join("config.toml");
+        let sqlite_path = dir.path().join("hub.sqlite");
+        let store = SqliteHubStore::open(&sqlite_path).expect("sqlite");
+        let mut hub = HubController::boot_with_secrets(
+            HubConfig::default(),
+            Some(config_path.clone()),
+            Box::new(store),
+            Box::new(InMemorySecretStore::default()),
+        )
+        .expect("boot");
+        let teams = hub
+            .add_teams_account("Example AG", TeamsAccountKind::Org, ContextKind::Work)
+            .expect("teams");
+        hub.secrets_mut()
+            .set_secret(
+                &xbabel_core::outlook_graph_secret_key(&teams.account_id),
+                token,
+            )
+            .expect("graph token");
+        let google = hub
+            .add_google_calendar_sources(
+                "Google Work".into(),
+                Some("joe@work.example".into()),
+                ContextKind::Work,
+                &GoogleOAuthSecret {
+                    client_id: "gcal-client-id".into(),
+                    client_secret: Some(client_secret.into()),
+                    refresh_token: "1//original-refresh".into(),
+                    token_endpoint: None,
+                },
+                "https://www.googleapis.com/calendar/v3",
+                vec![GoogleCalendarInfo {
+                    id: "primary".into(),
+                    summary: "Arbeit".into(),
+                    primary: true,
+                    writable: true,
+                    background_color: Some("#4285F4".into()),
+                }],
+            )
+            .expect("google");
+        let google_id = google[0].account_id.clone();
+        hub.commit_settings_account_reauthentication(&google_id, refresh)
+            .expect("replace grant");
+        let teams_commit = hub.commit_settings_account_reauthentication(&teams.account_id, cookie);
+        assert!(teams_commit.is_err());
+
+        let stored = hub
+            .secrets()
+            .get_secret(&google_secret_key(&google_id))
+            .expect("secret read")
+            .expect("grant present");
+        assert!(stored.contains(client_secret), "{stored}");
+        assert!(stored.contains(refresh), "{stored}");
+        assert!(!stored.contains(cookie), "{stored}");
+        assert!(!stored.contains(token), "{stored}");
+        assert_eq!(
+            hub.secrets()
+                .get_secret(&xbabel_core::outlook_graph_secret_key(&teams.account_id))
+                .expect("graph read")
+                .as_deref(),
+            Some(token)
+        );
+
+        let config_text = std::fs::read_to_string(&config_path).expect("config.toml");
+        let sqlite_bytes = std::fs::read(&sqlite_path).expect("sqlite bytes");
+        let sqlite_text = String::from_utf8_lossy(&sqlite_bytes);
+        let log_path = dir.path().join("diagnostics.log");
+        let log_text = std::fs::read_to_string(&log_path).unwrap_or_default();
+        for secret in [token, cookie, client_secret, refresh] {
+            assert!(!config_text.contains(secret), "{secret}");
+            assert!(!sqlite_text.contains(secret), "{secret}");
+            assert!(!log_text.contains(secret), "{secret}");
+        }
+    }
+
+    #[test]
+    fn arming_account_removal_leaves_the_account_its_secrets_sources_and_history() {
+        use xbabel_core::{
+            AccountId, CalendarSourceConfig, CalendarSourceKind, ChannelSummary, ContextKind,
+            ConversationKind, ConversationSummary, DraftProposal, DraftProposalKind, ProviderKind,
+        };
+        use xbabel_store::{AccountConfig, DraftStore, HubStore};
+
+        let account_id = AccountId("teams:org:1".into());
+        let config = HubConfig {
+            accounts: vec![AccountConfig {
+                id: account_id.clone(),
+                display_name: "Example AG".into(),
+                provider: ProviderKind::TeamsOrg,
+                context: ContextKind::Work,
+            }],
+            calendar_sources: vec![CalendarSourceConfig {
+                id: "src-teams-1".into(),
+                account_id: account_id.clone(),
+                kind: CalendarSourceKind::OutlookTeams,
+                context: ContextKind::Work,
+                name: "Kalender".into(),
+                color_hex: "#60A5FA".into(),
+                enabled: true,
+                writable: true,
+                url: "https://graph.microsoft.com/v1.0/me/calendar".into(),
+                username: Some("joe@example.com".into()),
+            }],
+            ..HubConfig::default()
+        };
+        let mut store = SqliteHubStore::open_in_memory().expect("store");
+        store
+            .upsert_conversation(&ConversationSummary {
+                id: "chat-ada".into(),
+                account_id: account_id.clone(),
+                context: ContextKind::Work,
+                kind: ConversationKind::Direct,
+                title: "Ada Lovelace".into(),
+                unread_count: 1,
+                latest_line: "Ship the hub".into(),
+                presence: None,
+            })
+            .expect("seed conversation");
+        store
+            .upsert_channel(&ChannelSummary {
+                id: "channel-ops".into(),
+                account_id: account_id.clone(),
+                title: "Ops".into(),
+                unread_count: 2,
+                latest_line: "Stand-up".into(),
+            })
+            .expect("seed channel");
+        store
+            .create_draft(&DraftProposal {
+                id: "draft-stays".into(),
+                kind: DraftProposalKind::ChatReply,
+                context_id: ContextKind::Work,
+                account_id: account_id.clone(),
+                conversation_id: Some("chat-ada".into()),
+                body: "Antwort an Ada".into(),
+                event_id: None,
+                title: None,
+                start_epoch_secs: None,
+                end_epoch_secs: None,
+                description: None,
+                location: None,
+            })
+            .expect("seed draft");
+        let mut hub = HubController::boot(config, Box::new(store)).expect("boot");
+        hub.secrets_mut()
+            .set_secret(&caldav_secret_key(&account_id), "app-password-stays")
+            .expect("secret");
+
+        let question = hub
+            .arm_settings_account_removal(&account_id)
+            .expect("armed");
+        assert_eq!(question.account_id, account_id);
+
+        assert_eq!(hub.config().accounts.len(), 1);
+        assert_eq!(hub.config().accounts[0].display_name, "Example AG");
+        assert_eq!(hub.config().calendar_sources.len(), 1);
+        assert_eq!(hub.config().calendar_sources[0].id, "src-teams-1");
+        assert_eq!(
+            hub.secrets()
+                .get_secret(&caldav_secret_key(&account_id))
+                .expect("secret read")
+                .as_deref(),
+            Some("app-password-stays")
+        );
+        assert_eq!(
+            hub.visible_conversations()
+                .iter()
+                .map(|chat| chat.title.as_str())
+                .collect::<Vec<_>>(),
+            vec!["Ada Lovelace"]
+        );
+        assert_eq!(
+            hub.visible_channels()
+                .iter()
+                .map(|channel| channel.title.as_str())
+                .collect::<Vec<_>>(),
+            vec!["Ops"]
+        );
+        let drafts = hub.list_drafts_for_active_context().expect("drafts");
+        assert_eq!(
+            drafts
+                .iter()
+                .map(|draft| draft.id.as_str())
+                .collect::<Vec<_>>(),
+            vec!["draft-stays"]
+        );
+    }
+
+    #[test]
+    fn armed_account_removal_names_the_hub_label_and_what_will_go_away() {
+        use xbabel_core::{AccountId, ContextKind, ProviderKind};
+        use xbabel_store::AccountConfig;
+
+        let account_id = AccountId("teams:org:1".into());
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let config = HubConfig {
+            accounts: vec![AccountConfig {
+                id: account_id.clone(),
+                display_name: "Example AG".into(),
+                provider: ProviderKind::TeamsOrg,
+                context: ContextKind::Work,
+            }],
+            ..HubConfig::default()
+        };
+        let mut hub = HubController::boot(config, Box::new(store)).expect("boot");
+        let question = hub
+            .arm_settings_account_removal(&account_id)
+            .expect("armed");
+        assert_eq!(question.label, "Example AG");
+        assert_eq!(
+            question.prompt,
+            "«Example AG»: Quellen, Schlüsselbund-Geheimnisse und die lokale Historie dieses Kontos gehen verloren."
+        );
+
+        hub.resolve_interface_language("en");
+        let question = hub
+            .settings_account_removal_question()
+            .expect("still armed");
+        assert_eq!(question.label, "Example AG");
+        assert_eq!(
+            question.prompt,
+            "«Example AG»: sources, keyring secrets, and the local history of this Account will go away."
+        );
+    }
+
+    #[test]
+    fn armed_removal_replaces_delete_with_disconnect_and_cancel() {
+        use xbabel_core::{AccountId, ContextKind, ProviderKind};
+        use xbabel_store::AccountConfig;
+
+        let account_id = AccountId("teams:org:1".into());
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let config = HubConfig {
+            accounts: vec![AccountConfig {
+                id: account_id.clone(),
+                display_name: "Example AG".into(),
+                provider: ProviderKind::TeamsOrg,
+                context: ContextKind::Work,
+            }],
+            ..HubConfig::default()
+        };
+        let mut hub = HubController::boot(config, Box::new(store)).expect("boot");
+        hub.select_settings_account(account_id.clone());
+        let before = hub.settings_account_detail().expect("detail");
+        assert!(before.actions.contains(&SettingsAccountAction::Remove));
+        assert_eq!(
+            hub.settings_account_action_label(SettingsAccountAction::Remove),
+            "Konto löschen"
+        );
+
+        hub.arm_settings_account_removal(&account_id)
+            .expect("armed");
+        let armed = hub.settings_account_detail().expect("armed detail");
+        assert!(!armed.actions.contains(&SettingsAccountAction::Remove));
+        assert!(armed.actions.contains(&SettingsAccountAction::Disconnect));
+        assert!(armed.actions.contains(&SettingsAccountAction::CancelRemoval));
+        assert_eq!(
+            hub.settings_account_action_label(SettingsAccountAction::Disconnect),
+            "Trennen"
+        );
+        assert_eq!(
+            hub.settings_account_action_label(SettingsAccountAction::CancelRemoval),
+            "Abbrechen"
+        );
+
+        hub.resolve_interface_language("en");
+        let english = hub.settings_account_detail().expect("english detail");
+        assert!(english.actions.contains(&SettingsAccountAction::Disconnect));
+        assert!(english.actions.contains(&SettingsAccountAction::CancelRemoval));
+        assert_eq!(
+            hub.settings_account_action_label(SettingsAccountAction::Disconnect),
+            "Disconnect"
+        );
+        assert_eq!(
+            hub.settings_account_action_label(SettingsAccountAction::CancelRemoval),
+            "Cancel"
+        );
+        assert_eq!(
+            hub.settings_account_action_label(SettingsAccountAction::Remove),
+            "Delete account"
+        );
+    }
+
+    #[test]
+    fn another_accounts_card_does_not_show_the_armed_removal_question() {
+        use xbabel_core::{AccountId, ContextKind, ProviderKind};
+        use xbabel_store::AccountConfig;
+
+        let armed_id = AccountId("teams:org:1".into());
+        let other_id = AccountId("teams:org:2".into());
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let config = HubConfig {
+            accounts: vec![
+                AccountConfig {
+                    id: armed_id.clone(),
+                    display_name: "Example AG".into(),
+                    provider: ProviderKind::TeamsOrg,
+                    context: ContextKind::Work,
+                },
+                AccountConfig {
+                    id: other_id.clone(),
+                    display_name: "Andere Firma".into(),
+                    provider: ProviderKind::TeamsOrg,
+                    context: ContextKind::Work,
+                },
+            ],
+            ..HubConfig::default()
+        };
+        let mut hub = HubController::boot(config, Box::new(store)).expect("boot");
+        hub.select_settings_account(armed_id.clone());
+        hub.arm_settings_account_removal(&armed_id)
+            .expect("armed");
+
+        hub.select_settings_account(other_id.clone());
+        assert!(hub.settings_account_removal_question().is_none());
+        let other = hub.settings_account_detail().expect("other detail");
+        assert_eq!(other.account_id, other_id);
+        assert!(other.actions.contains(&SettingsAccountAction::Remove));
+        assert!(!other.actions.contains(&SettingsAccountAction::Disconnect));
+        assert!(!other.actions.contains(&SettingsAccountAction::CancelRemoval));
+        assert_eq!(
+            hub.settings_account_action_label(SettingsAccountAction::Remove),
+            "Konto löschen"
+        );
+
+        hub.select_settings_account(armed_id.clone());
+        let question = hub
+            .settings_account_removal_question()
+            .expect("question stays on the armed card");
+        assert_eq!(question.account_id, armed_id);
+        assert_eq!(question.label, "Example AG");
+        let armed = hub.settings_account_detail().expect("armed detail");
+        assert!(armed.actions.contains(&SettingsAccountAction::Disconnect));
+        assert!(armed.actions.contains(&SettingsAccountAction::CancelRemoval));
+        assert!(!armed.actions.contains(&SettingsAccountAction::Remove));
+        assert_eq!(
+            hub.settings_account_action_label(SettingsAccountAction::Disconnect),
+            "Trennen"
+        );
+        assert_eq!(
+            hub.settings_account_action_label(SettingsAccountAction::CancelRemoval),
+            "Abbrechen"
+        );
+    }
+
+    #[test]
+    fn cancelling_account_removal_clears_the_question_and_keeps_the_account() {
+        use xbabel_core::{
+            AccountId, CalendarSourceConfig, CalendarSourceKind, ChannelSummary, ContextKind,
+            ConversationKind, ConversationSummary, DraftProposal, DraftProposalKind, ProviderKind,
+        };
+        use xbabel_store::{AccountConfig, DraftStore, HubStore};
+
+        let account_id = AccountId("teams:org:1".into());
+        let config = HubConfig {
+            accounts: vec![AccountConfig {
+                id: account_id.clone(),
+                display_name: "Example AG".into(),
+                provider: ProviderKind::TeamsOrg,
+                context: ContextKind::Work,
+            }],
+            calendar_sources: vec![CalendarSourceConfig {
+                id: "src-teams-1".into(),
+                account_id: account_id.clone(),
+                kind: CalendarSourceKind::OutlookTeams,
+                context: ContextKind::Work,
+                name: "Kalender".into(),
+                color_hex: "#60A5FA".into(),
+                enabled: true,
+                writable: true,
+                url: "https://graph.microsoft.com/v1.0/me/calendar".into(),
+                username: Some("joe@example.com".into()),
+            }],
+            ..HubConfig::default()
+        };
+        let mut store = SqliteHubStore::open_in_memory().expect("store");
+        store
+            .upsert_conversation(&ConversationSummary {
+                id: "chat-ada".into(),
+                account_id: account_id.clone(),
+                context: ContextKind::Work,
+                kind: ConversationKind::Direct,
+                title: "Ada Lovelace".into(),
+                unread_count: 1,
+                latest_line: "Ship the hub".into(),
+                presence: None,
+            })
+            .expect("seed conversation");
+        store
+            .upsert_channel(&ChannelSummary {
+                id: "channel-ops".into(),
+                account_id: account_id.clone(),
+                title: "Ops".into(),
+                unread_count: 1,
+                latest_line: "Stand-up".into(),
+            })
+            .expect("seed channel");
+        store
+            .create_draft(&DraftProposal {
+                id: "draft-stays".into(),
+                kind: DraftProposalKind::ChatReply,
+                context_id: ContextKind::Work,
+                account_id: account_id.clone(),
+                conversation_id: Some("chat-ada".into()),
+                body: "Antwort an Ada".into(),
+                event_id: None,
+                title: None,
+                start_epoch_secs: None,
+                end_epoch_secs: None,
+                description: None,
+                location: None,
+            })
+            .expect("seed draft");
+        let mut hub = HubController::boot(config, Box::new(store)).expect("boot");
+        hub.secrets_mut()
+            .set_secret(&caldav_secret_key(&account_id), "app-password-stays")
+            .expect("secret");
+        hub.select_settings_account(account_id.clone());
+        hub.arm_settings_account_removal(&account_id)
+            .expect("armed");
+
+        hub.cancel_settings_account_removal();
+
+        assert!(hub.settings_account_removal_question().is_none());
+        let detail = hub.settings_account_detail().expect("detail");
+        assert!(detail.actions.contains(&SettingsAccountAction::Remove));
+        assert!(!detail.actions.contains(&SettingsAccountAction::Disconnect));
+        assert_eq!(hub.config().accounts[0].display_name, "Example AG");
+        assert_eq!(hub.config().calendar_sources[0].id, "src-teams-1");
+        assert_eq!(
+            hub.secrets()
+                .get_secret(&caldav_secret_key(&account_id))
+                .expect("secret read")
+                .as_deref(),
+            Some("app-password-stays")
+        );
+        assert_eq!(hub.visible_conversations()[0].title, "Ada Lovelace");
+        assert_eq!(hub.visible_channels()[0].title, "Ops");
+        assert_eq!(
+            hub.list_drafts_for_active_context()
+                .expect("drafts")
+                .iter()
+                .map(|draft| draft.id.as_str())
+                .collect::<Vec<_>>(),
+            vec!["draft-stays"]
+        );
+    }
+
+    #[test]
+    fn disconnecting_removes_a_configured_account_and_a_source_only_account() {
+        use xbabel_core::{
+            AccountId, AddressBookSourceConfig, AddressBookSourceKind, CalendarSourceConfig,
+            CalendarSourceKind, ChannelSummary, ContextKind, ConversationKind, ConversationSummary,
+            DraftProposal, DraftProposalKind, MailSourceConfig, MailSourceKind,
+            MatrixAccountConfig, PluginAccountConfig, ProviderKind, SipEndpointConfig, SipTransport,
+            SlackAccountConfig, TalkAccountConfig,
+        };
+        use xbabel_store::{AccountConfig, DraftStore, HubStore};
+
+        let full_id = AccountId("acct:full".into());
+        let orphan_id = AccountId("ics-orphan".into());
+        let keep_id = AccountId("acct:keep".into());
+        let config = HubConfig {
+            accounts: vec![
+                AccountConfig {
+                    id: full_id.clone(),
+                    display_name: "Example AG".into(),
+                    provider: ProviderKind::TeamsOrg,
+                    context: ContextKind::Work,
+                },
+                AccountConfig {
+                    id: keep_id.clone(),
+                    display_name: "Andere Firma".into(),
+                    provider: ProviderKind::TeamsOrg,
+                    context: ContextKind::Personal,
+                },
+            ],
+            calendar_sources: vec![
+                CalendarSourceConfig {
+                    id: "cal-full".into(),
+                    account_id: full_id.clone(),
+                    kind: CalendarSourceKind::OutlookTeams,
+                    context: ContextKind::Work,
+                    name: "Kalender".into(),
+                    color_hex: "#60A5FA".into(),
+                    enabled: true,
+                    writable: true,
+                    url: "https://graph.microsoft.com/v1.0/me/calendar".into(),
+                    username: Some("joe@example.com".into()),
+                },
+                CalendarSourceConfig {
+                    id: "cal-orphan".into(),
+                    account_id: orphan_id.clone(),
+                    kind: CalendarSourceKind::IcsFeed,
+                    context: ContextKind::Personal,
+                    name: "Feiertage ZH".into(),
+                    color_hex: "#475569".into(),
+                    enabled: true,
+                    writable: false,
+                    url: "https://feiertage.ch/zh.ics".into(),
+                    username: None,
+                },
+                CalendarSourceConfig {
+                    id: "cal-keep".into(),
+                    account_id: keep_id.clone(),
+                    kind: CalendarSourceKind::OutlookTeams,
+                    context: ContextKind::Personal,
+                    name: "Anderer Kalender".into(),
+                    color_hex: "#94A3B8".into(),
+                    enabled: true,
+                    writable: true,
+                    url: "https://graph.microsoft.com/v1.0/me/calendar".into(),
+                    username: Some("other@ch.example.com".into()),
+                },
+            ],
+            mail_sources: vec![MailSourceConfig {
+                id: "mail-full".into(),
+                account_id: full_id.clone(),
+                kind: MailSourceKind::Imap,
+                context: ContextKind::Work,
+                name: "Posteingang".into(),
+                enabled: true,
+                url: "imap.example.ch".into(),
+                username: Some("joe".into()),
+                imap_port: Some(993),
+            }],
+            address_book_sources: vec![AddressBookSourceConfig {
+                id: "ab-full".into(),
+                account_id: full_id.clone(),
+                kind: AddressBookSourceKind::CardDav,
+                context: ContextKind::Work,
+                name: "Kontakte".into(),
+                enabled: true,
+                url: "https://contacts.example.ch".into(),
+                username: Some("joe".into()),
+            }],
+            sip_endpoints: vec![SipEndpointConfig {
+                id: "sip-full".into(),
+                account_id: full_id.clone(),
+                context: ContextKind::Work,
+                name: "Büro".into(),
+                enabled: true,
+                registrar: "sip.example.ch".into(),
+                username: "4144".into(),
+                transport: SipTransport::Udp,
+                stun_url: None,
+            }],
+            matrix_accounts: vec![MatrixAccountConfig {
+                id: "matrix-full".into(),
+                account_id: full_id.clone(),
+                context: ContextKind::Work,
+                name: "Matrix".into(),
+                enabled: true,
+                homeserver_url: "https://matrix.example.ch".into(),
+                user_id: "@joe:example.ch".into(),
+                device_id: "XBL09".into(),
+            }],
+            slack_accounts: vec![SlackAccountConfig {
+                id: "slack-full".into(),
+                account_id: full_id.clone(),
+                context: ContextKind::Work,
+                name: "Slack".into(),
+                enabled: true,
+                team_id: "T123".into(),
+                team_name: "KMU-Hub".into(),
+                user_id: "U123".into(),
+            }],
+            talk_accounts: vec![TalkAccountConfig {
+                id: "talk-full".into(),
+                account_id: full_id.clone(),
+                context: ContextKind::Work,
+                name: "Talk".into(),
+                enabled: true,
+                base_url: "https://cloud.example.ch".into(),
+                username: "joe".into(),
+            }],
+            plugin_accounts: vec![PluginAccountConfig {
+                id: "plugin-full".into(),
+                account_id: full_id.clone(),
+                context: ContextKind::Work,
+                name: "Plugin".into(),
+                enabled: true,
+                command: "/usr/bin/true".into(),
+                args: Vec::new(),
+            }],
+            ..HubConfig::default()
+        };
+        let mut store = SqliteHubStore::open_in_memory().expect("store");
+        for (id, account_id, title) in [
+            ("chat-full", full_id.clone(), "Full chat"),
+            ("chat-orphan", orphan_id.clone(), "Orphan chat"),
+            ("chat-keep", keep_id.clone(), "Keep chat"),
+        ] {
+            store
+                .upsert_conversation(&ConversationSummary {
+                    id: id.into(),
+                    account_id,
+                    context: ContextKind::Work,
+                    kind: ConversationKind::Direct,
+                    title: title.into(),
+                    unread_count: 0,
+                    latest_line: "line".into(),
+                    presence: None,
+                })
+                .expect("seed conversation");
+        }
+        for (id, account_id, title) in [
+            ("channel-full", full_id.clone(), "Full channel"),
+            ("channel-keep", keep_id.clone(), "Keep channel"),
+        ] {
+            store
+                .upsert_channel(&ChannelSummary {
+                    id: id.into(),
+                    account_id,
+                    title: title.into(),
+                    unread_count: 0,
+                    latest_line: "line".into(),
+                })
+                .expect("seed channel");
+        }
+        for (id, account_id) in [
+            ("draft-full", full_id.clone()),
+            ("draft-orphan", orphan_id.clone()),
+            ("draft-keep", keep_id.clone()),
+        ] {
+            store
+                .create_draft(&DraftProposal {
+                    id: id.into(),
+                    kind: DraftProposalKind::ChatReply,
+                    context_id: ContextKind::Work,
+                    account_id,
+                    conversation_id: None,
+                    body: "Entwurf".into(),
+                    event_id: None,
+                    title: None,
+                    start_epoch_secs: None,
+                    end_epoch_secs: None,
+                    description: None,
+                    location: None,
+                })
+                .expect("seed draft");
+        }
+        let mut hub = HubController::boot(config, Box::new(store)).expect("boot");
+        let secret_keys = [
+            caldav_secret_key(&full_id),
+            imap_secret_key(&full_id, "mail-full"),
+            carddav_secret_key(&full_id, "ab-full"),
+            sip_secret_key(&full_id, "sip-full"),
+            matrix_secret_key(&full_id, "matrix-full"),
+            slack_secret_key(&full_id, "slack-full"),
+            talk_secret_key(&full_id, "talk-full"),
+            caldav_secret_key(&orphan_id),
+            google_secret_key(&keep_id),
+        ];
+        for key in &secret_keys {
+            hub.secrets_mut()
+                .set_secret(key, "secret-stays-until-disconnect")
+                .expect("secret");
+        }
+
+        hub.arm_settings_account_removal(&full_id).expect("arm full");
+        hub.commit_settings_account_removal()
+            .expect("disconnect full");
+        assert!(hub.settings_account_removal_question().is_none());
+        let config = hub.config();
+        assert!(config.accounts.iter().all(|account| account.id != full_id));
+        assert!(config.accounts.iter().any(|account| account.id == keep_id));
+        assert!(config.calendar_sources.iter().all(|source| source.id != "cal-full"));
+        assert!(config.calendar_sources.iter().any(|source| source.id == "cal-orphan"));
+        assert!(config.calendar_sources.iter().any(|source| source.id == "cal-keep"));
+        assert!(config.mail_sources.is_empty());
+        assert!(config.address_book_sources.is_empty());
+        assert!(config.sip_endpoints.is_empty());
+        assert!(config.matrix_accounts.is_empty());
+        assert!(config.slack_accounts.is_empty());
+        assert!(config.talk_accounts.is_empty());
+        assert!(config.plugin_accounts.is_empty());
+        for key in &secret_keys[..7] {
+            assert_eq!(
+                hub.secrets().get_secret(key).expect("secret read"),
+                None,
+                "{key}"
+            );
+        }
+        assert!(hub.secrets().get_secret(&secret_keys[7]).expect("orphan secret").is_some());
+        assert!(hub.secrets().get_secret(&secret_keys[8]).expect("keep secret").is_some());
+        assert_eq!(
+            hub.visible_conversations()
+                .iter()
+                .map(|chat| chat.title.as_str())
+                .collect::<Vec<_>>(),
+            vec!["Keep chat", "Orphan chat"]
+        );
+        assert_eq!(
+            hub.visible_channels()
+                .iter()
+                .map(|channel| channel.title.as_str())
+                .collect::<Vec<_>>(),
+            vec!["Keep channel"]
+        );
+        assert_eq!(
+            hub.list_drafts_for_active_context()
+                .expect("drafts")
+                .iter()
+                .map(|draft| draft.id.as_str())
+                .collect::<Vec<_>>(),
+            vec!["draft-keep", "draft-orphan"]
+        );
+
+        hub.arm_settings_account_removal(&orphan_id)
+            .expect("arm orphan");
+        hub.commit_settings_account_removal()
+            .expect("disconnect orphan");
+        let config = hub.config();
+        assert!(config.accounts.iter().all(|account| account.id != orphan_id));
+        assert_eq!(config.accounts.len(), 1);
+        assert_eq!(config.accounts[0].id, keep_id);
+        assert_eq!(config.calendar_sources.len(), 1);
+        assert_eq!(config.calendar_sources[0].id, "cal-keep");
+        assert_eq!(
+            hub.secrets().get_secret(&secret_keys[7]).expect("orphan secret"),
+            None
+        );
+        assert!(hub.secrets().get_secret(&secret_keys[8]).expect("keep secret").is_some());
+        assert_eq!(
+            hub.visible_conversations()
+                .iter()
+                .map(|chat| chat.title.as_str())
+                .collect::<Vec<_>>(),
+            vec!["Keep chat"]
+        );
+        assert_eq!(
+            hub.list_drafts_for_active_context()
+                .expect("drafts")
+                .iter()
+                .map(|draft| draft.id.as_str())
+                .collect::<Vec<_>>(),
+            vec!["draft-keep"]
+        );
+    }
+
+    #[test]
+    fn disconnecting_stops_the_teams_session_and_clears_its_default_calendar() {
+        use std::sync::{Arc, Mutex};
+        use std::time::Duration;
+
+        use xbabel_core::{ChromiumProfileLock, RecordingProcessSpawner};
+        use xbabel_teams::TeamsAccountKind;
+        use xbabel_teams::session::{TeamsLaunchMode, TeamsSessionManager};
+
+        let spawn = RecordingProcessSpawner::with_binary("chromium-test");
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+        let removed = hub
+            .add_teams_account("Example AG", TeamsAccountKind::Org, ContextKind::Work)
+            .expect("org");
+        let kept = hub
+            .add_teams_account("Microsoft Privat", TeamsAccountKind::Personal, ContextKind::Personal)
+            .expect("personal");
+        let kept_source = hub
+            .add_ics_source(
+                "Feiertage ZH",
+                "https://feiertage.ch/zh.ics",
+                ContextKind::Personal,
+                "#475569",
+            )
+            .expect("ics");
+        hub.set_context_default_calendar(ContextKind::Work, Some("src-teams-1".into()))
+            .expect("work default");
+        hub.set_context_default_calendar(ContextKind::Personal, Some(kept_source.clone()))
+            .expect("personal default");
+        let profiles = tempfile::tempdir().expect("profiles");
+        hub.attach_teams_runtime(TeamsSessionManager::with_runtime(
+            profiles.path().to_path_buf(),
+            Arc::new(Mutex::new(ChromiumProfileLock::default())),
+            Box::new(spawn),
+            Duration::ZERO,
+        ));
+        hub.open_hub(HubOpenMode::Interactive);
+        assert_eq!(
+            hub.teams_runtime().launch_mode(&removed.account_id),
+            Some(TeamsLaunchMode::Headless)
+        );
+        assert_eq!(
+            hub.teams_runtime().launch_mode(&kept.account_id),
+            Some(TeamsLaunchMode::Headless)
+        );
+
+        hub.arm_settings_account_removal(&removed.account_id)
+            .expect("arm");
+        hub.commit_settings_account_removal()
+            .expect("disconnect");
+
+        assert_eq!(hub.teams_runtime().launch_mode(&removed.account_id), None);
+        assert!(
+            hub.teams_session_specs()
+                .iter()
+                .all(|spec| spec.account_id != removed.account_id)
+        );
+        assert_eq!(
+            hub.teams_runtime().launch_mode(&kept.account_id),
+            Some(TeamsLaunchMode::Headless)
+        );
+        assert_eq!(hub.config().work_default_calendar_id, None);
+        assert_eq!(
+            hub.config().personal_default_calendar_id.as_deref(),
+            Some(kept_source.as_str())
+        );
+    }
+
+    #[test]
+    fn disconnecting_keeps_teams_token_cookie_and_client_secret_off_plain_storage() {
+        use xbabel_calendar::google::{GoogleCalendarInfo, GoogleOAuthSecret};
+        use xbabel_teams::TeamsAccountKind;
+
+        struct DiagnosticsGuard;
+        impl Drop for DiagnosticsGuard {
+            fn drop(&mut self) {
+                xbabel_core::diagnostics::clear_installed_for_test();
+            }
+        }
+
+        let token = "eyJhbGciOi-teams-access-token";
+        let cookie = "ESTSAUTH=teams-session-cookie";
+        let client_secret = "google-client-secret-value";
+
+        let dir = tempfile::tempdir().expect("tempdir");
+        xbabel_core::diagnostics::clear_installed_for_test();
+        let _guard = DiagnosticsGuard;
+        xbabel_core::diagnostics::install_in(dir.path());
+
+        let config_path = dir.path().join("config.toml");
+        let sqlite_path = dir.path().join("hub.sqlite");
+        let store = SqliteHubStore::open(&sqlite_path).expect("sqlite");
+        let mut hub = HubController::boot_with_secrets(
+            HubConfig::default(),
+            Some(config_path.clone()),
+            Box::new(store),
+            Box::new(InMemorySecretStore::default()),
+        )
+        .expect("boot");
+        let teams = hub
+            .add_teams_account("Example AG", TeamsAccountKind::Org, ContextKind::Work)
+            .expect("teams");
+        hub.secrets_mut()
+            .set_secret(
+                &xbabel_core::outlook_graph_secret_key(&teams.account_id),
+                token,
+            )
+            .expect("graph token");
+        let google = hub
+            .add_google_calendar_sources(
+                "Google Work".into(),
+                Some("joe@work.example".into()),
+                ContextKind::Work,
+                &GoogleOAuthSecret {
+                    client_id: "gcal-client-id".into(),
+                    client_secret: Some(client_secret.into()),
+                    refresh_token: "1//original-refresh".into(),
+                    token_endpoint: None,
+                },
+                "https://www.googleapis.com/calendar/v3",
+                vec![GoogleCalendarInfo {
+                    id: "primary".into(),
+                    summary: "Arbeit".into(),
+                    primary: true,
+                    writable: true,
+                    background_color: Some("#4285F4".into()),
+                }],
+            )
+            .expect("google");
+        let google_id = google[0].account_id.clone();
+
+        hub.arm_settings_account_removal(&teams.account_id)
+            .expect("arm teams");
+        hub.commit_settings_account_removal()
+            .expect("disconnect teams");
+        hub.arm_settings_account_removal(&google_id)
+            .expect("arm google");
+        hub.commit_settings_account_removal()
+            .expect("disconnect google");
+
+        let config_text = std::fs::read_to_string(&config_path).expect("config.toml");
+        let sqlite_bytes = std::fs::read(&sqlite_path).expect("sqlite bytes");
+        let sqlite_text = String::from_utf8_lossy(&sqlite_bytes);
+        let log_path = dir.path().join("diagnostics.log");
+        let log_text = std::fs::read_to_string(&log_path).unwrap_or_default();
+        for secret in [token, cookie, client_secret] {
+            assert!(!config_text.contains(secret), "{secret}");
+            assert!(!sqlite_text.contains(secret), "{secret}");
+            assert!(!log_text.contains(secret), "{secret}");
+        }
     }
 }

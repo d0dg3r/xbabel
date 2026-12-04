@@ -267,6 +267,8 @@ pub struct HubController {
     settings_search_query: String,
     settings_studio_pane: settings_catalog::SettingsStudioPaneMode,
     pending_hub_backup_import: Option<Vec<u8>>,
+    /// **Account** whose removal question is armed. Absent means nothing is armed.
+    armed_account_removal: Option<AccountId>,
 }
 
 mod calendar;
@@ -442,6 +444,7 @@ impl HubController {
                 settings_catalog::OnboardingProviderKind::TeamsOrg,
             ),
             pending_hub_backup_import: None,
+            armed_account_removal: None,
         };
         hub.config.call_cockpit.normalize();
         hub.restore_persisted_chat_providers()?;
