@@ -195,6 +195,14 @@ impl HubController {
         visible
     }
 
+    /// Direct **Participant** email under a Chats or Today row, from the summary already in hand.
+    pub fn direct_participant_email_line(chat: &ConversationSummary) -> Option<String> {
+        if chat.kind != ConversationKind::Direct {
+            return None;
+        }
+        chat.direct_participant_email.clone()
+    }
+
     /// Org **Channel** list beside Conversations, under the owning **Account**'s **Context**.
     pub fn visible_channels(&self) -> Vec<&ChannelSummary> {
         let mut visible: Vec<&ChannelSummary> = self
@@ -654,6 +662,96 @@ impl HubController {
         self.chat_error.as_deref()
     }
 
+    /// «Weitere laden…» when a visible Account still has an older page under the cap.
+    pub fn load_more_conversations_label(&self) -> Option<&'static str> {
+        let offered = self
+            .chat_providers
+            .iter()
+            .any(|provider| self.account_can_load_more(provider.as_ref()));
+        if !offered {
+            return None;
+        }
+        Some(match self.interface_language {
+            InterfaceLanguage::German => "Weitere laden…",
+            InterfaceLanguage::English => "Load more…",
+        })
+    }
+
+    /// Append the next archive page for every visible Account that still has room.
+    pub fn load_more_conversations(&mut self) {
+        let targets: Vec<(AccountId, u32)> = self
+            .chat_providers
+            .iter()
+            .filter(|provider| self.account_can_load_more(provider.as_ref()))
+            .map(|provider| {
+                let account_id = provider.account_id().clone();
+                let next = self
+                    .conversation_pages_listed
+                    .get(&account_id)
+                    .copied()
+                    .unwrap_or(0)
+                    + 1;
+                (account_id, next)
+            })
+            .collect();
+        let mut errors = Vec::new();
+        for (account_id, page) in targets {
+            let listed = {
+                let Some(provider) = self
+                    .chat_providers
+                    .iter()
+                    .find(|provider| provider.account_id() == &account_id)
+                else {
+                    continue;
+                };
+                provider.list_conversation_page(page)
+            };
+            match listed {
+                Ok(rows) => {
+                    self.append_account_conversations(&account_id, rows);
+                    self.conversation_pages_listed.insert(account_id, page);
+                }
+                Err(err) if err.is_gated() => {}
+                Err(err) => errors.push(err.message),
+            }
+        }
+        self.chat_error = errors.into_iter().next();
+    }
+
+    fn account_can_load_more(&self, provider: &dyn ChatProvider) -> bool {
+        let account_id = provider.account_id();
+        if self.chat_account_disabled(account_id) {
+            return false;
+        }
+        let Some(context) = self
+            .config
+            .accounts
+            .iter()
+            .find(|account| &account.id == account_id)
+            .map(|account| account.context)
+        else {
+            return false;
+        };
+        if !self.context_filter.matches(context) {
+            return false;
+        }
+        let health = self
+            .observed_health
+            .get(account_id)
+            .copied()
+            .unwrap_or_else(|| provider.session_health());
+        if health != SessionHealth::Connected {
+            return false;
+        }
+        let listed = self
+            .conversation_pages_listed
+            .get(account_id)
+            .copied()
+            .unwrap_or(0);
+        (1..CONVERSATION_ARCHIVE_PAGE_CAP).contains(&listed)
+            && provider.has_conversation_page(listed + 1)
+    }
+
     #[cfg_attr(not(test), allow(dead_code))]
     pub fn directory_hits(&self) -> &[DirectorySearchHit] {
         &self.directory_hits
@@ -1000,17 +1098,42 @@ impl HubController {
             account_id: AccountId,
             health: SessionHealth,
             listed: Result<Vec<ConversationSummary>, String>,
+            list_error: Option<String>,
+            from_page_one: bool,
             channels: Result<Vec<ChannelSummary>, ProviderError>,
         }
 
         let snapshots: Vec<InboxSnapshot> = self
             .chat_providers
             .iter()
-            .map(|provider| InboxSnapshot {
-                account_id: provider.account_id().clone(),
-                health: provider.session_health(),
-                listed: provider.list_conversations().map_err(|err| err.message),
-                channels: provider.list_channels(),
+            .map(|provider| {
+                let account_id = provider.account_id().clone();
+                let health = self
+                    .observed_health
+                    .get(&account_id)
+                    .copied()
+                    .unwrap_or_else(|| provider.session_health());
+                let from_page_one =
+                    health == SessionHealth::Connected && provider.has_conversation_page(1);
+                let listed = if from_page_one {
+                    match provider.list_conversation_page(1) {
+                        Ok(list) => Ok(list),
+                        Err(err) if err.is_gated() => {
+                            provider.list_conversations().map_err(|err| err.message)
+                        }
+                        Err(err) => Err(err.message),
+                    }
+                } else {
+                    provider.list_conversations().map_err(|err| err.message)
+                };
+                InboxSnapshot {
+                    account_id,
+                    health,
+                    listed,
+                    list_error: provider.conversation_list_error(),
+                    from_page_one,
+                    channels: provider.list_channels(),
+                }
             })
             .collect();
 
@@ -1019,6 +1142,8 @@ impl HubController {
             account_id,
             health,
             listed,
+            list_error,
+            from_page_one,
             channels,
         } in snapshots
         {
@@ -1040,20 +1165,23 @@ impl HubController {
             if health != SessionHealth::Connected {
                 continue;
             }
-            if list.is_empty()
+            if let Some(message) = list_error {
+                errors.push(message);
+            }
+            let keep_cached = !from_page_one
+                && list.is_empty()
                 && self
                     .cached_conversations
                     .iter()
-                    .any(|chat| chat.account_id == account_id)
-            {
-                // Keep conversation cache; still refresh channels when the provider answers.
-            } else {
+                    .any(|chat| chat.account_id == account_id);
+            if !keep_cached {
                 let presence = self
                     .presence_providers
                     .iter()
                     .find(|provider| provider.account_id() == &account_id)
                     .and_then(|provider| provider.current_presence().ok());
                 self.replace_account_conversations(&account_id, list, presence, local_hour);
+                self.conversation_pages_listed.insert(account_id.clone(), 1);
             }
             match channels {
                 Ok(channels) => {
@@ -3057,6 +3185,27 @@ impl HubController {
         }
     }
 
+    fn append_account_conversations(
+        &mut self,
+        account_id: &AccountId,
+        list: Vec<ConversationSummary>,
+    ) {
+        for chat in list {
+            if &chat.account_id != account_id || !chat.kind.is_stored() {
+                continue;
+            }
+            if self
+                .cached_conversations
+                .iter()
+                .any(|existing| existing.id == chat.id)
+            {
+                continue;
+            }
+            let _ = self.store.upsert_conversation(&chat);
+            self.cached_conversations.push(chat);
+        }
+    }
+
     fn replace_account_channels(&mut self, account_id: &AccountId, list: Vec<ChannelSummary>) {
         self.cached_channels
             .retain(|channel| &channel.account_id != account_id);
@@ -3178,6 +3327,7 @@ mod tests {
                         unread_count: 0,
                         latest_line: "hi".into(),
                         presence: None,
+                        direct_participant_email: None,
                     },
                     ConversationSummary {
                         id: "19:bob_me@unq.gbl.spaces".into(),
@@ -3188,6 +3338,7 @@ mod tests {
                         unread_count: 0,
                         latest_line: "hey".into(),
                         presence: None,
+                        direct_participant_email: None,
                     },
                 ],
             )
@@ -4219,6 +4370,7 @@ mod tests {
                     unread_count: 0,
                     latest_line: "hi".into(),
                     presence: None,
+                    direct_participant_email: None,
                 }],
             )
             .with_my_user_id("me-personal"),
@@ -4270,6 +4422,7 @@ mod tests {
                     unread_count: 0,
                     latest_line: "hi".into(),
                     presence: None,
+                    direct_participant_email: None,
                 }],
             )
             .with_my_user_id("me-personal"),
@@ -4315,6 +4468,7 @@ mod tests {
                     unread_count: 0,
                     latest_line: "hi".into(),
                     presence: None,
+                    direct_participant_email: None,
                 }],
             )
             .with_my_user_id("me-personal"),
@@ -5357,5 +5511,146 @@ mod tests {
 
         hub.hangup_call(&org).expect("hangup");
         assert!(hub.call_health_indicator().is_none());
+    }
+
+    #[derive(Clone)]
+    struct OrgPageScript(std::sync::Arc<OrgPageAnswers>);
+
+    struct OrgPageAnswers {
+        answers: std::sync::Mutex<std::collections::VecDeque<(u16, serde_json::Value)>>,
+    }
+
+    impl xbabel_teams::teams_engine::chatsvc::messages::MessageTransport for OrgPageScript {
+        async fn send(
+            &self,
+            _request: xbabel_teams::teams_engine::session::Request,
+        ) -> xbabel_teams::teams_engine::chatsvc::Result<
+            xbabel_teams::teams_engine::session::ApiResponse,
+        > {
+            let (status, body) = self
+                .0
+                .answers
+                .lock()
+                .expect("answers")
+                .pop_front()
+                .unwrap_or((500, serde_json::json!({"error": "no scripted answer"})));
+            Ok(xbabel_teams::teams_engine::session::ApiResponse {
+                status,
+                body,
+                retry_after: None,
+            })
+        }
+    }
+
+    #[test]
+    fn hub_load_more_appends_the_org_providers_older_direct() {
+        let runtime = tokio::runtime::Builder::new_multi_thread()
+            .enable_all()
+            .build()
+            .expect("tokio runtime");
+        let transport = OrgPageScript(std::sync::Arc::new(OrgPageAnswers {
+            answers: std::sync::Mutex::new(
+                vec![
+                    (
+                        200,
+                        serde_json::json!({
+                            "conversations": [{
+                                "id": "19:ada_me@unq.gbl.spaces",
+                                "threadProperties": {
+                                    "productThreadType": "OneToOneChat",
+                                    "topic": "Ada Lovelace"
+                                },
+                                "properties": { "alerts": "0" },
+                                "lastMessage": { "content": "hello", "imdisplayname": "Ada Lovelace" }
+                            }],
+                            "_metadata": { "backwardLink": "https://chatsvc.test/older" }
+                        }),
+                    ),
+                    (
+                        200,
+                        serde_json::json!({
+                            "conversations": [{
+                                "id": "19:ada_me@unq.gbl.spaces",
+                                "threadProperties": {
+                                    "productThreadType": "OneToOneChat",
+                                    "topic": "Ada Lovelace"
+                                },
+                                "properties": { "alerts": "0" },
+                                "lastMessage": { "content": "hello", "imdisplayname": "Ada Lovelace" }
+                            }],
+                            "_metadata": { "backwardLink": "https://chatsvc.test/older" }
+                        }),
+                    ),
+                    (
+                        200,
+                        serde_json::json!({
+                            "conversations": [{
+                                "id": "19:grace_me@unq.gbl.spaces",
+                                "threadProperties": {
+                                    "productThreadType": "OneToOneChat",
+                                    "topic": "Grace Hopper"
+                                },
+                                "properties": { "alerts": "0" },
+                                "lastMessage": { "content": "older", "imdisplayname": "Grace Hopper" },
+                                "members": [{ "id": "8:orgid:grace-guid" }]
+                            }],
+                            "_metadata": {}
+                        }),
+                    ),
+                    (
+                        200,
+                        serde_json::json!({"value": [{
+                            "mri": "8:orgid:grace-guid",
+                            "objectId": "grace-guid",
+                            "email": "grace@example.com"
+                        }]}),
+                    ),
+                ]
+                .into(),
+            ),
+        }));
+        let provider = runtime
+            .block_on(TeamsOrgLibraryChat::fetch_with_transport(
+                transport,
+                AccountId("teams-org".into()),
+                "emea",
+                "account-mri",
+            ))
+            .expect("Org provider");
+        let org = AccountId("teams-org".into());
+        let config = HubConfig {
+            accounts: vec![AccountConfig {
+                id: org.clone(),
+                display_name: "Arbeit".into(),
+                provider: ProviderKind::TeamsOrg,
+                context: ContextKind::Work,
+            }],
+            ..HubConfig::default()
+        };
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(config, Box::new(store)).expect("boot");
+        hub.attach_org_library_chat(provider);
+        hub.refresh_live_inbox();
+
+        assert_eq!(hub.load_more_conversations_label(), Some("Weitere laden…"));
+        hub.load_more_conversations();
+
+        assert_eq!(
+            hub.visible_conversations()
+                .iter()
+                .map(|chat| chat.title.as_str())
+                .collect::<Vec<_>>(),
+            vec!["Ada Lovelace", "Grace Hopper"]
+        );
+        let grace = hub
+            .visible_conversations()
+            .into_iter()
+            .find(|chat| chat.id == "19:grace_me@unq.gbl.spaces")
+            .expect("grace")
+            .clone();
+        assert_eq!(
+            HubController::direct_participant_email_line(&grace).as_deref(),
+            Some("grace@example.com")
+        );
     }
 }

@@ -203,6 +203,7 @@ pub fn parse_chat_list(
                 unread_count: row["unread"].as_u64().unwrap_or(0) as u32,
                 latest_line: row["latest_line"].as_str().unwrap_or_default().to_string(),
                 presence: row["presence"].as_str().and_then(parse_presence_str),
+                direct_participant_email: None,
             })
         })
         .collect()

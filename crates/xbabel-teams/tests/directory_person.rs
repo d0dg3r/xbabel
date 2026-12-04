@@ -406,3 +406,119 @@ fn org_session_directory_transport_wires_into_org_library_chat() {
         .expect("blank query should short-circuit without network call");
     assert!(hits.is_empty());
 }
+
+struct ScriptedOrgTab {
+    answers: Arc<Mutex<VecDeque<Value>>>,
+}
+
+impl ScriptedOrgTab {
+    fn answering(answers: Vec<Value>) -> Arc<Self> {
+        Arc::new(Self {
+            answers: Arc::new(Mutex::new(answers.into())),
+        })
+    }
+}
+
+impl session::Transport for ScriptedOrgTab {
+    fn check(&self) -> session::BoxFuture<'_, session::Result<()>> {
+        Box::pin(async { Ok(()) })
+    }
+
+    fn open(
+        &self,
+        app: session::App,
+        _with_events: bool,
+    ) -> session::BoxFuture<'_, session::Result<Option<session::OpenedTab>>> {
+        let answers = Arc::clone(&self.answers);
+        Box::pin(async move {
+            if app != session::App::Teams {
+                return Ok(None);
+            }
+            let session::TabChannel {
+                control,
+                mut commands,
+                ..
+            } = session::TabChannel::new(false);
+            tokio::spawn(async move {
+                while let Some(command) = commands.recv().await {
+                    if command.method != "Runtime.evaluate" {
+                        command.respond(Ok(json!({})));
+                        continue;
+                    }
+                    let next = answers.lock().expect("answers").pop_front();
+                    match next {
+                        Some(value) => {
+                            command.respond(Ok(json!({"result": {"value": value}})));
+                        }
+                        None => command.respond(Ok(json!({}))),
+                    }
+                }
+            });
+            Ok(Some((control, None)))
+        })
+    }
+
+    fn wake(&self, _app: session::App) -> session::BoxFuture<'_, session::Result<()>> {
+        Box::pin(async { Ok(()) })
+    }
+
+    fn diagnose(&self) -> session::BoxFuture<'_, session::Result<session::Diagnosis>> {
+        Box::pin(async { Ok(session::Diagnosis::default()) })
+    }
+}
+
+#[tokio::test]
+async fn org_session_attach_fetches_the_first_page_on_the_live_transport() {
+    let tab = ScriptedOrgTab::answering(vec![
+        json!({"results": [{"status": 200, "body": {
+            "conversations": [{
+                "id": "19:ada_me@unq.gbl.spaces",
+                "threadProperties": {
+                    "productThreadType": "OneToOneChat",
+                    "topic": "Ada Lovelace"
+                },
+                "properties": { "alerts": "0" },
+                "lastMessage": { "content": "hello", "imdisplayname": "Ada Lovelace" },
+                "members": [
+                    { "id": "8:orgid:signed-in-guid" },
+                    { "id": "8:orgid:ada-guid" }
+                ]
+            }],
+            "_metadata": { "backwardLink": "https://chatsvc.test/older" }
+        }}]}),
+        json!({"results": [{"status": 200, "body": {"value": [{
+            "mri": "8:orgid:ada-guid",
+            "objectId": "ada-guid",
+            "email": "ada@example.com"
+        }]}}]}),
+    ]);
+    let session = session::Session::with_transport(tab, session::SessionConfig::default())
+        .await
+        .expect("org session");
+    let identity = SearchIdentity {
+        user_id: "signed-in-guid".into(),
+        tenant_id: "tenant-id".into(),
+    };
+
+    let provider = TeamsOrgLibraryChat::attach_live_session(
+        session,
+        AccountId("teams-org".into()),
+        identity,
+        "Joe Example",
+    )
+    .await
+    .expect("live Org attach fetches page 1");
+
+    let listed = provider.list_conversations().expect("page 1");
+    assert_eq!(listed.len(), 1);
+    assert_eq!(listed[0].title, "Ada Lovelace");
+    assert_eq!(
+        listed[0].direct_participant_email.as_deref(),
+        Some("ada@example.com")
+    );
+    assert!(provider.has_conversation_page(2));
+    let hits = provider
+        .search_directory_people("   ")
+        .expect("directory search stays on the same session identity");
+    assert!(hits.is_empty());
+}

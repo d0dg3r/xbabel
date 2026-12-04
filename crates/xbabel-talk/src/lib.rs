@@ -313,6 +313,7 @@ impl ChatProvider for TalkHttpChatProvider {
                 unread_count: room.unread.max(0) as u32,
                 latest_line,
                 presence: None,
+                direct_participant_email: None,
             });
         }
         Ok(filter_inbox_conversations(&out))

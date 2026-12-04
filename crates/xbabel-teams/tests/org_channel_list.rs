@@ -1,7 +1,7 @@
 //! Org Channel list from chatsvc — own list beside Conversations; no browser, no tokens.
 
 use std::collections::VecDeque;
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 
 use chatsvc::Result as ChatResult;
 use chatsvc::messages::MessageTransport;
@@ -23,6 +23,16 @@ impl MessageTransport for &Canned {
             body: self.answers.lock().unwrap().pop_front().unwrap_or_default(),
             retry_after: None,
         })
+    }
+}
+
+#[derive(Clone)]
+struct SharedCanned(Arc<Canned>);
+
+impl MessageTransport for SharedCanned {
+    async fn send(&self, request: Request) -> ChatResult<ApiResponse> {
+        let canned = &*self.0;
+        MessageTransport::send(&canned, request).await
     }
 }
 
@@ -96,9 +106,10 @@ async fn org_library_chat_provider_lists_channels_beside_conversations() {
     };
 
     let provider = TeamsOrgLibraryChat::fetch_with_transport(
-        &transport,
+        SharedCanned(Arc::new(transport)),
         AccountId("teams-org".into()),
         "emea",
+        "account-mri",
     )
     .await
     .expect("fetch Org library chat");

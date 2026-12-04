@@ -11,6 +11,7 @@ xbabel is a focused desktop communication and calendar hub written in Rust (GPUI
 - Review judgement calls: [CODING_STANDARDS.md](./CODING_STANDARDS.md)
 - Prototype spikes: [spikes/README.md](./spikes/README.md)
 - Brand assets: [assets/icons/](./assets/icons/)
+- Teams Org **Conversation** pages: `ChatListing` in `vendor/teams-engine/crates/chatsvc` (`first_page_url`, `backwardLink`). A Direct **Participant** email comes from `UserProfiles`, not from the list row.
 
 ## Engineering Workflow (AI Hero Skills)
 
@@ -24,7 +25,7 @@ Skills are installed locally under `.agents/skills/`. Cheat sheet (Situation →
 ## Quality & Security Rules
 
 - **TDD hard stop:** Follow [`.agents/skills/tdd/SKILL.md`](./.agents/skills/tdd/SKILL.md). «Mach weiter» / «zu Ende» never waives RED. Specs and tickets stay ahead of code; Hub-named ticket checkboxes need Hub-seam tests ([issue-tracker](./docs/agents/issue-tracker.md)).
-- **Quality gate:** `./scripts/quality-gate.sh` (`cargo … --locked`) before any Rust change is complete. One red/green cycle: `./scripts/cargo-test-one.sh <crate> <test>` (a filter that matches nothing is a failure). Mechanical bans: `./scripts/check-agent-guardrails.sh` (glossary IDs, fat tests, Settings catalog / discarded `InterfaceLanguage`, spaced `ui_settings` prose literals). Optional local hook: `git config core.hooksPath .githooks`.
+- **Quality gate:** `./scripts/quality-gate.sh` (`cargo … --locked`) before any Rust change is complete. One red/green cycle: `./scripts/cargo-test-one.sh <crate> <test>` (a filter that matches nothing is a failure). Mechanical bans: `./scripts/check-agent-guardrails.sh` (glossary IDs, fat tests, Settings catalog / discarded `InterfaceLanguage`, spaced `ui_settings` prose literals, casual «thread» in `docs/specs` and `docs/adr`). Optional local hook: `git config core.hooksPath .githooks`.
 - **implement-spec:** probe existing `feat/<slug>` before creating a branch; merge only while checked out on the recorded integration branch (or a throwaway merge worktree of it); delete ticket branches with `git -C <integration-worktree> branch -d` after each tip is an ancestor of that worktree's HEAD. `eval "$(./scripts/worktree-prep.sh)"` puts cargo in `target-shared/<branch>`. One `cargo` process per that directory. Parallel tickets that share one `ui_*.rs` shell file wait. See `.agents/skills/implement-spec/SKILL.md`.
 - **Zero-token Teams rule:** Never persist Microsoft Teams session tokens or cookies to plain files on disk; follow the isolated browser/WebView session model (ADR-0004 / ADR-0018).
 - **No secret leaks:** Never commit credentials, `.env` files, tokens, or local SQLite databases.

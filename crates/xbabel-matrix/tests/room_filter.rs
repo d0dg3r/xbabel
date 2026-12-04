@@ -17,6 +17,7 @@ fn summary(
         unread_count: 0,
         latest_line: String::new(),
         presence: None::<PresenceStatus>,
+        direct_participant_email: None,
     }
 }
 

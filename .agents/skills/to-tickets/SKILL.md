@@ -92,6 +92,7 @@ Do NOT close or modify any parent issue.
 **Status:** ready-for-agent
 
 - [ ] Hub-named criterion: observable on HubController / Hub UI (name the Hub behaviour) — or name the `surface` geometry seam when the Spec/ADR sets that seam
+- [ ] Session-attach criterion, when the slice wires a live **Session**: name the attach call. The headless test drives that attach, not only the fetch helper
 - [ ] Provider-only criterion (if any): name the Provider explicitly, not the Hub
 - [ ] Headless test at the seam each checkbox names
 - [ ] If the slice names content max-measure: assert **cap** semantics (fill width capped by the measure token), not only the literal pixel constant
@@ -115,6 +116,7 @@ The end-to-end behaviour this ticket makes work, from the user's perspective, no
 ## Acceptance criteria
 
 - [ ] Hub-named criterion tested on HubController / Hub UI (when the story names the Hub)
+- [ ] Session-attach criterion, when the slice wires a live **Session**: name the attach call. The headless test drives that attach, not only the fetch helper
 - [ ] Provider-only criterion names the Provider explicitly (when applicable)
 - [ ] Headless test at the seam each checkbox names
 

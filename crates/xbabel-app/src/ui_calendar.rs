@@ -275,6 +275,19 @@ impl XbabelHubView {
                 },
                 cx,
             ))
+            .children(self.hub.load_more_conversations_label().map(|label| {
+                Self::shell_action(
+                    "chat-load-more",
+                    label,
+                    surface::ShellAction::Refresh,
+                    &paints,
+                    |this, _, cx| {
+                        this.hub.load_more_conversations();
+                        cx.notify();
+                    },
+                    cx,
+                )
+            }))
             .children(self.hub.chat_error().map(|err| {
                 div()
                     .text_xs()
@@ -751,7 +764,24 @@ impl XbabelHubView {
                                             .items_center()
                                             .justify_between()
                                             .gap_2()
-                                            .child(Self::shell_text(body, chat.title.clone()))
+                                            .child(
+                                                v_flex()
+                                                    .gap_1()
+                                                    .child(Self::shell_text(
+                                                        body,
+                                                        chat.title.clone(),
+                                                    ))
+                                                    .when_some(
+                                                        HubController::direct_participant_email_line(
+                                                            chat,
+                                                        ),
+                                                        |title, email| {
+                                                            title.child(Self::shell_text(
+                                                                meta, email,
+                                                            ))
+                                                        },
+                                                    ),
+                                            )
                                             .child(
                                                 h_flex()
                                                     .gap_2()
@@ -1039,16 +1069,9 @@ impl XbabelHubView {
                                         &paints,
                                         cx,
                                     ))
-                                    .child(
-                                        v_flex()
-                                            .flex_1()
-                                            .min_h_0()
-                                            .justify_center()
-                                            .child(Self::shell_text(
-                                                meta,
-                                                self.hub.calls_empty_label(),
-                                            )),
-                                    ),
+                                    .child(v_flex().flex_1().min_h_0().justify_center().child(
+                                        Self::shell_text(meta, self.hub.calls_empty_label()),
+                                    )),
                             ),
                     )
                     .into_any_element()
@@ -2180,7 +2203,23 @@ impl XbabelHubView {
                                 .items_center()
                                 .justify_between()
                                 .gap_2()
-                                .child(inter_line(surface::TypeStep::Body, row.title.clone()))
+                                .child(
+                                    v_flex()
+                                        .gap_1()
+                                        .child(inter_line(
+                                            surface::TypeStep::Body,
+                                            row.title.clone(),
+                                        ))
+                                        .when_some(
+                                            row.direct_participant_email.clone(),
+                                            |title, email| {
+                                                title.child(inter_line(
+                                                    surface::TypeStep::Meta,
+                                                    email,
+                                                ))
+                                            },
+                                        ),
+                                )
                                 .child(
                                     h_flex()
                                         .gap_2()
@@ -2953,13 +2992,7 @@ impl XbabelHubView {
                         .child(self.hub.calendar_sync_notice(&msg)),
                 )
             })
-            .child(
-                div()
-                    .flex_1()
-                    .min_h_0()
-                    .min_w_0()
-                    .child(body),
-            )
+            .child(div().flex_1().min_h_0().min_w_0().child(body))
     }
     fn render_today_inspector(
         &self,
@@ -3333,8 +3366,7 @@ impl XbabelHubView {
         }
     }
     pub(crate) fn render_inspector(&self, cx: &mut Context<Self>) -> impl IntoElement {
-        let inspector_w =
-            surface::shell_geometry_px(surface::shell_geometry().inspector_width_px);
+        let inspector_w = surface::shell_geometry_px(surface::shell_geometry().inspector_width_px);
         v_flex()
             .w(inspector_w)
             .flex_none()

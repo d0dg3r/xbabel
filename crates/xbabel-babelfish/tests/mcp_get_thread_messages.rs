@@ -35,6 +35,7 @@ fn get_thread_messages_returns_latest_line_from_conversation_cache() {
             unread_count: 1,
             latest_line: "Ship on Friday".into(),
             presence: None,
+            direct_participant_email: None,
         })
         .expect("upsert");
 

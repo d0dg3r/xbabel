@@ -171,6 +171,7 @@ async fn org_library_chat_provider_opens_thread_send_and_mark_read() {
             unread_count: 2,
             latest_line: "Ship the hub".into(),
             presence: None,
+            direct_participant_email: None,
         }],
     )
     .with_display_name("Arbeit")
@@ -230,6 +231,7 @@ async fn org_library_chat_send_and_mark_read_with_transport_use_chatsvc() {
             unread_count: 1,
             latest_line: "hi".into(),
             presence: None,
+            direct_participant_email: None,
         }],
     )
     .with_display_name("Arbeit")

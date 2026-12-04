@@ -24,6 +24,7 @@ fn fake_talk_mark_read_clears_unread_count() {
         unread_count: 4,
         latest_line: "hi".into(),
         presence: None,
+        direct_participant_email: None,
     }];
     provider.mark_read("room").expect("mark_read");
     assert_eq!(provider.conversations[0].unread_count, 0);

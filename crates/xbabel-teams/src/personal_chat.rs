@@ -31,6 +31,7 @@ pub trait PersonalLivePageFetchTransport: Send + Sync {
         &self,
         runtime: &tokio::runtime::Handle,
         account_id: &AccountId,
+        signed_in_mri: &str,
     ) -> Result<Vec<ConversationSummary>, ProviderError>;
 
     fn latest_messages(
@@ -81,11 +82,13 @@ where
         &self,
         runtime: &tokio::runtime::Handle,
         account_id: &AccountId,
+        signed_in_mri: &str,
     ) -> Result<Vec<ConversationSummary>, ProviderError> {
         let transport = self.transport.clone();
         let account_id = account_id.clone();
+        let signed_in_mri = signed_in_mri.to_owned();
         run_on_runtime(runtime, move || async move {
-            list_personal_conversations(transport, &account_id).await
+            list_personal_conversations(transport, &account_id, &signed_in_mri).await
         })
     }
 
@@ -153,11 +156,18 @@ impl PersonalLivePageFetchTransport for PersonalSessionPageFetchTransport {
         &self,
         runtime: &tokio::runtime::Handle,
         account_id: &AccountId,
+        signed_in_mri: &str,
     ) -> Result<Vec<ConversationSummary>, ProviderError> {
         let session = self.session.clone();
         let account_id = account_id.clone();
+        let signed_in_mri = signed_in_mri.to_owned();
         run_on_runtime(runtime, move || async move {
-            list_personal_conversations(PersonalCookieTransport::new(&session), &account_id).await
+            list_personal_conversations(
+                PersonalCookieTransport::new(&session),
+                &account_id,
+                &signed_in_mri,
+            )
+            .await
         })
     }
 
@@ -230,6 +240,7 @@ pub fn open_personal_directory_person(
         unread_count: 0,
         latest_line: String::new(),
         presence: None,
+        direct_participant_email: None,
     };
     Ok((conversation, participant))
 }
@@ -352,6 +363,7 @@ fn directory_person_from_personal_profile(
 pub async fn list_personal_conversations<T: MessageTransport>(
     transport: T,
     account_id: &AccountId,
+    signed_in_mri: &str,
 ) -> Result<Vec<ConversationSummary>, ProviderError> {
     PersonalProtocol::new()
         .ensure_researched(PersonalOperation::ListConversations)
@@ -366,16 +378,25 @@ pub async fn list_personal_conversations<T: MessageTransport>(
             .map(|rows| rows.as_slice())
             .unwrap_or(&[]),
         account_id,
+        signed_in_mri,
     ))
 }
 
-fn summaries_from_csa_chats(rows: &[Value], account_id: &AccountId) -> Vec<ConversationSummary> {
+fn summaries_from_csa_chats(
+    rows: &[Value],
+    account_id: &AccountId,
+    signed_in_mri: &str,
+) -> Vec<ConversationSummary> {
     rows.iter()
-        .filter_map(|row| summary_from_csa_chat(row, account_id))
+        .filter_map(|row| summary_from_csa_chat(row, account_id, signed_in_mri))
         .collect()
 }
 
-fn summary_from_csa_chat(row: &Value, account_id: &AccountId) -> Option<ConversationSummary> {
+fn summary_from_csa_chat(
+    row: &Value,
+    account_id: &AccountId,
+    signed_in_mri: &str,
+) -> Option<ConversationSummary> {
     let id = row["id"].as_str()?.to_string();
     let kind = conversation_kind(row)?;
     if !kind.is_stored() {
@@ -427,7 +448,65 @@ fn summary_from_csa_chat(row: &Value, account_id: &AccountId) -> Option<Conversa
         unread_count,
         latest_line,
         presence: None,
+        direct_participant_email: direct_participant_email(row, signed_in_mri),
     })
+}
+
+/// Email of the other Direct **Participant** from CSA `members[].email`.
+/// The signed-in **Account** is `signed_in_mri` (the same identity directory search uses),
+/// and also the member who sent the latest message when `isLastMessageFromMe` is set.
+/// Missing email stays empty — no MRI stand-in.
+fn direct_participant_email(row: &Value, signed_in_mri: &str) -> Option<String> {
+    if conversation_kind(row) != Some(ConversationKind::Direct) {
+        return None;
+    }
+    let members = row.get("members")?.as_array()?;
+    let self_mri = signed_in_member_mri(row);
+    members.iter().find_map(|member| {
+        let mri = member.get("mri").and_then(Value::as_str);
+        if self_mri.is_some() && mri == self_mri {
+            return None;
+        }
+        if mri.is_some_and(|mri| same_account_mri(mri, signed_in_mri)) {
+            return None;
+        }
+        member
+            .get("email")
+            .and_then(Value::as_str)
+            .map(str::trim)
+            .filter(|email| !email.is_empty())
+            .map(str::to_owned)
+    })
+}
+
+fn same_account_mri(member_mri: &str, signed_in_mri: &str) -> bool {
+    member_mri == signed_in_mri || mri_object_id(member_mri) == mri_object_id(signed_in_mri)
+}
+
+fn mri_object_id(mri: &str) -> &str {
+    mri.strip_prefix("8:orgid:")
+        .or_else(|| mri.strip_prefix("8:live:"))
+        .unwrap_or(mri)
+}
+
+fn signed_in_member_mri(row: &Value) -> Option<&str> {
+    let from = row.pointer("/lastMessage/from").and_then(Value::as_str);
+    match row.get("isLastMessageFromMe").and_then(Value::as_bool) {
+        Some(true) => from,
+        Some(false) => {
+            let from = from?;
+            let members = row.get("members")?.as_array()?;
+            let mut others = members.iter().filter_map(|member| {
+                member
+                    .get("mri")
+                    .and_then(Value::as_str)
+                    .filter(|mri| *mri != from)
+            });
+            let self_mri = others.next()?;
+            others.next().is_none().then_some(self_mri)
+        }
+        None => None,
+    }
 }
 
 /// Fetch the latest Personal messages for one Conversation via page-fetch.
@@ -554,9 +633,11 @@ impl TeamsPersonalLibraryChat {
     pub async fn fetch_with_transport<T: MessageTransport>(
         transport: T,
         account_id: AccountId,
+        signed_in_mri: &str,
     ) -> Result<Self, ProviderError> {
-        let conversations = list_personal_conversations(transport, &account_id).await?;
-        Ok(Self::connected(account_id, conversations))
+        let conversations =
+            list_personal_conversations(transport, &account_id, signed_in_mri).await?;
+        Ok(Self::connected(account_id, conversations).with_my_user_id(signed_in_mri))
     }
 
     pub fn with_messages(mut self, conversation_id: &str, lines: Vec<ChatLine>) -> Self {
@@ -622,9 +703,11 @@ impl ChatProvider for TeamsPersonalLibraryChat {
 
     fn list_conversations(&self) -> Result<Vec<ConversationSummary>, ProviderError> {
         if let Some(live) = &self.live_page_fetch {
-            return live
-                .transport
-                .list_conversations(&live.runtime, &self.account_id);
+            return live.transport.list_conversations(
+                &live.runtime,
+                &self.account_id,
+                &self.my_user_id,
+            );
         }
         Ok(self.conversations.clone())
     }

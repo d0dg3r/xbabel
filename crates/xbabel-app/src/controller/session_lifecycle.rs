@@ -374,9 +374,9 @@ impl LiveTeamsBridge for TokioLiveTeamsBridge {
                         if enable_live_chat_sessions {
                             let dir_session = lib_session.session().clone();
                             let dir_account_id = account_id.clone();
-                            let dir_handle = handle.clone();
                             let dir_org_chats = std::sync::Arc::clone(&org_chats);
                             let dir_sender = sender.clone();
+                            let fetch_handle = handle.clone();
                             handle.spawn(async move {
                                 if let Ok((identity, display_name)) =
                                     xbabel_teams::org_chat::resolve_org_search_identity(
@@ -384,27 +384,34 @@ impl LiveTeamsBridge for TokioLiveTeamsBridge {
                                     )
                                     .await
                                 {
-                                    let my_user_id = identity.user_id.clone();
-                                    let live =
-                                        xbabel_teams::org_chat::OrgSessionDirectoryTransport::new(
-                                            dir_session,
-                                            identity,
-                                        );
-                                    let org_chat =
-                                        xbabel_teams::org_chat::TeamsOrgLibraryChat::connected(
-                                            dir_account_id.clone(),
-                                            Vec::new(),
+                                    // Page fetch keeps a non-Send chatsvc transport; run it on this worker.
+                                    let fetched = tokio::task::block_in_place(|| {
+                                        fetch_handle.block_on(
+                                            xbabel_teams::org_chat::TeamsOrgLibraryChat::attach_live_session(
+                                                dir_session,
+                                                dir_account_id.clone(),
+                                                identity,
+                                                display_name,
+                                            ),
                                         )
-                                        .with_my_user_id(my_user_id)
-                                        .with_display_name(display_name)
-                                        .with_live_directory(dir_handle, std::sync::Arc::new(live));
-                                    dir_org_chats
-                                        .lock()
-                                        .expect("org_chats lock")
-                                        .insert(dir_account_id.clone(), org_chat);
-                                    let _ = dir_sender.send(LiveTeamsEvent::OrgChatAttached {
-                                        account_id: dir_account_id,
                                     });
+                                    match fetched {
+                                        Ok(org_chat) => {
+                                            dir_org_chats
+                                                .lock()
+                                                .expect("org_chats lock")
+                                                .insert(dir_account_id.clone(), org_chat);
+                                            let _ = dir_sender.send(LiveTeamsEvent::OrgChatAttached {
+                                                account_id: dir_account_id,
+                                            });
+                                        }
+                                        Err(err) => {
+                                            let _ = dir_sender.send(LiveTeamsEvent::SessionFailed {
+                                                account_id: dir_account_id,
+                                                message: err.message,
+                                            });
+                                        }
+                                    }
                                 }
                             });
                         }
@@ -1288,6 +1295,7 @@ mod tests {
                 unread_count: 2,
                 latest_line: "Ship the hub".into(),
                 presence: None,
+                direct_participant_email: None,
             }],
         ));
         hub.attach_org_library_presence(TeamsOrgLibraryPresence::connected(
@@ -1310,6 +1318,7 @@ mod tests {
                 unread_count: 0,
                 latest_line: "hi".into(),
                 presence: None,
+                direct_participant_email: None,
             }],
         ));
         hub.attach_personal_library_presence(TeamsPersonalLibraryPresence::new(
@@ -1386,6 +1395,7 @@ mod tests {
                     unread_count: 0,
                     latest_line: "Ship the hub".into(),
                     presence: None,
+                    direct_participant_email: None,
                 }],
             )
             .with_conversation_messages(
@@ -2421,6 +2431,7 @@ mod tests {
             unread_count: 0,
             latest_line: "hi".into(),
             presence: None,
+            direct_participant_email: None,
         }
     }
 
@@ -3065,6 +3076,7 @@ mod tests {
                 unread_count: 0,
                 latest_line: "hi".into(),
                 presence: None,
+                direct_participant_email: None,
             }],
         ));
         hub.apply_personal_library_chat(TeamsPersonalLibraryChat::connected(
@@ -3078,6 +3090,7 @@ mod tests {
                 unread_count: 0,
                 latest_line: "hey".into(),
                 presence: None,
+                direct_participant_email: None,
             }],
         ));
         hub.refresh_live_inbox();
@@ -3183,6 +3196,7 @@ mod tests {
             unread_count: 1,
             latest_line: "prior message".into(),
             presence: None,
+            direct_participant_email: None,
         });
         hub.cached_conversations.push(ConversationSummary {
             id: "19:cached_personal@unq.gbl.spaces".into(),
@@ -3193,6 +3207,7 @@ mod tests {
             unread_count: 0,
             latest_line: "hi".into(),
             presence: None,
+            direct_participant_email: None,
         });
 
         let runtime = Arc::new(
@@ -3306,6 +3321,7 @@ mod tests {
             unread_count: 0,
             latest_line: "hi".into(),
             presence: None,
+            direct_participant_email: None,
         });
 
         let runtime = Arc::new(

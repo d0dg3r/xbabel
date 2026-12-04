@@ -74,11 +74,34 @@ impl fmt::Display for ProviderError {
 
 impl std::error::Error for ProviderError {}
 
+/// Conversation pages an Account may list, including the first page (ADR-0022).
+pub const CONVERSATION_ARCHIVE_PAGE_CAP: u32 = 5;
+
 /// Contract for reading and replying to `Conversation`s.
 pub trait ChatProvider {
     fn account_id(&self) -> &AccountId;
     fn session_health(&self) -> SessionHealth;
     fn list_conversations(&self) -> Result<Vec<ConversationSummary>, ProviderError>;
+
+    /// Profile-batch failure that must not discard summaries `list_conversations` already returned.
+    fn conversation_list_error(&self) -> Option<String> {
+        None
+    }
+
+    /// Whether this Account has archive page `page` (1-based).
+    /// Page 1 is `list_conversations`. Older pages are 2 and up.
+    /// Default false so a Provider without paging never offers «Weitere laden…».
+    fn has_conversation_page(&self, page: u32) -> bool {
+        let _ = page;
+        false
+    }
+
+    /// Summaries for archive page `page` (1-based). The Hub asks for pages after the first.
+    fn list_conversation_page(&self, page: u32) -> Result<Vec<ConversationSummary>, ProviderError> {
+        let _ = page;
+        Err(ProviderError::unsupported("list_conversation_page"))
+    }
+
     fn latest_messages(&self, conversation_id: &str) -> Result<Vec<ChatLine>, ProviderError>;
     fn send_text(&mut self, conversation_id: &str, text: &str) -> Result<(), ProviderError>;
     fn mark_read(&mut self, conversation_id: &str) -> Result<(), ProviderError>;

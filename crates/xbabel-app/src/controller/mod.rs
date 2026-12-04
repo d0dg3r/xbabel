@@ -21,10 +21,11 @@ pub(crate) use xbabel_calendar::sync::{
     write_outlook_event_to_source,
 };
 pub(crate) use xbabel_core::{
-    AccountId, CalendarSourceKind, CallProvider, CallState, ChannelSummary, ChatLine, ChatProvider,
-    ContextFilter, ContextKind, ConversationKind, ConversationSummary, MeetingLink,
-    MeetingPlatform, PersonMailIndex, PresenceProvider, PresenceStatus, ProviderError,
-    ProviderKind, RsvpStatus, SessionHealth, UnifiedEvent, detect_meeting_platform,
+    AccountId, CONVERSATION_ARCHIVE_PAGE_CAP, CalendarSourceKind, CallProvider, CallState,
+    ChannelSummary, ChatLine, ChatProvider, ContextFilter, ContextKind, ConversationKind,
+    ConversationSummary, MeetingLink, MeetingPlatform, PersonMailIndex, PresenceProvider,
+    PresenceStatus, ProviderError, ProviderKind, RsvpStatus, SessionHealth, UnifiedEvent,
+    detect_meeting_platform,
 };
 pub(crate) use xbabel_sip::{FakeSipRegistrar, SipRegistrar};
 pub(crate) use xbabel_stage::MeetingStageController;
@@ -184,6 +185,8 @@ pub struct HubController {
     anchor_date: NaiveDate,
     cached_events: Vec<UnifiedEvent>,
     cached_conversations: Vec<ConversationSummary>,
+    /// Archive pages already listed per Account. Page 1 is the sync snapshot.
+    conversation_pages_listed: HashMap<AccountId, u32>,
     cached_channels: Vec<ChannelSummary>,
     chat_providers: Vec<Box<dyn ChatProvider>>,
     call_providers: Vec<Box<dyn CallProvider>>,
@@ -350,6 +353,12 @@ impl HubController {
     ) -> Result<Self, StoreError> {
         let cached_events = store.list_events_in_range(i64::MIN / 2, i64::MAX / 2)?;
         let cached_conversations = store.list_conversations()?;
+        let mut conversation_pages_listed = HashMap::new();
+        for chat in &cached_conversations {
+            conversation_pages_listed
+                .entry(chat.account_id.clone())
+                .or_insert(1);
+        }
         let cached_channels = store.list_channels()?;
         let mut hub = Self {
             config,
@@ -366,6 +375,7 @@ impl HubController {
             anchor_date: Local::now().date_naive(),
             cached_events,
             cached_conversations,
+            conversation_pages_listed,
             cached_channels,
             chat_providers: Vec::new(),
             call_providers: Vec::new(),
@@ -873,6 +883,307 @@ mod tests {
     }
 
     #[test]
+    fn today_unread_shows_direct_participant_email_from_the_provider() {
+        use xbabel_core::{ConversationKind, SessionHealth};
+
+        let config = two_teams_config();
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(config, Box::new(store)).expect("boot");
+        let mut ada = chat_summary(
+            "ada",
+            "teams:org:1",
+            ContextKind::Work,
+            ConversationKind::Direct,
+            "Ada",
+            2,
+            "Ship the hub",
+        );
+        ada.direct_participant_email = Some("ada@example.com".into());
+        hub.attach_chat_provider(Box::new(FakeChat {
+            account_id: AccountId("teams:org:1".into()),
+            health: SessionHealth::Connected,
+            conversations: Ok(vec![ada]),
+            messages: Ok(Vec::new()),
+            send_error: None,
+        }));
+        hub.refresh_live_inbox();
+
+        let row = hub
+            .today_unread_column()
+            .rows
+            .into_iter()
+            .next()
+            .expect("unread row");
+        assert_eq!(
+            row.direct_participant_email.as_deref(),
+            Some("ada@example.com")
+        );
+    }
+
+    #[test]
+    fn chats_row_shows_direct_participant_email_from_the_provider() {
+        use xbabel_core::{ConversationKind, SessionHealth};
+
+        let config = two_teams_config();
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(config, Box::new(store)).expect("boot");
+        let mut ada = chat_summary(
+            "ada",
+            "teams:org:1",
+            ContextKind::Work,
+            ConversationKind::Direct,
+            "Ada",
+            2,
+            "Ship the hub",
+        );
+        ada.direct_participant_email = Some("ada@example.com".into());
+        hub.attach_chat_provider(Box::new(FakeChat {
+            account_id: AccountId("teams:org:1".into()),
+            health: SessionHealth::Connected,
+            conversations: Ok(vec![ada]),
+            messages: Ok(Vec::new()),
+            send_error: None,
+        }));
+        hub.refresh_live_inbox();
+
+        let ada = hub
+            .visible_conversations()
+            .into_iter()
+            .find(|chat| chat.id == "ada")
+            .expect("ada")
+            .clone();
+        assert_eq!(
+            HubController::direct_participant_email_line(&ada).as_deref(),
+            Some("ada@example.com")
+        );
+    }
+
+    #[test]
+    fn chats_group_row_omits_the_address_line() {
+        use xbabel_core::{ConversationKind, SessionHealth};
+
+        let config = two_teams_config();
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(config, Box::new(store)).expect("boot");
+        let mut team = chat_summary(
+            "team",
+            "teams:org:1",
+            ContextKind::Work,
+            ConversationKind::Group,
+            "Team",
+            1,
+            "standup",
+        );
+        team.direct_participant_email = Some("group@example.com".into());
+        hub.attach_chat_provider(Box::new(FakeChat {
+            account_id: AccountId("teams:org:1".into()),
+            health: SessionHealth::Connected,
+            conversations: Ok(vec![team]),
+            messages: Ok(Vec::new()),
+            send_error: None,
+        }));
+        hub.refresh_live_inbox();
+
+        let team = hub
+            .visible_conversations()
+            .into_iter()
+            .find(|chat| chat.id == "team")
+            .expect("team")
+            .clone();
+        assert_eq!(HubController::direct_participant_email_line(&team), None);
+    }
+
+    #[test]
+    fn chats_direct_without_email_omits_the_address_line() {
+        use xbabel_core::{ConversationKind, SessionHealth};
+
+        let config = two_teams_config();
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(config, Box::new(store)).expect("boot");
+        hub.attach_chat_provider(Box::new(FakeChat {
+            account_id: AccountId("teams:org:1".into()),
+            health: SessionHealth::Connected,
+            conversations: Ok(vec![chat_summary(
+                "ada",
+                "teams:org:1",
+                ContextKind::Work,
+                ConversationKind::Direct,
+                "Ada",
+                1,
+                "ping",
+            )]),
+            messages: Ok(Vec::new()),
+            send_error: None,
+        }));
+        hub.refresh_live_inbox();
+
+        let ada = hub
+            .visible_conversations()
+            .into_iter()
+            .find(|chat| chat.id == "ada")
+            .expect("ada")
+            .clone();
+        assert_eq!(HubController::direct_participant_email_line(&ada), None);
+    }
+
+    #[test]
+    fn direct_participant_email_line_reads_the_summary_in_hand() {
+        let chat = ConversationSummary {
+            id: "19:ada@unq.gbl.spaces".into(),
+            account_id: AccountId("teams-org".into()),
+            context: ContextKind::Work,
+            kind: ConversationKind::Direct,
+            title: "Ada Lovelace".into(),
+            unread_count: 0,
+            latest_line: String::new(),
+            presence: None,
+            direct_participant_email: Some("ada@example.com".into()),
+        };
+
+        assert_eq!(
+            HubController::direct_participant_email_line(&chat).as_deref(),
+            Some("ada@example.com")
+        );
+    }
+
+    #[test]
+    fn today_unread_group_omits_the_address_line() {
+        use xbabel_core::{ConversationKind, SessionHealth};
+
+        let config = two_teams_config();
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(config, Box::new(store)).expect("boot");
+        let mut team = chat_summary(
+            "team",
+            "teams:org:1",
+            ContextKind::Work,
+            ConversationKind::Group,
+            "Team",
+            3,
+            "standup",
+        );
+        team.direct_participant_email = Some("group@example.com".into());
+        hub.attach_chat_provider(Box::new(FakeChat {
+            account_id: AccountId("teams:org:1".into()),
+            health: SessionHealth::Connected,
+            conversations: Ok(vec![team]),
+            messages: Ok(Vec::new()),
+            send_error: None,
+        }));
+        hub.refresh_live_inbox();
+
+        let row = hub
+            .today_unread_column()
+            .rows
+            .into_iter()
+            .next()
+            .expect("unread row");
+        assert_eq!(row.direct_participant_email, None);
+    }
+
+    #[test]
+    fn today_unread_direct_without_email_omits_the_address_line() {
+        use xbabel_core::{ConversationKind, SessionHealth};
+
+        let config = two_teams_config();
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(config, Box::new(store)).expect("boot");
+        hub.attach_chat_provider(Box::new(FakeChat {
+            account_id: AccountId("teams:org:1".into()),
+            health: SessionHealth::Connected,
+            conversations: Ok(vec![chat_summary(
+                "ada",
+                "teams:org:1",
+                ContextKind::Work,
+                ConversationKind::Direct,
+                "Ada",
+                1,
+                "ping",
+            )]),
+            messages: Ok(Vec::new()),
+            send_error: None,
+        }));
+        hub.refresh_live_inbox();
+
+        let row = hub
+            .today_unread_column()
+            .rows
+            .into_iter()
+            .next()
+            .expect("unread row");
+        assert_eq!(row.direct_participant_email, None);
+    }
+
+    #[test]
+    fn today_unread_account_badge_stays_the_own_account_name() {
+        use xbabel_core::{ConversationKind, SessionHealth};
+
+        let config = two_teams_config();
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(config, Box::new(store)).expect("boot");
+        let mut ada = chat_summary(
+            "ada",
+            "teams:org:1",
+            ContextKind::Work,
+            ConversationKind::Direct,
+            "Ada",
+            2,
+            "Ship the hub",
+        );
+        ada.direct_participant_email = Some("ada@example.com".into());
+        hub.attach_chat_provider(Box::new(FakeChat {
+            account_id: AccountId("teams:org:1".into()),
+            health: SessionHealth::Connected,
+            conversations: Ok(vec![ada]),
+            messages: Ok(Vec::new()),
+            send_error: None,
+        }));
+        hub.refresh_live_inbox();
+
+        let row = hub
+            .today_unread_column()
+            .rows
+            .into_iter()
+            .next()
+            .expect("unread row");
+        assert_eq!(row.account_badge, "Work");
+    }
+
+    #[test]
+    fn chats_account_badge_stays_the_own_account_name() {
+        use xbabel_core::{ConversationKind, SessionHealth};
+
+        let config = two_teams_config();
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(config, Box::new(store)).expect("boot");
+        let mut ada = chat_summary(
+            "ada",
+            "teams:org:1",
+            ContextKind::Work,
+            ConversationKind::Direct,
+            "Ada",
+            2,
+            "Ship the hub",
+        );
+        ada.direct_participant_email = Some("ada@example.com".into());
+        hub.attach_chat_provider(Box::new(FakeChat {
+            account_id: AccountId("teams:org:1".into()),
+            health: SessionHealth::Connected,
+            conversations: Ok(vec![ada]),
+            messages: Ok(Vec::new()),
+            send_error: None,
+        }));
+        hub.refresh_live_inbox();
+
+        let chat = hub
+            .visible_conversations()
+            .into_iter()
+            .find(|chat| chat.id == "ada")
+            .expect("ada");
+        assert_eq!(hub.account_display_name(&chat.account_id), "Work");
+    }
+
+    #[test]
     fn sixth_unread_conversation_adds_an_action_that_opens_chats() {
         use xbabel_core::{ConversationKind, SessionHealth};
 
@@ -1133,6 +1444,7 @@ mod tests {
                     unread_count: 2,
                     latest_line: "Ship the hub".into(),
                     presence: None,
+                    direct_participant_email: None,
                 })
                 .expect("upsert direct");
             store
@@ -1145,6 +1457,7 @@ mod tests {
                     unread_count: 0,
                     latest_line: "Dinner?".into(),
                     presence: None,
+                    direct_participant_email: None,
                 })
                 .expect("upsert group");
             store
@@ -1157,6 +1470,7 @@ mod tests {
                     unread_count: 1,
                     latest_line: "Build finished".into(),
                     presence: None,
+                    direct_participant_email: None,
                 })
                 .expect("upsert bot");
             let channel = store.upsert_conversation(&ConversationSummary {
@@ -1168,6 +1482,7 @@ mod tests {
                 unread_count: 4,
                 latest_line: "stand-up".into(),
                 presence: None,
+                direct_participant_email: None,
             });
             assert!(channel.is_err(), "channels are not stored");
             let meeting = store.upsert_conversation(&ConversationSummary {
@@ -1179,6 +1494,7 @@ mod tests {
                 unread_count: 1,
                 latest_line: "notes".into(),
                 presence: None,
+                direct_participant_email: None,
             });
             assert!(meeting.is_err(), "meeting chats are not stored");
         }
@@ -1265,6 +1581,7 @@ mod tests {
                 unread_count: 1,
                 latest_line: "hi".into(),
                 presence: None,
+                direct_participant_email: None,
             }],
             vec![ChannelSummary {
                 id: "19:channel-general@thread.tacv2".into(),
@@ -1358,6 +1675,7 @@ mod tests {
                 unread_count: 2,
                 latest_line: "Ship the hub".into(),
                 presence: None,
+                direct_participant_email: None,
             }],
         ));
         hub.attach_chat_provider(Box::new(FakeChat {
@@ -1372,6 +1690,7 @@ mod tests {
                 unread_count: 0,
                 latest_line: "Dinner?".into(),
                 presence: None,
+                direct_participant_email: None,
             }]),
             messages: Ok(Vec::new()),
             send_error: None,
@@ -1416,6 +1735,7 @@ mod tests {
                 unread_count: 2,
                 latest_line: "Ship the hub".into(),
                 presence: None,
+                direct_participant_email: None,
             }],
         ));
         hub.attach_chat_provider(Box::new(FakeChat {
@@ -1430,6 +1750,7 @@ mod tests {
                 unread_count: 0,
                 latest_line: "Dinner?".into(),
                 presence: None,
+                direct_participant_email: None,
             }]),
             messages: Ok(Vec::new()),
             send_error: None,
@@ -1472,6 +1793,7 @@ mod tests {
                 unread_count: 2,
                 latest_line: "Ship the hub".into(),
                 presence: None,
+                direct_participant_email: None,
             }],
         ));
         hub.refresh_live_inbox();
@@ -1507,6 +1829,7 @@ mod tests {
                 unread_count: 2,
                 latest_line: "Ship the hub".into(),
                 presence: None,
+                direct_participant_email: None,
             }],
         ));
         hub.attach_chat_provider(Box::new(FakeChat {
@@ -1521,6 +1844,7 @@ mod tests {
                 unread_count: 0,
                 latest_line: "Dinner?".into(),
                 presence: None,
+                direct_participant_email: None,
             }]),
             messages: Ok(Vec::new()),
             send_error: None,
@@ -1568,6 +1892,7 @@ mod tests {
                     unread_count: 0,
                     latest_line: "hi".into(),
                     presence: None,
+                    direct_participant_email: None,
                 }],
             )
             .with_conversation_messages(
@@ -1684,6 +2009,7 @@ mod tests {
                 unread_count: 0,
                 latest_line: "Dinner?".into(),
                 presence: None,
+                direct_participant_email: None,
             }],
         ));
         hub.refresh_live_inbox();
@@ -1724,6 +2050,7 @@ mod tests {
                     unread_count: 0,
                     latest_line: "hi".into(),
                     presence: None,
+                    direct_participant_email: None,
                 }],
                 vec![ChannelSummary {
                     id: "19:channel-general@thread.tacv2".into(),
@@ -1792,6 +2119,7 @@ mod tests {
                 unread_count: 1,
                 latest_line: "hi".into(),
                 presence: None,
+                direct_participant_email: None,
             }],
         ));
         hub.refresh_live_inbox();
@@ -1836,6 +2164,7 @@ mod tests {
                     unread_count: 2,
                     latest_line: "Ship the hub".into(),
                     presence: None,
+                    direct_participant_email: None,
                 }],
             )
             .with_conversation_messages(
@@ -1904,6 +2233,7 @@ mod tests {
                     unread_count: 0,
                     latest_line: "hi".into(),
                     presence: None,
+                    direct_participant_email: None,
                 }],
             )
             .with_directory_hits(vec![DirectoryPerson {
@@ -1960,6 +2290,7 @@ mod tests {
                     unread_count: 1,
                     latest_line: "Ship the hub".into(),
                     presence: None,
+                    direct_participant_email: None,
                 }],
             )
             .with_directory_search_error("substrate people down"),
@@ -2128,6 +2459,7 @@ mod tests {
                     unread_count: 0,
                     latest_line: "hi".into(),
                     presence: None,
+                    direct_participant_email: None,
                 }],
             )
             .with_conversation_messages("19:ada_me@unq.gbl.spaces", Vec::new(), 0),
@@ -2178,6 +2510,7 @@ mod tests {
                 unread_count: 0,
                 latest_line: "hi".into(),
                 presence: None,
+                direct_participant_email: None,
             }],
         ));
         let log = Rc::new(RefCell::new(Vec::new()));
@@ -2307,6 +2640,7 @@ mod tests {
                 unread_count: 0,
                 latest_line: "hi".into(),
                 presence: None,
+                direct_participant_email: None,
             }],
         ));
         hub.attach_org_library_call(TeamsOrgLibraryCall::connected(
@@ -2363,6 +2697,7 @@ mod tests {
                 unread_count: 0,
                 latest_line: "hi".into(),
                 presence: None,
+                direct_participant_email: None,
             }],
         ));
         let log = Rc::new(RefCell::new(Vec::new()));
@@ -2425,6 +2760,7 @@ mod tests {
                 unread_count: 0,
                 latest_line: "hi".into(),
                 presence: None,
+                direct_participant_email: None,
             }],
         ));
         let log = Rc::new(RefCell::new(Vec::new()));
@@ -2513,6 +2849,7 @@ mod tests {
                 unread_count: 0,
                 latest_line: "hi".into(),
                 presence: None,
+                direct_participant_email: None,
             }],
         ));
         hub.attach_org_library_call(TeamsOrgLibraryCall::connected(
@@ -2606,6 +2943,7 @@ mod tests {
                 unread_count: 0,
                 latest_line: "hi".into(),
                 presence: None,
+                direct_participant_email: None,
             }],
         ));
         hub.attach_org_library_call(TeamsOrgLibraryCall::connected(
@@ -2702,6 +3040,7 @@ mod tests {
                     unread_count: 1,
                     latest_line: "Ship the hub".into(),
                     presence: None,
+                    direct_participant_email: None,
                 }],
             )
             .with_conversation_messages(
@@ -2732,6 +3071,7 @@ mod tests {
                     unread_count: 0,
                     latest_line: "Ship the hub".into(),
                     presence: None,
+                    direct_participant_email: None,
                 }],
             )
             .with_conversation_messages(
@@ -2772,6 +3112,7 @@ mod tests {
                     unread_count: 0,
                     latest_line: "Ship the hub".into(),
                     presence: None,
+                    direct_participant_email: None,
                 }],
             )
             .with_history_error("chatsvc history down"),
@@ -2812,6 +3153,7 @@ mod tests {
                     unread_count: 0,
                     latest_line: "Ship the hub".into(),
                     presence: None,
+                    direct_participant_email: None,
                 }],
             )
             .with_display_name("Arbeit")
@@ -2936,6 +3278,7 @@ mod tests {
             unread_count: unread,
             latest_line: line.into(),
             presence: Some(PresenceStatus::Away),
+            direct_participant_email: None,
         }
     }
 
@@ -3608,6 +3951,7 @@ mod tests {
                     unread_count: 0,
                     latest_line: "hi".into(),
                     presence: None,
+                    direct_participant_email: None,
                 }],
                 vec![ChannelSummary {
                     id: "general".into(),
@@ -4295,6 +4639,7 @@ mod tests {
                 unread_count: 1,
                 latest_line: "cached".into(),
                 presence: Some(PresenceStatus::Busy),
+                direct_participant_email: None,
             })
             .unwrap();
         let mut hub = HubController::boot(config, Box::new(store)).expect("boot");
@@ -4340,6 +4685,7 @@ mod tests {
                     unread_count: 4,
                     latest_line: "live".into(),
                     presence: Some(PresenceStatus::Busy),
+                    direct_participant_email: None,
                 },
                 ConversationSummary {
                     id: "bob".into(),
@@ -4350,6 +4696,7 @@ mod tests {
                     unread_count: 0,
                     latest_line: "there".into(),
                     presence: Some(PresenceStatus::Available),
+                    direct_participant_email: None,
                 },
             ]),
             messages: Ok(Vec::new()),
@@ -6476,6 +6823,7 @@ while True:
             unread_count: 0,
             latest_line: "hi".into(),
             presence: None,
+            direct_participant_email: None,
         }];
         matrix.messages.insert(
             "!dm:example.test".into(),
@@ -6509,6 +6857,7 @@ while True:
             unread_count: 0,
             latest_line: "hi".into(),
             presence: None,
+            direct_participant_email: None,
         }];
         failing.send_error = Some(ProviderError::new("homeserver down"));
         hub.attach_chat_provider(Box::new(failing));
@@ -6536,6 +6885,7 @@ while True:
             unread_count: 2,
             latest_line: "hi".into(),
             presence: None,
+            direct_participant_email: None,
         }];
         matrix.messages.insert(
             "!plain:example.test".into(),
@@ -6582,6 +6932,7 @@ while True:
             unread_count: 0,
             latest_line: "hi".into(),
             presence: None,
+            direct_participant_email: None,
         }];
         hub.attach_chat_provider(Box::new(matrix));
         // Seed cache while "connected" path already ran via add; push row manually via refresh with Connected first.
@@ -6595,6 +6946,7 @@ while True:
             unread_count: 0,
             latest_line: "hi".into(),
             presence: None,
+            direct_participant_email: None,
         }];
         hub.attach_chat_provider(Box::new(connected));
         hub.refresh_live_inbox();
@@ -6619,6 +6971,7 @@ while True:
             unread_count: 1,
             latest_line: "??".into(),
             presence: None,
+            direct_participant_email: None,
         }];
         matrix.undecryptable.insert("!e2ee:example.test".into());
         hub.attach_chat_provider(Box::new(matrix));
@@ -6684,6 +7037,7 @@ while True:
                 unread_count: 1,
                 latest_line: "hey".into(),
                 presence: None,
+                direct_participant_email: None,
             },
             ConversationSummary {
                 id: "!lobby:example.test".into(),
@@ -6694,6 +7048,7 @@ while True:
                 unread_count: 9,
                 latest_line: "noise".into(),
                 presence: None,
+                direct_participant_email: None,
             },
         ];
         hub.attach_chat_provider(Box::new(matrix));
@@ -7020,6 +7375,7 @@ while True:
             unread_count: 2,
             latest_line: "ping".into(),
             presence: None,
+            direct_participant_email: None,
         }];
         hub.attach_chat_provider(Box::new(talk));
         hub.set_talk_account_enabled(&talk_id, false)
@@ -7045,6 +7401,7 @@ while True:
                 unread_count: 2,
                 latest_line: "ping".into(),
                 presence: None,
+                direct_participant_email: None,
             },
             ConversationSummary {
                 id: "group-token".into(),
@@ -7055,6 +7412,7 @@ while True:
                 unread_count: 1,
                 latest_line: "agenda".into(),
                 presence: None,
+                direct_participant_email: None,
             },
         ];
         hub.attach_chat_provider(Box::new(talk));
@@ -7131,6 +7489,7 @@ while True:
             unread_count: 1,
             latest_line: "familie".into(),
             presence: None,
+            direct_participant_email: None,
         }];
         hub.attach_chat_provider(Box::new(talk));
 
@@ -7144,6 +7503,7 @@ while True:
             unread_count: 3,
             latest_line: "standup".into(),
             presence: None,
+            direct_participant_email: None,
         }];
         hub.attach_chat_provider(Box::new(slack));
 
@@ -7189,6 +7549,7 @@ while True:
                 unread_count: 0,
                 latest_line: "hi".into(),
                 presence: None,
+                direct_participant_email: None,
             },
             ConversationSummary {
                 id: "public-lobby".into(),
@@ -7199,6 +7560,7 @@ while True:
                 unread_count: 99,
                 latest_line: "spam".into(),
                 presence: None,
+                direct_participant_email: None,
             },
             ConversationSummary {
                 id: "changelog".into(),
@@ -7209,6 +7571,7 @@ while True:
                 unread_count: 1,
                 latest_line: "release".into(),
                 presence: None,
+                direct_participant_email: None,
             },
         ];
         hub.attach_chat_provider(Box::new(talk));
@@ -7268,6 +7631,7 @@ while True:
             unread_count: 2,
             latest_line: "hi".into(),
             presence: None,
+            direct_participant_email: None,
         }];
         talk.messages.insert(
             "room-token-ada".into(),
@@ -7302,6 +7666,7 @@ while True:
             unread_count: 2,
             latest_line: "hi".into(),
             presence: None,
+            direct_participant_email: None,
         }];
         talk.messages.insert(
             "room-token-ada".into(),
@@ -7351,6 +7716,7 @@ while True:
             unread_count: 0,
             latest_line: "hi".into(),
             presence: None,
+            direct_participant_email: None,
         }];
         talk.messages.insert(
             "room-token-ada".into(),
@@ -7389,6 +7755,7 @@ while True:
             unread_count: 0,
             latest_line: "hi".into(),
             presence: None,
+            direct_participant_email: None,
         }];
         talk.messages.insert(
             "room-token-ada".into(),
@@ -7415,6 +7782,7 @@ while True:
             unread_count: 0,
             latest_line: "hi".into(),
             presence: None,
+            direct_participant_email: None,
         }];
         failing.send_error = Some(ProviderError::new("talk send down"));
         hub.attach_chat_provider(Box::new(failing));
@@ -7443,6 +7811,7 @@ while True:
             unread_count: 0,
             latest_line: "hi".into(),
             presence: None,
+            direct_participant_email: None,
         }];
         hub.attach_chat_provider(Box::new(talk));
         hub.refresh_live_inbox();
@@ -7467,6 +7836,7 @@ while True:
             unread_count: 3,
             latest_line: "hi".into(),
             presence: None,
+            direct_participant_email: None,
         }];
         talk.history_error = Some(ProviderError::new("talk history down"));
         hub.attach_chat_provider(Box::new(talk));
@@ -7505,6 +7875,7 @@ while True:
             unread_count: 1,
             latest_line: "ok".into(),
             presence: None,
+            direct_participant_email: None,
         }];
         hub.attach_chat_provider(Box::new(talk));
         hub.refresh_live_inbox();
@@ -7535,6 +7906,7 @@ while True:
             unread_count: 2,
             latest_line: "ping".into(),
             presence: None,
+            direct_participant_email: None,
         }];
         hub.attach_chat_provider(Box::new(slack));
         hub.set_slack_account_enabled(&slack_id, false)
@@ -7593,6 +7965,7 @@ while True:
                 unread_count: 2,
                 latest_line: "ping".into(),
                 presence: None,
+                direct_participant_email: None,
             },
             ConversationSummary {
                 id: "G001".into(),
@@ -7603,6 +7976,7 @@ while True:
                 unread_count: 1,
                 latest_line: "private".into(),
                 presence: None,
+                direct_participant_email: None,
             },
         ];
         hub.attach_chat_provider(Box::new(slack));
@@ -7632,6 +8006,7 @@ while True:
             unread_count: 1,
             latest_line: "hey".into(),
             presence: None,
+            direct_participant_email: None,
         }];
         hub.attach_chat_provider(Box::new(slack));
 
@@ -7693,6 +8068,7 @@ while True:
             unread_count: 1,
             latest_line: "ok".into(),
             presence: None,
+            direct_participant_email: None,
         }];
         hub.attach_chat_provider(Box::new(slack));
         hub.refresh_live_inbox();
@@ -7722,6 +8098,7 @@ while True:
             unread_count: 2,
             latest_line: "hi".into(),
             presence: None,
+            direct_participant_email: None,
         }];
         slack.messages.insert(
             "D001".into(),
@@ -7756,6 +8133,7 @@ while True:
             unread_count: 2,
             latest_line: "hi".into(),
             presence: None,
+            direct_participant_email: None,
         }];
         slack.messages.insert(
             "D001".into(),
@@ -7805,6 +8183,7 @@ while True:
             unread_count: 0,
             latest_line: "hi".into(),
             presence: None,
+            direct_participant_email: None,
         }];
         slack.messages.insert(
             "D001".into(),
@@ -7842,6 +8221,7 @@ while True:
             unread_count: 0,
             latest_line: "hi".into(),
             presence: None,
+            direct_participant_email: None,
         }];
         slack.messages.insert(
             "D001".into(),
@@ -7868,6 +8248,7 @@ while True:
             unread_count: 0,
             latest_line: "hi".into(),
             presence: None,
+            direct_participant_email: None,
         }];
         failing.send_error = Some(ProviderError::new("slack send down"));
         hub.attach_chat_provider(Box::new(failing));
@@ -8213,5 +8594,757 @@ while True:
         assert!(fired.contains(&HotkeyId::Answer));
         assert!(fired.contains(&HotkeyId::Mute));
         assert!(fired.contains(&HotkeyId::Hangup));
+    }
+
+    struct PagedChat {
+        account_id: AccountId,
+        pages: Vec<Vec<ConversationSummary>>,
+        channels: Vec<ChannelSummary>,
+        older_error: Option<String>,
+    }
+
+    impl ChatProvider for PagedChat {
+        fn account_id(&self) -> &AccountId {
+            &self.account_id
+        }
+
+        fn session_health(&self) -> SessionHealth {
+            SessionHealth::Connected
+        }
+
+        fn list_conversations(&self) -> Result<Vec<ConversationSummary>, ProviderError> {
+            Ok(self.pages.first().cloned().unwrap_or_default())
+        }
+
+        fn latest_messages(&self, _conversation_id: &str) -> Result<Vec<ChatLine>, ProviderError> {
+            Ok(Vec::new())
+        }
+
+        fn send_text(&mut self, _conversation_id: &str, _text: &str) -> Result<(), ProviderError> {
+            Ok(())
+        }
+
+        fn mark_read(&mut self, _conversation_id: &str) -> Result<(), ProviderError> {
+            Ok(())
+        }
+
+        fn list_channels(&self) -> Result<Vec<ChannelSummary>, ProviderError> {
+            Ok(self.channels.clone())
+        }
+
+        fn has_conversation_page(&self, page: u32) -> bool {
+            let index = usize::try_from(page).unwrap_or(0);
+            index >= 1 && index <= self.pages.len()
+        }
+
+        fn list_conversation_page(
+            &self,
+            page: u32,
+        ) -> Result<Vec<ConversationSummary>, ProviderError> {
+            if page > 1
+                && let Some(message) = &self.older_error
+            {
+                return Err(ProviderError::new(message.clone()));
+            }
+            let index = usize::try_from(page).unwrap_or(0);
+            self.pages
+                .get(index.wrapping_sub(1))
+                .cloned()
+                .ok_or_else(|| ProviderError::new("keine weitere Conversation-Seite"))
+        }
+    }
+
+    fn archive_summary(
+        account: &str,
+        context: ContextKind,
+        id: &str,
+        title: &str,
+        kind: ConversationKind,
+    ) -> ConversationSummary {
+        ConversationSummary {
+            id: id.into(),
+            account_id: AccountId(account.into()),
+            context,
+            kind,
+            title: title.into(),
+            unread_count: 0,
+            latest_line: String::new(),
+            presence: None,
+            direct_participant_email: None,
+        }
+    }
+
+    #[test]
+    fn hub_shows_page_one_and_offers_load_more_when_a_visible_account_has_a_next_page() {
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(dual_teams_hub_config(), Box::new(store)).expect("boot");
+        hub.attach_chat_provider(Box::new(PagedChat {
+            account_id: AccountId("teams-org".into()),
+            pages: vec![
+                vec![archive_summary(
+                    "teams-org",
+                    ContextKind::Work,
+                    "19:ada@unq.gbl.spaces",
+                    "Ada Lovelace",
+                    ConversationKind::Direct,
+                )],
+                vec![archive_summary(
+                    "teams-org",
+                    ContextKind::Work,
+                    "19:grace@unq.gbl.spaces",
+                    "Grace Hopper",
+                    ConversationKind::Direct,
+                )],
+            ],
+            channels: Vec::new(),
+            older_error: None,
+        }));
+        hub.refresh_live_inbox();
+
+        assert_eq!(
+            hub.visible_conversations()
+                .iter()
+                .map(|chat| chat.title.as_str())
+                .collect::<Vec<_>>(),
+            vec!["Ada Lovelace"]
+        );
+        assert_eq!(hub.load_more_conversations_label(), Some("Weitere laden…"));
+    }
+
+    #[test]
+    fn hub_load_more_appends_the_next_conversation_page() {
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(dual_teams_hub_config(), Box::new(store)).expect("boot");
+        hub.attach_chat_provider(Box::new(PagedChat {
+            account_id: AccountId("teams-org".into()),
+            pages: vec![
+                vec![archive_summary(
+                    "teams-org",
+                    ContextKind::Work,
+                    "19:ada@unq.gbl.spaces",
+                    "Ada Lovelace",
+                    ConversationKind::Direct,
+                )],
+                vec![archive_summary(
+                    "teams-org",
+                    ContextKind::Work,
+                    "19:grace@unq.gbl.spaces",
+                    "Grace Hopper",
+                    ConversationKind::Direct,
+                )],
+            ],
+            channels: Vec::new(),
+            older_error: None,
+        }));
+        hub.refresh_live_inbox();
+        hub.load_more_conversations();
+
+        assert_eq!(
+            hub.visible_conversations()
+                .iter()
+                .map(|chat| chat.title.as_str())
+                .collect::<Vec<_>>(),
+            vec!["Ada Lovelace", "Grace Hopper"]
+        );
+    }
+
+    fn visible_titles(hub: &HubController) -> Vec<String> {
+        hub.visible_conversations()
+            .iter()
+            .map(|chat| chat.title.clone())
+            .collect()
+    }
+
+    #[test]
+    fn hub_load_more_in_context_all_appends_the_next_page_for_every_account() {
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(dual_teams_hub_config(), Box::new(store)).expect("boot");
+        hub.attach_chat_provider(Box::new(PagedChat {
+            account_id: AccountId("teams-org".into()),
+            pages: vec![
+                vec![archive_summary(
+                    "teams-org",
+                    ContextKind::Work,
+                    "19:ada@unq.gbl.spaces",
+                    "Ada Lovelace",
+                    ConversationKind::Direct,
+                )],
+                vec![archive_summary(
+                    "teams-org",
+                    ContextKind::Work,
+                    "19:grace@unq.gbl.spaces",
+                    "Grace Hopper",
+                    ConversationKind::Direct,
+                )],
+            ],
+            channels: Vec::new(),
+            older_error: None,
+        }));
+        hub.attach_chat_provider(Box::new(PagedChat {
+            account_id: AccountId("teams-personal".into()),
+            pages: vec![
+                vec![archive_summary(
+                    "teams-personal",
+                    ContextKind::Personal,
+                    "chat-family",
+                    "Family",
+                    ConversationKind::Group,
+                )],
+                vec![archive_summary(
+                    "teams-personal",
+                    ContextKind::Personal,
+                    "chat-holiday",
+                    "Holiday",
+                    ConversationKind::Group,
+                )],
+            ],
+            channels: Vec::new(),
+            older_error: None,
+        }));
+        hub.set_context_filter(ContextFilter::All);
+        hub.refresh_live_inbox();
+        hub.load_more_conversations();
+
+        assert_eq!(
+            visible_titles(&hub),
+            vec![
+                "Ada Lovelace".to_string(),
+                "Family".to_string(),
+                "Grace Hopper".to_string(),
+                "Holiday".to_string(),
+            ]
+        );
+    }
+
+    fn paged_chat(account: &str, pages: Vec<Vec<ConversationSummary>>) -> PagedChat {
+        PagedChat {
+            account_id: AccountId(account.into()),
+            pages,
+            channels: Vec::new(),
+            older_error: None,
+        }
+    }
+
+    fn boot_work_and_personal_archive() -> HubController {
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(dual_teams_hub_config(), Box::new(store)).expect("boot");
+        hub.attach_chat_provider(Box::new(paged_chat(
+            "teams-org",
+            vec![
+                vec![archive_summary(
+                    "teams-org",
+                    ContextKind::Work,
+                    "19:ada@unq.gbl.spaces",
+                    "Ada Lovelace",
+                    ConversationKind::Direct,
+                )],
+                vec![archive_summary(
+                    "teams-org",
+                    ContextKind::Work,
+                    "19:grace@unq.gbl.spaces",
+                    "Grace Hopper",
+                    ConversationKind::Direct,
+                )],
+            ],
+        )));
+        hub.attach_chat_provider(Box::new(paged_chat(
+            "teams-personal",
+            vec![
+                vec![archive_summary(
+                    "teams-personal",
+                    ContextKind::Personal,
+                    "chat-family",
+                    "Family",
+                    ConversationKind::Group,
+                )],
+                vec![archive_summary(
+                    "teams-personal",
+                    ContextKind::Personal,
+                    "chat-holiday",
+                    "Holiday",
+                    ConversationKind::Group,
+                )],
+            ],
+        )));
+        hub
+    }
+
+    #[test]
+    fn hub_load_more_in_work_context_appends_only_work_accounts() {
+        let mut hub = boot_work_and_personal_archive();
+        hub.set_context_filter(ContextFilter::Work);
+        hub.refresh_live_inbox();
+        hub.load_more_conversations();
+        hub.set_context_filter(ContextFilter::All);
+
+        assert_eq!(
+            visible_titles(&hub),
+            vec![
+                "Ada Lovelace".to_string(),
+                "Family".to_string(),
+                "Grace Hopper".to_string(),
+            ]
+        );
+    }
+
+    #[test]
+    fn hub_load_more_in_personal_context_appends_only_personal_accounts() {
+        let mut hub = boot_work_and_personal_archive();
+        hub.set_context_filter(ContextFilter::Personal);
+        hub.refresh_live_inbox();
+        hub.load_more_conversations();
+        hub.set_context_filter(ContextFilter::All);
+
+        assert_eq!(
+            visible_titles(&hub),
+            vec![
+                "Ada Lovelace".to_string(),
+                "Family".to_string(),
+                "Holiday".to_string(),
+            ]
+        );
+    }
+
+    #[test]
+    fn hub_hides_load_more_after_five_pages_for_that_account() {
+        let pages = (1..=6)
+            .map(|page| {
+                vec![archive_summary(
+                    "teams-org",
+                    ContextKind::Work,
+                    &format!("19:archive-{page}@unq.gbl.spaces"),
+                    &format!("Archive {page}"),
+                    ConversationKind::Direct,
+                )]
+            })
+            .collect();
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(dual_teams_hub_config(), Box::new(store)).expect("boot");
+        hub.attach_chat_provider(Box::new(paged_chat("teams-org", pages)));
+        hub.refresh_live_inbox();
+        for _ in 0..4 {
+            hub.load_more_conversations();
+        }
+
+        assert_eq!(
+            visible_titles(&hub),
+            (1..=5)
+                .map(|page| format!("Archive {page}"))
+                .collect::<Vec<_>>()
+        );
+        assert_eq!(hub.load_more_conversations_label(), None);
+        hub.load_more_conversations();
+        assert_eq!(
+            visible_titles(&hub),
+            (1..=5)
+                .map(|page| format!("Archive {page}"))
+                .collect::<Vec<_>>()
+        );
+    }
+
+    #[test]
+    fn hub_refresh_drops_load_more_depth_and_returns_to_page_one() {
+        let pages = (1..=3)
+            .map(|page| {
+                vec![archive_summary(
+                    "teams-org",
+                    ContextKind::Work,
+                    &format!("19:archive-{page}@unq.gbl.spaces"),
+                    &format!("Archive {page}"),
+                    ConversationKind::Direct,
+                )]
+            })
+            .collect();
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(dual_teams_hub_config(), Box::new(store)).expect("boot");
+        hub.attach_chat_provider(Box::new(paged_chat("teams-org", pages)));
+        hub.refresh_live_inbox();
+        hub.load_more_conversations();
+        hub.refresh_live_inbox();
+
+        assert_eq!(visible_titles(&hub), vec!["Archive 1".to_string()]);
+        assert_eq!(hub.load_more_conversations_label(), Some("Weitere laden…"));
+        hub.load_more_conversations();
+        assert_eq!(
+            visible_titles(&hub),
+            vec!["Archive 1".to_string(), "Archive 2".to_string()]
+        );
+    }
+
+    #[test]
+    fn hub_refresh_replaces_cached_conversations_with_an_empty_first_page() {
+        use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
+
+        struct RefreshingChat {
+            account_id: AccountId,
+            page_one_fetches: AtomicU32,
+            offers_older_page: AtomicBool,
+        }
+
+        impl ChatProvider for RefreshingChat {
+            fn account_id(&self) -> &AccountId {
+                &self.account_id
+            }
+
+            fn session_health(&self) -> SessionHealth {
+                SessionHealth::Connected
+            }
+
+            fn list_conversations(&self) -> Result<Vec<ConversationSummary>, ProviderError> {
+                Ok(vec![archive_summary(
+                    "teams-org",
+                    ContextKind::Work,
+                    "19:stale@unq.gbl.spaces",
+                    "Stale Cache",
+                    ConversationKind::Direct,
+                )])
+            }
+
+            fn latest_messages(
+                &self,
+                _conversation_id: &str,
+            ) -> Result<Vec<ChatLine>, ProviderError> {
+                Ok(Vec::new())
+            }
+
+            fn send_text(
+                &mut self,
+                _conversation_id: &str,
+                _text: &str,
+            ) -> Result<(), ProviderError> {
+                Ok(())
+            }
+
+            fn mark_read(&mut self, _conversation_id: &str) -> Result<(), ProviderError> {
+                Ok(())
+            }
+
+            fn list_channels(&self) -> Result<Vec<ChannelSummary>, ProviderError> {
+                Ok(Vec::new())
+            }
+
+            fn has_conversation_page(&self, page: u32) -> bool {
+                page == 1 || (page == 2 && self.offers_older_page.load(Ordering::SeqCst))
+            }
+
+            fn list_conversation_page(
+                &self,
+                page: u32,
+            ) -> Result<Vec<ConversationSummary>, ProviderError> {
+                if page == 1 {
+                    let fetch = self.page_one_fetches.fetch_add(1, Ordering::SeqCst);
+                    if fetch == 0 {
+                        self.offers_older_page.store(true, Ordering::SeqCst);
+                        return Ok(vec![archive_summary(
+                            "teams-org",
+                            ContextKind::Work,
+                            "19:ada@unq.gbl.spaces",
+                            "Ada Lovelace",
+                            ConversationKind::Direct,
+                        )]);
+                    }
+                    self.offers_older_page.store(false, Ordering::SeqCst);
+                    return Ok(Vec::new());
+                }
+                Ok(vec![archive_summary(
+                    "teams-org",
+                    ContextKind::Work,
+                    "19:grace@unq.gbl.spaces",
+                    "Grace Hopper",
+                    ConversationKind::Direct,
+                )])
+            }
+        }
+
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(dual_teams_hub_config(), Box::new(store)).expect("boot");
+        hub.attach_chat_provider(Box::new(RefreshingChat {
+            account_id: AccountId("teams-org".into()),
+            page_one_fetches: AtomicU32::new(0),
+            offers_older_page: AtomicBool::new(true),
+        }));
+        hub.refresh_live_inbox();
+        hub.load_more_conversations();
+        hub.refresh_live_inbox();
+
+        assert_eq!(visible_titles(&hub), Vec::<String>::new());
+        assert_eq!(hub.load_more_conversations_label(), None);
+    }
+
+    #[test]
+    fn hub_hides_load_more_when_a_personal_account_has_no_next_page() {
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(dual_teams_hub_config(), Box::new(store)).expect("boot");
+        hub.attach_chat_provider(Box::new(paged_chat(
+            "teams-org",
+            vec![
+                vec![archive_summary(
+                    "teams-org",
+                    ContextKind::Work,
+                    "19:ada@unq.gbl.spaces",
+                    "Ada Lovelace",
+                    ConversationKind::Direct,
+                )],
+                vec![archive_summary(
+                    "teams-org",
+                    ContextKind::Work,
+                    "19:grace@unq.gbl.spaces",
+                    "Grace Hopper",
+                    ConversationKind::Direct,
+                )],
+            ],
+        )));
+        hub.attach_chat_provider(Box::new(paged_chat(
+            "teams-personal",
+            vec![vec![archive_summary(
+                "teams-personal",
+                ContextKind::Personal,
+                "chat-family",
+                "Family",
+                ConversationKind::Group,
+            )]],
+        )));
+        hub.set_context_filter(ContextFilter::Personal);
+        hub.refresh_live_inbox();
+
+        assert_eq!(visible_titles(&hub), vec!["Family".to_string()]);
+        assert_eq!(hub.load_more_conversations_label(), None);
+    }
+
+    #[test]
+    fn hub_refresh_shows_profile_batch_error_and_keeps_the_listed_direct() {
+        struct ProfileErrorChat {
+            account_id: AccountId,
+            conversations: Vec<ConversationSummary>,
+        }
+
+        impl ChatProvider for ProfileErrorChat {
+            fn account_id(&self) -> &AccountId {
+                &self.account_id
+            }
+            fn session_health(&self) -> SessionHealth {
+                SessionHealth::Connected
+            }
+            fn list_conversations(&self) -> Result<Vec<ConversationSummary>, ProviderError> {
+                Ok(self.conversations.clone())
+            }
+            fn conversation_list_error(&self) -> Option<String> {
+                Some("HTTP 500: profiles down (chatsvc)".into())
+            }
+            fn latest_messages(&self, _: &str) -> Result<Vec<ChatLine>, ProviderError> {
+                Ok(Vec::new())
+            }
+            fn send_text(&mut self, _: &str, _: &str) -> Result<(), ProviderError> {
+                Ok(())
+            }
+            fn mark_read(&mut self, _: &str) -> Result<(), ProviderError> {
+                Ok(())
+            }
+        }
+
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(dual_teams_hub_config(), Box::new(store)).expect("boot");
+        hub.attach_chat_provider(Box::new(ProfileErrorChat {
+            account_id: AccountId("teams-org".into()),
+            conversations: vec![archive_summary(
+                "teams-org",
+                ContextKind::Work,
+                "19:ada@unq.gbl.spaces",
+                "Ada Lovelace",
+                ConversationKind::Direct,
+            )],
+        }));
+        hub.refresh_live_inbox();
+
+        assert_eq!(visible_titles(&hub), vec!["Ada Lovelace".to_string()]);
+        assert_eq!(hub.chat_error(), Some("HTTP 500: profiles down (chatsvc)"));
+    }
+
+    #[test]
+    fn hub_load_more_failure_keeps_listed_conversations_and_shows_the_error() {
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(dual_teams_hub_config(), Box::new(store)).expect("boot");
+        hub.attach_chat_provider(Box::new(PagedChat {
+            account_id: AccountId("teams-org".into()),
+            pages: vec![
+                vec![archive_summary(
+                    "teams-org",
+                    ContextKind::Work,
+                    "19:ada@unq.gbl.spaces",
+                    "Ada Lovelace",
+                    ConversationKind::Direct,
+                )],
+                vec![archive_summary(
+                    "teams-org",
+                    ContextKind::Work,
+                    "19:grace@unq.gbl.spaces",
+                    "Grace Hopper",
+                    ConversationKind::Direct,
+                )],
+            ],
+            channels: Vec::new(),
+            older_error: Some("Archivseite nicht geladen".into()),
+        }));
+        hub.refresh_live_inbox();
+        hub.load_more_conversations();
+
+        assert_eq!(visible_titles(&hub), vec!["Ada Lovelace".to_string()]);
+        assert_eq!(hub.chat_error(), Some("Archivseite nicht geladen"));
+    }
+
+    #[test]
+    fn hub_context_filter_hides_foreign_load_more_rows() {
+        let mut hub = boot_work_and_personal_archive();
+        hub.refresh_live_inbox();
+        hub.load_more_conversations();
+
+        hub.set_context_filter(ContextFilter::Work);
+        assert_eq!(
+            visible_titles(&hub),
+            vec!["Ada Lovelace".to_string(), "Grace Hopper".to_string()]
+        );
+        hub.set_context_filter(ContextFilter::Personal);
+        assert_eq!(
+            visible_titles(&hub),
+            vec!["Family".to_string(), "Holiday".to_string()]
+        );
+    }
+
+    #[test]
+    fn hub_palette_searches_unified_events_not_load_more_conversations() {
+        let mut store = SqliteHubStore::open_in_memory().expect("store");
+        store
+            .upsert_unified_event(&UnifiedEvent {
+                id: "ev-sprint".into(),
+                ical_uid: None,
+                title: "Sprint Planning".into(),
+                start_epoch_secs: 100,
+                end_epoch_secs: 200,
+                source_accounts: vec![AccountId("teams-org".into())],
+                meeting_links: vec![],
+                ..UnifiedEvent::default()
+            })
+            .expect("upsert event");
+        let mut hub = HubController::boot(dual_teams_hub_config(), Box::new(store)).expect("boot");
+        hub.attach_chat_provider(Box::new(paged_chat(
+            "teams-org",
+            vec![
+                vec![archive_summary(
+                    "teams-org",
+                    ContextKind::Work,
+                    "19:ada@unq.gbl.spaces",
+                    "Ada Lovelace",
+                    ConversationKind::Direct,
+                )],
+                vec![archive_summary(
+                    "teams-org",
+                    ContextKind::Work,
+                    "19:grace@unq.gbl.spaces",
+                    "Grace Hopper",
+                    ConversationKind::Direct,
+                )],
+            ],
+        )));
+        hub.refresh_live_inbox();
+        hub.load_more_conversations();
+
+        let chats = hub.search_palette("Grace Hopper").expect("palette");
+        assert!(chats.is_empty(), "palette must not list Conversations");
+        let events = hub.search_palette("Sprint Planning").expect("palette");
+        assert!(
+            events.iter().any(|item| matches!(
+                item,
+                PaletteItem::Event { title, .. } if title == "Sprint Planning"
+            )),
+            "palette still finds UnifiedEvents"
+        );
+    }
+
+    #[test]
+    fn hub_load_more_leaves_meeting_chats_out_of_the_conversation_list() {
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(dual_teams_hub_config(), Box::new(store)).expect("boot");
+        hub.attach_chat_provider(Box::new(paged_chat(
+            "teams-org",
+            vec![
+                vec![archive_summary(
+                    "teams-org",
+                    ContextKind::Work,
+                    "19:ada@unq.gbl.spaces",
+                    "Ada Lovelace",
+                    ConversationKind::Direct,
+                )],
+                vec![
+                    archive_summary(
+                        "teams-org",
+                        ContextKind::Work,
+                        "19:grace@unq.gbl.spaces",
+                        "Grace Hopper",
+                        ConversationKind::Direct,
+                    ),
+                    archive_summary(
+                        "teams-org",
+                        ContextKind::Work,
+                        "19:meet@unq.gbl.spaces",
+                        "Sprint notes",
+                        ConversationKind::MeetingChat,
+                    ),
+                ],
+            ],
+        )));
+        hub.refresh_live_inbox();
+        hub.load_more_conversations();
+
+        assert_eq!(
+            visible_titles(&hub),
+            vec!["Ada Lovelace".to_string(), "Grace Hopper".to_string()]
+        );
+    }
+
+    #[test]
+    fn hub_load_more_keeps_channels_on_their_own_list() {
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(dual_teams_hub_config(), Box::new(store)).expect("boot");
+        let mut provider = paged_chat(
+            "teams-org",
+            vec![
+                vec![archive_summary(
+                    "teams-org",
+                    ContextKind::Work,
+                    "19:ada@unq.gbl.spaces",
+                    "Ada Lovelace",
+                    ConversationKind::Direct,
+                )],
+                vec![archive_summary(
+                    "teams-org",
+                    ContextKind::Work,
+                    "19:grace@unq.gbl.spaces",
+                    "Grace Hopper",
+                    ConversationKind::Direct,
+                )],
+            ],
+        );
+        provider.channels = vec![ChannelSummary {
+            id: "19:general@thread.tacv2".into(),
+            account_id: AccountId("teams-org".into()),
+            title: "General".into(),
+            unread_count: 0,
+            latest_line: String::new(),
+        }];
+        hub.attach_chat_provider(Box::new(provider));
+        hub.refresh_live_inbox();
+        hub.load_more_conversations();
+
+        assert_eq!(
+            visible_titles(&hub),
+            vec!["Ada Lovelace".to_string(), "Grace Hopper".to_string()]
+        );
+        assert_eq!(
+            hub.visible_channels()
+                .iter()
+                .map(|channel| channel.title.as_str())
+                .collect::<Vec<_>>(),
+            vec!["General"]
+        );
     }
 }

@@ -1,4 +1,7 @@
-use xbabel_core::{AccountId, MeetingLink, MeetingPlatform, UnifiedEvent};
+use xbabel_core::{
+    AccountId, ContextKind, ConversationKind, ConversationSummary, MeetingLink, MeetingPlatform,
+    UnifiedEvent,
+};
 use xbabel_store::{HubStore, SqliteHubStore};
 
 #[test]
@@ -92,4 +95,91 @@ fn searches_events_with_fts_and_updates_on_upsert() {
         store.search_events("plat").expect("search updated title"),
         vec![arch]
     );
+}
+
+#[test]
+fn cache_boot_returns_direct_participant_email() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let path = dir.path().join("hub.sqlite");
+    let direct = ConversationSummary {
+        id: "chat-ada".into(),
+        account_id: AccountId("work-teams".into()),
+        context: ContextKind::Work,
+        kind: ConversationKind::Direct,
+        title: "Ada".into(),
+        unread_count: 1,
+        latest_line: "Ship the hub".into(),
+        presence: None,
+        direct_participant_email: Some("ada@example.com".into()),
+    };
+
+    {
+        let mut store = SqliteHubStore::open(&path).expect("open store");
+        store.upsert_conversation(&direct).expect("upsert direct");
+    }
+
+    let store = SqliteHubStore::open(&path).expect("boot cache");
+    let listed = store.list_conversations().expect("list conversations");
+    assert_eq!(listed, vec![direct]);
+}
+
+#[test]
+fn cache_boot_leaves_direct_participant_email_empty_without_the_column() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let path = dir.path().join("hub.sqlite");
+    {
+        let conn = rusqlite::Connection::open(&path).expect("seed legacy db");
+        conn.execute_batch(
+            "
+            CREATE TABLE conversations (
+                id TEXT PRIMARY KEY,
+                account_id TEXT NOT NULL,
+                context TEXT NOT NULL,
+                kind TEXT NOT NULL,
+                title TEXT NOT NULL,
+                unread_count INTEGER NOT NULL,
+                latest_line TEXT NOT NULL,
+                presence TEXT
+            );
+            INSERT INTO conversations (
+                id, account_id, context, kind, title, unread_count, latest_line, presence
+            ) VALUES (
+                'chat-ada', 'work-teams', 'work', 'direct', 'Ada', 1, 'Ship the hub', NULL
+            );
+            ",
+        )
+        .expect("insert legacy conversation");
+    }
+
+    let store = SqliteHubStore::open(&path).expect("boot legacy cache");
+    let listed = store.list_conversations().expect("list conversations");
+    assert_eq!(listed.len(), 1);
+    assert_eq!(listed[0].id, "chat-ada");
+    assert_eq!(listed[0].direct_participant_email, None);
+}
+
+#[test]
+fn cache_boot_leaves_group_participant_email_empty() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let path = dir.path().join("hub.sqlite");
+    let group = ConversationSummary {
+        id: "chat-family".into(),
+        account_id: AccountId("work-teams".into()),
+        context: ContextKind::Work,
+        kind: ConversationKind::Group,
+        title: "Family".into(),
+        unread_count: 0,
+        latest_line: "Dinner?".into(),
+        presence: None,
+        direct_participant_email: None,
+    };
+
+    {
+        let mut store = SqliteHubStore::open(&path).expect("open store");
+        store.upsert_conversation(&group).expect("upsert group");
+    }
+
+    let store = SqliteHubStore::open(&path).expect("boot cache");
+    let listed = store.list_conversations().expect("list conversations");
+    assert_eq!(listed, vec![group]);
 }

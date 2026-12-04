@@ -318,6 +318,7 @@ async fn fetch_org_message_maps_and_appends_to_library_chat_without_duplicates()
             unread_count: 0,
             latest_line: "old".into(),
             presence: None,
+            direct_participant_email: None,
         }],
     );
     chat.apply_live_message("19:ada_me@unq.gbl.spaces", line.clone());

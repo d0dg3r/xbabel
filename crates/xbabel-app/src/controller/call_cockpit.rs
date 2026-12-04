@@ -704,6 +704,7 @@ mod tests {
                     unread_count: 0,
                     latest_line: "hi".into(),
                     presence: None,
+                    direct_participant_email: None,
                 }],
             )
             .with_conversation_messages(
@@ -1183,6 +1184,7 @@ mod tests {
                 unread_count: 0,
                 latest_line: "hi".into(),
                 presence: None,
+                direct_participant_email: None,
             }],
         ));
         hub_with_events.attach_org_library_call(TeamsOrgLibraryCall::connected(
@@ -1359,6 +1361,7 @@ mod tests {
                 unread_count: 0,
                 latest_line: "hi".into(),
                 presence: None,
+                direct_participant_email: None,
             }],
         ));
         hub.attach_org_library_call(TeamsOrgLibraryCall::connected(
