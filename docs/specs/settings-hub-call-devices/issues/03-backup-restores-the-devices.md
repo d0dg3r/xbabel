@@ -6,8 +6,8 @@
 
 **Touches:** `crates/xbabel-app/src/controller/hub_backup.rs`
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] The **Hub** imports a **HubBackup** taken with a saved microphone, speaker, and camera back to those three devices. The **InterfaceLanguage** from that backup stays in place.
-- [ ] The **Hub** imports a **HubBackup** that has no **HubCallDevices** as the system default for all three roles.
-- [ ] Headless test on `HubController` for each checkbox above.
+- [x] The **Hub** imports a **HubBackup** taken with a saved microphone, speaker, and camera back to those three devices. The **InterfaceLanguage** from that backup stays in place.
+- [x] The **Hub** imports a **HubBackup** that has no **HubCallDevices** as the system default for all three roles.
+- [x] Headless test on `HubController` for each checkbox above.

@@ -1815,6 +1815,84 @@ mod tests {
     }
 
     #[test]
+    fn a_confirmed_import_restores_saved_microphone_speaker_and_camera_and_keeps_the_backup_language()
+    {
+        use xbabel_core::DeviceChoice;
+
+        let dir = tempfile::tempdir().expect("tempdir");
+        let mut hub = boot_hub(dir.path());
+        hub.set_interface_language(InterfaceLanguage::English)
+            .expect("backup language");
+        hub.set_hub_call_microphone(DeviceChoice::Device("mic-usb".into()))
+            .expect("backup microphone");
+        hub.set_hub_call_speaker(DeviceChoice::Device("spk-usb".into()))
+            .expect("backup speaker");
+        hub.set_hub_call_camera(DeviceChoice::Device("cam-usb".into()))
+            .expect("backup camera");
+        hub.create_hub_backup("Koffer", "correct horse", "correct horse")
+            .expect("create");
+        hub.set_hub_call_microphone(DeviceChoice::SystemDefault)
+            .expect("live microphone");
+        hub.set_hub_call_speaker(DeviceChoice::SystemDefault)
+            .expect("live speaker");
+        hub.set_hub_call_camera(DeviceChoice::SystemDefault)
+            .expect("live camera");
+        hub.set_interface_language(InterfaceLanguage::German)
+            .expect("live german");
+        hub.begin_hub_backup_import_from_list("Koffer", "correct horse")
+            .expect("unseal");
+        hub.confirm_hub_backup_import().expect("confirm");
+        let devices = hub.hub_call_devices();
+        assert_eq!(devices.microphone, DeviceChoice::Device("mic-usb".into()));
+        assert_eq!(devices.speaker, DeviceChoice::Device("spk-usb".into()));
+        assert_eq!(devices.camera, DeviceChoice::Device("cam-usb".into()));
+        assert_eq!(hub.interface_language(), InterfaceLanguage::English);
+    }
+
+    #[test]
+    fn a_confirmed_import_without_hub_call_devices_resolves_each_role_to_the_system_default() {
+        use xbabel_core::DeviceChoice;
+
+        let dir = tempfile::tempdir().expect("tempdir");
+        let mut hub = boot_hub(dir.path());
+        hub.set_hub_call_microphone(DeviceChoice::Device("mic-usb".into()))
+            .expect("live microphone");
+        hub.set_hub_call_speaker(DeviceChoice::Device("spk-usb".into()))
+            .expect("live speaker");
+        hub.set_hub_call_camera(DeviceChoice::Device("cam-usb".into()))
+            .expect("live camera");
+        let mut config = serde_json::to_value(HubConfig::default()).expect("config value");
+        config
+            .as_object_mut()
+            .expect("config object")
+            .remove("hub_call_devices");
+        let payload = serde_json::to_vec(&serde_json::json!({
+            "config": config,
+            "secrets": [],
+            "profiles": [],
+        }))
+        .expect("payload");
+        let sealed = seal_payload(
+            "correct horse",
+            &payload,
+            &|error| error.to_string(),
+            &|error| error.to_string(),
+            &|error| error.to_string(),
+            &|error| error.to_string(),
+        )
+        .expect("seal");
+        let aside = dir.path().join("old.bin");
+        std::fs::write(&aside, sealed).expect("write sealed backup");
+        hub.begin_hub_backup_import_from_file(&aside, "correct horse")
+            .expect("unseal");
+        hub.confirm_hub_backup_import().expect("confirm");
+        let devices = hub.hub_call_devices();
+        assert_eq!(devices.microphone, DeviceChoice::SystemDefault);
+        assert_eq!(devices.speaker, DeviceChoice::SystemDefault);
+        assert_eq!(devices.camera, DeviceChoice::SystemDefault);
+    }
+
+    #[test]
     fn a_confirmed_import_without_hub_text_size_resolves_to_standard() {
         let dir = tempfile::tempdir().expect("tempdir");
         let mut hub = boot_hub(dir.path());
