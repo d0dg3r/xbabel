@@ -4153,6 +4153,18 @@ impl HubController {
         }
     }
 
+    /// **CalendarSource** that cannot become the default of a **Context**.
+    pub fn settings_default_calendar_not_eligible(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => {
+                "Nur eine eingeschaltete, beschreibbare Quelle dieses Kontexts darf Standard sein"
+            }
+            InterfaceLanguage::English => {
+                "Only a switched-on, writable source of this Context may be the default"
+            }
+        }
+    }
+
     /// Missing chat-plugin account.
     pub fn settings_plugin_account_not_found(&self, plugin_id: &str) -> String {
         match self.interface_language {

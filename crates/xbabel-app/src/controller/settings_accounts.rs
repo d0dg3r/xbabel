@@ -6290,4 +6290,45 @@ mod tests {
             Some("stays")
         );
     }
+
+    #[test]
+    fn set_context_default_calendar_rejects_a_switched_off_source() {
+        use xbabel_core::{
+            AccountId, CalendarSourceConfig, CalendarSourceKind, ContextKind, ProviderKind,
+        };
+        use xbabel_store::AccountConfig;
+
+        let account_id = AccountId("teams:org:1".into());
+        let source_id = "src-off";
+        let config = HubConfig {
+            accounts: vec![AccountConfig {
+                id: account_id.clone(),
+                display_name: "Example AG".into(),
+                provider: ProviderKind::TeamsOrg,
+                context: ContextKind::Work,
+            }],
+            calendar_sources: vec![CalendarSourceConfig {
+                id: source_id.into(),
+                account_id: account_id.clone(),
+                kind: CalendarSourceKind::OutlookTeams,
+                context: ContextKind::Work,
+                name: "Aus".into(),
+                color_hex: "#60A5FA".into(),
+                enabled: false,
+                writable: true,
+                url: "https://graph.microsoft.com/v1.0/me/calendar".into(),
+                username: None,
+            }],
+            work_default_calendar_id: None,
+            ..HubConfig::default()
+        };
+        let mut hub =
+            HubController::boot(config, Box::new(SqliteHubStore::open_in_memory().expect("store")))
+                .expect("boot");
+
+        let err = hub
+            .set_context_default_calendar(ContextKind::Work, Some(source_id.into()))
+            .expect_err("switched-off source must not become the default");
+        assert!(hub.config().work_default_calendar_id.is_none(), "{err}");
+    }
 }

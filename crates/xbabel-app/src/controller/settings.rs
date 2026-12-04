@@ -978,6 +978,19 @@ impl HubController {
         context: ContextKind,
         source_id: Option<String>,
     ) -> Result<(), StoreError> {
+        if let Some(ref id) = source_id {
+            let source = self
+                .config
+                .calendar_sources
+                .iter()
+                .find(|source| source.id == *id)
+                .ok_or_else(|| StoreError::new(self.settings_unknown_source(id)))?;
+            if !source.enabled {
+                return Err(StoreError::new(
+                    self.settings_default_calendar_not_eligible(),
+                ));
+            }
+        }
         match context {
             ContextKind::Work => self.config.work_default_calendar_id = source_id,
             ContextKind::Personal => self.config.personal_default_calendar_id = source_id,
