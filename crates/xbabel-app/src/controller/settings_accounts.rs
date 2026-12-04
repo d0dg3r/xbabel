@@ -1537,6 +1537,29 @@ impl HubController {
         }
     }
 
+    /// Switched-on, writable **CalendarSource**s that may become the default of this **Context**.
+    pub fn settings_eligible_default_calendars(
+        &self,
+        context: ContextKind,
+    ) -> Vec<CalendarSourceConfig> {
+        self.config
+            .calendar_sources
+            .iter()
+            .filter(|source| {
+                source.enabled && source.writable && source.context == context
+            })
+            .cloned()
+            .collect()
+    }
+
+    /// Set-as-default action label for an **Account** calendar row.
+    pub fn settings_set_as_default_label(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => "Als Standard",
+            InterfaceLanguage::English => "Set as default",
+        }
+    }
+
     fn live_status_for(&self, account_id: &AccountId) -> (SettingsAccountStatus, String) {
         let owns_source = |source_id: &str| {
             self.config
@@ -6756,5 +6779,100 @@ mod tests {
             hub.config().work_default_calendar_id.as_deref(),
             Some(default_id)
         );
+    }
+
+    #[test]
+    fn work_default_calendar_choices_exclude_personal_and_ineligible_sources() {
+        use xbabel_core::{
+            AccountId, CalendarSourceConfig, CalendarSourceKind, ContextKind, ProviderKind,
+        };
+        use xbabel_store::AccountConfig;
+
+        let work_id = AccountId("teams:org:1".into());
+        let personal_id = AccountId("teams:personal:1".into());
+        let config = HubConfig {
+            accounts: vec![
+                AccountConfig {
+                    id: work_id.clone(),
+                    display_name: "Arbeit".into(),
+                    provider: ProviderKind::TeamsOrg,
+                    context: ContextKind::Work,
+                },
+                AccountConfig {
+                    id: personal_id.clone(),
+                    display_name: "Privat".into(),
+                    provider: ProviderKind::TeamsPersonal,
+                    context: ContextKind::Personal,
+                },
+            ],
+            calendar_sources: vec![
+                CalendarSourceConfig {
+                    id: "src-work".into(),
+                    account_id: work_id.clone(),
+                    kind: CalendarSourceKind::OutlookTeams,
+                    context: ContextKind::Work,
+                    name: "Arbeit".into(),
+                    color_hex: "#60A5FA".into(),
+                    enabled: true,
+                    writable: true,
+                    url: "https://graph.microsoft.com/v1.0/me/calendar".into(),
+                    username: None,
+                },
+                CalendarSourceConfig {
+                    id: "src-off".into(),
+                    account_id: work_id.clone(),
+                    kind: CalendarSourceKind::OutlookTeams,
+                    context: ContextKind::Work,
+                    name: "Aus".into(),
+                    color_hex: "#38BDF8".into(),
+                    enabled: false,
+                    writable: true,
+                    url: "https://graph.microsoft.com/v1.0/me/calendars/off".into(),
+                    username: None,
+                },
+                CalendarSourceConfig {
+                    id: "src-ro".into(),
+                    account_id: work_id.clone(),
+                    kind: CalendarSourceKind::OutlookTeams,
+                    context: ContextKind::Work,
+                    name: "Nur lesen".into(),
+                    color_hex: "#F59E0B".into(),
+                    enabled: true,
+                    writable: false,
+                    url: "https://graph.microsoft.com/v1.0/me/calendars/ro".into(),
+                    username: None,
+                },
+                CalendarSourceConfig {
+                    id: "src-personal".into(),
+                    account_id: personal_id.clone(),
+                    kind: CalendarSourceKind::OutlookTeams,
+                    context: ContextKind::Personal,
+                    name: "Privat".into(),
+                    color_hex: "#A78BFA".into(),
+                    enabled: true,
+                    writable: true,
+                    url: "https://graph.microsoft.com/v1.0/me/calendar".into(),
+                    username: None,
+                },
+            ],
+            ..HubConfig::default()
+        };
+        let hub =
+            HubController::boot(config, Box::new(SqliteHubStore::open_in_memory().expect("store")))
+                .expect("boot");
+
+        let work_ids: Vec<_> = hub
+            .settings_eligible_default_calendars(ContextKind::Work)
+            .into_iter()
+            .map(|source| source.id)
+            .collect();
+        assert_eq!(work_ids, vec!["src-work".to_string()]);
+
+        let personal_ids: Vec<_> = hub
+            .settings_eligible_default_calendars(ContextKind::Personal)
+            .into_iter()
+            .map(|source| source.id)
+            .collect();
+        assert_eq!(personal_ids, vec!["src-personal".to_string()]);
     }
 }
