@@ -6,7 +6,7 @@
 
 **Touches:** `crates/xbabel-app/src/surface.rs`, `crates/xbabel-app/src/main.rs`, `crates/xbabel-app/src/controller/mod.rs`
 
-**Status:** ready-for-agent
+**Status:** claimed
 
 - [ ] The **Hub** reports exactly those six rail sections, in that order, with no added section. Each entry exposes an icon identity and a hover name, and the row itself is not a text label. The Chats unread count is present only when it is greater than zero.
 - [ ] The hover name follows the active **InterfaceLanguage**. Switching language changes the hint and leaves the six sections in place.
