@@ -499,6 +499,11 @@ impl HubController {
                 &self.settings_source_removal_account_leaves_clause(&account_label),
             );
         }
+        let is_default = self.config.work_default_calendar_id.as_deref() == Some(source_id)
+            || self.config.personal_default_calendar_id.as_deref() == Some(source_id);
+        if is_default {
+            prompt.push_str(self.settings_source_removal_default_goes_clause());
+        }
         prompt
     }
 
@@ -6615,6 +6620,77 @@ mod tests {
                 .map(|source| source.id.as_str())
                 .collect::<Vec<_>>(),
             vec![other_id]
+        );
+    }
+
+    #[test]
+    fn armed_source_removal_mentions_default_loss_only_when_source_is_default() {
+        use xbabel_core::{
+            AccountId, CalendarSourceConfig, CalendarSourceKind, ContextKind, ProviderKind,
+        };
+        use xbabel_store::AccountConfig;
+
+        let account_id = AccountId("teams:org:1".into());
+        let default_id = "src-default";
+        let other_id = "src-other";
+        let config = HubConfig {
+            accounts: vec![AccountConfig {
+                id: account_id.clone(),
+                display_name: "Example AG".into(),
+                provider: ProviderKind::TeamsOrg,
+                context: ContextKind::Work,
+            }],
+            calendar_sources: vec![
+                CalendarSourceConfig {
+                    id: default_id.into(),
+                    account_id: account_id.clone(),
+                    kind: CalendarSourceKind::OutlookTeams,
+                    context: ContextKind::Work,
+                    name: "Kalender".into(),
+                    color_hex: "#60A5FA".into(),
+                    enabled: true,
+                    writable: true,
+                    url: "https://graph.microsoft.com/v1.0/me/calendar".into(),
+                    username: None,
+                },
+                CalendarSourceConfig {
+                    id: other_id.into(),
+                    account_id: account_id.clone(),
+                    kind: CalendarSourceKind::OutlookTeams,
+                    context: ContextKind::Work,
+                    name: "Pikett".into(),
+                    color_hex: "#38BDF8".into(),
+                    enabled: true,
+                    writable: true,
+                    url: "https://graph.microsoft.com/v1.0/me/calendars/pikett".into(),
+                    username: None,
+                },
+            ],
+            work_default_calendar_id: Some(default_id.into()),
+            ..HubConfig::default()
+        };
+        let mut hub =
+            HubController::boot(config, Box::new(SqliteHubStore::open_in_memory().expect("store")))
+                .expect("boot");
+
+        let default_question = hub
+            .arm_settings_source_removal(default_id)
+            .expect("armed default");
+        assert_eq!(
+            default_question.prompt,
+            "«Kalender»: der lokale Bestand dieser Quelle geht verloren. Der Standard dieses Kontexts geht verloren."
+        );
+        assert!(
+            !default_question.prompt.contains("Pikett"),
+            "must not name a successor"
+        );
+
+        let other_question = hub
+            .arm_settings_source_removal(other_id)
+            .expect("armed other");
+        assert_eq!(
+            other_question.prompt,
+            "«Pikett»: der lokale Bestand dieser Quelle geht verloren."
         );
     }
 }

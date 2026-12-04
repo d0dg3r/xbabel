@@ -4424,6 +4424,14 @@ impl HubController {
         }
     }
 
+    /// Extra clause when the source is the default of its **Context**. Names no successor.
+    pub fn settings_source_removal_default_goes_clause(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => " Der Standard dieses Kontexts geht verloren.",
+            InterfaceLanguage::English => " The default of this Context will go.",
+        }
+    }
+
     /// Remove-account button in the active **InterfaceLanguage**.
     pub fn settings_delete_account(&self) -> &'static str {
         match self.interface_language {
