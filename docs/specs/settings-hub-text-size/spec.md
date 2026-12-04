@@ -1,6 +1,6 @@
 # Feature Spec: Settings Hub Text Size
 
-**Status:** ready-for-agent
+**Status:** done
 
 ## Problem Statement
 

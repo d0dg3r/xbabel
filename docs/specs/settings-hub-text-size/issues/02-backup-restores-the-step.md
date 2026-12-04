@@ -6,8 +6,8 @@
 
 **Touches:** `crates/xbabel-app/src/controller/hub_backup.rs`
 
-**Status:** claimed
+**Status:** done
 
-- [ ] The **Hub** imports a **HubBackup** taken at «Grösser» back to «Grösser» and the sizes 22, 16, and 14. The **InterfaceLanguage** from that backup stays in place.
-- [ ] The **Hub** imports a **HubBackup** that has no **HubTextSize** as «Standard» and the sizes 20, 14, and 12.
-- [ ] Headless test on `HubController` for each checkbox above.
+- [x] The **Hub** imports a **HubBackup** taken at «Grösser» back to «Grösser» and the sizes 22, 16, and 14. The **InterfaceLanguage** from that backup stays in place.
+- [x] The **Hub** imports a **HubBackup** that has no **HubTextSize** as «Standard» and the sizes 20, 14, and 12.
+- [x] Headless test on `HubController` for each checkbox above.
