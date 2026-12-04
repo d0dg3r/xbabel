@@ -6,7 +6,7 @@
 
 **Touches:** `crates/xbabel-app/src/main.rs`, `crates/xbabel-app/src/linux_hotkeys.rs`
 
-**Status:** ready-for-agent
+**Status:** claimed
 
 - [ ] The Linux **Hub** start binds the stored Mute, Answer, and Hangup chords through the desktop portal. `Ctrl+K` stays unbound.
 - [ ] With no portal, the **Hub** reports the shortcut-missing sentence from ticket 01 and still places a **Call**. The recording shortcut double remains the double for dispatch tests.
