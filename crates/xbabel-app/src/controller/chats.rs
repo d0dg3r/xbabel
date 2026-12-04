@@ -16,6 +16,13 @@ pub struct OpenThread {
     pub lines: Vec<ChatLine>,
 }
 
+/// Which side of an open **Conversation** or **Channel** a message sits on.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum MessagePlacement {
+    Right,
+    Left,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CallBanner {
     pub account_id: AccountId,
@@ -979,6 +986,25 @@ impl HubController {
         }
     }
 
+    /// Own messages sit on the right. Everyone else's sit on the left.
+    pub fn open_message_placements(&self) -> Vec<MessagePlacement> {
+        self.open_thread
+            .as_ref()
+            .map(|open| {
+                open.lines
+                    .iter()
+                    .map(|line| {
+                        if line.from_self {
+                            MessagePlacement::Right
+                        } else {
+                            MessagePlacement::Left
+                        }
+                    })
+                    .collect()
+            })
+            .unwrap_or_default()
+    }
+
     pub fn open_thread(&self) -> Option<&OpenThread> {
         self.open_thread.as_ref()
     }
@@ -1397,6 +1423,7 @@ impl HubController {
             parts: Vec::new(),
             edited: false,
             deleted: false,
+            from_self: true,
         };
         if let Some(thread) = self.open_thread.as_mut()
             && thread.conversation_id == target_id
@@ -3391,7 +3418,8 @@ mod tests {
     use std::rc::Rc;
 
     use xbabel_core::{
-        AccountId, ChatLine, ContextKind, ConversationKind, ConversationSummary, ProviderKind,
+        AccountId, ChannelSummary, ChatLine, ContextKind, ConversationKind, ConversationSummary,
+        ProviderKind,
     };
     use xbabel_store::{AccountConfig, HubConfig, SqliteHubStore};
     use xbabel_teams::org_call::{FakeOrgCallTransport, TeamsOrgLibraryCall};
@@ -5749,6 +5777,102 @@ mod tests {
         assert_eq!(
             HubController::direct_participant_email_line(&grace).as_deref(),
             Some("grace@example.com")
+        );
+    }
+
+    #[test]
+    fn hub_places_own_messages_on_the_right_and_other_messages_on_the_left() {
+        let org = AccountId("teams-org".into());
+        let direct = "19:ada_me@unq.gbl.spaces";
+        let group = "19:family@unq.gbl.spaces";
+        let channel = "19:channel-general@thread.tacv2";
+        let config = HubConfig {
+            accounts: vec![AccountConfig {
+                id: org.clone(),
+                display_name: "Arbeit".into(),
+                provider: ProviderKind::TeamsOrg,
+                context: ContextKind::Work,
+            }],
+            ..HubConfig::default()
+        };
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(config, Box::new(store)).expect("boot");
+        hub.attach_org_library_chat(
+            TeamsOrgLibraryChat::connected_with_channels(
+                org.clone(),
+                vec![
+                    ConversationSummary {
+                        id: direct.into(),
+                        account_id: org.clone(),
+                        context: ContextKind::Work,
+                        kind: ConversationKind::Direct,
+                        title: "Ada".into(),
+                        unread_count: 0,
+                        latest_line: "theirs".into(),
+                        presence: None,
+                        direct_participant_email: None,
+                    },
+                    ConversationSummary {
+                        id: group.into(),
+                        account_id: org.clone(),
+                        context: ContextKind::Work,
+                        kind: ConversationKind::Group,
+                        title: "Familie".into(),
+                        unread_count: 0,
+                        latest_line: "mine".into(),
+                        presence: None,
+                        direct_participant_email: None,
+                    },
+                ],
+                vec![ChannelSummary {
+                    id: channel.into(),
+                    account_id: org,
+                    title: "General".into(),
+                    unread_count: 0,
+                    latest_line: "theirs".into(),
+                }],
+            )
+            .with_conversation_messages(
+                direct,
+                vec![
+                    ChatLine::plain("1", "theirs").with_from_self(false),
+                    ChatLine::plain("2", "mine").with_from_self(true),
+                ],
+                2,
+            )
+            .with_conversation_messages(
+                group,
+                vec![
+                    ChatLine::plain("3", "mine").with_from_self(true),
+                    ChatLine::plain("4", "theirs").with_from_self(false),
+                ],
+                4,
+            )
+            .with_conversation_messages(
+                channel,
+                vec![
+                    ChatLine::plain("5", "theirs").with_from_self(false),
+                    ChatLine::plain("6", "mine").with_from_self(true),
+                ],
+                6,
+            ),
+        );
+        hub.refresh_live_inbox();
+
+        hub.open_conversation(direct).expect("direct Conversation");
+        assert_eq!(
+            hub.open_message_placements(),
+            vec![MessagePlacement::Left, MessagePlacement::Right]
+        );
+        hub.open_conversation(group).expect("group Conversation");
+        assert_eq!(
+            hub.open_message_placements(),
+            vec![MessagePlacement::Right, MessagePlacement::Left]
+        );
+        hub.open_channel(channel).expect("Channel");
+        assert_eq!(
+            hub.open_message_placements(),
+            vec![MessagePlacement::Left, MessagePlacement::Right]
         );
     }
 }

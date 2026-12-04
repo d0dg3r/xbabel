@@ -348,6 +348,47 @@ pub fn conversation_transcript() -> TranscriptLayout {
     }
 }
 
+/// Whose message the column is painting.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum MessageSide {
+    Own,
+    Other,
+}
+
+/// Background of one message. The own wash is not a filled button.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct MessageBubblePaint {
+    pub background: SurfaceColor,
+}
+
+/// Own messages use the quiet gold wash. Other messages use the card surface.
+pub fn message_bubble(side: MessageSide) -> MessageBubblePaint {
+    let background = match side {
+        MessageSide::Own => ChromeRole::QuietGoldTint.color(),
+        MessageSide::Other => ChromeRole::Card.color(),
+    };
+    MessageBubblePaint { background }
+}
+
+/// An action drawn in the message column. A commit or enter is not one of these.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum MessageColumnAction {
+    Other,
+}
+
+/// A message column with no commit or enter exposes no filled gold role.
+pub fn message_column_actions(actions: &[MessageColumnAction]) -> Vec<ActionPaint> {
+    actions
+        .iter()
+        .map(|action| match action {
+            MessageColumnAction::Other => ActionPaint {
+                fill: None,
+                text: ChromeRole::Text.color(),
+            },
+        })
+        .collect()
+}
+
 /// Warning and error mark the state. They are not a filled button.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum StatusRole {
@@ -1592,6 +1633,35 @@ mod tests {
         let transcript = conversation_transcript();
         assert!(transcript.stacked_lines);
         assert_eq!(transcript.line_background, None);
+    }
+
+    #[test]
+    fn own_message_uses_the_quiet_gold_wash_not_the_filled_gold_role() {
+        let paint = message_bubble(MessageSide::Own);
+        assert_eq!(paint.background, ChromeRole::QuietGoldTint.color());
+        assert_ne!(paint.background, ChromeRole::FilledGold.color());
+    }
+
+    #[test]
+    fn another_persons_message_uses_the_card_surface() {
+        let paint = message_bubble(MessageSide::Other);
+        assert_eq!(paint.background, ChromeRole::Card.color());
+        assert_ne!(paint.background, ChromeRole::FilledGold.color());
+        assert_ne!(paint.background, ChromeRole::Navy.color());
+    }
+
+    #[test]
+    fn message_column_without_a_commit_or_enter_exposes_no_filled_gold() {
+        let paints = message_column_actions(&[
+            MessageColumnAction::Other,
+            MessageColumnAction::Other,
+        ]);
+        assert_eq!(paints.len(), 2);
+        assert!(
+            paints
+                .iter()
+                .all(|paint| paint.fill != Some(ChromeRole::FilledGold.color()))
+        );
     }
 
     #[test]

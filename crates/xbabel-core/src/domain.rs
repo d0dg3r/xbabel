@@ -749,10 +749,12 @@ pub struct ChatLine {
     pub edited: bool,
     /// True when the message is soft-deleted (`deletetime`).
     pub deleted: bool,
+    /// True when the signed-in user wrote the message.
+    pub from_self: bool,
 }
 
 impl ChatLine {
-    /// Plain-text line with no message parts.
+    /// Plain-text line with no message parts, written by someone else.
     pub fn plain(id: impl Into<String>, body: impl Into<String>) -> Self {
         Self {
             id: id.into(),
@@ -760,7 +762,14 @@ impl ChatLine {
             parts: Vec::new(),
             edited: false,
             deleted: false,
+            from_self: false,
         }
+    }
+
+    /// Marks whether the signed-in user wrote this line.
+    pub fn with_from_self(mut self, from_self: bool) -> Self {
+        self.from_self = from_self;
+        self
     }
 }
 

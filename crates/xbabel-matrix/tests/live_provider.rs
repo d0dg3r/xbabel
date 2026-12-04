@@ -81,6 +81,7 @@ fn live_provider_latest_messages_returns_element_fallback_when_undecryptable() {
             parts: Vec::new(),
             edited: false,
             deleted: false,
+            from_self: false,
         }],
     );
     let provider = MatrixLiveChatProvider::with_backend(

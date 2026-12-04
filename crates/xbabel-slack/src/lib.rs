@@ -497,6 +497,7 @@ impl ChatProvider for SlackHttpChatProvider {
                 parts: Vec::new(),
                 edited: false,
                 deleted: false,
+                from_self: false,
             })
             .collect())
     }

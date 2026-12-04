@@ -333,6 +333,7 @@ pub use call_cockpit::{CockpitParticipantChip, CockpitWidgetPanel, CockpitWidget
 #[cfg(test)]
 pub use chats::CallNoiseOption;
 pub use chats::{CallActions, CallAudioPopoverState, CallStageLayout, CallStageViewModel};
+pub use chats::MessagePlacement;
 #[cfg(test)]
 pub use chats::{CallRemoteTile, CallSharedScreenStage};
 pub use hub_text_size::HubTextSize;
@@ -1516,6 +1517,7 @@ mod tests {
                 parts: Vec::new(),
                 edited: false,
                 deleted: false,
+                from_self: false,
             }]),
             send_error: None,
         }));
@@ -2405,6 +2407,7 @@ mod tests {
                     parts: Vec::new(),
                     edited: false,
                     deleted: false,
+                    from_self: false,
                 }],
                 1000,
             ),
@@ -3306,6 +3309,7 @@ mod tests {
                     parts: Vec::new(),
                     edited: false,
                     deleted: false,
+                    from_self: false,
                 }],
                 1000,
             ),
@@ -3337,6 +3341,7 @@ mod tests {
                     parts: Vec::new(),
                     edited: false,
                     deleted: false,
+                    from_self: false,
                 }],
                 1000,
             )
@@ -3420,6 +3425,7 @@ mod tests {
                     parts: Vec::new(),
                     edited: false,
                     deleted: false,
+                    from_self: false,
                 }],
                 1000,
             ),
@@ -3627,6 +3633,7 @@ mod tests {
                 parts: Vec::new(),
                 edited: false,
                 deleted: false,
+                from_self: false,
             }]),
             send_error: None,
         }));
@@ -3702,6 +3709,7 @@ mod tests {
                 parts: Vec::new(),
                 edited: false,
                 deleted: false,
+                from_self: false,
             }]),
             send_error: None,
         }));
@@ -4572,6 +4580,7 @@ mod tests {
                 parts: Vec::new(),
                 edited: false,
                 deleted: false,
+                from_self: false,
             }]),
             send_error: None,
         }));
@@ -4686,6 +4695,7 @@ mod tests {
                 parts: Vec::new(),
                 edited: false,
                 deleted: false,
+                from_self: false,
             }]),
             send_error: None,
         }));
@@ -4707,6 +4717,7 @@ mod tests {
                 parts: Vec::new(),
                 edited: false,
                 deleted: false,
+                from_self: false,
             }]),
             send_error: None,
         }));
@@ -4800,6 +4811,7 @@ mod tests {
                 parts: Vec::new(),
                 edited: false,
                 deleted: false,
+                from_self: false,
             }]),
             send_error: None,
         }));
@@ -7112,6 +7124,7 @@ while True:
                 parts: Vec::new(),
                 edited: false,
                 deleted: false,
+                from_self: false,
             }],
         );
         hub.attach_chat_provider(Box::new(matrix));
@@ -7174,6 +7187,7 @@ while True:
                 parts: Vec::new(),
                 edited: false,
                 deleted: false,
+                from_self: false,
             }],
         );
         hub.attach_chat_provider(Box::new(matrix));
@@ -7920,6 +7934,7 @@ while True:
                 parts: Vec::new(),
                 edited: false,
                 deleted: false,
+                from_self: false,
             }],
         );
         hub.attach_chat_provider(Box::new(talk));
@@ -7955,6 +7970,7 @@ while True:
                 parts: Vec::new(),
                 edited: false,
                 deleted: false,
+                from_self: false,
             }],
         );
         hub.attach_chat_provider(Box::new(talk));
@@ -8005,6 +8021,7 @@ while True:
                 parts: Vec::new(),
                 edited: false,
                 deleted: false,
+                from_self: false,
             }],
         );
         hub.attach_chat_provider(Box::new(talk));
@@ -8044,6 +8061,7 @@ while True:
                 parts: Vec::new(),
                 edited: false,
                 deleted: false,
+                from_self: false,
             }],
         );
         hub.attach_chat_provider(Box::new(talk));
@@ -8387,6 +8405,7 @@ while True:
                 parts: Vec::new(),
                 edited: false,
                 deleted: false,
+                from_self: false,
             }],
         );
         hub.attach_chat_provider(Box::new(slack));
@@ -8422,6 +8441,7 @@ while True:
                 parts: Vec::new(),
                 edited: false,
                 deleted: false,
+                from_self: false,
             }],
         );
         hub.attach_chat_provider(Box::new(slack));
@@ -8472,6 +8492,7 @@ while True:
                 parts: Vec::new(),
                 edited: false,
                 deleted: false,
+                from_self: false,
             }],
         );
         hub.attach_chat_provider(Box::new(slack));
@@ -8510,6 +8531,7 @@ while True:
                 parts: Vec::new(),
                 edited: false,
                 deleted: false,
+                from_self: false,
             }],
         );
         hub.attach_chat_provider(Box::new(slack));

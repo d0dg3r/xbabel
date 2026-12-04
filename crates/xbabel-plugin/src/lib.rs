@@ -295,6 +295,7 @@ fn parse_messages(value: Value) -> Result<Vec<ChatLine>, ProviderError> {
             parts: Vec::new(),
             edited: false,
             deleted: false,
+            from_self: false,
         })
         .collect())
 }

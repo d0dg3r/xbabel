@@ -484,11 +484,12 @@ impl XbabelHubView {
                         .flatten()
                         .collect::<Vec<_>>()
                         .join(" · ");
+                        let placements = self.hub.open_message_placements();
                         let mut rows = Vec::new();
                         if !meta_bits.is_empty() {
                             rows.push(Self::shell_text(meta, meta_bits));
                         }
-                        for line in thread.lines {
+                        for (line, placement) in thread.lines.iter().zip(placements) {
                             let body = if line.deleted {
                                 format!("(gelöscht) {}", line.body)
                             } else if line.edited {
@@ -513,32 +514,62 @@ impl XbabelHubView {
                                 })
                                 .collect::<Vec<_>>()
                                 .join(" · ");
-                            let mut line_el = if transcript.stacked_lines {
-                                div().text_sm()
-                            } else {
-                                div()
+                            let side = match placement {
+                                crate::controller::MessagePlacement::Right => {
+                                    surface::MessageSide::Own
+                                }
+                                crate::controller::MessagePlacement::Left => {
+                                    surface::MessageSide::Other
+                                }
                             };
-                            line_el = line_el
-                                .when_some(transcript.line_background, |row, background| {
-                                    row.bg(surface_rgba(background))
-                                })
+                            let bubble = surface::message_bubble(side);
+                            let mut line_el = div()
+                                .max_w(surface::shell_geometry_px(
+                                    transcript.content_max_measure_px,
+                                ))
+                                .px_3()
+                                .py_2()
+                                .rounded_md()
+                                .text_sm()
+                                .bg(surface_rgba(bubble.background))
                                 .child(body);
                             if !parts.is_empty() {
                                 line_el = line_el.child(Self::shell_text(meta, parts));
                             }
-                            rows.push(line_el.into_any_element());
+                            let aligned = h_flex().w_full().when(
+                                placement == crate::controller::MessagePlacement::Right,
+                                |row| row.justify_end(),
+                            );
+                            rows.push(aligned.child(line_el).into_any_element());
                         }
                         rows
                     })
                                     .child(Input::new(&self.chat_draft))
-                                    .child(
+                                    .child({
+                                        let quiet = surface::message_column_actions(&[
+                                            surface::MessageColumnAction::Other,
+                                        ]);
+                                        let column_paints: Vec<_> = paints
+                                            .iter()
+                                            .copied()
+                                            .map(|mut paint| {
+                                                if paint.action != surface::ShellAction::Send {
+                                                    paint.background =
+                                                        quiet.first().and_then(|item| item.fill);
+                                                    if let Some(item) = quiet.first() {
+                                                        paint.text = item.text;
+                                                    }
+                                                }
+                                                paint
+                                            })
+                                            .collect();
                                         h_flex()
                                             .gap_2()
                                             .child(Self::shell_action(
                                 "chat-send",
                                 self.hub.chats_send_label(),
                                 surface::ShellAction::Send,
-                                &paints,
+                                &column_paints,
                                 {
                                     let conversation_id = conversation_id.clone();
                                     move |this, window, cx| {
@@ -569,7 +600,7 @@ impl XbabelHubView {
                                 "chat-gif",
                                 "GIF",
                                 surface::ShellAction::Translate,
-                                &paints,
+                                &column_paints,
                                 {
                                     let conversation_id = conversation_id.clone();
                                     move |this, _, cx| {
@@ -587,7 +618,7 @@ impl XbabelHubView {
                                 "chat-edit-last",
                                 "Bearbeiten",
                                 surface::ShellAction::Summarize,
-                                &paints,
+                                &column_paints,
                                 {
                                     let conversation_id = conversation_id.clone();
                                     move |this, _, cx| {
@@ -610,7 +641,7 @@ impl XbabelHubView {
                                 "chat-react-last",
                                 "👍",
                                 surface::ShellAction::OpenPerson,
-                                &paints,
+                                &column_paints,
                                 {
                                     let conversation_id = conversation_id.clone();
                                     move |this, _, cx| {
@@ -633,7 +664,7 @@ impl XbabelHubView {
                                 "chat-card-last",
                                 "Karte",
                                 surface::ShellAction::ClosePerson,
-                                &paints,
+                                &column_paints,
                                 {
                                     let conversation_id = conversation_id.clone();
                                     move |this, _, cx| {
@@ -657,7 +688,7 @@ impl XbabelHubView {
                                 "chat-delete-last",
                                 "Löschen",
                                 surface::ShellAction::Back,
-                                &paints,
+                                &column_paints,
                                 {
                                     let conversation_id = conversation_id.clone();
                                     move |this, _, cx| {
@@ -678,7 +709,7 @@ impl XbabelHubView {
                                 "chat-undo-last",
                                 "Rückgängig",
                                 surface::ShellAction::Refresh,
-                                &paints,
+                                &column_paints,
                                 {
                                     let conversation_id = conversation_id.clone();
                                     move |this, _, cx| {
@@ -699,7 +730,7 @@ impl XbabelHubView {
                                 "chat-typing",
                                 "Tippen",
                                 surface::ShellAction::PlaceCall,
-                                &paints,
+                                &column_paints,
                                 {
                                     let conversation_id = conversation_id.clone();
                                     move |this, _, cx| {
@@ -713,7 +744,7 @@ impl XbabelHubView {
                                 "chat-cancel-scheduled",
                                 "Plan löschen",
                                 surface::ShellAction::Reject,
-                                &paints,
+                                &column_paints,
                                 |this, _, cx| {
                                     if let Some(message) = this.hub.scheduled_messages().first() {
                                         let account_id = message.account_id.clone();
@@ -723,7 +754,8 @@ impl XbabelHubView {
                                     cx.notify();
                                 },
                                 cx,
-                            )),
+                            ))
+                                        }
                                     ),
                             ),
                     )

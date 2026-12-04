@@ -348,6 +348,7 @@ impl ChatProvider for TalkHttpChatProvider {
                 parts: Vec::new(),
                 edited: false,
                 deleted: false,
+                from_self: false,
             })
             .collect();
         lines.reverse();

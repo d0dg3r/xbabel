@@ -528,7 +528,8 @@ impl TeamsOrgLibraryChat {
         conversation_id: &str,
         region: &str,
     ) -> Result<Vec<ChatLine>, ProviderError> {
-        let lines = latest_org_messages(transport, conversation_id, region).await?;
+        let lines = latest_org_messages_for(transport, conversation_id, region, &self.my_user_id)
+            .await?;
         let last_arrival_ms = lines
             .last()
             .and_then(|line| line.id.parse().ok())
@@ -823,6 +824,7 @@ impl ChatProvider for TeamsOrgLibraryChat {
             }],
             edited: false,
             deleted: false,
+            from_self: true,
         });
         Ok(())
     }
@@ -1205,12 +1207,21 @@ pub async fn latest_org_messages<T: MessageTransport>(
     conversation_id: &str,
     region: &str,
 ) -> Result<Vec<ChatLine>, ProviderError> {
+    latest_org_messages_for(transport, conversation_id, region, "").await
+}
+
+async fn latest_org_messages_for<T: MessageTransport>(
+    transport: T,
+    conversation_id: &str,
+    region: &str,
+    my_user_id: &str,
+) -> Result<Vec<ChatLine>, ProviderError> {
     let listing = ChatListing::with_transport(transport, region);
     let page = listing
         .messages(conversation_id, None, LATEST_PAGE_SIZE)
         .await
         .map_err(|err| ProviderError::new(err.to_string()))?;
-    Ok(chat_lines_from_messages(&page.messages))
+    Ok(chat_lines_from_messages(&page.messages, my_user_id))
 }
 
 /// Fetch one Org message by id and convert it into a `ChatLine`.
@@ -1225,7 +1236,7 @@ pub async fn fetch_org_message<T: MessageTransport>(
         .message(conversation_id, message_id)
         .await
         .map_err(|err| ProviderError::new(err.to_string()))?;
-    Ok(chat_line_from_message(&message))
+    Ok(chat_line_from_message(&message, ""))
 }
 
 /// Fetch one Org message by id using a live `session::Session`.
@@ -1239,18 +1250,18 @@ pub async fn fetch_org_message_for_session(
         .message(conversation_id, message_id)
         .await
         .map_err(|err| ProviderError::new(err.to_string()))?;
-    Ok(chat_line_from_message(&message))
+    Ok(chat_line_from_message(&message, ""))
 }
 
-fn chat_lines_from_messages(messages: &[Value]) -> Vec<ChatLine> {
+fn chat_lines_from_messages(messages: &[Value], my_user_id: &str) -> Vec<ChatLine> {
     messages
         .iter()
         .rev()
-        .filter_map(chat_line_from_message)
+        .filter_map(|message| chat_line_from_message(message, my_user_id))
         .collect()
 }
 
-fn chat_line_from_message(message: &Value) -> Option<ChatLine> {
+fn chat_line_from_message(message: &Value, my_user_id: &str) -> Option<ChatLine> {
     let id = message.get("id").and_then(|value| {
         value.as_str().map(str::to_owned).or_else(|| {
             value
@@ -1276,7 +1287,19 @@ fn chat_line_from_message(message: &Value) -> Option<ChatLine> {
         parts,
         edited,
         deleted,
+        from_self: message_from_self(message, my_user_id),
     })
+}
+
+fn message_from_self(message: &Value, my_user_id: &str) -> bool {
+    let Some(from) = message.get("from").and_then(Value::as_str) else {
+        return false;
+    };
+    is_signed_in_mri(from, my_user_id)
+        || from
+            .rsplit('/')
+            .next()
+            .is_some_and(|tail| is_signed_in_mri(tail, my_user_id))
 }
 
 fn property_timestamp_set(message: &Value, name: &str) -> bool {

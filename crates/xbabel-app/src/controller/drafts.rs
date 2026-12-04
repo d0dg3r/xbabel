@@ -651,6 +651,7 @@ mod tests {
                 parts: Vec::new(),
                 edited: false,
                 deleted: false,
+                from_self: false,
             }],
         }));
         hub.refresh_live_inbox();
@@ -717,6 +718,7 @@ mod tests {
                 parts: Vec::new(),
                 edited: false,
                 deleted: false,
+                from_self: false,
             }],
         }));
         hub.refresh_live_inbox();
