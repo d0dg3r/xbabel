@@ -551,26 +551,9 @@ impl XbabelHubView {
                                             }
                                         }
                                         SettingsAccountAction::Remove => {
-                                            this.hub.stop_teams_account(&account_id);
-                                            match this.hub.remove_account(&account_id) {
-                                                Ok(()) => {
-                                                    this.hub.clear_settings_account_selection();
-                                                    this.onboarding_status =
-                                                        Some(onboarding_notice(
-                                                            this.hub.settings_account_deleted(),
-                                                            false,
-                                                        ));
-                                                }
-                                                Err(err) => {
-                                                    this.onboarding_status =
-                                                        Some(onboarding_notice(
-                                                            this.hub.settings_delete_failed(
-                                                                &err.to_string(),
-                                                            ),
-                                                            false,
-                                                        ));
-                                                }
-                                            }
+                                            let _ = this
+                                                .hub
+                                                .arm_settings_account_removal(&account_id);
                                         }
                                     }
                                     cx.notify();
