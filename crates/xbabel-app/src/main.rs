@@ -38,7 +38,7 @@ use xbabel_calendar::google::{
     PkceSession, discover_google_calendars, exchange_pkce_code, resolve_google_client_credentials,
 };
 use xbabel_calendar::layout::{SimpleRepeat, layout_day_events};
-use xbabel_calendar::sync::{SYNC_INTERVAL_SECS, fetch_all_enabled_sources};
+use xbabel_calendar::sync::fetch_all_enabled_sources;
 use xbabel_core::{
     AccountId, ChromiumProfileLock, ContextFilter, ContextKind, MeetingPlatform, RsvpStatus,
     UnifiedEvent, UrlOpener, XdgUrlOpener,
@@ -127,6 +127,8 @@ struct XbabelHubView {
     babelfish_model_input: Entity<InputState>,
     babelfish_translate_input: Entity<InputState>,
     settings_search_input: Entity<InputState>,
+    sync_time_zone_input: Entity<InputState>,
+    _sync_time_zone_sub: Subscription,
     hub_backup_name_input: Entity<InputState>,
     hub_backup_passphrase_input: Entity<InputState>,
     hub_backup_passphrase_again_input: Entity<InputState>,
@@ -278,6 +280,26 @@ impl XbabelHubView {
         });
         let settings_search_input =
             cx.new(|cx| InputState::new(window, cx).placeholder(hub.settings_search_placeholder()));
+        let sync_time_zone_input = cx.new(|cx| {
+            InputState::new(window, cx)
+                .default_value(hub.hub_time_zone())
+                .placeholder(hub.settings_field_label(SettingsField::TimeZone))
+        });
+        let _sync_time_zone_sub = cx.subscribe_in(
+            &sync_time_zone_input,
+            window,
+            |this: &mut Self, input, event: &InputEvent, window, cx| {
+                if matches!(event, InputEvent::PressEnter { .. } | InputEvent::Blur) {
+                    let typed = input.read(cx).value().to_string();
+                    let _ = this.hub.set_hub_time_zone(&typed);
+                    let resolved = this.hub.hub_time_zone();
+                    if input.read(cx).value() != resolved {
+                        input.update(cx, |input, cx| input.set_value(resolved, window, cx));
+                    }
+                    cx.notify();
+                }
+            },
+        );
         let hub_backup_name_input = cx.new(|cx| InputState::new(window, cx));
         let hub_backup_passphrase_input = cx.new(|cx| InputState::new(window, cx));
         hub_backup_passphrase_input.update(cx, |input, cx| input.toggle_masked(window, cx));
@@ -328,6 +350,8 @@ impl XbabelHubView {
             babelfish_model_input,
             babelfish_translate_input,
             settings_search_input,
+            sync_time_zone_input,
+            _sync_time_zone_sub,
             hub_backup_name_input,
             hub_backup_passphrase_input,
             hub_backup_passphrase_again_input,
@@ -392,8 +416,13 @@ impl XbabelHubView {
         view.poll_and_notify_reminders(cx);
         cx.spawn(async move |this, cx| {
             loop {
+                let wait_secs = this
+                    .update(cx, |view, _cx| {
+                        u64::from(view.hub.hub_sync_interval_minutes()) * 60
+                    })
+                    .unwrap_or(15 * 60);
                 cx.background_executor()
-                    .timer(StdDuration::from_secs(SYNC_INTERVAL_SECS))
+                    .timer(StdDuration::from_secs(wait_secs))
                     .await;
                 let keep_going = this
                     .update(cx, |view, cx| {

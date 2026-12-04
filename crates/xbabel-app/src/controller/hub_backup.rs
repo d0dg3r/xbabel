@@ -1964,6 +1964,49 @@ mod tests {
     }
 
     #[test]
+    fn a_backup_without_sync_choices_restores_15_minutes_and_the_system_zone() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let mut hub = boot_hub(dir.path());
+        hub.set_hub_sync_interval_minutes(60)
+            .expect("live 60 minutes");
+        hub.set_hub_time_zone("Pacific/Auckland")
+            .expect("live time zone");
+        let mut config = serde_json::to_value(HubConfig::default()).expect("config value");
+        let object = config.as_object_mut().expect("config object");
+        object.remove("sync_interval_minutes");
+        object.remove("time_zone");
+        let payload = serde_json::to_vec(&serde_json::json!({
+            "config": config,
+            "secrets": [],
+            "profiles": [],
+        }))
+        .expect("payload");
+        let sealed = seal_payload(
+            "correct horse",
+            &payload,
+            &|error| error.to_string(),
+            &|error| error.to_string(),
+            &|error| error.to_string(),
+            &|error| error.to_string(),
+        )
+        .expect("seal");
+        let aside = dir.path().join("old.bin");
+        std::fs::write(&aside, sealed).expect("write sealed backup");
+        hub.begin_hub_backup_import_from_file(&aside, "correct horse")
+            .expect("unseal");
+        hub.confirm_hub_backup_import().expect("confirm");
+        assert_eq!(hub.hub_sync_interval_minutes(), 15);
+        let target = std::fs::read_link("/etc/localtime").expect("operating system zone");
+        let system_zone = target
+            .to_string_lossy()
+            .rsplit("zoneinfo/")
+            .next()
+            .expect("IANA name")
+            .to_string();
+        assert_eq!(hub.hub_time_zone(), system_zone);
+    }
+
+    #[test]
     fn a_confirmed_import_without_hub_call_devices_resolves_each_role_to_the_system_default() {
         use xbabel_core::DeviceChoice;
 

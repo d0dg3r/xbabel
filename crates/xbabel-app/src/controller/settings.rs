@@ -1097,7 +1097,10 @@ impl HubController {
     #[allow(dead_code)]
     pub fn is_sync_due(&self, now_epoch_secs: i64) -> bool {
         match self.last_sync_epoch_secs {
-            Some(last) => now_epoch_secs.saturating_sub(last) >= SYNC_INTERVAL_SECS as i64,
+            Some(last) => {
+                now_epoch_secs.saturating_sub(last)
+                    >= i64::from(self.hub_sync_interval_minutes()) * 60
+            }
             None => true,
         }
     }

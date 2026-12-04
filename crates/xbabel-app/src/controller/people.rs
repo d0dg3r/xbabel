@@ -279,6 +279,7 @@ impl HubController {
         report.synced_mailboxes = mail_report.synced_mailboxes;
         report.upserted_messages = mail_report.upserted_messages;
         report.errors.extend(mail_report.errors);
+        self.last_mail_sync_epoch_secs = Some(now_epoch_secs);
         report
     }
 }

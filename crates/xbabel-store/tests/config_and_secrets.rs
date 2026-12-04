@@ -119,6 +119,8 @@ fn missing_config_returns_defaults_and_round_trips_without_secrets() {
         notification_sound: true,
         start_at_login: false,
         launch_section: xbabel_core::HubLaunchSection::Today,
+        sync_interval_minutes: 15,
+        time_zone: String::new(),
         call_cockpit: xbabel_core::CallCockpitLayout::default(),
     };
 
