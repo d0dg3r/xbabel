@@ -6,10 +6,10 @@
 
 **Touches:** `crates/xbabel-app/src/controller/settings_accounts.rs`, `crates/xbabel-app/src/controller/settings.rs`, `crates/xbabel-app/src/ui_settings.rs`
 
-**Status:** claimed
+**Status:** done
 
-- [ ] The **Hub** offers «Erneut anmelden» only for an **Account** with a replaceable keyring secret or OAuth grant.
-- [ ] Committing it keeps the **Account** id and the **Provider** identity, and the keyring holds the new secret.
-- [ ] Teams, a plugin, and a secret-less ICS **Account** do not offer the action.
-- [ ] No Teams token, cookie, or client secret is written to plain config, logs, or SQLite.
-- [ ] Headless test on `HubController` for each checkbox above.
+- [x] The **Hub** offers «Erneut anmelden» only for an **Account** with a replaceable keyring secret or OAuth grant.
+- [x] Committing it keeps the **Account** id and the **Provider** identity, and the keyring holds the new secret.
+- [x] Teams, a plugin, and a secret-less ICS **Account** do not offer the action.
+- [x] No Teams token, cookie, or client secret is written to plain config, logs, or SQLite.
+- [x] Headless test on `HubController` for each checkbox above.
