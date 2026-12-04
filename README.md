@@ -1,8 +1,6 @@
 <div align="center">
 
-<img src="assets/icons/xbabel.svg" alt="xbabel" width="96">
-
-# XbabeL
+<img src="assets/icons/xbabel-lockup.svg" alt="xBabel — MEET · CHAT · CAL" width="340">
 
 **One native desktop hub for calendars, meetings, and work chat.**
 

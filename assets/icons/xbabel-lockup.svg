@@ -1,0 +1,33 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 470 160" width="470" height="160">
+  <!-- Deep midnight navy rounded banner so lockup stays crisp on both light and dark README backgrounds -->
+  <rect x="0" y="0" width="470" height="160" rx="24" fill="#0B132B" />
+
+  <!-- Equalizer-Babelfisch mark (Babelfish gold) -->
+  <g transform="translate(46, 20) scale(0.18)" fill="#F5C542">
+    <rect x="0"   y="173" width="60" height="320" rx="30" />
+    <rect x="98"  y="259" width="60" height="148" rx="30" />
+    <rect x="196" y="187" width="60" height="292" rx="30" />
+    <rect x="294" y="111" width="60" height="444" rx="30" />
+    <rect x="392" y="37"  width="60" height="592" rx="30" />
+    <rect x="490" y="111" width="60" height="444" rx="30" />
+    <rect x="588" y="187" width="60" height="292" rx="30" />
+    <rect x="686" y="259" width="60" height="148" rx="30" />
+  </g>
+
+  <!-- xBabel wordmark -->
+  <text x="208" y="96"
+        font-family="Inter, 'Segoe UI', system-ui, -apple-system, sans-serif"
+        font-size="64"
+        font-weight="700"
+        letter-spacing="-1.5">
+    <tspan fill="#F5C542">x</tspan><tspan fill="#F8FAFC">Babel</tspan>
+  </text>
+
+  <!-- Tagline -->
+  <text x="211" y="124"
+        font-family="Inter, 'Segoe UI', system-ui, -apple-system, sans-serif"
+        font-size="14"
+        font-weight="600"
+        letter-spacing="4.2"
+        fill="#94A3B8">MEET · CHAT · CAL</text>
+</svg>

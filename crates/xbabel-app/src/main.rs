@@ -187,7 +187,7 @@ impl XbabelHubView {
         cx: &mut Context<Self>,
     ) -> Self {
         let logo_path =
-            PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../assets/icons/xbabel-128.png");
+            PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../assets/icons/xbabel-mark-128.png");
         let focus_handle = cx.focus_handle();
 
         let name_input =
@@ -1035,13 +1035,32 @@ impl XbabelHubView {
                         surface::title_bar_leading_cluster().forced_width_px,
                         |cluster, width| cluster.w(surface::shell_geometry_px(width)),
                     )
-                    .child(img(self.logo_path.clone()).w(px(26.)).h(px(26.)))
+                    .child(img(self.logo_path.clone()).w(px(28.)).h(px(28.)))
                     .child(
-                        div()
-                            .text_base()
-                            .font_bold()
-                            .text_color(surface_rgba(surface::ChromeRole::FilledGold.color()))
-                            .child("xbabel"),
+                        v_flex()
+                            .gap_0()
+                            .child(
+                                h_flex()
+                                    .items_baseline()
+                                    .text_size(px(16.))
+                                    .line_height(px(18.))
+                                    .font_bold()
+                                    .child(
+                                        div()
+                                            .text_color(surface_rgba(
+                                                surface::ChromeRole::FilledGold.color(),
+                                            ))
+                                            .child("x"),
+                                    )
+                                    .child(div().text_color(rgb(TEXT_MAIN)).child("Babel")),
+                            )
+                            .child(
+                                div()
+                                    .text_size(px(8.5))
+                                    .line_height(px(10.))
+                                    .text_color(rgb(TEXT_MUTED))
+                                    .child("MEET · CHAT · CAL"),
+                            ),
                     ),
             )
             .child(
