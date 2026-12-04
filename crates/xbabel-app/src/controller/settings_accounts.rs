@@ -367,7 +367,8 @@ impl HubController {
             self.config
                 .calendar_sources
                 .retain(|source| source.id != source_id);
-            self.store.forget_calendar_sources(&[source_id.clone()])?;
+            self.store
+                .forget_calendar_sources(std::slice::from_ref(&source_id))?;
             self.refresh_from_store()?;
         }
         if let Some(account_id) = mail_account {
