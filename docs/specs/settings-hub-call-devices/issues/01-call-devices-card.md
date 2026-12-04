@@ -6,7 +6,7 @@
 
 **Touches:** `crates/xbabel-store/src/config.rs`, `crates/xbabel-app/src/controller/chats.rs`, `crates/xbabel-app/src/controller/settings_areas.rs`, `crates/xbabel-app/src/controller/settings_studio.rs`, `crates/xbabel-app/src/controller/catalog.rs`, `crates/xbabel-app/src/ui_settings.rs`
 
-**Status:** ready-for-agent
+**Status:** claimed
 
 - [ ] The **Hub** saves a microphone, a speaker, and a camera on the Hub card. A fresh **Hub** and a configuration with no **HubCallDevices** report the system default for all three. An unknown value for one role is the system default, and the other two roles stay. Choosing the already saved device leaves the configuration unchanged. A saved choice is still saved on the next boot.
 - [ ] The list comes from the active **Call**'s **Account** while a **Call** is up, and otherwise from the first connected call-capable **Account**. With none connected, the options are only the system default and the hint. Refresh reloads the list and leaves the saved keys. A missing saved device keeps its name and is marked «Nicht verbunden» / "Not connected". The card reports the saved choices while a **Call** uses other devices.
