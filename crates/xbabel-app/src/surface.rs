@@ -1312,11 +1312,23 @@ pub fn settings_choice(state: NavigationState) -> NavigationPaint {
 pub fn settings_chrome() -> &'static [SurfaceColor] {
     &[
         SurfaceColor::Opaque(0x0A_0C_0F),
+        SurfaceColor::Opaque(0x11_14_19),
+        SurfaceColor::Opaque(0x14_18_1F),
         SurfaceColor::Opaque(0x19_1E_27),
+        SurfaceColor::Opaque(0x1E_24_30),
+        SurfaceColor::Opaque(0x24_2B_38),
+        SurfaceColor::Opaque(0x000E_1116),
         SurfaceColor::Opaque(0xF3_F5_F8),
         SurfaceColor::Opaque(0x9B_A3_B0),
+        SurfaceColor::Opaque(0x63_6B_78),
+        SurfaceColor::Wash(0xFFFF_FF0E),
+        SurfaceColor::Wash(0xFFFF_FF17),
+        SurfaceColor::Wash(0xFFFF_FF29),
         SurfaceColor::Wash(0xD4A8_4B21),
+        SurfaceColor::Wash(0xD4A8_4B4D),
         SurfaceColor::Opaque(0xD4_A8_4B),
+        SurfaceColor::Opaque(0xE0_B6_5B),
+        SurfaceColor::Opaque(0x3F_B9_7C),
         SurfaceColor::Opaque(0xE0_9F_3E),
         SurfaceColor::Opaque(0xE0_5D_5D),
     ]
@@ -2902,19 +2914,10 @@ mod tests {
 
     #[test]
     fn teal_is_not_a_settings_chrome_role() {
-        assert_eq!(
-            settings_chrome(),
-            &[
-                SurfaceColor::Opaque(0x0A_0C_0F),
-                SurfaceColor::Opaque(0x19_1E_27),
-                SurfaceColor::Opaque(0xF3_F5_F8),
-                SurfaceColor::Opaque(0x9B_A3_B0),
-                SurfaceColor::Wash(0xD4A8_4B21),
-                SurfaceColor::Opaque(0xD4_A8_4B),
-                SurfaceColor::Opaque(0xE0_9F_3E),
-                SurfaceColor::Opaque(0xE0_5D_5D),
-            ]
-        );
+        let teal = SurfaceColor::Opaque(0x14_B8_A6);
+        assert!(!settings_chrome().contains(&teal));
+        assert!(settings_chrome().contains(&ObsidianElevation::Panel.color()));
+        assert!(settings_chrome().contains(&ObsidianText::Muted.color()));
     }
 
     #[test]
@@ -3918,5 +3921,41 @@ mod tests {
             presence_status_color(PresenceStatus::Offline),
             PresenceStatusRole::Offline.color()
         );
+    }
+
+    #[test]
+    fn settings_chrome_contains_every_settings_surface_color() {
+        let allowed = settings_chrome();
+        assert!(allowed.contains(&settings_meta().color));
+        assert!(allowed.contains(&settings_body().color));
+        for header in settings_page_headers() {
+            assert!(allowed.contains(&header.color));
+        }
+        assert!(allowed.contains(&settings_card()));
+        let obsidian = settings_obsidian_surface();
+        for color in [
+            obsidian.nav_panel_bg,
+            obsidian.detail_canvas_bg,
+            obsidian.card_bg,
+            obsidian.border_subtle,
+            obsidian.border_default,
+            obsidian.active_tint,
+            obsidian.active_border,
+        ] {
+            assert!(allowed.contains(&color), "missing {color:?} in settings_chrome");
+        }
+        for enabled in [false, true] {
+            let sw = settings_switch_paint(enabled);
+            assert!(allowed.contains(&sw.track_bg));
+            assert!(allowed.contains(&sw.thumb_bg));
+            assert!(allowed.contains(&sw.border));
+        }
+        for action in [SettingsAction::CommitOrEnter, SettingsAction::Other] {
+            let paint = settings_action(action);
+            assert!(allowed.contains(&paint.text));
+            if let Some(bg) = paint.background {
+                assert!(allowed.contains(&bg));
+            }
+        }
     }
 }
