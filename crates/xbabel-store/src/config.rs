@@ -6,8 +6,9 @@ use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 use xbabel_core::{
     AccountId, AddressBookSourceConfig, CalendarSourceConfig, CallCockpitLayout, ContextKind,
-    HubCallDevices, HubTextSize, InterfaceLanguage, MailSourceConfig, MatrixAccountConfig,
-    PluginAccountConfig, ProviderKind, SipEndpointConfig, SlackAccountConfig, TalkAccountConfig,
+    HubCallDevices, HubLaunchSection, HubTextSize, InterfaceLanguage, MailSourceConfig,
+    MatrixAccountConfig, NoiseSuppression, PluginAccountConfig, ProviderKind, SipEndpointConfig,
+    SlackAccountConfig, TalkAccountConfig,
 };
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -110,7 +111,40 @@ pub struct HubConfig {
     #[serde(default)]
     pub hub_call_devices: HubCallDevices,
     #[serde(default)]
+    pub noise_suppression: NoiseSuppression,
+    #[serde(default)]
+    pub music_mode: bool,
+    #[serde(default = "default_mirror_self_view")]
+    pub mirror_self_view: bool,
+    #[serde(
+        default = "default_notification_sound",
+        deserialize_with = "deserialize_notification_sound"
+    )]
+    pub notification_sound: bool,
+    #[serde(default)]
+    pub start_at_login: bool,
+    #[serde(default)]
+    pub launch_section: HubLaunchSection,
+    #[serde(
+        default = "default_sync_interval_minutes",
+        deserialize_with = "deserialize_sync_interval_minutes"
+    )]
+    pub sync_interval_minutes: u16,
+    #[serde(default)]
+    pub time_zone: String,
+    #[serde(default)]
     pub call_cockpit: CallCockpitLayout,
+    #[serde(default)]
+    pub speed_dials: Vec<SpeedDialConfig>,
+}
+
+/// A saved dial target on one **Account**. Part of the **Hub** configuration and a **HubBackup**.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SpeedDialConfig {
+    pub id: String,
+    pub label: String,
+    pub target: String,
+    pub account_id: AccountId,
 }
 
 fn default_personal_quiet_hours() -> QuietHoursConfig {
@@ -119,6 +153,122 @@ fn default_personal_quiet_hours() -> QuietHoursConfig {
         active_start_hour: 8,
         active_end_hour: 22,
     }
+}
+
+fn default_mirror_self_view() -> bool {
+    true
+}
+
+fn default_notification_sound() -> bool {
+    true
+}
+
+fn default_sync_interval_minutes() -> u16 {
+    15
+}
+
+fn accepted_sync_interval_minutes(value: i64) -> u16 {
+    match value {
+        5 => 5,
+        15 => 15,
+        60 => 60,
+        _ => 15,
+    }
+}
+
+fn deserialize_sync_interval_minutes<'de, D>(deserializer: D) -> Result<u16, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    struct Interval;
+
+    impl<'de> serde::de::Visitor<'de> for Interval {
+        type Value = u16;
+
+        fn expecting(&self, formatter: &mut std::fmt::Formatter) -> std::fmt::Result {
+            formatter.write_str("5, 15, or 60 minutes")
+        }
+
+        fn visit_i64<E>(self, value: i64) -> Result<u16, E>
+        where
+            E: serde::de::Error,
+        {
+            Ok(accepted_sync_interval_minutes(value))
+        }
+
+        fn visit_u64<E>(self, value: u64) -> Result<u16, E>
+        where
+            E: serde::de::Error,
+        {
+            Ok(accepted_sync_interval_minutes(
+                i64::try_from(value).unwrap_or(0),
+            ))
+        }
+
+        fn visit_str<E>(self, value: &str) -> Result<u16, E>
+        where
+            E: serde::de::Error,
+        {
+            Ok(value
+                .parse::<i64>()
+                .map(accepted_sync_interval_minutes)
+                .unwrap_or(15))
+        }
+    }
+
+    deserializer.deserialize_any(Interval)
+}
+
+fn deserialize_notification_sound<'de, D>(deserializer: D) -> Result<bool, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    struct SoundSwitch;
+
+    impl<'de> serde::de::Visitor<'de> for SoundSwitch {
+        type Value = bool;
+
+        fn expecting(&self, formatter: &mut std::fmt::Formatter) -> std::fmt::Result {
+            formatter.write_str("a sound switch")
+        }
+
+        fn visit_bool<E>(self, value: bool) -> Result<bool, E>
+        where
+            E: serde::de::Error,
+        {
+            Ok(value)
+        }
+
+        fn visit_str<E>(self, _value: &str) -> Result<bool, E>
+        where
+            E: serde::de::Error,
+        {
+            Ok(true)
+        }
+
+        fn visit_i64<E>(self, _value: i64) -> Result<bool, E>
+        where
+            E: serde::de::Error,
+        {
+            Ok(true)
+        }
+
+        fn visit_u64<E>(self, _value: u64) -> Result<bool, E>
+        where
+            E: serde::de::Error,
+        {
+            Ok(true)
+        }
+
+        fn visit_unit<E>(self) -> Result<bool, E>
+        where
+            E: serde::de::Error,
+        {
+            Ok(true)
+        }
+    }
+
+    deserializer.deserialize_any(SoundSwitch)
 }
 
 impl Default for HubConfig {
@@ -142,7 +292,16 @@ impl Default for HubConfig {
             interface_language: None,
             hub_text_size: HubTextSize::Standard,
             hub_call_devices: HubCallDevices::default(),
+            noise_suppression: NoiseSuppression::Auto,
+            music_mode: false,
+            mirror_self_view: true,
+            notification_sound: true,
+            start_at_login: false,
+            launch_section: HubLaunchSection::Today,
+            sync_interval_minutes: 15,
+            time_zone: String::new(),
             call_cockpit: CallCockpitLayout::default(),
+            speed_dials: Vec::new(),
         }
     }
 }

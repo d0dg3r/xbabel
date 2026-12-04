@@ -1352,6 +1352,7 @@ mod tests {
                 "select_input:default".to_string(),
                 "select_output:default".to_string(),
                 "select_camera:default".to_string(),
+                "set_mic_settings:auto:false".to_string(),
             ]
         );
 

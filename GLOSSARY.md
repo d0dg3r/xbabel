@@ -37,8 +37,12 @@ A 1:1 or group chat belonging to a specific **Account**, shown with that **Accou
 _Avoid_: Room, DM, channel, thread (when referring to the top-level entity); peer account (the other party is a **Participant**, not an **Account**)
 
 **Channel**:
-A posts-and-replies space inside a team on a Teams Org **Account**. It is listed beside **Conversation**s, not as a **Conversation** row. A file, an adaptive card, a reaction, or a GIF belongs to a message in a **Channel** or a **Conversation**.
+A posts-and-replies space inside a team on a Teams Org **Account**. It is listed beside **Conversation**s, not as a **Conversation** row. A file, an adaptive card, a reaction, a GIF, or a **CodeBlock** belongs to a message in a **Channel** or a **Conversation**.
 _Avoid_: Conversation, room, thread (when meaning the channel itself)
+
+**CodeBlock**:
+A fenced or preformatted source fragment on a message in a **Channel** or a **Conversation**, with its source text and a language name when one is known.
+_Avoid_: Attachment, file, snippet widget
 
 **ScheduledMessage**:
 A message the user wrote and timed to send later, belonging to a **Conversation** or a **Channel**. Teams holds it and sends it at that time.
@@ -47,6 +51,10 @@ _Avoid_: DraftProposal, draft, outbox
 **Call**:
 A **Hub**-owned real-time audio, video, and screen-share session: a 1:1, a call started from a group **Conversation**, a scheduled Teams meeting, or a telephony session (SIP/VoIP). A Teams Org meeting is a **Call**. A Teams Personal 1:1 is a **Call** once that **Account**'s calling path is live; a Personal group **Call** and a Personal scheduled meeting are not.
 _Avoid_: Web meeting, conference tab, MeetingStage
+
+**SpeedDial**:
+A saved target on the idle **Calls** surface that places a **Call** through one **Account**.
+_Avoid_: Favorite, contact shortcut, buddy, quick dial
 
 **MeetingStage**:
 An isolated, embedded web-based meeting surface hosted inside the **Hub** for browser-native video platforms (Google Meet, Zoom, Jitsi, Nextcloud Talk, BigBlueButton). A scheduled Teams Personal meeting stays a **MeetingStage** until Personal meeting-as-**Call** is captured, even after Personal 1:1 **Call**s work.

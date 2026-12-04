@@ -560,3 +560,127 @@ async fn sends_gif_on_org_channel_via_chatsvc() {
         requests[0].url
     );
 }
+
+#[tokio::test]
+async fn fenced_body_on_org_conversation_arrives_as_code_block() {
+    let transport = Canned {
+        answers: Mutex::new(
+            vec![json!({
+                "messages": [{
+                    "id": "9100",
+                    "content": "Look\n```rust\nfn main() {}\n```\nnow",
+                    "messagetype": "RichText/Html",
+                    "properties": {}
+                }],
+                "_metadata": {}
+            })]
+            .into(),
+        ),
+        requests: Mutex::new(Vec::new()),
+    };
+
+    let lines = latest_org_messages(&transport, "19:ada_me@unq.gbl.spaces", "emea")
+        .await
+        .expect("latest Org messages");
+
+    assert_eq!(lines[0].body, "Look\nnow");
+    assert_eq!(
+        lines[0].parts,
+        vec![MessagePart::CodeBlock {
+            source: "fn main() {}".into(),
+            language: Some("rust".into()),
+        }]
+    );
+}
+
+#[tokio::test]
+async fn pre_body_on_org_conversation_arrives_as_code_block() {
+    let transport = Canned {
+        answers: Mutex::new(
+            vec![json!({
+                "messages": [{
+                    "id": "9101",
+                    "content": "See <pre class=\"language-rust\">fn main() {}</pre> this",
+                    "messagetype": "RichText/Html",
+                    "properties": {}
+                }],
+                "_metadata": {}
+            })]
+            .into(),
+        ),
+        requests: Mutex::new(Vec::new()),
+    };
+
+    let lines = latest_org_messages(&transport, "19:ada_me@unq.gbl.spaces", "emea")
+        .await
+        .expect("latest Org messages");
+
+    assert_eq!(lines[0].body, "See  this");
+    assert_eq!(
+        lines[0].parts,
+        vec![MessagePart::CodeBlock {
+            source: "fn main() {}".into(),
+            language: Some("rust".into()),
+        }]
+    );
+}
+
+#[tokio::test]
+async fn org_line_keeps_file_card_reaction_and_gif_beside_a_code_block() {
+    let transport = Canned {
+        answers: Mutex::new(
+            vec![json!({
+                "messages": [{
+                    "id": "9201",
+                    "content": "plan\n```rust\nlet x = 1;\n```\n<img src=\"https://media0.giphy.com/media/a/giphy.gif\" width=\"200\" height=\"100\" alt=\"Wave\" itemtype=\"http://schema.skype.com/Giphy\">",
+                    "messagetype": "RichText/Html",
+                    "properties": {
+                        "files": [{
+                            "fileName": "plan.pdf",
+                            "itemid": "file-1",
+                            "objectUrl": "https://contoso.sharepoint.com/plan.pdf",
+                            "fileInfo": { "fileUrl": "https://contoso.sharepoint.com/plan.pdf" }
+                        }],
+                        "cards": [{
+                            "cardClientId": "card-1",
+                            "contentType": "application/vnd.microsoft.card.adaptive",
+                            "content": {"type":"AdaptiveCard","version":"1.4"}
+                        }],
+                        "emotions": [{
+                            "key": "heart",
+                            "users": [{ "mri": "8:orgid:ada", "time": 1700000000000_i64 }]
+                        }]
+                    }
+                }],
+                "_metadata": {}
+            })]
+            .into(),
+        ),
+        requests: Mutex::new(Vec::new()),
+    };
+
+    let lines = latest_org_messages(&transport, "19:ada_me@unq.gbl.spaces", "emea")
+        .await
+        .expect("latest Org messages");
+
+    assert_eq!(lines[0].body.lines().next(), Some("plan"));
+    assert!(
+        matches!(
+            lines[0].parts.as_slice(),
+            [
+                MessagePart::File { name, .. },
+                MessagePart::AdaptiveCard { card_id, .. },
+                MessagePart::Reaction { key, .. },
+                MessagePart::Gif { title, .. },
+                MessagePart::CodeBlock { source, language },
+            ] if name == "plan.pdf"
+                && card_id == "card-1"
+                && key == "heart"
+                && title == "Wave"
+                && source == "let x = 1;"
+                && language.as_deref() == Some("rust")
+        ),
+        "parts were {:?}",
+        lines[0].parts
+    );
+}

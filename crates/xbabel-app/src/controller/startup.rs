@@ -1,0 +1,497 @@
+use super::*;
+
+impl HubController {
+    /// Whether the operating system opens the Hub at login.
+    /// A fresh Hub reports off.
+    pub fn hub_start_at_login(&self) -> bool {
+        self.config.start_at_login
+    }
+
+    /// Login opens the Hub only when start-at-login is on.
+    /// Off leaves the Hub closed. A normal launch still uses boot.
+    #[cfg_attr(not(test), allow(dead_code))]
+    pub fn launch_at_login(
+        config: HubConfig,
+        store: Box<dyn HubStore>,
+    ) -> Result<Option<Self>, StoreError> {
+        if !config.start_at_login {
+            return Ok(None);
+        }
+        Self::boot(config, store).map(Some)
+    }
+
+    /// Stores whether login opens the Hub.
+    /// The value that is already saved writes nothing.
+    pub fn set_hub_start_at_login(&mut self, enabled: bool) -> Result<(), StoreError> {
+        if self.config.start_at_login == enabled {
+            return Ok(());
+        }
+        self.config.start_at_login = enabled;
+        self.persist_config()
+    }
+
+    /// The rail section the next launch opens. A fresh Hub reports Today.
+    pub fn hub_launch_section(&self) -> HubSection {
+        match self.config.launch_section {
+            xbabel_core::HubLaunchSection::Today => HubSection::Today,
+            xbabel_core::HubLaunchSection::Calendar => HubSection::Calendar,
+            xbabel_core::HubLaunchSection::Chats => HubSection::Chats,
+            xbabel_core::HubLaunchSection::Calls => HubSection::Calls,
+            xbabel_core::HubLaunchSection::Drafts => HubSection::Drafts,
+            xbabel_core::HubLaunchSection::Settings => HubSection::Settings,
+        }
+    }
+
+    /// Stores the rail section the next launch opens.
+    /// The value that is already saved writes nothing.
+    pub fn set_hub_launch_section(&mut self, section: HubSection) -> Result<(), StoreError> {
+        let stored = match section {
+            HubSection::Today => xbabel_core::HubLaunchSection::Today,
+            HubSection::Calendar => xbabel_core::HubLaunchSection::Calendar,
+            HubSection::Chats => xbabel_core::HubLaunchSection::Chats,
+            HubSection::Calls => xbabel_core::HubLaunchSection::Calls,
+            HubSection::Drafts => xbabel_core::HubLaunchSection::Drafts,
+            HubSection::Settings => xbabel_core::HubLaunchSection::Settings,
+        };
+        if self.config.launch_section == stored {
+            return Ok(());
+        }
+        self.config.launch_section = stored;
+        self.persist_config()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::controller::settings_areas::SettingsSearchHit;
+    use xbabel_store::SqliteHubStore;
+
+    #[test]
+    fn fresh_hub_reports_start_at_login_off() {
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+        assert!(!hub.hub_start_at_login());
+    }
+
+    #[test]
+    fn missing_stored_start_at_login_reports_off() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let path = dir.path().join("config.toml");
+        std::fs::write(
+            &path,
+            r#"
+default_jitsi_base_url = "https://meet.jit.si"
+
+[work_quiet_hours]
+enabled = true
+active_start_hour = 8
+active_end_hour = 18
+"#,
+        )
+        .expect("write config without start-at-login");
+        let config = xbabel_store::load_config(&path).expect("missing switch still loads");
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let hub = HubController::boot(config, Box::new(store)).expect("boot");
+        assert!(!hub.hub_start_at_login());
+    }
+
+    #[test]
+    fn turning_start_at_login_on_stores_on() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let path = dir.path().join("config.toml");
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot_with_secrets(
+            HubConfig::default(),
+            Some(path.clone()),
+            Box::new(store),
+            Box::new(xbabel_store::InMemorySecretStore::default()),
+        )
+        .expect("boot");
+        hub.set_hub_start_at_login(true)
+            .expect("store start-at-login on");
+        assert!(hub.hub_start_at_login());
+        let reloaded = xbabel_store::load_config(&path).expect("reload stored switch");
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let hub = HubController::boot(reloaded, Box::new(store)).expect("boot reloaded");
+        assert!(hub.hub_start_at_login());
+    }
+
+    #[test]
+    fn turning_start_at_login_off_stores_off() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let path = dir.path().join("config.toml");
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot_with_secrets(
+            HubConfig::default(),
+            Some(path.clone()),
+            Box::new(store),
+            Box::new(xbabel_store::InMemorySecretStore::default()),
+        )
+        .expect("boot");
+        hub.set_hub_start_at_login(true).expect("store on");
+        hub.set_hub_start_at_login(false)
+            .expect("store start-at-login off");
+        assert!(!hub.hub_start_at_login());
+        let reloaded = xbabel_store::load_config(&path).expect("reload stored switch");
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let hub = HubController::boot(reloaded, Box::new(store)).expect("boot reloaded");
+        assert!(!hub.hub_start_at_login());
+    }
+
+    #[test]
+    fn choosing_the_saved_start_at_login_writes_nothing() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let path = dir.path().join("config.toml");
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot_with_secrets(
+            HubConfig::default(),
+            Some(path.clone()),
+            Box::new(store),
+            Box::new(xbabel_store::InMemorySecretStore::default()),
+        )
+        .expect("boot");
+        hub.set_hub_start_at_login(true).expect("store on");
+        let mut stored = std::fs::read_to_string(&path).expect("read stored configuration");
+        stored.push_str("# unchanged\n");
+        std::fs::write(&path, &stored).expect("mark stored configuration");
+        hub.set_hub_start_at_login(true)
+            .expect("choose the saved start-at-login");
+        let after = std::fs::read_to_string(&path).expect("read configuration again");
+        assert_eq!(after, stored);
+    }
+
+    #[test]
+    fn fresh_hub_reports_the_launch_section_today() {
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+        assert_eq!(hub.hub_launch_section(), HubSection::Today);
+    }
+
+    #[test]
+    fn setting_the_launch_section_to_chats_stores_chats() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let path = dir.path().join("config.toml");
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot_with_secrets(
+            HubConfig::default(),
+            Some(path.clone()),
+            Box::new(store),
+            Box::new(xbabel_store::InMemorySecretStore::default()),
+        )
+        .expect("boot");
+        hub.set_hub_launch_section(HubSection::Chats)
+            .expect("store Chats");
+        assert_eq!(hub.hub_launch_section(), HubSection::Chats);
+        let reloaded = xbabel_store::load_config(&path).expect("reload launch section");
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let hub = HubController::boot(reloaded, Box::new(store)).expect("boot reloaded");
+        assert_eq!(hub.hub_launch_section(), HubSection::Chats);
+    }
+
+    #[test]
+    fn unknown_stored_launch_section_reports_today() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let path = dir.path().join("config.toml");
+        std::fs::write(
+            &path,
+            r#"
+default_jitsi_base_url = "https://meet.jit.si"
+launch_section = "kitchen"
+
+[work_quiet_hours]
+enabled = true
+active_start_hour = 8
+active_end_hour = 18
+"#,
+        )
+        .expect("write config with an unknown launch section");
+        let config = xbabel_store::load_config(&path).expect("unknown section still loads");
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let hub = HubController::boot(config, Box::new(store)).expect("boot");
+        assert_eq!(hub.hub_launch_section(), HubSection::Today);
+    }
+
+    #[test]
+    fn missing_stored_launch_section_reports_today() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let path = dir.path().join("config.toml");
+        std::fs::write(
+            &path,
+            r#"
+default_jitsi_base_url = "https://meet.jit.si"
+
+[work_quiet_hours]
+enabled = true
+active_start_hour = 8
+active_end_hour = 18
+"#,
+        )
+        .expect("write config without a launch section");
+        let config = xbabel_store::load_config(&path).expect("missing section still loads");
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let hub = HubController::boot(config, Box::new(store)).expect("boot");
+        assert_eq!(hub.hub_launch_section(), HubSection::Today);
+    }
+
+    #[test]
+    fn setting_the_launch_section_to_calendar_stores_calendar() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let path = dir.path().join("config.toml");
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot_with_secrets(
+            HubConfig::default(),
+            Some(path.clone()),
+            Box::new(store),
+            Box::new(xbabel_store::InMemorySecretStore::default()),
+        )
+        .expect("boot");
+        hub.set_hub_launch_section(HubSection::Calendar)
+            .expect("store Calendar");
+        assert_eq!(hub.hub_launch_section(), HubSection::Calendar);
+        let reloaded = xbabel_store::load_config(&path).expect("reload launch section");
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let hub = HubController::boot(reloaded, Box::new(store)).expect("boot reloaded");
+        assert_eq!(hub.hub_launch_section(), HubSection::Calendar);
+    }
+
+    #[test]
+    fn setting_the_launch_section_to_calls_stores_calls() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let path = dir.path().join("config.toml");
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot_with_secrets(
+            HubConfig::default(),
+            Some(path.clone()),
+            Box::new(store),
+            Box::new(xbabel_store::InMemorySecretStore::default()),
+        )
+        .expect("boot");
+        hub.set_hub_launch_section(HubSection::Calls)
+            .expect("store Calls");
+        assert_eq!(hub.hub_launch_section(), HubSection::Calls);
+        let reloaded = xbabel_store::load_config(&path).expect("reload launch section");
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let hub = HubController::boot(reloaded, Box::new(store)).expect("boot reloaded");
+        assert_eq!(hub.hub_launch_section(), HubSection::Calls);
+    }
+
+    #[test]
+    fn setting_the_launch_section_to_drafts_stores_drafts() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let path = dir.path().join("config.toml");
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot_with_secrets(
+            HubConfig::default(),
+            Some(path.clone()),
+            Box::new(store),
+            Box::new(xbabel_store::InMemorySecretStore::default()),
+        )
+        .expect("boot");
+        hub.set_hub_launch_section(HubSection::Drafts)
+            .expect("store Drafts");
+        assert_eq!(hub.hub_launch_section(), HubSection::Drafts);
+        let reloaded = xbabel_store::load_config(&path).expect("reload launch section");
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let hub = HubController::boot(reloaded, Box::new(store)).expect("boot reloaded");
+        assert_eq!(hub.hub_launch_section(), HubSection::Drafts);
+    }
+
+    #[test]
+    fn setting_the_launch_section_to_settings_stores_settings() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let path = dir.path().join("config.toml");
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot_with_secrets(
+            HubConfig::default(),
+            Some(path.clone()),
+            Box::new(store),
+            Box::new(xbabel_store::InMemorySecretStore::default()),
+        )
+        .expect("boot");
+        hub.set_hub_launch_section(HubSection::Settings)
+            .expect("store Settings");
+        assert_eq!(hub.hub_launch_section(), HubSection::Settings);
+        let reloaded = xbabel_store::load_config(&path).expect("reload launch section");
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let hub = HubController::boot(reloaded, Box::new(store)).expect("boot reloaded");
+        assert_eq!(hub.hub_launch_section(), HubSection::Settings);
+    }
+
+    #[test]
+    fn setting_the_launch_section_leaves_the_six_rail_sections() {
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+        let before: Vec<HubSection> = hub.area_rail().iter().map(|entry| entry.section).collect();
+        hub.set_hub_launch_section(HubSection::Calls)
+            .expect("store Calls");
+        let after: Vec<HubSection> = hub.area_rail().iter().map(|entry| entry.section).collect();
+        assert_eq!(
+            after,
+            vec![
+                HubSection::Today,
+                HubSection::Calendar,
+                HubSection::Chats,
+                HubSection::Calls,
+                HubSection::Drafts,
+                HubSection::Settings,
+            ]
+        );
+        assert_eq!(after, before);
+    }
+
+    #[test]
+    fn choosing_the_saved_launch_section_writes_nothing() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let path = dir.path().join("config.toml");
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot_with_secrets(
+            HubConfig::default(),
+            Some(path.clone()),
+            Box::new(store),
+            Box::new(xbabel_store::InMemorySecretStore::default()),
+        )
+        .expect("boot");
+        hub.set_hub_launch_section(HubSection::Chats)
+            .expect("store Chats");
+        let mut stored = std::fs::read_to_string(&path).expect("read stored configuration");
+        stored.push_str("# unchanged\n");
+        std::fs::write(&path, &stored).expect("mark stored configuration");
+        hub.set_hub_launch_section(HubSection::Chats)
+            .expect("choose the saved launch section");
+        let after = std::fs::read_to_string(&path).expect("read configuration again");
+        assert_eq!(after, stored);
+    }
+
+    #[test]
+    fn the_next_launch_opens_the_saved_section() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let path = dir.path().join("config.toml");
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot_with_secrets(
+            HubConfig::default(),
+            Some(path.clone()),
+            Box::new(store),
+            Box::new(xbabel_store::InMemorySecretStore::default()),
+        )
+        .expect("boot");
+        hub.set_hub_launch_section(HubSection::Drafts)
+            .expect("store Drafts");
+        let reloaded = xbabel_store::load_config(&path).expect("reload launch section");
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let hub = HubController::boot(reloaded, Box::new(store)).expect("boot reloaded");
+        assert_eq!(hub.section(), HubSection::Drafts);
+    }
+
+    #[test]
+    fn start_at_login_off_does_not_launch_the_hub_at_login() {
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let launched =
+            HubController::launch_at_login(HubConfig::default(), Box::new(store)).expect("login");
+        assert!(launched.is_none());
+    }
+
+    #[test]
+    fn a_hub_backup_restores_start_at_login_and_the_launch_section() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot_with_secrets(
+            HubConfig::default(),
+            Some(dir.path().join("config.toml")),
+            Box::new(store),
+            Box::new(xbabel_store::InMemorySecretStore::default()),
+        )
+        .expect("boot");
+        hub.set_hub_start_at_login(true)
+            .expect("backup start-at-login on");
+        hub.set_hub_launch_section(HubSection::Calendar)
+            .expect("backup Calendar");
+        hub.create_hub_backup("Koffer", "correct horse", "correct horse")
+            .expect("create");
+        hub.set_hub_start_at_login(false)
+            .expect("live start-at-login off");
+        hub.set_hub_launch_section(HubSection::Chats)
+            .expect("live Chats");
+        hub.begin_hub_backup_import_from_list("Koffer", "correct horse")
+            .expect("unseal");
+        hub.confirm_hub_backup_import().expect("confirm");
+        assert!(hub.hub_start_at_login());
+        assert_eq!(hub.hub_launch_section(), HubSection::Calendar);
+    }
+
+    #[test]
+    fn german_startup_page_is_titled_start() {
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+        hub.resolve_interface_language("de");
+        let page = hub
+            .settings_areas()
+            .into_iter()
+            .find(|area| area.area == SettingsArea::Startup)
+            .expect("Start");
+        assert_eq!(page.name, "Start");
+    }
+
+    #[test]
+    fn english_startup_page_is_titled_startup() {
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+        hub.resolve_interface_language("en");
+        let page = hub
+            .settings_areas()
+            .into_iter()
+            .find(|area| area.area == SettingsArea::Startup)
+            .expect("Startup");
+        assert_eq!(page.name, "Startup");
+    }
+
+    #[test]
+    fn german_search_for_start_opens_the_page_and_marks_the_field() {
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+        hub.resolve_interface_language("de");
+        hub.select_settings_area(SettingsArea::Accounts);
+        hub.set_settings_search_query("Start");
+        let hits = hub.settings_search_hits();
+        assert_eq!(
+            hits,
+            vec![SettingsSearchHit {
+                area: SettingsArea::Startup,
+                field: Some(SettingsField::LaunchSection),
+                label: "Start".into(),
+            }]
+        );
+        let hit = &hits[0];
+        hub.choose_settings_search_hit(hit.area, hit.field);
+        assert_eq!(hub.selected_settings_area(), SettingsArea::Startup);
+        assert_eq!(
+            hub.selected_settings_field(),
+            Some(SettingsField::LaunchSection)
+        );
+    }
+
+    #[test]
+    fn english_search_for_startup_opens_the_page_and_marks_the_field() {
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+        hub.resolve_interface_language("en");
+        hub.select_settings_area(SettingsArea::Accounts);
+        hub.set_settings_search_query("Startup");
+        let hits = hub.settings_search_hits();
+        assert_eq!(
+            hits,
+            vec![SettingsSearchHit {
+                area: SettingsArea::Startup,
+                field: Some(SettingsField::LaunchSection),
+                label: "Startup".into(),
+            }]
+        );
+        let hit = &hits[0];
+        hub.choose_settings_search_hit(hit.area, hit.field);
+        assert_eq!(hub.selected_settings_area(), SettingsArea::Startup);
+        assert_eq!(
+            hub.selected_settings_field(),
+            Some(SettingsField::LaunchSection)
+        );
+    }
+}

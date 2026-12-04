@@ -5,7 +5,7 @@ The **Hub** keeps ADR-0017’s surface language (navy, gold, typography, one fil
 ## Considered Options
 
 - **Bugfix only at Calls/Drafts/Chat:** rejected — overlapping and empty stages return whenever another surface hardcodes columns.
-- **Web-style breakpoints / icon-collapsed rail:** rejected for v1 — labeled rail stays (ADR-0017); hard minimum window size instead of collapsing chrome.
+- **Web-style breakpoints / a rail that collapses to icons only when narrow:** rejected — hard minimum window size instead of collapsing chrome. The rail is icons at every width ([ADR-0023](0023-icon-rail.md)), not a labeled rail that shrinks.
 - **User-draggable panel splitters in v1:** deferred — tokens and fill rules first.
 - **Always stretch content edge-to-edge on ultrawide:** rejected for chat-like reading surfaces — hybrid: shell fills; transcript/long text uses a readable max measure; calendar keeps a grid with a minimum column readability floor (phase 2).
 

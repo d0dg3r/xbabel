@@ -68,13 +68,22 @@ if rg -n --glob '*.rs' -e 'let _ = language\b' crates/xbabel-app/src >/tmp/xbabe
   cat /tmp/xbabel-guard-lang-discard.txt >&2
   fail=1
 fi
-# Spaced string literals in .child("…") are user prose; product-name tokens without spaces stay.
-UI_SETTINGS="crates/xbabel-app/src/ui_settings.rs"
-if [[ -f "$UI_SETTINGS" ]]; then
-  if rg -n '\.child\("[^"]* [^"]*"\)' "$UI_SETTINGS" >/tmp/xbabel-guard-ui-literal.txt 2>/dev/null; then
-    echo "Spaced .child(\"…\") prose in ui_settings.rs (route through HubController catalog):" >&2
-    cat /tmp/xbabel-guard-ui-literal.txt >&2
-    fail=1
+# Any .child("…") literal in a shell file is catalog copy. Known product tokens live in the allowlist.
+UI_LITERAL_ALLOW="$ROOT/scripts/guard-allowlists/ui-child-literals.txt"
+if [[ ! -f "$UI_LITERAL_ALLOW" ]]; then
+  echo "Missing $UI_LITERAL_ALLOW" >&2
+  fail=1
+else
+  if rg -n --glob 'ui_*.rs' '\.child\("[^"]+"\)' crates/xbabel-app/src \
+    | sed -E 's/^([^:]+):[0-9]+:/\1:/' \
+    | sort -u >/tmp/xbabel-guard-ui-literal.txt 2>/dev/null; then
+    grep -v -e '^#' -e '^$' "$UI_LITERAL_ALLOW" | sort -u >/tmp/xbabel-guard-ui-literal-allow.txt
+    comm -13 /tmp/xbabel-guard-ui-literal-allow.txt /tmp/xbabel-guard-ui-literal.txt >/tmp/xbabel-guard-ui-literal-new.txt || true
+    if [[ -s /tmp/xbabel-guard-ui-literal-new.txt ]]; then
+      echo "New .child(\"…\") literal in ui_*.rs (route through the Hub catalog, or allowlist a product token):" >&2
+      cat /tmp/xbabel-guard-ui-literal-new.txt >&2
+      fail=1
+    fi
   fi
 fi
 
@@ -137,7 +146,12 @@ fi
 
 echo "[guardrails] spec ready-for-agent with every ticket done"
 # Frontier map: a finished ticket graph must close the spec Status (docs/agents/issue-tracker.md).
+# ticket/* branches inherit that graph before step 9; the close lands on feat/<slug>.
 : >/tmp/xbabel-guard-stale-spec.txt
+branch="$(git rev-parse --abbrev-ref HEAD 2>/dev/null || true)"
+if [[ "$branch" == ticket/* ]]; then
+  echo "[guardrails] stale-spec check waits for the integration branch"
+else
 for spec in docs/specs/*/spec.md; do
   [[ -f "$spec" ]] || continue
   slug="$(basename "$(dirname "$spec")")"
@@ -165,6 +179,7 @@ if [[ -s /tmp/xbabel-guard-stale-spec.txt ]]; then
   echo "Spec still ready-for-agent after every ticket is done (set Status: done + drop README marker):" >&2
   cat /tmp/xbabel-guard-stale-spec.txt >&2
   fail=1
+fi
 fi
 
 if [[ "$fail" -ne 0 ]]; then

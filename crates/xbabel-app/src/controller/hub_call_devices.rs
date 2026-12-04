@@ -460,6 +460,51 @@ impl HubController {
             empty_hint,
         }
     }
+
+    /// Saved noise suppression. A fresh Hub reports Auto.
+    pub fn hub_noise_suppression(&self) -> xbabel_core::NoiseSuppression {
+        self.config.noise_suppression
+    }
+
+    /// Saves noise suppression. The value that is already saved writes nothing.
+    pub fn set_hub_noise_suppression(
+        &mut self,
+        mode: xbabel_core::NoiseSuppression,
+    ) -> Result<(), StoreError> {
+        if self.config.noise_suppression == mode {
+            return Ok(());
+        }
+        self.config.noise_suppression = mode;
+        self.persist_config()
+    }
+
+    /// Saved music mode. A fresh Hub reports off.
+    pub fn hub_music_mode(&self) -> bool {
+        self.config.music_mode
+    }
+
+    /// Saves music mode. The value that is already saved writes nothing.
+    pub fn set_hub_music_mode(&mut self, enabled: bool) -> Result<(), StoreError> {
+        if self.config.music_mode == enabled {
+            return Ok(());
+        }
+        self.config.music_mode = enabled;
+        self.persist_config()
+    }
+
+    /// Saved mirror-self-view. A fresh Hub reports on.
+    pub fn hub_mirror_self_view(&self) -> bool {
+        self.config.mirror_self_view
+    }
+
+    /// Saves mirror-self-view. The value that is already saved writes nothing.
+    pub fn set_hub_mirror_self_view(&mut self, enabled: bool) -> Result<(), StoreError> {
+        if self.config.mirror_self_view == enabled {
+            return Ok(());
+        }
+        self.config.mirror_self_view = enabled;
+        self.persist_config()
+    }
 }
 
 #[cfg(test)]
@@ -467,6 +512,130 @@ mod tests {
     use super::*;
     use xbabel_core::DeviceChoice;
     use xbabel_store::SqliteHubStore;
+
+    #[test]
+    fn fresh_devices_page_defaults_noise_to_auto_music_off_and_mirror_on() {
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+        assert_eq!(
+            hub.hub_noise_suppression(),
+            xbabel_core::NoiseSuppression::Auto
+        );
+        assert!(!hub.hub_music_mode());
+        assert!(hub.hub_mirror_self_view());
+    }
+
+    #[test]
+    fn unknown_noise_suppression_is_auto_and_the_other_saved_values_stay() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let path = dir.path().join("config.toml");
+        std::fs::write(
+            &path,
+            r#"
+default_jitsi_base_url = "https://meet.jit.si"
+noise_suppression = "banana"
+music_mode = true
+mirror_self_view = false
+
+[work_quiet_hours]
+enabled = true
+active_start_hour = 8
+active_end_hour = 18
+
+[hub_call_devices]
+microphone = { device = { key = "mic-usb", name = "Shure MV7" } }
+speaker = { device = { key = "spk-usb", name = "Jabra Evolve2 Speakers" } }
+camera = { device = { key = "cam-usb", name = "Logi C920" } }
+"#,
+        )
+        .expect("write config with unknown noise suppression");
+        let config = xbabel_store::load_config(&path).expect("unknown noise still loads");
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let hub = HubController::boot(config, Box::new(store)).expect("boot");
+        assert_eq!(
+            hub.hub_noise_suppression(),
+            xbabel_core::NoiseSuppression::Auto
+        );
+        assert!(hub.hub_music_mode());
+        assert!(!hub.hub_mirror_self_view());
+        let devices = hub.hub_call_devices();
+        assert_eq!(devices.microphone, DeviceChoice::Device("mic-usb".into()));
+        assert_eq!(devices.speaker, DeviceChoice::Device("spk-usb".into()));
+        assert_eq!(devices.camera, DeviceChoice::Device("cam-usb".into()));
+    }
+
+    #[test]
+    fn choosing_the_saved_noise_suppression_writes_nothing() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let path = dir.path().join("config.toml");
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot_with_secrets(
+            HubConfig::default(),
+            Some(path.clone()),
+            Box::new(store),
+            Box::new(xbabel_store::InMemorySecretStore::default()),
+        )
+        .expect("boot");
+        hub.set_hub_noise_suppression(xbabel_core::NoiseSuppression::Low)
+            .expect("save noise suppression");
+        assert_eq!(
+            hub.hub_noise_suppression(),
+            xbabel_core::NoiseSuppression::Low
+        );
+        let mut stored = std::fs::read_to_string(&path).expect("read stored configuration");
+        stored.push_str("# unchanged\n");
+        std::fs::write(&path, &stored).expect("mark stored configuration");
+        hub.set_hub_noise_suppression(xbabel_core::NoiseSuppression::Low)
+            .expect("choose the saved noise suppression");
+        let after = std::fs::read_to_string(&path).expect("read configuration again");
+        assert_eq!(after, stored);
+    }
+
+    #[test]
+    fn choosing_the_saved_music_mode_writes_nothing() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let path = dir.path().join("config.toml");
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot_with_secrets(
+            HubConfig::default(),
+            Some(path.clone()),
+            Box::new(store),
+            Box::new(xbabel_store::InMemorySecretStore::default()),
+        )
+        .expect("boot");
+        hub.set_hub_music_mode(true).expect("save music mode");
+        assert!(hub.hub_music_mode());
+        let mut stored = std::fs::read_to_string(&path).expect("read stored configuration");
+        stored.push_str("# unchanged\n");
+        std::fs::write(&path, &stored).expect("mark stored configuration");
+        hub.set_hub_music_mode(true)
+            .expect("choose the saved music mode");
+        let after = std::fs::read_to_string(&path).expect("read configuration again");
+        assert_eq!(after, stored);
+    }
+
+    #[test]
+    fn choosing_the_saved_mirror_writes_nothing() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let path = dir.path().join("config.toml");
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot_with_secrets(
+            HubConfig::default(),
+            Some(path.clone()),
+            Box::new(store),
+            Box::new(xbabel_store::InMemorySecretStore::default()),
+        )
+        .expect("boot");
+        hub.set_hub_mirror_self_view(false).expect("save mirror");
+        assert!(!hub.hub_mirror_self_view());
+        let mut stored = std::fs::read_to_string(&path).expect("read stored configuration");
+        stored.push_str("# unchanged\n");
+        std::fs::write(&path, &stored).expect("mark stored configuration");
+        hub.set_hub_mirror_self_view(false)
+            .expect("choose the saved mirror");
+        let after = std::fs::read_to_string(&path).expect("read configuration again");
+        assert_eq!(after, stored);
+    }
 
     #[test]
     fn fresh_hub_reports_system_default_for_microphone_speaker_and_camera() {
@@ -1039,11 +1208,14 @@ camera = "banana"
         hub.set_settings_search_query("Mikrofon");
         let hits = hub.settings_search_hits();
         assert_eq!(hits.len(), 1);
-        assert_eq!(hits[0].area, SettingsArea::Hub);
+        assert_eq!(hits[0].area, SettingsArea::Devices);
         assert_eq!(hits[0].field, Some(SettingsField::HubCallMicrophone));
         assert_eq!(hits[0].label, "Mikrofon");
-        hub.choose_settings_search_hit(SettingsArea::Hub, Some(SettingsField::HubCallMicrophone));
-        assert_eq!(hub.selected_settings_area(), SettingsArea::Hub);
+        hub.choose_settings_search_hit(
+            SettingsArea::Devices,
+            Some(SettingsField::HubCallMicrophone),
+        );
+        assert_eq!(hub.selected_settings_area(), SettingsArea::Devices);
         assert_eq!(
             hub.selected_settings_field(),
             Some(SettingsField::HubCallMicrophone)
@@ -1070,8 +1242,8 @@ camera = "banana"
         assert_eq!(hits.len(), 1);
         assert_eq!(hits[0].label, "Lautsprecher");
         assert_eq!(hits[0].field, Some(SettingsField::HubCallSpeaker));
-        hub.choose_settings_search_hit(SettingsArea::Hub, Some(SettingsField::HubCallSpeaker));
-        assert_eq!(hub.selected_settings_area(), SettingsArea::Hub);
+        hub.choose_settings_search_hit(SettingsArea::Devices, Some(SettingsField::HubCallSpeaker));
+        assert_eq!(hub.selected_settings_area(), SettingsArea::Devices);
         assert_eq!(
             hub.selected_settings_field(),
             Some(SettingsField::HubCallSpeaker)
@@ -1088,7 +1260,7 @@ camera = "banana"
         assert_eq!(hits.len(), 1);
         assert_eq!(hits[0].label, "Kamera");
         assert_eq!(hits[0].field, Some(SettingsField::HubCallCamera));
-        hub.choose_settings_search_hit(SettingsArea::Hub, Some(SettingsField::HubCallCamera));
+        hub.choose_settings_search_hit(SettingsArea::Devices, Some(SettingsField::HubCallCamera));
         assert_eq!(
             hub.selected_settings_field(),
             Some(SettingsField::HubCallCamera)
@@ -1106,10 +1278,13 @@ camera = "banana"
         let hits = hub.settings_search_hits();
         assert_eq!(hits.len(), 1);
         assert_eq!(hits[0].label, "Microphone");
-        assert_eq!(hits[0].area, SettingsArea::Hub);
+        assert_eq!(hits[0].area, SettingsArea::Devices);
         assert_eq!(hits[0].field, Some(SettingsField::HubCallMicrophone));
-        hub.choose_settings_search_hit(SettingsArea::Hub, Some(SettingsField::HubCallMicrophone));
-        assert_eq!(hub.selected_settings_area(), SettingsArea::Hub);
+        hub.choose_settings_search_hit(
+            SettingsArea::Devices,
+            Some(SettingsField::HubCallMicrophone),
+        );
+        assert_eq!(hub.selected_settings_area(), SettingsArea::Devices);
         assert_eq!(
             hub.selected_settings_field(),
             Some(SettingsField::HubCallMicrophone)
@@ -1131,7 +1306,7 @@ camera = "banana"
         assert_eq!(camera.len(), 1);
         assert_eq!(camera[0].field, Some(SettingsField::HubCallCamera));
         assert_eq!(camera[0].label, "Camera");
-        hub.choose_settings_search_hit(SettingsArea::Hub, Some(SettingsField::HubCallCamera));
+        hub.choose_settings_search_hit(SettingsArea::Devices, Some(SettingsField::HubCallCamera));
         assert_eq!(
             hub.selected_settings_field(),
             Some(SettingsField::HubCallCamera)
@@ -2878,5 +3053,168 @@ camera = "system"
             .iter()
             .map(|option| option.label.as_str())
             .collect()
+    }
+
+    #[test]
+    fn saved_noise_suppression_and_music_mode_apply_once_when_the_call_connects() {
+        use std::cell::RefCell;
+        use std::rc::Rc;
+        use xbabel_core::NoiseSuppression;
+        use xbabel_teams::org_call::{FakeOrgCallTransport, TeamsOrgLibraryCall};
+
+        let work = AccountId("teams-work".into());
+        let config = HubConfig {
+            accounts: vec![AccountConfig {
+                id: work.clone(),
+                display_name: "Arbeit".into(),
+                provider: ProviderKind::TeamsOrg,
+                context: ContextKind::Work,
+            }],
+            ..HubConfig::default()
+        };
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(config, Box::new(store)).expect("boot");
+        let log = Rc::new(RefCell::new(Vec::new()));
+        hub.attach_org_library_call(
+            TeamsOrgLibraryCall::connected(
+                work.clone(),
+                FakeOrgCallTransport::recording(Rc::clone(&log)),
+            )
+            .with_devices_fixture(xbabel_core::DeviceLists::default()),
+        );
+        hub.set_hub_noise_suppression(NoiseSuppression::Low)
+            .expect("save noise");
+        hub.set_hub_music_mode(true).expect("save music");
+        let count = |log: &Rc<RefCell<Vec<String>>>| {
+            log.borrow()
+                .iter()
+                .filter(|entry| entry.as_str() == "set_mic_settings:low:true")
+                .count()
+        };
+        hub.apply_call_event(
+            work.clone(),
+            xbabel_core::CallEvent::State(CallState::Dialing),
+        );
+        assert_eq!(count(&log), 0);
+        hub.apply_call_event(
+            work.clone(),
+            xbabel_core::CallEvent::State(CallState::Connected),
+        );
+        assert_eq!(count(&log), 1);
+        hub.apply_call_event(work, xbabel_core::CallEvent::State(CallState::Connected));
+        assert_eq!(count(&log), 1);
+    }
+
+    #[test]
+    fn saved_mirror_applies_when_the_call_connects() {
+        use std::cell::RefCell;
+        use std::rc::Rc;
+        use xbabel_teams::org_call::{FakeOrgCallTransport, TeamsOrgLibraryCall};
+
+        let work = AccountId("teams-work".into());
+        let config = HubConfig {
+            accounts: vec![AccountConfig {
+                id: work.clone(),
+                display_name: "Arbeit".into(),
+                provider: ProviderKind::TeamsOrg,
+                context: ContextKind::Work,
+            }],
+            ..HubConfig::default()
+        };
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(config, Box::new(store)).expect("boot");
+        hub.attach_org_library_call(
+            TeamsOrgLibraryCall::connected(
+                work.clone(),
+                FakeOrgCallTransport::recording(Rc::new(RefCell::new(Vec::new()))),
+            )
+            .with_devices_fixture(xbabel_core::DeviceLists::default()),
+        );
+        hub.set_hub_mirror_self_view(false).expect("save mirror");
+        hub.apply_call_event(work, xbabel_core::CallEvent::State(CallState::Connected));
+        assert!(!hub.call_self_view_mirrored());
+    }
+
+    #[test]
+    fn a_mic_change_during_the_call_leaves_saved_noise_and_music() {
+        use std::cell::RefCell;
+        use std::rc::Rc;
+        use xbabel_core::{MicSettings, NoiseSuppression};
+        use xbabel_teams::org_call::{FakeOrgCallTransport, TeamsOrgLibraryCall};
+
+        let work = AccountId("teams-work".into());
+        let config = HubConfig {
+            accounts: vec![AccountConfig {
+                id: work.clone(),
+                display_name: "Arbeit".into(),
+                provider: ProviderKind::TeamsOrg,
+                context: ContextKind::Work,
+            }],
+            ..HubConfig::default()
+        };
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(config, Box::new(store)).expect("boot");
+        hub.attach_org_library_call(
+            TeamsOrgLibraryCall::connected(
+                work.clone(),
+                FakeOrgCallTransport::recording(Rc::new(RefCell::new(Vec::new()))),
+            )
+            .with_devices_fixture(xbabel_core::DeviceLists::default()),
+        );
+        hub.set_hub_noise_suppression(NoiseSuppression::Low)
+            .expect("save noise");
+        hub.set_hub_music_mode(true).expect("save music");
+        hub.apply_call_event(
+            work.clone(),
+            xbabel_core::CallEvent::State(CallState::Connected),
+        );
+        hub.set_call_mic_settings(
+            &work,
+            MicSettings {
+                noise_suppression: NoiseSuppression::Auto,
+                music_mode: false,
+            },
+        )
+        .expect("live mic change");
+        assert_eq!(hub.hub_noise_suppression(), NoiseSuppression::Low);
+        assert!(hub.hub_music_mode());
+    }
+
+    #[test]
+    fn a_mirror_change_during_the_call_stays_and_leaves_the_saved_mirror() {
+        use std::cell::RefCell;
+        use std::rc::Rc;
+        use xbabel_teams::org_call::{FakeOrgCallTransport, TeamsOrgLibraryCall};
+
+        let work = AccountId("teams-work".into());
+        let config = HubConfig {
+            accounts: vec![AccountConfig {
+                id: work.clone(),
+                display_name: "Arbeit".into(),
+                provider: ProviderKind::TeamsOrg,
+                context: ContextKind::Work,
+            }],
+            ..HubConfig::default()
+        };
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(config, Box::new(store)).expect("boot");
+        hub.attach_org_library_call(
+            TeamsOrgLibraryCall::connected(
+                work.clone(),
+                FakeOrgCallTransport::recording(Rc::new(RefCell::new(Vec::new()))),
+            )
+            .with_devices_fixture(xbabel_core::DeviceLists::default()),
+        );
+        hub.set_hub_mirror_self_view(false).expect("save mirror");
+        hub.apply_call_event(
+            work.clone(),
+            xbabel_core::CallEvent::State(CallState::Connected),
+        );
+        hub.set_call_self_view_mirrored(true);
+        assert!(hub.call_self_view_mirrored());
+        assert!(!hub.hub_mirror_self_view());
+        hub.apply_call_event(work, xbabel_core::CallEvent::State(CallState::Connected));
+        assert!(hub.call_self_view_mirrored());
+        assert!(!hub.hub_mirror_self_view());
     }
 }

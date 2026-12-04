@@ -2,7 +2,7 @@ use std::io::{Read, Write};
 use std::net::TcpListener;
 use std::thread;
 use std::time::Duration;
-use xbabel_core::{AccountId, ChatProvider, SessionHealth};
+use xbabel_core::{AccountId, ChatProvider, MessagePart, SessionHealth};
 use xbabel_slack::SlackHttpChatProvider;
 
 fn serve_once(body: &str) -> String {
@@ -50,4 +50,45 @@ fn http_provider_list_keeps_im_and_private_drops_public() {
     assert_eq!(list[0].kind, ConversationKind::Direct);
     assert_eq!(list[1].kind, ConversationKind::Group);
     assert!(list.iter().all(|c| c.id != "C9"));
+}
+
+#[test]
+fn fenced_body_on_slack_conversation_arrives_as_code_block() {
+    let base = serve_once(
+        r#"{"ok":true,"messages":[{"ts":"1.0","text":"Look\n```rust\nfn main() {}\n```\nnow"}]}"#,
+    );
+    let provider =
+        SlackHttpChatProvider::new(AccountId("slack-1".into()), "xoxp-test".into(), base);
+
+    let lines = provider.latest_messages("D1").expect("history");
+
+    assert_eq!(lines[0].body, "Look\nnow");
+    assert_eq!(
+        lines[0].parts,
+        vec![MessagePart::CodeBlock {
+            source: "fn main() {}".into(),
+            language: Some("rust".into()),
+        }]
+    );
+}
+
+#[test]
+fn plain_body_on_slack_conversation_gains_no_code_block() {
+    let base = serve_once(r#"{"ok":true,"messages":[{"ts":"2.0","text":"use `let` here"}]}"#);
+    let provider =
+        SlackHttpChatProvider::new(AccountId("slack-1".into()), "xoxp-test".into(), base);
+
+    let lines = provider.latest_messages("D1").expect("history");
+
+    assert_eq!(lines[0].body, "use `let` here");
+    assert!(lines[0].parts.is_empty());
+}
+
+#[test]
+fn slack_history_reports_the_message_ts_as_epoch_seconds() {
+    let base = serve_once(r#"{"ok":true,"messages":[{"ts":"2.0","text":"use `let` here"}]}"#);
+    let provider =
+        SlackHttpChatProvider::new(AccountId("slack-1".into()), "xoxp-test".into(), base);
+
+    assert_eq!(provider.latest_message_epoch_secs("D1"), Some(2));
 }

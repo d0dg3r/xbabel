@@ -10,7 +10,7 @@ use std::time::Duration;
 use url::Url;
 use xbabel_core::{
     AccountId, ChatLine, ChatProvider, ContextKind, ConversationKind, ConversationSummary,
-    ProviderError, SessionHealth,
+    ProviderError, SessionHealth, split_message_code_blocks,
 };
 
 /// User scopes for Hub chat (Spike F / grill) — no public channel flood.
@@ -461,6 +461,15 @@ impl ChatProvider for SlackHttpChatProvider {
         Ok(filter_inbox_conversations(&out))
     }
 
+    fn latest_message_epoch_secs(&self, conversation_id: &str) -> Option<i64> {
+        let lines = self.latest_messages(conversation_id).ok()?;
+        let ts = lines.last()?.id.parse::<f64>().ok()?;
+        if !ts.is_finite() || ts < 0.0 {
+            return None;
+        }
+        Some(ts.trunc() as i64)
+    }
+
     fn latest_messages(&self, conversation_id: &str) -> Result<Vec<ChatLine>, ProviderError> {
         #[derive(Debug, Deserialize)]
         struct HistResp {
@@ -491,12 +500,16 @@ impl ChatProvider for SlackHttpChatProvider {
             .messages
             .into_iter()
             .rev()
-            .map(|m| ChatLine {
-                id: m.ts,
-                body: m.text,
-                parts: Vec::new(),
-                edited: false,
-                deleted: false,
+            .map(|m| {
+                let split = split_message_code_blocks(&m.text);
+                ChatLine {
+                    id: m.ts,
+                    body: split.text,
+                    parts: split.code_blocks,
+                    edited: false,
+                    deleted: false,
+                    from_self: false,
+                }
             })
             .collect())
     }

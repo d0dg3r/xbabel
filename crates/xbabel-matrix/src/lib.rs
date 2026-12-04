@@ -14,7 +14,7 @@ use std::sync::Mutex;
 use std::time::Duration;
 use xbabel_core::{
     AccountId, ChatLine, ChatProvider, ContextKind, ConversationKind, ConversationSummary,
-    ProviderError, SessionHealth,
+    ProviderError, SessionHealth, split_message_code_blocks,
 };
 
 /// Sync homeserver ops used by [`MatrixLiveChatProvider`] (CI fake vs `matrix-sdk`).
@@ -351,7 +351,12 @@ impl ChatProvider for MatrixLiveChatProvider {
         {
             return Err(ProviderError::new(MATRIX_ELEMENT_FALLBACK));
         }
-        self.backend.latest_messages(conversation_id)
+        Ok(self
+            .backend
+            .latest_messages(conversation_id)?
+            .into_iter()
+            .map(chat_line_with_code_blocks)
+            .collect())
     }
 
     fn send_text(&mut self, conversation_id: &str, text: &str) -> Result<(), ProviderError> {
@@ -360,6 +365,17 @@ impl ChatProvider for MatrixLiveChatProvider {
 
     fn mark_read(&mut self, conversation_id: &str) -> Result<(), ProviderError> {
         self.backend.mark_read(conversation_id)
+    }
+}
+
+fn chat_line_with_code_blocks(line: ChatLine) -> ChatLine {
+    let split = split_message_code_blocks(&line.body);
+    let mut parts = line.parts;
+    parts.extend(split.code_blocks);
+    ChatLine {
+        body: split.text,
+        parts,
+        ..line
     }
 }
 
