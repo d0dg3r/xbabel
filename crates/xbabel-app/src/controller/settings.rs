@@ -985,7 +985,7 @@ impl HubController {
                 .iter()
                 .find(|source| source.id == *id)
                 .ok_or_else(|| StoreError::new(self.settings_unknown_source(id)))?;
-            if !source.enabled {
+            if !source.enabled || !source.writable {
                 return Err(StoreError::new(
                     self.settings_default_calendar_not_eligible(),
                 ));

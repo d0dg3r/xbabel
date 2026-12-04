@@ -6331,4 +6331,36 @@ mod tests {
             .expect_err("switched-off source must not become the default");
         assert!(hub.config().work_default_calendar_id.is_none(), "{err}");
     }
+
+    #[test]
+    fn set_context_default_calendar_rejects_a_read_only_source() {
+        use xbabel_core::{AccountId, CalendarSourceConfig, CalendarSourceKind, ContextKind};
+
+        let account_id = AccountId("ics:1".into());
+        let source_id = "src-ro";
+        let config = HubConfig {
+            calendar_sources: vec![CalendarSourceConfig {
+                id: source_id.into(),
+                account_id: account_id.clone(),
+                kind: CalendarSourceKind::IcsFeed,
+                context: ContextKind::Work,
+                name: "Feiertage CH".into(),
+                color_hex: "#F59E0B".into(),
+                enabled: true,
+                writable: false,
+                url: "https://example.ch/holidays.ics".into(),
+                username: None,
+            }],
+            work_default_calendar_id: None,
+            ..HubConfig::default()
+        };
+        let mut hub =
+            HubController::boot(config, Box::new(SqliteHubStore::open_in_memory().expect("store")))
+                .expect("boot");
+
+        let err = hub
+            .set_context_default_calendar(ContextKind::Work, Some(source_id.into()))
+            .expect_err("read-only source must not become the default");
+        assert!(hub.config().work_default_calendar_id.is_none(), "{err}");
+    }
 }
