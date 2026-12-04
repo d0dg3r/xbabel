@@ -6,7 +6,7 @@
 
 **Touches:** `crates/xbabel-app/src/controller/settings.rs`, `crates/xbabel-app/src/controller/settings_accounts.rs`, `crates/xbabel-app/src/ui_settings.rs`
 
-**Status:** ready-for-agent
+**Status:** claimed
 
 - [ ] The **Hub** sets the same default **CalendarSource** for a **Context** from the **Account** card and from the **Context** choice. A switched-off source, a read-only source, and a source of the other **Context** cannot become it.
 - [ ] The current default shows the badge and no set-default action. Switching it off clears that **Context**'s default and selects no other source.
