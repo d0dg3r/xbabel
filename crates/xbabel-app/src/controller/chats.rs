@@ -210,12 +210,79 @@ impl HubController {
     }
 
     fn context_of_account(&self, account_id: &AccountId) -> ContextKind {
-        self.config
+        if let Some(account) = self
+            .config
             .accounts
             .iter()
             .find(|account| &account.id == account_id)
-            .map(|account| account.context)
-            .unwrap_or(ContextKind::Work)
+        {
+            return account.context;
+        }
+        if let Some(source) = self
+            .config
+            .calendar_sources
+            .iter()
+            .find(|source| &source.account_id == account_id)
+        {
+            return source.context;
+        }
+        if let Some(source) = self
+            .config
+            .mail_sources
+            .iter()
+            .find(|source| &source.account_id == account_id)
+        {
+            return source.context;
+        }
+        if let Some(source) = self
+            .config
+            .address_book_sources
+            .iter()
+            .find(|source| &source.account_id == account_id)
+        {
+            return source.context;
+        }
+        if let Some(endpoint) = self
+            .config
+            .sip_endpoints
+            .iter()
+            .find(|endpoint| &endpoint.account_id == account_id)
+        {
+            return endpoint.context;
+        }
+        if let Some(account) = self
+            .config
+            .matrix_accounts
+            .iter()
+            .find(|account| &account.account_id == account_id)
+        {
+            return account.context;
+        }
+        if let Some(account) = self
+            .config
+            .slack_accounts
+            .iter()
+            .find(|account| &account.account_id == account_id)
+        {
+            return account.context;
+        }
+        if let Some(account) = self
+            .config
+            .talk_accounts
+            .iter()
+            .find(|account| &account.account_id == account_id)
+        {
+            return account.context;
+        }
+        if let Some(account) = self
+            .config
+            .plugin_accounts
+            .iter()
+            .find(|account| &account.account_id == account_id)
+        {
+            return account.context;
+        }
+        ContextKind::Work
     }
 
     pub fn account_display_name(&self, account_id: &AccountId) -> String {

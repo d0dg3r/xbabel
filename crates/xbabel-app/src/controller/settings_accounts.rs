@@ -3023,6 +3023,124 @@ mod tests {
     }
 
     #[test]
+    fn switching_context_shows_backing_row_channels_under_the_new_context() {
+        use xbabel_core::{
+            AccountId, ChannelSummary, ContextFilter, ContextKind, MatrixAccountConfig,
+            PluginAccountConfig, ProviderKind, SipEndpointConfig, SipTransport, SlackAccountConfig,
+            TalkAccountConfig,
+        };
+        use xbabel_store::{AccountConfig, HubStore};
+
+        let slack_id = AccountId("slack-only".into());
+        let matrix_id = AccountId("matrix-only".into());
+        let talk_id = AccountId("talk-only".into());
+        let plugin_id = AccountId("plugin-only".into());
+        let sip_id = AccountId("sip-only".into());
+        let staying_id = AccountId("teams:org:stay".into());
+        let config = HubConfig {
+            accounts: vec![AccountConfig {
+                id: staying_id.clone(),
+                display_name: "Bleibt AG".into(),
+                provider: ProviderKind::TeamsOrg,
+                context: ContextKind::Work,
+            }],
+            sip_endpoints: vec![SipEndpointConfig {
+                id: "sip-only".into(),
+                account_id: sip_id.clone(),
+                context: ContextKind::Work,
+                name: "SIP".into(),
+                enabled: true,
+                registrar: "sip.example.ch".into(),
+                username: "4144".into(),
+                transport: SipTransport::Udp,
+                stun_url: None,
+            }],
+            matrix_accounts: vec![MatrixAccountConfig {
+                id: "matrix-only".into(),
+                account_id: matrix_id.clone(),
+                context: ContextKind::Work,
+                name: "Matrix".into(),
+                enabled: true,
+                homeserver_url: "https://matrix.example.ch".into(),
+                user_id: "@joe:example.ch".into(),
+                device_id: "XBL09".into(),
+            }],
+            slack_accounts: vec![SlackAccountConfig {
+                id: "slack-only".into(),
+                account_id: slack_id.clone(),
+                context: ContextKind::Work,
+                name: "Slack".into(),
+                enabled: true,
+                team_id: "T123".into(),
+                team_name: "KMU-Hub".into(),
+                user_id: "U123".into(),
+            }],
+            talk_accounts: vec![TalkAccountConfig {
+                id: "talk-only".into(),
+                account_id: talk_id.clone(),
+                context: ContextKind::Work,
+                name: "Talk".into(),
+                enabled: true,
+                base_url: "https://cloud.example.ch".into(),
+                username: "joe".into(),
+            }],
+            plugin_accounts: vec![PluginAccountConfig {
+                id: "plugin-only".into(),
+                account_id: plugin_id.clone(),
+                context: ContextKind::Work,
+                name: "Plugin".into(),
+                enabled: true,
+                command: "/usr/bin/true".into(),
+                args: Vec::new(),
+            }],
+            ..HubConfig::default()
+        };
+        let mut store = SqliteHubStore::open_in_memory().expect("store");
+        for (id, account_id, title) in [
+            ("channel-slack", slack_id.clone(), "Slack"),
+            ("channel-matrix", matrix_id.clone(), "Matrix"),
+            ("channel-talk", talk_id.clone(), "Talk"),
+            ("channel-plugin", plugin_id.clone(), "Plugin"),
+            ("channel-sip", sip_id.clone(), "SIP"),
+            ("channel-stay", staying_id.clone(), "Bleibt"),
+        ] {
+            store
+                .upsert_channel(&ChannelSummary {
+                    id: id.into(),
+                    account_id,
+                    title: title.into(),
+                    unread_count: 0,
+                    latest_line: "Stand-up".into(),
+                })
+                .expect("seed channel");
+        }
+        let mut hub = HubController::boot(config, Box::new(store)).expect("boot");
+        for account_id in [&slack_id, &matrix_id, &talk_id, &plugin_id, &sip_id] {
+            hub.set_settings_account_context(account_id, ContextKind::Personal)
+                .expect("switch context");
+        }
+
+        hub.set_context_filter(ContextFilter::Personal);
+        let personal: Vec<_> = hub
+            .visible_channels()
+            .iter()
+            .map(|channel| channel.title.as_str())
+            .collect();
+        assert_eq!(
+            personal,
+            vec!["Matrix", "Plugin", "SIP", "Slack", "Talk"]
+        );
+
+        hub.set_context_filter(ContextFilter::Work);
+        let work: Vec<_> = hub
+            .visible_channels()
+            .iter()
+            .map(|channel| channel.title.as_str())
+            .collect();
+        assert_eq!(work, vec!["Bleibt"]);
+    }
+
+    #[test]
     fn switching_account_context_keeps_the_running_teams_session_wanted() {
         use std::sync::{Arc, Mutex};
         use std::time::Duration;
