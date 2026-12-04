@@ -1195,9 +1195,7 @@ impl XbabelHubView {
                                         &paints,
                                         cx,
                                     ))
-                                    .child(v_flex().flex_1().min_h_0().justify_center().child(
-                                        Self::shell_text(meta, self.hub.calls_empty_label()),
-                                    )),
+                                    .child(self.render_call_history(meta, cx)),
                             ),
                     )
                     .into_any_element()

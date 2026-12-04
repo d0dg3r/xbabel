@@ -16,9 +16,8 @@ pub(crate) use xbabel_calendar::outlook::{
     OUTLOOK_GRAPH_API_BASE, OutlookEventWrite, outlook_calendar_source_url,
 };
 pub(crate) use xbabel_calendar::sync::{
-    SourceSyncError, SyncReport, caldav_secret_key, rsvp_on_source,
-    sync_calendar_sources, write_event_to_source, write_google_event_to_source,
-    write_outlook_event_to_source,
+    SourceSyncError, SyncReport, caldav_secret_key, rsvp_on_source, sync_calendar_sources,
+    write_event_to_source, write_google_event_to_source, write_outlook_event_to_source,
 };
 pub(crate) use xbabel_core::{
     AccountId, CONVERSATION_ARCHIVE_PAGE_CAP, CalendarSourceKind, CallProvider, CallState,
@@ -305,10 +304,12 @@ pub struct HubController {
     armed_account_removal: Option<AccountId>,
     /// Source whose removal question is armed. Absent means no source is armed.
     armed_source_removal: Option<String>,
+    call_history: call_history::CallHistoryBook,
 }
 
 mod calendar;
 mod call_cockpit;
+mod call_history;
 mod catalog;
 mod catalog_calendar;
 mod chats;
@@ -334,6 +335,7 @@ mod startup;
 mod today;
 
 pub use call_cockpit::{CockpitParticipantChip, CockpitWidgetPanel, CockpitWidgetPill};
+pub use call_history::CallHistoryFilter;
 #[cfg(test)]
 pub use chats::CallNoiseOption;
 pub use chats::MessagePlacement;
@@ -399,6 +401,7 @@ impl HubController {
                 .or_insert(1);
         }
         let cached_channels = store.list_channels()?;
+        let stored_calls = store.list_call_history()?;
         let hub_text_size = config.hub_text_size;
         let mut hub = Self {
             config,
@@ -506,7 +509,9 @@ impl HubController {
             pending_hub_backup_import: None,
             armed_account_removal: None,
             armed_source_removal: None,
+            call_history: call_history::CallHistoryBook::default(),
         };
+        hub.restore_stored_call_history(stored_calls);
         hub.config.call_cockpit.normalize();
         hub.restore_persisted_chat_providers()?;
         hub.settings_studio_pane = hub.initial_settings_studio_pane();

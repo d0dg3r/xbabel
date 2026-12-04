@@ -97,6 +97,91 @@ fn audio_button_caption(state: &controller::CallAudioPopoverState) -> String {
 }
 
 impl XbabelHubView {
+    pub(crate) fn render_call_history(
+        &self,
+        meta: surface::TypeFace,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement {
+        let labels = self.hub.call_history_filter_labels();
+        let selected = self.hub.call_history_filter();
+        let filters = [
+            controller::CallHistoryFilter::All,
+            controller::CallHistoryFilter::Missed,
+            controller::CallHistoryFilter::Incoming,
+            controller::CallHistoryFilter::Outgoing,
+        ];
+        let rows = self.hub.call_history();
+        let empty = rows.is_empty();
+        v_flex()
+            .flex_1()
+            .min_h_0()
+            .gap_2()
+            .child(
+                h_flex()
+                    .gap_1()
+                    .children(filters.into_iter().enumerate().map(|(idx, filter)| {
+                        let label = labels[idx];
+                        let active = filter == selected;
+                        div()
+                            .id(("call-history-filter", idx))
+                            .px_2()
+                            .py_1()
+                            .rounded_sm()
+                            .cursor_pointer()
+                            .border_1()
+                            .border_color(rgb(if active { GOLD } else { BORDER_HEX }))
+                            .on_click(cx.listener(move |this, _, _, cx| {
+                                this.hub.set_call_history_filter(filter);
+                                cx.notify();
+                            }))
+                            .child(Self::shell_text(meta, label))
+                    })),
+            )
+            .child(if empty {
+                v_flex()
+                    .flex_1()
+                    .min_h_0()
+                    .justify_center()
+                    .child(Self::shell_text(meta, self.hub.calls_empty_label()))
+                    .into_any_element()
+            } else {
+                v_flex()
+                    .id("call-history-scroll")
+                    .flex_1()
+                    .min_h_0()
+                    .overflow_y_scroll()
+                    .gap_1()
+                    .children(rows.into_iter().enumerate().map(|(idx, row)| {
+                        h_flex()
+                            .id(("call-history-row", idx))
+                            .items_center()
+                            .justify_between()
+                            .gap_2()
+                            .p_2()
+                            .rounded_sm()
+                            .bg(rgb(RAIL_BG))
+                            .border_1()
+                            .border_color(rgb(BORDER_HEX))
+                            .child(
+                                v_flex()
+                                    .min_w_0()
+                                    .child(Self::shell_text(meta, row.counterpart.clone()))
+                                    .child(Self::shell_text(
+                                        meta,
+                                        format!("{} · {}", row.direction_label, row.time),
+                                    )),
+                            )
+                            .child(
+                                v_flex()
+                                    .items_end()
+                                    .child(Self::shell_text(meta, row.duration.clone()))
+                                    .child(Self::shell_text(meta, row.account_badge.clone())),
+                            )
+                    }))
+                    .into_any_element()
+            })
+    }
+
     pub(crate) fn render_calls_idle_side_column(&self, cx: &mut Context<Self>) -> impl IntoElement {
         let arrangement = surface::calls_idle_arrangement();
         let side_scroll =

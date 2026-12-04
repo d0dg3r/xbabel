@@ -103,4 +103,20 @@ pub trait HubStore: DraftStore {
         account_id: &AccountId,
         context: ContextKind,
     ) -> Result<(), StoreError>;
+    /// Replace the **Call** history rows. Oldest first. Stays outside a **HubBackup**.
+    fn replace_call_history(&mut self, rows: &[CallHistoryRecord]) -> Result<(), StoreError>;
+    /// Stored **Call** history, oldest first.
+    fn list_call_history(&self) -> Result<Vec<CallHistoryRecord>, StoreError>;
+}
+
+/// One past **Call** kept by the **Hub**, outside a **HubBackup**.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CallHistoryRecord {
+    pub account_id: AccountId,
+    pub context: ContextKind,
+    pub outgoing: bool,
+    pub missed: bool,
+    pub counterpart: String,
+    pub started_at_epoch_secs: i64,
+    pub duration_secs: u64,
 }

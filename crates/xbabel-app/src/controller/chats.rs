@@ -269,7 +269,7 @@ impl HubController {
         visible
     }
 
-    fn context_of_account(&self, account_id: &AccountId) -> ContextKind {
+    pub(super) fn context_of_account(&self, account_id: &AccountId) -> ContextKind {
         if let Some(account) = self
             .config
             .accounts
@@ -2097,6 +2097,17 @@ impl HubController {
         self.call_muted = false;
         self.active_call_health = None;
         self.apply_reported_call(account_id.clone(), state);
+        let counterpart = self
+            .cached_conversations
+            .iter()
+            .find(|chat| chat.id == conversation_id)
+            .map(|chat| chat.title.clone())
+            .unwrap_or_else(|| conversation_id.to_owned());
+        self.note_outgoing_call_history(
+            &account_id,
+            &counterpart,
+            matches!(state, Some(CallState::Connected)),
+        );
         self.chat_error = None;
         Ok(())
     }
@@ -2229,7 +2240,12 @@ impl HubController {
             .iter()
             .find(|provider| provider.account_id() == &account_id)
             .and_then(|provider| provider.call_state());
-        self.apply_reported_call(account_id, state);
+        self.apply_reported_call(account_id.clone(), state);
+        self.note_outgoing_call_history(
+            &account_id,
+            target,
+            matches!(state, Some(CallState::Connected)),
+        );
         Ok(())
     }
 
@@ -2379,6 +2395,14 @@ impl HubController {
             .find(|account| &account.id == account_id)
             .map(|account| account.context)
             .unwrap_or(ContextKind::Work);
+        let counterpart = self
+            .incoming_offer
+            .as_ref()
+            .filter(|(id, _)| id == account_id)
+            .map(|(_, offer)| offer.caller.display_name.clone())
+            .filter(|name| !name.trim().is_empty())
+            .unwrap_or_else(|| self.account_display_name(account_id));
+        self.note_incoming_call_history(account_id, &counterpart);
         let allowed = self.quiet_allows(context, local_hour);
         HubAlert {
             badge: true,
@@ -2399,6 +2423,7 @@ impl HubController {
         let mut hung_up_active = false;
         if self.session_use(account_id) == SessionUse::InCall {
             self.call_provider_mut(account_id)?.hangup()?;
+            self.finish_call_history(account_id);
             hung_up_active = true;
         }
         if let Err(err) = self
@@ -2432,12 +2457,14 @@ impl HubController {
         self.call_muted = false;
         self.active_call_health = None;
         self.incoming_on_stage = false;
+        self.mark_call_history_answered(account_id);
         self.finish_connected_call(account_id.clone());
         Ok(())
     }
 
     pub fn reject_call(&mut self, account_id: &AccountId) -> Result<(), ProviderError> {
         self.call_provider_mut(account_id)?.reject()?;
+        self.finish_unanswered_incoming(account_id);
         self.incoming_offer = None;
         self.incoming_on_stage = false;
         if self.session_use(account_id) == SessionUse::InCall {
@@ -2453,6 +2480,7 @@ impl HubController {
 
     pub fn hangup_call(&mut self, account_id: &AccountId) -> Result<(), ProviderError> {
         self.call_provider_mut(account_id)?.hangup()?;
+        self.finish_call_history(account_id);
         self.outgoing_call_progress = None;
         self.call_banner = None;
         self.call_video_account = None;
@@ -3039,6 +3067,7 @@ impl HubController {
         match event {
             xbabel_core::CallEvent::State(state) => match state {
                 CallState::Ended => {
+                    self.finish_call_history(&account_id);
                     self.outgoing_call_progress = None;
                     if self
                         .call_banner
@@ -3157,6 +3186,7 @@ impl HubController {
                     .as_ref()
                     .is_some_and(|(id, offer)| id == &account_id && offer.ring_id == ring_id);
                 if matches {
+                    self.finish_unanswered_incoming(&account_id);
                     self.incoming_offer = None;
                     self.incoming_on_stage = false;
                     if self.session_use(&account_id) == SessionUse::InCall {
