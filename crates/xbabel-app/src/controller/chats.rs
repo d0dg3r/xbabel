@@ -1,5 +1,6 @@
 use chrono::Timelike;
 
+use super::frame::initials_from_name;
 use super::*;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -490,7 +491,7 @@ impl HubController {
                     provider_micro_icon,
                     presence,
                     direct_participant_email: Self::direct_participant_email_line(chat),
-                    initials: initials_from_title(&chat.title),
+                    initials: initials_from_name(&chat.title),
                     image: self
                         .chat_providers
                         .iter()
@@ -1390,8 +1391,8 @@ impl HubController {
             return Vec::new();
         };
         let (peer_label, own_label) = self.resolve_open_stream_authors(&open.conversation_id);
-        let peer_initials = initials_from_title(&peer_label);
-        let own_initials = initials_from_title(&own_label);
+        let peer_initials = initials_from_name(&peer_label);
+        let own_initials = initials_from_name(&own_label);
         open.lines
             .iter()
             .enumerate()
@@ -1456,13 +1457,7 @@ impl HubController {
                     .map(|c| c.account_id.clone())
             })?;
         let account_name = self.account_display_name(&account_id);
-        let provider_label = self
-            .config
-            .accounts
-            .iter()
-            .find(|a| a.id == account_id)
-            .map(|a| self.short_provider_label(&a.provider))
-            .unwrap_or_else(|| "Teams Org".to_string());
+        let provider_label = self.short_provider_label(&self.provider_of_account(&account_id));
         let prefix = self.chats_composer_reply_as_prefix();
         let account_provider = format!("{account_name} · {provider_label}");
         let full_label = format!("{prefix} {account_provider}");
@@ -1627,16 +1622,10 @@ impl HubController {
         };
 
         let account_name = self.account_display_name(&account_id);
-        let provider_label = self
-            .config
-            .accounts
-            .iter()
-            .find(|a| a.id == account_id)
-            .map(|a| self.short_provider_label(&a.provider))
-            .unwrap_or_else(|| "Teams Org".to_string());
+        let provider_label = self.short_provider_label(&self.provider_of_account(&account_id));
         let subtitle = format!("{account_name} · {provider_label}");
-        let initials = initials_from_title(&display_name);
-        let presence_label = self.inspector_presence_label(presence);
+        let initials = initials_from_name(&display_name);
+        let presence_label = self.presence_label(presence.unwrap_or(PresenceStatus::Offline));
         let local_time_label = format_inspector_local_time(now_epoch_secs);
         let can_call = self.can_place_call(&open.conversation_id);
 
@@ -1762,21 +1751,6 @@ impl HubController {
                 );
                 Ok(())
             }
-        }
-    }
-
-    fn inspector_presence_label(&self, presence: Option<PresenceStatus>) -> &'static str {
-        match (self.interface_language, presence) {
-            (InterfaceLanguage::German, Some(PresenceStatus::Available)) => "Verfügbar",
-            (InterfaceLanguage::English, Some(PresenceStatus::Available)) => "Available",
-            (InterfaceLanguage::German, Some(PresenceStatus::Away)) => "Abwesend",
-            (InterfaceLanguage::English, Some(PresenceStatus::Away)) => "Away",
-            (InterfaceLanguage::German, Some(PresenceStatus::Busy)) => "Beschäftigt",
-            (InterfaceLanguage::English, Some(PresenceStatus::Busy)) => "Busy",
-            (InterfaceLanguage::German, Some(PresenceStatus::InCall)) => "Im Gespräch",
-            (InterfaceLanguage::English, Some(PresenceStatus::InCall)) => "In a call",
-            (InterfaceLanguage::German, Some(PresenceStatus::Offline) | None) => "Offline",
-            (InterfaceLanguage::English, Some(PresenceStatus::Offline) | None) => "Offline",
         }
     }
 
@@ -4336,15 +4310,6 @@ fn chat_list_preview(latest_line: &str, unlabeled_code: &str) -> String {
         return unlabeled_code.to_string();
     }
     latest_line.to_string()
-}
-
-fn initials_from_title(title: &str) -> String {
-    title
-        .split_whitespace()
-        .take(2)
-        .filter_map(|word| word.chars().next())
-        .flat_map(char::to_uppercase)
-        .collect()
 }
 
 fn format_inspector_local_time(epoch_secs: i64) -> String {
@@ -8094,6 +8059,80 @@ mod tests {
         assert_eq!(en.prefix, "Reply as");
         assert_eq!(en.account_provider, "joe@acme.example.com · Teams Org");
         assert_eq!(en.full_label, "Reply as joe@acme.example.com · Teams Org");
+    }
+
+    #[test]
+    fn open_composer_identity_resolves_non_teams_slack_provider() {
+        let slack_acct = AccountId("slack:1".into());
+        let config = HubConfig {
+            slack_accounts: vec![xbabel_core::SlackAccountConfig {
+                id: "src-slack-1".into(),
+                account_id: slack_acct.clone(),
+                context: ContextKind::Work,
+                name: "KMU-Hub".into(),
+                enabled: true,
+                team_id: "T123".into(),
+                team_name: "KMU-Hub".into(),
+                user_id: "U123".into(),
+            }],
+            ..HubConfig::default()
+        };
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(config, Box::new(store)).expect("boot");
+        hub.cached_conversations.push(ConversationSummary {
+            id: "slack:C123".into(),
+            account_id: slack_acct,
+            context: ContextKind::Work,
+            kind: ConversationKind::Direct,
+            title: "Mara Vance".into(),
+            unread_count: 0,
+            latest_line: "hi".into(),
+            presence: Some(PresenceStatus::InCall),
+            direct_participant_email: None,
+        });
+        hub.open_thread = Some(OpenThread {
+            conversation_id: "slack:C123".into(),
+            lines: Vec::new(),
+        });
+
+        let identity = hub.open_composer_identity().expect("slack identity");
+        assert_eq!(identity.account_provider, "slack:1 · Slack");
+        assert_eq!(identity.full_label, "Antworten als slack:1 · Slack");
+
+        let inspector = hub
+            .open_context_inspector(1_764_871_440)
+            .expect("inspector");
+        assert_eq!(inspector.subtitle, "slack:1 · Slack");
+    }
+
+    #[test]
+    fn open_context_inspector_uses_canonical_call_presence_label() {
+        let acct = AccountId("teams:org:1".into());
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+        hub.cached_conversations.push(ConversationSummary {
+            id: "19:mara".into(),
+            account_id: acct,
+            context: ContextKind::Work,
+            kind: ConversationKind::Direct,
+            title: "Mara Lindner".into(),
+            unread_count: 0,
+            latest_line: "hi".into(),
+            presence: Some(PresenceStatus::InCall),
+            direct_participant_email: None,
+        });
+        hub.open_thread = Some(OpenThread {
+            conversation_id: "19:mara".into(),
+            lines: Vec::new(),
+        });
+
+        let de = hub.open_context_inspector(1_764_871_440).expect("de");
+        assert_eq!(de.presence_label, "Im Call");
+
+        hub.set_interface_language(InterfaceLanguage::English)
+            .expect("english");
+        let en = hub.open_context_inspector(1_764_871_440).expect("en");
+        assert_eq!(en.presence_label, "In Call");
     }
 
     #[test]

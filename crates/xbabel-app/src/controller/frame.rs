@@ -234,7 +234,7 @@ impl HubController {
     }
 }
 
-fn initials_from_name(name: &str) -> String {
+pub(super) fn initials_from_name(name: &str) -> String {
     let mut parts = name.split_whitespace();
     let first = parts.next().and_then(|word| word.chars().next());
     let second = parts.next().and_then(|word| word.chars().next());

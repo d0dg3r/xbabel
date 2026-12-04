@@ -85,7 +85,7 @@ impl XbabelHubView {
         )
         .unwrap_or(face.button);
 
-        let backdrop_bg = rgba(0x0506_09B8);
+        let backdrop_bg = surface_rgba(surface::ObsidianElevation::ModalScrim.color());
         let modal_bg = surface_rgba(surface::ObsidianElevation::PopoverBackdrop.color());
         let border_default = surface_rgba(surface::ObsidianBorder::Default.color());
         let border_subtle = surface_rgba(surface::ObsidianBorder::Subtle.color());

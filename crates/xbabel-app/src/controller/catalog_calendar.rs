@@ -41,6 +41,14 @@ impl HubController {
         self.phrase("Alle Chats", "All Chats")
     }
 
+    pub fn today_drafts_heading(&self) -> &'static str {
+        self.phrase("Babelfish Entwürfe", "Babelfish Drafts")
+    }
+
+    pub fn today_open_drafts(&self) -> &'static str {
+        self.phrase("Entwürfe öffnen", "Open Drafts")
+    }
+
     pub fn today_back_to_agenda(&self) -> &'static str {
         self.phrase("Zur Agenda", "Back to the agenda")
     }

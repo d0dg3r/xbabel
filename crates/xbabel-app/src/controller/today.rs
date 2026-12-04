@@ -56,6 +56,22 @@ pub struct TodayUnreadRow {
     pub direct_participant_email: Option<String>,
 }
 
+/// One pending **Babelfish** **DraftProposal** line in the **Today** preview card (ADR-0025).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TodayDraftPreviewRow {
+    pub draft_id: String,
+    pub summary: String,
+}
+
+/// Compact preview of pending **Babelfish** **DraftProposal**s for the **Today** view (ADR-0025).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TodayDraftsPreview {
+    pub heading: &'static str,
+    pub open_label: &'static str,
+    pub total_count: usize,
+    pub items: Vec<TodayDraftPreviewRow>,
+}
+
 impl HubController {
     /// UnifiedEvents on the local calendar day of `now`, in the active Context.
     pub fn today_agenda(&self, now: DateTime<Local>) -> Vec<TodayAgendaRow> {
@@ -230,6 +246,44 @@ impl HubController {
 
     pub fn open_today_all_chats(&mut self) {
         self.set_section(HubSection::Chats);
+    }
+
+    /// Pending **Babelfish** **DraftProposal**s in the active **Context** for the **Today** card.
+    pub fn today_drafts_preview(&self) -> Option<TodayDraftsPreview> {
+        let drafts = self.list_drafts_for_active_context().ok()?;
+        if drafts.is_empty() {
+            return None;
+        }
+        let total_count = drafts.len();
+        let items = drafts
+            .into_iter()
+            .take(3)
+            .map(|draft| {
+                let summary = draft
+                    .title
+                    .as_deref()
+                    .map(str::trim)
+                    .filter(|s| !s.is_empty())
+                    .or_else(|| draft.body.lines().map(str::trim).find(|s| !s.is_empty()))
+                    .unwrap_or_default()
+                    .to_string();
+                TodayDraftPreviewRow {
+                    draft_id: draft.id,
+                    summary,
+                }
+            })
+            .collect();
+        Some(TodayDraftsPreview {
+            heading: self.today_drafts_heading(),
+            open_label: self.today_open_drafts(),
+            total_count,
+            items,
+        })
+    }
+
+    /// Jump from the **Today** draft preview card directly to **Drafts**.
+    pub fn open_today_drafts(&mut self) {
+        self.set_section(HubSection::Drafts);
     }
 
     pub fn open_today_unread(&mut self, conversation_id: &str) -> Result<(), ProviderError> {
@@ -2136,5 +2190,54 @@ mod tests {
             all_day_date: Some("2026-06-15".into()),
             ..UnifiedEvent::default()
         }
+    }
+
+    #[test]
+    fn today_drafts_preview_lists_pending_drafts_and_jumps_to_drafts_section() {
+        use xbabel_core::{DraftProposal, DraftProposalKind};
+        use xbabel_store::DraftStore;
+
+        let mut store = SqliteHubStore::open_in_memory().expect("store");
+        let empty_hub = HubController::boot(
+            HubConfig::default(),
+            Box::new(SqliteHubStore::open_in_memory().expect("empty store")),
+        )
+        .expect("boot");
+        assert_eq!(empty_hub.today_drafts_preview(), None);
+
+        store
+            .create_draft(&DraftProposal {
+                id: "draft-today-1".into(),
+                kind: DraftProposalKind::ChatReply,
+                context_id: ContextKind::Work,
+                account_id: AccountId("teams:org:1".into()),
+                conversation_id: Some("19:mara".into()),
+                body: "Passt, ich schaue mir den PR gleich an.".into(),
+                event_id: None,
+                title: None,
+                start_epoch_secs: None,
+                end_epoch_secs: None,
+                description: None,
+                location: None,
+            })
+            .expect("create draft");
+        let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+        let preview = hub.today_drafts_preview().expect("today drafts preview");
+        assert_eq!(preview.total_count, 1);
+        assert_eq!(preview.heading, "Babelfish Entwürfe");
+        assert_eq!(preview.open_label, "Entwürfe öffnen");
+        assert_eq!(preview.items.len(), 1);
+        assert_eq!(preview.items[0].draft_id, "draft-today-1");
+        assert_eq!(
+            preview.items[0].summary,
+            "Passt, ich schaue mir den PR gleich an."
+        );
+
+        hub.set_context_filter(ContextFilter::Personal);
+        assert_eq!(hub.today_drafts_preview(), None);
+
+        hub.set_context_filter(ContextFilter::Work);
+        hub.open_today_drafts();
+        assert_eq!(hub.section(), HubSection::Drafts);
     }
 }

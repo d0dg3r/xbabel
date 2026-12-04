@@ -34,6 +34,10 @@ pub enum ObsidianElevation {
     CodeBody,
     /// High-opacity popover/modal backdrop: `rgba(15, 18, 24, 0.96)`.
     PopoverBackdrop,
+    /// Full-window modal scrim behind the command palette: `rgba(5, 6, 9, 0.72)`.
+    ModalScrim,
+    /// Subtle translucent wash for topbar/rail chips and hover pills: `rgba(255, 255, 255, 0.05)`.
+    SubtleHover,
 }
 
 #[allow(dead_code)]
@@ -49,6 +53,8 @@ impl ObsidianElevation {
             Self::Input => SurfaceColor::Opaque(0x0E1116),
             Self::CodeBody => SurfaceColor::Opaque(0x0D_10_15),
             Self::PopoverBackdrop => SurfaceColor::Wash(0x0F12_18F5),
+            Self::ModalScrim => SurfaceColor::Wash(0x0506_09B8),
+            Self::SubtleHover => SurfaceColor::Wash(0xFFFF_FF0D),
         }
     }
 }
@@ -154,6 +160,41 @@ impl PresenceStatusRole {
             Self::Busy => SurfaceColor::Opaque(0xE0_5D_5D),
             Self::Offline => SurfaceColor::Opaque(0x58_60_6E),
         }
+    }
+}
+
+/// Map a domain **PresenceStatus** to its canonical Obsidian Craft status color (ADR-0025).
+pub fn presence_status_color(status: xbabel_core::PresenceStatus) -> SurfaceColor {
+    let role = match status {
+        xbabel_core::PresenceStatus::Available => PresenceStatusRole::Online,
+        xbabel_core::PresenceStatus::Away => PresenceStatusRole::Away,
+        xbabel_core::PresenceStatus::Busy | xbabel_core::PresenceStatus::InCall => {
+            PresenceStatusRole::Busy
+        }
+        xbabel_core::PresenceStatus::Offline => PresenceStatusRole::Offline,
+    };
+    role.color()
+}
+
+/// Obsidian Craft colors for the persistent topbar **Live-Meeting / Call Pill** (ADR-0025).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct TopbarLivePillSurface {
+    pub active_bg: SurfaceColor,
+    pub active_border: SurfaceColor,
+    pub muted_bg: SurfaceColor,
+    pub danger_bg: SurfaceColor,
+    pub danger_text: SurfaceColor,
+    pub hover_wash: SurfaceColor,
+}
+
+pub fn topbar_live_pill_surface() -> TopbarLivePillSurface {
+    TopbarLivePillSurface {
+        active_bg: SurfaceColor::Wash(0x3FB9_7C1A),
+        active_border: SurfaceColor::Wash(0x3FB9_7C52),
+        muted_bg: SurfaceColor::Wash(0xE05D_5D24),
+        danger_bg: SurfaceColor::Wash(0xE05D_5D2E),
+        danger_text: SurfaceColor::Opaque(0xF5_7C_7C),
+        hover_wash: SurfaceColor::Wash(0xFFFF_FF14),
     }
 }
 
@@ -3850,5 +3891,30 @@ mod tests {
         assert_eq!(err.background, SurfaceColor::Wash(0xE05D_5D1F));
         assert_eq!(err.border, SurfaceColor::Wash(0xE05D_5D4D));
         assert_eq!(err.text, SurfaceColor::Opaque(0xE0_5D_5D));
+    }
+
+    #[test]
+    fn presence_status_color_maps_all_presence_variants() {
+        use xbabel_core::PresenceStatus;
+        assert_eq!(
+            presence_status_color(PresenceStatus::Available),
+            PresenceStatusRole::Online.color()
+        );
+        assert_eq!(
+            presence_status_color(PresenceStatus::Away),
+            PresenceStatusRole::Away.color()
+        );
+        assert_eq!(
+            presence_status_color(PresenceStatus::Busy),
+            PresenceStatusRole::Busy.color()
+        );
+        assert_eq!(
+            presence_status_color(PresenceStatus::InCall),
+            PresenceStatusRole::Busy.color()
+        );
+        assert_eq!(
+            presence_status_color(PresenceStatus::Offline),
+            PresenceStatusRole::Offline.color()
+        );
     }
 }
