@@ -6,7 +6,7 @@
 
 **Touches:** `crates/xbabel-store/src/config.rs`, `crates/xbabel-app/src/controller/settings_areas.rs`, `crates/xbabel-app/src/ui_settings.rs`, `crates/xbabel-app/src/controller/chats.rs`
 
-**Status:** ready-for-agent
+**Status:** claimed
 
 - [ ] The **Hub** reports a Geräte area whose page is flat, not master-detail. It exposes **HubCallDevices** plus noise suppression, music mode, and mirror. The Hub area no longer exposes the «Anrufgeräte» card. **HubTextSize** on the Hub card stays.
 - [ ] A missing or unknown device choice resolves to the system device, and the other roles stay. Noise suppression defaults to Auto, music mode to off, and mirror to on. Choosing the value that is already saved writes nothing.
