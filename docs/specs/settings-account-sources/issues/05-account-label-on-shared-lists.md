@@ -6,8 +6,8 @@
 
 **Touches:** `crates/xbabel-app/src/controller/settings_accounts.rs`, `crates/xbabel-app/src/ui_settings.rs`
 
-**Status:** claimed
+**Status:** done
 
-- [ ] The **Hub** row for a **CalendarSource** on the mixed list and on the default **Context** choice includes the **Hub** label of its **Account** under the calendar name.
-- [ ] The open **Account** card's own sources do not repeat that **Account** label. Same-named sources of one **Account** keep distinct color dots and no invented name.
-- [ ] Headless test on `HubController` for each checkbox above.
+- [x] The **Hub** row for a **CalendarSource** on the mixed list and on the default **Context** choice includes the **Hub** label of its **Account** under the calendar name.
+- [x] The open **Account** card's own sources do not repeat that **Account** label. Same-named sources of one **Account** keep distinct color dots and no invented name.
+- [x] Headless test on `HubController` for each checkbox above.
