@@ -3962,6 +3962,14 @@ impl HubController {
         }
     }
 
+    /// No tray service is bound.
+    pub fn settings_tray_service_missing(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => "Kein Tray-Dienst gebunden",
+            InterfaceLanguage::English => "No tray service is bound",
+        }
+    }
+
     /// Building the AES-256-GCM key for a HubBackup failed.
     pub fn settings_hub_backup_aes_key_failed(&self, error: &str) -> String {
         match self.interface_language {

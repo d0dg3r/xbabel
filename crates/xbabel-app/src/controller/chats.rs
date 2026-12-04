@@ -192,6 +192,16 @@ pub struct HubAlert {
     pub desktop: bool,
 }
 
+/// The one ringtone built into the Hub. Not a file and not a desktop sound theme.
+pub const HUB_RINGTONE_SAMPLES: &[i16] = &[0, 8_000, 16_000, 8_000, 0, -8_000, -16_000, -8_000];
+
+/// Ringtone playing on the saved speaker while a Call is ringing.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CallRingtone {
+    pub speaker: xbabel_core::DeviceChoice,
+    pub samples: &'static [i16],
+}
+
 /// One **DirectoryPerson** hit plus an optional linked **Person** (never an AddressBook write).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct DirectorySearchHit {
@@ -611,9 +621,24 @@ impl HubController {
         self.tray = Some(tray);
     }
 
+    /// Sentence for a missing tray service, in the active **InterfaceLanguage**.
+    ///
+    /// `None` when a tray is attached.
+    #[cfg_attr(not(test), allow(dead_code))]
+    pub fn tray_service_missing(&self) -> Option<&'static str> {
+        self.tray
+            .is_none()
+            .then(|| self.settings_tray_service_missing())
+    }
+
     #[cfg_attr(not(test), allow(dead_code))]
     pub fn attach_hotkeys(&mut self, hotkeys: Box<dyn xbabel_core::Hotkeys>) {
         self.hotkeys = Some(hotkeys);
+    }
+
+    /// A denied portal grant leaves no shortcut surface bound.
+    pub fn detach_hotkeys(&mut self) {
+        self.hotkeys = None;
     }
 
     #[cfg_attr(not(test), allow(dead_code))]
@@ -627,10 +652,12 @@ impl HubController {
             return Err(ProviderError::new(self.settings_hotkey_surface_missing()));
         };
         for (id, chord) in defaults {
-            hotkeys.bind(xbabel_core::HotkeyBinding {
+            if let Err(_rejected) = hotkeys.bind(xbabel_core::HotkeyBinding {
                 id,
                 chord: chord.into(),
-            })?;
+            }) {
+                // This chord stays unbound. The remaining defaults still bind.
+            }
         }
         Ok(())
     }
@@ -2334,6 +2361,7 @@ impl HubController {
             }
             alert = Some(self.receive_incoming_call(&account_id, local_hour));
         }
+        self.queued_ringtone = self.call_ringtone();
         alert
     }
 
@@ -2393,6 +2421,7 @@ impl HubController {
             account_id: account_id.clone(),
             state: CallState::RingingIncoming,
         });
+        self.ringing_local_hour = Some(local_hour);
         self.incoming_on_stage = false;
         let context = self
             .config
@@ -2415,6 +2444,40 @@ impl HubController {
             sound: self.hub_notification_sound() && allowed,
             desktop: allowed,
         }
+    }
+
+    /// The one ringtone the Hub ships, on the saved speaker, while a Call is ringing.
+    #[cfg_attr(not(test), allow(dead_code))]
+    pub fn call_ringtone(&self) -> Option<CallRingtone> {
+        let ringing = self
+            .call_banner
+            .as_ref()
+            .is_some_and(|banner| banner.state == CallState::RingingIncoming);
+        if !ringing || !self.hub_notification_sound() {
+            return None;
+        }
+        let account_id = self.call_banner.as_ref()?.account_id.clone();
+        let hour = self.ringing_local_hour?;
+        let context = self
+            .config
+            .accounts
+            .iter()
+            .find(|account| account.id == account_id)
+            .map(|account| account.context)
+            .unwrap_or(ContextKind::Work);
+        if !self.quiet_allows(context, hour) {
+            return None;
+        }
+        Some(CallRingtone {
+            speaker: self.hub_call_devices().speaker,
+            samples: HUB_RINGTONE_SAMPLES,
+        })
+    }
+
+    /// Tone queued by the Hub poll for the saved speaker. Empty until that poll runs.
+    #[cfg_attr(not(test), allow(dead_code))]
+    pub fn queued_call_ringtone(&self) -> Option<CallRingtone> {
+        self.queued_ringtone.clone()
     }
 
     pub fn answer_call(&mut self, account_id: &AccountId) -> Result<(), ProviderError> {
@@ -2612,11 +2675,16 @@ impl HubController {
     }
 
     /// Select the active microphone device via `CallCommand::SelectInput`.
+    /// On a SIP **Call** the choice lasts for that **Call** and is not saved.
     pub fn select_call_audio_input(
         &mut self,
         account_id: &AccountId,
         choice: xbabel_core::DeviceChoice,
     ) -> Result<(), ProviderError> {
+        if self.sip_call_is_up(account_id) {
+            self.selected_audio_input = choice;
+            return Ok(());
+        }
         let events = {
             let provider = self.call_provider_mut(account_id)?;
             provider
@@ -2631,11 +2699,16 @@ impl HubController {
     }
 
     /// Select the active speaker device via `CallCommand::SelectOutput`.
+    /// On a SIP **Call** the choice lasts for that **Call** and is not saved.
     pub fn select_call_audio_output(
         &mut self,
         account_id: &AccountId,
         choice: xbabel_core::DeviceChoice,
     ) -> Result<(), ProviderError> {
+        if self.sip_call_is_up(account_id) {
+            self.selected_audio_output = choice;
+            return Ok(());
+        }
         let events = {
             let provider = self.call_provider_mut(account_id)?;
             provider
@@ -3286,11 +3359,58 @@ impl HubController {
         self.apply_saved_hub_call_devices_once(&account_id);
     }
 
+    /// A saved device missing from a loaded catalog is the system device.
+    /// An empty loaded catalog has no known choice, so the saved key is the system device.
+    /// A choice that is in the catalog stays that choice. A catalog that was not loaded leaves the saved key.
+    fn sip_device_or_system(
+        saved: xbabel_core::DeviceChoice,
+        known: &[xbabel_core::AudioDevice],
+        catalog_loaded: bool,
+    ) -> xbabel_core::DeviceChoice {
+        match saved {
+            xbabel_core::DeviceChoice::Device(key)
+                if catalog_loaded && !known.iter().any(|device| device.key == key) =>
+            {
+                xbabel_core::DeviceChoice::SystemDefault
+            }
+            other => other,
+        }
+    }
+
+    fn sip_call_is_up(&self, account_id: &AccountId) -> bool {
+        self.account_is_sip(account_id)
+            && self.call_banner.as_ref().is_some_and(|banner| {
+                &banner.account_id == account_id
+                    && matches!(banner.state, CallState::Dialing | CallState::Connected)
+            })
+    }
+
+    pub(super) fn account_is_sip(&self, account_id: &AccountId) -> bool {
+        self.config
+            .accounts
+            .iter()
+            .any(|account| &account.id == account_id && account.provider == ProviderKind::Sip)
+    }
+
     /// Applies the saved **HubCallDevices** through the in-call select commands, once per **Call**.
     /// A saved device absent from the refreshed list is the system default for that role only.
     /// A failed refresh leaves the Call unapplied so a later Connected event can try again.
+    /// A SIP **Call** reads the saved speaker and microphone and does not open the camera.
     fn apply_saved_hub_call_devices_once(&mut self, account_id: &AccountId) {
         if self.hub_call_devices_applied {
+            return;
+        }
+        if self.account_is_sip(account_id) {
+            self.hub_call_devices_applied = true;
+            let saved = self.hub_call_devices();
+            let catalog_loaded = self.hub_listed_devices_refreshed;
+            self.selected_audio_input = Self::sip_device_or_system(
+                saved.microphone,
+                &self.hub_listed_inputs,
+                catalog_loaded,
+            );
+            self.selected_audio_output =
+                Self::sip_device_or_system(saved.speaker, &self.hub_listed_outputs, catalog_loaded);
             return;
         }
         // Held for the attempt so a Connected event drained mid-refresh cannot start a second apply.
@@ -5932,6 +6052,145 @@ mod tests {
     }
 
     #[test]
+    fn interface_language_switches_tray_missing_sentence_without_clearing_shortcuts() {
+        use xbabel_core::RecordingHotkeys;
+
+        let keys = RecordingHotkeys::default();
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+        hub.attach_hotkeys(Box::new(keys.clone()));
+        hub.install_default_call_hotkeys().expect("shortcuts");
+        let bound = keys.bindings();
+
+        assert_eq!(
+            hub.tray_service_missing(),
+            Some("Kein Tray-Dienst gebunden")
+        );
+        hub.set_interface_language(InterfaceLanguage::English)
+            .expect("english");
+        assert_eq!(hub.tray_service_missing(), Some("No tray service is bound"));
+        assert_eq!(keys.bindings(), bound);
+    }
+
+    #[test]
+    fn missing_tray_service_still_places_a_call_with_the_existing_hotkey_sentence() {
+        use xbabel_core::SipTransport;
+        use xbabel_store::InMemorySecretStore;
+
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot_with_secrets(
+            HubConfig::default(),
+            None,
+            Box::new(store),
+            Box::new(InMemorySecretStore::default()),
+        )
+        .expect("boot");
+        let endpoint_id = hub
+            .add_sip_account(
+                "Home",
+                "sip:pbx.example.test",
+                "1001",
+                "pw",
+                ContextKind::Work,
+                SipTransport::Udp,
+            )
+            .expect("sip");
+
+        assert_eq!(
+            hub.tray_service_missing(),
+            Some("Kein Tray-Dienst gebunden")
+        );
+        hub.place_sip_call(&endpoint_id, "sip:1002@pbx.example.test")
+            .expect("place");
+        assert_eq!(
+            hub.call_banner().map(|banner| banner.state),
+            Some(CallState::Connected)
+        );
+        let missing = hub
+            .install_default_call_hotkeys()
+            .expect_err("no shortcut surface");
+        assert_eq!(missing.message, "Keine Hotkey-Oberfläche gebunden");
+        hub.set_interface_language(InterfaceLanguage::English)
+            .expect("english");
+        let missing_en = hub
+            .install_default_call_hotkeys()
+            .expect_err("no shortcut surface");
+        assert_eq!(missing_en.message, "No hotkey surface is bound");
+    }
+
+    #[test]
+    fn one_rejected_shortcut_leaves_the_other_two_default_bindings() {
+        use std::sync::{Arc, Mutex};
+
+        use xbabel_core::{HotkeyBinding, HotkeyId, Hotkeys, ProviderError, RecordingHotkeys};
+
+        struct RejectMediaMute {
+            log: RecordingHotkeys,
+            requested: Arc<Mutex<Vec<HotkeyBinding>>>,
+        }
+
+        impl Hotkeys for RejectMediaMute {
+            fn bind(&mut self, binding: HotkeyBinding) -> Result<(), ProviderError> {
+                self.requested
+                    .lock()
+                    .expect("requested")
+                    .push(binding.clone());
+                if binding.chord == "AudioMute" {
+                    return Err(ProviderError::new("rejected"));
+                }
+                self.log.bind(binding)
+            }
+
+            fn note_fired(&mut self, id: HotkeyId) {
+                self.log.note_fired(id);
+            }
+        }
+
+        let log = RecordingHotkeys::default();
+        let requested = Arc::new(Mutex::new(Vec::new()));
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+        hub.attach_hotkeys(Box::new(RejectMediaMute {
+            log: log.clone(),
+            requested: Arc::clone(&requested),
+        }));
+        hub.install_default_call_hotkeys()
+            .expect("rejected mute leaves answer and hangup");
+
+        let requested = requested.lock().expect("requested").clone();
+        assert_eq!(
+            requested,
+            vec![
+                HotkeyBinding {
+                    id: HotkeyId::Mute,
+                    chord: "AudioMute".into(),
+                },
+                HotkeyBinding {
+                    id: HotkeyId::Answer,
+                    chord: "Super+Shift+A".into(),
+                },
+                HotkeyBinding {
+                    id: HotkeyId::Hangup,
+                    chord: "Super+Shift+H".into(),
+                },
+            ]
+        );
+        assert_eq!(
+            log.bindings(),
+            vec![
+                HotkeyBinding {
+                    id: HotkeyId::Answer,
+                    chord: "Super+Shift+A".into(),
+                },
+                HotkeyBinding {
+                    id: HotkeyId::Hangup,
+                    chord: "Super+Shift+H".into(),
+                },
+            ]
+        );
+    }
+
+    #[test]
     fn hub_places_own_messages_on_the_right_and_other_messages_on_the_left() {
         let org = AccountId("teams-org".into());
         let direct = "19:ada_me@unq.gbl.spaces";
@@ -6546,5 +6805,194 @@ mod tests {
             Some("ada@example.com")
         );
         assert_eq!(english.time, "14:05");
+    }
+
+    #[test]
+    fn a_ringing_call_plays_the_built_in_ringtone_on_the_saved_speaker() {
+        use xbabel_core::{DeviceChoice, SipTransport};
+
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot_with_secrets(
+            HubConfig::default(),
+            None,
+            Box::new(store),
+            Box::new(xbabel_store::InMemorySecretStore::default()),
+        )
+        .expect("boot");
+        hub.add_sip_account(
+            "Home",
+            "sip:pbx.example.test",
+            "1001",
+            "pw",
+            ContextKind::Work,
+            SipTransport::Udp,
+        )
+        .expect("sip");
+        let account_id = hub.config().sip_endpoints[0].account_id.clone();
+        hub.set_hub_call_speaker(DeviceChoice::Device("spk-usb".into()))
+            .expect("save speaker");
+        hub.receive_incoming_call(&account_id, 10);
+        assert_eq!(
+            hub.call_banner().map(|banner| banner.state),
+            Some(CallState::RingingIncoming)
+        );
+        let ringtone = hub.call_ringtone().expect("ringtone while ringing");
+        assert_eq!(ringtone.speaker, DeviceChoice::Device("spk-usb".into()));
+        assert_eq!(
+            ringtone.samples,
+            &[0, 8_000, 16_000, 8_000, 0, -8_000, -16_000, -8_000]
+        );
+    }
+
+    #[test]
+    fn poll_queues_the_built_in_ringtone_for_the_saved_speaker_while_ringing() {
+        use xbabel_core::{DeviceChoice, SipTransport};
+
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot_with_secrets(
+            HubConfig::default(),
+            None,
+            Box::new(store),
+            Box::new(xbabel_store::InMemorySecretStore::default()),
+        )
+        .expect("boot");
+        hub.add_sip_account(
+            "Home",
+            "sip:pbx.example.test",
+            "1001",
+            "pw",
+            ContextKind::Work,
+            SipTransport::Udp,
+        )
+        .expect("sip");
+        let account_id = hub.config().sip_endpoints[0].account_id.clone();
+        hub.set_hub_call_speaker(DeviceChoice::Device("spk-usb".into()))
+            .expect("save speaker");
+        hub.receive_incoming_call(&account_id, 10);
+        assert!(hub.queued_call_ringtone().is_none());
+        hub.poll_calls(10);
+        let queued = hub.queued_call_ringtone().expect("queued tone");
+        assert_eq!(queued.speaker, DeviceChoice::Device("spk-usb".into()));
+        assert_eq!(
+            queued.samples,
+            &[0, 8_000, 16_000, 8_000, 0, -8_000, -16_000, -8_000]
+        );
+    }
+
+    #[test]
+    fn ringtone_stays_silent_when_the_notification_sound_is_off() {
+        use xbabel_core::{DeviceChoice, SipTransport};
+
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot_with_secrets(
+            HubConfig::default(),
+            None,
+            Box::new(store),
+            Box::new(xbabel_store::InMemorySecretStore::default()),
+        )
+        .expect("boot");
+        hub.add_sip_account(
+            "Home",
+            "sip:pbx.example.test",
+            "1001",
+            "pw",
+            ContextKind::Work,
+            SipTransport::Udp,
+        )
+        .expect("sip");
+        let account_id = hub.config().sip_endpoints[0].account_id.clone();
+        hub.set_hub_call_speaker(DeviceChoice::Device("spk-usb".into()))
+            .expect("save speaker");
+        let work = hub.config().work_quiet_hours.clone();
+        let personal = hub.config().personal_quiet_hours.clone();
+        hub.set_hub_notification_sound(false).expect("sound off");
+        hub.receive_incoming_call(&account_id, 10);
+        assert_eq!(
+            hub.call_banner().map(|banner| banner.state),
+            Some(CallState::RingingIncoming)
+        );
+        assert!(hub.call_ringtone().is_none());
+        assert_eq!(hub.config().work_quiet_hours, work);
+        assert_eq!(hub.config().personal_quiet_hours, personal);
+        assert_eq!(
+            hub.hub_call_devices().speaker,
+            DeviceChoice::Device("spk-usb".into())
+        );
+    }
+
+    #[test]
+    fn ringtone_stays_silent_when_quiet_hours_apply() {
+        use xbabel_core::SipTransport;
+
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot_with_secrets(
+            HubConfig::default(),
+            None,
+            Box::new(store),
+            Box::new(xbabel_store::InMemorySecretStore::default()),
+        )
+        .expect("boot");
+        hub.add_sip_account(
+            "Home",
+            "sip:pbx.example.test",
+            "1001",
+            "pw",
+            ContextKind::Work,
+            SipTransport::Udp,
+        )
+        .expect("sip");
+        let account_id = hub.config().sip_endpoints[0].account_id.clone();
+        assert!(hub.hub_notification_sound());
+        hub.receive_incoming_call(&account_id, 22);
+        assert_eq!(
+            hub.call_banner().map(|banner| banner.state),
+            Some(CallState::RingingIncoming)
+        );
+        assert!(hub.call_ringtone().is_none());
+        assert!(hub.hub_notification_sound());
+    }
+
+    #[test]
+    fn mute_answer_and_hangup_still_dispatch_while_the_ringtone_is_silent() {
+        use xbabel_core::{HotkeyId, SipTransport};
+
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot_with_secrets(
+            HubConfig::default(),
+            None,
+            Box::new(store),
+            Box::new(xbabel_store::InMemorySecretStore::default()),
+        )
+        .expect("boot");
+        hub.add_sip_account(
+            "Home",
+            "sip:pbx.example.test",
+            "1001",
+            "pw",
+            ContextKind::Work,
+            SipTransport::Udp,
+        )
+        .expect("sip");
+        let account_id = hub.config().sip_endpoints[0].account_id.clone();
+        hub.set_hub_notification_sound(false).expect("sound off");
+        hub.receive_incoming_call(&account_id, 10);
+        assert!(hub.call_ringtone().is_none());
+
+        hub.dispatch_hotkey(HotkeyId::Mute)
+            .expect("mute while ringing");
+        assert!(hub.is_call_muted());
+
+        hub.dispatch_hotkey(HotkeyId::Answer)
+            .expect("answer while ringing");
+        assert_eq!(
+            hub.call_banner().map(|banner| banner.state),
+            Some(CallState::Connected)
+        );
+        assert!(hub.call_ringtone().is_none());
+
+        hub.dispatch_hotkey(HotkeyId::Hangup)
+            .expect("hangup while active");
+        assert!(hub.call_banner().is_none());
+        assert!(hub.call_ringtone().is_none());
     }
 }

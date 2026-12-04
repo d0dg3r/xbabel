@@ -211,6 +211,8 @@ pub struct HubController {
     live_typing_hints: HashMap<String, Vec<xbabel_core::TypingHint>>,
     live_participant_presence: HashMap<(AccountId, String), PresenceStatus>,
     call_banner: Option<CallBanner>,
+    /// Local hour captured when the current Call started ringing.
+    ringing_local_hour: Option<u8>,
     /// Outgoing dialing progress (Calling vs Ringing) while the banner is `Dialing`.
     outgoing_call_progress: Option<xbabel_core::CallProgress>,
     call_chat_unread_count: u32,
@@ -255,6 +257,8 @@ pub struct HubController {
     pending_clear_video_pictures: bool,
     call_media_override: Option<xbabel_core::CallMediaSurface>,
     call_muted: bool,
+    /// Tone the start/poll path queued for the saved speaker. No sound card.
+    queued_ringtone: Option<chats::CallRingtone>,
     conversation_participants: HashMap<String, Vec<xbabel_core::Participant>>,
     cockpit_selected_participant_id: Option<String>,
     cockpit_opened_mail_id: Option<String>,
@@ -433,6 +437,7 @@ impl HubController {
             live_typing_hints: HashMap::new(),
             live_participant_presence: HashMap::new(),
             call_banner: None,
+            ringing_local_hour: None,
             outgoing_call_progress: None,
             call_chat_unread_count: 0,
             incoming_offer: None,
@@ -470,6 +475,7 @@ impl HubController {
             pending_clear_video_pictures: false,
             call_media_override: None,
             call_muted: false,
+            queued_ringtone: None,
             conversation_participants: HashMap::new(),
             cockpit_selected_participant_id: None,
             cockpit_opened_mail_id: None,
