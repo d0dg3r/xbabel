@@ -6693,4 +6693,68 @@ mod tests {
             "«Pikett»: der lokale Bestand dieser Quelle geht verloren."
         );
     }
+
+    #[test]
+    fn setting_the_default_leaves_an_armed_source_question_armed() {
+        use xbabel_core::{
+            AccountId, CalendarSourceConfig, CalendarSourceKind, ContextKind, ProviderKind,
+        };
+        use xbabel_store::AccountConfig;
+
+        let account_id = AccountId("teams:org:1".into());
+        let armed_id = "src-armed";
+        let default_id = "src-default";
+        let config = HubConfig {
+            accounts: vec![AccountConfig {
+                id: account_id.clone(),
+                display_name: "Example AG".into(),
+                provider: ProviderKind::TeamsOrg,
+                context: ContextKind::Work,
+            }],
+            calendar_sources: vec![
+                CalendarSourceConfig {
+                    id: armed_id.into(),
+                    account_id: account_id.clone(),
+                    kind: CalendarSourceKind::OutlookTeams,
+                    context: ContextKind::Work,
+                    name: "Kalender".into(),
+                    color_hex: "#60A5FA".into(),
+                    enabled: true,
+                    writable: true,
+                    url: "https://graph.microsoft.com/v1.0/me/calendar".into(),
+                    username: None,
+                },
+                CalendarSourceConfig {
+                    id: default_id.into(),
+                    account_id: account_id.clone(),
+                    kind: CalendarSourceKind::OutlookTeams,
+                    context: ContextKind::Work,
+                    name: "Pikett".into(),
+                    color_hex: "#38BDF8".into(),
+                    enabled: true,
+                    writable: true,
+                    url: "https://graph.microsoft.com/v1.0/me/calendars/pikett".into(),
+                    username: None,
+                },
+            ],
+            ..HubConfig::default()
+        };
+        let mut hub =
+            HubController::boot(config, Box::new(SqliteHubStore::open_in_memory().expect("store")))
+                .expect("boot");
+        hub.arm_settings_source_removal(armed_id)
+            .expect("armed");
+
+        hub.set_context_default_calendar(ContextKind::Work, Some(default_id.into()))
+            .expect("set default");
+
+        let question = hub
+            .settings_source_removal_question()
+            .expect("still armed");
+        assert_eq!(question.source_id, armed_id);
+        assert_eq!(
+            hub.config().work_default_calendar_id.as_deref(),
+            Some(default_id)
+        );
+    }
 }
