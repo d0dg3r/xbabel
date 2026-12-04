@@ -315,7 +315,7 @@ impl HubController {
                 self.settings_reauthentication_unavailable(),
             ));
         }
-        for key in self.replaceable_secret_keys(account_id) {
+        for key in self.credential_secret_keys(account_id) {
             let Some(existing) = self
                 .secrets
                 .get_secret(&key)?
@@ -350,9 +350,75 @@ impl HubController {
         ) {
             return false;
         }
-        self.replaceable_secret_keys(account_id)
+        self.credential_secret_keys(account_id)
             .iter()
             .any(|key| self.secret_is_present(key))
+    }
+
+    /// The one keyring credential this **Account** can replace.
+    /// A Google grant is that one secret; client id and client secret stay inside it.
+    fn credential_secret_keys(&self, account_id: &AccountId) -> Vec<String> {
+        let Some(summary) = self
+            .collect_settings_account_summaries()
+            .into_iter()
+            .find(|summary| &summary.account_id == account_id)
+        else {
+            return Vec::new();
+        };
+        match self.studio_provider_for_summary(&summary) {
+            StudioProvider::Google => vec![google_secret_key(account_id)],
+            StudioProvider::AppleIcloud
+            | StudioProvider::Nextcloud
+            | StudioProvider::CustomCaldav => {
+                vec![caldav_secret_key(account_id)]
+            }
+            StudioProvider::Sip => self
+                .config
+                .sip_endpoints
+                .iter()
+                .filter(|endpoint| &endpoint.account_id == account_id)
+                .map(|endpoint| sip_secret_key(account_id, &endpoint.id))
+                .collect(),
+            StudioProvider::Imap => self
+                .config
+                .mail_sources
+                .iter()
+                .filter(|source| &source.account_id == account_id)
+                .map(|source| imap_secret_key(account_id, &source.id))
+                .collect(),
+            StudioProvider::CardDav => self
+                .config
+                .address_book_sources
+                .iter()
+                .filter(|source| &source.account_id == account_id)
+                .map(|source| carddav_secret_key(account_id, &source.id))
+                .collect(),
+            StudioProvider::Matrix => self
+                .config
+                .matrix_accounts
+                .iter()
+                .filter(|account| &account.account_id == account_id)
+                .map(|account| matrix_secret_key(account_id, &account.id))
+                .collect(),
+            StudioProvider::Slack => self
+                .config
+                .slack_accounts
+                .iter()
+                .filter(|account| &account.account_id == account_id)
+                .map(|account| slack_secret_key(account_id, &account.id))
+                .collect(),
+            StudioProvider::Talk => self
+                .config
+                .talk_accounts
+                .iter()
+                .filter(|account| &account.account_id == account_id)
+                .map(|account| talk_secret_key(account_id, &account.id))
+                .collect(),
+            StudioProvider::TeamsOrg
+            | StudioProvider::TeamsPersonal
+            | StudioProvider::Ics
+            | StudioProvider::Plugin => Vec::new(),
+        }
     }
 
     fn secret_is_present(&self, key: &str) -> bool {
@@ -3224,6 +3290,207 @@ mod tests {
             .expect("secret read")
             .expect("secret present");
         assert_eq!(stored, "new-app-password");
+    }
+
+    #[test]
+    fn reauthentication_replaces_only_that_accounts_secret() {
+        use xbabel_calendar::google::GoogleOAuthSecret;
+        use xbabel_core::{
+            AccountId, AddressBookSourceConfig, AddressBookSourceKind, CalendarSourceConfig,
+            CalendarSourceKind, ContextKind, MailSourceConfig, MailSourceKind, MatrixAccountConfig,
+            ProviderKind, SipEndpointConfig, SipTransport, SlackAccountConfig, TalkAccountConfig,
+        };
+        use xbabel_store::AccountConfig;
+
+        let account_id = AccountId("google-1".into());
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let config = HubConfig {
+            accounts: vec![AccountConfig {
+                id: account_id.clone(),
+                display_name: "Google Work".into(),
+                provider: ProviderKind::ExternalPlugin("google-calendar".into()),
+                context: ContextKind::Work,
+            }],
+            calendar_sources: vec![CalendarSourceConfig {
+                id: "cal-google".into(),
+                account_id: account_id.clone(),
+                kind: CalendarSourceKind::GoogleCalendar,
+                context: ContextKind::Work,
+                name: "Arbeit".into(),
+                color_hex: "#4285F4".into(),
+                enabled: true,
+                writable: true,
+                url: "https://www.googleapis.com/calendar/v3/calendars/primary".into(),
+                username: Some("joe@work.example".into()),
+            }],
+            mail_sources: vec![MailSourceConfig {
+                id: "mail-1".into(),
+                account_id: account_id.clone(),
+                kind: MailSourceKind::Imap,
+                context: ContextKind::Work,
+                name: "Posteingang".into(),
+                enabled: true,
+                url: "imap.example.ch".into(),
+                username: Some("joe@work.example".into()),
+                imap_port: Some(993),
+            }],
+            address_book_sources: vec![AddressBookSourceConfig {
+                id: "ab-1".into(),
+                account_id: account_id.clone(),
+                kind: AddressBookSourceKind::CardDav,
+                context: ContextKind::Work,
+                name: "Kontakte".into(),
+                enabled: true,
+                url: "https://carddav.example.ch".into(),
+                username: Some("joe@work.example".into()),
+            }],
+            sip_endpoints: vec![SipEndpointConfig {
+                id: "sip-1".into(),
+                account_id: account_id.clone(),
+                context: ContextKind::Work,
+                name: "Büro".into(),
+                enabled: true,
+                registrar: "sip.example.ch".into(),
+                username: "4144".into(),
+                transport: SipTransport::Udp,
+                stun_url: None,
+            }],
+            matrix_accounts: vec![MatrixAccountConfig {
+                id: "matrix-1".into(),
+                account_id: account_id.clone(),
+                context: ContextKind::Work,
+                name: "Matrix".into(),
+                enabled: true,
+                homeserver_url: "https://matrix.example.ch".into(),
+                user_id: "@joe:example.ch".into(),
+                device_id: "XBL09".into(),
+            }],
+            slack_accounts: vec![SlackAccountConfig {
+                id: "slack-1".into(),
+                account_id: account_id.clone(),
+                context: ContextKind::Work,
+                name: "Slack".into(),
+                enabled: true,
+                team_id: "T123".into(),
+                team_name: "KMU-Hub".into(),
+                user_id: "U123".into(),
+            }],
+            talk_accounts: vec![TalkAccountConfig {
+                id: "talk-1".into(),
+                account_id: account_id.clone(),
+                context: ContextKind::Work,
+                name: "Talk".into(),
+                enabled: true,
+                base_url: "https://cloud.example.ch".into(),
+                username: "joe".into(),
+            }],
+            ..HubConfig::default()
+        };
+        let mut hub = HubController::boot(config, Box::new(store)).expect("boot");
+        let original = GoogleOAuthSecret {
+            client_id: "gcal-client-id".into(),
+            client_secret: Some("google-client-secret-value".into()),
+            refresh_token: "1//original-refresh".into(),
+            token_endpoint: None,
+        };
+        hub.secrets_mut()
+            .set_secret(
+                &google_secret_key(&account_id),
+                &serde_json::to_string(&original).expect("grant json"),
+            )
+            .expect("google secret");
+        for (key, value) in [
+            (caldav_secret_key(&account_id), "caldav-password-stays"),
+            (imap_secret_key(&account_id, "mail-1"), "imap-password-stays"),
+            (
+                carddav_secret_key(&account_id, "ab-1"),
+                "carddav-password-stays",
+            ),
+            (sip_secret_key(&account_id, "sip-1"), "sip-password-stays"),
+            (
+                matrix_secret_key(&account_id, "matrix-1"),
+                "matrix-secret-stays",
+            ),
+            (
+                slack_secret_key(&account_id, "slack-1"),
+                "slack-secret-stays",
+            ),
+            (talk_secret_key(&account_id, "talk-1"), "talk-secret-stays"),
+        ] {
+            hub.secrets_mut().set_secret(&key, value).expect("other secret");
+        }
+
+        hub.commit_settings_account_reauthentication(&account_id, "1//replacement-refresh")
+            .expect("replace grant");
+
+        let stored: GoogleOAuthSecret = serde_json::from_str(
+            &hub.secrets()
+                .get_secret(&google_secret_key(&account_id))
+                .expect("google read")
+                .expect("google present"),
+        )
+        .expect("grant still json");
+        assert_eq!(stored.client_id, "gcal-client-id");
+        assert_eq!(
+            stored.client_secret.as_deref(),
+            Some("google-client-secret-value")
+        );
+        assert_eq!(stored.refresh_token, "1//replacement-refresh");
+        assert_eq!(
+            hub.secrets()
+                .get_secret(&caldav_secret_key(&account_id))
+                .expect("caldav read")
+                .as_deref(),
+            Some("caldav-password-stays")
+        );
+        assert_eq!(
+            hub.secrets()
+                .get_secret(&imap_secret_key(&account_id, "mail-1"))
+                .expect("imap read")
+                .as_deref(),
+            Some("imap-password-stays")
+        );
+        assert_eq!(
+            hub.secrets()
+                .get_secret(&carddav_secret_key(&account_id, "ab-1"))
+                .expect("carddav read")
+                .as_deref(),
+            Some("carddav-password-stays")
+        );
+        assert_eq!(
+            hub.secrets()
+                .get_secret(&sip_secret_key(&account_id, "sip-1"))
+                .expect("sip read")
+                .as_deref(),
+            Some("sip-password-stays")
+        );
+        assert_eq!(
+            hub.secrets()
+                .get_secret(&matrix_secret_key(&account_id, "matrix-1"))
+                .expect("matrix read")
+                .as_deref(),
+            Some("matrix-secret-stays")
+        );
+        assert_eq!(
+            hub.secrets()
+                .get_secret(&slack_secret_key(&account_id, "slack-1"))
+                .expect("slack read")
+                .as_deref(),
+            Some("slack-secret-stays")
+        );
+        assert_eq!(
+            hub.secrets()
+                .get_secret(&talk_secret_key(&account_id, "talk-1"))
+                .expect("talk read")
+                .as_deref(),
+            Some("talk-secret-stays")
+        );
+        let detail = hub.settings_account_detail().expect("detail");
+        assert_eq!(detail.identity, "joe@work.example");
+        assert_eq!(
+            hub.config().calendar_sources[0].url,
+            "https://www.googleapis.com/calendar/v3/calendars/primary"
+        );
     }
 
     #[test]
