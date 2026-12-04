@@ -2195,15 +2195,19 @@ impl XbabelHubView {
             } else {
                 h_flex()
                     .flex_1()
+                    .h_full()
                     .min_h_0()
                     .w_full()
+                    .items_stretch()
                     .gap(shell_gap)
                     .child(self.render_calls_idle_side_column(cx))
                     .child(
                         h_flex()
                             .flex_1()
+                            .h_full()
                             .min_h_0()
                             .min_w_0()
+                            .items_stretch()
                             .justify_center()
                             .child(
                                 v_flex()
@@ -2212,8 +2216,9 @@ impl XbabelHubView {
                                         arrangement.main_max_measure_px,
                                     ))
                                     .flex_1()
+                                    .h_full()
                                     .min_h_0()
-                                    .gap_2()
+                                    .gap_3()
                                     .child(self.render_compact_directory_search(
                                         "call-idle",
                                         meta,
@@ -3860,7 +3865,7 @@ impl XbabelHubView {
         };
         let all_chats = column.show_all_chats.then(|| paints.take());
         v_flex()
-            .w(px(320.))
+            .w(px(380.))
             .gap_2()
             .child(rows)
             .when_some(all_chats, |column, paint| {
@@ -3887,7 +3892,7 @@ impl XbabelHubView {
         Some(
             v_flex()
                 .id("today-drafts-preview")
-                .w(px(320.))
+                .w(px(380.))
                 .p_3()
                 .gap_2()
                 .rounded_md()
@@ -3996,13 +4001,27 @@ impl XbabelHubView {
             .gap_3()
             .child(beside)
             .children(self.render_today_drafts_preview(cx));
-        h_flex()
+        div()
+            .id("today-scroll")
             .flex_1()
+            .h_full()
+            .w_full()
             .min_h_0()
-            .items_start()
-            .gap_3()
-            .child(main)
-            .child(beside_column)
+            .overflow_y_scroll()
+            .child(
+                h_flex()
+                    .w_full()
+                    .justify_center()
+                    .child(
+                        h_flex()
+                            .w_full()
+                            .max_w(px(1080.))
+                            .items_start()
+                            .gap(px(20.))
+                            .child(main)
+                            .child(beside_column),
+                    ),
+            )
     }
 
     fn section_page_header(&self) -> impl IntoElement {
@@ -4410,12 +4429,15 @@ impl XbabelHubView {
         let stage_status = self.stage_status.clone();
         let show_call_banner = self.hub.call_bar().is_some();
 
-        let flush_chats = self.hub.section() == HubSection::Chats;
+        let flush_section = matches!(
+            self.hub.section(),
+            HubSection::Chats | HubSection::Settings | HubSection::Drafts
+        );
         let flush_calendar = on_calendar && !self.editor_open;
         let mut root = v_flex().flex_1().h_full().min_h_0().min_w_0();
         if flush_calendar {
             root = root.child(div().px(px(18.)).pt(px(10.)).child(header));
-        } else if !flush_chats {
+        } else if !flush_section {
             root = root.p_5().gap_4().child(header);
         }
         root

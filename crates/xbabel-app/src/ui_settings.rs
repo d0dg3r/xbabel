@@ -2202,16 +2202,29 @@ impl XbabelHubView {
         let obsidian = surface::settings_obsidian_surface();
         let mut areas = v_flex()
             .id("settings-area-navigation")
-            .w(px(200.))
+            .w(px(224.))
+            .flex_none()
             .min_h_0()
             .h_full()
             .gap_2()
-            .p_4()
+            .p(px(14.))
             .when(area_nav_hidden, |col| col.overflow_hidden())
             .bg(Self::settings_rgba(obsidian.nav_panel_bg))
             .border_r_1()
             .border_color(Self::settings_rgba(obsidian.border_subtle))
-            .child(Input::new(&self.settings_search_input));
+            .child(
+                div()
+                    .w_full()
+                    .px(px(9.))
+                    .py(px(5.))
+                    .rounded(px(6.))
+                    .bg(Self::settings_rgba(
+                        surface::ObsidianElevation::Input.color(),
+                    ))
+                    .border_1()
+                    .border_color(Self::settings_rgba(obsidian.border_subtle))
+                    .child(Input::new(&self.settings_search_input).appearance(false)),
+            );
         if let Some(message) = search_empty {
             areas = areas.child(
                 div()
@@ -2252,6 +2265,7 @@ impl XbabelHubView {
             .min_h_0()
             .h_full()
             .min_w_0()
+            .items_stretch()
             .child(areas)
             .child(
             v_flex()
@@ -2264,11 +2278,14 @@ impl XbabelHubView {
                 h_flex()
                     .id("settings-stage-header")
                     .when(stage_header_hidden, |row| row.overflow_hidden())
+                    .h(px(50.))
+                    .flex_none()
                     .items_center()
                     .justify_between()
                     .gap_4()
-                    .px_4()
-                    .pt_4()
+                    .px(px(20.))
+                    .border_b_1()
+                    .border_color(Self::settings_rgba(obsidian.border_subtle))
                     .child(self.settings_page_header(selected_name))
                     .when(selected == SettingsArea::Accounts, |row| {
                         row.child(self.settings_choice_button(
@@ -2293,6 +2310,7 @@ impl XbabelHubView {
             .min_h_0()
             .min_w_0()
             .h_full()
+            .items_stretch()
             .when(selected == SettingsArea::Accounts, |row| {
                 row.child(self.render_settings_account_master(cx))
             })
