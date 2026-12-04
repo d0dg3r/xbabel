@@ -6363,4 +6363,45 @@ mod tests {
             .expect_err("read-only source must not become the default");
         assert!(hub.config().work_default_calendar_id.is_none(), "{err}");
     }
+
+    #[test]
+    fn set_context_default_calendar_rejects_a_source_of_the_other_context() {
+        use xbabel_core::{
+            AccountId, CalendarSourceConfig, CalendarSourceKind, ContextKind, ProviderKind,
+        };
+        use xbabel_store::AccountConfig;
+
+        let account_id = AccountId("teams:personal:1".into());
+        let source_id = "src-personal";
+        let config = HubConfig {
+            accounts: vec![AccountConfig {
+                id: account_id.clone(),
+                display_name: "Privat".into(),
+                provider: ProviderKind::TeamsPersonal,
+                context: ContextKind::Personal,
+            }],
+            calendar_sources: vec![CalendarSourceConfig {
+                id: source_id.into(),
+                account_id: account_id.clone(),
+                kind: CalendarSourceKind::OutlookTeams,
+                context: ContextKind::Personal,
+                name: "Privatkalender".into(),
+                color_hex: "#60A5FA".into(),
+                enabled: true,
+                writable: true,
+                url: "https://graph.microsoft.com/v1.0/me/calendar".into(),
+                username: None,
+            }],
+            work_default_calendar_id: None,
+            ..HubConfig::default()
+        };
+        let mut hub =
+            HubController::boot(config, Box::new(SqliteHubStore::open_in_memory().expect("store")))
+                .expect("boot");
+
+        let err = hub
+            .set_context_default_calendar(ContextKind::Work, Some(source_id.into()))
+            .expect_err("Personal source must not become the Work default");
+        assert!(hub.config().work_default_calendar_id.is_none(), "{err}");
+    }
 }
