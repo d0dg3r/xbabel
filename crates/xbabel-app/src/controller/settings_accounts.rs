@@ -73,6 +73,8 @@ pub enum SettingsAccountAction {
     ToggleEnable,
     SignInAgain,
     Remove,
+    Disconnect,
+    CancelRemoval,
 }
 
 /// Re-authentication form for an **Account** whose secret can be replaced.
@@ -195,6 +197,20 @@ impl HubController {
                 .position(|action| *action == SettingsAccountAction::Remove)
                 .unwrap_or(actions.len());
             actions.insert(insert_at, SettingsAccountAction::SignInAgain);
+        }
+        if self.armed_account_removal.as_ref() == Some(&summary.account_id) {
+            if let Some(remove_at) = actions
+                .iter()
+                .position(|action| *action == SettingsAccountAction::Remove)
+            {
+                actions.splice(
+                    remove_at..=remove_at,
+                    [
+                        SettingsAccountAction::Disconnect,
+                        SettingsAccountAction::CancelRemoval,
+                    ],
+                );
+            }
         }
         Some(SettingsAccountDetail {
             account_id: summary.account_id,
@@ -1095,6 +1111,14 @@ impl HubController {
                 InterfaceLanguage::English => "Sign in again".into(),
             },
             SettingsAccountAction::Remove => self.settings_delete_account().into(),
+            SettingsAccountAction::Disconnect => match self.interface_language {
+                InterfaceLanguage::German => "Trennen".into(),
+                InterfaceLanguage::English => "Disconnect".into(),
+            },
+            SettingsAccountAction::CancelRemoval => match self.interface_language {
+                InterfaceLanguage::German => "Abbrechen".into(),
+                InterfaceLanguage::English => "Cancel".into(),
+            },
         }
     }
 
@@ -3517,6 +3541,64 @@ mod tests {
         assert_eq!(
             question.prompt,
             "«Example AG»: sources, keyring secrets, and the local history of this Account will go away."
+        );
+    }
+
+    #[test]
+    fn armed_removal_replaces_delete_with_disconnect_and_cancel() {
+        use xbabel_core::{AccountId, ContextKind, ProviderKind};
+        use xbabel_store::AccountConfig;
+
+        let account_id = AccountId("teams:org:1".into());
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let config = HubConfig {
+            accounts: vec![AccountConfig {
+                id: account_id.clone(),
+                display_name: "Example AG".into(),
+                provider: ProviderKind::TeamsOrg,
+                context: ContextKind::Work,
+            }],
+            ..HubConfig::default()
+        };
+        let mut hub = HubController::boot(config, Box::new(store)).expect("boot");
+        hub.select_settings_account(account_id.clone());
+        let before = hub.settings_account_detail().expect("detail");
+        assert!(before.actions.contains(&SettingsAccountAction::Remove));
+        assert_eq!(
+            hub.settings_account_action_label(SettingsAccountAction::Remove),
+            "Konto löschen"
+        );
+
+        hub.arm_settings_account_removal(&account_id)
+            .expect("armed");
+        let armed = hub.settings_account_detail().expect("armed detail");
+        assert!(!armed.actions.contains(&SettingsAccountAction::Remove));
+        assert!(armed.actions.contains(&SettingsAccountAction::Disconnect));
+        assert!(armed.actions.contains(&SettingsAccountAction::CancelRemoval));
+        assert_eq!(
+            hub.settings_account_action_label(SettingsAccountAction::Disconnect),
+            "Trennen"
+        );
+        assert_eq!(
+            hub.settings_account_action_label(SettingsAccountAction::CancelRemoval),
+            "Abbrechen"
+        );
+
+        hub.resolve_interface_language("en");
+        let english = hub.settings_account_detail().expect("english detail");
+        assert!(english.actions.contains(&SettingsAccountAction::Disconnect));
+        assert!(english.actions.contains(&SettingsAccountAction::CancelRemoval));
+        assert_eq!(
+            hub.settings_account_action_label(SettingsAccountAction::Disconnect),
+            "Disconnect"
+        );
+        assert_eq!(
+            hub.settings_account_action_label(SettingsAccountAction::CancelRemoval),
+            "Cancel"
+        );
+        assert_eq!(
+            hub.settings_account_action_label(SettingsAccountAction::Remove),
+            "Delete account"
         );
     }
 }
