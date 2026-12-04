@@ -1,6 +1,6 @@
 # Feature Spec: Hub Reference Surfaces
 
-**Status:** ready-for-agent
+**Status:** done
 
 ## Problem Statement
 
