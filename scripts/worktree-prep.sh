@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
-# Prep a ticket worktree for /implement-spec (shared Cargo target).
-# Usage: from repo root or any worktree:
-#   ./scripts/worktree-prep.sh
-#   ./scripts/worktree-prep.sh /path/to/xbabel/.worktrees/<ticket>
+# Prep a ticket worktree for /implement-spec.
+# Stdout is one export line, so the caller can eval it into the parent shell:
+#   eval "$(./scripts/worktree-prep.sh)"
+# Notes go to stderr. Each branch gets its own directory under target-shared/,
+# so two worktrees with different xbabel-core sources never share one cargo dir.
 set -euo pipefail
 
 export PATH="/usr/bin:/bin:/usr/local/bin:/usr/sbin:/sbin:${PATH:-}"
@@ -14,8 +15,33 @@ if [[ -z "${REPO_ROOT}" ]]; then
 fi
 
 PRIMARY="$(git -C "${REPO_ROOT}" worktree list --porcelain | awk '/^worktree /{print $2; exit}')"
-export CARGO_TARGET_DIR="${PRIMARY}/target-shared"
-mkdir -p "${CARGO_TARGET_DIR}"
-echo "worktree-prep: CARGO_TARGET_DIR=${CARGO_TARGET_DIR}"
-echo "worktree-prep: Teams Engine is in-tree (vendor/teams-engine); no sibling link"
-echo "worktree-prep: discard Cargo.lock path-dep noise; never commit it from a ticket worktree"
+BRANCH="$(git -C "${REPO_ROOT}" rev-parse --abbrev-ref HEAD)"
+if [[ "${BRANCH}" == "HEAD" ]]; then
+  BRANCH="detached-$(git -C "${REPO_ROOT}" rev-parse --short HEAD)"
+fi
+
+safe_name() {
+  printf '%s' "$1" | tr '/ ' '--'
+}
+
+SAFE="$(safe_name "${BRANCH}")"
+while IFS= read -r other; do
+  [[ -z "${other}" || "${other}" == "${BRANCH}" ]] && continue
+  if [[ "$(safe_name "${other}")" == "${SAFE}" ]]; then
+    SAFE="${SAFE}-$(printf '%s' "${BRANCH}" | cksum | awk '{print $1}')"
+    break
+  fi
+done < <(git -C "${REPO_ROOT}" worktree list --porcelain | awk '/^branch /{sub(/^branch refs\/heads\//,""); print}')
+
+TARGET="${PRIMARY}/target-shared/${SAFE}"
+BARE="${PRIMARY}/target-shared"
+if [[ "${TARGET}" == "${BARE}" ]]; then
+  echo "worktree-prep: refusing the shared target-shared directory; two branches would compile into one cargo dir" >&2
+  exit 1
+fi
+
+mkdir -p "${TARGET}"
+printf 'export CARGO_TARGET_DIR=%q\n' "${TARGET}"
+echo "worktree-prep: CARGO_TARGET_DIR=${TARGET}" >&2
+echo "worktree-prep: Teams Engine is in-tree (vendor/teams-engine); no sibling link" >&2
+echo "worktree-prep: discard Cargo.lock path-dep noise; never commit it from a ticket worktree" >&2

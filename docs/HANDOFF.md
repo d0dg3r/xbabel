@@ -40,7 +40,7 @@ cargo run -p xbabel-app
 
 Optional local hook: `git config core.hooksPath .githooks` (runs guardrails only).
 
-Parallel implement-spec worktrees: `./scripts/worktree-prep.sh` (sets `CARGO_TARGET_DIR` to repo `target-shared/`). Discard `Cargo.lock` path-dep noise; never commit it from a ticket worktree.
+Parallel implement-spec worktrees: `eval "$(./scripts/worktree-prep.sh)"` (sets `CARGO_TARGET_DIR` to `target-shared/<branch>`). Discard `Cargo.lock` path-dep noise; never commit it from a ticket worktree.
 
 Local runtime state (outside git):
 - Config: `~/.config/xbabel/config.toml`
