@@ -228,7 +228,7 @@ fn uid_hex() -> Option<String> {
             .parse::<u32>()
             .ok()
     })?;
-    Some(format!("{uid:x}"))
+    Some(crate::linux_dbus::external_uid_token(uid))
 }
 
 fn authenticate(stream: &mut UnixStream) -> std::io::Result<()> {

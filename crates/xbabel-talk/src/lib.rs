@@ -314,6 +314,7 @@ impl ChatProvider for TalkHttpChatProvider {
                 latest_line,
                 presence: None,
                 direct_participant_email: None,
+                direct_participant_id: None,
             });
         }
         Ok(filter_inbox_conversations(&out))

@@ -455,6 +455,7 @@ mod tests {
             latest_line: "ping".into(),
             presence: None,
             direct_participant_email: None,
+            direct_participant_id: None,
         });
         hub.select_event("planung");
 
@@ -490,6 +491,7 @@ mod tests {
             latest_line: "Ship the hub".into(),
             presence: None,
             direct_participant_email: Some("ada@example.com".into()),
+            direct_participant_id: None,
         });
 
         let row = hub
@@ -2176,6 +2178,7 @@ mod tests {
             latest_line: String::new(),
             presence: None,
             direct_participant_email: None,
+            direct_participant_id: None,
         }
     }
 

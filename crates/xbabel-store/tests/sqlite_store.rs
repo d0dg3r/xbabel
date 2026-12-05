@@ -111,6 +111,7 @@ fn cache_boot_returns_direct_participant_email() {
         latest_line: "Ship the hub".into(),
         presence: None,
         direct_participant_email: Some("ada@example.com".into()),
+        direct_participant_id: None,
     };
 
     {
@@ -171,6 +172,7 @@ fn cache_keeps_a_meeting_chat() {
         latest_line: "notes".into(),
         presence: None,
         direct_participant_email: None,
+        direct_participant_id: None,
     };
 
     store
@@ -194,6 +196,7 @@ fn cache_boot_leaves_group_participant_email_empty() {
         latest_line: "Dinner?".into(),
         presence: None,
         direct_participant_email: None,
+        direct_participant_id: None,
     };
 
     {
@@ -252,6 +255,7 @@ fn cache_keeps_the_same_conversation_id_for_two_accounts() {
         latest_line: String::new(),
         presence: None,
         direct_participant_email: None,
+        direct_participant_id: None,
     };
     store
         .upsert_conversation(&shared("teams:org:1", ContextKind::Work, "Arbeit"))
@@ -303,6 +307,7 @@ fn cache_from_before_account_keys_takes_the_same_id_for_a_second_account() {
             latest_line: String::new(),
             presence: None,
             direct_participant_email: None,
+            direct_participant_id: None,
         })
         .expect("personal");
 

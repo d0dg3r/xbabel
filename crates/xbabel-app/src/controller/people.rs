@@ -135,6 +135,35 @@ impl HubController {
         }
     }
 
+    /// Open the person sheet for the open **Conversation**. A Direct uses its participant email.
+    pub fn open_person_sheet_for_open_conversation(&mut self, now_epoch_secs: i64) {
+        let Some(conversation_id) = self
+            .open_thread
+            .as_ref()
+            .map(|thread| thread.conversation_id.clone())
+        else {
+            return;
+        };
+        let Some(chat) = self
+            .cached_conversations
+            .iter()
+            .find(|chat| chat.id == conversation_id)
+            .cloned()
+        else {
+            return;
+        };
+        if chat.kind == ConversationKind::Group {
+            let _ = self.open_person_sheet_from_group_requires_pick();
+            self.open_person_sheet_for_participant(&chat.title, None, now_epoch_secs);
+            return;
+        }
+        self.open_person_sheet_for_participant(
+            &chat.title,
+            chat.direct_participant_email.as_deref(),
+            now_epoch_secs,
+        );
+    }
+
     /// Group chats must pick a participant first — this records that gate.
     pub fn open_person_sheet_from_group_requires_pick(&self) -> bool {
         true
@@ -355,6 +384,31 @@ mod tests {
         let sheet = hub.person_sheet().expect("sheet");
         assert_eq!(sheet.messages.len(), 1);
         assert_eq!(sheet.messages[0].id, "w");
+        assert!(sheet.empty_reason.is_none());
+    }
+
+    #[test]
+    fn mails_on_a_direct_opens_the_sheet_with_the_participant_email() {
+        let mut hub = boot_hub();
+        hub.cached_conversations.push(ConversationSummary {
+            id: "19:ada".into(),
+            account_id: AccountId("teams-org".into()),
+            context: ContextKind::Work,
+            kind: ConversationKind::Direct,
+            title: "Ada".into(),
+            unread_count: 0,
+            latest_line: String::new(),
+            presence: None,
+            direct_participant_email: Some("ada@example.com".into()),
+            direct_participant_id: None,
+        });
+        hub.open_thread = Some(super::chats::OpenThread {
+            conversation_id: "19:ada".into(),
+            lines: Vec::new(),
+        });
+        hub.open_person_sheet_for_open_conversation(1_700_000_000);
+        let sheet = hub.person_sheet().expect("sheet");
+        assert_eq!(sheet.email.as_deref(), Some("ada@example.com"));
         assert!(sheet.empty_reason.is_none());
     }
 

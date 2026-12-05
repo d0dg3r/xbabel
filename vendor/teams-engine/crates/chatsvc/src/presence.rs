@@ -208,7 +208,11 @@ impl<T: CardTransport> PresenceService<T> {
 
     pub async fn status(&self, user_id: &str) -> Result<PresenceStatus> {
         let url = format!("{BASE_URL}/presence/getpresence/");
-        let mri = format!("{ORGID_PREFIX}{user_id}");
+        let mri = if user_id.contains(':') {
+            user_id.to_owned()
+        } else {
+            format!("{ORGID_PREFIX}{user_id}")
+        };
         let body = json!([{ "mri": mri }]);
         let answer = self
             .send(Request::with_body(Method::Post, &url, body), &url)

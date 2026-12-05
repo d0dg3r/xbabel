@@ -563,7 +563,7 @@ impl XbabelHubView {
                     .p(px(6.))
                     .gap(px(2.))
                     .child(self.render_session_starts("chat-session", cx))
-                    .children(self.hub.chat_error().map(|err| {
+                    .children(self.hub.shown_status_error().map(|err| {
                         div()
                             .px(px(8.))
                             .py(px(4.))
@@ -744,6 +744,23 @@ impl XbabelHubView {
                                                                         .text_color(text_primary)
                                                                         .child(row.title.clone()),
                                                                 )
+                                                                .when_some(row.presence_label, |top, label| {
+                                                                    let color = row
+                                                                        .presence
+                                                                        .map(surface::presence_status_color)
+                                                                        .map(surface_rgba)
+                                                                        .unwrap_or(text_muted);
+                                                                    top.child(
+                                                                        div()
+                                                                            .flex_none()
+                                                                            .text_size(px(11.))
+                                                                            .font_weight(
+                                                                                FontWeight::MEDIUM,
+                                                                            )
+                                                                            .text_color(color)
+                                                                            .child(label),
+                                                                    )
+                                                                })
                                                                 .when_some(
                                                                     row.meeting_label.clone(),
                                                                     |top, mark| {
@@ -951,14 +968,18 @@ impl XbabelHubView {
                             .map(|ch| ch.title.clone())
                     })
                     .unwrap_or_else(|| self.hub.chats_untitled_label().into());
-                let peer_title = title.clone();
                 let conversation_id = thread.conversation_id.clone();
-                let is_group = conversations
-                    .iter()
-                    .copied()
-                    .find(|chat| chat.id == conversation_id)
-                    .is_some_and(|chat| chat.kind == xbabel_core::ConversationKind::Group);
                 let header_call_actions = self.hub.conversation_header_call_actions(&conversation_id);
+                let peer = self.hub.open_chat_peer();
+                let peer_line = peer.as_ref().and_then(|peer| {
+                    let status = peer.presence.map(|status| self.hub.presence_label(status));
+                    match (peer.email.as_deref(), status) {
+                        (Some(email), Some(status)) => Some(format!("{email} · {status}")),
+                        (Some(email), None) => Some(email.to_string()),
+                        (None, Some(status)) => Some(status.to_string()),
+                        (None, None) => None,
+                    }
+                });
                 let show_babelfish = crate::babelfish::babelfish_actions_visible(self.hub.config());
                 let stream_messages = self.hub.open_pro_stream_messages();
                 let open_blocks = self.hub.open_code_blocks();
@@ -987,14 +1008,30 @@ impl XbabelHubView {
                     .border_b_1()
                     .border_color(border_subtle)
                     .child(
-                        div()
+                        v_flex()
                             .flex_1()
                             .min_w_0()
-                            .truncate()
-                            .text_size(px(14.))
-                            .font_weight(FontWeight::SEMIBOLD)
-                            .text_color(text_primary)
-                            .child(title),
+                            .justify_center()
+                            .gap(px(1.))
+                            .child(
+                                div()
+                                    .min_w_0()
+                                    .truncate()
+                                    .text_size(px(14.))
+                                    .font_weight(FontWeight::SEMIBOLD)
+                                    .text_color(text_primary)
+                                    .child(title),
+                            )
+                            .when_some(peer_line, |col, line| {
+                                col.child(
+                                    div()
+                                        .min_w_0()
+                                        .truncate()
+                                        .text_size(px(11.))
+                                        .text_color(text_muted)
+                                        .child(line),
+                                )
+                            }),
                     )
                     .child(
                         h_flex()
@@ -1092,22 +1129,9 @@ impl XbabelHubView {
                                 surface::ShellAction::OpenPerson,
                                 &paints,
                                 move |this, _, cx| {
-                                    if is_group {
-                                        let _ = this
-                                            .hub
-                                            .open_person_sheet_from_group_requires_pick();
-                                        this.hub.open_person_sheet_for_participant(
-                                            &peer_title,
-                                            None,
-                                            Utc::now().timestamp(),
-                                        );
-                                    } else {
-                                        this.hub.open_person_sheet_for_participant(
-                                            &peer_title,
-                                            None,
-                                            Utc::now().timestamp(),
-                                        );
-                                    }
+                                    this.hub.open_person_sheet_for_open_conversation(
+                                        Utc::now().timestamp(),
+                                    );
                                     cx.notify();
                                 },
                                 cx,
@@ -1495,7 +1519,7 @@ impl XbabelHubView {
                             .px(px(12.))
                             .pt(px(8.))
                             .pb(px(4.))
-                            .child(Input::new(&self.chat_draft).appearance(false)),
+                            .child(Textarea::new(&self.chat_draft).appearance(false)),
                     )
                     .child(
                         h_flex()
@@ -1585,15 +1609,12 @@ impl XbabelHubView {
                                     .on_click(cx.listener({
                                         let conversation_id = conversation_id.clone();
                                         move |this, _, window, cx| {
-                                            let text = this
-                                                .chat_draft
-                                                .read(cx)
-                                                .value()
-                                                .trim()
-                                                .to_string();
-                                            if text.is_empty() {
+                                            let Some(text) = composer_text_on_enter(
+                                                false,
+                                                &this.chat_draft.read(cx).value(),
+                                            ) else {
                                                 return;
-                                            }
+                                            };
                                             let sent = this
                                                 .hub
                                                 .send_conversation_text(&conversation_id, &text)
@@ -1689,11 +1710,9 @@ impl XbabelHubView {
         let text_secondary = surface_rgba(surface::ObsidianText::Secondary.color());
         let text_muted = surface_rgba(surface::ObsidianText::Muted.color());
         let hover_bg = surface_rgba(surface::ObsidianElevation::Hover.color());
-        let presence_color = surface_rgba(surface::presence_status_color(
-            inspector
-                .presence
-                .unwrap_or(xbabel_core::PresenceStatus::Offline),
-        ));
+        let presence_color = inspector.presence.map(|status| {
+            surface_rgba(surface::presence_status_color(status))
+        });
 
         let heading = self.hub.chats_inspector_heading();
         let call_label = self.hub.chats_inspector_call_label();
@@ -1721,17 +1740,19 @@ impl XbabelHubView {
             .font_weight(FontWeight::SEMIBOLD)
             .text_color(text_primary)
             .child(inspector.initials.clone())
-            .child(
-                div()
-                    .absolute()
-                    .right(px(-1.))
-                    .bottom(px(-1.))
-                    .size(px(10.))
-                    .rounded_full()
-                    .bg(presence_color)
-                    .border_2()
-                    .border_color(panel_bg),
-            );
+            .when_some(presence_color, |avatar, color| {
+                avatar.child(
+                    div()
+                        .absolute()
+                        .right(px(-1.))
+                        .bottom(px(-1.))
+                        .size(px(10.))
+                        .rounded_full()
+                        .bg(color)
+                        .border_2()
+                        .border_color(panel_bg),
+                )
+            });
 
         let quick_action_btn = |id: &'static str,
                                 icon: surface::LucideIcon,
@@ -2268,7 +2289,7 @@ impl XbabelHubView {
             .h_full()
             .min_h_0()
             .min_w_0()
-            .children(self.hub.chat_error().map(|err| {
+            .children(self.hub.shown_status_error().map(|err| {
                 div()
                     .px(px(20.))
                     .pt(px(10.))

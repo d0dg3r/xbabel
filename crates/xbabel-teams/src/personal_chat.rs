@@ -1,8 +1,8 @@
 //! Personal Conversation list / history / send via chatsvc page-fetch on `teams.live.com`.
 //! Unresearched Personal surfaces fail openly through [`personal_not_researched`].
 
-use std::collections::HashMap;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::collections::{HashMap, HashSet};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 
 use chatsvc::messages::{ConversationRef, MessageTransport, Messages};
@@ -49,6 +49,14 @@ pub trait PersonalLivePageFetchTransport: Send + Sync {
         text: &str,
         display_name: &str,
     ) -> Result<String, ProviderError>;
+
+    fn lookup_participant_presence(
+        &self,
+        _runtime: &tokio::runtime::Handle,
+        _participant_id: &str,
+    ) -> Result<PresenceStatus, ProviderError> {
+        Err(personal_not_researched(PersonalOperation::Presence))
+    }
 }
 
 /// Live Personal page-fetch transport wrapping any `chatsvc::messages::MessageTransport`.
@@ -206,6 +214,28 @@ impl PersonalLivePageFetchTransport for PersonalSessionPageFetchTransport {
             .await
         })
     }
+
+    fn lookup_participant_presence(
+        &self,
+        runtime: &tokio::runtime::Handle,
+        participant_id: &str,
+    ) -> Result<PresenceStatus, ProviderError> {
+        let session = self.session.clone();
+        let participant_id = participant_id.to_owned();
+        run_on_runtime(runtime, move || async move {
+            let status = chatsvc::PresenceService::with_transport(
+                chatsvc::cards::SessionCardTransport::new(&session),
+            )
+            .status(&participant_id)
+            .await
+            .map_err(|err| ProviderError::new(err.to_string()))?;
+            crate::org_presence::map_service_presence(
+                &status.availability,
+                status.activity.as_deref(),
+            )
+            .ok_or_else(|| ProviderError::new("unbekannte Presence-Antwort"))
+        })
+    }
 }
 
 #[derive(Clone)]
@@ -243,6 +273,7 @@ pub fn open_personal_directory_person(
         latest_line: String::new(),
         presence: None,
         direct_participant_email: None,
+        direct_participant_id: None,
     };
     Ok((conversation, participant))
 }
@@ -474,6 +505,7 @@ fn summary_from_csa_chat(
         latest_line,
         presence: None,
         direct_participant_email: direct_participant_email(row, signed_in_mri),
+        direct_participant_id: direct_participant_object_id(row, signed_in_mri),
     })
 }
 
@@ -495,13 +527,44 @@ fn direct_participant_email(row: &Value, signed_in_mri: &str) -> Option<String> 
         if mri.is_some_and(|mri| same_account_mri(mri, signed_in_mri)) {
             return None;
         }
-        member
-            .get("email")
-            .and_then(Value::as_str)
-            .map(str::trim)
-            .filter(|email| !email.is_empty())
-            .map(str::to_owned)
+        member_email(member)
     })
+}
+
+fn direct_participant_object_id(row: &Value, signed_in_mri: &str) -> Option<String> {
+    if conversation_kind(row) != Some(ConversationKind::Direct) {
+        return None;
+    }
+    let members = row.get("members")?.as_array()?;
+    let self_mri = signed_in_member_mri(row);
+    members.iter().find_map(|member| {
+        let mri = member.get("mri").and_then(Value::as_str)?;
+        if self_mri.is_some() && Some(mri) == self_mri {
+            return None;
+        }
+        if same_account_mri(mri, signed_in_mri) {
+            return None;
+        }
+        let id = if mri.starts_with("8:live:") {
+            mri.to_owned()
+        } else {
+            mri_object_id(mri).to_owned()
+        };
+        (!id.is_empty()).then_some(id)
+    })
+}
+
+fn member_email(member: &Value) -> Option<String> {
+    ["email", "mail", "userPrincipalName"]
+        .into_iter()
+        .find_map(|key| {
+            member
+                .get(key)
+                .and_then(Value::as_str)
+                .map(str::trim)
+                .filter(|email| !email.is_empty())
+                .map(str::to_owned)
+        })
 }
 
 fn same_account_mri(member_mri: &str, signed_in_mri: &str) -> bool {
@@ -622,12 +685,43 @@ pub struct TeamsPersonalLibraryChat {
     live_page_fetch: Option<PersonalLivePageFetchHandle>,
     last_message_epochs: Arc<Mutex<HashMap<String, i64>>>,
     background_inbox: Arc<PersonalBackgroundInbox>,
+    background_directory: Arc<PersonalBackgroundDirectory>,
+    background_presence: Arc<PersonalBackgroundPresence>,
 }
 
 #[derive(Debug)]
 struct PersonalBackgroundInbox {
     running: AtomicBool,
     result: Mutex<Option<Result<Vec<ConversationSummary>, String>>>,
+}
+
+#[derive(Debug)]
+struct FinishedPersonalDirectorySearch {
+    query: String,
+    people: Result<Vec<DirectoryPerson>, String>,
+}
+
+#[derive(Debug)]
+struct PersonalBackgroundDirectory {
+    running: AtomicBool,
+    generation: AtomicU64,
+    result: Mutex<Option<FinishedPersonalDirectorySearch>>,
+}
+
+impl Default for PersonalBackgroundDirectory {
+    fn default() -> Self {
+        Self {
+            running: AtomicBool::new(false),
+            generation: AtomicU64::new(0),
+            result: Mutex::new(None),
+        }
+    }
+}
+
+#[derive(Debug, Default)]
+struct PersonalBackgroundPresence {
+    result: Mutex<Vec<(String, PresenceStatus)>>,
+    inflight: Mutex<HashSet<String>>,
 }
 
 impl Default for PersonalBackgroundInbox {
@@ -662,6 +756,8 @@ impl TeamsPersonalLibraryChat {
             live_page_fetch: None,
             last_message_epochs: Arc::default(),
             background_inbox: Arc::new(PersonalBackgroundInbox::default()),
+            background_directory: Arc::new(PersonalBackgroundDirectory::default()),
+            background_presence: Arc::new(PersonalBackgroundPresence::default()),
         }
     }
 
@@ -739,6 +835,52 @@ impl ChatProvider for TeamsPersonalLibraryChat {
 
     fn session_health(&self) -> SessionHealth {
         self.health
+    }
+
+    fn begin_direct_presence(&self, participant_id: &str) -> bool {
+        let Some(live) = &self.live_page_fetch else {
+            return false;
+        };
+        {
+            let mut inflight = self
+                .background_presence
+                .inflight
+                .lock()
+                .expect("Personal-Presence");
+            if !inflight.insert(participant_id.to_owned()) {
+                return true;
+            }
+        }
+        let transport = Arc::clone(&live.transport);
+        let runtime = live.runtime.clone();
+        let participant_id = participant_id.to_owned();
+        let background = Arc::clone(&self.background_presence);
+        std::thread::spawn(move || {
+            let found = transport.lookup_participant_presence(&runtime, &participant_id);
+            let mut inflight = background.inflight.lock().expect("Personal-Presence");
+            match found {
+                Ok(presence) => {
+                    inflight.remove(&participant_id);
+                    background
+                        .result
+                        .lock()
+                        .expect("Personal-Presence")
+                        .push((participant_id, presence));
+                }
+                Err(_) => {
+                    inflight.remove(&participant_id);
+                }
+            }
+        });
+        true
+    }
+
+    fn take_direct_presence(&self) -> Option<(String, PresenceStatus)> {
+        self.background_presence
+            .result
+            .lock()
+            .expect("Personal-Presence")
+            .pop()
     }
 
     fn begin_background_inbox_refresh(&self) -> bool {
@@ -910,6 +1052,58 @@ impl ChatProvider for TeamsPersonalLibraryChat {
                 .search_directory_people(&live.runtime, &self.account_id, query);
         }
         Ok(self.directory_hits.clone())
+    }
+
+    fn begin_directory_search(&self, query: &str) -> bool {
+        let Some(live) = &self.live_page_fetch else {
+            return false;
+        };
+        let generation = self
+            .background_directory
+            .generation
+            .fetch_add(1, Ordering::AcqRel)
+            + 1;
+        self.background_directory
+            .running
+            .store(true, Ordering::Release);
+        let transport = Arc::clone(&live.transport);
+        let runtime = live.runtime.clone();
+        let account_id = self.account_id.clone();
+        let query = query.to_owned();
+        let background = Arc::clone(&self.background_directory);
+        std::thread::spawn(move || {
+            let found = transport.search_directory_people(&runtime, &account_id, &query);
+            let mut slot = background.result.lock().expect("Personal-Directory");
+            if background.generation.load(Ordering::Acquire) == generation {
+                *slot = Some(FinishedPersonalDirectorySearch {
+                    query,
+                    people: found.map_err(|err| err.message),
+                });
+                background.running.store(false, Ordering::Release);
+            }
+        });
+        true
+    }
+
+    fn directory_search_pending(&self) -> bool {
+        self.background_directory.running.load(Ordering::Acquire)
+            || self
+                .background_directory
+                .result
+                .lock()
+                .expect("Personal-Directory")
+                .is_some()
+    }
+
+    fn take_directory_search(
+        &self,
+    ) -> Option<(String, Result<Vec<DirectoryPerson>, ProviderError>)> {
+        self.background_directory
+            .result
+            .lock()
+            .expect("Personal-Directory")
+            .take()
+            .map(|finished| (finished.query, finished.people.map_err(ProviderError::new)))
     }
 
     fn open_directory_person(

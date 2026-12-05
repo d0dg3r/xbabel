@@ -4,6 +4,15 @@
 use std::io::{Read, Write};
 use std::os::unix::net::UnixStream;
 
+pub(crate) fn external_uid_token(uid: u32) -> String {
+    let decimal = uid.to_string();
+    let mut token = String::with_capacity(decimal.len() * 2);
+    for byte in decimal.bytes() {
+        token.push_str(&format!("{byte:02x}"));
+    }
+    token
+}
+
 pub(crate) fn unix_bus_path(address: &str) -> Option<std::path::PathBuf> {
     let spec = address.split(',').next()?;
     let path = spec.strip_prefix("unix:path=")?;
@@ -41,6 +50,11 @@ pub(crate) struct DbusMessage {
     pub path: Option<String>,
     pub interface: Option<String>,
     pub member: Option<String>,
+    pub sender: Option<String>,
+    #[cfg_attr(not(test), allow(dead_code))]
+    pub destination: Option<String>,
+    #[cfg_attr(not(test), allow(dead_code))]
+    pub signature: Option<String>,
     pub body: Vec<u8>,
 }
 
@@ -74,6 +88,9 @@ pub(crate) fn read_message(stream: &mut UnixStream) -> std::io::Result<DbusMessa
         path: parsed.path,
         interface: parsed.interface,
         member: parsed.member,
+        sender: parsed.sender,
+        destination: parsed.destination,
+        signature: parsed.signature,
         body,
     })
 }
@@ -82,6 +99,9 @@ struct ParsedFields {
     path: Option<String>,
     interface: Option<String>,
     member: Option<String>,
+    sender: Option<String>,
+    destination: Option<String>,
+    signature: Option<String>,
     reply_serial: Option<u32>,
 }
 
@@ -90,6 +110,9 @@ fn parse_fields(buf: &[u8]) -> ParsedFields {
         path: None,
         interface: None,
         member: None,
+        sender: None,
+        destination: None,
+        signature: None,
         reply_serial: None,
     };
     let mut index = 0;
@@ -120,6 +143,8 @@ fn parse_fields(buf: &[u8]) -> ParsedFields {
                     1 => parsed.path = Some(value),
                     2 => parsed.interface = Some(value),
                     3 => parsed.member = Some(value),
+                    6 => parsed.destination = Some(value),
+                    7 => parsed.sender = Some(value),
                     _ => {}
                 }
             }
@@ -127,7 +152,11 @@ fn parse_fields(buf: &[u8]) -> ParsedFields {
                 let Some(len) = buf.get(index).copied() else {
                     break;
                 };
-                index += 1 + len as usize + 1;
+                let sig_end = index + 1 + len as usize;
+                if let Some(bytes) = buf.get(index + 1..sig_end) {
+                    parsed.signature = Some(String::from_utf8_lossy(bytes).into_owned());
+                }
+                index = sig_end + 1;
             }
             "u" => {
                 index = align_index(index, 4);
@@ -275,4 +304,15 @@ pub(crate) fn write_message(
     }
     out.extend_from_slice(body);
     stream.write_all(&out)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::external_uid_token;
+
+    #[test]
+    fn external_auth_token_is_the_hex_of_the_decimal_uid() {
+        assert_eq!(external_uid_token(1000), "31303030");
+        assert_eq!(external_uid_token(0), "30");
+    }
 }

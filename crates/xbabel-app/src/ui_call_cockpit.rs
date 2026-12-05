@@ -1135,7 +1135,7 @@ impl XbabelHubView {
             .flex_1()
             .min_h_0()
             .gap_2()
-            .children(self.hub.chat_error().map(|err| {
+            .children(self.hub.shown_status_error().map(|err| {
                 div()
                     .text_xs()
                     .text_color(surface_rgba(error.color))
@@ -1189,7 +1189,7 @@ impl XbabelHubView {
                         div()
                             .flex_1()
                             .min_w_0()
-                            .child(Input::new(&self.call_chat_draft)),
+                            .child(Textarea::new(&self.call_chat_draft).appearance(false)),
                     )
                     .child(Self::shell_action(
                         "cockpit-chat-send",
@@ -1197,10 +1197,12 @@ impl XbabelHubView {
                         surface::ShellAction::Send,
                         paints,
                         move |this, window, cx| {
-                            let text = this.call_chat_draft.read(cx).value().trim().to_string();
-                            if text.is_empty() {
+                            let Some(text) = composer_text_on_enter(
+                                false,
+                                &this.call_chat_draft.read(cx).value(),
+                            ) else {
                                 return;
-                            }
+                            };
                             if this.hub.send_call_chat_text(&text).is_ok() {
                                 this.call_chat_draft.update(cx, |input, cx| {
                                     input.set_value("", window, cx);

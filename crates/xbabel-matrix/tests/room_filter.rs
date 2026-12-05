@@ -18,6 +18,7 @@ fn summary(
         latest_line: String::new(),
         presence: None::<PresenceStatus>,
         direct_participant_email: None,
+        direct_participant_id: None,
     }
 }
 

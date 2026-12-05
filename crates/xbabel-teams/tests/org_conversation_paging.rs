@@ -114,6 +114,34 @@ async fn org_sync_offers_an_older_page_without_fetching_it() {
     assert_eq!(transport.urls(), vec![FIRST_PAGE_URL]);
 }
 
+#[tokio::test]
+async fn org_direct_without_members_keeps_the_other_id_from_the_thread() {
+    let transport = SharedScript::new(vec![
+        (
+            200,
+            json!({
+                "conversations": [direct("19:me-guid_ada-guid@unq.gbl.spaces", "Ada")],
+            }),
+        ),
+        (200, json!([])),
+    ]);
+
+    let provider = TeamsOrgLibraryChat::fetch_with_transport(
+        transport,
+        AccountId("teams-org".into()),
+        "emea",
+        "8:orgid:me-guid",
+    )
+    .await
+    .expect("first Org page");
+
+    let listed = provider.list_conversations().expect("page 1");
+    assert_eq!(
+        listed[0].direct_participant_id.as_deref(),
+        Some("ada-guid")
+    );
+}
+
 #[test]
 fn org_load_more_follows_the_backward_link() {
     let runtime = tokio::runtime::Builder::new_multi_thread()
@@ -310,6 +338,59 @@ async fn org_direct_email_comes_from_the_profile_batch() {
     assert_eq!(
         listed[0].direct_participant_email.as_deref(),
         Some("ada@example.com")
+    );
+}
+
+#[tokio::test]
+async fn org_live_direct_keeps_the_short_profile_mail() {
+    let transport = SharedScript::new(vec![
+        (
+            200,
+            json!({
+                "conversations": [direct_with_member(
+                    "19:joe_me@unq.gbl.spaces",
+                    "Jo Example",
+                    "8:live:cid-joe"
+                )],
+                "_metadata": {}
+            }),
+        ),
+        (
+            200,
+            json!([{
+                "mri": "8:live:cid-joe",
+                "displayName": "Jo Example",
+                "email": "joe@example.net"
+            }]),
+        ),
+    ]);
+
+    let provider = TeamsOrgLibraryChat::fetch_with_transport(
+        transport.clone(),
+        AccountId("teams-org".into()),
+        "emea",
+        "account-mri",
+    )
+    .await
+    .expect("first Org page");
+
+    let listed = provider.list_conversations().expect("page 1");
+    assert_eq!(
+        listed[0].direct_participant_email.as_deref(),
+        Some("joe@example.net")
+    );
+    let bodies = transport
+        .bodies()
+        .into_iter()
+        .map(|body| body.to_string())
+        .collect::<Vec<_>>();
+    assert!(
+        bodies.iter().any(|body| body.contains("8:live:cid-joe")),
+        "short profile must be asked with the live MRI, bodies={bodies:?}"
+    );
+    assert!(
+        !bodies.iter().any(|body| body.contains("8:orgid:cid-joe")),
+        "a live MRI must not be rewritten as an org id"
     );
 }
 

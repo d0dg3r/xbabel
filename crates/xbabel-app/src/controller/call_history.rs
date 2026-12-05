@@ -614,6 +614,7 @@ mod tests {
                 latest_line: String::new(),
                 presence: None,
                 direct_participant_email: None,
+                direct_participant_id: None,
             });
             hub.place_call(&id).expect("work call");
             hub.hangup_call(&AccountId("work".into())).expect("hangup");
@@ -630,6 +631,7 @@ mod tests {
                 latest_line: String::new(),
                 presence: None,
                 direct_participant_email: None,
+                direct_participant_id: None,
             });
             hub.place_call(&id).expect("personal call");
             hub.hangup_call(&AccountId("personal".into()))
@@ -712,6 +714,7 @@ mod tests {
             latest_line: String::new(),
             presence: None,
             direct_participant_email: None,
+            direct_participant_id: None,
         }
     }
 
@@ -809,6 +812,7 @@ mod tests {
             latest_line: String::new(),
             presence: None,
             direct_participant_email: None,
+            direct_participant_id: None,
         });
         hub.note_live_session(AccountId("work".into()), 9222);
         hub.note_live_session(AccountId("personal".into()), 9223);
@@ -846,6 +850,7 @@ mod tests {
             latest_line: String::new(),
             presence: None,
             direct_participant_email: None,
+            direct_participant_id: None,
         });
         hub.note_live_session(AccountId("work".into()), 9222);
         hub.attach_call_provider(Box::new(ConnectedCall {

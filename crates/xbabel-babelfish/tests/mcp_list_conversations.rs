@@ -19,6 +19,7 @@ fn list_conversations_filters_by_context_without_secrets() {
             latest_line: "hi".into(),
             presence: Some(PresenceStatus::Available),
             direct_participant_email: None,
+            direct_participant_id: None,
         })
         .expect("upsert work");
     store
@@ -32,6 +33,7 @@ fn list_conversations_filters_by_context_without_secrets() {
             latest_line: "yo".into(),
             presence: None,
             direct_participant_email: None,
+            direct_participant_id: None,
         })
         .expect("upsert personal");
 

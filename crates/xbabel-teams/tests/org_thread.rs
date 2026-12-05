@@ -172,6 +172,7 @@ async fn org_library_chat_provider_opens_thread_send_and_mark_read() {
             latest_line: "Ship the hub".into(),
             presence: None,
             direct_participant_email: None,
+            direct_participant_id: None,
         }],
     )
     .with_display_name("Arbeit")
@@ -233,6 +234,7 @@ async fn org_library_chat_send_and_mark_read_with_transport_use_chatsvc() {
             latest_line: "hi".into(),
             presence: None,
             direct_participant_email: None,
+            direct_participant_id: None,
         }],
     )
     .with_display_name("Arbeit")
@@ -292,6 +294,7 @@ fn org_library_reports_the_stored_latest_arrival_as_epoch_seconds() {
             latest_line: "Ship the hub".into(),
             presence: None,
             direct_participant_email: None,
+            direct_participant_id: None,
         }],
     )
     .with_conversation_messages(
@@ -310,5 +313,71 @@ fn org_library_reports_the_stored_latest_arrival_as_epoch_seconds() {
     assert_eq!(
         provider.latest_message_epoch_secs("19:ada_me@unq.gbl.spaces"),
         Some(1)
+    );
+}
+
+#[tokio::test]
+async fn org_live_send_posts_the_message() {
+    use std::sync::Arc;
+
+    use xbabel_core::{AccountId, ChatProvider};
+    use xbabel_teams::org_chat::TeamsOrgLibraryChat;
+
+    #[derive(Clone)]
+    struct Shared(Arc<Canned>);
+
+    impl MessageTransport for Shared {
+        async fn send(&self, request: Request) -> ChatResult<ApiResponse> {
+            self.0.requests.lock().unwrap().push(request.clone());
+            Ok(ApiResponse {
+                status: 200,
+                body: self.0.answers.lock().unwrap().pop_front().unwrap_or(json!({})),
+                retry_after: None,
+            })
+        }
+    }
+
+    let transport = Shared(Arc::new(Canned {
+        answers: Mutex::new(
+            vec![
+                json!({
+                    "conversations": [{
+                        "id": "19:ada_me@unq.gbl.spaces",
+                        "threadProperties": { "productThreadType": "OneToOneChat", "topic": "Ada" },
+                        "properties": { "alerts": "0" },
+                        "lastMessage": { "content": "hi", "imdisplayname": "Ada" }
+                    }]
+                }),
+                json!({ "OriginalArrivalTime": "3000" }),
+            ]
+            .into(),
+        ),
+        requests: Mutex::new(Vec::new()),
+    }));
+
+    let mut provider = TeamsOrgLibraryChat::fetch_with_transport(
+        transport.clone(),
+        AccountId("teams-org".into()),
+        "emea",
+        "8:orgid:me",
+    )
+    .await
+    .expect("live org page");
+
+    provider
+        .send_text("19:ada_me@unq.gbl.spaces", "ping an gb")
+        .expect("send");
+
+    let urls: Vec<String> = transport
+        .0
+        .requests
+        .lock()
+        .unwrap()
+        .iter()
+        .map(|request| request.url.clone())
+        .collect();
+    assert!(
+        urls.iter().any(|url| url.contains("/messages")),
+        "live send must post the message, got {urls:?}"
     );
 }

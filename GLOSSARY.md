@@ -33,11 +33,15 @@ _Avoid_: Token, cookie jar, login state, browser window
 ### Chat, Calls & Meetings
 
 **Conversation**:
-A 1:1 or group chat belonging to a specific **Account**, shown with that **Account**'s badge and — for a Direct — the other **Participant**'s email when known, inside a filtered **Context** view or a unified inbox.
+A Direct, a Group, a bot thread, or a **MeetingChat** on one **Account**, shown with that **Account**'s badge and, for a Direct, the other **Participant**'s email when known. Direct and bot share one list; Group and **MeetingChat** share another.
 _Avoid_: Room, DM, channel, thread (when referring to the top-level entity); peer account (the other party is a **Participant**, not an **Account**)
 
+**MeetingChat**:
+A **Conversation** that belongs to a meeting, distinct from the **Call** or **MeetingStage** in that meeting.
+_Avoid_: Call, MeetingStage, Channel
+
 **Channel**:
-A posts-and-replies space inside a team on a Teams Org **Account**. It is listed beside **Conversation**s, not as a **Conversation** row. A file, an adaptive card, a reaction, a GIF, or a **CodeBlock** belongs to a message in a **Channel** or a **Conversation**.
+A posts-and-replies space inside a team on a Teams Org **Account**. It has its own list, apart from **Conversation**s. A file, an adaptive card, a reaction, a GIF, or a **CodeBlock** belongs to a message in a **Channel** or a **Conversation**.
 _Avoid_: Conversation, room, thread (when meaning the channel itself)
 
 **CodeBlock**:
@@ -75,15 +79,15 @@ _Avoid_: Do not disturb, status, presence
 ### People, Address Books & Mail
 
 **Person**:
-A merged real-world identity assembled from one or more **AddressBookSource** entries and known email addresses, used as the anchor for that individual's linked **MailMessage** history in the **Hub**.
+A merged real-world identity assembled from **AddressBookSource** entries, known email addresses, or an explicit local save of a **DirectoryPerson**'s name and email. It anchors that individual's linked **MailMessage** history and belongs to each **Context** of those entries and of its kept **Account**s. An **Account** is kept when a **DirectoryPerson** is saved onto it, or when Chat or **Call** uses that **Account** for a **Person** who already exists. The save does not create an **AddressBookSource** entry. An explicit write onto a chosen **AddressBookSource** does.
 _Avoid_: Contact, correspondent, buddy, address-book entry (when meaning the merged identity)
 
 **DirectoryPerson**:
-A live directory hit belonging to one **Account**, from that **Account**'s people search. It stays a **DirectoryPerson** when its email matches a **Person**. Opening one starts a **Conversation** with a **Participant** and, on call-capable **Account**s, can place a 1:1 **Call** against that **Conversation**.
+A live directory hit belonging to one **Account**, from that **Account**'s people search. It stays a **DirectoryPerson** when its email matches a **Person**, including after an explicit local save of its name and email onto a **Person**. Opening one starts a **Conversation** with a **Participant** and, on call-capable **Account**s, can place a 1:1 **Call** against that **Conversation**.
 _Avoid_: Person, contact, search result (when meaning the merged identity)
 
 **AddressBookSource**:
-A toggleable external contacts directory exposed by an **Account** (Microsoft Graph contacts, Google People, or later CardDAV), synced into the **Hub** and contributing to **Person** merge.
+A toggleable external contacts directory exposed by an **Account** (Microsoft Graph contacts, Google People, or CardDAV), synced into the **Hub** and contributing to **Person** merge. An explicit write changes one entry on that source, or copies a **Person** onto sources the user selected.
 _Avoid_: Contact provider, directory feed, Rolodex
 
 **MailSource**:

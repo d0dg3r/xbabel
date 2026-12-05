@@ -12,6 +12,9 @@ resolver = "2"
 [patch.crates-io]
 webrtc-sys = { path = "vendor/teams-engine/vendor/webrtc-sys" }
 libwebrtc = { path = "vendor/teams-engine/vendor/libwebrtc" }
+# imap 2.4.1 pulls imap-proto 0.10.2, whose nom macros trip
+# semicolon_in_expressions_from_macros. The vendored copy only drops those semicolons.
+imap-proto = { path = "vendor/imap-proto" }
 
 [workspace.package]
 edition = "2024"
