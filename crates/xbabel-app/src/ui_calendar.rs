@@ -198,8 +198,8 @@ impl XbabelHubView {
         cx: &mut Context<Self>,
     ) -> impl IntoElement {
         let dropdown_open = self.hub.directory_dropdown_open();
-        let rows = self.hub.visible_directory_dropdown_rows();
-        let has_query = !self.hub.directory_search_query().trim().is_empty();
+        let rows = self.hub.calls_people_rows();
+        let has_query = !self.hub.calls_people_search_text().trim().is_empty();
         div()
             .id(SharedString::from(format!("{scope}-directory-search-box")))
             .relative()
@@ -253,20 +253,51 @@ impl XbabelHubView {
                             ))
                         })
                         .children(rows.into_iter().enumerate().map(|(idx, row)| {
-                            let person = row.directory_person.clone();
-                            let chat_person = person.clone();
-                            let audio_person = person.clone();
-                            let video_person = person.clone();
-                            let subtitle = match (&person.email, &row.linked_person_id) {
-                                (Some(email), Some(linked)) => {
-                                    format!("{email} · {} · Person {}", row.account_label, linked.0)
+                            let (title, subtitle, paths) = match row {
+                                crate::controller::CallsPeopleRow::Person {
+                                    display_name,
+                                    paths,
+                                    ..
+                                } => (display_name, String::new(), paths),
+                                crate::controller::CallsPeopleRow::Directory {
+                                    directory_person,
+                                    account_label,
+                                    paths,
+                                    offers_add: _,
+                                } => {
+                                    let subtitle = match directory_person.email {
+                                        Some(email) => format!("{email} · {account_label}"),
+                                        None => account_label,
+                                    };
+                                    (directory_person.display_name, subtitle, paths)
                                 }
-                                (Some(email), None) => format!("{email} · {}", row.account_label),
-                                (None, Some(linked)) => {
-                                    format!("{} · Person {}", row.account_label, linked.0)
-                                }
-                                (None, None) => row.account_label.clone(),
                             };
+                            let mut actions = h_flex().items_center().gap_1();
+                            for (path_index, action) in paths.into_iter().enumerate() {
+                                let paint = match action.path {
+                                    crate::controller::CallsPeoplePath::Chat { .. } => {
+                                        surface::ShellAction::Refresh
+                                    }
+                                    crate::controller::CallsPeoplePath::Audio { .. }
+                                    | crate::controller::CallsPeoplePath::Video { .. }
+                                    | crate::controller::CallsPeoplePath::SipAudio { .. } => {
+                                        surface::ShellAction::PlaceCall
+                                    }
+                                };
+                                actions = actions.child(Self::shell_action(
+                                    SharedString::from(format!(
+                                        "{scope}-calls-path-{idx}-{path_index}"
+                                    )),
+                                    action.label,
+                                    paint,
+                                    paints,
+                                    move |this, _, cx| {
+                                        let _ = this.hub.choose_calls_people_path(idx, path_index);
+                                        cx.notify();
+                                    },
+                                    cx,
+                                ));
+                            }
                             h_flex()
                                 .id((scope, idx))
                                 .items_center()
@@ -279,79 +310,18 @@ impl XbabelHubView {
                                 .border_color(surface_rgba(surface::ObsidianBorder::Subtle.color()))
                                 .child(
                                     v_flex()
-                                        .id(("directory-hit-open", idx))
+                                        .id(("calls-people-hit", idx))
                                         .flex_1()
                                         .min_w_0()
                                         .cursor_pointer()
                                         .on_click(cx.listener(move |this, _, _, cx| {
-                                            let _ = this
-                                                .hub
-                                                .open_directory_person_from_dropdown(&person);
+                                            let _ = this.hub.choose_calls_people_row(idx);
                                             cx.notify();
                                         }))
-                                        .child(Self::shell_text(meta, chat_person.display_name.clone()))
+                                        .child(Self::shell_text(meta, title))
                                         .child(Self::shell_text(meta, subtitle)),
                                 )
-                                .child(
-                                    h_flex()
-                                        .items_center()
-                                        .gap_1()
-                                        .child(Self::shell_action(
-                                            ("directory-hit-chat", idx),
-                                            row.chat_label,
-                                            surface::ShellAction::Refresh,
-                                            paints,
-                                            move |this, _, cx| {
-                                                let _ = this
-                                                    .hub
-                                                    .open_directory_person_from_dropdown(
-                                                        &chat_person,
-                                                    );
-                                                cx.notify();
-                                            },
-                                            cx,
-                                        ))
-                                        .when_some(row.call_actions, |actions_row, actions| {
-                                            actions_row.when(
-                                                actions.can_dial || actions.wave2_unavailable,
-                                                |actions_row| {
-                                                    actions_row
-                                                        .child(Self::shell_action(
-                                                            ("directory-hit-call-audio", idx),
-                                                            actions.audio_label,
-                                                            surface::ShellAction::PlaceCall,
-                                                            paints,
-                                                            move |this, _, cx| {
-                                                                let _ = this
-                                                                    .hub
-                                                                    .call_directory_person(
-                                                                        &audio_person,
-                                                                        xbabel_core::CallStartMedia::Audio,
-                                                                    );
-                                                                cx.notify();
-                                                            },
-                                                            cx,
-                                                        ))
-                                                        .child(Self::shell_action(
-                                                            ("directory-hit-call-video", idx),
-                                                            actions.video_label,
-                                                            surface::ShellAction::PlaceCall,
-                                                            paints,
-                                                            move |this, _, cx| {
-                                                                let _ = this
-                                                                    .hub
-                                                                    .call_directory_person(
-                                                                        &video_person,
-                                                                        xbabel_core::CallStartMedia::Video,
-                                                                    );
-                                                                cx.notify();
-                                                            },
-                                                            cx,
-                                                        ))
-                                                },
-                                            )
-                                        }),
-                                )
+                                .child(actions)
                         })),
                 ))
             })

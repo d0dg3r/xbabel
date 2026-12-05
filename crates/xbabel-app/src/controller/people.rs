@@ -62,6 +62,39 @@ pub(crate) struct NeuerChatPath {
     pub directory_person: Option<xbabel_core::DirectoryPerson>,
 }
 
+/// Chat or call from a Calls people hit. SIP stays audio.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) enum CallsPeoplePath {
+    Chat { account_id: AccountId },
+    Audio { account_id: AccountId },
+    Video { account_id: AccountId },
+    SipAudio { phone: String },
+}
+
+/// A button on a Calls people hit. There is no «Hinzufügen» action.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct CallsPeopleAction {
+    pub label: String,
+    pub path: CallsPeoplePath,
+}
+
+/// One line in the Calls people search: a **Person** or a **DirectoryPerson**.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) enum CallsPeopleRow {
+    Person {
+        person_id: PersonId,
+        display_name: String,
+        paths: Vec<CallsPeopleAction>,
+    },
+    Directory {
+        directory_person: xbabel_core::DirectoryPerson,
+        account_label: String,
+        /// Always false. Calls does not offer «Hinzufügen».
+        offers_add: bool,
+        paths: Vec<CallsPeopleAction>,
+    },
+}
+
 /// One line in **Neuer Chat**: a **Person** or a **DirectoryPerson**, chat only.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum NeuerChatRow {
@@ -667,6 +700,352 @@ impl HubController {
     pub fn begin_neuer_chat(&mut self) {
         self.neuer_chat_open = true;
         self.person_sheet = None;
+    }
+
+    /// Calls people search text. It is not the **Personen** text and not the **Neuer Chat** text.
+    #[cfg_attr(not(test), allow(dead_code))]
+    pub fn calls_people_search_text(&self) -> &str {
+        &self.calls_people_search_text
+    }
+
+    /// Search **Person**s and **DirectoryPerson**s for the idle Calls panel and the in-call cockpit.
+    /// Does not write a **Person** or an **AddressBookSource**.
+    pub fn set_calls_people_search_text(&mut self, text: &str) {
+        self.calls_people_search_text = text.to_string();
+        self.directory_dropdown_open = true;
+        self.refresh_calls_people_directory();
+    }
+
+    fn refresh_calls_people_directory(&mut self) {
+        let trimmed = self.calls_people_search_text.trim().to_string();
+        if trimmed.is_empty() {
+            self.calls_people_directory_hits.clear();
+            return;
+        }
+        let account_ids: Vec<AccountId> = self
+            .chat_providers
+            .iter()
+            .map(|provider| provider.account_id().clone())
+            .filter(|account_id| {
+                !self.chat_account_disabled(account_id)
+                    && self
+                        .context_filter
+                        .matches(self.account_context(account_id))
+            })
+            .collect();
+        let mut hits = Vec::new();
+        for account_id in account_ids {
+            let Some(provider) = self
+                .chat_providers
+                .iter()
+                .find(|provider| provider.account_id() == &account_id)
+            else {
+                continue;
+            };
+            if let Ok(people) = provider.search_directory_people(&trimmed) {
+                hits.extend(people);
+            }
+        }
+        self.calls_people_directory_hits = hits;
+    }
+
+    /// **Person**s and **DirectoryPerson**s for Calls in the active **Context**.
+    pub fn calls_people_rows(&self) -> Vec<CallsPeopleRow> {
+        let needle = self.calls_people_search_text.trim().to_lowercase();
+        let persons: Vec<PersonenRow> = self
+            .personen_list()
+            .into_iter()
+            .filter(|person| {
+                needle.is_empty() || self.person_matches_personen_search(&person.person_id, &needle)
+            })
+            .collect();
+        let visible_emails: HashSet<String> = persons
+            .iter()
+            .filter_map(|row| self.person_mail_index.person(&row.person_id))
+            .flat_map(|person| person.emails.iter().cloned())
+            .collect();
+        let mut rows: Vec<CallsPeopleRow> = persons
+            .into_iter()
+            .map(|person| CallsPeopleRow::Person {
+                paths: self.calls_people_paths_for_person(&person.person_id),
+                person_id: person.person_id,
+                display_name: person.display_name,
+            })
+            .collect();
+        if needle.is_empty() {
+            return rows;
+        }
+        for hit in &self.calls_people_directory_hits {
+            if !self
+                .context_filter
+                .matches(self.account_context(&hit.account_id))
+            {
+                continue;
+            }
+            if hit
+                .email
+                .as_deref()
+                .is_some_and(|email| visible_emails.contains(&normalize_email(email)))
+            {
+                continue;
+            }
+            let account_label = self.account_display_name(&hit.account_id);
+            rows.push(CallsPeopleRow::Directory {
+                paths: self.calls_people_paths_for_directory(hit),
+                directory_person: hit.clone(),
+                account_label,
+                offers_add: false,
+            });
+        }
+        rows
+    }
+
+    fn calls_people_paths_for_person(&self, person_id: &PersonId) -> Vec<CallsPeopleAction> {
+        let Some(person) = self.person_mail_index.person(person_id) else {
+            return Vec::new();
+        };
+        let emails: HashSet<String> = person.emails.iter().cloned().collect();
+        let mut chats: Vec<&ConversationSummary> = self
+            .cached_conversations
+            .iter()
+            .filter(|chat| {
+                chat.kind == ConversationKind::Direct
+                    && self.context_filter.matches(chat.context)
+                    && chat
+                        .direct_participant_email
+                        .as_ref()
+                        .is_some_and(|email| emails.contains(&normalize_email(email)))
+            })
+            .collect();
+        chats.sort_by(|left, right| {
+            self.account_display_name(&left.account_id)
+                .cmp(&self.account_display_name(&right.account_id))
+                .then_with(|| left.account_id.0.cmp(&right.account_id.0))
+                .then_with(|| left.id.cmp(&right.id))
+        });
+        let mut paths = Vec::new();
+        let mut reached = HashSet::new();
+        for chat in chats {
+            reached.insert(chat.account_id.clone());
+            paths.extend(self.calls_people_account_actions(&chat.account_id));
+        }
+        if !self.calls_people_search_text.trim().is_empty() {
+            for hit in &self.calls_people_directory_hits {
+                let Some(email) = hit.email.as_deref() else {
+                    continue;
+                };
+                if !emails.contains(&normalize_email(email))
+                    || !self
+                        .context_filter
+                        .matches(self.account_context(&hit.account_id))
+                    || !reached.insert(hit.account_id.clone())
+                {
+                    continue;
+                }
+                paths.extend(self.calls_people_account_actions(&hit.account_id));
+            }
+        }
+        if self.sip_audio_in_context() {
+            for phone in &person.phones {
+                paths.push(CallsPeopleAction {
+                    label: phone.clone(),
+                    path: CallsPeoplePath::SipAudio {
+                        phone: phone.clone(),
+                    },
+                });
+            }
+        }
+        paths
+    }
+
+    fn calls_people_paths_for_directory(
+        &self,
+        hit: &xbabel_core::DirectoryPerson,
+    ) -> Vec<CallsPeopleAction> {
+        self.calls_people_account_actions(&hit.account_id)
+    }
+
+    fn calls_people_account_actions(&self, account_id: &AccountId) -> Vec<CallsPeopleAction> {
+        let label = self.account_display_name(account_id);
+        let mut paths = vec![CallsPeopleAction {
+            label: label.clone(),
+            path: CallsPeoplePath::Chat {
+                account_id: account_id.clone(),
+            },
+        }];
+        if self.account_offers_person_audio(account_id) {
+            paths.push(CallsPeopleAction {
+                label: self.chats_place_call_label().to_string(),
+                path: CallsPeoplePath::Audio {
+                    account_id: account_id.clone(),
+                },
+            });
+        }
+        if self.account_offers_person_video(account_id) {
+            paths.push(CallsPeopleAction {
+                label: self.calls_video_label().to_string(),
+                path: CallsPeoplePath::Video {
+                    account_id: account_id.clone(),
+                },
+            });
+        }
+        paths
+    }
+
+    /// One path runs from the row. Chat plus audio plus video does nothing until a button.
+    pub fn choose_calls_people_row(&mut self, index: usize) -> Result<(), ProviderError> {
+        let paths_len = match self.calls_people_rows().get(index) {
+            Some(CallsPeopleRow::Person { paths, .. }) => paths.len(),
+            Some(CallsPeopleRow::Directory { paths, .. }) => paths.len(),
+            None => return Err(ProviderError::new("Kein Calls-Treffer")),
+        };
+        if paths_len != 1 {
+            return Ok(());
+        }
+        self.choose_calls_people_path(index, 0)
+    }
+
+    /// Run one chat or call path. Does not open the person card and does not add a **Person**.
+    pub fn choose_calls_people_path(
+        &mut self,
+        row_index: usize,
+        path_index: usize,
+    ) -> Result<(), ProviderError> {
+        let row = self
+            .calls_people_rows()
+            .get(row_index)
+            .cloned()
+            .ok_or_else(|| ProviderError::new("Kein Calls-Treffer"))?;
+        match row {
+            CallsPeopleRow::Person {
+                person_id, paths, ..
+            } => {
+                let action = paths
+                    .get(path_index)
+                    .cloned()
+                    .ok_or_else(|| ProviderError::new("Kein Calls-Pfad"))?;
+                self.run_calls_person_path(&person_id, &action.path)
+            }
+            CallsPeopleRow::Directory {
+                directory_person,
+                paths,
+                ..
+            } => {
+                let action = paths
+                    .get(path_index)
+                    .cloned()
+                    .ok_or_else(|| ProviderError::new("Kein Calls-Pfad"))?;
+                self.run_calls_directory_path(&directory_person, &action.path)
+            }
+        }
+    }
+
+    fn run_calls_person_path(
+        &mut self,
+        person_id: &PersonId,
+        path: &CallsPeoplePath,
+    ) -> Result<(), ProviderError> {
+        match path {
+            CallsPeoplePath::Chat { account_id } => {
+                let conversation_id = self
+                    .direct_conversation_for_person(person_id, account_id)
+                    .ok_or_else(|| ProviderError::new("Keine 1:1 Conversation"))?;
+                self.open_conversation(&conversation_id)?;
+                self.person_sheet = None;
+                self.directory_dropdown_open = false;
+                self.set_section(HubSection::Chats);
+                Ok(())
+            }
+            CallsPeoplePath::Audio { account_id } => self.place_calls_person_media(
+                person_id,
+                account_id,
+                xbabel_core::CallStartMedia::Audio,
+            ),
+            CallsPeoplePath::Video { account_id } => self.place_calls_person_media(
+                person_id,
+                account_id,
+                xbabel_core::CallStartMedia::Video,
+            ),
+            CallsPeoplePath::SipAudio { phone } => {
+                let preferred = match self.context_filter {
+                    ContextFilter::Personal => ContextKind::Personal,
+                    ContextFilter::Work | ContextFilter::All => ContextKind::Work,
+                };
+                self.dial_person_phone(person_id, phone, preferred)?;
+                self.person_sheet = None;
+                self.directory_dropdown_open = false;
+                self.set_section(HubSection::Calls);
+                Ok(())
+            }
+        }
+    }
+
+    fn place_calls_person_media(
+        &mut self,
+        person_id: &PersonId,
+        account_id: &AccountId,
+        media: xbabel_core::CallStartMedia,
+    ) -> Result<(), ProviderError> {
+        let conversation_id = self
+            .direct_conversation_for_person(person_id, account_id)
+            .ok_or_else(|| ProviderError::new("Keine 1:1 Conversation"))?;
+        self.place_call_with_media(&conversation_id, media)?;
+        self.person_sheet = None;
+        self.directory_dropdown_open = false;
+        self.set_section(HubSection::Calls);
+        Ok(())
+    }
+
+    fn direct_conversation_for_person(
+        &self,
+        person_id: &PersonId,
+        account_id: &AccountId,
+    ) -> Option<String> {
+        let person = self.person_mail_index.person(person_id)?;
+        let emails: HashSet<String> = person.emails.iter().cloned().collect();
+        self.cached_conversations
+            .iter()
+            .find(|chat| {
+                &chat.account_id == account_id
+                    && chat.kind == ConversationKind::Direct
+                    && self.context_filter.matches(chat.context)
+                    && chat
+                        .direct_participant_email
+                        .as_ref()
+                        .is_some_and(|email| emails.contains(&normalize_email(email)))
+            })
+            .map(|chat| chat.id.clone())
+    }
+
+    fn run_calls_directory_path(
+        &mut self,
+        directory_person: &xbabel_core::DirectoryPerson,
+        path: &CallsPeoplePath,
+    ) -> Result<(), ProviderError> {
+        match path {
+            CallsPeoplePath::Chat { .. } => {
+                self.open_directory_person(directory_person)?;
+                self.person_sheet = None;
+                self.directory_dropdown_open = false;
+                self.set_section(HubSection::Chats);
+                Ok(())
+            }
+            CallsPeoplePath::Audio { .. } => {
+                self.call_directory_person(directory_person, xbabel_core::CallStartMedia::Audio)?;
+                self.person_sheet = None;
+                self.set_section(HubSection::Calls);
+                Ok(())
+            }
+            CallsPeoplePath::Video { .. } => {
+                self.call_directory_person(directory_person, xbabel_core::CallStartMedia::Video)?;
+                self.person_sheet = None;
+                self.set_section(HubSection::Calls);
+                Ok(())
+            }
+            CallsPeoplePath::SipAudio { .. } => {
+                Err(ProviderError::new("SIP ist kein DirectoryPerson"))
+            }
+        }
     }
 
     /// Keep the **Neuer Chat** text. Does not write **Personen** or Calls, and does not create a **Person**.
@@ -2248,6 +2627,13 @@ mod tests {
         fn place_call(&mut self, _conversation_id: &str) -> Result<(), ProviderError> {
             self.state = Some(CallState::Connected);
             Ok(())
+        }
+        fn place_call_with_media(
+            &mut self,
+            conversation_id: &str,
+            _media: xbabel_core::CallStartMedia,
+        ) -> Result<(), ProviderError> {
+            self.place_call(conversation_id)
         }
         fn answer(&mut self) -> Result<(), ProviderError> {
             Ok(())
@@ -3991,6 +4377,435 @@ mod tests {
         assert_eq!(rows[0].person_id, PersonId("person:nia@org.example".into()));
         assert_eq!(hub.person_kept_accounts(&rows[0].person_id), vec![org]);
         assert!(hub.person_mail_index().address_book_entries().is_empty());
+    }
+
+    #[test]
+    fn idle_calls_panel_and_cockpit_search_persons_and_directory_persons_with_their_own_text() {
+        use xbabel_core::DirectoryPerson;
+        use xbabel_teams::org_chat::TeamsOrgLibraryChat;
+        use xbabel_teams::personal_chat::TeamsPersonalLibraryChat;
+
+        let org = AccountId("teams-org".into());
+        let home = AccountId("teams-home".into());
+        let config = HubConfig {
+            accounts: vec![
+                AccountConfig {
+                    id: org.clone(),
+                    display_name: "Arbeit".into(),
+                    provider: ProviderKind::TeamsOrg,
+                    context: ContextKind::Work,
+                },
+                AccountConfig {
+                    id: home.clone(),
+                    display_name: "Daheim".into(),
+                    provider: ProviderKind::TeamsPersonal,
+                    context: ContextKind::Personal,
+                },
+            ],
+            ..HubConfig::default()
+        };
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(config, Box::new(store)).expect("boot");
+        hub.person_mail_index_mut().ingest_address_book(vec![
+            AddressBookEntry {
+                source_id: "work-book".into(),
+                display_name: "Ada".into(),
+                emails: vec!["ada@work.example".into()],
+                phones: Vec::new(),
+                context: ContextKind::Work,
+            },
+            AddressBookEntry {
+                source_id: "home-book".into(),
+                display_name: "Bea".into(),
+                emails: vec!["bea@personal.example".into()],
+                phones: Vec::new(),
+                context: ContextKind::Personal,
+            },
+        ]);
+        hub.set_context_filter(ContextFilter::Work);
+        hub.set_personen_search_text("Personen needle");
+        hub.begin_neuer_chat();
+        hub.set_neuer_chat_text("Neuer Chat needle");
+        hub.attach_org_library_chat(
+            TeamsOrgLibraryChat::connected(org.clone(), Vec::new()).with_directory_hits(vec![
+                DirectoryPerson {
+                    id: "nia-org".into(),
+                    account_id: org.clone(),
+                    display_name: "Nia".into(),
+                    email: Some("nia@org.example".into()),
+                },
+            ]),
+        );
+        hub.attach_personal_library_chat(
+            TeamsPersonalLibraryChat::connected(home, Vec::new()).with_directory_hits(vec![
+                DirectoryPerson {
+                    id: "ida-home".into(),
+                    account_id: AccountId("teams-home".into()),
+                    display_name: "Ida".into(),
+                    email: Some("ida@home.example".into()),
+                },
+            ]),
+        );
+
+        hub.set_section(HubSection::Calls);
+        assert!(hub.active_call_account().is_none());
+        hub.set_calls_people_search_text("a");
+
+        let names = |hub: &HubController| -> Vec<(String, Option<String>)> {
+            hub.calls_people_rows()
+                .iter()
+                .map(|row| match row {
+                    CallsPeopleRow::Person { display_name, .. } => (display_name.clone(), None),
+                    CallsPeopleRow::Directory {
+                        directory_person,
+                        account_label,
+                        ..
+                    } => (
+                        directory_person.display_name.clone(),
+                        Some(account_label.clone()),
+                    ),
+                })
+                .collect()
+        };
+        let idle = names(&hub);
+        assert_eq!(
+            idle,
+            vec![
+                ("Ada".to_string(), None),
+                ("Nia".to_string(), Some("Arbeit".to_string())),
+            ]
+        );
+        assert_eq!(hub.calls_people_search_text(), "a");
+        assert_eq!(hub.personen_search_text(), "Personen needle");
+        assert_eq!(hub.neuer_chat_text(), "Neuer Chat needle");
+
+        hub.call_banner = Some(super::chats::CallBanner {
+            account_id: org,
+            state: CallState::Connected,
+        });
+        assert!(hub.active_call_account().is_some());
+        assert_eq!(names(&hub), idle);
+    }
+
+    #[test]
+    fn calls_hit_offers_chat_and_call_without_the_person_card_or_hinzufuegen() {
+        use xbabel_core::DirectoryPerson;
+        use xbabel_teams::org_chat::TeamsOrgLibraryChat;
+
+        let org = AccountId("teams-org".into());
+        let sip = AccountId("sip-work".into());
+        let config = HubConfig {
+            accounts: vec![
+                AccountConfig {
+                    id: org.clone(),
+                    display_name: "Arbeit".into(),
+                    provider: ProviderKind::TeamsOrg,
+                    context: ContextKind::Work,
+                },
+                AccountConfig {
+                    id: sip.clone(),
+                    display_name: "Nebenstelle".into(),
+                    provider: ProviderKind::Sip,
+                    context: ContextKind::Work,
+                },
+            ],
+            sip_endpoints: vec![xbabel_core::SipEndpointConfig {
+                id: "ep-1".into(),
+                account_id: sip.clone(),
+                context: ContextKind::Work,
+                name: "Desk".into(),
+                enabled: true,
+                registrar: "sip:pbx.example".into(),
+                username: "100".into(),
+                transport: xbabel_core::SipTransport::Udp,
+                stun_url: None,
+            }],
+            ..HubConfig::default()
+        };
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(config, Box::new(store)).expect("boot");
+        hub.person_mail_index_mut().ingest_address_book(vec![
+            AddressBookEntry {
+                source_id: "work-book".into(),
+                display_name: "Ada".into(),
+                emails: vec!["ada@work.example".into()],
+                phones: Vec::new(),
+                context: ContextKind::Work,
+            },
+            AddressBookEntry {
+                source_id: "work-book".into(),
+                display_name: "Cam".into(),
+                emails: Vec::new(),
+                phones: vec!["+41791234567".into()],
+                context: ContextKind::Work,
+            },
+        ]);
+        hub.set_context_filter(ContextFilter::Work);
+        hub.cached_conversations.push(ConversationSummary {
+            id: "19:ada".into(),
+            account_id: org.clone(),
+            context: ContextKind::Work,
+            kind: ConversationKind::Direct,
+            title: "Ada".into(),
+            unread_count: 0,
+            latest_line: String::new(),
+            presence: None,
+            direct_participant_email: Some("ada@work.example".into()),
+        });
+        let people_before = hub.person_mail_index().people().len();
+        let sources_before = hub.config.address_book_sources.len();
+        hub.note_live_session(org.clone(), 9222);
+        hub.attach_org_library_chat(
+            TeamsOrgLibraryChat::connected(org.clone(), Vec::new())
+                .with_my_user_id("me-org")
+                .with_conversation_messages("19:ada", Vec::new(), 0)
+                .with_directory_hits(vec![DirectoryPerson {
+                    id: "nia-org".into(),
+                    account_id: org.clone(),
+                    display_name: "Nia".into(),
+                    email: Some("nia@org.example".into()),
+                }]),
+        );
+        hub.attach_call_provider(Box::new(ReadyCall {
+            account_id: org.clone(),
+            state: None,
+        }));
+        hub.set_calls_people_search_text("a");
+        assert!(hub.person_sheet().is_none());
+
+        let rows = hub.calls_people_rows();
+        let ada = match &rows[0] {
+            CallsPeopleRow::Person {
+                display_name,
+                paths,
+                ..
+            } => {
+                assert_eq!(display_name, "Ada");
+                paths.clone()
+            }
+            CallsPeopleRow::Directory { .. } => panic!("Ada was listed as a DirectoryPerson"),
+        };
+        assert_eq!(
+            ada.iter()
+                .map(|action| action.path.clone())
+                .collect::<Vec<_>>(),
+            vec![
+                CallsPeoplePath::Chat {
+                    account_id: org.clone(),
+                },
+                CallsPeoplePath::Audio {
+                    account_id: org.clone(),
+                },
+                CallsPeoplePath::Video {
+                    account_id: org.clone(),
+                },
+            ]
+        );
+        let cam = match &rows[1] {
+            CallsPeopleRow::Person {
+                display_name,
+                paths,
+                ..
+            } => {
+                assert_eq!(display_name, "Cam");
+                paths.clone()
+            }
+            CallsPeopleRow::Directory { .. } => panic!("Cam was listed as a DirectoryPerson"),
+        };
+        assert_eq!(
+            cam.iter()
+                .map(|action| action.path.clone())
+                .collect::<Vec<_>>(),
+            vec![CallsPeoplePath::SipAudio {
+                phone: "+41791234567".into(),
+            }]
+        );
+        match &rows[2] {
+            CallsPeopleRow::Directory {
+                directory_person,
+                offers_add,
+                paths,
+                ..
+            } => {
+                assert_eq!(directory_person.display_name, "Nia");
+                assert!(!offers_add);
+                assert_eq!(
+                    paths
+                        .iter()
+                        .map(|action| action.path.clone())
+                        .collect::<Vec<_>>(),
+                    vec![
+                        CallsPeoplePath::Chat {
+                            account_id: org.clone(),
+                        },
+                        CallsPeoplePath::Audio {
+                            account_id: org.clone(),
+                        },
+                        CallsPeoplePath::Video { account_id: org },
+                    ]
+                );
+            }
+            CallsPeopleRow::Person { .. } => panic!("Nia was listed as a Person"),
+        }
+
+        hub.choose_calls_people_path(2, 0)
+            .expect("chat on the directory hit");
+        assert!(hub.person_sheet().is_none());
+        assert!(hub.open_thread().is_some());
+        assert_eq!(hub.person_mail_index().people().len(), people_before);
+        assert_eq!(hub.config.address_book_sources.len(), sources_before);
+
+        hub.choose_calls_people_path(0, 1).expect("audio on Ada");
+        assert!(hub.person_sheet().is_none());
+        assert_eq!(hub.section(), HubSection::Calls);
+        assert_eq!(hub.active_call_conversation_id(), Some("19:ada"));
+        assert!(!hub.active_call_camera());
+        assert_eq!(hub.person_mail_index().people().len(), people_before);
+        assert_eq!(hub.config.address_book_sources.len(), sources_before);
+    }
+
+    #[test]
+    fn several_calls_paths_ignore_a_row_click_and_one_path_runs_from_the_row() {
+        use xbabel_core::DirectoryPerson;
+        use xbabel_teams::org_chat::TeamsOrgLibraryChat;
+
+        let org = AccountId("teams-org".into());
+        let sip = AccountId("sip-work".into());
+        let config = HubConfig {
+            accounts: vec![
+                AccountConfig {
+                    id: org.clone(),
+                    display_name: "Arbeit".into(),
+                    provider: ProviderKind::TeamsOrg,
+                    context: ContextKind::Work,
+                },
+                AccountConfig {
+                    id: sip.clone(),
+                    display_name: "Nebenstelle".into(),
+                    provider: ProviderKind::Sip,
+                    context: ContextKind::Work,
+                },
+            ],
+            sip_endpoints: vec![xbabel_core::SipEndpointConfig {
+                id: "ep-1".into(),
+                account_id: sip.clone(),
+                context: ContextKind::Work,
+                name: "Desk".into(),
+                enabled: true,
+                registrar: "sip:pbx.example".into(),
+                username: "100".into(),
+                transport: xbabel_core::SipTransport::Udp,
+                stun_url: None,
+            }],
+            ..HubConfig::default()
+        };
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(config, Box::new(store)).expect("boot");
+        hub.person_mail_index_mut().ingest_address_book(vec![
+            AddressBookEntry {
+                source_id: "work-book".into(),
+                display_name: "Ada".into(),
+                emails: vec!["ada@work.example".into()],
+                phones: Vec::new(),
+                context: ContextKind::Work,
+            },
+            AddressBookEntry {
+                source_id: "work-book".into(),
+                display_name: "Cam".into(),
+                emails: Vec::new(),
+                phones: vec!["+41791234567".into()],
+                context: ContextKind::Work,
+            },
+        ]);
+        hub.set_context_filter(ContextFilter::Work);
+        hub.cached_conversations.push(ConversationSummary {
+            id: "19:ada".into(),
+            account_id: org.clone(),
+            context: ContextKind::Work,
+            kind: ConversationKind::Direct,
+            title: "Ada".into(),
+            unread_count: 0,
+            latest_line: String::new(),
+            presence: None,
+            direct_participant_email: Some("ada@work.example".into()),
+        });
+        hub.note_live_session(org.clone(), 9222);
+        hub.note_live_session(sip.clone(), 9223);
+        hub.attach_org_library_chat(
+            TeamsOrgLibraryChat::connected(org.clone(), Vec::new())
+                .with_my_user_id("me-org")
+                .with_conversation_messages("19:ada", Vec::new(), 0)
+                .with_directory_hits(vec![DirectoryPerson {
+                    id: "unused".into(),
+                    account_id: org.clone(),
+                    display_name: "Nia".into(),
+                    email: Some("nia@org.example".into()),
+                }]),
+        );
+        hub.attach_call_provider(Box::new(ReadyCall {
+            account_id: org.clone(),
+            state: None,
+        }));
+        hub.attach_call_provider(Box::new(ReadyCall {
+            account_id: sip.clone(),
+            state: None,
+        }));
+        hub.set_calls_people_search_text("a");
+        let ada_paths = match &hub.calls_people_rows()[0] {
+            CallsPeopleRow::Person {
+                display_name,
+                paths,
+                ..
+            } => {
+                assert_eq!(display_name, "Ada");
+                paths.len()
+            }
+            CallsPeopleRow::Directory { .. } => panic!("Ada was listed as a DirectoryPerson"),
+        };
+        assert_eq!(ada_paths, 3);
+
+        hub.choose_calls_people_row(0).expect("row click");
+        assert!(hub.open_thread().is_none());
+        assert!(hub.active_call_conversation_id().is_none());
+        assert!(hub.person_sheet().is_none());
+        assert!(!hub.active_call_camera());
+
+        hub.choose_calls_people_path(0, 0).expect("chat button");
+        assert_eq!(
+            hub.open_thread().map(|open| open.conversation_id.as_str()),
+            Some("19:ada")
+        );
+        assert!(hub.active_call_conversation_id().is_none());
+        assert!(hub.person_sheet().is_none());
+
+        hub.choose_calls_people_path(0, 1).expect("audio button");
+        assert_eq!(hub.active_call_conversation_id(), Some("19:ada"));
+        assert!(!hub.active_call_camera());
+        assert!(hub.person_sheet().is_none());
+        hub.hangup_call(&org).expect("hang up audio");
+
+        hub.choose_calls_people_path(0, 2).expect("video button");
+        assert_eq!(hub.active_call_conversation_id(), Some("19:ada"));
+        assert!(hub.active_call_camera());
+        assert!(hub.person_sheet().is_none());
+        hub.hangup_call(&org).expect("hang up video");
+
+        let cam_paths = match &hub.calls_people_rows()[1] {
+            CallsPeopleRow::Person {
+                display_name,
+                paths,
+                ..
+            } => {
+                assert_eq!(display_name, "Cam");
+                paths.len()
+            }
+            CallsPeopleRow::Directory { .. } => panic!("Cam was listed as a DirectoryPerson"),
+        };
+        assert_eq!(cam_paths, 1);
+        hub.choose_calls_people_row(1).expect("the one path");
+        assert_eq!(hub.active_call_account(), Some(&sip));
+        assert!(!hub.active_call_camera());
+        assert!(hub.person_sheet().is_none());
     }
 
     #[test]

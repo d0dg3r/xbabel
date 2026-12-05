@@ -247,6 +247,7 @@ pub struct DirectCallActions {
 
 /// One row in the compact **DirectoryPerson** search dropdown (Call toolbar & Chats).
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[cfg_attr(not(test), allow(dead_code))]
 pub struct DirectoryDropdownRow {
     pub directory_person: xbabel_core::DirectoryPerson,
     pub context: ContextKind,
@@ -1569,6 +1570,7 @@ impl HubController {
         &self.directory_hits
     }
 
+    #[cfg_attr(not(test), allow(dead_code))]
     pub fn directory_search_query(&self) -> &str {
         &self.directory_search_query
     }
@@ -1599,6 +1601,7 @@ impl HubController {
             .unwrap_or(ContextKind::Work)
     }
 
+    #[cfg_attr(not(test), allow(dead_code))]
     fn link_directory_hit(
         &self,
         directory_person: xbabel_core::DirectoryPerson,
@@ -1615,6 +1618,7 @@ impl HubController {
     }
 
     /// Search live **DirectoryPerson**s across all enabled Org & Personal Accounts matching the active **Context**.
+    #[cfg_attr(not(test), allow(dead_code))]
     pub fn search_directory_in_context(
         &mut self,
         query: &str,
@@ -1677,6 +1681,7 @@ impl HubController {
     }
 
     /// Context-filtered rows currently visible inside the compact **DirectoryPerson** dropdown.
+    #[cfg_attr(not(test), allow(dead_code))]
     pub fn visible_directory_dropdown_rows(&self) -> Vec<DirectoryDropdownRow> {
         self.directory_hits
             .iter()
@@ -1741,6 +1746,7 @@ impl HubController {
     }
 
     /// Open a **DirectoryPerson** from the compact dropdown, closing it and focusing the 1:1 **Conversation**.
+    #[cfg_attr(not(test), allow(dead_code))]
     pub fn open_directory_person_from_dropdown(
         &mut self,
         person: &xbabel_core::DirectoryPerson,
@@ -3322,6 +3328,7 @@ impl HubController {
     }
 
     /// Direct **Anrufen** (Audio) and **Video** actions for a **DirectoryPerson** hit.
+    #[cfg_attr(not(test), allow(dead_code))]
     pub fn directory_person_call_actions(
         &self,
         person: &xbabel_core::DirectoryPerson,
