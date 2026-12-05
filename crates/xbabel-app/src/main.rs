@@ -162,6 +162,8 @@ struct XbabelHubView {
     _directory_search_sub: Subscription,
     personen_search_input: Entity<InputState>,
     _personen_search_sub: Subscription,
+    neuer_chat_input: Entity<InputState>,
+    _neuer_chat_sub: Subscription,
     dial_input: Entity<InputState>,
     _dial_sub: Subscription,
     ed_repeat: SimpleRepeat,
@@ -250,6 +252,18 @@ impl XbabelHubView {
         );
         let personen_search_input =
             cx.new(|cx| InputState::new(window, cx).placeholder(hub.personen_search_placeholder()));
+        let neuer_chat_input =
+            cx.new(|cx| InputState::new(window, cx).placeholder(hub.neuer_chat_placeholder()));
+        let _neuer_chat_sub = cx.subscribe(
+            &neuer_chat_input,
+            |this: &mut Self, input, event: &InputEvent, cx| {
+                if matches!(event, InputEvent::Change) {
+                    let query = input.read(cx).value().to_string();
+                    this.hub.set_neuer_chat_text(&query);
+                    cx.notify();
+                }
+            },
+        );
         let _personen_search_sub = cx.subscribe(
             &personen_search_input,
             |this: &mut Self, input, event: &InputEvent, cx| {
@@ -444,6 +458,8 @@ impl XbabelHubView {
             _directory_search_sub,
             personen_search_input,
             _personen_search_sub,
+            neuer_chat_input,
+            _neuer_chat_sub,
             dial_input,
             _dial_sub,
             ed_repeat: SimpleRepeat::None,

@@ -471,6 +471,27 @@ impl HubController {
         }
     }
 
+    pub fn neuer_chat_label(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => "Neuer Chat",
+            InterfaceLanguage::English => "New chat",
+        }
+    }
+
+    pub fn neuer_chat_cancel_label(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => "Abbrechen",
+            InterfaceLanguage::English => "Cancel",
+        }
+    }
+
+    pub fn neuer_chat_placeholder(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => "Person oder DirectoryPerson suchen …",
+            InterfaceLanguage::English => "Search a Person or DirectoryPerson …",
+        }
+    }
+
     pub fn personen_search_placeholder(&self) -> &'static str {
         match self.interface_language {
             InterfaceLanguage::German => "Personen suchen …",

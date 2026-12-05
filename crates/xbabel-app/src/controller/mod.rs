@@ -330,6 +330,12 @@ pub struct HubController {
     personen_directory_hits: Vec<xbabel_core::DirectoryPerson>,
     /// Directory failure for the current **Personen** search. The **Person** list stays.
     personen_search_error: Option<String>,
+    /// **Neuer Chat** replaces the conversation list until cancel or a started 1:1.
+    neuer_chat_open: bool,
+    /// Search text for **Neuer Chat**. Separate from **Personen** and Calls.
+    neuer_chat_text: String,
+    /// **DirectoryPerson** hits for the current **Neuer Chat** text.
+    neuer_chat_directory_hits: Vec<xbabel_core::DirectoryPerson>,
     /// **Account**s recorded on a **Person**. Search does not write this.
     kept_accounts: HashMap<PersonId, Vec<AccountId>>,
     directory_dropdown_open: bool,
@@ -370,7 +376,7 @@ mod interface_language;
 mod notification_sound;
 mod palette;
 mod people;
-pub(crate) use people::PersonenListEntry;
+pub(crate) use people::{NeuerChatRow, PersonenListEntry};
 mod session_lifecycle;
 mod settings;
 mod settings_accounts;
@@ -572,6 +578,9 @@ impl HubController {
             personen_search_text: String::new(),
             personen_directory_hits: Vec::new(),
             personen_search_error: None,
+            neuer_chat_open: false,
+            neuer_chat_text: String::new(),
+            neuer_chat_directory_hits: Vec::new(),
             kept_accounts: HashMap::new(),
             directory_dropdown_open: false,
             scheduled_messages: Vec::new(),

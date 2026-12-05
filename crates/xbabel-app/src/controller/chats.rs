@@ -1577,6 +1577,11 @@ impl HubController {
         self.directory_dropdown_open
     }
 
+    /// The conversation list does not keep a people search. Calls still uses the directory dropdown.
+    pub fn conversation_list_shows_people_search(&self) -> bool {
+        false
+    }
+
     pub fn open_directory_dropdown(&mut self) {
         self.directory_dropdown_open = true;
     }
