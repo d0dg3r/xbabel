@@ -31,6 +31,36 @@ pub trait UrlOpener: Send + Sync {
     fn open_url(&self, url: &str) -> Result<(), ProviderError>;
 }
 
+/// What the tray paints for one Hub moment.
+///
+/// The icon stays shown on one xbabel glyph. Idle is not a status the desktop may hide.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TraySnapshot {
+    pub shown: bool,
+    pub glyph: &'static str,
+    /// True only while a Call is ringing.
+    pub attention: bool,
+    /// True while a Call is dialing or connected.
+    pub call_emblem: bool,
+    /// Absent at zero. The count of Conversations and Channels with unread, not a sum of those counts.
+    pub unread_text: Option<String>,
+    /// Always `xbabel`, in either InterfaceLanguage.
+    pub tooltip: &'static str,
+}
+
+impl Default for TraySnapshot {
+    fn default() -> Self {
+        Self {
+            shown: true,
+            glyph: "xbabel",
+            attention: false,
+            call_emblem: false,
+            unread_text: None,
+            tooltip: "xbabel",
+        }
+    }
+}
+
 /// Visual state for the system tray (telephony-focus).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum TrayState {
@@ -87,7 +117,7 @@ pub fn tray_pointer_decision(pointer: TrayPointer) -> TrayPointerDecision {
 
 /// Platform tray surface. Production uses StatusNotifier; tests use `RecordingTray`.
 pub trait Tray {
-    fn set_state(&mut self, state: TrayState);
+    fn set_state(&mut self, snapshot: TraySnapshot);
     fn note_action(&mut self, action: TrayAction);
 }
 
@@ -99,13 +129,20 @@ pub struct RecordingTray {
 
 #[derive(Debug, Default)]
 struct RecordingTrayLog {
-    state: TrayState,
+    snapshot: TraySnapshot,
     actions: Vec<TrayAction>,
 }
 
 impl RecordingTray {
     pub fn state(&self) -> TrayState {
-        self.inner.lock().expect("tray").state
+        let snapshot = self.inner.lock().expect("tray").snapshot.clone();
+        if snapshot.attention {
+            TrayState::Ringing
+        } else if snapshot.call_emblem {
+            TrayState::InCall
+        } else {
+            TrayState::Idle
+        }
     }
 
     pub fn actions(&self) -> Vec<TrayAction> {
@@ -114,8 +151,8 @@ impl RecordingTray {
 }
 
 impl Tray for RecordingTray {
-    fn set_state(&mut self, state: TrayState) {
-        self.inner.lock().expect("tray").state = state;
+    fn set_state(&mut self, snapshot: TraySnapshot) {
+        self.inner.lock().expect("tray").snapshot = snapshot;
     }
 
     fn note_action(&mut self, action: TrayAction) {

@@ -1002,6 +1002,39 @@ impl HubController {
         self.dispatch_tray_action(action)
     }
 
+    /// Tray icon for the whole run: shown, on the one xbabel glyph.
+    /// Ringing asks for attention and carries no call emblem.
+    #[cfg_attr(not(test), allow(dead_code))]
+    pub fn tray_snapshot(&self) -> xbabel_core::TraySnapshot {
+        let state = self.call_banner.as_ref().map(|banner| banner.state);
+        let attention = state == Some(CallState::RingingIncoming);
+        let call_emblem = matches!(state, Some(CallState::Dialing | CallState::Connected));
+        let unread_rows = u32::try_from(
+            self.cached_conversations
+                .iter()
+                .filter(|chat| chat.unread_count > 0)
+                .count()
+                + self
+                    .cached_channels
+                    .iter()
+                    .filter(|channel| channel.unread_count > 0)
+                    .count(),
+        )
+        .unwrap_or(u32::MAX);
+        xbabel_core::TraySnapshot {
+            shown: true,
+            glyph: "xbabel",
+            attention,
+            call_emblem,
+            unread_text: match unread_rows {
+                0 => None,
+                100.. => Some("99+".to_string()),
+                count => Some(count.to_string()),
+            },
+            tooltip: "xbabel",
+        }
+    }
+
     /// The Hub window starts visible. Attaching the tray does not hide it.
     pub fn hub_window_visible(&self) -> bool {
         self.hub_window_visible
@@ -1018,13 +1051,9 @@ impl HubController {
 
     #[cfg_attr(not(test), allow(dead_code))]
     pub fn sync_tray(&mut self) {
-        let state = match self.call_banner.as_ref().map(|b| b.state) {
-            Some(CallState::RingingIncoming) => xbabel_core::TrayState::Ringing,
-            Some(CallState::Dialing) | Some(CallState::Connected) => xbabel_core::TrayState::InCall,
-            _ => xbabel_core::TrayState::Idle,
-        };
+        let snapshot = self.tray_snapshot();
         if let Some(tray) = self.tray.as_mut() {
-            tray.set_state(state);
+            tray.set_state(snapshot);
         }
     }
 
@@ -8910,5 +8939,243 @@ mod tests {
         let sheet = hub.person_sheet().expect("person sheet opened");
         assert_eq!(sheet.display_name, "Mara Lindner");
         assert_eq!(sheet.email.as_deref(), Some("mara@acme.example"));
+    }
+
+    #[test]
+    fn hidden_idle_hub_keeps_the_tray_icon_on_the_xbabel_glyph() {
+        use xbabel_core::{TrayPointer, tray_pointer_decision};
+
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+        hub.apply_window_visibility(tray_pointer_decision(TrayPointer::Close));
+
+        assert!(!hub.hub_window_visible());
+        assert!(hub.call_banner().is_none());
+        let snapshot = hub.tray_snapshot();
+        assert!(snapshot.shown);
+        assert_eq!(snapshot.glyph, "xbabel");
+    }
+
+    #[test]
+    fn ringing_call_asks_for_tray_attention_without_a_call_emblem() {
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+        hub.receive_incoming_call(&AccountId("work".into()), 12);
+
+        let snapshot = hub.tray_snapshot();
+        assert!(snapshot.shown);
+        assert_eq!(snapshot.glyph, "xbabel");
+        assert!(snapshot.attention);
+        assert!(!snapshot.call_emblem);
+    }
+
+    #[test]
+    fn dialing_call_shows_the_tray_call_emblem_without_attention() {
+        use xbabel_core::CallState;
+
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+        hub.apply_reported_call(AccountId("work".into()), Some(CallState::Dialing));
+
+        let snapshot = hub.tray_snapshot();
+        assert!(snapshot.shown);
+        assert_eq!(snapshot.glyph, "xbabel");
+        assert!(!snapshot.attention);
+        assert!(snapshot.call_emblem);
+    }
+
+    #[test]
+    fn connected_call_shows_the_tray_call_emblem_without_attention() {
+        use xbabel_core::CallState;
+
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+        hub.apply_reported_call(AccountId("work".into()), Some(CallState::Connected));
+
+        let snapshot = hub.tray_snapshot();
+        assert!(snapshot.shown);
+        assert_eq!(snapshot.glyph, "xbabel");
+        assert!(!snapshot.attention);
+        assert!(snapshot.call_emblem);
+    }
+
+    #[test]
+    fn meeting_stage_alone_leaves_the_tray_glyph_plain() {
+        use xbabel_core::{MeetingLink, MeetingPlatform, UnifiedEvent};
+
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+        hub.cached_events.push(UnifiedEvent {
+            id: "standup".into(),
+            title: "Standup".into(),
+            meeting_links: vec![MeetingLink {
+                platform: MeetingPlatform::Jitsi,
+                url: "https://meet.jit.si/standup".into(),
+            }],
+            ..UnifiedEvent::default()
+        });
+        hub.join_event_meeting("standup", 1_700_000_000)
+            .expect("join");
+
+        assert!(hub.active_stage().is_some());
+        assert!(hub.call_banner().is_none());
+        let snapshot = hub.tray_snapshot();
+        assert!(snapshot.shown);
+        assert_eq!(snapshot.glyph, "xbabel");
+        assert!(!snapshot.attention);
+        assert!(!snapshot.call_emblem);
+    }
+
+    #[test]
+    fn tray_unread_text_counts_conversations_and_channels_in_every_context() {
+        use xbabel_core::ContextFilter;
+
+        let work = AccountId("work".into());
+        let personal = AccountId("personal".into());
+        let config = HubConfig {
+            accounts: vec![
+                AccountConfig {
+                    id: work.clone(),
+                    display_name: "Arbeit".into(),
+                    provider: ProviderKind::TeamsOrg,
+                    context: ContextKind::Work,
+                },
+                AccountConfig {
+                    id: personal.clone(),
+                    display_name: "Privat".into(),
+                    provider: ProviderKind::TeamsPersonal,
+                    context: ContextKind::Personal,
+                },
+            ],
+            ..HubConfig::default()
+        };
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(config, Box::new(store)).expect("boot");
+        hub.set_context_filter(ContextFilter::Work);
+        hub.cached_conversations.push(direct_summary(&work, "ada", ContextKind::Work, 4));
+        hub.cached_conversations
+            .push(direct_summary(&personal, "mia", ContextKind::Personal, 100));
+        hub.cached_conversations
+            .push(direct_summary(&work, "bob", ContextKind::Work, 0));
+        hub.cached_channels
+            .push(channel_summary(&work, "ops", 2));
+        hub.cached_channels
+            .push(channel_summary(&personal, "family", 0));
+
+        assert_eq!(hub.tray_snapshot().unread_text.as_deref(), Some("3"));
+    }
+
+    #[test]
+    fn tray_unread_text_is_absent_when_nothing_is_unread() {
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+        hub.cached_conversations.push(direct_summary(
+            &AccountId("work".into()),
+            "ada",
+            ContextKind::Work,
+            0,
+        ));
+
+        assert_eq!(hub.tray_snapshot().unread_text, None);
+    }
+
+    #[test]
+    fn tray_unread_text_shows_99_plus_from_100() {
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+        let account = AccountId("work".into());
+        for index in 0..100 {
+            hub.cached_conversations.push(direct_summary(
+                &account,
+                &index.to_string(),
+                ContextKind::Work,
+                1,
+            ));
+        }
+
+        assert_eq!(hub.tray_snapshot().unread_text.as_deref(), Some("99+"));
+    }
+
+    #[test]
+    fn tray_unread_text_shows_the_count_through_99() {
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+        let account = AccountId("work".into());
+        for index in 0..99 {
+            hub.cached_conversations.push(direct_summary(
+                &account,
+                &index.to_string(),
+                ContextKind::Work,
+                1,
+            ));
+        }
+
+        assert_eq!(hub.tray_snapshot().unread_text.as_deref(), Some("99"));
+    }
+
+    #[test]
+    fn tray_unread_text_stays_during_quiet_hours() {
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+        hub.config.work_quiet_hours.enabled = true;
+        hub.config.work_quiet_hours.active_start_hour = 0;
+        hub.config.work_quiet_hours.active_end_hour = 0;
+        hub.config.personal_quiet_hours.enabled = true;
+        hub.config.personal_quiet_hours.active_start_hour = 0;
+        hub.config.personal_quiet_hours.active_end_hour = 0;
+        hub.cached_conversations.push(direct_summary(
+            &AccountId("work".into()),
+            "ada",
+            ContextKind::Work,
+            3,
+        ));
+
+        assert_eq!(hub.tray_snapshot().unread_text.as_deref(), Some("1"));
+    }
+
+    #[test]
+    fn tray_tooltip_is_xbabel_in_german_and_english() {
+        use xbabel_core::InterfaceLanguage;
+
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+        hub.set_interface_language(InterfaceLanguage::German)
+            .expect("german");
+        assert_eq!(hub.interface_language(), InterfaceLanguage::German);
+        assert_eq!(hub.tray_snapshot().tooltip, "xbabel");
+
+        hub.set_interface_language(InterfaceLanguage::English)
+            .expect("english");
+        assert_eq!(hub.interface_language(), InterfaceLanguage::English);
+        assert_eq!(hub.tray_snapshot().tooltip, "xbabel");
+    }
+
+    fn direct_summary(
+        account_id: &AccountId,
+        id: &str,
+        context: ContextKind,
+        unread_count: u32,
+    ) -> ConversationSummary {
+        ConversationSummary {
+            id: id.into(),
+            account_id: account_id.clone(),
+            context,
+            kind: ConversationKind::Direct,
+            title: id.into(),
+            unread_count,
+            latest_line: String::new(),
+            presence: None,
+            direct_participant_email: None,
+        }
+    }
+
+    fn channel_summary(account_id: &AccountId, id: &str, unread_count: u32) -> ChannelSummary {
+        ChannelSummary {
+            id: id.into(),
+            account_id: account_id.clone(),
+            title: id.into(),
+            unread_count,
+            latest_line: String::new(),
+        }
     }
 }

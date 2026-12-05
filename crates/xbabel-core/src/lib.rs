@@ -44,7 +44,8 @@ pub use person_mail::{
 pub use platform::{
     HotkeyBinding, HotkeyId, Hotkeys, ManagedProcess, OsProcessSpawner, ProcessCommand,
     ProcessSpawner, RecordingHotkeys, RecordingProcessSpawner, RecordingTray, RecordingUrlOpener,
-    Tray, TrayAction, TrayPointer, TrayPointerDecision, TrayState, UrlOpener, XdgUrlOpener,
+    Tray, TrayAction, TrayPointer, TrayPointerDecision, TraySnapshot, TrayState, UrlOpener,
+    XdgUrlOpener,
     tray_pointer_decision,
 };
 pub use profile_lock::ChromiumProfileLock;

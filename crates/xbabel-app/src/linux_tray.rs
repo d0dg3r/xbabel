@@ -15,9 +15,11 @@ use crate::linux_dbus::{
     parse_string, push_field, push_i32, push_sig, push_str, push_u32, read_message, unix_bus_path,
     write_message,
 };
-use xbabel_core::{Tray, TrayAction, TrayState};
+use xbabel_core::{Tray, TrayAction, TraySnapshot};
 
 const STATUS_NOTIFIER_ID: &str = "xbabel";
+/// Overlay drawn on the xbabel glyph while a Call is dialing or connected.
+const CALL_EMBLEM_ICON: &str = "phone";
 const ITEM_PATH: &str = "/StatusNotifierItem";
 const ITEM_INTERFACE: &str = "org.kde.StatusNotifierItem";
 const WATCHER_NAME: &str = "org.kde.StatusNotifierWatcher";
@@ -57,10 +59,15 @@ pub struct RecordingStatusNotifier {
     inner: Arc<Mutex<StatusNotifierItem>>,
 }
 
-#[derive(Default)]
+#[derive(Clone, Default)]
 pub(crate) struct StatusNotifierItem {
     id: String,
     status: String,
+    icon_name: String,
+    overlay_icon_name: String,
+    attention_icon_name: String,
+    tooltip: String,
+    label: String,
 }
 
 #[cfg(test)]
@@ -131,13 +138,27 @@ struct StatusNotifierTray {
 }
 
 impl Tray for StatusNotifierTray {
-    fn set_state(&mut self, state: TrayState) {
-        let status = match state {
-            TrayState::Idle => "Passive",
-            TrayState::Ringing => "NeedsAttention",
-            TrayState::InCall => "Active",
+    fn set_state(&mut self, snapshot: TraySnapshot) {
+        let status = if snapshot.attention {
+            "NeedsAttention"
+        } else if snapshot.shown {
+            "Active"
+        } else {
+            "Passive"
         };
-        self.inner.lock().expect("notifier").status = status.to_string();
+        {
+            let mut item = self.inner.lock().expect("notifier");
+            item.status = status.to_string();
+            item.icon_name = snapshot.glyph.to_string();
+            item.overlay_icon_name = if snapshot.call_emblem {
+                CALL_EMBLEM_ICON.to_string()
+            } else {
+                String::new()
+            };
+            item.attention_icon_name = snapshot.glyph.to_string();
+            item.tooltip = snapshot.tooltip.to_string();
+            item.label = snapshot.unread_text.unwrap_or_default();
+        }
         if let Some(poke) = &self.poke {
             let _ = poke.send(());
         }
@@ -164,7 +185,11 @@ fn connect_status_notifier(address: &str) -> Option<StatusNotifierTray> {
     request_name(&mut stream, &mut serial, &name).ok()?;
     let inner = Arc::new(Mutex::new(StatusNotifierItem {
         id: STATUS_NOTIFIER_ID.to_string(),
-        status: "Passive".to_string(),
+        status: "Active".to_string(),
+        icon_name: STATUS_NOTIFIER_ID.to_string(),
+        attention_icon_name: STATUS_NOTIFIER_ID.to_string(),
+        tooltip: STATUS_NOTIFIER_ID.to_string(),
+        ..StatusNotifierItem::default()
     }));
     let (poke_tx, poke_rx) = mpsc::channel();
     let (ready_tx, ready_rx) = mpsc::channel();
@@ -284,7 +309,7 @@ fn register_item(stream: &mut UnixStream, serial: &mut u32, name: &str) -> std::
         &signal_fields("NewStatus", "s"),
         &{
             let mut body = Vec::new();
-            push_str(&mut body, "Passive");
+            push_str(&mut body, "Active");
             body
         },
     );
@@ -325,13 +350,16 @@ fn publish_status(stream: &mut UnixStream, serial: &mut u32, status: &str) -> st
         &signal_fields("NewStatus", "s"),
         &body,
     )?;
-    write_message(
-        stream,
-        4,
-        next_serial(serial),
-        &signal_fields("NewIcon", ""),
-        &[],
-    )
+    for member in ["NewIcon", "NewOverlayIcon", "NewAttentionIcon", "NewToolTip"] {
+        write_message(
+            stream,
+            4,
+            next_serial(serial),
+            &signal_fields(member, ""),
+            &[],
+        )?;
+    }
+    Ok(())
 }
 
 fn reply_to_call(
@@ -378,8 +406,8 @@ fn reply_to_call(
         let Some(property) = parse_string(&message.body, &mut index) else {
             return unknown_method(stream, serial, message.serial);
         };
-        let (id, status) = notifier_snapshot(shared);
-        let Some(value) = property_value(&id, &status, &property) else {
+        let item = notifier_snapshot(shared);
+        let Some(value) = property_value(&item, &property) else {
             return unknown_method(stream, serial, message.serial);
         };
         let mut body = Vec::new();
@@ -387,11 +415,11 @@ fn reply_to_call(
         return method_return(stream, serial, message.serial, "v", &body);
     }
     if member == "GetAll" && (interface.is_empty() || interface.ends_with("Properties")) {
-        let (id, status) = notifier_snapshot(shared);
+        let item = notifier_snapshot(shared);
         let mut body = Vec::new();
         push_str(&mut body, ITEM_INTERFACE);
         let (len_at, start) = begin_array(&mut body, 8);
-        for (key, value) in item_properties(&id, &status) {
+        for (key, value) in item_properties(&item) {
             align_to(&mut body, 8);
             push_str(&mut body, key);
             push_property_variant(&mut body, &value);
@@ -461,38 +489,46 @@ enum PropValue {
     Path(&'static str),
     Bool(bool),
     I32(i32),
+    ToolTip { icon: String, title: String },
 }
 
-fn notifier_snapshot(shared: &Arc<Mutex<StatusNotifierItem>>) -> (String, String) {
-    let item = shared.lock().expect("notifier");
-    (item.id.clone(), item.status.clone())
+fn notifier_snapshot(shared: &Arc<Mutex<StatusNotifierItem>>) -> StatusNotifierItem {
+    shared.lock().expect("notifier").clone()
 }
 
-fn item_properties(id: &str, status: &str) -> Vec<(&'static str, PropValue)> {
+fn item_properties(item: &StatusNotifierItem) -> Vec<(&'static str, PropValue)> {
     vec![
         ("Category", PropValue::Str("Communications".into())),
-        ("Id", PropValue::Str(id.to_string())),
-        ("Title", PropValue::Str(id.to_string())),
-        ("Status", PropValue::Str(status.to_string())),
-        ("IconName", PropValue::Str(icon_name(status).into())),
+        ("Id", PropValue::Str(item.id.clone())),
+        ("Title", PropValue::Str(item.id.clone())),
+        ("Status", PropValue::Str(item.status.clone())),
+        ("IconName", PropValue::Str(item.icon_name.clone())),
+        (
+            "OverlayIconName",
+            PropValue::Str(item.overlay_icon_name.clone()),
+        ),
+        (
+            "AttentionIconName",
+            PropValue::Str(item.attention_icon_name.clone()),
+        ),
+        (
+            "ToolTip",
+            PropValue::ToolTip {
+                icon: item.icon_name.clone(),
+                title: item.tooltip.clone(),
+            },
+        ),
+        ("XAyatanaLabel", PropValue::Str(item.label.clone())),
         ("ItemIsMenu", PropValue::Bool(false)),
         ("Menu", PropValue::Path(MENU_PATH)),
         ("WindowId", PropValue::I32(0)),
     ]
 }
 
-fn property_value(id: &str, status: &str, name: &str) -> Option<PropValue> {
-    item_properties(id, status)
+fn property_value(item: &StatusNotifierItem, name: &str) -> Option<PropValue> {
+    item_properties(item)
         .into_iter()
         .find_map(|(key, value)| (key == name).then_some(value))
-}
-
-fn icon_name(status: &str) -> &'static str {
-    if status == "NeedsAttention" || status == "Active" {
-        "call-start"
-    } else {
-        "user-available"
-    }
 }
 
 fn push_property_variant(buf: &mut Vec<u8>, value: &PropValue) {
@@ -512,6 +548,15 @@ fn push_property_variant(buf: &mut Vec<u8>, value: &PropValue) {
         PropValue::I32(number) => {
             push_sig(buf, "i");
             push_i32(buf, *number);
+        }
+        PropValue::ToolTip { icon, title } => {
+            push_sig(buf, "(sa(iiay)ss)");
+            align_to(buf, 8);
+            push_str(buf, icon);
+            let (len_at, start) = begin_array(buf, 8);
+            end_array(buf, len_at, start);
+            push_str(buf, title);
+            push_str(buf, "");
         }
     }
 }
@@ -601,7 +646,7 @@ mod tests {
         install_at_linux_hub_start(&mut hub, notifier.session());
         assert!(hub.tray_service_missing().is_none());
         assert_eq!(notifier.item_id(), "xbabel");
-        assert_eq!(notifier.status(), "Passive");
+        assert_eq!(notifier.status(), "Active");
 
         hub.receive_incoming_call(&account_id, 10);
         hub.sync_tray();
@@ -685,7 +730,8 @@ mod tests {
             .expect("server timeout");
         let shared = Arc::new(Mutex::new(super::StatusNotifierItem {
             id: "xbabel".into(),
-            status: "Passive".into(),
+            status: "Active".into(),
+            ..super::StatusNotifierItem::default()
         }));
         let (_poke_tx, poke_rx) = std::sync::mpsc::channel();
         let item = Arc::clone(&shared);
