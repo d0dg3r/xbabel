@@ -6,11 +6,11 @@
 
 **Touches:** `crates/xbabel-core/src/domain.rs`, `crates/xbabel-app/src/controller/mod.rs`, `crates/xbabel-app/src/controller/chats.rs`, `crates/xbabel-app/src/controller/frame.rs`, `crates/xbabel-app/src/controller/startup.rs`, `crates/xbabel-app/src/ui_calendar.rs`, `crates/xbabel-app/src/main.rs`, `crates/xbabel-app/src/surface.rs`, `assets/icons/lucide/hash.svg`
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] The **Hub** rail inserts Channels after Groups, shortcut 5, hover «Kanäle» / «Channels», hash glyph. **Personen** stays immediately after Channels, shortcut 6, with «Personen» / «People» and its existing people glyph. **Calls**, Drafts, and **Settings** become 7, 8, and 9.
-- [ ] The Channels list shows **Channel** title, **Account** badge, latest line, and unread count. Chats and Groups show no **Channel** row and no «Kanäle» heading.
-- [ ] The Channels badge sums **Channel** unread counts in the active **Context** and is absent at zero. The icon stays when the **Context** has no **Channel**.
-- [ ] Storing Channels as the launch section reads back as Channels. A stored `personen` value still opens **Personen**. A stored launch value the **Hub** does not know still opens Today.
-- [ ] The tray unread number still counts **Conversation**s plus **Channel**s with a non-zero unread count, in every **Context**.
-- [ ] Headless test on `HubController`. No window.
+- [x] The **Hub** rail inserts Channels after Groups, shortcut 5, hover «Kanäle» / «Channels», hash glyph. **Personen** stays immediately after Channels, shortcut 6, with «Personen» / «People» and its existing people glyph. **Calls**, Drafts, and **Settings** become 7, 8, and 9.
+- [x] The Channels list shows **Channel** title, **Account** badge, latest line, and unread count. Chats and Groups show no **Channel** row and no «Kanäle» heading.
+- [x] The Channels badge sums **Channel** unread counts in the active **Context** and is absent at zero. The icon stays when the **Context** has no **Channel**.
+- [x] Storing Channels as the launch section reads back as Channels. A stored `personen` value still opens **Personen**. A stored launch value the **Hub** does not know still opens Today.
+- [x] The tray unread number still counts **Conversation**s plus **Channel**s with a non-zero unread count, in every **Context**.
+- [x] Headless test on `HubController`. No window.

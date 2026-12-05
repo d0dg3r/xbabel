@@ -37,6 +37,7 @@ impl HubController {
             xbabel_core::HubLaunchSection::Calendar => HubSection::Calendar,
             xbabel_core::HubLaunchSection::Chats => HubSection::Chats,
             xbabel_core::HubLaunchSection::Groups => HubSection::Groups,
+            xbabel_core::HubLaunchSection::Channels => HubSection::Channels,
             xbabel_core::HubLaunchSection::Personen => HubSection::Personen,
             xbabel_core::HubLaunchSection::Calls => HubSection::Calls,
             xbabel_core::HubLaunchSection::Drafts => HubSection::Drafts,
@@ -52,6 +53,7 @@ impl HubController {
             HubSection::Calendar => xbabel_core::HubLaunchSection::Calendar,
             HubSection::Chats => xbabel_core::HubLaunchSection::Chats,
             HubSection::Groups => xbabel_core::HubLaunchSection::Groups,
+            HubSection::Channels => xbabel_core::HubLaunchSection::Channels,
             HubSection::Personen => xbabel_core::HubLaunchSection::Personen,
             HubSection::Calls => xbabel_core::HubLaunchSection::Calls,
             HubSection::Drafts => xbabel_core::HubLaunchSection::Drafts,
@@ -194,6 +196,27 @@ active_end_hour = 18
     }
 
     #[test]
+    fn setting_the_launch_section_to_channels_stores_channels() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let path = dir.path().join("config.toml");
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot_with_secrets(
+            HubConfig::default(),
+            Some(path.clone()),
+            Box::new(store),
+            Box::new(xbabel_store::InMemorySecretStore::default()),
+        )
+        .expect("boot");
+        hub.set_hub_launch_section(HubSection::Channels)
+            .expect("store Channels");
+        assert_eq!(hub.hub_launch_section(), HubSection::Channels);
+        let reloaded = xbabel_store::load_config(&path).expect("reload launch section");
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let hub = HubController::boot(reloaded, Box::new(store)).expect("boot reloaded");
+        assert_eq!(hub.section(), HubSection::Channels);
+    }
+
+    #[test]
     fn setting_the_launch_section_to_chats_stores_chats() {
         let dir = tempfile::tempdir().expect("tempdir");
         let path = dir.path().join("config.toml");
@@ -235,6 +258,29 @@ active_end_hour = 18
         let store = SqliteHubStore::open_in_memory().expect("store");
         let hub = HubController::boot(config, Box::new(store)).expect("boot");
         assert_eq!(hub.hub_launch_section(), HubSection::Today);
+    }
+
+    #[test]
+    fn stored_personen_launch_value_opens_personen() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let path = dir.path().join("config.toml");
+        std::fs::write(
+            &path,
+            r#"
+default_jitsi_base_url = "https://meet.jit.si"
+launch_section = "personen"
+
+[work_quiet_hours]
+enabled = true
+active_start_hour = 8
+active_end_hour = 18
+"#,
+        )
+        .expect("write config with a personen launch section");
+        let config = xbabel_store::load_config(&path).expect("personen section still loads");
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let hub = HubController::boot(config, Box::new(store)).expect("boot");
+        assert_eq!(hub.section(), HubSection::Personen);
     }
 
     #[test]
@@ -358,6 +404,8 @@ active_end_hour = 18
                 HubSection::Calendar,
                 HubSection::Chats,
                 HubSection::Groups,
+                HubSection::Channels,
+                HubSection::Personen,
                 HubSection::Calls,
                 HubSection::Drafts,
                 HubSection::Settings,

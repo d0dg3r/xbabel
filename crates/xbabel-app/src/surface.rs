@@ -308,6 +308,7 @@ pub enum LucideIcon {
     Calendar,
     MessageSquare,
     Users,
+    Hash,
     Phone,
     FileText,
     Settings,
@@ -323,12 +324,13 @@ pub enum LucideIcon {
 
 #[allow(dead_code)]
 impl LucideIcon {
-    pub fn all() -> [Self; 15] {
+    pub fn all() -> [Self; 16] {
         [
             Self::Sun,
             Self::Calendar,
             Self::MessageSquare,
             Self::Users,
+            Self::Hash,
             Self::Phone,
             Self::FileText,
             Self::Settings,
@@ -349,6 +351,7 @@ impl LucideIcon {
             Self::Calendar => "icons/lucide/calendar.svg",
             Self::MessageSquare => "icons/lucide/message-square.svg",
             Self::Users => "icons/lucide/users.svg",
+            Self::Hash => "icons/lucide/hash.svg",
             Self::Phone => "icons/lucide/phone.svg",
             Self::FileText => "icons/lucide/file-text.svg",
             Self::Settings => "icons/lucide/settings.svg",
@@ -369,6 +372,7 @@ impl LucideIcon {
             Self::Calendar => include_str!("../../../assets/icons/lucide/calendar.svg"),
             Self::MessageSquare => include_str!("../../../assets/icons/lucide/message-square.svg"),
             Self::Users => include_str!("../../../assets/icons/lucide/users.svg"),
+            Self::Hash => include_str!("../../../assets/icons/lucide/hash.svg"),
             Self::Phone => include_str!("../../../assets/icons/lucide/phone.svg"),
             Self::FileText => include_str!("../../../assets/icons/lucide/file-text.svg"),
             Self::Settings => include_str!("../../../assets/icons/lucide/settings.svg"),
@@ -3622,6 +3626,7 @@ mod tests {
             LucideIcon::Calendar,
             LucideIcon::MessageSquare,
             LucideIcon::Users,
+            LucideIcon::Hash,
             LucideIcon::Phone,
             LucideIcon::FileText,
             LucideIcon::Settings,

@@ -432,10 +432,28 @@ impl XbabelHubView {
             .person_sheet()
             .is_some()
             .then(|| self.render_person_sheet(cx).into_any_element());
-        let list_rows = if self.hub.section() == HubSection::Groups {
+        let on_channels = self.hub.section() == HubSection::Channels;
+        let list_rows = if on_channels {
+            Vec::new()
+        } else if self.hub.section() == HubSection::Groups {
             self.hub.group_list_rows()
         } else {
             self.hub.chat_list_rows()
+        };
+        let channel_rows = if on_channels {
+            self.hub.channel_list_rows()
+        } else {
+            Vec::new()
+        };
+        let pane_heading = if on_channels {
+            self.hub.chats_channels_heading()
+        } else {
+            self.hub.chats_heading()
+        };
+        let list_empty = if on_channels {
+            channel_rows.is_empty()
+        } else {
+            list_rows.is_empty()
         };
         let count_changed = self.chat_list.item_count() != list_rows.len();
         if count_changed {
@@ -500,7 +518,7 @@ impl XbabelHubView {
                             .text_size(px(14.))
                             .font_weight(FontWeight::SEMIBOLD)
                             .text_color(text_primary)
-                            .child(self.hub.chats_heading()),
+                            .child(pane_heading),
                     )
                     .child(
                         h_flex()
@@ -666,9 +684,7 @@ impl XbabelHubView {
                         ))
                     })
                     .when(
-                        !self.hub.neuer_chat_replaces_conversation_list()
-                            && list_rows.is_empty()
-                            && channels.is_empty(),
+                        !self.hub.neuer_chat_replaces_conversation_list() && list_empty,
                         |el| {
                             let empty_label = if filter_active {
                                 self.hub.chats_empty_filtered_label()
@@ -689,7 +705,7 @@ impl XbabelHubView {
                         scroll.child(self.render_neuer_chat_hits(meta, &paints, cx))
                     })
                     .when(
-                        !self.hub.neuer_chat_replaces_conversation_list(),
+                        !self.hub.neuer_chat_replaces_conversation_list() && !on_channels,
                         |scroll| {
                             scroll.child({
                                 let rows = list_rows;
@@ -952,22 +968,12 @@ impl XbabelHubView {
                         },
                     )
                     .when(
-                        !self.hub.neuer_chat_replaces_conversation_list() && !channels.is_empty(),
+                        on_channels && !self.hub.neuer_chat_replaces_conversation_list(),
                         |list| {
-                            list.child(
-                                div()
-                                    .px(px(10.))
-                                    .pt(px(10.))
-                                    .pb(px(4.))
-                                    .text_size(px(11.))
-                                    .font_weight(FontWeight::MEDIUM)
-                                    .text_color(text_muted)
-                                    .child(self.hub.chats_channels_heading()),
-                            )
-                            .children(
-                                channels.iter().copied().enumerate().map(|(idx, channel)| {
-                                    let badge = self.hub.account_display_name(&channel.account_id);
-                                    let channel_id = channel.id.clone();
+                            list.children(channel_rows.into_iter().enumerate().map(
+                                |(idx, row)| {
+                                    let channel_id = row.channel_id.clone();
+                                    let unread = row.unread_count;
                                     div()
                                         .id(("channel-row", idx))
                                         .px(px(10.))
@@ -992,25 +998,34 @@ impl XbabelHubView {
                                                         .text_size(px(12.5))
                                                         .font_weight(FontWeight::MEDIUM)
                                                         .text_color(text_primary)
-                                                        .child(channel.title.clone()),
+                                                        .child(row.title),
                                                 )
                                                 .child(
                                                     div()
                                                         .flex_none()
                                                         .text_size(px(10.5))
                                                         .text_color(text_muted)
-                                                        .child(badge),
-                                                ),
+                                                        .child(row.account_badge),
+                                                )
+                                                .when(unread > 0, |line| {
+                                                    line.child(
+                                                        div()
+                                                            .flex_none()
+                                                            .text_size(px(10.5))
+                                                            .text_color(text_primary)
+                                                            .child(unread.to_string()),
+                                                    )
+                                                }),
                                         )
                                         .child(
                                             div()
                                                 .truncate()
                                                 .text_size(px(11.5))
                                                 .text_color(text_secondary)
-                                                .child(channel.latest_line.clone()),
+                                                .child(row.latest_line),
                                         )
-                                }),
-                            )
+                                },
+                            ))
                         },
                     ),
             )
@@ -1835,9 +1850,9 @@ impl XbabelHubView {
         let text_secondary = surface_rgba(surface::ObsidianText::Secondary.color());
         let text_muted = surface_rgba(surface::ObsidianText::Muted.color());
         let hover_bg = surface_rgba(surface::ObsidianElevation::Hover.color());
-        let presence_color = inspector.presence.map(|status| {
-            surface_rgba(surface::presence_status_color(status))
-        });
+        let presence_color = inspector
+            .presence
+            .map(|status| surface_rgba(surface::presence_status_color(status)));
 
         let heading = self.hub.chats_inspector_heading();
         let call_label = self.hub.chats_inspector_call_label();
@@ -4758,6 +4773,7 @@ impl XbabelHubView {
             HubSection::Settings => self.render_settings(cx).into_any_element(),
             HubSection::Chats => self.render_chats(cx).into_any_element(),
             HubSection::Groups => self.render_chats(cx).into_any_element(),
+            HubSection::Channels => self.render_chats(cx).into_any_element(),
             HubSection::Personen => self.render_personen(cx).into_any_element(),
             HubSection::Calls => self.render_calls(cx).into_any_element(),
             HubSection::Drafts => self.render_drafts(cx).into_any_element(),
@@ -4776,6 +4792,7 @@ impl XbabelHubView {
             self.hub.section(),
             HubSection::Chats
                 | HubSection::Groups
+                | HubSection::Channels
                 | HubSection::Personen
                 | HubSection::Calls
                 | HubSection::Settings
@@ -4960,6 +4977,7 @@ impl XbabelHubView {
                     | HubSection::Calendar
                     | HubSection::Chats
                     | HubSection::Groups
+                    | HubSection::Channels
                     | HubSection::Personen
                     | HubSection::Calls
                     | HubSection::Drafts

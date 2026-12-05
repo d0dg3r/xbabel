@@ -327,6 +327,16 @@ pub struct ChatListRow {
     pub meeting_label: Option<String>,
 }
 
+/// One Channels list row: title, **Account** badge, latest line, and unread count.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ChannelListRow {
+    pub channel_id: String,
+    pub title: String,
+    pub account_badge: String,
+    pub latest_line: String,
+    pub unread_count: u32,
+}
+
 pub(crate) fn contains_chat_mention(text: &str) -> bool {
     let chars: Vec<char> = text.chars().collect();
     for (idx, ch) in chars.iter().enumerate() {
@@ -505,10 +515,7 @@ impl HubController {
     /// Chats rows for the active **Context** and triage filter, keeping **Provider** micro-badge and Direct email beside the preview.
     pub fn chat_list_rows(&self) -> Vec<ChatListRow> {
         self.conversation_rows_for(|chat| {
-            matches!(
-                chat.kind,
-                ConversationKind::Direct | ConversationKind::Bot
-            )
+            matches!(chat.kind, ConversationKind::Direct | ConversationKind::Bot)
         })
     }
 
@@ -520,6 +527,20 @@ impl HubController {
                 ConversationKind::Group | ConversationKind::MeetingChat
             )
         })
+    }
+
+    /// Channels rows in the active **Context**: title, **Account** badge, latest line, unread.
+    pub fn channel_list_rows(&self) -> Vec<ChannelListRow> {
+        self.visible_channels()
+            .into_iter()
+            .map(|channel| ChannelListRow {
+                channel_id: channel.id.clone(),
+                title: channel.title.clone(),
+                account_badge: self.account_display_name(&channel.account_id),
+                latest_line: channel.latest_line.clone(),
+                unread_count: channel.unread_count,
+            })
+            .collect()
     }
 
     fn conversation_rows_for(
@@ -2515,9 +2536,10 @@ impl HubController {
     }
 
     fn refresh_inbox(&mut self, local_hour: u8, start_background: bool) -> bool {
-        let presence_rejection = self.chat_error.clone().filter(|message| {
-            message.starts_with("presence choice rejected:\n")
-        });
+        let presence_rejection = self
+            .chat_error
+            .clone()
+            .filter(|message| message.starts_with("presence choice rejected:\n"));
         struct InboxSnapshot {
             account_id: AccountId,
             health: SessionHealth,
@@ -8469,10 +8491,121 @@ mod tests {
             .into_iter()
             .map(|row| row.title)
             .collect();
+        assert_eq!(titles, vec!["Family".to_string(), "Sprint".to_string()]);
+    }
+
+    #[test]
+    fn channels_list_shows_title_account_badge_latest_line_and_unread() {
+        let work = AccountId("work".into());
+        let personal = AccountId("personal".into());
+        let config = HubConfig {
+            accounts: vec![
+                AccountConfig {
+                    id: work.clone(),
+                    display_name: "Arbeit".into(),
+                    provider: ProviderKind::TeamsOrg,
+                    context: ContextKind::Work,
+                },
+                AccountConfig {
+                    id: personal.clone(),
+                    display_name: "Privat".into(),
+                    provider: ProviderKind::TeamsPersonal,
+                    context: ContextKind::Personal,
+                },
+            ],
+            ..HubConfig::default()
+        };
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(config, Box::new(store)).expect("boot");
+        hub.cached_channels.push(ChannelSummary {
+            id: "ops".into(),
+            account_id: work,
+            title: "Ops".into(),
+            unread_count: 4,
+            latest_line: "Deploy landed".into(),
+        });
+        hub.cached_channels.push(ChannelSummary {
+            id: "family".into(),
+            account_id: personal,
+            title: "Family".into(),
+            unread_count: 9,
+            latest_line: "Dinner".into(),
+        });
+        hub.set_context_filter(ContextFilter::Work);
+
+        let shown: Vec<(String, String, String, u32)> = hub
+            .channel_list_rows()
+            .into_iter()
+            .map(|row| {
+                (
+                    row.title,
+                    row.account_badge,
+                    row.latest_line,
+                    row.unread_count,
+                )
+            })
+            .collect();
         assert_eq!(
-            titles,
-            vec!["Family".to_string(), "Sprint".to_string()]
+            shown,
+            vec![(
+                "Ops".to_string(),
+                "Arbeit".to_string(),
+                "Deploy landed".to_string(),
+                4
+            )]
         );
+    }
+
+    #[test]
+    fn chats_and_groups_omit_channel_rows() {
+        let account = AccountId("work".into());
+        let config = HubConfig {
+            accounts: vec![AccountConfig {
+                id: account.clone(),
+                display_name: "Arbeit".into(),
+                provider: ProviderKind::TeamsOrg,
+                context: ContextKind::Work,
+            }],
+            ..HubConfig::default()
+        };
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(config, Box::new(store)).expect("boot");
+        let row = |id: &str, kind: ConversationKind, title: &str| ConversationSummary {
+            id: id.into(),
+            account_id: account.clone(),
+            context: ContextKind::Work,
+            kind,
+            title: title.into(),
+            unread_count: 0,
+            latest_line: String::new(),
+            presence: None,
+            direct_participant_email: None,
+            direct_participant_id: None,
+        };
+        hub.cached_conversations
+            .push(row("ada", ConversationKind::Direct, "Ada"));
+        hub.cached_conversations
+            .push(row("fam", ConversationKind::Group, "Family"));
+        hub.cached_channels.push(ChannelSummary {
+            id: "ops".into(),
+            account_id: account,
+            title: "Ops".into(),
+            unread_count: 2,
+            latest_line: "Deploy landed".into(),
+        });
+
+        let chats: Vec<String> = hub
+            .chat_list_rows()
+            .into_iter()
+            .map(|row| row.title)
+            .collect();
+        let groups: Vec<String> = hub
+            .group_list_rows()
+            .into_iter()
+            .map(|row| row.title)
+            .collect();
+        assert_eq!(chats, vec!["Ada".to_string()]);
+        assert_eq!(groups, vec!["Family".to_string()]);
     }
 
     #[test]

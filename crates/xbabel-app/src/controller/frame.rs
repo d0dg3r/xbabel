@@ -122,7 +122,7 @@ impl HubController {
         })
     }
 
-    /// Switch the active rail section using global `1`–`7` shortcuts when no text input is focused.
+    /// Switch the active rail section using global `1`–`9` shortcuts when no text input is focused.
     pub fn switch_section_by_shortcut(&mut self, key: &str, text_input_focused: bool) -> bool {
         if text_input_focused {
             return false;
@@ -132,9 +132,11 @@ impl HubController {
             "2" => HubSection::Calendar,
             "3" => HubSection::Chats,
             "4" => HubSection::Groups,
-            "5" => HubSection::Calls,
-            "6" => HubSection::Drafts,
-            "7" => HubSection::Settings,
+            "5" => HubSection::Channels,
+            "6" => HubSection::Personen,
+            "7" => HubSection::Calls,
+            "8" => HubSection::Drafts,
+            "9" => HubSection::Settings,
             _ => return false,
         };
         self.set_section(target);
@@ -878,10 +880,14 @@ mod tests {
         assert!(hub.switch_section_by_shortcut("4", false));
         assert_eq!(hub.section(), HubSection::Groups);
         assert!(hub.switch_section_by_shortcut("5", false));
-        assert_eq!(hub.section(), HubSection::Calls);
+        assert_eq!(hub.section(), HubSection::Channels);
         assert!(hub.switch_section_by_shortcut("6", false));
-        assert_eq!(hub.section(), HubSection::Drafts);
+        assert_eq!(hub.section(), HubSection::Personen);
         assert!(hub.switch_section_by_shortcut("7", false));
+        assert_eq!(hub.section(), HubSection::Calls);
+        assert!(hub.switch_section_by_shortcut("8", false));
+        assert_eq!(hub.section(), HubSection::Drafts);
+        assert!(hub.switch_section_by_shortcut("9", false));
         assert_eq!(hub.section(), HubSection::Settings);
         assert!(hub.switch_section_by_shortcut("1", false));
         assert_eq!(hub.section(), HubSection::Today);
@@ -905,7 +911,7 @@ mod tests {
             .into_iter()
             .map(|entry| entry.shortcut_digit)
             .collect();
-        assert_eq!(digits, vec!['1', '2', '3', '4', '5', '6', '7']);
+        assert_eq!(digits, vec!['1', '2', '3', '4', '5', '6', '7', '8', '9']);
     }
 
     #[test]

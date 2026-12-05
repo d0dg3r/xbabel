@@ -1944,6 +1944,8 @@ fn rail_lucide_icon(icon: RailIcon) -> surface::LucideIcon {
         RailIcon::Calendar => surface::LucideIcon::Calendar,
         RailIcon::Chats => surface::LucideIcon::MessageSquare,
         RailIcon::Groups => surface::LucideIcon::Users,
+        RailIcon::Channels => surface::LucideIcon::Hash,
+        RailIcon::Personen => surface::LucideIcon::Users,
         RailIcon::Calls => surface::LucideIcon::Phone,
         RailIcon::Drafts => surface::LucideIcon::FileText,
         RailIcon::Settings => surface::LucideIcon::Settings,

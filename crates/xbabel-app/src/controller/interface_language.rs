@@ -4632,6 +4632,11 @@ impl HubController {
                 InterfaceLanguage::English => "Groups",
             }
             .into(),
+            HubSection::Channels => match self.interface_language {
+                InterfaceLanguage::German => "Kanäle",
+                InterfaceLanguage::English => "Channels",
+            }
+            .into(),
             HubSection::Personen => match self.interface_language {
                 InterfaceLanguage::German => "Personen",
                 InterfaceLanguage::English => "People",

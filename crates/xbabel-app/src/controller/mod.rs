@@ -82,6 +82,7 @@ pub enum HubSection {
     Calendar,
     Chats,
     Groups,
+    Channels,
     Personen,
     Calls,
     Drafts,
@@ -94,6 +95,8 @@ pub enum RailIcon {
     Calendar,
     Chats,
     Groups,
+    Channels,
+    Personen,
     Calls,
     Drafts,
     Settings,
@@ -107,7 +110,7 @@ pub struct RailEntry {
     /// The row paints an icon. The section name is only `hover_name`.
     pub paints_text_label: bool,
     pub section: HubSection,
-    /// Global `1`–`7` shortcut keycap shown in the rail hover tooltip.
+    /// Global `1`–`9` shortcut keycap shown in the rail hover tooltip.
     pub shortcut_digit: char,
     /// Unread/pending badge count when greater than zero.
     pub unread_count: Option<u32>,
@@ -648,6 +651,8 @@ impl HubController {
             (_, HubSection::Chats) => "Chats",
             (InterfaceLanguage::German, HubSection::Groups) => "Gruppen",
             (InterfaceLanguage::English, HubSection::Groups) => "Groups",
+            (InterfaceLanguage::German, HubSection::Channels) => "Kanäle",
+            (InterfaceLanguage::English, HubSection::Channels) => "Channels",
             (InterfaceLanguage::German, HubSection::Personen) => "Personen",
             (InterfaceLanguage::English, HubSection::Personen) => "People",
             (_, HubSection::Calls) => "Calls",
@@ -662,12 +667,7 @@ impl HubController {
         let chats_unread: u32 = self
             .visible_conversations()
             .iter()
-            .filter(|chat| {
-                matches!(
-                    chat.kind,
-                    ConversationKind::Direct | ConversationKind::Bot
-                )
-            })
+            .filter(|chat| matches!(chat.kind, ConversationKind::Direct | ConversationKind::Bot))
             .map(|chat| chat.unread_count)
             .sum();
         let groups_unread: u32 = self
@@ -681,19 +681,36 @@ impl HubController {
             })
             .map(|chat| chat.unread_count)
             .sum();
+        let channels_unread: u32 = self
+            .visible_channels()
+            .iter()
+            .map(|channel| channel.unread_count)
+            .sum();
         let pending_drafts = self.drafts_badge_count().unwrap_or(0) as u32;
         [
             ("nav-today", RailIcon::Today, HubSection::Today, '1'),
             ("nav-cal", RailIcon::Calendar, HubSection::Calendar, '2'),
             ("nav-chats", RailIcon::Chats, HubSection::Chats, '3'),
             ("nav-groups", RailIcon::Groups, HubSection::Groups, '4'),
-            ("nav-calls", RailIcon::Calls, HubSection::Calls, '5'),
-            ("nav-drafts", RailIcon::Drafts, HubSection::Drafts, '6'),
+            (
+                "nav-channels",
+                RailIcon::Channels,
+                HubSection::Channels,
+                '5',
+            ),
+            (
+                "nav-personen",
+                RailIcon::Personen,
+                HubSection::Personen,
+                '6',
+            ),
+            ("nav-calls", RailIcon::Calls, HubSection::Calls, '7'),
+            ("nav-drafts", RailIcon::Drafts, HubSection::Drafts, '8'),
             (
                 "nav-settings",
                 RailIcon::Settings,
                 HubSection::Settings,
-                '7',
+                '9',
             ),
         ]
         .into_iter()
@@ -707,6 +724,7 @@ impl HubController {
             unread_count: match section {
                 HubSection::Chats if chats_unread > 0 => Some(chats_unread),
                 HubSection::Groups if groups_unread > 0 => Some(groups_unread),
+                HubSection::Channels if channels_unread > 0 => Some(channels_unread),
                 HubSection::Drafts if pending_drafts > 0 => Some(pending_drafts),
                 _ => None,
             },
@@ -827,6 +845,8 @@ mod tests {
                 HubSection::Calendar,
                 HubSection::Chats,
                 HubSection::Groups,
+                HubSection::Channels,
+                HubSection::Personen,
                 HubSection::Calls,
                 HubSection::Drafts,
                 HubSection::Settings,
@@ -878,6 +898,18 @@ mod tests {
                     false
                 ),
                 (
+                    HubSection::Channels,
+                    RailIcon::Channels,
+                    "Kanäle".to_string(),
+                    false
+                ),
+                (
+                    HubSection::Personen,
+                    RailIcon::Personen,
+                    "Personen".to_string(),
+                    false
+                ),
+                (
                     HubSection::Calls,
                     RailIcon::Calls,
                     "Calls".to_string(),
@@ -918,18 +950,10 @@ mod tests {
             direct_participant_email: None,
             direct_participant_id: None,
         };
-        hub.cached_conversations.push(chat(
-            "ada",
-            ContextKind::Work,
-            ConversationKind::Direct,
-            2,
-        ));
-        hub.cached_conversations.push(chat(
-            "bot",
-            ContextKind::Work,
-            ConversationKind::Bot,
-            1,
-        ));
+        hub.cached_conversations
+            .push(chat("ada", ContextKind::Work, ConversationKind::Direct, 2));
+        hub.cached_conversations
+            .push(chat("bot", ContextKind::Work, ConversationKind::Bot, 1));
         hub.cached_conversations.push(chat(
             "family",
             ContextKind::Work,
@@ -983,12 +1007,8 @@ mod tests {
             ConversationKind::MeetingChat,
             3,
         ));
-        hub.cached_conversations.push(chat(
-            "ada",
-            ContextKind::Work,
-            ConversationKind::Direct,
-            8,
-        ));
+        hub.cached_conversations
+            .push(chat("ada", ContextKind::Work, ConversationKind::Direct, 8));
         hub.cached_conversations.push(chat(
             "home",
             ContextKind::Personal,
@@ -1003,6 +1023,115 @@ mod tests {
             .find(|entry| entry.section == HubSection::Groups)
             .expect("groups rail");
         assert_eq!(groups.unread_count, Some(5));
+    }
+
+    #[test]
+    fn channels_badge_sums_unread_in_the_active_context() {
+        use xbabel_core::ChannelSummary;
+
+        let store = SqliteHubStore::open_in_memory().expect("open store");
+        let work = AccountId("work".into());
+        let personal = AccountId("personal".into());
+        let config = HubConfig {
+            accounts: vec![
+                AccountConfig {
+                    id: work.clone(),
+                    display_name: "Arbeit".into(),
+                    provider: ProviderKind::TeamsOrg,
+                    context: ContextKind::Work,
+                },
+                AccountConfig {
+                    id: personal.clone(),
+                    display_name: "Privat".into(),
+                    provider: ProviderKind::TeamsPersonal,
+                    context: ContextKind::Personal,
+                },
+            ],
+            ..HubConfig::default()
+        };
+        let mut hub = HubController::boot(config, Box::new(store)).expect("boot");
+        let channel = |account: &AccountId, id: &str, unread| ChannelSummary {
+            id: id.into(),
+            account_id: account.clone(),
+            title: id.into(),
+            unread_count: unread,
+            latest_line: String::new(),
+        };
+        hub.cached_channels.push(channel(&work, "ops", 2));
+        hub.cached_channels.push(channel(&work, "eng", 3));
+        hub.cached_channels.push(channel(&personal, "family", 9));
+        hub.set_context_filter(ContextFilter::Work);
+
+        let channels = hub
+            .area_rail()
+            .into_iter()
+            .find(|entry| entry.section == HubSection::Channels)
+            .expect("channels rail");
+        assert_eq!(channels.unread_count, Some(5));
+    }
+
+    #[test]
+    fn channels_badge_is_absent_when_its_unread_sum_is_zero() {
+        use xbabel_core::ChannelSummary;
+
+        let store = SqliteHubStore::open_in_memory().expect("open store");
+        let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+        hub.cached_channels.push(ChannelSummary {
+            id: "ops".into(),
+            account_id: AccountId("work".into()),
+            title: "Ops".into(),
+            unread_count: 0,
+            latest_line: String::new(),
+        });
+
+        let channels = hub
+            .area_rail()
+            .into_iter()
+            .find(|entry| entry.section == HubSection::Channels)
+            .expect("channels rail");
+        assert_eq!(channels.unread_count, None);
+    }
+
+    #[test]
+    fn channels_icon_stays_when_the_active_context_has_no_channel() {
+        use xbabel_core::ChannelSummary;
+
+        let store = SqliteHubStore::open_in_memory().expect("open store");
+        let work = AccountId("work".into());
+        let personal = AccountId("personal".into());
+        let config = HubConfig {
+            accounts: vec![
+                AccountConfig {
+                    id: work.clone(),
+                    display_name: "Arbeit".into(),
+                    provider: ProviderKind::TeamsOrg,
+                    context: ContextKind::Work,
+                },
+                AccountConfig {
+                    id: personal,
+                    display_name: "Privat".into(),
+                    provider: ProviderKind::TeamsPersonal,
+                    context: ContextKind::Personal,
+                },
+            ],
+            ..HubConfig::default()
+        };
+        let mut hub = HubController::boot(config, Box::new(store)).expect("boot");
+        hub.cached_channels.push(ChannelSummary {
+            id: "ops".into(),
+            account_id: work,
+            title: "Ops".into(),
+            unread_count: 4,
+            latest_line: String::new(),
+        });
+        hub.set_context_filter(ContextFilter::Personal);
+
+        let channels = hub
+            .area_rail()
+            .into_iter()
+            .find(|entry| entry.section == HubSection::Channels)
+            .expect("channels rail");
+        assert_eq!(channels.unread_count, None);
     }
 
     #[test]
@@ -1113,6 +1242,8 @@ mod tests {
                 (HubSection::Calendar, "Kalender".to_string()),
                 (HubSection::Chats, "Chats".to_string()),
                 (HubSection::Groups, "Gruppen".to_string()),
+                (HubSection::Channels, "Kanäle".to_string()),
+                (HubSection::Personen, "Personen".to_string()),
                 (HubSection::Calls, "Calls".to_string()),
                 (HubSection::Drafts, "Entwürfe".to_string()),
                 (HubSection::Settings, "Einstellungen".to_string()),
@@ -1125,6 +1256,8 @@ mod tests {
                 (HubSection::Calendar, "Calendar".to_string()),
                 (HubSection::Chats, "Chats".to_string()),
                 (HubSection::Groups, "Groups".to_string()),
+                (HubSection::Channels, "Channels".to_string()),
+                (HubSection::Personen, "People".to_string()),
                 (HubSection::Calls, "Calls".to_string()),
                 (HubSection::Drafts, "Drafts".to_string()),
                 (HubSection::Settings, "Settings".to_string()),
@@ -3047,7 +3180,9 @@ mod tests {
         fn session_health(&self) -> xbabel_core::SessionHealth {
             xbabel_core::SessionHealth::Connected
         }
-        fn list_conversations(&self) -> Result<Vec<xbabel_core::ConversationSummary>, ProviderError> {
+        fn list_conversations(
+            &self,
+        ) -> Result<Vec<xbabel_core::ConversationSummary>, ProviderError> {
             Ok(Vec::new())
         }
         fn latest_messages(
@@ -3073,7 +3208,10 @@ mod tests {
         }
         fn take_directory_search(
             &self,
-        ) -> Option<(String, Result<Vec<xbabel_core::DirectoryPerson>, ProviderError>)> {
+        ) -> Option<(
+            String,
+            Result<Vec<xbabel_core::DirectoryPerson>, ProviderError>,
+        )> {
             self.inner
                 .ready
                 .lock()

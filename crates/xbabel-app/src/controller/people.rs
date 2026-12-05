@@ -2419,50 +2419,132 @@ mod tests {
     fn rail_offers_groups_after_chats_with_language_hover_and_shortcuts() {
         let mut hub = boot_hub();
         hub.resolve_interface_language("de");
-        let german: Vec<(HubSection, char, String)> = hub
+        let german: Vec<(HubSection, char, String, RailIcon)> = hub
             .area_rail()
             .into_iter()
-            .map(|entry| (entry.section, entry.shortcut_digit, entry.hover_name))
+            .map(|entry| {
+                (
+                    entry.section,
+                    entry.shortcut_digit,
+                    entry.hover_name,
+                    entry.icon,
+                )
+            })
             .collect();
         hub.set_interface_language(InterfaceLanguage::English)
             .expect("english");
-        let english: Vec<(HubSection, char, String)> = hub
+        let english: Vec<(HubSection, char, String, RailIcon)> = hub
             .area_rail()
             .into_iter()
-            .map(|entry| (entry.section, entry.shortcut_digit, entry.hover_name))
+            .map(|entry| {
+                (
+                    entry.section,
+                    entry.shortcut_digit,
+                    entry.hover_name,
+                    entry.icon,
+                )
+            })
             .collect();
 
         assert_eq!(
             german,
             vec![
-                (HubSection::Today, '1', "Heute".to_string()),
-                (HubSection::Calendar, '2', "Kalender".to_string()),
-                (HubSection::Chats, '3', "Chats".to_string()),
-                (HubSection::Groups, '4', "Gruppen".to_string()),
-                (HubSection::Calls, '5', "Calls".to_string()),
-                (HubSection::Drafts, '6', "Entwürfe".to_string()),
-                (HubSection::Settings, '7', "Einstellungen".to_string()),
+                (HubSection::Today, '1', "Heute".to_string(), RailIcon::Today),
+                (
+                    HubSection::Calendar,
+                    '2',
+                    "Kalender".to_string(),
+                    RailIcon::Calendar,
+                ),
+                (HubSection::Chats, '3', "Chats".to_string(), RailIcon::Chats),
+                (
+                    HubSection::Groups,
+                    '4',
+                    "Gruppen".to_string(),
+                    RailIcon::Groups,
+                ),
+                (
+                    HubSection::Channels,
+                    '5',
+                    "Kanäle".to_string(),
+                    RailIcon::Channels,
+                ),
+                (
+                    HubSection::Personen,
+                    '6',
+                    "Personen".to_string(),
+                    RailIcon::Personen,
+                ),
+                (HubSection::Calls, '7', "Calls".to_string(), RailIcon::Calls),
+                (
+                    HubSection::Drafts,
+                    '8',
+                    "Entwürfe".to_string(),
+                    RailIcon::Drafts,
+                ),
+                (
+                    HubSection::Settings,
+                    '9',
+                    "Einstellungen".to_string(),
+                    RailIcon::Settings,
+                ),
             ]
         );
         assert_eq!(
             english,
             vec![
-                (HubSection::Today, '1', "Today".to_string()),
-                (HubSection::Calendar, '2', "Calendar".to_string()),
-                (HubSection::Chats, '3', "Chats".to_string()),
-                (HubSection::Groups, '4', "Groups".to_string()),
-                (HubSection::Calls, '5', "Calls".to_string()),
-                (HubSection::Drafts, '6', "Drafts".to_string()),
-                (HubSection::Settings, '7', "Settings".to_string()),
+                (HubSection::Today, '1', "Today".to_string(), RailIcon::Today),
+                (
+                    HubSection::Calendar,
+                    '2',
+                    "Calendar".to_string(),
+                    RailIcon::Calendar,
+                ),
+                (HubSection::Chats, '3', "Chats".to_string(), RailIcon::Chats),
+                (
+                    HubSection::Groups,
+                    '4',
+                    "Groups".to_string(),
+                    RailIcon::Groups,
+                ),
+                (
+                    HubSection::Channels,
+                    '5',
+                    "Channels".to_string(),
+                    RailIcon::Channels,
+                ),
+                (
+                    HubSection::Personen,
+                    '6',
+                    "People".to_string(),
+                    RailIcon::Personen,
+                ),
+                (HubSection::Calls, '7', "Calls".to_string(), RailIcon::Calls),
+                (
+                    HubSection::Drafts,
+                    '8',
+                    "Drafts".to_string(),
+                    RailIcon::Drafts,
+                ),
+                (
+                    HubSection::Settings,
+                    '9',
+                    "Settings".to_string(),
+                    RailIcon::Settings,
+                ),
             ]
         );
         assert!(hub.switch_section_by_shortcut("4", false));
         assert_eq!(hub.section(), HubSection::Groups);
         assert!(hub.switch_section_by_shortcut("5", false));
-        assert_eq!(hub.section(), HubSection::Calls);
+        assert_eq!(hub.section(), HubSection::Channels);
         assert!(hub.switch_section_by_shortcut("6", false));
-        assert_eq!(hub.section(), HubSection::Drafts);
+        assert_eq!(hub.section(), HubSection::Personen);
         assert!(hub.switch_section_by_shortcut("7", false));
+        assert_eq!(hub.section(), HubSection::Calls);
+        assert!(hub.switch_section_by_shortcut("8", false));
+        assert_eq!(hub.section(), HubSection::Drafts);
+        assert!(hub.switch_section_by_shortcut("9", false));
         assert_eq!(hub.section(), HubSection::Settings);
     }
 
