@@ -6,10 +6,10 @@
 
 **Touches:** `crates/xbabel-app/src/controller/chats.rs`, `crates/xbabel-app/src/ui_calendar.rs`
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] The **Hub** restores the **Conversation** or **Channel** last opened on the active icon, and hides it while another of the three icons is active.
-- [ ] Chats and Groups keep separate triage tabs and counts. Channels has its own filter text and no triage. A switch leaves the other icon's filter and triage in place.
-- [ ] The heading and the filter placeholder name Chats, Groups, or Channels in the active **InterfaceLanguage**.
-- [ ] A **Context** change hides a remembered row that is outside the filter, leaves the message stream empty, and shows that row again when the **Context** includes it.
-- [ ] Headless test on `HubController`. No window.
+- [x] The **Hub** restores the **Conversation** or **Channel** last opened on the active icon, and hides it while another of the three icons is active.
+- [x] Chats and Groups keep separate triage tabs and counts. Channels has its own filter text and no triage. A switch leaves the other icon's filter and triage in place.
+- [x] The heading and the filter placeholder name Chats, Groups, or Channels in the active **InterfaceLanguage**.
+- [x] A **Context** change hides a remembered row that is outside the filter, leaves the message stream empty, and shows that row again when the **Context** includes it.
+- [x] Headless test on `HubController`. No window.

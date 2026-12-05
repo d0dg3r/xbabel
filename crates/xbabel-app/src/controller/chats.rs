@@ -367,20 +367,41 @@ pub(super) enum PresenceBeforeCall {
 }
 
 impl HubController {
+    /// Channels has a filter and no triage. Chats and Groups each keep a triage tab.
+    pub fn list_shows_triage(&self) -> bool {
+        matches!(self.section, HubSection::Chats | HubSection::Groups)
+    }
+
     pub fn chat_triage_tab(&self) -> ChatTriageTab {
-        self.chat_triage_tab
+        match self.section {
+            HubSection::Groups => self.groups_triage_tab,
+            HubSection::Channels => ChatTriageTab::All,
+            _ => self.chat_triage_tab,
+        }
     }
 
     pub fn set_chat_triage_tab(&mut self, tab: ChatTriageTab) {
-        self.chat_triage_tab = tab;
+        match self.section {
+            HubSection::Groups => self.groups_triage_tab = tab,
+            HubSection::Channels => {}
+            _ => self.chat_triage_tab = tab,
+        }
     }
 
     pub fn chat_filter_query(&self) -> &str {
-        &self.chat_filter_query
+        match self.section {
+            HubSection::Groups => self.groups_filter_query.as_str(),
+            HubSection::Channels => self.channels_filter_query.as_str(),
+            _ => self.chat_filter_query.as_str(),
+        }
     }
 
     pub fn set_chat_filter_query(&mut self, query: &str) {
-        self.chat_filter_query = query.to_string();
+        match self.section {
+            HubSection::Groups => self.groups_filter_query = query.to_string(),
+            HubSection::Channels => self.channels_filter_query = query.to_string(),
+            _ => self.chat_filter_query = query.to_string(),
+        }
     }
 
     pub fn selected_conversation_id(&self) -> Option<&str> {
@@ -465,7 +486,12 @@ impl HubController {
     }
 
     pub fn chat_triage_counts(&self) -> ChatTriageCounts {
-        let base = self.query_filtered_conversations();
+        let icon = if self.section == HubSection::Groups {
+            HubSection::Groups
+        } else {
+            HubSection::Chats
+        };
+        let base = self.icon_query_matches(icon);
         let all = base.len();
         let unread = base.iter().filter(|chat| chat.unread_count > 0).count();
         let mentions = base
@@ -514,14 +540,14 @@ impl HubController {
 
     /// Chats rows for the active **Context** and triage filter, keeping **Provider** micro-badge and Direct email beside the preview.
     pub fn chat_list_rows(&self) -> Vec<ChatListRow> {
-        self.conversation_rows_for(|chat| {
+        self.conversation_rows_for(HubSection::Chats, |chat| {
             matches!(chat.kind, ConversationKind::Direct | ConversationKind::Bot)
         })
     }
 
     /// Groups rows: Group and **MeetingChat** in the active **Context**.
     pub fn group_list_rows(&self) -> Vec<ChatListRow> {
-        self.conversation_rows_for(|chat| {
+        self.conversation_rows_for(HubSection::Groups, |chat| {
             matches!(
                 chat.kind,
                 ConversationKind::Group | ConversationKind::MeetingChat
@@ -531,8 +557,18 @@ impl HubController {
 
     /// Channels rows in the active **Context**: title, **Account** badge, latest line, unread.
     pub fn channel_list_rows(&self) -> Vec<ChannelListRow> {
+        let needle = self.channels_filter_query.trim().to_lowercase();
         self.visible_channels()
             .into_iter()
+            .filter(|channel| {
+                needle.is_empty()
+                    || channel.title.to_lowercase().contains(&needle)
+                    || channel.latest_line.to_lowercase().contains(&needle)
+                    || self
+                        .account_display_name(&channel.account_id)
+                        .to_lowercase()
+                        .contains(&needle)
+            })
             .map(|channel| ChannelListRow {
                 channel_id: channel.id.clone(),
                 title: channel.title.clone(),
@@ -543,14 +579,57 @@ impl HubController {
             .collect()
     }
 
+    fn icon_query_matches(&self, icon: HubSection) -> Vec<&ConversationSummary> {
+        let needle = match icon {
+            HubSection::Groups => self.groups_filter_query.trim().to_lowercase(),
+            _ => self.chat_filter_query.trim().to_lowercase(),
+        };
+        self.visible_conversations()
+            .into_iter()
+            .filter(|chat| {
+                let kind_ok = match icon {
+                    HubSection::Groups => matches!(
+                        chat.kind,
+                        ConversationKind::Group | ConversationKind::MeetingChat
+                    ),
+                    _ => matches!(chat.kind, ConversationKind::Direct | ConversationKind::Bot),
+                };
+                if !kind_ok {
+                    return false;
+                }
+                needle.is_empty()
+                    || chat.title.to_lowercase().contains(&needle)
+                    || chat.latest_line.to_lowercase().contains(&needle)
+                    || chat
+                        .direct_participant_email
+                        .as_deref()
+                        .is_some_and(|email| email.to_lowercase().contains(&needle))
+                    || self
+                        .account_display_name(&chat.account_id)
+                        .to_lowercase()
+                        .contains(&needle)
+            })
+            .collect()
+    }
+
     fn conversation_rows_for(
         &self,
+        icon: HubSection,
         include: impl Fn(&ConversationSummary) -> bool,
     ) -> Vec<ChatListRow> {
+        let triage = match icon {
+            HubSection::Groups => self.groups_triage_tab,
+            _ => self.chat_triage_tab,
+        };
         let selected_id = self.selected_conversation_id();
-        self.filtered_conversations()
+        self.icon_query_matches(icon)
             .into_iter()
             .filter(|chat| include(chat))
+            .filter(|chat| match triage {
+                ChatTriageTab::All => true,
+                ChatTriageTab::Unread => chat.unread_count > 0,
+                ChatTriageTab::Mentions => contains_chat_mention(&chat.latest_line),
+            })
             .map(|chat| {
                 let provider = self.provider_of_account(&chat.account_id);
                 let provider_micro_icon = crate::surface::provider_micro_icon(&provider);
@@ -2210,6 +2289,113 @@ impl HubController {
         self.open_thread.as_ref()
     }
 
+    fn list_icon(section: HubSection) -> Option<HubSection> {
+        match section {
+            HubSection::Chats | HubSection::Groups | HubSection::Channels => Some(section),
+            _ => None,
+        }
+    }
+
+    fn open_row_owner(&self, id: &str) -> Option<HubSection> {
+        if let Some(chat) = self.cached_conversations.iter().find(|chat| chat.id == id) {
+            return Some(match chat.kind {
+                ConversationKind::Direct | ConversationKind::Bot => HubSection::Chats,
+                ConversationKind::Group | ConversationKind::MeetingChat => HubSection::Groups,
+                ConversationKind::Channel => HubSection::Channels,
+            });
+        }
+        self.cached_channels
+            .iter()
+            .any(|channel| channel.id == id)
+            .then_some(HubSection::Channels)
+    }
+
+    fn remembered_open_mut(&mut self, section: HubSection) -> Option<&mut Option<OpenThread>> {
+        match section {
+            HubSection::Chats => Some(&mut self.chats_remembered_open),
+            HubSection::Groups => Some(&mut self.groups_remembered_open),
+            HubSection::Channels => Some(&mut self.channels_remembered_open),
+            _ => None,
+        }
+    }
+
+    fn remembered_open(&self, section: HubSection) -> Option<&OpenThread> {
+        match section {
+            HubSection::Chats => self.chats_remembered_open.as_ref(),
+            HubSection::Groups => self.groups_remembered_open.as_ref(),
+            HubSection::Channels => self.channels_remembered_open.as_ref(),
+            _ => None,
+        }
+    }
+
+    /// Keep the live message stream on the icon that owns it before a section switch.
+    pub(super) fn snapshot_active_icon_open(&mut self) {
+        let Some(section) = Self::list_icon(self.section) else {
+            return;
+        };
+        let Some(open) = self.open_thread.clone() else {
+            return;
+        };
+        if self.open_row_owner(&open.conversation_id) == Some(section)
+            && let Some(slot) = self.remembered_open_mut(section)
+        {
+            *slot = Some(open);
+        }
+    }
+
+    fn remembered_row_in_context(&self, section: HubSection, id: &str) -> bool {
+        match section {
+            HubSection::Channels => self
+                .visible_channels()
+                .iter()
+                .any(|channel| channel.id == id),
+            HubSection::Groups => self.visible_conversations().iter().any(|chat| {
+                chat.id == id
+                    && matches!(
+                        chat.kind,
+                        ConversationKind::Group | ConversationKind::MeetingChat
+                    )
+            }),
+            _ => self.visible_conversations().iter().any(|chat| {
+                chat.id == id
+                    && matches!(chat.kind, ConversationKind::Direct | ConversationKind::Bot)
+            }),
+        }
+    }
+
+    /// Show the active icon's remembered row while it is in the active **Context**.
+    pub(super) fn publish_active_icon_open(&mut self) {
+        let Some(section) = Self::list_icon(self.section) else {
+            return;
+        };
+        if let Some(remembered) = self.remembered_open(section).cloned() {
+            self.open_thread = self
+                .remembered_row_in_context(section, &remembered.conversation_id)
+                .then_some(remembered);
+            return;
+        }
+        let foreign = self.open_thread.as_ref().is_some_and(|open| {
+            self.open_row_owner(&open.conversation_id)
+                .is_some_and(|owner| owner != section)
+        });
+        if foreign {
+            self.open_thread = None;
+        }
+    }
+
+    fn remember_open_row(&mut self) {
+        let Some(open) = self.open_thread.clone() else {
+            return;
+        };
+        let Some(owner) = self.open_row_owner(&open.conversation_id) else {
+            return;
+        };
+        if let Some(slot) = self.remembered_open_mut(owner) {
+            *slot = Some(open);
+        }
+        self.publish_active_icon_open();
+    }
+
     pub fn close_thread(&mut self) {
         self.open_thread = None;
     }
@@ -2792,6 +2978,7 @@ impl HubController {
         {
             let _ = provider.begin_direct_presence(&participant_id);
         }
+        self.remember_open_row();
         Ok(())
     }
 
@@ -2848,6 +3035,7 @@ impl HubController {
             conversation_id: channel_id.to_string(),
             lines,
         });
+        self.remember_open_row();
         self.chat_error = None;
         Ok(())
     }
@@ -8606,6 +8794,328 @@ mod tests {
             .collect();
         assert_eq!(chats, vec!["Ada".to_string()]);
         assert_eq!(groups, vec!["Family".to_string()]);
+    }
+
+    #[test]
+    fn active_icon_restores_its_last_opened_row_and_hides_it_on_the_other_icons() {
+        let org = AccountId("teams-org".into());
+        let config = HubConfig {
+            accounts: vec![AccountConfig {
+                id: org.clone(),
+                display_name: "Arbeit".into(),
+                provider: ProviderKind::TeamsOrg,
+                context: ContextKind::Work,
+            }],
+            ..HubConfig::default()
+        };
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(config, Box::new(store)).expect("boot");
+        let conversation = |id: &str, kind: ConversationKind, title: &str| ConversationSummary {
+            id: id.into(),
+            account_id: org.clone(),
+            context: ContextKind::Work,
+            kind,
+            title: title.into(),
+            unread_count: 0,
+            latest_line: String::new(),
+            presence: None,
+            direct_participant_email: None,
+            direct_participant_id: None,
+        };
+        hub.attach_org_library_chat(
+            TeamsOrgLibraryChat::connected_with_channels(
+                org.clone(),
+                vec![
+                    conversation("ada", ConversationKind::Direct, "Ada"),
+                    conversation("fam", ConversationKind::Group, "Family"),
+                ],
+                vec![ChannelSummary {
+                    id: "ops".into(),
+                    account_id: org,
+                    title: "Ops".into(),
+                    unread_count: 0,
+                    latest_line: String::new(),
+                }],
+            )
+            .with_conversation_messages("ada", vec![ChatLine::plain("m-ada", "from ada")], 1)
+            .with_conversation_messages("fam", vec![ChatLine::plain("m-fam", "from family")], 2)
+            .with_conversation_messages(
+                "ops",
+                vec![ChatLine::plain("m-ops", "from ops")],
+                3,
+            ),
+        );
+        hub.refresh_live_inbox();
+
+        let stream = |hub: &HubController| {
+            hub.open_thread()
+                .and_then(|open| open.lines.first())
+                .map(|line| line.body.clone())
+        };
+
+        hub.set_section(HubSection::Chats);
+        hub.open_conversation("ada").expect("open Direct");
+        assert_eq!(stream(&hub).as_deref(), Some("from ada"));
+
+        hub.set_section(HubSection::Groups);
+        assert_eq!(stream(&hub), None);
+
+        hub.open_conversation("fam").expect("open Group");
+        assert_eq!(stream(&hub).as_deref(), Some("from family"));
+
+        hub.set_section(HubSection::Channels);
+        assert_eq!(stream(&hub), None);
+
+        hub.open_channel("ops").expect("open Channel");
+        assert_eq!(stream(&hub).as_deref(), Some("from ops"));
+
+        hub.set_section(HubSection::Chats);
+        assert_eq!(stream(&hub).as_deref(), Some("from ada"));
+
+        hub.set_section(HubSection::Groups);
+        assert_eq!(stream(&hub).as_deref(), Some("from family"));
+
+        hub.set_section(HubSection::Channels);
+        assert_eq!(stream(&hub).as_deref(), Some("from ops"));
+    }
+
+    #[test]
+    fn chats_and_groups_keep_separate_triage_and_channels_keep_a_filter_without_triage() {
+        let work = AccountId("teams:org:1".into());
+        let config = HubConfig {
+            accounts: vec![AccountConfig {
+                id: work.clone(),
+                display_name: "Arbeit".into(),
+                provider: ProviderKind::TeamsOrg,
+                context: ContextKind::Work,
+            }],
+            ..HubConfig::default()
+        };
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(config, Box::new(store)).expect("boot");
+        let row = |id: &str, kind: ConversationKind, title: &str, unread: u32, latest: &str| {
+            ConversationSummary {
+                id: id.into(),
+                account_id: work.clone(),
+                context: ContextKind::Work,
+                kind,
+                title: title.into(),
+                unread_count: unread,
+                latest_line: latest.into(),
+                presence: None,
+                direct_participant_email: None,
+                direct_participant_id: None,
+            }
+        };
+        hub.cached_conversations = vec![
+            row("ada", ConversationKind::Direct, "Ada", 2, "@joe ship"),
+            row("ben", ConversationKind::Direct, "Ben", 0, "hello"),
+            row("fam", ConversationKind::Group, "Family", 4, "@joe dinner"),
+            row("quiet", ConversationKind::Group, "Quiet", 0, "ok"),
+        ];
+        hub.cached_channels = vec![
+            ChannelSummary {
+                id: "ops".into(),
+                account_id: work.clone(),
+                title: "Ops".into(),
+                unread_count: 1,
+                latest_line: "Deploy".into(),
+            },
+            ChannelSummary {
+                id: "random".into(),
+                account_id: work,
+                title: "Random".into(),
+                unread_count: 0,
+                latest_line: "Noise".into(),
+            },
+        ];
+
+        hub.set_section(HubSection::Chats);
+        hub.set_chat_filter_query("ada");
+        hub.set_chat_triage_tab(ChatTriageTab::Unread);
+        assert!(hub.list_shows_triage());
+        assert_eq!(
+            hub.chat_triage_counts(),
+            ChatTriageCounts {
+                all: 1,
+                unread: 1,
+                mentions: 1,
+            }
+        );
+        assert_eq!(
+            hub.chat_list_rows()
+                .into_iter()
+                .map(|row| row.conversation_id)
+                .collect::<Vec<_>>(),
+            vec!["ada".to_string()]
+        );
+
+        hub.set_section(HubSection::Groups);
+        assert!(hub.list_shows_triage());
+        assert_eq!(hub.chat_filter_query(), "");
+        assert_eq!(hub.chat_triage_tab(), ChatTriageTab::All);
+        assert_eq!(
+            hub.chat_triage_counts(),
+            ChatTriageCounts {
+                all: 2,
+                unread: 1,
+                mentions: 1,
+            }
+        );
+        hub.set_chat_filter_query("qui");
+        hub.set_chat_triage_tab(ChatTriageTab::Mentions);
+        assert_eq!(
+            hub.chat_triage_counts(),
+            ChatTriageCounts {
+                all: 1,
+                unread: 0,
+                mentions: 0,
+            }
+        );
+
+        hub.set_section(HubSection::Channels);
+        assert!(!hub.list_shows_triage());
+        assert_eq!(hub.chat_filter_query(), "");
+        hub.set_chat_filter_query("ops");
+        hub.set_chat_triage_tab(ChatTriageTab::Mentions);
+        assert_eq!(
+            hub.channel_list_rows()
+                .into_iter()
+                .map(|row| row.channel_id)
+                .collect::<Vec<_>>(),
+            vec!["ops".to_string()]
+        );
+
+        hub.set_section(HubSection::Chats);
+        assert!(hub.list_shows_triage());
+        assert_eq!(hub.chat_filter_query(), "ada");
+        assert_eq!(hub.chat_triage_tab(), ChatTriageTab::Unread);
+        assert_eq!(
+            hub.chat_list_rows()
+                .into_iter()
+                .map(|row| row.conversation_id)
+                .collect::<Vec<_>>(),
+            vec!["ada".to_string()]
+        );
+
+        hub.set_section(HubSection::Groups);
+        assert_eq!(hub.chat_filter_query(), "qui");
+        assert_eq!(hub.chat_triage_tab(), ChatTriageTab::Mentions);
+
+        hub.set_section(HubSection::Channels);
+        assert!(!hub.list_shows_triage());
+        assert_eq!(hub.chat_filter_query(), "ops");
+        assert_eq!(hub.chat_triage_tab(), ChatTriageTab::All);
+    }
+
+    #[test]
+    fn list_heading_and_filter_placeholder_name_the_active_icon() {
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+
+        hub.set_section(HubSection::Chats);
+        assert_eq!(hub.list_pane_heading(), "Chats");
+        assert_eq!(hub.list_filter_placeholder(), "Chats filtern…");
+
+        hub.set_interface_language(InterfaceLanguage::English)
+            .expect("english");
+        assert_eq!(hub.list_pane_heading(), "Chats");
+        assert_eq!(hub.list_filter_placeholder(), "Filter chats…");
+
+        hub.set_section(HubSection::Groups);
+        assert_eq!(hub.list_pane_heading(), "Groups");
+        assert_eq!(hub.list_filter_placeholder(), "Filter groups…");
+
+        hub.set_interface_language(InterfaceLanguage::German)
+            .expect("german");
+        assert_eq!(hub.list_pane_heading(), "Gruppen");
+        assert_eq!(hub.list_filter_placeholder(), "Gruppen filtern…");
+
+        hub.set_section(HubSection::Channels);
+        assert_eq!(hub.list_pane_heading(), "Kanäle");
+        assert_eq!(hub.list_filter_placeholder(), "Kanäle filtern…");
+
+        hub.set_interface_language(InterfaceLanguage::English)
+            .expect("english");
+        assert_eq!(hub.list_pane_heading(), "Channels");
+        assert_eq!(hub.list_filter_placeholder(), "Filter channels…");
+    }
+
+    #[test]
+    fn context_change_hides_a_remembered_row_until_the_context_includes_it() {
+        let work = AccountId("teams-org".into());
+        let personal = AccountId("teams-home".into());
+        let config = HubConfig {
+            accounts: vec![
+                AccountConfig {
+                    id: work.clone(),
+                    display_name: "Arbeit".into(),
+                    provider: ProviderKind::TeamsOrg,
+                    context: ContextKind::Work,
+                },
+                AccountConfig {
+                    id: personal.clone(),
+                    display_name: "Privat".into(),
+                    provider: ProviderKind::TeamsPersonal,
+                    context: ContextKind::Personal,
+                },
+            ],
+            ..HubConfig::default()
+        };
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(config, Box::new(store)).expect("boot");
+        hub.attach_org_library_chat(
+            TeamsOrgLibraryChat::connected(
+                work.clone(),
+                vec![ConversationSummary {
+                    id: "ada".into(),
+                    account_id: work,
+                    context: ContextKind::Work,
+                    kind: ConversationKind::Direct,
+                    title: "Ada".into(),
+                    unread_count: 1,
+                    latest_line: "from ada".into(),
+                    presence: None,
+                    direct_participant_email: None,
+                    direct_participant_id: None,
+                }],
+            )
+            .with_conversation_messages(
+                "ada",
+                vec![ChatLine::plain("m-ada", "from ada")],
+                1,
+            ),
+        );
+        hub.refresh_live_inbox();
+        hub.set_section(HubSection::Chats);
+        hub.open_conversation("ada").expect("open Direct");
+        assert_eq!(
+            hub.open_thread()
+                .and_then(|open| open.lines.first())
+                .map(|line| line.body.as_str()),
+            Some("from ada")
+        );
+
+        hub.set_context_filter(ContextFilter::Personal);
+        assert!(
+            hub.chat_list_rows()
+                .iter()
+                .all(|row| row.conversation_id != "ada")
+        );
+        assert!(hub.open_thread().is_none());
+
+        hub.set_context_filter(ContextFilter::Work);
+        assert_eq!(
+            hub.open_thread()
+                .and_then(|open| open.lines.first())
+                .map(|line| line.body.as_str()),
+            Some("from ada")
+        );
+        assert!(
+            hub.chat_list_rows()
+                .iter()
+                .any(|row| row.conversation_id == "ada")
+        );
     }
 
     #[test]

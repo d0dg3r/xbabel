@@ -1132,7 +1132,7 @@ impl XbabelHubView {
         self.chat_draft.update(cx, |input, cx| {
             input.set_placeholder(draft_placeholder, window, cx);
         });
-        let chat_filter_placeholder = self.hub.chats_filter_placeholder().to_string();
+        let chat_filter_placeholder = self.hub.list_filter_placeholder().to_string();
         self.chat_filter_input.update(cx, |input, cx| {
             input.set_placeholder(chat_filter_placeholder, window, cx);
         });

@@ -209,6 +209,9 @@ pub struct HubController {
     cached_conversations: Vec<ConversationSummary>,
     chat_triage_tab: chats::ChatTriageTab,
     chat_filter_query: String,
+    groups_triage_tab: chats::ChatTriageTab,
+    groups_filter_query: String,
+    channels_filter_query: String,
     selected_conversation_id: Option<String>,
     selected_conversation_account: Option<AccountId>,
     context_inspector_open: bool,
@@ -225,6 +228,12 @@ pub struct HubController {
     chat_error: Option<String>,
     directory_search_error: Option<String>,
     open_thread: Option<OpenThread>,
+    /// Last opened **Conversation** on Chats, kept when another icon is active.
+    chats_remembered_open: Option<OpenThread>,
+    /// Last opened **Conversation** on Groups.
+    groups_remembered_open: Option<OpenThread>,
+    /// Last opened **Channel** on Channels.
+    channels_remembered_open: Option<OpenThread>,
     live_conversation_lines: HashMap<String, Vec<ChatLine>>,
     live_typing_hints: HashMap<String, Vec<xbabel_core::TypingHint>>,
     live_participant_presence: HashMap<(AccountId, String), PresenceStatus>,
@@ -495,6 +504,9 @@ impl HubController {
             cached_conversations,
             chat_triage_tab: chats::ChatTriageTab::All,
             chat_filter_query: String::new(),
+            groups_triage_tab: chats::ChatTriageTab::All,
+            groups_filter_query: String::new(),
+            channels_filter_query: String::new(),
             selected_conversation_id: None,
             selected_conversation_account: None,
             context_inspector_open: true,
@@ -508,6 +520,9 @@ impl HubController {
             chat_error: None,
             directory_search_error: None,
             open_thread: None,
+            chats_remembered_open: None,
+            groups_remembered_open: None,
+            channels_remembered_open: None,
             live_conversation_lines: HashMap::new(),
             live_typing_hints: HashMap::new(),
             live_participant_presence: HashMap::new(),
@@ -635,12 +650,14 @@ impl HubController {
         self.section
     }
     pub fn set_section(&mut self, section: HubSection) {
+        self.snapshot_active_icon_open();
         if self.section != section
             && (self.section == HubSection::Today || section == HubSection::Today)
         {
             self.selected_event_id = None;
         }
         self.section = section;
+        self.publish_active_icon_open();
     }
     fn rail_hover_name(&self, section: HubSection) -> &'static str {
         match (self.interface_language, section) {
@@ -744,6 +761,7 @@ impl HubController {
         ]
     }
     pub fn set_context_filter(&mut self, filter: ContextFilter) {
+        self.snapshot_active_icon_open();
         self.context_filter = filter;
         let still_visible = self
             .selected_event_id
@@ -752,6 +770,7 @@ impl HubController {
         if !still_visible {
             self.selected_event_id = None;
         }
+        self.publish_active_icon_open();
     }
     fn refresh_from_store(&mut self) -> Result<(), StoreError> {
         self.cached_events = self

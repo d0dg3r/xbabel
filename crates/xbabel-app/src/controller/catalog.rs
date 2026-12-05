@@ -99,6 +99,27 @@ impl HubController {
         }
     }
 
+    /// Pane heading for the active Chats, Groups, or Channels list.
+    pub fn list_pane_heading(&self) -> &'static str {
+        match self.section {
+            HubSection::Groups => self.rail_hover_name(HubSection::Groups),
+            HubSection::Channels => self.chats_channels_heading(),
+            _ => self.chats_heading(),
+        }
+    }
+
+    /// Filter placeholder naming the active list in the active **InterfaceLanguage**.
+    pub fn list_filter_placeholder(&self) -> &'static str {
+        match (self.interface_language, self.section) {
+            (InterfaceLanguage::German, HubSection::Groups) => "Gruppen filtern…",
+            (InterfaceLanguage::English, HubSection::Groups) => "Filter groups…",
+            (InterfaceLanguage::German, HubSection::Channels) => "Kanäle filtern…",
+            (InterfaceLanguage::English, HubSection::Channels) => "Filter channels…",
+            (InterfaceLanguage::German, _) => "Chats filtern…",
+            (InterfaceLanguage::English, _) => "Filter chats…",
+        }
+    }
+
     pub fn chats_navigation_hint_label(&self) -> &'static str {
         match self.interface_language {
             InterfaceLanguage::German | InterfaceLanguage::English => "Navigation",
