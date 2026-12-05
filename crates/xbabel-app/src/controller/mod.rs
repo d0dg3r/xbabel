@@ -20,11 +20,11 @@ pub(crate) use xbabel_calendar::sync::{
     write_event_to_source, write_google_event_to_source, write_outlook_event_to_source,
 };
 pub(crate) use xbabel_core::{
-    AccountId, CONVERSATION_ARCHIVE_PAGE_CAP, CalendarSourceKind, CallProvider, CallState,
-    ChannelSummary, ChatLine, ChatProvider, ContextFilter, ContextKind, ConversationKind,
-    ConversationSummary, MeetingLink, MeetingPlatform, PersonId, PersonMailIndex, PresenceProvider,
-    PresenceStatus, ProviderError, ProviderKind, RsvpStatus, SessionHealth, UnifiedEvent,
-    detect_meeting_platform,
+    AccountId, AddressBookProvider, CONVERSATION_ARCHIVE_PAGE_CAP, CalendarSourceKind,
+    CallProvider, CallState, ChannelSummary, ChatLine, ChatProvider, ContextFilter, ContextKind,
+    ConversationKind, ConversationSummary, MeetingLink, MeetingPlatform, PersonId, PersonMailIndex,
+    PresenceProvider, PresenceStatus, ProviderError, ProviderKind, RsvpStatus, SessionHealth,
+    UnifiedEvent, detect_meeting_platform,
 };
 pub(crate) use xbabel_sip::{FakeSipRegistrar, SipRegistrar};
 pub(crate) use xbabel_stage::MeetingStageController;
@@ -290,6 +290,12 @@ pub struct HubController {
     last_mail_sync_epoch_secs: Option<i64>,
     last_sync_errors: Vec<SourceSyncError>,
     person_mail_index: PersonMailIndex,
+    /// Fakes and later live providers, keyed by **AddressBookSource** id.
+    #[cfg_attr(not(test), allow(dead_code))]
+    address_book_providers: Vec<(String, Box<dyn AddressBookProvider>)>,
+    /// Staged «Neu» form. Cancel drops it before any **AddressBookSource** write.
+    #[cfg_attr(not(test), allow(dead_code))]
+    new_person_draft: Option<people::NewPersonDraft>,
     person_sheet: Option<PersonSheet>,
     sip_registrar: Box<dyn SipRegistrar>,
     /// The Hub window is visible at launch. Hiding it does not end the process.
@@ -541,6 +547,8 @@ impl HubController {
             last_mail_sync_epoch_secs: None,
             last_sync_errors: Vec::new(),
             person_mail_index: PersonMailIndex::default(),
+            address_book_providers: Vec::new(),
+            new_person_draft: None,
             person_sheet: None,
             sip_registrar: Box::new(FakeSipRegistrar::default()),
             hub_window_visible: true,

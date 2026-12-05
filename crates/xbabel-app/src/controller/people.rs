@@ -1,7 +1,7 @@
 use super::*;
 use xbabel_core::{
-    MailAttachmentMeta, MailMessage, Person, PersonId, PersonMailCache, PersonMailIndex,
-    ProviderError, normalize_email, normalize_phone,
+    AddressBookEntry, AddressBookWrite, MailAttachmentMeta, MailMessage, Person, PersonId,
+    PersonMailCache, PersonMailIndex, ProviderError, normalize_email, normalize_phone,
 };
 use xbabel_mail::sync::{MailSyncReport, sync_address_book_sources, sync_mail_sources};
 
@@ -30,6 +30,26 @@ pub(crate) struct PersonenRow {
     pub display_name: String,
     /// Every email, or the phones when the **Person** has no email.
     pub emails_or_phones: Vec<String>,
+}
+
+/// One **AddressBookSource**'s own fields on the person card.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct PersonAddressBookSourceFields {
+    pub source_id: String,
+    pub source_name: String,
+    pub display_name: String,
+    pub emails: Vec<String>,
+    pub phones: Vec<String>,
+}
+
+/// Staged «Neu» form. Confirm writes one **AddressBookSource**. Cancel drops it.
+#[derive(Clone)]
+#[cfg_attr(not(test), allow(dead_code))]
+pub(crate) struct NewPersonDraft {
+    display_name: String,
+    emails: Vec<String>,
+    phones: Vec<String>,
+    source_id: String,
 }
 
 /// One line in **Personen**: a merged **Person**, or a **DirectoryPerson** hit.
@@ -83,6 +103,371 @@ impl HubController {
     #[allow(dead_code)]
     pub fn person_mail_index_mut(&mut self) -> &mut PersonMailIndex {
         &mut self.person_mail_index
+    }
+
+    /// Attach the provider that records or performs writes for one **AddressBookSource**.
+    #[cfg_attr(not(test), allow(dead_code))]
+    pub fn attach_address_book_provider(
+        &mut self,
+        source_id: &str,
+        provider: Box<dyn AddressBookProvider>,
+    ) {
+        if let Some((_, existing)) = self
+            .address_book_providers
+            .iter_mut()
+            .find(|(id, _)| id == source_id)
+        {
+            *existing = provider;
+            return;
+        }
+        self.address_book_providers
+            .push((source_id.to_string(), provider));
+    }
+
+    /// «Neu»: create one entry on a switched-on **AddressBookSource** and the **Person** in its **Context**.
+    #[cfg_attr(not(test), allow(dead_code))]
+    pub fn create_person_on_address_book_source(
+        &mut self,
+        display_name: &str,
+        emails: &[String],
+        phones: &[String],
+        source_id: &str,
+    ) -> bool {
+        let Some(source) = self
+            .config
+            .address_book_sources
+            .iter()
+            .find(|source| source.id == source_id)
+            .cloned()
+        else {
+            return false;
+        };
+        if !source.enabled {
+            return false;
+        }
+        let emails: Vec<String> = emails
+            .iter()
+            .map(|email| normalize_email(email))
+            .filter(|email| !email.is_empty())
+            .collect();
+        if emails.is_empty() {
+            return false;
+        }
+        let Some(provider) = self
+            .address_book_providers
+            .iter_mut()
+            .find(|(id, _)| id == source_id)
+            .map(|(_, provider)| provider)
+        else {
+            return false;
+        };
+        let write = AddressBookWrite {
+            source_id: source_id.to_string(),
+            display_name: display_name.to_string(),
+            emails: emails.to_vec(),
+            phones: phones.to_vec(),
+        };
+        if provider.create_entry(write.clone()).is_err() {
+            return false;
+        }
+        self.person_mail_index
+            .insert_address_book_entry(AddressBookEntry {
+                source_id: source.id,
+                display_name: write.display_name,
+                emails: write.emails,
+                phones: write.phones,
+                context: source.context,
+            });
+        true
+    }
+
+    /// Fields each contributing **AddressBookSource** stores for this **Person**.
+    pub fn person_address_book_source_fields(
+        &self,
+        person_id: &PersonId,
+    ) -> Vec<PersonAddressBookSourceFields> {
+        let Some(person) = self.person_mail_index.person(person_id) else {
+            return Vec::new();
+        };
+        let mut fields: Vec<PersonAddressBookSourceFields> = self
+            .person_mail_index
+            .address_book_entries()
+            .iter()
+            .filter(|entry| {
+                entry
+                    .emails
+                    .iter()
+                    .any(|email| person.emails.iter().any(|own| own == email))
+            })
+            .map(|entry| PersonAddressBookSourceFields {
+                source_id: entry.source_id.clone(),
+                source_name: self
+                    .config
+                    .address_book_sources
+                    .iter()
+                    .find(|source| source.id == entry.source_id)
+                    .map(|source| source.name.clone())
+                    .unwrap_or_else(|| entry.source_id.clone()),
+                display_name: entry.display_name.clone(),
+                emails: entry.emails.clone(),
+                phones: entry.phones.clone(),
+            })
+            .collect();
+        fields.sort_by(|left, right| left.source_id.cmp(&right.source_id));
+        fields
+    }
+
+    /// Replace one source's entry. Other **AddressBookSource**s are not written.
+    #[cfg_attr(not(test), allow(dead_code))]
+    pub fn replace_person_on_address_book_source(
+        &mut self,
+        person_id: &PersonId,
+        source_id: &str,
+        display_name: &str,
+        emails: &[String],
+        phones: &[String],
+    ) -> bool {
+        let Some(person) = self.person_mail_index.person(person_id).cloned() else {
+            return false;
+        };
+        let Some(source) = self
+            .config
+            .address_book_sources
+            .iter()
+            .find(|source| source.id == source_id)
+            .cloned()
+        else {
+            return false;
+        };
+        if !source.enabled {
+            return false;
+        }
+        let emails: Vec<String> = emails
+            .iter()
+            .map(|email| normalize_email(email))
+            .filter(|email| !email.is_empty())
+            .collect();
+        if emails.is_empty() {
+            return false;
+        }
+        let on_source = self
+            .person_mail_index
+            .address_book_entries()
+            .iter()
+            .any(|entry| {
+                entry.source_id == source_id
+                    && entry
+                        .emails
+                        .iter()
+                        .any(|email| person.emails.iter().any(|own| own == email))
+            });
+        if !on_source {
+            return false;
+        }
+        let Some(provider) = self
+            .address_book_providers
+            .iter_mut()
+            .find(|(id, _)| id == source_id)
+            .map(|(_, provider)| provider)
+        else {
+            return false;
+        };
+        let write = AddressBookWrite {
+            source_id: source_id.to_string(),
+            display_name: display_name.to_string(),
+            emails: emails.clone(),
+            phones: phones.to_vec(),
+        };
+        if provider.replace_entry(write.clone()).is_err() {
+            return false;
+        }
+        self.person_mail_index.replace_address_book_entry(
+            source_id,
+            &person.emails,
+            AddressBookEntry {
+                source_id: source.id,
+                display_name: write.display_name,
+                emails: write.emails,
+                phones: write.phones,
+                context: source.context,
+            },
+        );
+        true
+    }
+
+    /// Remember «Neu» until confirm or cancel. Does not write.
+    #[cfg_attr(not(test), allow(dead_code))]
+    pub fn stage_new_person(
+        &mut self,
+        display_name: &str,
+        emails: &[String],
+        phones: &[String],
+        source_id: &str,
+    ) {
+        self.new_person_draft = Some(NewPersonDraft {
+            display_name: display_name.to_string(),
+            emails: emails.to_vec(),
+            phones: phones.to_vec(),
+            source_id: source_id.to_string(),
+        });
+    }
+
+    /// Drop a staged «Neu» without writing an **AddressBookSource**.
+    #[cfg_attr(not(test), allow(dead_code))]
+    pub fn cancel_new_person(&mut self) {
+        self.new_person_draft = None;
+    }
+
+    /// Write the staged «Neu» onto its **AddressBookSource**.
+    #[cfg_attr(not(test), allow(dead_code))]
+    pub fn confirm_new_person(&mut self) -> bool {
+        let Some(draft) = self.new_person_draft.clone() else {
+            return false;
+        };
+        let wrote = self.create_person_on_address_book_source(
+            &draft.display_name,
+            &draft.emails,
+            &draft.phones,
+            &draft.source_id,
+        );
+        if wrote {
+            self.new_person_draft = None;
+        }
+        wrote
+    }
+
+    /// Add an existing **Person** to one switched-on **AddressBookSource** that does not have her.
+    #[cfg_attr(not(test), allow(dead_code))]
+    pub fn add_person_to_address_book_source(
+        &mut self,
+        person_id: &PersonId,
+        display_name: &str,
+        emails: &[String],
+        phones: &[String],
+        source_id: &str,
+    ) -> bool {
+        if self.person_mail_index.person(person_id).is_none() {
+            return false;
+        }
+        let Some(source) = self
+            .config
+            .address_book_sources
+            .iter()
+            .find(|source| source.id == source_id)
+            .cloned()
+        else {
+            return false;
+        };
+        if !source.enabled {
+            return false;
+        }
+        let emails: Vec<String> = emails
+            .iter()
+            .map(|email| normalize_email(email))
+            .filter(|email| !email.is_empty())
+            .collect();
+        if emails.is_empty() {
+            return false;
+        }
+        let already_on_source = self
+            .person_mail_index
+            .address_book_entries()
+            .iter()
+            .any(|entry| {
+                entry.source_id == source_id
+                    && entry
+                        .emails
+                        .iter()
+                        .any(|email| emails.iter().any(|next| next == email))
+            });
+        if already_on_source {
+            return false;
+        }
+        let Some(provider) = self
+            .address_book_providers
+            .iter_mut()
+            .find(|(id, _)| id == source_id)
+            .map(|(_, provider)| provider)
+        else {
+            return false;
+        };
+        let write = AddressBookWrite {
+            source_id: source_id.to_string(),
+            display_name: display_name.to_string(),
+            emails: emails.clone(),
+            phones: phones.to_vec(),
+        };
+        if provider.create_entry(write.clone()).is_err() {
+            return false;
+        }
+        self.person_mail_index
+            .insert_address_book_entry(AddressBookEntry {
+                source_id: source.id,
+                display_name: write.display_name,
+                emails: write.emails,
+                phones: write.phones,
+                context: source.context,
+            });
+        true
+    }
+
+    /// Remove one source's entry for an existing **Person**. Other sources are not written.
+    #[cfg_attr(not(test), allow(dead_code))]
+    pub fn remove_person_from_address_book_source(
+        &mut self,
+        person_id: &PersonId,
+        source_id: &str,
+    ) -> bool {
+        let Some(person) = self.person_mail_index.person(person_id).cloned() else {
+            return false;
+        };
+        let Some(source) = self
+            .config
+            .address_book_sources
+            .iter()
+            .find(|source| source.id == source_id)
+            .cloned()
+        else {
+            return false;
+        };
+        if !source.enabled {
+            return false;
+        }
+        let Some(email) = self
+            .person_mail_index
+            .address_book_entries()
+            .iter()
+            .find(|entry| {
+                entry.source_id == source_id
+                    && entry
+                        .emails
+                        .iter()
+                        .any(|email| person.emails.iter().any(|own| own == email))
+            })
+            .and_then(|entry| {
+                entry
+                    .emails
+                    .iter()
+                    .find(|email| person.emails.iter().any(|own| own == *email))
+                    .cloned()
+            })
+        else {
+            return false;
+        };
+        let Some(provider) = self
+            .address_book_providers
+            .iter_mut()
+            .find(|(id, _)| id == source_id)
+            .map(|(_, provider)| provider)
+        else {
+            return false;
+        };
+        if provider.remove_entry(source_id, &email).is_err() {
+            return false;
+        }
+        self.person_mail_index
+            .remove_address_book_entry(source_id, &email);
+        true
     }
 
     /// Open **Personen** on the cached **Person** list. Does not sync **AddressBookSource**s.
@@ -2749,5 +3134,1032 @@ mod tests {
         assert_eq!(rows[0].person_id, PersonId("person:nia@org.example".into()));
         assert_eq!(hub.person_kept_accounts(&rows[0].person_id), vec![org]);
         assert!(hub.person_mail_index().address_book_entries().is_empty());
+    }
+
+    #[test]
+    fn neu_writes_one_switched_on_address_book_source_and_creates_the_person() {
+        use std::sync::{Arc, Mutex};
+        use xbabel_core::{
+            AddressBookProvider, AddressBookSourceConfig, AddressBookSourceKind, AddressBookWrite,
+        };
+
+        struct RecordingAddressBook {
+            account_id: AccountId,
+            writes: Arc<Mutex<Vec<AddressBookWrite>>>,
+        }
+
+        impl AddressBookProvider for RecordingAddressBook {
+            fn account_id(&self) -> &AccountId {
+                &self.account_id
+            }
+
+            fn list_entries(&self) -> Result<Vec<AddressBookEntry>, ProviderError> {
+                Ok(Vec::new())
+            }
+
+            fn create_entry(&mut self, write: AddressBookWrite) -> Result<(), ProviderError> {
+                self.writes.lock().expect("writes").push(write);
+                Ok(())
+            }
+        }
+
+        let work = AccountId("work-account".into());
+        let home = AccountId("home-account".into());
+        let config = HubConfig {
+            accounts: vec![
+                AccountConfig {
+                    id: work.clone(),
+                    display_name: "Arbeit".into(),
+                    provider: ProviderKind::TeamsOrg,
+                    context: ContextKind::Work,
+                },
+                AccountConfig {
+                    id: home.clone(),
+                    display_name: "Privat".into(),
+                    provider: ProviderKind::TeamsPersonal,
+                    context: ContextKind::Personal,
+                },
+            ],
+            address_book_sources: vec![
+                AddressBookSourceConfig {
+                    id: "work-book".into(),
+                    account_id: work.clone(),
+                    kind: AddressBookSourceKind::GraphContacts,
+                    context: ContextKind::Work,
+                    name: "Arbeit".into(),
+                    enabled: true,
+                    url: String::new(),
+                    username: None,
+                },
+                AddressBookSourceConfig {
+                    id: "home-book".into(),
+                    account_id: home.clone(),
+                    kind: AddressBookSourceKind::CardDav,
+                    context: ContextKind::Personal,
+                    name: "Privat".into(),
+                    enabled: true,
+                    url: "https://carddav.example".into(),
+                    username: None,
+                },
+            ],
+            ..HubConfig::default()
+        };
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(config, Box::new(store)).expect("boot");
+        hub.person_mail_index_mut()
+            .ingest_address_book(vec![AddressBookEntry {
+                source_id: "home-book".into(),
+                display_name: "Bea".into(),
+                emails: vec!["bea@home.example".into()],
+                phones: vec!["+41790000000".into()],
+                context: ContextKind::Personal,
+            }]);
+        let writes = Arc::new(Mutex::new(Vec::new()));
+        hub.attach_address_book_provider(
+            "work-book",
+            Box::new(RecordingAddressBook {
+                account_id: work,
+                writes: Arc::clone(&writes),
+            }),
+        );
+        hub.attach_address_book_provider(
+            "home-book",
+            Box::new(RecordingAddressBook {
+                account_id: home,
+                writes: Arc::clone(&writes),
+            }),
+        );
+
+        assert!(hub.create_person_on_address_book_source(
+            "Ada Lovelace",
+            &["ada@work.example".to_string()],
+            &["+41791234567".to_string()],
+            "work-book",
+        ));
+
+        assert_eq!(
+            writes.lock().expect("writes").as_slice(),
+            &[AddressBookWrite {
+                source_id: "work-book".into(),
+                display_name: "Ada Lovelace".into(),
+                emails: vec!["ada@work.example".into()],
+                phones: vec!["+41791234567".into()],
+            }]
+        );
+        hub.set_context_filter(ContextFilter::Work);
+        let work_rows = hub.personen_list();
+        assert_eq!(work_rows.len(), 1);
+        assert_eq!(work_rows[0].display_name, "Ada Lovelace");
+        assert_eq!(
+            work_rows[0].emails_or_phones,
+            vec!["ada@work.example".to_string()]
+        );
+        assert!(
+            hub.person_mail_index()
+                .in_context(&work_rows[0].person_id, ContextFilter::Work)
+        );
+        hub.set_context_filter(ContextFilter::Personal);
+        let personal_rows = hub.personen_list();
+        assert_eq!(personal_rows.len(), 1);
+        assert_eq!(personal_rows[0].display_name, "Bea");
+        let home = hub
+            .person_mail_index()
+            .address_book_entries()
+            .iter()
+            .find(|entry| entry.source_id == "home-book")
+            .expect("home entry");
+        assert_eq!(home.display_name, "Bea");
+        assert_eq!(home.emails, vec!["bea@home.example".to_string()]);
+        assert_eq!(home.phones, vec!["+41790000000".to_string()]);
+    }
+
+    #[test]
+    fn neu_without_an_email_records_no_address_book_write() {
+        use std::sync::{Arc, Mutex};
+        use xbabel_core::{
+            AddressBookProvider, AddressBookSourceConfig, AddressBookSourceKind, AddressBookWrite,
+        };
+
+        struct RecordingAddressBook {
+            account_id: AccountId,
+            writes: Arc<Mutex<Vec<AddressBookWrite>>>,
+        }
+
+        impl AddressBookProvider for RecordingAddressBook {
+            fn account_id(&self) -> &AccountId {
+                &self.account_id
+            }
+
+            fn list_entries(&self) -> Result<Vec<AddressBookEntry>, ProviderError> {
+                Ok(Vec::new())
+            }
+
+            fn create_entry(&mut self, write: AddressBookWrite) -> Result<(), ProviderError> {
+                self.writes.lock().expect("writes").push(write);
+                Ok(())
+            }
+        }
+
+        let work = AccountId("work-account".into());
+        let config = HubConfig {
+            address_book_sources: vec![AddressBookSourceConfig {
+                id: "work-book".into(),
+                account_id: work.clone(),
+                kind: AddressBookSourceKind::GraphContacts,
+                context: ContextKind::Work,
+                name: "Arbeit".into(),
+                enabled: true,
+                url: String::new(),
+                username: None,
+            }],
+            ..HubConfig::default()
+        };
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(config, Box::new(store)).expect("boot");
+        let writes = Arc::new(Mutex::new(Vec::new()));
+        hub.attach_address_book_provider(
+            "work-book",
+            Box::new(RecordingAddressBook {
+                account_id: work,
+                writes: Arc::clone(&writes),
+            }),
+        );
+        let before = hub.person_mail_index().people().to_vec();
+
+        assert!(!hub.create_person_on_address_book_source(
+            "Ada Lovelace",
+            &[],
+            &["+41791234567".to_string()],
+            "work-book",
+        ));
+        assert!(!hub.create_person_on_address_book_source(
+            "Ada Lovelace",
+            &["   ".to_string()],
+            &[],
+            "work-book",
+        ));
+
+        assert!(writes.lock().expect("writes").is_empty());
+        assert_eq!(hub.person_mail_index().people(), before.as_slice());
+        assert!(hub.personen_list().is_empty());
+    }
+
+    #[test]
+    fn cancelling_neu_records_no_address_book_write() {
+        use std::sync::{Arc, Mutex};
+        use xbabel_core::{
+            AddressBookProvider, AddressBookSourceConfig, AddressBookSourceKind, AddressBookWrite,
+        };
+
+        struct RecordingAddressBook {
+            account_id: AccountId,
+            writes: Arc<Mutex<Vec<AddressBookWrite>>>,
+        }
+
+        impl AddressBookProvider for RecordingAddressBook {
+            fn account_id(&self) -> &AccountId {
+                &self.account_id
+            }
+
+            fn list_entries(&self) -> Result<Vec<AddressBookEntry>, ProviderError> {
+                Ok(Vec::new())
+            }
+
+            fn create_entry(&mut self, write: AddressBookWrite) -> Result<(), ProviderError> {
+                self.writes.lock().expect("writes").push(write);
+                Ok(())
+            }
+        }
+
+        let work = AccountId("work-account".into());
+        let config = HubConfig {
+            address_book_sources: vec![AddressBookSourceConfig {
+                id: "work-book".into(),
+                account_id: work.clone(),
+                kind: AddressBookSourceKind::GraphContacts,
+                context: ContextKind::Work,
+                name: "Arbeit".into(),
+                enabled: true,
+                url: String::new(),
+                username: None,
+            }],
+            ..HubConfig::default()
+        };
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(config, Box::new(store)).expect("boot");
+        let writes = Arc::new(Mutex::new(Vec::new()));
+        hub.attach_address_book_provider(
+            "work-book",
+            Box::new(RecordingAddressBook {
+                account_id: work,
+                writes: Arc::clone(&writes),
+            }),
+        );
+
+        hub.stage_new_person(
+            "Ada Lovelace",
+            &["ada@work.example".to_string()],
+            &["+41791234567".to_string()],
+            "work-book",
+        );
+        hub.cancel_new_person();
+
+        assert!(!hub.confirm_new_person());
+        assert!(writes.lock().expect("writes").is_empty());
+        assert!(hub.personen_list().is_empty());
+    }
+
+    #[test]
+    fn a_switched_off_address_book_source_records_no_write() {
+        use std::sync::{Arc, Mutex};
+        use xbabel_core::{
+            AddressBookProvider, AddressBookSourceConfig, AddressBookSourceKind, AddressBookWrite,
+        };
+
+        struct RecordingAddressBook {
+            account_id: AccountId,
+            writes: Arc<Mutex<Vec<AddressBookWrite>>>,
+        }
+
+        impl AddressBookProvider for RecordingAddressBook {
+            fn account_id(&self) -> &AccountId {
+                &self.account_id
+            }
+
+            fn list_entries(&self) -> Result<Vec<AddressBookEntry>, ProviderError> {
+                Ok(Vec::new())
+            }
+
+            fn create_entry(&mut self, write: AddressBookWrite) -> Result<(), ProviderError> {
+                self.writes.lock().expect("writes").push(write);
+                Ok(())
+            }
+        }
+
+        let work = AccountId("work-account".into());
+        let config = HubConfig {
+            address_book_sources: vec![AddressBookSourceConfig {
+                id: "work-book".into(),
+                account_id: work.clone(),
+                kind: AddressBookSourceKind::GraphContacts,
+                context: ContextKind::Work,
+                name: "Arbeit".into(),
+                enabled: false,
+                url: String::new(),
+                username: None,
+            }],
+            ..HubConfig::default()
+        };
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(config, Box::new(store)).expect("boot");
+        let writes = Arc::new(Mutex::new(Vec::new()));
+        hub.attach_address_book_provider(
+            "work-book",
+            Box::new(RecordingAddressBook {
+                account_id: work,
+                writes: Arc::clone(&writes),
+            }),
+        );
+
+        assert!(!hub.create_person_on_address_book_source(
+            "Ada Lovelace",
+            &["ada@work.example".to_string()],
+            &["+41791234567".to_string()],
+            "work-book",
+        ));
+
+        assert!(writes.lock().expect("writes").is_empty());
+        assert!(hub.personen_list().is_empty());
+    }
+
+    #[test]
+    fn adding_an_existing_person_writes_only_that_address_book_source() {
+        use std::sync::{Arc, Mutex};
+        use xbabel_core::{
+            AddressBookProvider, AddressBookSourceConfig, AddressBookSourceKind, AddressBookWrite,
+        };
+
+        struct RecordingAddressBook {
+            account_id: AccountId,
+            writes: Arc<Mutex<Vec<AddressBookWrite>>>,
+        }
+
+        impl AddressBookProvider for RecordingAddressBook {
+            fn account_id(&self) -> &AccountId {
+                &self.account_id
+            }
+
+            fn list_entries(&self) -> Result<Vec<AddressBookEntry>, ProviderError> {
+                Ok(Vec::new())
+            }
+
+            fn create_entry(&mut self, write: AddressBookWrite) -> Result<(), ProviderError> {
+                self.writes.lock().expect("writes").push(write);
+                Ok(())
+            }
+        }
+
+        let work = AccountId("work-account".into());
+        let home = AccountId("home-account".into());
+        let config = HubConfig {
+            address_book_sources: vec![
+                AddressBookSourceConfig {
+                    id: "work-book".into(),
+                    account_id: work.clone(),
+                    kind: AddressBookSourceKind::GraphContacts,
+                    context: ContextKind::Work,
+                    name: "Arbeit".into(),
+                    enabled: true,
+                    url: String::new(),
+                    username: None,
+                },
+                AddressBookSourceConfig {
+                    id: "home-book".into(),
+                    account_id: home.clone(),
+                    kind: AddressBookSourceKind::CardDav,
+                    context: ContextKind::Personal,
+                    name: "Privat".into(),
+                    enabled: true,
+                    url: "https://carddav.example".into(),
+                    username: None,
+                },
+            ],
+            ..HubConfig::default()
+        };
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(config, Box::new(store)).expect("boot");
+        hub.person_mail_index_mut()
+            .ingest_address_book(vec![AddressBookEntry {
+                source_id: "work-book".into(),
+                display_name: "Ada".into(),
+                emails: vec!["ada@work.example".into()],
+                phones: vec!["+41791111111".into()],
+                context: ContextKind::Work,
+            }]);
+        let person_id = PersonId("person:ada@work.example".into());
+        let writes = Arc::new(Mutex::new(Vec::new()));
+        hub.attach_address_book_provider(
+            "work-book",
+            Box::new(RecordingAddressBook {
+                account_id: work,
+                writes: Arc::clone(&writes),
+            }),
+        );
+        hub.attach_address_book_provider(
+            "home-book",
+            Box::new(RecordingAddressBook {
+                account_id: home,
+                writes: Arc::clone(&writes),
+            }),
+        );
+
+        assert!(hub.add_person_to_address_book_source(
+            &person_id,
+            "Ada Home",
+            &["ada@work.example".to_string()],
+            &["+41792222222".to_string()],
+            "home-book",
+        ));
+
+        assert_eq!(
+            writes.lock().expect("writes").as_slice(),
+            &[AddressBookWrite {
+                source_id: "home-book".into(),
+                display_name: "Ada Home".into(),
+                emails: vec!["ada@work.example".into()],
+                phones: vec!["+41792222222".into()],
+            }]
+        );
+        let work_entry = hub
+            .person_mail_index()
+            .address_book_entries()
+            .iter()
+            .find(|entry| entry.source_id == "work-book")
+            .expect("work entry");
+        assert_eq!(work_entry.display_name, "Ada");
+        assert_eq!(work_entry.phones, vec!["+41791111111".to_string()]);
+        let home_entry = hub
+            .person_mail_index()
+            .address_book_entries()
+            .iter()
+            .find(|entry| entry.source_id == "home-book")
+            .expect("home entry");
+        assert_eq!(home_entry.display_name, "Ada Home");
+        assert_eq!(home_entry.emails, vec!["ada@work.example".to_string()]);
+        assert_eq!(home_entry.phones, vec!["+41792222222".to_string()]);
+        assert_eq!(hub.person_mail_index().people().len(), 1);
+    }
+
+    #[test]
+    fn replacing_one_address_book_source_shows_its_fields_and_leaves_the_other() {
+        use std::sync::{Arc, Mutex};
+        use xbabel_core::{
+            AddressBookProvider, AddressBookSourceConfig, AddressBookSourceKind, AddressBookWrite,
+        };
+
+        struct RecordingAddressBook {
+            account_id: AccountId,
+            writes: Arc<Mutex<Vec<AddressBookWrite>>>,
+        }
+
+        impl AddressBookProvider for RecordingAddressBook {
+            fn account_id(&self) -> &AccountId {
+                &self.account_id
+            }
+
+            fn list_entries(&self) -> Result<Vec<AddressBookEntry>, ProviderError> {
+                Ok(Vec::new())
+            }
+
+            fn replace_entry(&mut self, write: AddressBookWrite) -> Result<(), ProviderError> {
+                self.writes.lock().expect("writes").push(write);
+                Ok(())
+            }
+        }
+
+        let work = AccountId("work-account".into());
+        let home = AccountId("home-account".into());
+        let config = HubConfig {
+            address_book_sources: vec![
+                AddressBookSourceConfig {
+                    id: "work-book".into(),
+                    account_id: work.clone(),
+                    kind: AddressBookSourceKind::GraphContacts,
+                    context: ContextKind::Work,
+                    name: "Arbeit".into(),
+                    enabled: true,
+                    url: String::new(),
+                    username: None,
+                },
+                AddressBookSourceConfig {
+                    id: "home-book".into(),
+                    account_id: home.clone(),
+                    kind: AddressBookSourceKind::CardDav,
+                    context: ContextKind::Personal,
+                    name: "Privat".into(),
+                    enabled: true,
+                    url: "https://carddav.example".into(),
+                    username: None,
+                },
+            ],
+            ..HubConfig::default()
+        };
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(config, Box::new(store)).expect("boot");
+        hub.person_mail_index_mut().ingest_address_book(vec![
+            AddressBookEntry {
+                source_id: "work-book".into(),
+                display_name: "Ada".into(),
+                emails: vec!["ada@work.example".into()],
+                phones: vec!["+41791111111".into()],
+                context: ContextKind::Work,
+            },
+            AddressBookEntry {
+                source_id: "home-book".into(),
+                display_name: "Ada Home".into(),
+                emails: vec!["ada@work.example".into()],
+                phones: vec!["+41792222222".into()],
+                context: ContextKind::Personal,
+            },
+        ]);
+        let person_id = PersonId("person:ada@work.example".into());
+        let writes = Arc::new(Mutex::new(Vec::new()));
+        for (source_id, account_id) in [("work-book", work), ("home-book", home)] {
+            hub.attach_address_book_provider(
+                source_id,
+                Box::new(RecordingAddressBook {
+                    account_id,
+                    writes: Arc::clone(&writes),
+                }),
+            );
+        }
+
+        assert!(hub.replace_person_on_address_book_source(
+            &person_id,
+            "work-book",
+            "Ada Lovelace",
+            &[
+                "ada@work.example".to_string(),
+                "zia@alias.example".to_string()
+            ],
+            &["+41793333333".to_string()],
+        ));
+
+        assert_eq!(
+            writes.lock().expect("writes").as_slice(),
+            &[AddressBookWrite {
+                source_id: "work-book".into(),
+                display_name: "Ada Lovelace".into(),
+                emails: vec!["ada@work.example".into(), "zia@alias.example".into()],
+                phones: vec!["+41793333333".into()],
+            }]
+        );
+        assert_eq!(
+            hub.person_address_book_source_fields(&person_id),
+            vec![
+                PersonAddressBookSourceFields {
+                    source_id: "home-book".into(),
+                    source_name: "Privat".into(),
+                    display_name: "Ada Home".into(),
+                    emails: vec!["ada@work.example".into()],
+                    phones: vec!["+41792222222".into()],
+                },
+                PersonAddressBookSourceFields {
+                    source_id: "work-book".into(),
+                    source_name: "Arbeit".into(),
+                    display_name: "Ada Lovelace".into(),
+                    emails: vec!["ada@work.example".into(), "zia@alias.example".into()],
+                    phones: vec!["+41793333333".into()],
+                },
+            ]
+        );
+        let shown = hub
+            .person_mail_index()
+            .person(&person_id)
+            .expect("person")
+            .emails
+            .clone();
+        assert_eq!(
+            shown,
+            vec![
+                "ada@work.example".to_string(),
+                "zia@alias.example".to_string()
+            ]
+        );
+    }
+
+    #[test]
+    fn removing_one_address_book_source_records_only_that_removal() {
+        use std::sync::{Arc, Mutex};
+        use xbabel_core::{AddressBookProvider, AddressBookSourceConfig, AddressBookSourceKind};
+
+        #[derive(Debug, Clone, PartialEq, Eq)]
+        struct RecordedRemoval {
+            source_id: String,
+            email: String,
+        }
+
+        struct RecordingAddressBook {
+            account_id: AccountId,
+            removals: Arc<Mutex<Vec<RecordedRemoval>>>,
+        }
+
+        impl AddressBookProvider for RecordingAddressBook {
+            fn account_id(&self) -> &AccountId {
+                &self.account_id
+            }
+
+            fn list_entries(&self) -> Result<Vec<AddressBookEntry>, ProviderError> {
+                Ok(Vec::new())
+            }
+
+            fn remove_entry(&mut self, source_id: &str, email: &str) -> Result<(), ProviderError> {
+                self.removals
+                    .lock()
+                    .expect("removals")
+                    .push(RecordedRemoval {
+                        source_id: source_id.to_string(),
+                        email: email.to_string(),
+                    });
+                Ok(())
+            }
+        }
+
+        let work = AccountId("work-account".into());
+        let home = AccountId("home-account".into());
+        let config = HubConfig {
+            address_book_sources: vec![
+                AddressBookSourceConfig {
+                    id: "work-book".into(),
+                    account_id: work.clone(),
+                    kind: AddressBookSourceKind::GraphContacts,
+                    context: ContextKind::Work,
+                    name: "Arbeit".into(),
+                    enabled: true,
+                    url: String::new(),
+                    username: None,
+                },
+                AddressBookSourceConfig {
+                    id: "home-book".into(),
+                    account_id: home.clone(),
+                    kind: AddressBookSourceKind::CardDav,
+                    context: ContextKind::Personal,
+                    name: "Privat".into(),
+                    enabled: true,
+                    url: "https://carddav.example".into(),
+                    username: None,
+                },
+            ],
+            ..HubConfig::default()
+        };
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(config, Box::new(store)).expect("boot");
+        hub.person_mail_index_mut().ingest_address_book(vec![
+            AddressBookEntry {
+                source_id: "work-book".into(),
+                display_name: "Ada".into(),
+                emails: vec!["ada@work.example".into()],
+                phones: vec!["+41791111111".into()],
+                context: ContextKind::Work,
+            },
+            AddressBookEntry {
+                source_id: "home-book".into(),
+                display_name: "Ada Home".into(),
+                emails: vec!["ada@work.example".into()],
+                phones: vec!["+41792222222".into()],
+                context: ContextKind::Personal,
+            },
+        ]);
+        let person_id = PersonId("person:ada@work.example".into());
+        let removals = Arc::new(Mutex::new(Vec::new()));
+        for (source_id, account_id) in [("work-book", work), ("home-book", home)] {
+            hub.attach_address_book_provider(
+                source_id,
+                Box::new(RecordingAddressBook {
+                    account_id,
+                    removals: Arc::clone(&removals),
+                }),
+            );
+        }
+
+        assert!(hub.remove_person_from_address_book_source(&person_id, "work-book"));
+
+        assert_eq!(
+            removals.lock().expect("removals").as_slice(),
+            &[RecordedRemoval {
+                source_id: "work-book".into(),
+                email: "ada@work.example".into(),
+            }]
+        );
+        assert!(
+            hub.person_mail_index()
+                .address_book_entries()
+                .iter()
+                .all(|entry| entry.source_id != "work-book")
+        );
+        let home_entry = hub
+            .person_mail_index()
+            .address_book_entries()
+            .iter()
+            .find(|entry| entry.source_id == "home-book")
+            .expect("home entry");
+        assert_eq!(home_entry.display_name, "Ada Home");
+        assert_eq!(home_entry.phones, vec!["+41792222222".to_string()]);
+        assert_eq!(
+            hub.personen_list()
+                .iter()
+                .map(|row| row.display_name.clone())
+                .collect::<Vec<_>>(),
+            vec!["Ada Home".to_string()]
+        );
+    }
+
+    #[test]
+    fn removing_the_address_book_source_keeps_the_person_when_mail_remains() {
+        use xbabel_core::{AddressBookProvider, AddressBookSourceConfig, AddressBookSourceKind};
+
+        struct AcceptingAddressBook {
+            account_id: AccountId,
+        }
+
+        impl AddressBookProvider for AcceptingAddressBook {
+            fn account_id(&self) -> &AccountId {
+                &self.account_id
+            }
+
+            fn list_entries(&self) -> Result<Vec<AddressBookEntry>, ProviderError> {
+                Ok(Vec::new())
+            }
+
+            fn remove_entry(
+                &mut self,
+                _source_id: &str,
+                _email: &str,
+            ) -> Result<(), ProviderError> {
+                Ok(())
+            }
+        }
+
+        let work = AccountId("work-account".into());
+        let config = HubConfig {
+            address_book_sources: vec![AddressBookSourceConfig {
+                id: "work-book".into(),
+                account_id: work.clone(),
+                kind: AddressBookSourceKind::GraphContacts,
+                context: ContextKind::Work,
+                name: "Arbeit".into(),
+                enabled: true,
+                url: String::new(),
+                username: None,
+            }],
+            ..HubConfig::default()
+        };
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(config, Box::new(store)).expect("boot");
+        hub.person_mail_index_mut()
+            .ingest_address_book(vec![AddressBookEntry {
+                source_id: "work-book".into(),
+                display_name: "Ada".into(),
+                emails: vec!["ada@work.example".into()],
+                phones: Vec::new(),
+                context: ContextKind::Work,
+            }]);
+        hub.person_mail_index_mut().ingest_mail(vec![MailMessage {
+            id: "mail-ada".into(),
+            source_id: "mail".into(),
+            context: ContextKind::Work,
+            subject: "An Ada".into(),
+            snippet: "kurz".into(),
+            sent_at_epoch_secs: 1_700_000_100,
+            from: vec!["ada@work.example".into()],
+            to: Vec::new(),
+            cc: Vec::new(),
+            bcc: Vec::new(),
+            body: None,
+            attachments: Vec::new(),
+        }]);
+        hub.attach_address_book_provider(
+            "work-book",
+            Box::new(AcceptingAddressBook { account_id: work }),
+        );
+        let person_id = PersonId("person:ada@work.example".into());
+
+        assert!(hub.remove_person_from_address_book_source(&person_id, "work-book"));
+
+        hub.set_context_filter(ContextFilter::Work);
+        let rows = hub.personen_list();
+        assert_eq!(rows.len(), 1);
+        assert_eq!(rows[0].display_name, "Ada");
+        assert_eq!(rows[0].person_id, person_id);
+        assert!(hub.person_mail_index().address_book_entries().is_empty());
+    }
+
+    #[test]
+    fn removing_the_address_book_source_keeps_a_locally_saved_person() {
+        use xbabel_core::{
+            AddressBookProvider, AddressBookSourceConfig, AddressBookSourceKind, DirectoryPerson,
+        };
+
+        struct AcceptingAddressBook {
+            account_id: AccountId,
+        }
+
+        impl AddressBookProvider for AcceptingAddressBook {
+            fn account_id(&self) -> &AccountId {
+                &self.account_id
+            }
+
+            fn list_entries(&self) -> Result<Vec<AddressBookEntry>, ProviderError> {
+                Ok(Vec::new())
+            }
+
+            fn remove_entry(
+                &mut self,
+                _source_id: &str,
+                _email: &str,
+            ) -> Result<(), ProviderError> {
+                Ok(())
+            }
+        }
+
+        let org = AccountId("teams-org".into());
+        let config = HubConfig {
+            accounts: vec![AccountConfig {
+                id: org.clone(),
+                display_name: "Arbeit".into(),
+                provider: ProviderKind::TeamsOrg,
+                context: ContextKind::Work,
+            }],
+            address_book_sources: vec![AddressBookSourceConfig {
+                id: "work-book".into(),
+                account_id: org.clone(),
+                kind: AddressBookSourceKind::GraphContacts,
+                context: ContextKind::Work,
+                name: "Arbeit".into(),
+                enabled: true,
+                url: String::new(),
+                username: None,
+            }],
+            ..HubConfig::default()
+        };
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(config, Box::new(store)).expect("boot");
+        hub.set_context_filter(ContextFilter::Work);
+        assert!(hub.save_directory_person(&DirectoryPerson {
+            id: "ada-org".into(),
+            account_id: org.clone(),
+            display_name: "Ada".into(),
+            email: Some("ada@work.example".into()),
+        }));
+        hub.person_mail_index_mut()
+            .ingest_address_book(vec![AddressBookEntry {
+                source_id: "work-book".into(),
+                display_name: "Ada Book".into(),
+                emails: vec!["ada@work.example".into()],
+                phones: Vec::new(),
+                context: ContextKind::Work,
+            }]);
+        hub.attach_address_book_provider(
+            "work-book",
+            Box::new(AcceptingAddressBook { account_id: org }),
+        );
+        let person_id = PersonId("person:ada@work.example".into());
+
+        assert!(hub.remove_person_from_address_book_source(&person_id, "work-book"));
+
+        let rows = hub.personen_list();
+        assert_eq!(rows.len(), 1);
+        assert_eq!(rows[0].person_id, person_id);
+        assert_eq!(rows[0].display_name, "Ada");
+        assert!(hub.person_mail_index().address_book_entries().is_empty());
+    }
+
+    #[test]
+    fn removing_the_last_anchor_drops_the_person_from_the_list() {
+        use xbabel_core::{AddressBookProvider, AddressBookSourceConfig, AddressBookSourceKind};
+
+        struct AcceptingAddressBook {
+            account_id: AccountId,
+        }
+
+        impl AddressBookProvider for AcceptingAddressBook {
+            fn account_id(&self) -> &AccountId {
+                &self.account_id
+            }
+
+            fn list_entries(&self) -> Result<Vec<AddressBookEntry>, ProviderError> {
+                Ok(Vec::new())
+            }
+
+            fn remove_entry(
+                &mut self,
+                _source_id: &str,
+                _email: &str,
+            ) -> Result<(), ProviderError> {
+                Ok(())
+            }
+        }
+
+        let work = AccountId("work-account".into());
+        let config = HubConfig {
+            address_book_sources: vec![AddressBookSourceConfig {
+                id: "work-book".into(),
+                account_id: work.clone(),
+                kind: AddressBookSourceKind::GraphContacts,
+                context: ContextKind::Work,
+                name: "Arbeit".into(),
+                enabled: true,
+                url: String::new(),
+                username: None,
+            }],
+            ..HubConfig::default()
+        };
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(config, Box::new(store)).expect("boot");
+        hub.person_mail_index_mut()
+            .ingest_address_book(vec![AddressBookEntry {
+                source_id: "work-book".into(),
+                display_name: "Ada".into(),
+                emails: vec!["ada@work.example".into()],
+                phones: Vec::new(),
+                context: ContextKind::Work,
+            }]);
+        hub.attach_address_book_provider(
+            "work-book",
+            Box::new(AcceptingAddressBook { account_id: work }),
+        );
+        let person_id = PersonId("person:ada@work.example".into());
+
+        assert!(hub.remove_person_from_address_book_source(&person_id, "work-book"));
+
+        assert!(hub.personen_list().is_empty());
+        assert!(hub.person_mail_index().person(&person_id).is_none());
+        assert!(hub.person_mail_index().address_book_entries().is_empty());
+    }
+
+    #[test]
+    fn saving_a_directory_person_records_no_address_book_source_write() {
+        use std::sync::{Arc, Mutex};
+        use xbabel_core::{
+            AddressBookProvider, AddressBookSourceConfig, AddressBookSourceKind, AddressBookWrite,
+            DirectoryPerson,
+        };
+
+        struct RecordingAddressBook {
+            account_id: AccountId,
+            writes: Arc<Mutex<Vec<AddressBookWrite>>>,
+        }
+
+        impl AddressBookProvider for RecordingAddressBook {
+            fn account_id(&self) -> &AccountId {
+                &self.account_id
+            }
+
+            fn list_entries(&self) -> Result<Vec<AddressBookEntry>, ProviderError> {
+                Ok(Vec::new())
+            }
+
+            fn create_entry(&mut self, write: AddressBookWrite) -> Result<(), ProviderError> {
+                self.writes.lock().expect("writes").push(write);
+                Ok(())
+            }
+
+            fn replace_entry(&mut self, write: AddressBookWrite) -> Result<(), ProviderError> {
+                self.writes.lock().expect("writes").push(write);
+                Ok(())
+            }
+
+            fn remove_entry(&mut self, source_id: &str, email: &str) -> Result<(), ProviderError> {
+                self.writes.lock().expect("writes").push(AddressBookWrite {
+                    source_id: source_id.to_string(),
+                    display_name: String::new(),
+                    emails: vec![email.to_string()],
+                    phones: Vec::new(),
+                });
+                Ok(())
+            }
+        }
+
+        let org = AccountId("teams-org".into());
+        let config = HubConfig {
+            accounts: vec![AccountConfig {
+                id: org.clone(),
+                display_name: "Arbeit".into(),
+                provider: ProviderKind::TeamsOrg,
+                context: ContextKind::Work,
+            }],
+            address_book_sources: vec![AddressBookSourceConfig {
+                id: "work-book".into(),
+                account_id: org.clone(),
+                kind: AddressBookSourceKind::GraphContacts,
+                context: ContextKind::Work,
+                name: "Arbeit".into(),
+                enabled: true,
+                url: String::new(),
+                username: None,
+            }],
+            ..HubConfig::default()
+        };
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(config, Box::new(store)).expect("boot");
+        let writes = Arc::new(Mutex::new(Vec::new()));
+        hub.attach_address_book_provider(
+            "work-book",
+            Box::new(RecordingAddressBook {
+                account_id: org.clone(),
+                writes: Arc::clone(&writes),
+            }),
+        );
+
+        assert!(hub.save_directory_person(&DirectoryPerson {
+            id: "ada-org".into(),
+            account_id: org,
+            display_name: "Ada".into(),
+            email: Some("ada@work.example".into()),
+        }));
+
+        assert!(writes.lock().expect("writes").is_empty());
+        assert!(hub.person_mail_index().address_book_entries().is_empty());
+        assert_eq!(hub.personen_list().len(), 1);
     }
 }
