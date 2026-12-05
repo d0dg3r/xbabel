@@ -144,6 +144,47 @@ if [[ -s /tmp/xbabel-guard-clone-only.txt ]]; then
   fail=1
 fi
 
+echo "[guardrails] new allow(dead_code) on the Hub controller"
+# A controller method the shell never calls stays green under clippy once this attribute is added.
+if git rev-parse --verify -q main >/dev/null 2>&1; then
+  dead_base="$(git merge-base HEAD main 2>/dev/null || true)"
+elif git rev-parse --verify -q origin/main >/dev/null 2>&1; then
+  dead_base="$(git merge-base HEAD origin/main 2>/dev/null || true)"
+else
+  dead_base=""
+fi
+if [[ -n "${dead_base}" && "${dead_base}" != "$(git rev-parse HEAD)" ]]; then
+  git diff -U0 "${dead_base}" -- crates/xbabel-app/src/controller \
+    | awk '/^\+\+\+ /{next} /^\+[^+]/ && /allow\(dead_code\)/' \
+    >/tmp/xbabel-guard-dead-code.txt || true
+  if [[ -s /tmp/xbabel-guard-dead-code.txt ]]; then
+    echo "New allow(dead_code) in crates/xbabel-app/src/controller (call it from ui_*.rs or main.rs):" >&2
+    cat /tmp/xbabel-guard-dead-code.txt >&2
+    fail=1
+  fi
+fi
+
+echo "[guardrails] spec still says tickets are not cut"
+: >/tmp/xbabel-guard-uncut.txt
+for spec in docs/specs/*/spec.md; do
+  [[ -f "$spec" ]] || continue
+  slug="$(basename "$(dirname "$spec")")"
+  issues_dir="docs/specs/${slug}/issues"
+  [[ -d "$issues_dir" ]] || continue
+  shopt -s nullglob
+  issue_files=("$issues_dir"/*.md)
+  shopt -u nullglob
+  [[ ${#issue_files[@]} -gt 0 ]] || continue
+  if rg -q 'Tickets are not cut yet' "$spec"; then
+    echo "${slug}: spec still says tickets are not cut" >>/tmp/xbabel-guard-uncut.txt
+  fi
+done
+if [[ -s /tmp/xbabel-guard-uncut.txt ]]; then
+  echo "Spec still says tickets are not cut after issues/ exists:" >&2
+  cat /tmp/xbabel-guard-uncut.txt >&2
+  fail=1
+fi
+
 echo "[guardrails] spec ready-for-agent with every ticket done"
 # Frontier map: a finished ticket graph must close the spec Status (docs/agents/issue-tracker.md).
 # ticket/* branches inherit that graph before step 9; the close lands on feat/<slug>.

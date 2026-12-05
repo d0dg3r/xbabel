@@ -40,6 +40,13 @@ if [[ "${TARGET}" == "${BARE}" ]]; then
   exit 1
 fi
 
+avail_kb="$(df -Pk "${PRIMARY}" | awk 'NR==2 {print $4}')"
+need_kb=$((20 * 1024 * 1024))
+if [[ "${avail_kb}" -lt "${need_kb}" ]]; then
+  echo "worktree-prep: refusing to compile; less than 20 GB free. Cargo dir would be ${TARGET}" >&2
+  exit 1
+fi
+
 mkdir -p "${TARGET}"
 printf 'export CARGO_TARGET_DIR=%q\n' "${TARGET}"
 echo "worktree-prep: CARGO_TARGET_DIR=${TARGET}" >&2

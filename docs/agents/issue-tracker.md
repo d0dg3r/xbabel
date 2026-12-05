@@ -19,6 +19,7 @@ Issues and specs for this repo live as markdown files under `docs/specs/` (until
 A checkbox is done only when a RED→GREEN test exists at the **seam the checkbox names**:
 
 - If the criterion mentions the **Hub** (lists in the shell, send from the UI, Channel open, Call surface, directory Jump, errors shown in the shell), the test must drive `HubController` / Hub UI — Provider-only green does **not** close it
+- A story that names a visible control (a rail icon, a button label such as «Hinzufügen») needs a checkbox that names `ui_*.rs` and `main.rs`. The test stays red until those files call the controller method. A headless `HubController` test alone leaves that checkbox open
 - If the criterion is pure library behaviour, name the **Provider** (or crate) explicitly in the checkbox text
 - A Hub value that comes from a Provider method or from the shell loop is green when the test drives the function the shell calls. For a Provider method, that is the trait's real default or a Provider fixture that already stores the value. `Touches` lists that Provider file or `main.rs`. A test double that implements the method for the test leaves the checkbox open
 - Ticket **Done** = every checkbox has its named-seam test green; Status becomes `done` only then

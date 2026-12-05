@@ -56,7 +56,7 @@ Each checkbox names its seam (`docs/agents/issue-tracker.md`). Under `/implement
 
 7. If this changes the **frontier** of available tickets, kick off more **implementer subagents**. **One cargo writer per directory (hard stop):** only one worktree runs `cargo` against a given `target-shared/<branch>` directory at a time. A second ready ticket on another branch may compile into its own directory. **Hot-file serialisation (hard stop):** before launching, read each candidate ticket's `Touches:` line; if two ready tickets list the same path (especially `ui_*.rs`, `main.rs` shell, or a shared `surface.rs` hunk), run only one until it is merged — do not parallelise overlapping `Touches`.
 
-8. Once all tickets are complete, call the Skill tool with `code-review` on the integration branch (fixed point = branch the integration diverged from). Fix all issues raised by the code review in a single fresh **implementer subagent**.
+8. Once all tickets are complete, call the Skill tool with `code-review` on the integration branch (fixed point = branch the integration diverged from). Fix the hard findings in a single fresh **implementer subagent**. Judgement calls stay in the review text.
 
 9. **Close the spec (hard stop).** After the review fix (if any) is on the integration tip and every ticket file is `Status: done`, set `docs/specs/<slug>/spec.md` to `**Status:** done` and remove the `` (`ready-for-agent`) `` marker from that slug in `docs/specs/README.md`. Commit that on the integration branch. If a draft PR exists, mark it ready for review. Otherwise report the integration branch. If step 4 owed a GitHub draft PR and none exists yet, open it here before reporting.
 

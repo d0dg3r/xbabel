@@ -63,4 +63,4 @@ One seam: a pure bridge evaluated against a fixture page. The fixture exposes a 
 
 - Spike C (`spikes/teams-page-bridge`) is the evidence for the service bag and the rail. It was run against one signed-in Org session and did not send or place a call.
 - ADR-0006 stays the architecture: the **Session** owns media and traffic. ADR-0004 still forbids Teams tokens on plain disk.
-- Tickets are not cut yet. The first slice is the list and presence bridge behind the fixture seam. Send, mark-read, and call actions follow only after that slice is green.
+- Tickets live under `issues/`. The first slice is the list and presence bridge behind the fixture seam. Send, mark-read, and call actions follow only after that slice is green.
