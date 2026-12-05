@@ -78,6 +78,13 @@ pub(crate) struct CallsPeopleAction {
     pub path: CallsPeoplePath,
 }
 
+/// One switched-on **AddressBookSource** the Personen surface can write.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct SwitchedOnAddressBookSource {
+    pub id: String,
+    pub name: String,
+}
+
 /// One line in the Calls people search: a **Person** or a **DirectoryPerson**.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum CallsPeopleRow {
@@ -89,8 +96,6 @@ pub(crate) enum CallsPeopleRow {
     Directory {
         directory_person: xbabel_core::DirectoryPerson,
         account_label: String,
-        /// Always false. Calls does not offer «Hinzufügen».
-        offers_add: bool,
         paths: Vec<CallsPeopleAction>,
     },
 }
@@ -117,7 +122,6 @@ pub(crate) enum PersonenListEntry {
         directory_person: xbabel_core::DirectoryPerson,
         account_label: String,
         /// «Hinzufügen» when the email is present and is not already a **Person**.
-        #[allow(dead_code)]
         offers_add: bool,
     },
 }
@@ -274,8 +278,20 @@ impl HubController {
         fields
     }
 
+    /// Switched-on **AddressBookSource**s. A switched-off source is not offered for a write.
+    pub fn switched_on_address_book_sources(&self) -> Vec<SwitchedOnAddressBookSource> {
+        self.config
+            .address_book_sources
+            .iter()
+            .filter(|source| source.enabled)
+            .map(|source| SwitchedOnAddressBookSource {
+                id: source.id.clone(),
+                name: source.name.clone(),
+            })
+            .collect()
+    }
+
     /// Replace one source's entry. Other **AddressBookSource**s are not written.
-    #[cfg_attr(not(test), allow(dead_code))]
     pub fn replace_person_on_address_book_source(
         &mut self,
         person_id: &PersonId,
@@ -353,7 +369,6 @@ impl HubController {
     }
 
     /// Remember «Neu» until confirm or cancel. Does not write.
-    #[cfg_attr(not(test), allow(dead_code))]
     pub fn stage_new_person(
         &mut self,
         display_name: &str,
@@ -370,13 +385,11 @@ impl HubController {
     }
 
     /// Drop a staged «Neu» without writing an **AddressBookSource**.
-    #[cfg_attr(not(test), allow(dead_code))]
     pub fn cancel_new_person(&mut self) {
         self.new_person_draft = None;
     }
 
     /// Write the staged «Neu» onto its **AddressBookSource**.
-    #[cfg_attr(not(test), allow(dead_code))]
     pub fn confirm_new_person(&mut self) -> bool {
         let Some(draft) = self.new_person_draft.clone() else {
             return false;
@@ -394,7 +407,6 @@ impl HubController {
     }
 
     /// Add an existing **Person** to one switched-on **AddressBookSource** that does not have her.
-    #[cfg_attr(not(test), allow(dead_code))]
     pub fn add_person_to_address_book_source(
         &mut self,
         person_id: &PersonId,
@@ -469,7 +481,6 @@ impl HubController {
     }
 
     /// Remove one source's entry for an existing **Person**. Other sources are not written.
-    #[cfg_attr(not(test), allow(dead_code))]
     pub fn remove_person_from_address_book_source(
         &mut self,
         person_id: &PersonId,
@@ -528,7 +539,6 @@ impl HubController {
     }
 
     /// Copy the merged **Person** onto each switched-on **AddressBookSource** the user selected.
-    #[cfg_attr(not(test), allow(dead_code))]
     pub fn reconcile_person_onto_selected_address_book_sources(
         &mut self,
         person_id: &PersonId,
@@ -561,9 +571,6 @@ impl HubController {
                             .iter()
                             .any(|email| person.emails.iter().any(|own| own == email))
                 });
-            if !on_source {
-                continue;
-            }
             let Some(provider) = self
                 .address_book_providers
                 .iter_mut()
@@ -578,20 +585,27 @@ impl HubController {
                 emails: person.emails.clone(),
                 phones: person.phones.clone(),
             };
-            if provider.replace_entry(write.clone()).is_err() {
+            let wrote = if on_source {
+                provider.replace_entry(write.clone())
+            } else {
+                provider.create_entry(write.clone())
+            };
+            if wrote.is_err() {
                 return Err(ProviderError::new(source.name));
             }
-            self.person_mail_index.replace_address_book_entry(
-                source_id,
-                &person.emails,
-                AddressBookEntry {
-                    source_id: source.id,
-                    display_name: write.display_name,
-                    emails: write.emails,
-                    phones: write.phones,
-                    context: source.context,
-                },
-            );
+            let entry = AddressBookEntry {
+                source_id: source.id,
+                display_name: write.display_name,
+                emails: write.emails,
+                phones: write.phones,
+                context: source.context,
+            };
+            if on_source {
+                self.person_mail_index
+                    .replace_address_book_entry(source_id, &person.emails, entry);
+            } else {
+                self.person_mail_index.insert_address_book_entry(entry);
+            }
         }
         Ok(())
     }
@@ -619,7 +633,6 @@ impl HubController {
     /// Save a **DirectoryPerson** who has an email and is not yet a **Person**.
     /// Stores her name, email, the **Context** of her **Account**, and that **Account**.
     /// Does not write an **AddressBookSource**.
-    #[cfg_attr(not(test), allow(dead_code))]
     pub fn save_directory_person(
         &mut self,
         directory_person: &xbabel_core::DirectoryPerson,
@@ -794,7 +807,6 @@ impl HubController {
                 paths: self.calls_people_paths_for_directory(hit),
                 directory_person: hit.clone(),
                 account_label,
-                offers_add: false,
             });
         }
         rows
@@ -947,10 +959,21 @@ impl HubController {
     ) -> Result<(), ProviderError> {
         match path {
             CallsPeoplePath::Chat { account_id } => {
-                let conversation_id = self
-                    .direct_conversation_for_person(person_id, account_id)
-                    .ok_or_else(|| ProviderError::new("Keine 1:1 Conversation"))?;
-                self.open_conversation(&conversation_id)?;
+                if let Some(conversation_id) =
+                    self.direct_conversation_for_person(person_id, account_id)
+                {
+                    self.open_conversation(&conversation_id)?;
+                    self.person_sheet = None;
+                    self.directory_dropdown_open = false;
+                    self.set_section(HubSection::Chats);
+                    return Ok(());
+                }
+                let Some(directory_person) = self.directory_person_for_calls(person_id, account_id)
+                else {
+                    return Err(ProviderError::new("Keine 1:1 Conversation"));
+                };
+                self.record_directory_account_on_existing_person(&directory_person);
+                self.open_directory_person(&directory_person)?;
                 self.person_sheet = None;
                 self.directory_dropdown_open = false;
                 self.set_section(HubSection::Chats);
@@ -986,10 +1009,18 @@ impl HubController {
         account_id: &AccountId,
         media: xbabel_core::CallStartMedia,
     ) -> Result<(), ProviderError> {
-        let conversation_id = self
-            .direct_conversation_for_person(person_id, account_id)
-            .ok_or_else(|| ProviderError::new("Keine 1:1 Conversation"))?;
-        self.place_call_with_media(&conversation_id, media)?;
+        if let Some(conversation_id) = self.direct_conversation_for_person(person_id, account_id) {
+            self.place_call_with_media(&conversation_id, media)?;
+            self.person_sheet = None;
+            self.directory_dropdown_open = false;
+            self.set_section(HubSection::Calls);
+            return Ok(());
+        }
+        let Some(directory_person) = self.directory_person_for_calls(person_id, account_id) else {
+            return Err(ProviderError::new("Keine 1:1 Conversation"));
+        };
+        self.record_directory_account_on_existing_person(&directory_person);
+        self.call_directory_person(&directory_person, media)?;
         self.person_sheet = None;
         self.directory_dropdown_open = false;
         self.set_section(HubSection::Calls);
@@ -1411,9 +1442,10 @@ impl HubController {
         let Some(email) = directory_person.email.as_deref() else {
             return;
         };
+        let normalized = normalize_email(email);
         let Some(person_id) = self
             .person_mail_index
-            .resolve_by_email(email)
+            .resolve_by_email(&normalized)
             .map(|person| person.id.clone())
         else {
             return;
@@ -1422,6 +1454,18 @@ impl HubController {
         if !accounts.contains(&directory_person.account_id) {
             accounts.push(directory_person.account_id.clone());
         }
+        let Ok(saved) = self.store.list_local_people() else {
+            return;
+        };
+        let Some(saved_person) = saved.iter().find(|row| row.email == normalized) else {
+            return;
+        };
+        let _ = self.store.upsert_local_person(&LocalPersonRecord {
+            display_name: saved_person.display_name.clone(),
+            email: normalized,
+            context: saved_person.context,
+            account_id: directory_person.account_id.clone(),
+        });
     }
 
     /// Chat on a **DirectoryPerson** row. Records the **Account** when she is already a **Person**.
@@ -1682,14 +1726,56 @@ impl HubController {
         );
     }
 
-    /// Focus the existing 1:1 on this **Account**. Does not start another **Conversation**.
+    /// Focus the existing 1:1 on this **Account**, or open the directory 1:1 when she is already a **Person**.
     pub fn open_person_chat_path(&mut self, account_id: &AccountId) -> Result<(), ProviderError> {
-        let conversation_id = self
-            .direct_for_open_person(account_id)
-            .ok_or_else(|| ProviderError::new("Keine 1:1 Conversation"))?;
-        self.open_conversation(&conversation_id)?;
+        if let Some(conversation_id) = self.direct_for_open_person(account_id) {
+            self.open_conversation(&conversation_id)?;
+            self.set_section(HubSection::Chats);
+            return Ok(());
+        }
+        let Some(directory_person) = self.directory_person_for_open_card(account_id) else {
+            return Err(ProviderError::new("Keine 1:1 Conversation"));
+        };
+        self.record_directory_account_on_existing_person(&directory_person);
+        self.open_directory_person(&directory_person)?;
         self.set_section(HubSection::Chats);
         Ok(())
+    }
+
+    fn directory_person_for_open_card(
+        &self,
+        account_id: &AccountId,
+    ) -> Option<xbabel_core::DirectoryPerson> {
+        let person_id = self.person_sheet.as_ref()?.person_id.as_ref()?;
+        self.directory_person_matching(&self.personen_directory_hits, person_id, account_id)
+    }
+
+    fn directory_person_for_calls(
+        &self,
+        person_id: &PersonId,
+        account_id: &AccountId,
+    ) -> Option<xbabel_core::DirectoryPerson> {
+        self.directory_person_matching(&self.calls_people_directory_hits, person_id, account_id)
+    }
+
+    fn directory_person_matching(
+        &self,
+        hits: &[xbabel_core::DirectoryPerson],
+        person_id: &PersonId,
+        account_id: &AccountId,
+    ) -> Option<xbabel_core::DirectoryPerson> {
+        let person = self.person_mail_index.person(person_id)?;
+        hits.iter()
+            .find(|hit| {
+                &hit.account_id == account_id
+                    && hit.email.as_deref().is_some_and(|email| {
+                        person
+                            .emails
+                            .iter()
+                            .any(|own| own == &normalize_email(email))
+                    })
+            })
+            .cloned()
     }
 
     /// Place the **Call** for this **Account** and switch to Calls. A headless provider dials; no browser.
@@ -1698,10 +1784,16 @@ impl HubController {
         account_id: &AccountId,
         media: xbabel_core::CallStartMedia,
     ) -> Result<(), ProviderError> {
-        let conversation_id = self
-            .direct_for_open_person(account_id)
-            .ok_or_else(|| ProviderError::new("Keine 1:1 Conversation"))?;
-        self.place_call_with_media(&conversation_id, media)?;
+        if let Some(conversation_id) = self.direct_for_open_person(account_id) {
+            self.place_call_with_media(&conversation_id, media)?;
+            self.set_section(HubSection::Calls);
+            return Ok(());
+        }
+        let Some(directory_person) = self.directory_person_for_open_card(account_id) else {
+            return Err(ProviderError::new("Keine 1:1 Conversation"));
+        };
+        self.record_directory_account_on_existing_person(&directory_person);
+        self.call_directory_person(&directory_person, media)?;
         self.set_section(HubSection::Calls);
         Ok(())
     }
@@ -2008,6 +2100,80 @@ mod tests {
         let mut hub = boot_hub();
         hub.resolve_interface_language("en");
         assert_eq!(hub.person_sheet_title("Ada"), "Person · Ada");
+    }
+
+    #[test]
+    fn personen_write_labels_follow_interface_language() {
+        let mut hub = boot_hub();
+        hub.resolve_interface_language("de");
+        assert_eq!(hub.personen_add_label(), "Hinzufügen");
+        assert_eq!(hub.personen_new_label(), "Neu");
+        assert_eq!(hub.neuer_chat_cancel_label(), "Abbrechen");
+        assert_eq!(hub.personen_save_label(), "Speichern");
+        assert_eq!(hub.personen_name_placeholder(), "Name");
+        assert_eq!(hub.personen_email_placeholder(), "E-Mail");
+        assert_eq!(hub.personen_phone_placeholder(), "Telefon");
+        assert_eq!(hub.personen_edit_label(), "Bearbeiten");
+        assert_eq!(hub.personen_remove_label(), "Entfernen");
+        assert_eq!(hub.personen_add_to_source_label(), "Zur Quelle");
+        assert_eq!(hub.personen_reconcile_label(), "Abgleichen");
+        hub.set_interface_language(InterfaceLanguage::English)
+            .expect("english");
+        assert_eq!(hub.personen_add_label(), "Add");
+        assert_eq!(hub.personen_new_label(), "New");
+        assert_eq!(hub.neuer_chat_cancel_label(), "Cancel");
+        assert_eq!(hub.personen_save_label(), "Save");
+        assert_eq!(hub.personen_name_placeholder(), "Name");
+        assert_eq!(hub.personen_email_placeholder(), "Email");
+        assert_eq!(hub.personen_phone_placeholder(), "Phone");
+        assert_eq!(hub.personen_edit_label(), "Edit");
+        assert_eq!(hub.personen_remove_label(), "Remove");
+        assert_eq!(hub.personen_add_to_source_label(), "Add to source");
+        assert_eq!(hub.personen_reconcile_label(), "Reconcile");
+    }
+
+    #[test]
+    fn personen_lists_only_switched_on_address_book_sources() {
+        use xbabel_core::{AddressBookSourceConfig, AddressBookSourceKind};
+
+        let work = AccountId("work".into());
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let hub = HubController::boot(
+            HubConfig {
+                address_book_sources: vec![
+                    AddressBookSourceConfig {
+                        id: "work-book".into(),
+                        account_id: work.clone(),
+                        kind: AddressBookSourceKind::GraphContacts,
+                        context: ContextKind::Work,
+                        name: "Arbeit".into(),
+                        enabled: true,
+                        url: String::new(),
+                        username: None,
+                    },
+                    AddressBookSourceConfig {
+                        id: "off-book".into(),
+                        account_id: work,
+                        kind: AddressBookSourceKind::GraphContacts,
+                        context: ContextKind::Work,
+                        name: "Aus".into(),
+                        enabled: false,
+                        url: String::new(),
+                        username: None,
+                    },
+                ],
+                ..HubConfig::default()
+            },
+            Box::new(store),
+        )
+        .expect("boot");
+        assert_eq!(
+            hub.switched_on_address_book_sources(),
+            vec![SwitchedOnAddressBookSource {
+                id: "work-book".into(),
+                name: "Arbeit".into(),
+            }]
+        );
     }
 
     #[test]
@@ -3354,6 +3520,118 @@ mod tests {
     }
 
     #[test]
+    fn directory_account_on_the_person_card_opens_the_direct_conversation_and_records_it() {
+        use xbabel_core::DirectoryPerson;
+        use xbabel_teams::org_chat::TeamsOrgLibraryChat;
+
+        let org = AccountId("teams-org".into());
+        let config = HubConfig {
+            accounts: vec![AccountConfig {
+                id: org.clone(),
+                display_name: "Arbeit".into(),
+                provider: ProviderKind::TeamsOrg,
+                context: ContextKind::Work,
+            }],
+            ..HubConfig::default()
+        };
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(config, Box::new(store)).expect("boot");
+        hub.person_mail_index_mut()
+            .ingest_address_book(vec![AddressBookEntry {
+                source_id: "work-book".into(),
+                display_name: "Ada".into(),
+                emails: vec!["ada@work.example".into()],
+                phones: Vec::new(),
+                context: ContextKind::Work,
+            }]);
+        hub.set_context_filter(ContextFilter::Work);
+        hub.open_personen();
+        let person_id = hub.personen_list()[0].person_id.clone();
+        hub.choose_personen_row(&person_id, 1_700_000_200);
+        hub.attach_org_library_chat(
+            TeamsOrgLibraryChat::connected(org.clone(), Vec::new())
+                .with_my_user_id("me-org")
+                .with_directory_hits(vec![DirectoryPerson {
+                    id: "ada-org".into(),
+                    account_id: org.clone(),
+                    display_name: "Ada Lovelace".into(),
+                    email: Some("ada@work.example".into()),
+                }]),
+        );
+        hub.set_personen_search_text("Ada");
+        assert!(hub.cached_conversations.is_empty());
+
+        hub.open_person_chat_path(&org).expect("open the 1:1");
+
+        assert_eq!(hub.section(), HubSection::Chats);
+        assert_eq!(
+            hub.open_thread().map(|open| open.conversation_id.as_str()),
+            Some("19:ada-org_me-org@unq.gbl.spaces")
+        );
+        assert_eq!(hub.person_kept_accounts(&person_id), vec![org]);
+        assert_eq!(hub.person_mail_index().people().len(), 1);
+        assert!(hub.person_mail_index().address_book_entries().len() == 1);
+    }
+
+    #[test]
+    fn directory_account_on_the_person_card_places_the_call_and_records_it() {
+        use xbabel_core::{CallStartMedia, DirectoryPerson};
+        use xbabel_teams::org_chat::TeamsOrgLibraryChat;
+
+        let org = AccountId("teams-org".into());
+        let config = HubConfig {
+            accounts: vec![AccountConfig {
+                id: org.clone(),
+                display_name: "Arbeit".into(),
+                provider: ProviderKind::TeamsOrg,
+                context: ContextKind::Work,
+            }],
+            ..HubConfig::default()
+        };
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(config, Box::new(store)).expect("boot");
+        hub.person_mail_index_mut()
+            .ingest_address_book(vec![AddressBookEntry {
+                source_id: "work-book".into(),
+                display_name: "Ada".into(),
+                emails: vec!["ada@work.example".into()],
+                phones: Vec::new(),
+                context: ContextKind::Work,
+            }]);
+        hub.set_context_filter(ContextFilter::Work);
+        hub.open_personen();
+        let person_id = hub.personen_list()[0].person_id.clone();
+        hub.choose_personen_row(&person_id, 1_700_000_200);
+        hub.note_live_session(org.clone(), 9222);
+        hub.attach_org_library_chat(
+            TeamsOrgLibraryChat::connected(org.clone(), Vec::new())
+                .with_my_user_id("me-org")
+                .with_directory_hits(vec![DirectoryPerson {
+                    id: "ada-org".into(),
+                    account_id: org.clone(),
+                    display_name: "Ada Lovelace".into(),
+                    email: Some("ada@work.example".into()),
+                }]),
+        );
+        hub.attach_call_provider(Box::new(ReadyCall {
+            account_id: org.clone(),
+            state: None,
+        }));
+        hub.set_personen_search_text("Ada");
+
+        hub.place_person_call_path(&org, CallStartMedia::Audio)
+            .expect("place the call");
+
+        assert_eq!(hub.section(), HubSection::Calls);
+        assert_eq!(
+            hub.active_call_conversation_id(),
+            Some("19:ada-org_me-org@unq.gbl.spaces")
+        );
+        assert_eq!(hub.person_kept_accounts(&person_id), vec![org]);
+        assert_eq!(hub.person_mail_index().people().len(), 1);
+    }
+
+    #[test]
     fn chat_on_a_hidden_person_row_records_her_account_in_this_context() {
         use xbabel_core::DirectoryPerson;
         use xbabel_teams::org_chat::TeamsOrgLibraryChat;
@@ -4380,6 +4658,77 @@ mod tests {
     }
 
     #[test]
+    fn kept_account_from_chat_survives_restart_with_the_saved_person() {
+        use xbabel_core::DirectoryPerson;
+        use xbabel_teams::personal_chat::TeamsPersonalLibraryChat;
+
+        let org = AccountId("teams-org".into());
+        let home = AccountId("teams-home".into());
+        let dir = tempfile::tempdir().expect("tempdir");
+        let db_path = dir.path().join("hub.sqlite");
+        let config = HubConfig {
+            accounts: vec![
+                AccountConfig {
+                    id: org.clone(),
+                    display_name: "Arbeit".into(),
+                    provider: ProviderKind::TeamsOrg,
+                    context: ContextKind::Work,
+                },
+                AccountConfig {
+                    id: home.clone(),
+                    display_name: "Daheim".into(),
+                    provider: ProviderKind::TeamsPersonal,
+                    context: ContextKind::Personal,
+                },
+            ],
+            ..HubConfig::default()
+        };
+        {
+            let store = SqliteHubStore::open(&db_path).expect("store");
+            let mut hub = HubController::boot(config.clone(), Box::new(store)).expect("boot");
+            assert!(hub.save_directory_person(&DirectoryPerson {
+                id: "nia-org".into(),
+                account_id: org.clone(),
+                display_name: "Nia Keller".into(),
+                email: Some("nia@org.example".into()),
+            }));
+            hub.set_context_filter(ContextFilter::Personal);
+            hub.attach_personal_library_chat(
+                TeamsPersonalLibraryChat::connected(home.clone(), Vec::new())
+                    .with_my_user_id("me-home")
+                    .with_directory_hits(vec![DirectoryPerson {
+                        id: "nia-home".into(),
+                        account_id: home.clone(),
+                        display_name: "Nia Keller".into(),
+                        email: Some("nia@org.example".into()),
+                    }]),
+            );
+            hub.set_personen_search_text("Nia");
+            let directory_person = match &hub.personen_search_rows()[0] {
+                PersonenListEntry::Directory {
+                    directory_person, ..
+                } => directory_person.clone(),
+                PersonenListEntry::Person(_) => panic!("saved Person was visible in Personal"),
+            };
+            hub.open_personen_directory_chat(&directory_person)
+                .expect("chat");
+        }
+
+        let store = SqliteHubStore::open(&db_path).expect("reopen");
+        let hub = HubController::boot(config, Box::new(store)).expect("reboot");
+        let person_id = PersonId("person:nia@org.example".into());
+        let rows = hub.personen_list();
+        assert_eq!(rows.len(), 1);
+        assert_eq!(rows[0].display_name, "Nia Keller");
+        assert_eq!(rows[0].person_id, person_id);
+        let mut kept = hub.person_kept_accounts(&person_id);
+        kept.sort();
+        let mut expected = vec![home, org];
+        expected.sort();
+        assert_eq!(kept, expected);
+    }
+
+    #[test]
     fn idle_calls_panel_and_cockpit_search_persons_and_directory_persons_with_their_own_text() {
         use xbabel_core::DirectoryPerson;
         use xbabel_teams::org_chat::TeamsOrgLibraryChat;
@@ -4485,6 +4834,129 @@ mod tests {
         });
         assert!(hub.active_call_account().is_some());
         assert_eq!(names(&hub), idle);
+    }
+
+    #[test]
+    fn folded_calls_person_chat_opens_the_direct_conversation_and_records_the_account() {
+        use xbabel_core::DirectoryPerson;
+        use xbabel_teams::org_chat::TeamsOrgLibraryChat;
+
+        let org = AccountId("teams-org".into());
+        let config = HubConfig {
+            accounts: vec![AccountConfig {
+                id: org.clone(),
+                display_name: "Arbeit".into(),
+                provider: ProviderKind::TeamsOrg,
+                context: ContextKind::Work,
+            }],
+            ..HubConfig::default()
+        };
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(config, Box::new(store)).expect("boot");
+        hub.person_mail_index_mut()
+            .ingest_address_book(vec![AddressBookEntry {
+                source_id: "work-book".into(),
+                display_name: "Ada".into(),
+                emails: vec!["ada@work.example".into()],
+                phones: Vec::new(),
+                context: ContextKind::Work,
+            }]);
+        let person_id = PersonId("person:ada@work.example".into());
+        hub.set_context_filter(ContextFilter::Work);
+        hub.attach_org_library_chat(
+            TeamsOrgLibraryChat::connected(org.clone(), Vec::new())
+                .with_my_user_id("me-org")
+                .with_directory_hits(vec![DirectoryPerson {
+                    id: "ada-org".into(),
+                    account_id: org.clone(),
+                    display_name: "Ada Lovelace".into(),
+                    email: Some("ada@work.example".into()),
+                }]),
+        );
+        hub.set_calls_people_search_text("Ada");
+        let chat_index = match &hub.calls_people_rows()[0] {
+            CallsPeopleRow::Person { paths, .. } => paths
+                .iter()
+                .position(|action| matches!(action.path, CallsPeoplePath::Chat { .. }))
+                .expect("chat path"),
+            CallsPeopleRow::Directory { .. } => panic!("Ada was listed as a DirectoryPerson"),
+        };
+
+        hub.choose_calls_people_path(0, chat_index)
+            .expect("open the 1:1");
+
+        assert_eq!(hub.section(), HubSection::Chats);
+        assert_eq!(
+            hub.open_thread().map(|open| open.conversation_id.as_str()),
+            Some("19:ada-org_me-org@unq.gbl.spaces")
+        );
+        assert_eq!(hub.person_kept_accounts(&person_id), vec![org]);
+        assert!(hub.person_sheet().is_none());
+        assert_eq!(hub.person_mail_index().people().len(), 1);
+    }
+
+    #[test]
+    fn folded_calls_person_call_places_the_call_and_records_the_account() {
+        use xbabel_core::DirectoryPerson;
+        use xbabel_teams::org_chat::TeamsOrgLibraryChat;
+
+        let org = AccountId("teams-org".into());
+        let config = HubConfig {
+            accounts: vec![AccountConfig {
+                id: org.clone(),
+                display_name: "Arbeit".into(),
+                provider: ProviderKind::TeamsOrg,
+                context: ContextKind::Work,
+            }],
+            ..HubConfig::default()
+        };
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(config, Box::new(store)).expect("boot");
+        hub.person_mail_index_mut()
+            .ingest_address_book(vec![AddressBookEntry {
+                source_id: "work-book".into(),
+                display_name: "Ada".into(),
+                emails: vec!["ada@work.example".into()],
+                phones: Vec::new(),
+                context: ContextKind::Work,
+            }]);
+        let person_id = PersonId("person:ada@work.example".into());
+        hub.set_context_filter(ContextFilter::Work);
+        hub.note_live_session(org.clone(), 9222);
+        hub.attach_org_library_chat(
+            TeamsOrgLibraryChat::connected(org.clone(), Vec::new())
+                .with_my_user_id("me-org")
+                .with_directory_hits(vec![DirectoryPerson {
+                    id: "ada-org".into(),
+                    account_id: org.clone(),
+                    display_name: "Ada Lovelace".into(),
+                    email: Some("ada@work.example".into()),
+                }]),
+        );
+        hub.attach_call_provider(Box::new(ReadyCall {
+            account_id: org.clone(),
+            state: None,
+        }));
+        hub.set_calls_people_search_text("Ada");
+        let audio_index = match &hub.calls_people_rows()[0] {
+            CallsPeopleRow::Person { paths, .. } => paths
+                .iter()
+                .position(|action| matches!(action.path, CallsPeoplePath::Audio { .. }))
+                .expect("audio path"),
+            CallsPeopleRow::Directory { .. } => panic!("Ada was listed as a DirectoryPerson"),
+        };
+
+        hub.choose_calls_people_path(0, audio_index)
+            .expect("place the call");
+
+        assert_eq!(hub.section(), HubSection::Calls);
+        assert_eq!(
+            hub.active_call_conversation_id(),
+            Some("19:ada-org_me-org@unq.gbl.spaces")
+        );
+        assert_eq!(hub.person_kept_accounts(&person_id), vec![org]);
+        assert!(hub.person_sheet().is_none());
+        assert_eq!(hub.person_mail_index().people().len(), 1);
     }
 
     #[test]
@@ -4623,12 +5095,10 @@ mod tests {
         match &rows[2] {
             CallsPeopleRow::Directory {
                 directory_person,
-                offers_add,
                 paths,
                 ..
             } => {
                 assert_eq!(directory_person.display_name, "Nia");
-                assert!(!offers_add);
                 assert_eq!(
                     paths
                         .iter()
@@ -5906,10 +6376,7 @@ mod tests {
             AddressBookEntry {
                 source_id: "work-book".into(),
                 display_name: "Ada Work".into(),
-                emails: vec![
-                    "ada@shared.example".into(),
-                    "ada@work.example".into(),
-                ],
+                emails: vec!["ada@shared.example".into(), "ada@work.example".into()],
                 phones: vec!["+41791111111".into()],
                 context: ContextKind::Work,
             },
@@ -5957,10 +6424,7 @@ mod tests {
             &[AddressBookWrite {
                 source_id: "work-book".into(),
                 display_name: "Ada Work".into(),
-                emails: vec![
-                    "ada@shared.example".into(),
-                    "ada@work.example".into(),
-                ],
+                emails: vec!["ada@shared.example".into(), "ada@work.example".into(),],
                 phones: vec![
                     "+41791111111".into(),
                     "+41792222222".into(),
@@ -5985,6 +6449,132 @@ mod tests {
             .expect("off entry");
         assert_eq!(off.display_name, "Ada Off");
         assert_eq!(off.phones, vec!["+41793333333".to_string()]);
+    }
+
+    #[test]
+    fn reconcile_writes_a_selected_switched_on_source_where_she_is_new() {
+        use std::sync::{Arc, Mutex};
+        use xbabel_core::{
+            AddressBookProvider, AddressBookSourceConfig, AddressBookSourceKind, AddressBookWrite,
+        };
+
+        struct RecordingAddressBook {
+            account_id: AccountId,
+            creates: Arc<Mutex<Vec<AddressBookWrite>>>,
+            replaces: Arc<Mutex<Vec<AddressBookWrite>>>,
+        }
+
+        impl AddressBookProvider for RecordingAddressBook {
+            fn account_id(&self) -> &AccountId {
+                &self.account_id
+            }
+
+            fn list_entries(&self) -> Result<Vec<AddressBookEntry>, ProviderError> {
+                Ok(Vec::new())
+            }
+
+            fn create_entry(&mut self, write: AddressBookWrite) -> Result<(), ProviderError> {
+                self.creates.lock().expect("creates").push(write);
+                Ok(())
+            }
+
+            fn replace_entry(&mut self, write: AddressBookWrite) -> Result<(), ProviderError> {
+                self.replaces.lock().expect("replaces").push(write);
+                Ok(())
+            }
+        }
+
+        let work = AccountId("work-account".into());
+        let home = AccountId("home-account".into());
+        let config = HubConfig {
+            address_book_sources: vec![
+                AddressBookSourceConfig {
+                    id: "work-book".into(),
+                    account_id: work.clone(),
+                    kind: AddressBookSourceKind::GraphContacts,
+                    context: ContextKind::Work,
+                    name: "Arbeit".into(),
+                    enabled: true,
+                    url: String::new(),
+                    username: None,
+                },
+                AddressBookSourceConfig {
+                    id: "home-book".into(),
+                    account_id: home.clone(),
+                    kind: AddressBookSourceKind::CardDav,
+                    context: ContextKind::Personal,
+                    name: "Privat".into(),
+                    enabled: true,
+                    url: "https://carddav.example".into(),
+                    username: None,
+                },
+            ],
+            ..HubConfig::default()
+        };
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(config, Box::new(store)).expect("boot");
+        hub.person_mail_index_mut()
+            .ingest_address_book(vec![AddressBookEntry {
+                source_id: "work-book".into(),
+                display_name: "Ada Work".into(),
+                emails: vec!["ada@shared.example".into()],
+                phones: vec!["+41791111111".into()],
+                context: ContextKind::Work,
+            }]);
+        let creates = Arc::new(Mutex::new(Vec::new()));
+        let replaces = Arc::new(Mutex::new(Vec::new()));
+        for (source_id, account_id) in [("work-book", work), ("home-book", home)] {
+            hub.attach_address_book_provider(
+                source_id,
+                Box::new(RecordingAddressBook {
+                    account_id,
+                    creates: Arc::clone(&creates),
+                    replaces: Arc::clone(&replaces),
+                }),
+            );
+        }
+        let person_id = PersonId("person:ada@shared.example".into());
+
+        assert!(
+            hub.reconcile_person_onto_selected_address_book_sources(
+                &person_id,
+                &["home-book".to_string()],
+            )
+            .is_ok()
+        );
+
+        assert_eq!(
+            creates.lock().expect("creates").as_slice(),
+            &[AddressBookWrite {
+                source_id: "home-book".into(),
+                display_name: "Ada Work".into(),
+                emails: vec!["ada@shared.example".into()],
+                phones: vec!["+41791111111".into()],
+            }]
+        );
+        assert!(replaces.lock().expect("replaces").is_empty());
+        let home = hub
+            .person_mail_index()
+            .address_book_entries()
+            .iter()
+            .find(|entry| entry.source_id == "home-book")
+            .expect("home entry");
+        assert_eq!(home.display_name, "Ada Work");
+        assert_eq!(home.emails, vec!["ada@shared.example".to_string()]);
+        assert_eq!(home.phones, vec!["+41791111111".to_string()]);
+        let work_entry = hub
+            .person_mail_index()
+            .address_book_entries()
+            .iter()
+            .find(|entry| entry.source_id == "work-book")
+            .expect("work entry");
+        assert_eq!(work_entry.display_name, "Ada Work");
+        assert_eq!(work_entry.phones, vec!["+41791111111".to_string()]);
+        assert!(
+            hub.personen_list()
+                .iter()
+                .any(|row| row.person_id == person_id)
+        );
     }
 
     #[test]
@@ -6176,10 +6766,7 @@ mod tests {
             AddressBookEntry {
                 source_id: "work-book".into(),
                 display_name: "Ada Work".into(),
-                emails: vec![
-                    "ada@shared.example".into(),
-                    "ada@work.example".into(),
-                ],
+                emails: vec!["ada@shared.example".into(), "ada@work.example".into()],
                 phones: vec!["+41791111111".into()],
                 context: ContextKind::Work,
             },
@@ -6221,10 +6808,7 @@ mod tests {
             &[AddressBookWrite {
                 source_id: "work-book".into(),
                 display_name: "Ada Work".into(),
-                emails: vec![
-                    "ada@shared.example".into(),
-                    "ada@work.example".into(),
-                ],
+                emails: vec!["ada@shared.example".into(), "ada@work.example".into(),],
                 phones: vec!["+41791111111".into(), "+41792222222".into()],
             }]
         );

@@ -482,3 +482,35 @@ fn google_people_replace_and_delete_send_that_entry_only() {
         );
     }
 }
+
+#[test]
+fn google_people_rejects_a_write_that_names_a_different_address_book_source() {
+    let double = PeopleDouble::start();
+    let source = one_source();
+    let mut provider = GooglePeopleProvider {
+        source: &source,
+        access_token: "google-people-token",
+        api_base: &double.base,
+    };
+    let mismatch = AddressBookWrite {
+        source_id: "other-book".into(),
+        display_name: "Ada Lovelace".into(),
+        emails: vec!["ada@example.com".into()],
+        phones: vec!["+41791234567".into()],
+    };
+
+    let created = provider
+        .create_entry(mismatch.clone())
+        .expect_err("create names a different AddressBookSource");
+    let replaced = provider
+        .replace_entry(mismatch)
+        .expect_err("replace names a different AddressBookSource");
+
+    assert_eq!(created.message, "write names a different AddressBookSource");
+    assert_eq!(
+        replaced.message,
+        "write names a different AddressBookSource"
+    );
+    assert!(double.requests().is_empty());
+    assert!(double.people().is_empty());
+}

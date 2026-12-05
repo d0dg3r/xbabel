@@ -3,6 +3,14 @@
 use crate::controller::PersonenListEntry;
 use crate::*;
 
+fn comma_fields(raw: &str) -> Vec<String> {
+    raw.split(',')
+        .map(str::trim)
+        .filter(|part| !part.is_empty())
+        .map(str::to_string)
+        .collect()
+}
+
 impl XbabelHubView {
     pub(crate) fn render_personen(&mut self, cx: &mut Context<Self>) -> impl IntoElement {
         let selected = self
@@ -11,6 +19,10 @@ impl XbabelHubView {
             .and_then(|sheet| sheet.person_id.clone());
         let search_error = self.hub.personen_search_error().map(str::to_string);
         let rows = self.hub.personen_search_rows();
+        let paints = self.chats_and_calls_paints();
+        let new_open = self.personen_new_open;
+        let new_source = self.personen_new_source.clone();
+        let sources = self.hub.switched_on_address_book_sources();
         let mut list = v_flex()
             .id("personen-list")
             .w(px(320.))
@@ -23,7 +35,79 @@ impl XbabelHubView {
                     .px_2()
                     .py_1()
                     .child(Input::new(&self.personen_search_input)),
-            );
+            )
+            .child(Self::shell_action(
+                "personen-new",
+                self.hub.personen_new_label(),
+                surface::ShellAction::OpenPerson,
+                &paints,
+                |this, _, cx| {
+                    this.personen_new_open = !this.personen_new_open;
+                    this.personen_edit_source = None;
+                    if !this.personen_new_open {
+                        this.hub.cancel_new_person();
+                        this.personen_new_source = None;
+                    }
+                    cx.notify();
+                },
+                cx,
+            ));
+        if new_open {
+            list = list
+                .child(Input::new(&self.personen_write_name))
+                .child(Input::new(&self.personen_write_email))
+                .child(Input::new(&self.personen_write_phone));
+            for source in &sources {
+                let source_id = source.id.clone();
+                let selected_source = new_source.as_deref() == Some(source.id.as_str());
+                list = list.child(Self::navigation_control(
+                    format!("personen-new-source-{}", source.id),
+                    source.name.clone(),
+                    selected_source,
+                    move |this, _, cx| {
+                        this.personen_new_source = Some(source_id.clone());
+                        cx.notify();
+                    },
+                    cx,
+                ));
+            }
+            list = list
+                .child(Self::shell_action(
+                    "personen-new-save",
+                    self.hub.personen_save_label(),
+                    surface::ShellAction::OpenPerson,
+                    &paints,
+                    |this, _, cx| {
+                        let Some(source_id) = this.personen_new_source.clone() else {
+                            return;
+                        };
+                        let name = this.personen_write_name.read(cx).value().to_string();
+                        let emails = comma_fields(&this.personen_write_email.read(cx).value());
+                        let phones = comma_fields(&this.personen_write_phone.read(cx).value());
+                        this.hub
+                            .stage_new_person(&name, &emails, &phones, &source_id);
+                        if this.hub.confirm_new_person() {
+                            this.personen_new_open = false;
+                            this.personen_new_source = None;
+                        }
+                        cx.notify();
+                    },
+                    cx,
+                ))
+                .child(Self::shell_action(
+                    "personen-new-cancel",
+                    self.hub.neuer_chat_cancel_label(),
+                    surface::ShellAction::Back,
+                    &paints,
+                    |this, _, cx| {
+                        this.hub.cancel_new_person();
+                        this.personen_new_open = false;
+                        this.personen_new_source = None;
+                        cx.notify();
+                    },
+                    cx,
+                ));
+        }
         if let Some(search_error) = search_error {
             let warning = surface::status(surface::StatusRole::Warning);
             list = list.child(
@@ -60,7 +144,7 @@ impl XbabelHubView {
                 PersonenListEntry::Directory {
                     directory_person,
                     account_label,
-                    offers_add: _,
+                    offers_add,
                 } => {
                     let label = format!("{}  {account_label}", directory_person.display_name);
                     let chat_person = directory_person.clone();
@@ -89,6 +173,20 @@ impl XbabelHubView {
                         },
                         cx,
                     ));
+                    if offers_add {
+                        let add_person = directory_person.clone();
+                        list = list.child(Self::shell_action(
+                            format!("personen-directory-add-{index}"),
+                            self.hub.personen_add_label(),
+                            surface::ShellAction::OpenPerson,
+                            &paints,
+                            move |this, _, cx| {
+                                let _ = this.hub.save_directory_person(&add_person);
+                                cx.notify();
+                            },
+                            cx,
+                        ));
+                    }
                 }
             }
         }
@@ -117,19 +215,29 @@ impl XbabelHubView {
         let path_buttons = self.hub.person_path_buttons();
 
         let mut list = v_flex().gap_1().w_full();
-        if let Some(person_id) = &sheet.person_id {
-            for (index, source) in self
-                .hub
-                .person_address_book_source_fields(person_id)
-                .into_iter()
-                .enumerate()
-            {
+        if let Some(person_id) = sheet.person_id.clone() {
+            let fields = self.hub.person_address_book_source_fields(&person_id);
+            let on_source: Vec<String> = fields
+                .iter()
+                .map(|source| source.source_id.clone())
+                .collect();
+            let editing = self.personen_edit_source.clone();
+            let switched_on = self.hub.switched_on_address_book_sources();
+            let reconcile_selected = self.personen_reconcile_selected.clone();
+            let merged = self.hub.person_mail_index().person(&person_id).cloned();
+            for (index, source) in fields.into_iter().enumerate() {
                 let detail = format!(
                     "{}  {}  {}",
                     source.source_name,
                     source.emails.join(", "),
                     source.phones.join(", ")
                 );
+                let edit_id = source.source_id.clone();
+                let edit_name = source.display_name.clone();
+                let edit_emails = source.emails.join(", ");
+                let edit_phones = source.phones.join(", ");
+                let remove_id = source.source_id.clone();
+                let remove_person = person_id.clone();
                 list = list.child(
                     div()
                         .id(SharedString::from(format!(
@@ -137,9 +245,159 @@ impl XbabelHubView {
                             source.source_id
                         )))
                         .child(Self::shell_text(body_face, source.display_name))
-                        .child(Self::shell_text(meta, detail)),
+                        .child(Self::shell_text(meta, detail))
+                        .child(Self::shell_action(
+                            format!("person-source-edit-{index}"),
+                            self.hub.personen_edit_label(),
+                            surface::ShellAction::OpenPerson,
+                            &paints,
+                            move |this, window, cx| {
+                                this.personen_new_open = false;
+                                this.hub.cancel_new_person();
+                                this.personen_edit_source = Some(edit_id.clone());
+                                this.personen_write_name.update(cx, |input, cx| {
+                                    input.set_value(edit_name.clone(), window, cx);
+                                });
+                                this.personen_write_email.update(cx, |input, cx| {
+                                    input.set_value(edit_emails.clone(), window, cx);
+                                });
+                                this.personen_write_phone.update(cx, |input, cx| {
+                                    input.set_value(edit_phones.clone(), window, cx);
+                                });
+                                cx.notify();
+                            },
+                            cx,
+                        ))
+                        .child(Self::shell_action(
+                            format!("person-source-remove-{index}"),
+                            self.hub.personen_remove_label(),
+                            surface::ShellAction::Back,
+                            &paints,
+                            move |this, _, cx| {
+                                let _ = this.hub.remove_person_from_address_book_source(
+                                    &remove_person,
+                                    &remove_id,
+                                );
+                                cx.notify();
+                            },
+                            cx,
+                        )),
                 );
             }
+            if editing.is_some() {
+                let save_person = person_id.clone();
+                list = list
+                    .child(Input::new(&self.personen_write_name))
+                    .child(Input::new(&self.personen_write_email))
+                    .child(Input::new(&self.personen_write_phone))
+                    .child(Self::shell_action(
+                        "person-source-save",
+                        self.hub.personen_save_label(),
+                        surface::ShellAction::OpenPerson,
+                        &paints,
+                        move |this, _, cx| {
+                            let Some(source_id) = this.personen_edit_source.clone() else {
+                                return;
+                            };
+                            let name = this.personen_write_name.read(cx).value().to_string();
+                            let emails = comma_fields(&this.personen_write_email.read(cx).value());
+                            let phones = comma_fields(&this.personen_write_phone.read(cx).value());
+                            let _ = this.hub.replace_person_on_address_book_source(
+                                &save_person,
+                                &source_id,
+                                &name,
+                                &emails,
+                                &phones,
+                            );
+                            this.personen_edit_source = None;
+                            cx.notify();
+                        },
+                        cx,
+                    ))
+                    .child(Self::shell_action(
+                        "person-source-cancel",
+                        self.hub.neuer_chat_cancel_label(),
+                        surface::ShellAction::Back,
+                        &paints,
+                        |this, _, cx| {
+                            this.personen_edit_source = None;
+                            cx.notify();
+                        },
+                        cx,
+                    ));
+            }
+            for (index, source) in switched_on.iter().enumerate() {
+                if on_source.iter().any(|id| id == &source.id) {
+                    continue;
+                }
+                let source_id = source.id.clone();
+                let add_person = person_id.clone();
+                let added = merged.clone();
+                list = list.child(Self::shell_action(
+                    format!("person-source-add-{index}"),
+                    format!(
+                        "{}  {}",
+                        self.hub.personen_add_to_source_label(),
+                        source.name
+                    ),
+                    surface::ShellAction::OpenPerson,
+                    &paints,
+                    move |this, _, cx| {
+                        let Some(person) = added.clone() else {
+                            return;
+                        };
+                        let _ = this.hub.add_person_to_address_book_source(
+                            &add_person,
+                            &person.display_name,
+                            &person.emails,
+                            &person.phones,
+                            &source_id,
+                        );
+                        cx.notify();
+                    },
+                    cx,
+                ));
+            }
+            for (index, source) in switched_on.iter().enumerate() {
+                let source_id = source.id.clone();
+                let selected = reconcile_selected.iter().any(|id| id == &source.id);
+                list = list.child(Self::navigation_control(
+                    format!("person-reconcile-source-{index}"),
+                    source.name.clone(),
+                    selected,
+                    move |this, _, cx| {
+                        if let Some(pos) = this
+                            .personen_reconcile_selected
+                            .iter()
+                            .position(|id| id == &source_id)
+                        {
+                            this.personen_reconcile_selected.remove(pos);
+                        } else {
+                            this.personen_reconcile_selected.push(source_id.clone());
+                        }
+                        cx.notify();
+                    },
+                    cx,
+                ));
+            }
+            let reconcile_person = person_id.clone();
+            list = list.child(Self::shell_action(
+                "person-reconcile",
+                self.hub.personen_reconcile_label(),
+                surface::ShellAction::OpenPerson,
+                &paints,
+                move |this, _, cx| {
+                    let source_ids = this.personen_reconcile_selected.clone();
+                    let _ = this
+                        .hub
+                        .reconcile_person_onto_selected_address_book_sources(
+                            &reconcile_person,
+                            &source_ids,
+                        );
+                    cx.notify();
+                },
+                cx,
+            ));
         }
         if let Some(reason) = &sheet.empty_reason {
             list = list.child(

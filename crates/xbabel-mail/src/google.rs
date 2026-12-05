@@ -32,6 +32,15 @@ fn http_client() -> Result<Client, String> {
         .map_err(|err| format!("HTTP client failed: {err}"))
 }
 
+fn ensure_source(source: &AddressBookSourceConfig, source_id: &str) -> Result<(), ProviderError> {
+    if source.id != source_id {
+        return Err(ProviderError::new(
+            "write names a different AddressBookSource",
+        ));
+    }
+    Ok(())
+}
+
 pub fn fetch_google_people(
     api_base: &str,
     access_token: &str,
@@ -316,6 +325,7 @@ impl AddressBookProvider for GooglePeopleProvider<'_> {
     }
 
     fn create_entry(&mut self, write: AddressBookWrite) -> Result<(), ProviderError> {
+        ensure_source(self.source, &write.source_id)?;
         let url = format!(
             "{}/people:createContact",
             self.api_base.trim_end_matches('/')
@@ -335,6 +345,7 @@ impl AddressBookProvider for GooglePeopleProvider<'_> {
     }
 
     fn replace_entry(&mut self, write: AddressBookWrite) -> Result<(), ProviderError> {
+        ensure_source(self.source, &write.source_id)?;
         let (resource_name, etag) =
             find_person_by_emails(self.api_base, self.access_token, &write.emails)
                 .map_err(ProviderError::new)?;

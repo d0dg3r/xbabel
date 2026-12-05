@@ -118,12 +118,28 @@ impl SqliteHubStore {
                     context TEXT NOT NULL,
                     account_id TEXT NOT NULL
                 );
+                CREATE TABLE IF NOT EXISTS local_person_accounts (
+                    email TEXT NOT NULL,
+                    account_id TEXT NOT NULL,
+                    PRIMARY KEY (email, account_id)
+                );
                 ",
             )
             .map_err(|err| StoreError::new(format!("init schema failed: {err}")))?;
 
         self.ensure_columns()?;
         self.ensure_conversation_columns()?;
+        self.conn
+            .execute(
+                "INSERT INTO local_person_accounts (email, account_id)
+                 SELECT email, account_id FROM local_people
+                 WHERE account_id != ''
+                 ON CONFLICT(email, account_id) DO NOTHING",
+                [],
+            )
+            .map_err(|err| {
+                StoreError::new(format!("backfill local person accounts failed: {err}"))
+            })?;
         Ok(())
     }
 
@@ -720,8 +736,7 @@ impl HubStore for SqliteHubStore {
                  VALUES (?1, ?2, ?3, ?4)
                  ON CONFLICT(email) DO UPDATE SET
                     display_name = excluded.display_name,
-                    context = excluded.context,
-                    account_id = excluded.account_id",
+                    context = excluded.context",
                 params![
                     record.email,
                     record.display_name,
@@ -730,6 +745,14 @@ impl HubStore for SqliteHubStore {
                 ],
             )
             .map_err(|err| StoreError::new(format!("upsert local person failed: {err}")))?;
+        self.conn
+            .execute(
+                "INSERT INTO local_person_accounts (email, account_id)
+                 VALUES (?1, ?2)
+                 ON CONFLICT(email, account_id) DO NOTHING",
+                params![record.email, record.account_id.0],
+            )
+            .map_err(|err| StoreError::new(format!("upsert local person account failed: {err}")))?;
         Ok(())
     }
 
@@ -737,8 +760,10 @@ impl HubStore for SqliteHubStore {
         let mut stmt = self
             .conn
             .prepare(
-                "SELECT display_name, email, context, account_id
-                 FROM local_people ORDER BY email ASC",
+                "SELECT p.display_name, p.email, p.context, a.account_id
+                 FROM local_people p
+                 JOIN local_person_accounts a ON a.email = p.email
+                 ORDER BY p.email ASC, a.account_id ASC",
             )
             .map_err(|err| StoreError::new(format!("prepare local people failed: {err}")))?;
         let rows = stmt

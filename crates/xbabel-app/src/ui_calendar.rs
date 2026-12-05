@@ -208,7 +208,12 @@ impl XbabelHubView {
                 h_flex()
                     .items_center()
                     .gap_1()
-                    .child(div().flex_1().min_w_0().child(Input::new(&self.directory_search_input)))
+                    .child(
+                        div()
+                            .flex_1()
+                            .min_w_0()
+                            .child(Input::new(&self.directory_search_input)),
+                    )
                     .when(dropdown_open, |row| {
                         row.child(Self::shell_action(
                             SharedString::from(format!("{scope}-directory-search-close")),
@@ -229,7 +234,9 @@ impl XbabelHubView {
                 // after that pane; `occlude` keeps the pointer on the hits.
                 box_el.child(deferred(
                     v_flex()
-                        .id(SharedString::from(format!("{scope}-directory-search-dropdown")))
+                        .id(SharedString::from(format!(
+                            "{scope}-directory-search-dropdown"
+                        )))
                         .occlude()
                         .absolute()
                         .top_full()
@@ -263,7 +270,6 @@ impl XbabelHubView {
                                     directory_person,
                                     account_label,
                                     paths,
-                                    offers_add: _,
                                 } => {
                                     let subtitle = match directory_person.email {
                                         Some(email) => format!("{email} · {account_label}"),

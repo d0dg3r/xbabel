@@ -162,6 +162,13 @@ struct XbabelHubView {
     _directory_search_sub: Subscription,
     personen_search_input: Entity<InputState>,
     _personen_search_sub: Subscription,
+    personen_write_name: Entity<InputState>,
+    personen_write_email: Entity<InputState>,
+    personen_write_phone: Entity<InputState>,
+    personen_new_open: bool,
+    personen_new_source: Option<String>,
+    personen_edit_source: Option<String>,
+    personen_reconcile_selected: Vec<String>,
     neuer_chat_input: Entity<InputState>,
     _neuer_chat_sub: Subscription,
     dial_input: Entity<InputState>,
@@ -252,6 +259,12 @@ impl XbabelHubView {
         );
         let personen_search_input =
             cx.new(|cx| InputState::new(window, cx).placeholder(hub.personen_search_placeholder()));
+        let personen_write_name =
+            cx.new(|cx| InputState::new(window, cx).placeholder(hub.personen_name_placeholder()));
+        let personen_write_email =
+            cx.new(|cx| InputState::new(window, cx).placeholder(hub.personen_email_placeholder()));
+        let personen_write_phone =
+            cx.new(|cx| InputState::new(window, cx).placeholder(hub.personen_phone_placeholder()));
         let neuer_chat_input =
             cx.new(|cx| InputState::new(window, cx).placeholder(hub.neuer_chat_placeholder()));
         let _neuer_chat_sub = cx.subscribe(
@@ -458,6 +471,13 @@ impl XbabelHubView {
             _directory_search_sub,
             personen_search_input,
             _personen_search_sub,
+            personen_write_name,
+            personen_write_email,
+            personen_write_phone,
+            personen_new_open: false,
+            personen_new_source: None,
+            personen_edit_source: None,
+            personen_reconcile_selected: Vec::new(),
             neuer_chat_input,
             _neuer_chat_sub,
             dial_input,
@@ -1183,6 +1203,9 @@ impl XbabelHubView {
             &self.call_chat_draft,
             &self.directory_search_input,
             &self.personen_search_input,
+            &self.personen_write_name,
+            &self.personen_write_email,
+            &self.personen_write_phone,
             &self.dial_input,
         ]
         .into_iter()
