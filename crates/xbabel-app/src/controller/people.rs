@@ -63,7 +63,7 @@ pub(crate) enum PersonenListEntry {
     Directory {
         directory_person: xbabel_core::DirectoryPerson,
         account_label: String,
-        /// This ticket never offers «Hinzufügen». A later ticket turns it on for a new email.
+        /// «Hinzufügen» when the email is present and is not already a **Person**.
         #[allow(dead_code)]
         offers_add: bool,
     },
@@ -121,6 +121,66 @@ impl HubController {
 
     pub fn personen_search_error(&self) -> Option<&str> {
         self.personen_search_error.as_deref()
+    }
+
+    /// Directory hits from the current **Personen** search. A local save leaves them as **DirectoryPerson**s.
+    #[cfg_attr(not(test), allow(dead_code))]
+    pub fn personen_directory_hits(&self) -> &[xbabel_core::DirectoryPerson] {
+        &self.personen_directory_hits
+    }
+
+    /// Save a **DirectoryPerson** who has an email and is not yet a **Person**.
+    /// Stores her name, email, the **Context** of her **Account**, and that **Account**.
+    /// Does not write an **AddressBookSource**.
+    #[cfg_attr(not(test), allow(dead_code))]
+    pub fn save_directory_person(
+        &mut self,
+        directory_person: &xbabel_core::DirectoryPerson,
+    ) -> bool {
+        let Some(email) = directory_person.email.as_deref() else {
+            return false;
+        };
+        let normalized = normalize_email(email);
+        if normalized.is_empty()
+            || self
+                .person_mail_index
+                .resolve_by_email(&normalized)
+                .is_some()
+        {
+            return false;
+        }
+        let context = self.account_context(&directory_person.account_id);
+        let person_id = self.person_mail_index.save_local_person(
+            &directory_person.display_name,
+            email,
+            context,
+        );
+        let accounts = self.kept_accounts.entry(person_id).or_default();
+        if !accounts.contains(&directory_person.account_id) {
+            accounts.push(directory_person.account_id.clone());
+        }
+        self.store
+            .upsert_local_person(&LocalPersonRecord {
+                display_name: directory_person.display_name.clone(),
+                email: normalized,
+                context,
+                account_id: directory_person.account_id.clone(),
+            })
+            .is_ok()
+    }
+
+    pub(crate) fn restore_local_people(&mut self, records: Vec<LocalPersonRecord>) {
+        for record in records {
+            let person_id = self.person_mail_index.save_local_person(
+                &record.display_name,
+                &record.email,
+                record.context,
+            );
+            let accounts = self.kept_accounts.entry(person_id).or_default();
+            if !accounts.contains(&record.account_id) {
+                accounts.push(record.account_id);
+            }
+        }
     }
 
     /// **Account**s recorded on this **Person**. Looking her up does not add one.
@@ -452,10 +512,18 @@ impl HubController {
             {
                 continue;
             }
+            let email_is_new = hit.email.as_deref().is_some_and(|email| {
+                let normalized = normalize_email(email);
+                !normalized.is_empty()
+                    && self
+                        .person_mail_index
+                        .resolve_by_email(&normalized)
+                        .is_none()
+            });
             rows.push(PersonenListEntry::Directory {
                 directory_person: hit.clone(),
                 account_label: self.account_display_name(&hit.account_id),
-                offers_add: false,
+                offers_add: email_is_new,
             });
         }
         rows
@@ -3130,5 +3198,344 @@ mod tests {
         assert_eq!(hub.person_mail_index().people().len(), 1);
         assert!(hub.person_sheet().is_none());
         assert!(hub.call_banner().is_none());
+    }
+
+    #[test]
+    fn saving_a_directory_person_stores_name_email_context_and_account_without_an_address_book_write()
+     {
+        use xbabel_core::DirectoryPerson;
+        use xbabel_teams::org_chat::TeamsOrgLibraryChat;
+
+        let org = AccountId("teams-org".into());
+        let config = HubConfig {
+            accounts: vec![AccountConfig {
+                id: org.clone(),
+                display_name: "Arbeit".into(),
+                provider: ProviderKind::TeamsOrg,
+                context: ContextKind::Work,
+            }],
+            ..HubConfig::default()
+        };
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(config, Box::new(store)).expect("boot");
+        hub.set_context_filter(ContextFilter::Work);
+        hub.attach_org_library_chat(
+            TeamsOrgLibraryChat::connected(org.clone(), Vec::new()).with_directory_hits(vec![
+                DirectoryPerson {
+                    id: "nia-org".into(),
+                    account_id: org.clone(),
+                    display_name: "Nia Keller".into(),
+                    email: Some("Nia@Org.Example".into()),
+                },
+            ]),
+        );
+        hub.set_personen_search_text("Nia");
+        let before_entries = hub.person_mail_index().address_book_entries().to_vec();
+
+        let directory_person = match &hub.personen_search_rows()[0] {
+            PersonenListEntry::Directory {
+                directory_person,
+                offers_add,
+                account_label,
+            } => {
+                assert!(*offers_add);
+                assert_eq!(account_label, "Arbeit");
+                directory_person.clone()
+            }
+            PersonenListEntry::Person(_) => panic!("DirectoryPerson was listed as a Person"),
+        };
+
+        assert!(hub.save_directory_person(&directory_person));
+
+        let rows = hub.personen_list();
+        assert_eq!(rows.len(), 1);
+        assert_eq!(rows[0].display_name, "Nia Keller");
+        assert_eq!(
+            rows[0].emails_or_phones,
+            vec!["nia@org.example".to_string()]
+        );
+        assert_eq!(rows[0].person_id, PersonId("person:nia@org.example".into()));
+        assert!(
+            hub.person_mail_index()
+                .in_context(&rows[0].person_id, ContextFilter::Work)
+        );
+        assert!(
+            !hub.person_mail_index()
+                .in_context(&rows[0].person_id, ContextFilter::Personal)
+        );
+        assert_eq!(
+            hub.person_kept_accounts(&rows[0].person_id),
+            vec![org.clone()]
+        );
+        hub.set_context_filter(ContextFilter::Personal);
+        assert!(hub.personen_list().is_empty());
+
+        hub.set_context_filter(ContextFilter::Work);
+        let shown: Vec<String> = hub
+            .personen_search_rows()
+            .iter()
+            .map(|row| match row {
+                PersonenListEntry::Person(person) => person.display_name.clone(),
+                PersonenListEntry::Directory {
+                    directory_person, ..
+                } => panic!(
+                    "saved email stayed a second DirectoryPerson row: {}",
+                    directory_person.display_name
+                ),
+            })
+            .collect();
+        assert_eq!(shown, vec!["Nia Keller".to_string()]);
+        assert_eq!(
+            hub.personen_directory_hits(),
+            &[DirectoryPerson {
+                id: "nia-org".into(),
+                account_id: org,
+                display_name: "Nia Keller".into(),
+                email: Some("Nia@Org.Example".into()),
+            }]
+        );
+        assert_eq!(
+            hub.person_mail_index().address_book_entries(),
+            before_entries.as_slice()
+        );
+    }
+
+    #[test]
+    fn the_hub_does_not_save_without_a_new_email_and_mail_appears_only_for_a_person() {
+        use xbabel_core::{CallStartMedia, DirectoryPerson};
+        use xbabel_teams::org_chat::TeamsOrgLibraryChat;
+
+        let org = AccountId("teams-org".into());
+        let config = HubConfig {
+            accounts: vec![AccountConfig {
+                id: org.clone(),
+                display_name: "Arbeit".into(),
+                provider: ProviderKind::TeamsOrg,
+                context: ContextKind::Work,
+            }],
+            ..HubConfig::default()
+        };
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(config, Box::new(store)).expect("boot");
+        hub.person_mail_index_mut()
+            .ingest_address_book(vec![AddressBookEntry {
+                source_id: "work-book".into(),
+                display_name: "Ada".into(),
+                emails: vec!["ada@work.example".into()],
+                phones: Vec::new(),
+                context: ContextKind::Work,
+            }]);
+        hub.person_mail_index_mut().ingest_mail(vec![MailMessage {
+            id: "mail-nia".into(),
+            source_id: "mail".into(),
+            context: ContextKind::Work,
+            subject: "An Nia".into(),
+            snippet: "kurz".into(),
+            sent_at_epoch_secs: 1_700_000_100,
+            from: vec!["nia@org.example".into()],
+            to: Vec::new(),
+            cc: Vec::new(),
+            bcc: Vec::new(),
+            body: Some("Nur für die Person".into()),
+            attachments: Vec::new(),
+        }]);
+        let ada_id = PersonId("person:ada@work.example".into());
+        hub.set_context_filter(ContextFilter::Work);
+        hub.note_live_session(org.clone(), 9222);
+        hub.attach_org_library_chat(
+            TeamsOrgLibraryChat::connected(org.clone(), Vec::new())
+                .with_my_user_id("me-org")
+                .with_directory_hits(vec![
+                    DirectoryPerson {
+                        id: "otto-org".into(),
+                        account_id: org.clone(),
+                        display_name: "Otto".into(),
+                        email: None,
+                    },
+                    DirectoryPerson {
+                        id: "blank-org".into(),
+                        account_id: org.clone(),
+                        display_name: "Blank".into(),
+                        email: Some("  ".into()),
+                    },
+                    DirectoryPerson {
+                        id: "ada-org".into(),
+                        account_id: org.clone(),
+                        display_name: "Ada Lovelace".into(),
+                        email: Some("Ada@Work.Example".into()),
+                    },
+                    DirectoryPerson {
+                        id: "nia-org".into(),
+                        account_id: org.clone(),
+                        display_name: "Nia Keller".into(),
+                        email: Some("nia@org.example".into()),
+                    },
+                ]),
+        );
+        hub.attach_call_provider(Box::new(ReadyCall {
+            account_id: org.clone(),
+            state: None,
+        }));
+        hub.set_personen_search_text("Nia");
+
+        let mut offers: Vec<(String, bool)> = Vec::new();
+        let mut by_id = std::collections::HashMap::new();
+        for row in hub.personen_search_rows() {
+            let PersonenListEntry::Directory {
+                directory_person,
+                offers_add,
+                ..
+            } = row
+            else {
+                continue;
+            };
+            offers.push((directory_person.id.clone(), offers_add));
+            by_id.insert(directory_person.id.clone(), directory_person);
+        }
+        offers.sort();
+        assert_eq!(
+            offers,
+            vec![
+                ("ada-org".into(), false),
+                ("blank-org".into(), false),
+                ("nia-org".into(), true),
+                ("otto-org".into(), false),
+            ]
+        );
+
+        assert!(!hub.save_directory_person(&by_id["otto-org"]));
+        assert!(!hub.save_directory_person(&by_id["blank-org"]));
+        assert!(!hub.save_directory_person(&by_id["ada-org"]));
+        assert_eq!(hub.person_mail_index().people().len(), 1);
+        assert_eq!(hub.person_mail_index().people()[0].display_name, "Ada");
+        assert_eq!(hub.person_kept_accounts(&ada_id), Vec::<AccountId>::new());
+
+        let nia = by_id["nia-org"].clone();
+        hub.open_personen_directory_chat(&nia).expect("chat");
+        assert_eq!(hub.section(), HubSection::Chats);
+        assert_eq!(
+            hub.open_thread().map(|open| open.conversation_id.as_str()),
+            Some("19:me-org_nia-org@unq.gbl.spaces")
+        );
+        assert!(
+            hub.person_mail_index()
+                .resolve_by_email("nia@org.example")
+                .is_none()
+        );
+        assert_eq!(hub.person_mail_index().people().len(), 1);
+        assert_eq!(hub.person_kept_accounts(&ada_id), Vec::<AccountId>::new());
+
+        hub.call_personen_directory_person(&nia, CallStartMedia::Audio)
+            .expect("call");
+        assert_eq!(hub.section(), HubSection::Calls);
+        assert_eq!(
+            hub.active_call_conversation_id(),
+            Some("19:me-org_nia-org@unq.gbl.spaces")
+        );
+        assert!(
+            hub.person_mail_index()
+                .resolve_by_email("nia@org.example")
+                .is_none()
+        );
+        assert_eq!(hub.person_mail_index().people().len(), 1);
+
+        hub.choose_personen_row(&ada_id, 1_700_000_200);
+        let ada_sheet = hub.person_sheet().expect("Ada card");
+        assert!(
+            ada_sheet
+                .messages
+                .iter()
+                .all(|message| message.id != "mail-nia")
+        );
+
+        assert!(hub.save_directory_person(&nia));
+        let nia_id = PersonId("person:nia@org.example".into());
+        hub.choose_personen_row(&nia_id, 1_700_000_200);
+        let nia_sheet = hub.person_sheet().expect("Nia card");
+        assert_eq!(
+            nia_sheet
+                .messages
+                .iter()
+                .map(|message| message.id.as_str())
+                .collect::<Vec<_>>(),
+            vec!["mail-nia"]
+        );
+    }
+
+    #[test]
+    fn saved_person_and_kept_account_survive_restart_and_address_book_removal() {
+        use xbabel_core::{AddressBookSourceConfig, AddressBookSourceKind, DirectoryPerson};
+
+        let org = AccountId("teams-org".into());
+        let dir = tempfile::tempdir().expect("tempdir");
+        let db_path = dir.path().join("hub.sqlite");
+        let config = HubConfig {
+            accounts: vec![AccountConfig {
+                id: org.clone(),
+                display_name: "Arbeit".into(),
+                provider: ProviderKind::TeamsOrg,
+                context: ContextKind::Work,
+            }],
+            address_book_sources: vec![AddressBookSourceConfig {
+                id: "work-book".into(),
+                account_id: org.clone(),
+                kind: AddressBookSourceKind::CardDav,
+                context: ContextKind::Work,
+                name: "Arbeit".into(),
+                enabled: true,
+                url: "https://contacts.example.ch/work".into(),
+                username: Some("joe".into()),
+            }],
+            ..HubConfig::default()
+        };
+        {
+            let store = SqliteHubStore::open(&db_path).expect("store");
+            let mut hub = HubController::boot(config.clone(), Box::new(store)).expect("boot");
+            assert!(hub.save_directory_person(&DirectoryPerson {
+                id: "nia-org".into(),
+                account_id: org.clone(),
+                display_name: "Nia Keller".into(),
+                email: Some("nia@org.example".into()),
+            }));
+        }
+
+        let store = SqliteHubStore::open(&db_path).expect("reopen");
+        let mut hub = HubController::boot(config, Box::new(store)).expect("reboot");
+        hub.set_context_filter(ContextFilter::Work);
+        let rows = hub.personen_list();
+        assert_eq!(rows.len(), 1);
+        assert_eq!(rows[0].display_name, "Nia Keller");
+        assert_eq!(
+            rows[0].emails_or_phones,
+            vec!["nia@org.example".to_string()]
+        );
+        assert_eq!(rows[0].person_id, PersonId("person:nia@org.example".into()));
+        assert_eq!(
+            hub.person_kept_accounts(&rows[0].person_id),
+            vec![org.clone()]
+        );
+        assert!(
+            hub.person_mail_index()
+                .in_context(&rows[0].person_id, ContextFilter::Work)
+        );
+        assert!(hub.person_mail_index().address_book_entries().is_empty());
+
+        hub.person_mail_index_mut()
+            .ingest_address_book(vec![AddressBookEntry {
+                source_id: "work-book".into(),
+                display_name: "Nia Keller".into(),
+                emails: vec!["nia@org.example".into()],
+                phones: Vec::new(),
+                context: ContextKind::Work,
+            }]);
+        hub.arm_settings_source_removal("work-book").expect("armed");
+        hub.commit_settings_source_removal().expect("removed");
+
+        let rows = hub.personen_list();
+        assert_eq!(rows.len(), 1);
+        assert_eq!(rows[0].display_name, "Nia Keller");
+        assert_eq!(rows[0].person_id, PersonId("person:nia@org.example".into()));
+        assert_eq!(hub.person_kept_accounts(&rows[0].person_id), vec![org]);
+        assert!(hub.person_mail_index().address_book_entries().is_empty());
     }
 }

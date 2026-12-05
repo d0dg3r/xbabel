@@ -94,6 +94,14 @@ fn normalize_list(emails: &[String]) -> Vec<String> {
     out
 }
 
+/// Name, email, and **Context** kept by an explicit local save.
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct LocalPersonAnchor {
+    display_name: String,
+    email: String,
+    context: ContextKind,
+}
+
 #[derive(Debug, Default)]
 pub struct PersonMailIndex {
     people: Vec<Person>,
@@ -103,6 +111,8 @@ pub struct PersonMailIndex {
     links: HashMap<String, HashSet<PersonId>>,
     /// Contexts of the **AddressBookSource** entries that merged into each **Person**.
     contexts_by_person: HashMap<PersonId, HashSet<ContextKind>>,
+    /// Explicit local saves. They remain when the last **AddressBookSource** entry is gone.
+    local_anchors: Vec<LocalPersonAnchor>,
 }
 
 impl PersonMailIndex {
@@ -110,11 +120,71 @@ impl PersonMailIndex {
         &self.people
     }
 
+    pub fn address_book_entries(&self) -> &[AddressBookEntry] {
+        &self.address_book_entries
+    }
+
+    /// Store a **DirectoryPerson**'s name and email as a local **Person** in that **Context**.
+    /// Does not add an **AddressBookSource** entry.
+    pub fn save_local_person(
+        &mut self,
+        display_name: &str,
+        email: &str,
+        context: ContextKind,
+    ) -> PersonId {
+        let normalized = normalize_email(email);
+        if !self
+            .local_anchors
+            .iter()
+            .any(|anchor| anchor.email == normalized)
+        {
+            self.local_anchors.push(LocalPersonAnchor {
+                display_name: display_name.to_string(),
+                email: normalized.clone(),
+                context,
+            });
+        }
+        self.apply_local_anchors();
+        self.recompute_links();
+        PersonId(format!("person:{normalized}"))
+    }
+
+    fn apply_local_anchors(&mut self) {
+        for anchor in self.local_anchors.clone() {
+            if let Some(person) = self
+                .people
+                .iter()
+                .find(|person| person.emails.iter().any(|email| email == &anchor.email))
+            {
+                let id = person.id.clone();
+                self.contexts_by_person
+                    .entry(id)
+                    .or_default()
+                    .insert(anchor.context);
+                continue;
+            }
+            let id = PersonId(format!("person:{}", anchor.email));
+            self.contexts_by_person
+                .entry(id.clone())
+                .or_default()
+                .insert(anchor.context);
+            self.people.push(Person {
+                id,
+                display_name: anchor.display_name,
+                emails: vec![anchor.email],
+                phones: Vec::new(),
+            });
+        }
+        self.people
+            .sort_by(|left, right| left.id.0.cmp(&right.id.0));
+    }
+
     pub fn ingest_address_book(&mut self, entries: Vec<AddressBookEntry>) {
         self.address_book_entries = entries;
         let (people, contexts) = merge_address_book_entries(self.address_book_entries.clone());
         self.people = people;
         self.contexts_by_person = contexts;
+        self.apply_local_anchors();
         self.recompute_links();
     }
 
@@ -167,6 +237,7 @@ impl PersonMailIndex {
         }
         self.people
             .sort_by(|left, right| left.id.0.cmp(&right.id.0));
+        self.apply_local_anchors();
         self.recompute_links();
     }
 

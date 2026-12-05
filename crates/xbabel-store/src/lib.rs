@@ -115,6 +115,19 @@ pub trait HubStore: DraftStore {
     ) -> Result<(), StoreError>;
     /// **Account**s whose Org **Conversation** archive walk has finished.
     fn list_finished_conversation_archive_walks(&self) -> Result<Vec<AccountId>, StoreError>;
+    /// Remember one local **Person** saved from a **DirectoryPerson**.
+    fn upsert_local_person(&mut self, record: &LocalPersonRecord) -> Result<(), StoreError>;
+    /// Local **Person** saves, ordered by email.
+    fn list_local_people(&self) -> Result<Vec<LocalPersonRecord>, StoreError>;
+}
+
+/// A **Person** kept by an explicit local save: name, email, **Context**, and **Account**.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct LocalPersonRecord {
+    pub display_name: String,
+    pub email: String,
+    pub context: ContextKind,
+    pub account_id: AccountId,
 }
 
 /// One past **Call** kept by the **Hub**, outside a **HubBackup**.

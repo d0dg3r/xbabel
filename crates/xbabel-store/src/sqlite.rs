@@ -1,7 +1,7 @@
 //! SQLite + FTS5 persistence backing `HubStore`.
 
 use crate::CallHistoryRecord;
-use crate::{DraftStore, HubStore, StoreError};
+use crate::{DraftStore, HubStore, LocalPersonRecord, StoreError};
 use rusqlite::{Connection, params};
 use std::collections::HashSet;
 use std::path::Path;
@@ -111,6 +111,12 @@ impl SqliteHubStore {
                     counterpart TEXT NOT NULL,
                     started_at_epoch_secs INTEGER NOT NULL,
                     duration_secs INTEGER NOT NULL
+                );
+                CREATE TABLE IF NOT EXISTS local_people (
+                    email TEXT PRIMARY KEY,
+                    display_name TEXT NOT NULL,
+                    context TEXT NOT NULL,
+                    account_id TEXT NOT NULL
                 );
                 ",
             )
@@ -698,15 +704,62 @@ impl HubStore for SqliteHubStore {
     fn list_finished_conversation_archive_walks(&self) -> Result<Vec<AccountId>, StoreError> {
         let mut stmt = self
             .conn
-            .prepare(
-                "SELECT account_id FROM conversation_archive_walk ORDER BY account_id ASC",
-            )
+            .prepare("SELECT account_id FROM conversation_archive_walk ORDER BY account_id ASC")
             .map_err(|err| StoreError::new(format!("prepare archive walks failed: {err}")))?;
         let rows = stmt
             .query_map([], |row| Ok(AccountId(row.get(0)?)))
             .map_err(|err| StoreError::new(format!("query archive walks failed: {err}")))?;
         rows.collect::<Result<Vec<_>, _>>()
             .map_err(|err| StoreError::new(format!("read archive walks failed: {err}")))
+    }
+
+    fn upsert_local_person(&mut self, record: &LocalPersonRecord) -> Result<(), StoreError> {
+        self.conn
+            .execute(
+                "INSERT INTO local_people (email, display_name, context, account_id)
+                 VALUES (?1, ?2, ?3, ?4)
+                 ON CONFLICT(email) DO UPDATE SET
+                    display_name = excluded.display_name,
+                    context = excluded.context,
+                    account_id = excluded.account_id",
+                params![
+                    record.email,
+                    record.display_name,
+                    context_to_str(record.context),
+                    record.account_id.0,
+                ],
+            )
+            .map_err(|err| StoreError::new(format!("upsert local person failed: {err}")))?;
+        Ok(())
+    }
+
+    fn list_local_people(&self) -> Result<Vec<LocalPersonRecord>, StoreError> {
+        let mut stmt = self
+            .conn
+            .prepare(
+                "SELECT display_name, email, context, account_id
+                 FROM local_people ORDER BY email ASC",
+            )
+            .map_err(|err| StoreError::new(format!("prepare local people failed: {err}")))?;
+        let rows = stmt
+            .query_map([], |row| {
+                let context: String = row.get(2)?;
+                Ok(LocalPersonRecord {
+                    display_name: row.get(0)?,
+                    email: row.get(1)?,
+                    context: context_from_str(&context).map_err(|err| {
+                        rusqlite::Error::FromSqlConversionFailure(
+                            2,
+                            rusqlite::types::Type::Text,
+                            Box::new(err),
+                        )
+                    })?,
+                    account_id: AccountId(row.get(3)?),
+                })
+            })
+            .map_err(|err| StoreError::new(format!("query local people failed: {err}")))?;
+        rows.collect::<Result<Vec<_>, _>>()
+            .map_err(|err| StoreError::new(format!("read local people failed: {err}")))
     }
 }
 
