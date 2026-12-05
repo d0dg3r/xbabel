@@ -6,9 +6,9 @@
 
 **Touches:** `crates/xbabel-app/src/controller/people.rs`, `crates/xbabel-core/src/person_mail.rs`, `crates/xbabel-store/src/sqlite.rs`
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] The **Hub** saves a **DirectoryPerson** with an email who is not yet a **Person**: name, email, **Context**, and **Account**. The hit stays a **DirectoryPerson**. No **AddressBookSource** write is recorded.
-- [ ] The **Hub** does not save when the email is missing or already belongs to a **Person**. Chat or call on someone who is not a **Person** does not create one. **MailMessage**s appear on the card only after she is a **Person**.
-- [ ] The saved **Person** and her kept **Account** are still there after a restart. Removing the last **AddressBookSource** entry for her email leaves her in the list.
-- [ ] Headless test on `HubController`, including a store round-trip. The test does not open a browser or write a token to disk.
+- [x] The **Hub** saves a **DirectoryPerson** with an email who is not yet a **Person**: name, email, **Context**, and **Account**. The hit stays a **DirectoryPerson**. No **AddressBookSource** write is recorded.
+- [x] The **Hub** does not save when the email is missing or already belongs to a **Person**. Chat or call on someone who is not a **Person** does not create one. **MailMessage**s appear on the card only after she is a **Person**.
+- [x] The saved **Person** and her kept **Account** are still there after a restart. Removing the last **AddressBookSource** entry for her email leaves her in the list.
+- [x] Headless test on `HubController`, including a store round-trip. The test does not open a browser or write a token to disk.

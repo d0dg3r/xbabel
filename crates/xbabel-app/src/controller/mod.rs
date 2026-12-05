@@ -32,7 +32,7 @@ pub(crate) use xbabel_stage::chromium::stage_partition_name;
 pub(crate) use xbabel_stage::reminders::{DueReminder, QuietHoursWindow, ReminderScheduler};
 pub(crate) use xbabel_store::{
     AccountConfig, CalendarSourceConfig, HubConfig, HubStore, HubStoreEventCache,
-    InMemorySecretStore, SecretStore, StoreError, save_config,
+    InMemorySecretStore, LocalPersonRecord, SecretStore, StoreError, save_config,
 };
 pub(crate) use xbabel_teams::{TeamsAccountKind, TeamsSessionSpec};
 
@@ -453,6 +453,7 @@ impl HubController {
         }
         let cached_channels = store.list_channels()?;
         let stored_calls = store.list_call_history()?;
+        let local_people = store.list_local_people()?;
         let hub_text_size = config.hub_text_size;
         let mut hub = Self {
             config,
@@ -583,6 +584,7 @@ impl HubController {
             dial_notice: None,
         };
         hub.restore_stored_call_history(stored_calls);
+        hub.restore_local_people(local_people);
         hub.config.call_cockpit.normalize();
         hub.restore_persisted_chat_providers()?;
         hub.settings_studio_pane = hub.initial_settings_studio_pane();
