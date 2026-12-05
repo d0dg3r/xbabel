@@ -6,9 +6,9 @@
 
 **Touches:** `crates/xbabel-core/src/domain.rs`, `crates/xbabel-app/src/controller/startup.rs`, `crates/xbabel-app/src/controller/settings_areas.rs`, `crates/xbabel-app/src/ui_settings.rs`
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] The **Hub** starts on the last active icon, including Groups, Channels, and **Personen**.
-- [ ] The Settings launch choices are the rail hover names for all nine icons, in the active **InterfaceLanguage**.
-- [ ] A stored launch value the **Hub** does not know opens Today. Today, Calendar, Chats, **Personen**, **Calls**, Drafts, and **Settings** still open those icons.
-- [ ] Headless test on `HubController`. No window.
+- [x] The **Hub** starts on the last active icon, including Groups, Channels, and **Personen**.
+- [x] The Settings launch choices are the rail hover names for all nine icons, in the active **InterfaceLanguage**.
+- [x] A stored launch value the **Hub** does not know opens Today. Today, Calendar, Chats, **Personen**, **Calls**, Drafts, and **Settings** still open those icons.
+- [x] Headless test on `HubController`. No window.

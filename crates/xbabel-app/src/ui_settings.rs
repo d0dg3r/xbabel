@@ -4055,9 +4055,9 @@ impl XbabelHubView {
         let section_label = self.hub.settings_field_label(SettingsField::LaunchSection);
         let choices = self
             .hub
-            .area_rail()
+            .hub_launch_section_choices()
             .into_iter()
-            .map(|entry| (entry.hover_name, entry.section == section, entry.section))
+            .map(|(choice_section, label)| (label, choice_section == section, choice_section))
             .collect();
         v_flex()
             .p_4()

@@ -65,6 +65,15 @@ impl HubController {
         self.config.launch_section = stored;
         self.persist_config()
     }
+
+    /// Settings launch choices in rail order.
+    /// Each label is that icon's hover name in the active **InterfaceLanguage**.
+    pub fn hub_launch_section_choices(&self) -> Vec<(HubSection, String)> {
+        self.area_rail()
+            .into_iter()
+            .map(|entry| (entry.section, entry.hover_name))
+            .collect()
+    }
 }
 
 #[cfg(test)]
@@ -175,6 +184,48 @@ active_end_hour = 18
     }
 
     #[test]
+    fn german_launch_choices_are_the_rail_hover_names() {
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+        hub.resolve_interface_language("de");
+        assert_eq!(
+            hub.hub_launch_section_choices(),
+            vec![
+                (HubSection::Today, "Heute".to_string()),
+                (HubSection::Calendar, "Kalender".to_string()),
+                (HubSection::Chats, "Chats".to_string()),
+                (HubSection::Groups, "Gruppen".to_string()),
+                (HubSection::Channels, "Kanäle".to_string()),
+                (HubSection::Personen, "Personen".to_string()),
+                (HubSection::Calls, "Calls".to_string()),
+                (HubSection::Drafts, "Entwürfe".to_string()),
+                (HubSection::Settings, "Einstellungen".to_string()),
+            ]
+        );
+    }
+
+    #[test]
+    fn english_launch_choices_are_the_rail_hover_names() {
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+        hub.resolve_interface_language("en");
+        assert_eq!(
+            hub.hub_launch_section_choices(),
+            vec![
+                (HubSection::Today, "Today".to_string()),
+                (HubSection::Calendar, "Calendar".to_string()),
+                (HubSection::Chats, "Chats".to_string()),
+                (HubSection::Groups, "Groups".to_string()),
+                (HubSection::Channels, "Channels".to_string()),
+                (HubSection::Personen, "People".to_string()),
+                (HubSection::Calls, "Calls".to_string()),
+                (HubSection::Drafts, "Drafts".to_string()),
+                (HubSection::Settings, "Settings".to_string()),
+            ]
+        );
+    }
+
+    #[test]
     fn setting_the_launch_section_to_groups_stores_groups() {
         let dir = tempfile::tempdir().expect("tempdir");
         let path = dir.path().join("config.toml");
@@ -193,6 +244,26 @@ active_end_hour = 18
         let store = SqliteHubStore::open_in_memory().expect("store");
         let hub = HubController::boot(reloaded, Box::new(store)).expect("boot reloaded");
         assert_eq!(hub.hub_launch_section(), HubSection::Groups);
+    }
+
+    #[test]
+    fn the_next_launch_opens_groups() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let path = dir.path().join("config.toml");
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot_with_secrets(
+            HubConfig::default(),
+            Some(path.clone()),
+            Box::new(store),
+            Box::new(xbabel_store::InMemorySecretStore::default()),
+        )
+        .expect("boot");
+        hub.set_hub_launch_section(HubSection::Groups)
+            .expect("store Groups");
+        let reloaded = xbabel_store::load_config(&path).expect("reload launch section");
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let hub = HubController::boot(reloaded, Box::new(store)).expect("boot reloaded");
+        assert_eq!(hub.section(), HubSection::Groups);
     }
 
     #[test]
