@@ -317,6 +317,7 @@ pub struct HubController {
     /// Latest **DirectoryPerson** search hits (linked **Person** ids are Hub-side only).
     directory_hits: Vec<chats::DirectorySearchHit>,
     /// Compact toolbar **DirectoryPerson** search state (Call toolbar & Chats).
+    #[cfg_attr(not(test), allow(dead_code))]
     directory_search_query: String,
     /// **Personen** search text. Separate from Chats and Calls.
     personen_search_text: String,
@@ -330,6 +331,11 @@ pub struct HubController {
     neuer_chat_text: String,
     /// **DirectoryPerson** hits for the current **Neuer Chat** text.
     neuer_chat_directory_hits: Vec<xbabel_core::DirectoryPerson>,
+    /// Search text for the idle Calls panel and the in-call cockpit.
+    /// Separate from **Personen** and **Neuer Chat**.
+    calls_people_search_text: String,
+    /// **DirectoryPerson** hits for the current Calls people search.
+    calls_people_directory_hits: Vec<xbabel_core::DirectoryPerson>,
     /// **Account**s recorded on a **Person**. Search does not write this.
     kept_accounts: HashMap<PersonId, Vec<AccountId>>,
     directory_dropdown_open: bool,
@@ -370,7 +376,7 @@ mod interface_language;
 mod notification_sound;
 mod palette;
 mod people;
-pub(crate) use people::{NeuerChatRow, PersonenListEntry};
+pub(crate) use people::{CallsPeoplePath, CallsPeopleRow, NeuerChatRow, PersonenListEntry};
 mod session_lifecycle;
 mod settings;
 mod settings_accounts;
@@ -573,6 +579,8 @@ impl HubController {
             neuer_chat_open: false,
             neuer_chat_text: String::new(),
             neuer_chat_directory_hits: Vec::new(),
+            calls_people_search_text: String::new(),
+            calls_people_directory_hits: Vec::new(),
             kept_accounts: HashMap::new(),
             directory_dropdown_open: false,
             scheduled_messages: Vec::new(),
