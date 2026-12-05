@@ -101,6 +101,8 @@ pub struct PersonMailIndex {
     messages: Vec<MailMessage>,
     /// message id -> person ids linked via From/To/Cc
     links: HashMap<String, HashSet<PersonId>>,
+    /// Contexts of the **AddressBookSource** entries that merged into each **Person**.
+    contexts_by_person: HashMap<PersonId, HashSet<ContextKind>>,
 }
 
 impl PersonMailIndex {
@@ -110,8 +112,22 @@ impl PersonMailIndex {
 
     pub fn ingest_address_book(&mut self, entries: Vec<AddressBookEntry>) {
         self.address_book_entries = entries;
-        self.people = merge_address_book_entries(self.address_book_entries.clone());
+        let (people, contexts) = merge_address_book_entries(self.address_book_entries.clone());
+        self.people = people;
+        self.contexts_by_person = contexts;
         self.recompute_links();
+    }
+
+    /// A **Person** is visible under All, and under Work or Personal when an
+    /// **AddressBookSource** entry in that **Context** merged into them.
+    pub fn in_context(&self, person_id: &PersonId, filter: ContextFilter) -> bool {
+        match filter {
+            ContextFilter::All => true,
+            ContextFilter::Work | ContextFilter::Personal => self
+                .contexts_by_person
+                .get(person_id)
+                .is_some_and(|contexts| contexts.iter().any(|context| filter.matches(*context))),
+        }
     }
 
     /// Drop **AddressBookSource** contributions and rebuild **Person**s from what remains.
@@ -119,12 +135,11 @@ impl PersonMailIndex {
         let previous_people = self.people.clone();
         self.address_book_entries
             .retain(|entry| entry.source_id != source_id);
-        self.people = merge_address_book_entries(self.address_book_entries.clone());
-        let remaining_mail_emails: HashSet<String> = self
-            .messages
-            .iter()
-            .flat_map(linkable_addresses)
-            .collect();
+        let (people, contexts) = merge_address_book_entries(self.address_book_entries.clone());
+        self.people = people;
+        self.contexts_by_person = contexts;
+        let remaining_mail_emails: HashSet<String> =
+            self.messages.iter().flat_map(linkable_addresses).collect();
         let mut present_emails: HashSet<String> = self
             .people
             .iter()
@@ -174,17 +189,15 @@ impl PersonMailIndex {
             .filter(|message| message.source_id == source_id)
             .flat_map(linkable_addresses)
             .collect();
-        self.messages.retain(|message| message.source_id != source_id);
+        self.messages
+            .retain(|message| message.source_id != source_id);
         let address_book_emails: HashSet<String> = self
             .address_book_entries
             .iter()
             .flat_map(|entry| normalize_list(&entry.emails))
             .collect();
-        let remaining_mail_emails: HashSet<String> = self
-            .messages
-            .iter()
-            .flat_map(linkable_addresses)
-            .collect();
+        let remaining_mail_emails: HashSet<String> =
+            self.messages.iter().flat_map(linkable_addresses).collect();
         self.people.retain(|person| {
             let identified_by_address_book = person
                 .emails
@@ -318,7 +331,9 @@ fn linkable_addresses(message: &MailMessage) -> HashSet<String> {
     set
 }
 
-fn merge_address_book_entries(entries: Vec<AddressBookEntry>) -> Vec<Person> {
+fn merge_address_book_entries(
+    entries: Vec<AddressBookEntry>,
+) -> (Vec<Person>, HashMap<PersonId, HashSet<ContextKind>>) {
     let mut parent: Vec<usize> = (0..entries.len()).collect();
     let mut emails_of: Vec<HashSet<String>> = entries
         .iter()
@@ -366,6 +381,7 @@ fn merge_address_book_entries(entries: Vec<AddressBookEntry>) -> Vec<Person> {
     }
 
     let mut people = Vec::new();
+    let mut contexts_by_person = HashMap::new();
     for (root, members) in roots {
         let mut emails: Vec<String> = emails_of[root].iter().cloned().collect();
         emails.sort();
@@ -390,13 +406,19 @@ fn merge_address_book_entries(entries: Vec<AddressBookEntry>) -> Vec<Person> {
                 phones.push(normalized);
             }
         }
+        let id = PersonId(format!("person:{id_key}"));
+        let mut contexts = HashSet::new();
+        for &index in &members {
+            contexts.insert(entries[index].context);
+        }
+        contexts_by_person.insert(id.clone(), contexts);
         people.push(Person {
-            id: PersonId(format!("person:{id_key}")),
+            id,
             display_name,
             emails,
             phones,
         });
     }
     people.sort_by(|a, b| a.id.0.cmp(&b.id.0));
-    people
+    (people, contexts_by_person)
 }

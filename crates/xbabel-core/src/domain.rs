@@ -31,7 +31,7 @@ pub enum HubTextSize {
 }
 
 /// The rail section the Hub opens at launch.
-/// A stored value outside the six rail sections resolves to **Today**.
+/// A stored value outside the rail sections resolves to **Today**.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum HubLaunchSection {
@@ -39,6 +39,7 @@ pub enum HubLaunchSection {
     Today,
     Calendar,
     Chats,
+    Personen,
     Calls,
     Drafts,
     Settings,
@@ -53,6 +54,7 @@ impl<'de> Deserialize<'de> for HubLaunchSection {
         Ok(match raw.as_str() {
             "calendar" => Self::Calendar,
             "chats" => Self::Chats,
+            "personen" => Self::Personen,
             "calls" => Self::Calls,
             "drafts" => Self::Drafts,
             "settings" => Self::Settings,

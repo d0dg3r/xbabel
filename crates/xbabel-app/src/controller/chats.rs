@@ -2361,6 +2361,7 @@ impl HubController {
             })
             .collect();
         let mut applied_background = false;
+        let mut saw_listed = false;
 
         let mut errors = Vec::new();
         for InboxSnapshot {
@@ -2384,6 +2385,7 @@ impl HubController {
             let Some(listed) = listed else {
                 continue;
             };
+            saw_listed = true;
             if from_background {
                 applied_background = true;
             }
@@ -2447,11 +2449,13 @@ impl HubController {
                 self.session_use.insert(account_id, SessionUse::TeamsClient);
             }
         }
-        self.chat_error = errors
-            .into_iter()
-            .next()
-            .or_else(|| self.teams_start_errors.values().next().cloned())
-            .or(presence_rejection);
+        if saw_listed {
+            self.chat_error = errors
+                .into_iter()
+                .next()
+                .or_else(|| self.teams_start_errors.values().next().cloned())
+                .or(presence_rejection);
+        }
         applied_background
     }
 

@@ -4611,6 +4611,7 @@ impl XbabelHubView {
             }
             HubSection::Settings => self.render_settings(cx).into_any_element(),
             HubSection::Chats => self.render_chats(cx).into_any_element(),
+            HubSection::Personen => self.render_personen(cx).into_any_element(),
             HubSection::Calls => self.render_calls(cx).into_any_element(),
             HubSection::Drafts => self.render_drafts(cx).into_any_element(),
         };
@@ -4626,7 +4627,11 @@ impl XbabelHubView {
 
         let flush_section = matches!(
             self.hub.section(),
-            HubSection::Chats | HubSection::Calls | HubSection::Settings | HubSection::Drafts
+            HubSection::Chats
+                | HubSection::Personen
+                | HubSection::Calls
+                | HubSection::Settings
+                | HubSection::Drafts
         );
         let flush_calendar = on_calendar && !self.editor_open;
         let mut root = v_flex().flex_1().h_full().min_h_0().min_w_0();
@@ -4806,6 +4811,7 @@ impl XbabelHubView {
                     HubSection::Today
                     | HubSection::Calendar
                     | HubSection::Chats
+                    | HubSection::Personen
                     | HubSection::Calls
                     | HubSection::Drafts
                     | HubSection::Settings => true,

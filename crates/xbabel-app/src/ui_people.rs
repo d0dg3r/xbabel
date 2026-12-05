@@ -3,6 +3,50 @@
 use crate::*;
 
 impl XbabelHubView {
+    pub(crate) fn render_personen(&mut self, cx: &mut Context<Self>) -> impl IntoElement {
+        let selected = self
+            .hub
+            .person_sheet()
+            .and_then(|sheet| sheet.person_id.clone());
+        let rows = self.hub.personen_list();
+        let mut list = v_flex()
+            .id("personen-list")
+            .w(px(320.))
+            .h_full()
+            .flex_none()
+            .overflow_y_scroll();
+        for (index, row) in rows.into_iter().enumerate() {
+            let person_id = row.person_id.clone();
+            let active = selected.as_ref() == Some(&row.person_id);
+            let detail = row.emails_or_phones.join(", ");
+            let label = if detail.is_empty() {
+                row.display_name
+            } else {
+                format!("{}  {detail}", row.display_name)
+            };
+            list = list.child(Self::navigation_control(
+                format!("personen-row-{index}"),
+                label,
+                active,
+                move |this, _, cx| {
+                    this.hub
+                        .choose_personen_row(&person_id, Utc::now().timestamp());
+                    cx.notify();
+                },
+                cx,
+            ));
+        }
+
+        h_flex()
+            .id("personen-section")
+            .flex_1()
+            .h_full()
+            .min_w_0()
+            .items_stretch()
+            .child(list)
+            .child(self.render_person_sheet(cx))
+    }
+
     pub(crate) fn render_person_sheet(&mut self, cx: &mut Context<Self>) -> impl IntoElement {
         let Some(sheet) = self.hub.person_sheet().cloned() else {
             return div().id("person-sheet-empty");

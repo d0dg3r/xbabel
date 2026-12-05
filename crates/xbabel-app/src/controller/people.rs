@@ -25,6 +25,14 @@ impl PersonMailCache for CountingPersonMailCache {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct PersonenRow {
+    pub person_id: PersonId,
+    pub display_name: String,
+    /// Every email, or the phones when the **Person** has no email.
+    pub emails_or_phones: Vec<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct PersonSheet {
     pub person_id: Option<PersonId>,
     pub display_name: String,
@@ -46,6 +54,71 @@ impl HubController {
     #[allow(dead_code)]
     pub fn person_mail_index_mut(&mut self) -> &mut PersonMailIndex {
         &mut self.person_mail_index
+    }
+
+    /// Open **Personen** on the cached **Person** list. Does not sync **AddressBookSource**s.
+    pub fn open_personen(&mut self) {
+        self.set_section(HubSection::Personen);
+    }
+
+    /// Cached **Person**s of the active **Context**, sorted by display name then email.
+    pub fn personen_list(&self) -> Vec<PersonenRow> {
+        let mut people: Vec<&Person> = self
+            .person_mail_index
+            .people()
+            .iter()
+            .filter(|person| {
+                self.person_mail_index
+                    .in_context(&person.id, self.context_filter)
+            })
+            .collect();
+        people.sort_by(|left, right| {
+            left.display_name.cmp(&right.display_name).then_with(|| {
+                left.emails
+                    .first()
+                    .map(String::as_str)
+                    .unwrap_or("")
+                    .cmp(right.emails.first().map(String::as_str).unwrap_or(""))
+            })
+        });
+        people
+            .into_iter()
+            .map(|person| PersonenRow {
+                person_id: person.id.clone(),
+                display_name: person.display_name.clone(),
+                emails_or_phones: if person.emails.is_empty() {
+                    person.phones.clone()
+                } else {
+                    person.emails.clone()
+                },
+            })
+            .collect()
+    }
+
+    /// Stay in **Personen** and open that **Person**'s existing **MailMessage** card.
+    pub fn choose_personen_row(&mut self, person_id: &PersonId, now_epoch_secs: i64) {
+        let Some(person) = self.person_mail_index.person(person_id).cloned() else {
+            return;
+        };
+        let messages =
+            self.person_mail_index
+                .history_for(person_id, self.context_filter, now_epoch_secs);
+        let email = person.emails.first().cloned();
+        self.person_sheet = Some(PersonSheet {
+            person_id: Some(person.id),
+            display_name: person.display_name,
+            email: email.clone(),
+            empty_reason: if email.is_none() {
+                Some(self.person_missing_mail_identity().into())
+            } else {
+                None
+            },
+            messages,
+            selected_message_id: None,
+            selected_body: None,
+            selected_attachments: Vec::new(),
+            opened_ids: HashSet::new(),
+        });
     }
 
     pub fn person_sheet(&self) -> Option<&PersonSheet> {
@@ -491,5 +564,261 @@ mod tests {
             hub.call_banner().map(|b| b.state),
             Some(CallState::Connected)
         );
+    }
+
+    #[test]
+    fn rail_offers_personen_after_chats_with_language_hover_and_moved_shortcuts() {
+        let mut hub = boot_hub();
+        hub.resolve_interface_language("de");
+        let german: Vec<(HubSection, char, String)> = hub
+            .area_rail()
+            .into_iter()
+            .map(|entry| (entry.section, entry.shortcut_digit, entry.hover_name))
+            .collect();
+        hub.set_interface_language(InterfaceLanguage::English)
+            .expect("english");
+        let english: Vec<(HubSection, char, String)> = hub
+            .area_rail()
+            .into_iter()
+            .map(|entry| (entry.section, entry.shortcut_digit, entry.hover_name))
+            .collect();
+
+        assert_eq!(
+            german,
+            vec![
+                (HubSection::Today, '1', "Heute".to_string()),
+                (HubSection::Calendar, '2', "Kalender".to_string()),
+                (HubSection::Chats, '3', "Chats".to_string()),
+                (HubSection::Personen, '4', "Personen".to_string()),
+                (HubSection::Calls, '5', "Calls".to_string()),
+                (HubSection::Drafts, '6', "Entwürfe".to_string()),
+                (HubSection::Settings, '7', "Einstellungen".to_string()),
+            ]
+        );
+        assert_eq!(
+            english,
+            vec![
+                (HubSection::Today, '1', "Today".to_string()),
+                (HubSection::Calendar, '2', "Calendar".to_string()),
+                (HubSection::Chats, '3', "Chats".to_string()),
+                (HubSection::Personen, '4', "People".to_string()),
+                (HubSection::Calls, '5', "Calls".to_string()),
+                (HubSection::Drafts, '6', "Drafts".to_string()),
+                (HubSection::Settings, '7', "Settings".to_string()),
+            ]
+        );
+        assert!(hub.switch_section_by_shortcut("4", false));
+        assert_eq!(hub.section(), HubSection::Personen);
+        assert!(hub.switch_section_by_shortcut("5", false));
+        assert_eq!(hub.section(), HubSection::Calls);
+        assert!(hub.switch_section_by_shortcut("6", false));
+        assert_eq!(hub.section(), HubSection::Drafts);
+        assert!(hub.switch_section_by_shortcut("7", false));
+        assert_eq!(hub.section(), HubSection::Settings);
+    }
+
+    #[test]
+    fn personen_list_shows_cached_people_of_the_active_context() {
+        let mut hub = boot_hub();
+        hub.person_mail_index_mut().ingest_address_book(vec![
+            AddressBookEntry {
+                source_id: "work-book".into(),
+                display_name: "Sam".into(),
+                emails: vec!["sam.z@work.example".into()],
+                phones: Vec::new(),
+                context: ContextKind::Work,
+            },
+            AddressBookEntry {
+                source_id: "work-book".into(),
+                display_name: "Sam".into(),
+                emails: vec!["sam.a@work.example".into()],
+                phones: Vec::new(),
+                context: ContextKind::Work,
+            },
+            AddressBookEntry {
+                source_id: "work-book".into(),
+                display_name: "Ada".into(),
+                emails: vec!["ada.alt@work.example".into(), "ada@work.example".into()],
+                phones: vec!["+41 79 000 00 01".into()],
+                context: ContextKind::Work,
+            },
+            AddressBookEntry {
+                source_id: "home-book".into(),
+                display_name: "Bea".into(),
+                emails: vec!["bea@personal.example".into()],
+                phones: Vec::new(),
+                context: ContextKind::Personal,
+            },
+            AddressBookEntry {
+                source_id: "work-book".into(),
+                display_name: "Cam".into(),
+                emails: Vec::new(),
+                phones: vec!["+41 79 111 11 11".into(), "079 222 22 22".into()],
+                context: ContextKind::Work,
+            },
+        ]);
+        hub.set_context_filter(ContextFilter::Work);
+
+        let rows = hub.personen_list();
+        let shown: Vec<(String, Vec<String>)> = rows
+            .iter()
+            .map(|row| (row.display_name.clone(), row.emails_or_phones.clone()))
+            .collect();
+        assert_eq!(
+            shown,
+            vec![
+                (
+                    "Ada".into(),
+                    vec!["ada.alt@work.example".into(), "ada@work.example".into(),]
+                ),
+                (
+                    "Cam".into(),
+                    vec!["+41791111111".into(), "0792222222".into()]
+                ),
+                ("Sam".into(), vec!["sam.a@work.example".into()]),
+                ("Sam".into(), vec!["sam.z@work.example".into()]),
+            ]
+        );
+        assert_eq!(
+            rows[0].person_id,
+            PersonId("person:ada.alt@work.example".into())
+        );
+        assert!(rows.iter().all(|row| !row.display_name.eq("Bea")));
+    }
+
+    #[test]
+    fn opening_personen_does_not_sync_address_book_sources() {
+        use xbabel_core::{AddressBookSourceConfig, AddressBookSourceKind};
+
+        let mut config = HubConfig::default();
+        config.address_book_sources.push(AddressBookSourceConfig {
+            id: "graph-work".into(),
+            account_id: AccountId("teams-org".into()),
+            kind: AddressBookSourceKind::GraphContacts,
+            context: ContextKind::Work,
+            name: "Arbeit".into(),
+            enabled: true,
+            url: String::new(),
+            username: None,
+        });
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot_with_secrets(
+            config,
+            None,
+            Box::new(store),
+            Box::new(InMemorySecretStore::default()),
+        )
+        .expect("boot");
+        hub.person_mail_index_mut()
+            .ingest_address_book(vec![AddressBookEntry {
+                source_id: "work-book".into(),
+                display_name: "Ada".into(),
+                emails: vec!["ada@work.example".into()],
+                phones: Vec::new(),
+                context: ContextKind::Work,
+            }]);
+        hub.set_context_filter(ContextFilter::Work);
+        let now = 1_700_000_000;
+        assert!(hub.is_mail_sync_due(now));
+
+        hub.open_personen();
+
+        assert_eq!(hub.section(), HubSection::Personen);
+        assert!(
+            hub.is_mail_sync_due(now),
+            "opening Personen synced AddressBookSources"
+        );
+        assert_eq!(hub.personen_list().len(), 1);
+        assert_eq!(hub.personen_list()[0].display_name, "Ada");
+    }
+
+    #[test]
+    fn choosing_a_personen_row_stays_there_and_shows_the_mail_card() {
+        let mut hub = boot_hub();
+        hub.person_mail_index_mut()
+            .ingest_address_book(vec![AddressBookEntry {
+                source_id: "work-book".into(),
+                display_name: "Ada".into(),
+                emails: vec!["ada@work.example".into()],
+                phones: Vec::new(),
+                context: ContextKind::Work,
+            }]);
+        hub.person_mail_index_mut().ingest_mail(vec![MailMessage {
+            id: "mail-1".into(),
+            source_id: "mail".into(),
+            context: ContextKind::Work,
+            subject: "Hallo Ada".into(),
+            snippet: "kurz".into(),
+            sent_at_epoch_secs: 1_700_000_100,
+            from: vec!["ada@work.example".into()],
+            to: Vec::new(),
+            cc: Vec::new(),
+            bcc: Vec::new(),
+            body: Some("Der ganze Brief".into()),
+            attachments: Vec::new(),
+        }]);
+        hub.set_context_filter(ContextFilter::Work);
+        hub.open_personen();
+        let person_id = hub.personen_list()[0].person_id.clone();
+
+        hub.choose_personen_row(&person_id, 1_700_000_200);
+
+        assert_eq!(hub.section(), HubSection::Personen);
+        let sheet = hub.person_sheet().expect("mail card");
+        assert_eq!(sheet.person_id.as_ref(), Some(&person_id));
+        assert_eq!(sheet.display_name, "Ada");
+        assert_eq!(sheet.messages.len(), 1);
+        assert_eq!(sheet.messages[0].id, "mail-1");
+        assert_eq!(sheet.messages[0].subject, "Hallo Ada");
+    }
+
+    #[test]
+    fn an_empty_context_shows_an_empty_personen_list() {
+        let mut hub = boot_hub();
+        hub.person_mail_index_mut()
+            .ingest_address_book(vec![AddressBookEntry {
+                source_id: "work-book".into(),
+                display_name: "Ada".into(),
+                emails: vec!["ada@work.example".into()],
+                phones: Vec::new(),
+                context: ContextKind::Work,
+            }]);
+        hub.set_context_filter(ContextFilter::Personal);
+        hub.open_personen();
+
+        assert_eq!(hub.section(), HubSection::Personen);
+        assert!(hub.personen_list().is_empty());
+    }
+
+    #[test]
+    fn command_palette_still_searches_unified_events_only() {
+        let mut store = SqliteHubStore::open_in_memory().expect("store");
+        store
+            .upsert_unified_event(&UnifiedEvent {
+                id: "ev-sprint".into(),
+                title: "Sprint Planning".into(),
+                start_epoch_secs: 100,
+                end_epoch_secs: 200,
+                ..UnifiedEvent::default()
+            })
+            .expect("event");
+        let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+        hub.person_mail_index_mut()
+            .ingest_address_book(vec![AddressBookEntry {
+                source_id: "work-book".into(),
+                display_name: "Ada Lovelace".into(),
+                emails: vec!["ada@work.example".into()],
+                phones: Vec::new(),
+                context: ContextKind::Work,
+            }]);
+        hub.open_personen();
+
+        let people = hub.search_palette("Ada Lovelace").expect("palette");
+        assert!(people.is_empty(), "command palette must not list Personen");
+        let events = hub.search_palette("Sprint Planning").expect("palette");
+        assert!(events.iter().any(|item| matches!(
+            item,
+            PaletteItem::Event { title, .. } if title == "Sprint Planning"
+        )));
     }
 }

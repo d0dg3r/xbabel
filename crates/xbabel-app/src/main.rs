@@ -1728,7 +1728,13 @@ impl XbabelHubView {
             let control = Self::icon_rail_control(
                 &entry,
                 section == target,
-                move |this, _, _| this.hub.set_section(target),
+                move |this, _, _| {
+                    if target == HubSection::Personen {
+                        this.hub.open_personen();
+                    } else {
+                        this.hub.set_section(target);
+                    }
+                },
                 cx,
             );
             if target == HubSection::Settings {
@@ -1763,6 +1769,7 @@ fn rail_lucide_icon(icon: RailIcon) -> surface::LucideIcon {
         RailIcon::Today => surface::LucideIcon::Sun,
         RailIcon::Calendar => surface::LucideIcon::Calendar,
         RailIcon::Chats => surface::LucideIcon::MessageSquare,
+        RailIcon::Personen => surface::LucideIcon::Users,
         RailIcon::Calls => surface::LucideIcon::Phone,
         RailIcon::Drafts => surface::LucideIcon::FileText,
         RailIcon::Settings => surface::LucideIcon::Settings,

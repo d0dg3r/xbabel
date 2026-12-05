@@ -81,6 +81,7 @@ pub enum HubSection {
     Today,
     Calendar,
     Chats,
+    Personen,
     Calls,
     Drafts,
     Settings,
@@ -91,6 +92,7 @@ pub enum RailIcon {
     Today,
     Calendar,
     Chats,
+    Personen,
     Calls,
     Drafts,
     Settings,
@@ -104,7 +106,7 @@ pub struct RailEntry {
     /// The row paints an icon. The section name is only `hover_name`.
     pub paints_text_label: bool,
     pub section: HubSection,
-    /// Global `1`–`6` shortcut keycap shown in the rail hover tooltip.
+    /// Global `1`–`7` shortcut keycap shown in the rail hover tooltip.
     pub shortcut_digit: char,
     /// Unread/pending badge count when greater than zero.
     pub unread_count: Option<u32>,
@@ -601,6 +603,8 @@ impl HubController {
             (InterfaceLanguage::German, HubSection::Calendar) => "Kalender",
             (InterfaceLanguage::English, HubSection::Calendar) => "Calendar",
             (_, HubSection::Chats) => "Chats",
+            (InterfaceLanguage::German, HubSection::Personen) => "Personen",
+            (InterfaceLanguage::English, HubSection::Personen) => "People",
             (_, HubSection::Calls) => "Calls",
             (InterfaceLanguage::German, HubSection::Drafts) => "Entwürfe",
             (InterfaceLanguage::English, HubSection::Drafts) => "Drafts",
@@ -620,13 +624,19 @@ impl HubController {
             ("nav-today", RailIcon::Today, HubSection::Today, '1'),
             ("nav-cal", RailIcon::Calendar, HubSection::Calendar, '2'),
             ("nav-chats", RailIcon::Chats, HubSection::Chats, '3'),
-            ("nav-calls", RailIcon::Calls, HubSection::Calls, '4'),
-            ("nav-drafts", RailIcon::Drafts, HubSection::Drafts, '5'),
+            (
+                "nav-personen",
+                RailIcon::Personen,
+                HubSection::Personen,
+                '4',
+            ),
+            ("nav-calls", RailIcon::Calls, HubSection::Calls, '5'),
+            ("nav-drafts", RailIcon::Drafts, HubSection::Drafts, '6'),
             (
                 "nav-settings",
                 RailIcon::Settings,
                 HubSection::Settings,
-                '6',
+                '7',
             ),
         ]
         .into_iter()
@@ -756,6 +766,7 @@ mod tests {
                 HubSection::Today,
                 HubSection::Calendar,
                 HubSection::Chats,
+                HubSection::Personen,
                 HubSection::Calls,
                 HubSection::Drafts,
                 HubSection::Settings,
@@ -798,6 +809,12 @@ mod tests {
                     HubSection::Chats,
                     RailIcon::Chats,
                     "Chats".to_string(),
+                    false
+                ),
+                (
+                    HubSection::Personen,
+                    RailIcon::Personen,
+                    "Personen".to_string(),
                     false
                 ),
                 (
@@ -900,6 +917,7 @@ mod tests {
                 (HubSection::Today, "Heute".to_string()),
                 (HubSection::Calendar, "Kalender".to_string()),
                 (HubSection::Chats, "Chats".to_string()),
+                (HubSection::Personen, "Personen".to_string()),
                 (HubSection::Calls, "Calls".to_string()),
                 (HubSection::Drafts, "Entwürfe".to_string()),
                 (HubSection::Settings, "Einstellungen".to_string()),
@@ -911,6 +929,7 @@ mod tests {
                 (HubSection::Today, "Today".to_string()),
                 (HubSection::Calendar, "Calendar".to_string()),
                 (HubSection::Chats, "Chats".to_string()),
+                (HubSection::Personen, "People".to_string()),
                 (HubSection::Calls, "Calls".to_string()),
                 (HubSection::Drafts, "Drafts".to_string()),
                 (HubSection::Settings, "Settings".to_string()),
@@ -8929,7 +8948,10 @@ while True:
         hub.apply_window_visibility(tray_pointer_decision(TrayPointer::Close));
         let bindings = keys.bindings();
         assert_eq!(
-            bindings.iter().map(|binding| binding.id).collect::<Vec<_>>(),
+            bindings
+                .iter()
+                .map(|binding| binding.id)
+                .collect::<Vec<_>>(),
             vec![HotkeyId::Mute, HotkeyId::Answer, HotkeyId::Hangup]
         );
         assert!(bindings.iter().all(|binding| binding.chord != "Ctrl+K"));
@@ -9506,11 +9528,7 @@ while True:
             fn take_background_inbox_refresh(
                 &self,
             ) -> Option<Result<Vec<ConversationSummary>, ProviderError>> {
-                self.ready
-                    .lock()
-                    .expect("ready")
-                    .take()
-                    .map(Ok)
+                self.ready.lock().expect("ready").take().map(Ok)
             }
         }
 
