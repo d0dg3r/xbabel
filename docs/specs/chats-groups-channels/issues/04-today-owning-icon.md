@@ -6,7 +6,7 @@
 
 **Touches:** `crates/xbabel-app/src/controller/today.rs`, `crates/xbabel-app/src/ui_calendar.rs`
 
-**Status:** ready-for-agent
+**Status:** claimed
 
 - [ ] The **Hub** **Today** unread column lists Direct, bot, Group, and **MeetingChat** with a non-zero unread count, skips **Channel**s, and keeps at most five rows.
 - [ ] «Alle Chats» is absent when more than five unread **Conversation**s exist.
