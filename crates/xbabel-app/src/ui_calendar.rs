@@ -953,6 +953,7 @@ impl XbabelHubView {
                     .unwrap_or_else(|| self.hub.chats_untitled_label().into());
                 let peer_title = title.clone();
                 let conversation_id = thread.conversation_id.clone();
+                let person_conversation_id = conversation_id.clone();
                 let is_group = conversations
                     .iter()
                     .copied()
@@ -1102,9 +1103,8 @@ impl XbabelHubView {
                                             Utc::now().timestamp(),
                                         );
                                     } else {
-                                        this.hub.open_person_sheet_for_participant(
-                                            &peer_title,
-                                            None,
+                                        this.hub.open_person_sheet_from_conversation(
+                                            &person_conversation_id,
                                             Utc::now().timestamp(),
                                         );
                                     }

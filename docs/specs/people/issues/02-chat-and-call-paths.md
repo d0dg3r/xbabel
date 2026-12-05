@@ -6,10 +6,10 @@
 
 **Touches:** `crates/xbabel-app/src/controller/people.rs`, `crates/xbabel-app/src/controller/chats.rs`, `crates/xbabel-app/src/ui_people.rs`
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] The **Hub** shows the same path buttons on the person card from **Personen**, a 1:1 **Conversation**, a **Call**, and a **MeetingStage** **Participant**.
-- [ ] One existing 1:1 opens that **Conversation** and switches to Chats. A second **Conversation** on that **Account** is not started.
-- [ ] A call button switches to Calls. SIP offers audio only. An **Account** that can do video offers audio and video. An **Account** that cannot call shows the existing unavailable message and does not dial.
-- [ ] Several paths are separate buttons. A **Person** with no path has no chat or call button. The mail list on the card stays as it was.
-- [ ] Headless test on `HubController`. The test does not open a browser or place a live **Call**.
+- [x] The **Hub** shows the same path buttons on the person card from **Personen**, a 1:1 **Conversation**, a **Call**, and a **MeetingStage** **Participant**.
+- [x] One existing 1:1 opens that **Conversation** and switches to Chats. A second **Conversation** on that **Account** is not started.
+- [x] A call button switches to Calls. SIP offers audio only. An **Account** that can do video offers audio and video. An **Account** that cannot call shows the existing unavailable message and does not dial.
+- [x] Several paths are separate buttons. A **Person** with no path has no chat or call button. The mail list on the card stays as it was.
+- [x] Headless test on `HubController`. The test does not open a browser or place a live **Call**.

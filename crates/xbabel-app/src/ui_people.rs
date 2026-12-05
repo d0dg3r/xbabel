@@ -54,10 +54,11 @@ impl XbabelHubView {
         let shell = surface::page_shell(surface::ShellPage::PersonSheet);
         let card = surface_rgba(shell.card);
         let title = self.shell_face(surface::ShellPage::PersonSheet, surface::ShellStep::Title);
-        let body = self.shell_face(surface::ShellPage::PersonSheet, surface::ShellStep::Body);
+        let body_face = self.shell_face(surface::ShellPage::PersonSheet, surface::ShellStep::Body);
         let meta = self.shell_face(surface::ShellPage::PersonSheet, surface::ShellStep::Meta);
         let warning = surface::status(surface::StatusRole::Warning);
         let paints = self.chats_and_calls_paints();
+        let path_buttons = self.hub.person_path_buttons();
 
         let mut list = v_flex().gap_1().w_full();
         if let Some(reason) = &sheet.empty_reason {
@@ -91,7 +92,7 @@ impl XbabelHubView {
                         cx.notify();
                     }))
                     .child(Self::shell_text(
-                        body,
+                        body_face,
                         if subject.is_empty() {
                             self.hub.person_missing_subject().to_string()
                         } else {
@@ -138,6 +139,24 @@ impl XbabelHubView {
                         cx,
                     )),
             )
+            .when(!path_buttons.is_empty(), |card| {
+                let mut row = h_flex().id("person-path-buttons").gap_2();
+                for (index, button) in path_buttons.iter().enumerate() {
+                    let label = button.label.clone();
+                    row = row.child(Self::shell_action(
+                        format!("person-path-{index}"),
+                        label,
+                        surface::ShellAction::OpenPerson,
+                        &paints,
+                        move |this, _, cx| {
+                            let _ = this.hub.activate_person_path(index);
+                            cx.notify();
+                        },
+                        cx,
+                    ));
+                }
+                card.child(row)
+            })
             .child(list)
             .when(!body.is_empty(), |el| {
                 el.child(

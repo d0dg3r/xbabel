@@ -32,6 +32,22 @@ pub(crate) struct PersonenRow {
     pub emails_or_phones: Vec<String>,
 }
 
+/// One way to reach a **Person** from the person card.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) enum PersonPath {
+    Chat { account_id: AccountId },
+    Audio { account_id: AccountId },
+    Video { account_id: AccountId },
+    SipAudio { phone: String },
+}
+
+/// A path button labeled with the **Account** Hub name or a phone number.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct PersonPathButton {
+    pub label: String,
+    pub path: PersonPath,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct PersonSheet {
     pub person_id: Option<PersonId>,
@@ -127,6 +143,240 @@ impl HubController {
 
     pub fn close_person_sheet(&mut self) {
         self.person_sheet = None;
+    }
+
+    /// Path buttons for the open person card. The same list from **Personen**,
+    /// a 1:1 **Conversation**, a **Call**, and a **MeetingStage** **Participant**.
+    pub fn person_path_buttons(&self) -> Vec<PersonPathButton> {
+        let Some(person_id) = self
+            .person_sheet
+            .as_ref()
+            .and_then(|sheet| sheet.person_id.as_ref())
+        else {
+            return Vec::new();
+        };
+        let Some(person) = self.person_mail_index.person(person_id) else {
+            return Vec::new();
+        };
+        let emails: HashSet<String> = person.emails.iter().cloned().collect();
+        let mut chats: Vec<&ConversationSummary> = self
+            .cached_conversations
+            .iter()
+            .filter(|chat| {
+                chat.kind == ConversationKind::Direct
+                    && self.context_filter.matches(chat.context)
+                    && chat
+                        .direct_participant_email
+                        .as_ref()
+                        .is_some_and(|email| emails.contains(&normalize_email(email)))
+            })
+            .collect();
+        chats.sort_by(|left, right| {
+            self.account_display_name(&left.account_id)
+                .cmp(&self.account_display_name(&right.account_id))
+                .then_with(|| left.account_id.0.cmp(&right.account_id.0))
+                .then_with(|| left.id.cmp(&right.id))
+        });
+        let mut buttons = Vec::new();
+        for chat in chats {
+            let label = self.account_display_name(&chat.account_id);
+            buttons.push(PersonPathButton {
+                label: label.clone(),
+                path: PersonPath::Chat {
+                    account_id: chat.account_id.clone(),
+                },
+            });
+            if self.account_offers_person_audio(&chat.account_id) {
+                buttons.push(PersonPathButton {
+                    label: label.clone(),
+                    path: PersonPath::Audio {
+                        account_id: chat.account_id.clone(),
+                    },
+                });
+            }
+            if self.account_offers_person_video(&chat.account_id) {
+                buttons.push(PersonPathButton {
+                    label,
+                    path: PersonPath::Video {
+                        account_id: chat.account_id.clone(),
+                    },
+                });
+            }
+        }
+        if self.sip_audio_in_context() {
+            for phone in &person.phones {
+                buttons.push(PersonPathButton {
+                    label: phone.clone(),
+                    path: PersonPath::SipAudio {
+                        phone: phone.clone(),
+                    },
+                });
+            }
+        }
+        buttons
+    }
+
+    fn sip_audio_in_context(&self) -> bool {
+        self.config
+            .sip_endpoints
+            .iter()
+            .any(|endpoint| endpoint.enabled && self.context_filter.matches(endpoint.context))
+    }
+
+    fn account_offers_person_video(&self, account_id: &AccountId) -> bool {
+        let Some(provider) = self
+            .config
+            .accounts
+            .iter()
+            .find(|account| &account.id == account_id)
+            .map(|account| &account.provider)
+        else {
+            return false;
+        };
+        match provider {
+            ProviderKind::TeamsOrg => true,
+            ProviderKind::TeamsPersonal => self
+                .call_providers
+                .iter()
+                .any(|provider| provider.account_id() == account_id && provider.audio_call_ready()),
+            _ => false,
+        }
+    }
+
+    fn account_offers_person_audio(&self, account_id: &AccountId) -> bool {
+        self.config.accounts.iter().any(|account| {
+            &account.id == account_id
+                && matches!(
+                    account.provider,
+                    ProviderKind::TeamsOrg | ProviderKind::TeamsPersonal
+                )
+        })
+    }
+
+    /// Open the person card for the other **Participant** of a 1:1 **Conversation**.
+    pub fn open_person_sheet_from_conversation(
+        &mut self,
+        conversation_id: &str,
+        now_epoch_secs: i64,
+    ) {
+        let Some(chat) = self
+            .cached_conversations
+            .iter()
+            .find(|chat| chat.id == conversation_id && chat.kind == ConversationKind::Direct)
+            .cloned()
+        else {
+            return;
+        };
+        self.open_person_sheet_for_participant(
+            &chat.title,
+            chat.direct_participant_email.as_deref(),
+            now_epoch_secs,
+        );
+    }
+
+    /// Open the person card for the **Participant** of the active **Call**.
+    #[cfg_attr(not(test), allow(dead_code))]
+    pub fn open_person_sheet_from_call(&mut self, now_epoch_secs: i64) {
+        if self.call_banner.is_none() {
+            return;
+        }
+        let Some(conversation_id) = self.active_call_conversation_id.clone() else {
+            return;
+        };
+        self.open_person_sheet_from_conversation(&conversation_id, now_epoch_secs);
+    }
+
+    /// Open the person card for a **MeetingStage** **Participant**.
+    #[cfg_attr(not(test), allow(dead_code))]
+    pub fn open_person_sheet_from_meeting_participant(
+        &mut self,
+        participant: &xbabel_core::Participant,
+        now_epoch_secs: i64,
+    ) {
+        if self.active_stage.is_none() {
+            return;
+        }
+        self.open_person_sheet_for_participant(
+            &participant.display_name,
+            participant.email.as_deref(),
+            now_epoch_secs,
+        );
+    }
+
+    /// Focus the existing 1:1 on this **Account**. Does not start another **Conversation**.
+    pub fn open_person_chat_path(&mut self, account_id: &AccountId) -> Result<(), ProviderError> {
+        let conversation_id = self
+            .direct_for_open_person(account_id)
+            .ok_or_else(|| ProviderError::new("Keine 1:1 Conversation"))?;
+        self.open_conversation(&conversation_id)?;
+        self.set_section(HubSection::Chats);
+        Ok(())
+    }
+
+    /// Place the **Call** for this **Account** and switch to Calls. A headless provider dials; no browser.
+    pub fn place_person_call_path(
+        &mut self,
+        account_id: &AccountId,
+        media: xbabel_core::CallStartMedia,
+    ) -> Result<(), ProviderError> {
+        let conversation_id = self
+            .direct_for_open_person(account_id)
+            .ok_or_else(|| ProviderError::new("Keine 1:1 Conversation"))?;
+        self.place_call_with_media(&conversation_id, media)?;
+        self.set_section(HubSection::Calls);
+        Ok(())
+    }
+
+    fn place_person_phone_call(&mut self, phone: &str) -> Result<(), ProviderError> {
+        let person_id = self
+            .person_sheet
+            .as_ref()
+            .and_then(|sheet| sheet.person_id.clone())
+            .ok_or_else(|| ProviderError::new("keine Person-Sheet offen"))?;
+        let preferred = match self.context_filter {
+            ContextFilter::Personal => ContextKind::Personal,
+            ContextFilter::Work | ContextFilter::All => ContextKind::Work,
+        };
+        self.dial_person_phone(&person_id, phone, preferred)?;
+        self.set_section(HubSection::Calls);
+        Ok(())
+    }
+
+    /// Run the path button at `index` on the open person card.
+    pub fn activate_person_path(&mut self, index: usize) -> Result<(), ProviderError> {
+        let path = self
+            .person_path_buttons()
+            .get(index)
+            .map(|button| button.path.clone())
+            .ok_or_else(|| ProviderError::new("Kein Pfad"))?;
+        match path {
+            PersonPath::Chat { account_id } => self.open_person_chat_path(&account_id),
+            PersonPath::Audio { account_id } => {
+                self.place_person_call_path(&account_id, xbabel_core::CallStartMedia::Audio)
+            }
+            PersonPath::Video { account_id } => {
+                self.place_person_call_path(&account_id, xbabel_core::CallStartMedia::Video)
+            }
+            PersonPath::SipAudio { phone } => self.place_person_phone_call(&phone),
+        }
+    }
+
+    fn direct_for_open_person(&self, account_id: &AccountId) -> Option<String> {
+        let person_id = self.person_sheet.as_ref()?.person_id.as_ref()?;
+        let person = self.person_mail_index.person(person_id)?;
+        let emails: HashSet<String> = person.emails.iter().cloned().collect();
+        self.cached_conversations
+            .iter()
+            .find(|chat| {
+                &chat.account_id == account_id
+                    && chat.kind == ConversationKind::Direct
+                    && self.context_filter.matches(chat.context)
+                    && chat
+                        .direct_participant_email
+                        .as_ref()
+                        .is_some_and(|email| emails.contains(&normalize_email(email)))
+            })
+            .map(|chat| chat.id.clone())
     }
 
     /// Open the person sheet from a 1:1 / call / meeting participant.
@@ -820,5 +1070,461 @@ mod tests {
             item,
             PaletteItem::Event { title, .. } if title == "Sprint Planning"
         )));
+    }
+
+    fn ada_with_org_conversation() -> (HubController, PersonId) {
+        let config = HubConfig {
+            accounts: vec![AccountConfig {
+                id: AccountId("teams-org".into()),
+                display_name: "Arbeit".into(),
+                provider: ProviderKind::TeamsOrg,
+                context: ContextKind::Work,
+            }],
+            ..HubConfig::default()
+        };
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(config, Box::new(store)).expect("boot");
+        hub.person_mail_index_mut()
+            .ingest_address_book(vec![AddressBookEntry {
+                source_id: "work-book".into(),
+                display_name: "Ada".into(),
+                emails: vec!["ada@work.example".into()],
+                phones: Vec::new(),
+                context: ContextKind::Work,
+            }]);
+        hub.set_context_filter(ContextFilter::Work);
+        hub.cached_conversations.push(ConversationSummary {
+            id: "19:ada".into(),
+            account_id: AccountId("teams-org".into()),
+            context: ContextKind::Work,
+            kind: ConversationKind::Direct,
+            title: "Ada".into(),
+            unread_count: 0,
+            latest_line: String::new(),
+            presence: None,
+            direct_participant_email: Some("ada@work.example".into()),
+        });
+        let person_id = hub.personen_list()[0].person_id.clone();
+        (hub, person_id)
+    }
+
+    fn assert_arbeit_chat_path(buttons: &[PersonPathButton]) {
+        assert!(
+            buttons.iter().any(|button| {
+                button.label == "Arbeit"
+                    && matches!(
+                        &button.path,
+                        PersonPath::Chat { account_id }
+                            if account_id == &AccountId("teams-org".into())
+                    )
+            }),
+            "expected a chat path labeled with the Account Hub name"
+        );
+    }
+
+    #[test]
+    fn person_card_shows_the_same_path_buttons_from_every_origin() {
+        let (mut hub, person_id) = ada_with_org_conversation();
+        let now = 1_700_000_200;
+
+        hub.open_personen();
+        hub.choose_personen_row(&person_id, now);
+        let from_personen = hub.person_path_buttons();
+        assert_arbeit_chat_path(&from_personen);
+        hub.close_person_sheet();
+
+        hub.open_person_sheet_from_conversation("19:ada", now);
+        let from_conversation = hub.person_path_buttons();
+        assert_eq!(from_conversation, from_personen);
+
+        hub.close_person_sheet();
+        hub.active_call_conversation_id = Some("19:ada".into());
+        hub.call_banner = Some(super::chats::CallBanner {
+            account_id: AccountId("teams-org".into()),
+            state: CallState::Connected,
+        });
+        hub.open_person_sheet_from_call(now);
+        let from_call = hub.person_path_buttons();
+        assert_eq!(from_call, from_personen);
+
+        hub.close_person_sheet();
+        hub.call_banner = None;
+        hub.active_call_conversation_id = None;
+        hub.cached_events.push(UnifiedEvent {
+            id: "ev-ada".into(),
+            title: "Sync".into(),
+            start_epoch_secs: 1_700_000_000,
+            end_epoch_secs: 1_700_000_600,
+            source_accounts: vec![AccountId("teams-org".into())],
+            meeting_links: vec![MeetingLink {
+                platform: MeetingPlatform::Jitsi,
+                url: "https://meet.jit.si/ada".into(),
+            }],
+            ..UnifiedEvent::default()
+        });
+        hub.join_event_meeting("ev-ada", now).expect("MeetingStage");
+        hub.open_person_sheet_from_meeting_participant(
+            &xbabel_core::Participant {
+                id: "ada".into(),
+                display_name: "Ada".into(),
+                email: Some("ada@work.example".into()),
+            },
+            now,
+        );
+        let from_meeting = hub.person_path_buttons();
+        assert_eq!(from_meeting, from_personen);
+    }
+
+    struct ListingChat {
+        account_id: AccountId,
+    }
+
+    impl ChatProvider for ListingChat {
+        fn account_id(&self) -> &AccountId {
+            &self.account_id
+        }
+        fn session_health(&self) -> SessionHealth {
+            SessionHealth::Connected
+        }
+        fn list_conversations(&self) -> Result<Vec<ConversationSummary>, ProviderError> {
+            Ok(Vec::new())
+        }
+        fn latest_messages(&self, _conversation_id: &str) -> Result<Vec<ChatLine>, ProviderError> {
+            Ok(Vec::new())
+        }
+        fn send_text(&mut self, _conversation_id: &str, _text: &str) -> Result<(), ProviderError> {
+            Ok(())
+        }
+        fn mark_read(&mut self, _conversation_id: &str) -> Result<(), ProviderError> {
+            Ok(())
+        }
+    }
+
+    #[test]
+    fn existing_direct_opens_that_conversation_and_does_not_start_another() {
+        let (mut hub, person_id) = ada_with_org_conversation();
+        hub.note_live_session(AccountId("teams-org".into()), 9222);
+        hub.attach_chat_provider(Box::new(ListingChat {
+            account_id: AccountId("teams-org".into()),
+        }));
+        hub.open_personen();
+        hub.choose_personen_row(&person_id, 1_700_000_200);
+        let before: Vec<String> = hub
+            .visible_conversations()
+            .iter()
+            .map(|chat| chat.id.clone())
+            .collect();
+        assert_eq!(before, vec!["19:ada".to_string()]);
+
+        hub.open_person_chat_path(&AccountId("teams-org".into()))
+            .expect("focus existing 1:1");
+
+        assert_eq!(hub.section(), HubSection::Chats);
+        assert_eq!(
+            hub.open_thread().map(|open| open.conversation_id.as_str()),
+            Some("19:ada")
+        );
+        let after: Vec<String> = hub
+            .visible_conversations()
+            .iter()
+            .map(|chat| chat.id.clone())
+            .collect();
+        assert_eq!(after, vec!["19:ada".to_string()]);
+        assert!(hub.chat_error().is_none());
+    }
+
+    struct ReadyCall {
+        account_id: AccountId,
+        state: Option<CallState>,
+    }
+
+    impl CallProvider for ReadyCall {
+        fn account_id(&self) -> &AccountId {
+            &self.account_id
+        }
+        fn call_state(&self) -> Option<CallState> {
+            self.state
+        }
+        fn place_call(&mut self, _conversation_id: &str) -> Result<(), ProviderError> {
+            self.state = Some(CallState::Connected);
+            Ok(())
+        }
+        fn answer(&mut self) -> Result<(), ProviderError> {
+            Ok(())
+        }
+        fn reject(&mut self) -> Result<(), ProviderError> {
+            Ok(())
+        }
+        fn hangup(&mut self) -> Result<(), ProviderError> {
+            self.state = Some(CallState::Ended);
+            Ok(())
+        }
+        fn set_muted(&mut self, _muted: bool) -> Result<(), ProviderError> {
+            Ok(())
+        }
+    }
+
+    #[test]
+    fn call_path_switches_to_calls() {
+        let (mut hub, person_id) = ada_with_org_conversation();
+        hub.note_live_session(AccountId("teams-org".into()), 9222);
+        hub.attach_chat_provider(Box::new(ListingChat {
+            account_id: AccountId("teams-org".into()),
+        }));
+        hub.attach_call_provider(Box::new(ReadyCall {
+            account_id: AccountId("teams-org".into()),
+            state: None,
+        }));
+        hub.open_personen();
+        hub.choose_personen_row(&person_id, 1_700_000_200);
+        assert!(hub.person_path_buttons().iter().any(|button| {
+            button.label == "Arbeit"
+                && matches!(
+                    &button.path,
+                    PersonPath::Audio { account_id }
+                        if account_id == &AccountId("teams-org".into())
+                )
+        }));
+
+        hub.place_person_call_path(
+            &AccountId("teams-org".into()),
+            xbabel_core::CallStartMedia::Audio,
+        )
+        .expect("audio call");
+
+        assert_eq!(hub.section(), HubSection::Calls);
+        assert_eq!(hub.active_call_conversation_id(), Some("19:ada"));
+        assert!(hub.active_stage().is_none());
+        assert!(!hub.active_call_camera());
+    }
+
+    #[test]
+    fn video_account_offers_audio_and_video() {
+        let (mut hub, person_id) = ada_with_org_conversation();
+        hub.open_personen();
+        hub.choose_personen_row(&person_id, 1_700_000_200);
+        let buttons = hub.person_path_buttons();
+        let org = AccountId("teams-org".into());
+        assert!(buttons.iter().any(|button| {
+            button.label == "Arbeit"
+                && matches!(&button.path, PersonPath::Audio { account_id } if account_id == &org)
+        }));
+        assert!(buttons.iter().any(|button| {
+            button.label == "Arbeit"
+                && matches!(&button.path, PersonPath::Video { account_id } if account_id == &org)
+        }));
+    }
+
+    #[test]
+    fn sip_path_offers_audio_only() {
+        let config = HubConfig {
+            accounts: vec![AccountConfig {
+                id: AccountId("sip-work".into()),
+                display_name: "Nebenstelle".into(),
+                provider: ProviderKind::Sip,
+                context: ContextKind::Work,
+            }],
+            sip_endpoints: vec![xbabel_core::SipEndpointConfig {
+                id: "ep-1".into(),
+                account_id: AccountId("sip-work".into()),
+                context: ContextKind::Work,
+                name: "Desk".into(),
+                enabled: true,
+                registrar: "sip:pbx.example".into(),
+                username: "100".into(),
+                transport: xbabel_core::SipTransport::Udp,
+                stun_url: None,
+            }],
+            ..HubConfig::default()
+        };
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(config, Box::new(store)).expect("boot");
+        hub.person_mail_index_mut()
+            .ingest_address_book(vec![AddressBookEntry {
+                source_id: "work-book".into(),
+                display_name: "Cam".into(),
+                emails: Vec::new(),
+                phones: vec!["+41791234567".into()],
+                context: ContextKind::Work,
+            }]);
+        hub.set_context_filter(ContextFilter::Work);
+        hub.open_personen();
+        let person_id = hub.personen_list()[0].person_id.clone();
+        hub.choose_personen_row(&person_id, 1_700_000_200);
+
+        let buttons = hub.person_path_buttons();
+        assert!(buttons.iter().any(|button| {
+            button.label == "+41791234567"
+                && matches!(&button.path, PersonPath::SipAudio { phone } if phone == "+41791234567")
+        }));
+        assert!(
+            buttons
+                .iter()
+                .all(|button| !matches!(button.path, PersonPath::Video { .. }))
+        );
+    }
+
+    #[test]
+    fn account_that_cannot_call_shows_unavailable_and_does_not_dial() {
+        let config = HubConfig {
+            accounts: vec![AccountConfig {
+                id: AccountId("teams-personal".into()),
+                display_name: "Privat".into(),
+                provider: ProviderKind::TeamsPersonal,
+                context: ContextKind::Personal,
+            }],
+            ..HubConfig::default()
+        };
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(config, Box::new(store)).expect("boot");
+        hub.person_mail_index_mut()
+            .ingest_address_book(vec![AddressBookEntry {
+                source_id: "home-book".into(),
+                display_name: "Ada".into(),
+                emails: vec!["ada@live.example".into()],
+                phones: Vec::new(),
+                context: ContextKind::Personal,
+            }]);
+        hub.set_context_filter(ContextFilter::Personal);
+        hub.cached_conversations.push(ConversationSummary {
+            id: "19:ada-personal".into(),
+            account_id: AccountId("teams-personal".into()),
+            context: ContextKind::Personal,
+            kind: ConversationKind::Direct,
+            title: "Ada".into(),
+            unread_count: 0,
+            latest_line: String::new(),
+            presence: None,
+            direct_participant_email: Some("ada@live.example".into()),
+        });
+        hub.attach_call_provider(Box::new(ReadyCall {
+            account_id: AccountId("teams-personal".into()),
+            state: None,
+        }));
+        hub.open_personen();
+        let person_id = hub.personen_list()[0].person_id.clone();
+        hub.choose_personen_row(&person_id, 1_700_000_200);
+
+        let error = hub
+            .place_person_call_path(
+                &AccountId("teams-personal".into()),
+                xbabel_core::CallStartMedia::Audio,
+            )
+            .expect_err("must not dial");
+
+        assert_eq!(
+            error.message,
+            "Personal-Anruf für Ada ist erst in Welle 2 verfügbar (teams.live.com noch nicht erfasst)"
+        );
+        assert_eq!(
+            hub.chat_error(),
+            Some(
+                "Personal-Anruf für Ada ist erst in Welle 2 verfügbar (teams.live.com noch nicht erfasst)"
+            )
+        );
+        assert_eq!(hub.section(), HubSection::Personen);
+        assert!(hub.call_banner().is_none());
+        assert!(hub.active_call_conversation_id().is_none());
+    }
+
+    #[test]
+    fn several_paths_are_separate_buttons() {
+        let config = HubConfig {
+            accounts: vec![
+                AccountConfig {
+                    id: AccountId("teams-org".into()),
+                    display_name: "Arbeit".into(),
+                    provider: ProviderKind::TeamsOrg,
+                    context: ContextKind::Work,
+                },
+                AccountConfig {
+                    id: AccountId("teams-personal".into()),
+                    display_name: "Privat".into(),
+                    provider: ProviderKind::TeamsPersonal,
+                    context: ContextKind::Personal,
+                },
+            ],
+            ..HubConfig::default()
+        };
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(config, Box::new(store)).expect("boot");
+        hub.person_mail_index_mut()
+            .ingest_address_book(vec![AddressBookEntry {
+                source_id: "work-book".into(),
+                display_name: "Ada".into(),
+                emails: vec!["ada@work.example".into()],
+                phones: Vec::new(),
+                context: ContextKind::Work,
+            }]);
+        hub.cached_conversations.push(ConversationSummary {
+            id: "19:ada-org".into(),
+            account_id: AccountId("teams-org".into()),
+            context: ContextKind::Work,
+            kind: ConversationKind::Direct,
+            title: "Ada".into(),
+            unread_count: 0,
+            latest_line: String::new(),
+            presence: None,
+            direct_participant_email: Some("ada@work.example".into()),
+        });
+        hub.cached_conversations.push(ConversationSummary {
+            id: "19:ada-personal".into(),
+            account_id: AccountId("teams-personal".into()),
+            context: ContextKind::Personal,
+            kind: ConversationKind::Direct,
+            title: "Ada".into(),
+            unread_count: 0,
+            latest_line: String::new(),
+            presence: None,
+            direct_participant_email: Some("ada@work.example".into()),
+        });
+        hub.open_personen();
+        let person_id = hub.personen_list()[0].person_id.clone();
+        hub.choose_personen_row(&person_id, 1_700_000_200);
+
+        let buttons = hub.person_path_buttons();
+        let chat_labels: Vec<&str> = buttons
+            .iter()
+            .filter(|button| matches!(button.path, PersonPath::Chat { .. }))
+            .map(|button| button.label.as_str())
+            .collect();
+        assert_eq!(chat_labels, vec!["Arbeit", "Privat"]);
+    }
+
+    #[test]
+    fn person_without_a_path_keeps_the_mail_list() {
+        let mut hub = boot_hub();
+        hub.person_mail_index_mut()
+            .ingest_address_book(vec![AddressBookEntry {
+                source_id: "work-book".into(),
+                display_name: "Ada".into(),
+                emails: vec!["ada@work.example".into()],
+                phones: Vec::new(),
+                context: ContextKind::Work,
+            }]);
+        hub.person_mail_index_mut().ingest_mail(vec![MailMessage {
+            id: "mail-1".into(),
+            source_id: "mail".into(),
+            context: ContextKind::Work,
+            subject: "Hallo Ada".into(),
+            snippet: "kurz".into(),
+            sent_at_epoch_secs: 1_700_000_100,
+            from: vec!["ada@work.example".into()],
+            to: Vec::new(),
+            cc: Vec::new(),
+            bcc: Vec::new(),
+            body: Some("Der ganze Brief".into()),
+            attachments: Vec::new(),
+        }]);
+        hub.set_context_filter(ContextFilter::Work);
+        hub.open_personen();
+        let person_id = hub.personen_list()[0].person_id.clone();
+        hub.choose_personen_row(&person_id, 1_700_000_200);
+
+        assert!(hub.person_path_buttons().is_empty());
+        let sheet = hub.person_sheet().expect("mail card");
+        assert_eq!(sheet.messages.len(), 1);
+        assert_eq!(sheet.messages[0].id, "mail-1");
+        assert_eq!(sheet.messages[0].subject, "Hallo Ada");
     }
 }
