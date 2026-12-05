@@ -6,7 +6,7 @@
 
 **Touches:** `crates/xbabel-app/src/ui_calendar.rs`, `crates/xbabel-app/src/ui_call_cockpit.rs`, `crates/xbabel-app/src/controller/chats.rs`
 
-**Status:** ready-for-agent
+**Status:** claimed
 
 - [ ] The **Hub** idle Calls panel and the in-call cockpit search **Person**s and **DirectoryPerson**s in the active **Context**, with a text that is not the **Personen** text and not the **Neuer Chat** text.
 - [ ] A hit offers chat and call. It does not open the person card and does not offer «Hinzufügen». SIP is audio. A Teams **Account** that can do video offers video.
