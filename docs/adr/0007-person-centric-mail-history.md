@@ -21,5 +21,6 @@ ADR-0001 excludes email *clients*. Feature #3 still allows a narrow carve-out: t
 - Opened **MailMessage**s show attachment metadata only in v1 (name, size, type); download/open comes later.
 - The Hub never marks messages read on the server in v1; any «opened» affordance is local UI state only.
 - A **Participant** without email can receive one manual local email assignment onto the **Person** (not written back to the address book).
+- An explicit local save of a **DirectoryPerson** stores that hit's name and email on a **Person**. The hit stays a **DirectoryPerson** and is not written to an **AddressBookSource**. Explicit writes onto a chosen source are ADR-0028. Mail stays read-only.
 - Feature specs live under `docs/specs/person-mail/`.
 - Any later move toward compose or folder browsing needs a new ADR; this carve-out alone does not authorize it.
