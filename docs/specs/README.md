@@ -38,6 +38,6 @@ Current specs:
 - [Live Telephony](telephony-live/spec.md)
 - [Hub Obsidian Craft UI](hub-obsidian-craft/spec.md)
 - [Tray Window](tray-window/spec.md)
-- [Personen](people/spec.md) (`ready-for-agent`)
+- [Personen](people/spec.md)
 
 See [docs/agents/issue-tracker.md](../agents/issue-tracker.md) for status conventions.

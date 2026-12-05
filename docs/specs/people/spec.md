@@ -1,6 +1,6 @@
 # Feature Spec: Personen
 
-**Status:** ready-for-agent
+**Status:** done
 
 ## Problem Statement
 
@@ -148,4 +148,3 @@ Prior art: the headless **Hub** tests for the person card and for **DirectoryPer
 
 - Glossary: **Person**, **DirectoryPerson**, **AddressBookSource**, **Account**, **Context**, **Conversation**, **Call**, **MeetingStage**, **Participant**, **MailMessage**, **InterfaceLanguage**, **Settings**, **UnifiedEvent**, **Channel**, **SpeedDial**, **Presence**.
 - [ADR-0007](../../adr/0007-person-centric-mail-history.md) still keeps mail read-only and keeps a **DirectoryPerson** save from writing a source by itself. [ADR-0028](../../adr/0028-explicit-address-book-writes.md) is the write decision.
-- Tickets are not cut yet.
