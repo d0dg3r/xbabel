@@ -6,7 +6,7 @@
 
 **Touches:** `crates/xbabel-app/src/controller/chats.rs`, `crates/xbabel-app/src/ui_people.rs`
 
-**Status:** ready-for-agent
+**Status:** claimed
 
 - [ ] The **Hub** keeps a **Personen** search text separate from Chats and Calls. An empty text lists **Person**s of the active **Context** only.
 - [ ] Typing narrows those **Person**s and appends **DirectoryPerson**s from Teams Org and Teams Personal **Account**s in that **Context**. A provider without people search adds none. A directory error leaves the **Person** list and surfaces the error.
