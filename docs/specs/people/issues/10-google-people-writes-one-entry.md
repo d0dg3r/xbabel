@@ -6,7 +6,7 @@
 
 **Touches:** `crates/xbabel-mail/src/google.rs`
 
-**Status:** ready-for-agent
+**Status:** claimed
 
 - [ ] The Google People **AddressBookProvider** creates, replaces, and deletes one entry of name, emails, and phones for one **AddressBookSource** against an HTTP double.
 - [ ] A replace sends that entry only. A delete removes that entry only. The double records no street, photo, birthday, note, or distribution list.
