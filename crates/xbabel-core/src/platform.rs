@@ -128,7 +128,6 @@ pub enum TrayAction {
     Reject,
     Mute,
     Hangup,
-    FocusHub,
 }
 
 /// A pointer event the shell turns into show, hide, the menu, or nothing.

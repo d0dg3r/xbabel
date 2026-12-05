@@ -499,10 +499,10 @@ impl XbabelHubView {
                         if day_changed {
                             view.noted_local_day = now.date_naive();
                         }
-                        let mut present = false;
+                        let mut repaint_hub_window = false;
                         if view.hub.older_chats_label().is_some() {
                             view.hub.continue_older_conversations();
-                            present = true;
+                            repaint_hub_window = true;
                         }
                         if view.hub.active_stage().is_some()
                             || view.hub.call_video_account().is_some()
@@ -510,7 +510,7 @@ impl XbabelHubView {
                             || ticks.is_multiple_of(30)
                             || day_changed
                         {
-                            present = true;
+                            repaint_hub_window = true;
                         }
                         if ticks.is_multiple_of(15) {
                             view.poll_and_notify_reminders(cx);
@@ -519,6 +519,9 @@ impl XbabelHubView {
                         let mut menu_show = false;
                         let mut end_process = false;
                         for row in linux_tray::take_status_notifier_rows() {
+                            if matches!(row, xbabel_core::TrayMenuRow::PresenceChoice { .. }) {
+                                repaint_hub_window = true;
+                            }
                             match view.hub.choose_tray_row(&row) {
                                 Ok(Some(xbabel_core::TrayShellRequest::Show)) => menu_show = true,
                                 Ok(Some(xbabel_core::TrayShellRequest::EndProcess)) => {
@@ -537,6 +540,10 @@ impl XbabelHubView {
                         }
                         linux_hotkeys::apply_portal_grant(&mut view.hub);
                         view.hub.sync_tray();
+                        let showed_hub_window = menu_show
+                            || shell_decisions.iter().any(|decision| {
+                                matches!(decision, xbabel_core::TrayPointerDecision::Show)
+                            });
                         let entity_id = cx.entity_id();
                         let _ = cx.with_window(entity_id, |window, cx| {
                             if menu_show {
@@ -553,7 +560,9 @@ impl XbabelHubView {
                         if end_process {
                             cx.quit();
                         }
-                        if view.hub.hub_window_visible() && present {
+                        if view.hub.hub_window_visible()
+                            && (repaint_hub_window || showed_hub_window)
+                        {
                             cx.notify();
                         }
                     })
@@ -1972,60 +1981,58 @@ fn apply_hub_window_on_shell(
     }
 }
 
+fn x11_hub_window(window: &Window) -> Option<(*mut std::ffi::c_void, u32)> {
+    let window_handle = HasWindowHandle::window_handle(window).ok()?;
+    let display_handle = HasDisplayHandle::display_handle(window).ok()?;
+    match (window_handle.as_raw(), display_handle.as_raw()) {
+        (RawWindowHandle::Xcb(win), RawDisplayHandle::Xcb(display)) => {
+            Some((display.connection?.as_ptr(), win.window.get()))
+        }
+        _ => None,
+    }
+}
+
 /// Withdraws the mapped window so the taskbar or dock drops its button.
 /// Minimize is the wrong gesture: the button would stay.
 fn withdraw_hub_window(window: &Window) {
+    if let Some((connection, window_id)) = x11_hub_window(window) {
+        unsafe {
+            xcb_unmap_window(connection, window_id);
+            xcb_flush(connection);
+        }
+        return;
+    }
     let Ok(window_handle) = HasWindowHandle::window_handle(window) else {
         return;
     };
     let Ok(display_handle) = HasDisplayHandle::display_handle(window) else {
         return;
     };
-    match (window_handle.as_raw(), display_handle.as_raw()) {
-        (RawWindowHandle::Xcb(win), RawDisplayHandle::Xcb(display)) => {
-            let Some(connection) = display.connection else {
-                return;
-            };
-            unsafe {
-                xcb_unmap_window(connection.as_ptr(), win.window.get());
-                xcb_flush(connection.as_ptr());
-            }
+    if let (RawWindowHandle::Wayland(win), RawDisplayHandle::Wayland(display)) =
+        (window_handle.as_raw(), display_handle.as_raw())
+    {
+        // A null buffer unmaps an xdg_toplevel. The taskbar entry goes with it.
+        unsafe {
+            wl_proxy_marshal(
+                win.surface.as_ptr(),
+                WL_SURFACE_ATTACH,
+                std::ptr::null_mut::<std::ffi::c_void>(),
+                0_i32,
+                0_i32,
+            );
+            wl_proxy_marshal(win.surface.as_ptr(), WL_SURFACE_COMMIT);
+            wl_display_flush(display.display.as_ptr());
         }
-        (RawWindowHandle::Wayland(win), RawDisplayHandle::Wayland(display)) => {
-            // A null buffer unmaps an xdg_toplevel. The taskbar entry goes with it.
-            unsafe {
-                wl_proxy_marshal(
-                    win.surface.as_ptr(),
-                    WL_SURFACE_ATTACH,
-                    std::ptr::null_mut::<std::ffi::c_void>(),
-                    0_i32,
-                    0_i32,
-                );
-                wl_proxy_marshal(win.surface.as_ptr(), WL_SURFACE_COMMIT);
-                wl_display_flush(display.display.as_ptr());
-            }
-        }
-        _ => {}
     }
 }
 
 fn map_hub_window(window: &Window) {
-    let Ok(window_handle) = HasWindowHandle::window_handle(window) else {
+    let Some((connection, window_id)) = x11_hub_window(window) else {
         return;
     };
-    let Ok(display_handle) = HasDisplayHandle::display_handle(window) else {
-        return;
-    };
-    if let (RawWindowHandle::Xcb(win), RawDisplayHandle::Xcb(display)) =
-        (window_handle.as_raw(), display_handle.as_raw())
-    {
-        let Some(connection) = display.connection else {
-            return;
-        };
-        unsafe {
-            xcb_map_window(connection.as_ptr(), win.window.get());
-            xcb_flush(connection.as_ptr());
-        }
+    unsafe {
+        xcb_map_window(connection, window_id);
+        xcb_flush(connection);
     }
 }
 

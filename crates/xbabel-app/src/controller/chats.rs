@@ -338,6 +338,15 @@ pub(crate) fn contains_chat_mention(text: &str) -> bool {
     false
 }
 
+/// What the publishing Accounts agreed immediately before a Call.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub(super) enum PresenceBeforeCall {
+    #[default]
+    NoCall,
+    NoAgreement,
+    Agreed(PresenceStatus),
+}
+
 impl HubController {
     pub fn chat_triage_tab(&self) -> ChatTriageTab {
         self.chat_triage_tab
@@ -1138,12 +1147,26 @@ impl HubController {
         }
     }
 
+    fn account_publishes_presence(&self, provider: &dyn PresenceProvider) -> bool {
+        provider.accepts_presence_choice() && self.account_is_connected(provider.account_id())
+    }
+
+    fn presence_choices() -> [PresenceStatus; 4] {
+        [
+            PresenceStatus::Available,
+            PresenceStatus::Busy,
+            PresenceStatus::Away,
+            PresenceStatus::Offline,
+        ]
+    }
+
     /// Presence submenu for connected Accounts that can accept a choice.
     /// QuietHours stay off this menu.
     fn tray_presence_menu_row(&self) -> Option<xbabel_core::TrayMenuRow> {
-        let publishing = self.presence_providers.iter().any(|provider| {
-            provider.accepts_presence_choice() && self.account_is_connected(provider.account_id())
-        });
+        let publishing = self
+            .presence_providers
+            .iter()
+            .any(|provider| self.account_publishes_presence(provider.as_ref()));
         if !publishing {
             return None;
         }
@@ -1167,21 +1190,14 @@ impl HubController {
                 locked: true,
             });
         }
-        choices.extend(
-            [
-                PresenceStatus::Available,
-                PresenceStatus::Busy,
-                PresenceStatus::Away,
-                PresenceStatus::Offline,
-            ]
-            .into_iter()
-            .map(|status| xbabel_core::TrayPresenceChoice {
+        choices.extend(Self::presence_choices().into_iter().map(|status| {
+            xbabel_core::TrayPresenceChoice {
                 status,
                 label: self.presence_label(status).to_string(),
                 marked: agreed == Some(status),
                 locked,
-            }),
-        );
+            }
+        }));
         Some(xbabel_core::TrayMenuRow::Presence {
             title: title.to_string(),
             choices,
@@ -1193,13 +1209,17 @@ impl HubController {
         self.call_banner = banner;
         let now_locked = self.call_locks_presence();
         if !was_locked && now_locked {
-            self.presence_before_call = Some(self.agreed_publishing_presence());
+            self.presence_before_call = match self.agreed_publishing_presence() {
+                Some(choice) => PresenceBeforeCall::Agreed(choice),
+                None => PresenceBeforeCall::NoAgreement,
+            };
             self.presence_choice = None;
-        } else if was_locked
-            && !now_locked
-            && let Some(Some(choice)) = self.presence_before_call.take()
-        {
-            let _ = self.publish_presence_choice(choice);
+        } else if was_locked && !now_locked {
+            let remembered =
+                std::mem::replace(&mut self.presence_before_call, PresenceBeforeCall::NoCall);
+            if let PresenceBeforeCall::Agreed(choice) = remembered {
+                let _ = self.publish_presence_choice(choice);
+            }
         }
     }
 
@@ -1215,21 +1235,13 @@ impl HubController {
     fn agreed_publishing_presence(&self) -> Option<PresenceStatus> {
         let mut agreed = None;
         for provider in &self.presence_providers {
-            if !provider.accepts_presence_choice()
-                || !self.account_is_connected(provider.account_id())
-            {
+            if !self.account_publishes_presence(provider.as_ref()) {
                 continue;
             }
             let Ok(status) = provider.current_presence() else {
                 return None;
             };
-            if !matches!(
-                status,
-                PresenceStatus::Available
-                    | PresenceStatus::Busy
-                    | PresenceStatus::Away
-                    | PresenceStatus::Offline
-            ) {
+            if !Self::presence_choices().contains(&status) {
                 return None;
             }
             match agreed {
@@ -1245,10 +1257,7 @@ impl HubController {
         let targets: Vec<AccountId> = self
             .presence_providers
             .iter()
-            .filter(|provider| {
-                provider.accepts_presence_choice()
-                    && self.account_is_connected(provider.account_id())
-            })
+            .filter(|provider| self.account_publishes_presence(provider.as_ref()))
             .map(|provider| provider.account_id().clone())
             .collect();
         let mut accepted = 0usize;
@@ -1340,7 +1349,6 @@ impl HubController {
                     .map(|(id, _)| id.clone())
             });
         match action {
-            xbabel_core::TrayAction::FocusHub => Ok(()),
             xbabel_core::TrayAction::Answer => {
                 let id = account_id
                     .ok_or_else(|| ProviderError::new(self.settings_no_call_to_answer()))?;
@@ -2266,6 +2274,9 @@ impl HubController {
     }
 
     pub fn refresh_live_inbox_at(&mut self, local_hour: u8) {
+        let presence_rejection = self.chat_error.clone().filter(|message| {
+            message.starts_with("presence choice rejected:\n")
+        });
         struct InboxSnapshot {
             account_id: AccountId,
             health: SessionHealth,
@@ -2390,7 +2401,8 @@ impl HubController {
         self.chat_error = errors
             .into_iter()
             .next()
-            .or_else(|| self.teams_start_errors.values().next().cloned());
+            .or_else(|| self.teams_start_errors.values().next().cloned())
+            .or(presence_rejection);
     }
 
     pub fn open_conversation(&mut self, conversation_id: &str) -> Result<(), ProviderError> {
@@ -10384,6 +10396,27 @@ mod tests {
         assert_eq!(
             agreed.settings_shown_message(agreed.chat_error().expect("error")),
             "Erreichbarkeit für «Arbeit» und «Privat» fehlgeschlagen"
+        );
+    }
+
+    #[test]
+    fn rejected_presence_choice_stays_on_the_error_line_after_the_inbox_refresh() {
+        use xbabel_core::{PresenceStatus, TrayMenuRow, TrayPointerDecision};
+
+        let (mut hub, state) = hub_with_publishing_presence(PresenceStatus::Available);
+        state.borrow_mut().reject = true;
+        hub.apply_window_visibility(TrayPointerDecision::Hide);
+        hub.choose_tray_row(&TrayMenuRow::PresenceChoice {
+            status: PresenceStatus::Away,
+        })
+        .expect("pick");
+        hub.refresh_live_inbox_at(12);
+        hub.apply_window_visibility(TrayPointerDecision::Show);
+
+        assert!(hub.hub_window_visible());
+        assert_eq!(
+            hub.settings_shown_message(hub.chat_error().expect("error")),
+            "Erreichbarkeit für «Arbeit» fehlgeschlagen"
         );
     }
 

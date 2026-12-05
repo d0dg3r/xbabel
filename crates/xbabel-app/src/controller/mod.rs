@@ -223,9 +223,8 @@ pub struct HubController {
     live_participant_presence: HashMap<(AccountId, String), PresenceStatus>,
     call_banner: Option<CallBanner>,
     /// Agreement of publishing Accounts immediately before the current Call.
-    /// Absent when no Call is up. The inner absence means they did not agree.
     /// Lives only in the running Hub.
-    presence_before_call: Option<Option<PresenceStatus>>,
+    presence_before_call: chats::PresenceBeforeCall,
     /// The user's Presence pick after at least one Account accepted it.
     /// Absent when the mark follows what the publishing Accounts report.
     presence_choice: Option<PresenceStatus>,
@@ -477,7 +476,7 @@ impl HubController {
             live_typing_hints: HashMap::new(),
             live_participant_presence: HashMap::new(),
             call_banner: None,
-            presence_before_call: None,
+            presence_before_call: chats::PresenceBeforeCall::NoCall,
             presence_choice: None,
             call_started_epoch_secs: None,
             ringing_local_hour: None,
