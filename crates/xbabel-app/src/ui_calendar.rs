@@ -357,6 +357,78 @@ impl XbabelHubView {
             })
     }
 
+    fn render_neuer_chat_hits(
+        &self,
+        meta: surface::TypeFace,
+        paints: &[surface::ShellActionPaint],
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement + use<> {
+        let rows = self.hub.neuer_chat_rows();
+        let mut list = v_flex()
+            .id("neuer-chat")
+            .gap(px(4.))
+            .child(Input::new(&self.neuer_chat_input));
+        for (index, row) in rows.into_iter().enumerate() {
+            match row {
+                crate::controller::NeuerChatRow::Person {
+                    display_name,
+                    paths,
+                    ..
+                } => {
+                    if paths.len() == 1 {
+                        list = list.child(Self::navigation_control(
+                            ("neuer-chat-row", index),
+                            display_name,
+                            false,
+                            move |this, _, cx| {
+                                let _ = this.hub.choose_neuer_chat_row(index);
+                                cx.notify();
+                            },
+                            cx,
+                        ));
+                    } else {
+                        let mut line = h_flex()
+                            .id(("neuer-chat-row", index))
+                            .items_center()
+                            .gap_1()
+                            .child(Self::shell_text(meta, display_name));
+                        for (path_index, path) in paths.into_iter().enumerate() {
+                            line = line.child(Self::shell_action(
+                                SharedString::from(format!("neuer-chat-path-{index}-{path_index}")),
+                                path.label,
+                                surface::ShellAction::Refresh,
+                                paints,
+                                move |this, _, cx| {
+                                    let _ = this.hub.choose_neuer_chat_path(index, path_index);
+                                    cx.notify();
+                                },
+                                cx,
+                            ));
+                        }
+                        list = list.child(line);
+                    }
+                }
+                crate::controller::NeuerChatRow::Directory {
+                    directory_person,
+                    account_label,
+                } => {
+                    let label = format!("{}  {account_label}", directory_person.display_name);
+                    list = list.child(Self::navigation_control(
+                        ("neuer-chat-directory", index),
+                        label,
+                        false,
+                        move |this, _, cx| {
+                            let _ = this.hub.choose_neuer_chat_row(index);
+                            cx.notify();
+                        },
+                        cx,
+                    ));
+                }
+            }
+        }
+        list
+    }
+
     pub(crate) fn render_chats(&mut self, cx: &mut Context<Self>) -> impl IntoElement {
         let paints = self.chats_and_calls_paints();
         let pane = surface::chat_list_pane_geometry();
@@ -465,6 +537,38 @@ impl XbabelHubView {
                                 },
                                 cx,
                             ))
+                            .when(
+                                !self.hub.neuer_chat_replaces_conversation_list(),
+                                |actions| {
+                                    actions.child(Self::shell_action(
+                                        "neuer-chat",
+                                        self.hub.neuer_chat_label(),
+                                        surface::ShellAction::Refresh,
+                                        &paints,
+                                        |this, _, cx| {
+                                            this.hub.begin_neuer_chat();
+                                            cx.notify();
+                                        },
+                                        cx,
+                                    ))
+                                },
+                            )
+                            .when(
+                                self.hub.neuer_chat_replaces_conversation_list(),
+                                |actions| {
+                                    actions.child(Self::shell_action(
+                                        "neuer-chat-cancel",
+                                        self.hub.neuer_chat_cancel_label(),
+                                        surface::ShellAction::Back,
+                                        &paints,
+                                        |this, _, cx| {
+                                            this.hub.cancel_neuer_chat();
+                                            cx.notify();
+                                        },
+                                        cx,
+                                    ))
+                                },
+                            )
                             .children(self.hub.load_more_conversations_label().map(|label| {
                                 Self::shell_action(
                                     "chat-load-more",
@@ -490,69 +594,71 @@ impl XbabelHubView {
                         .child(label.to_string()),
                 )
             })
-            .child(
-                v_flex()
-                    .px(px(10.))
-                    .py(px(8.))
-                    .gap(px(8.))
-                    .border_b_1()
-                    .border_color(border_subtle)
-                    .child(
-                        h_flex()
-                            .h(px(30.))
-                            .px(px(9.))
-                            .rounded(px(6.))
-                            .bg(input_bg)
-                            .border_1()
+            .when(
+                !self.hub.neuer_chat_replaces_conversation_list(),
+                |column| {
+                    column.child(
+                        v_flex()
+                            .px(px(10.))
+                            .py(px(8.))
+                            .gap(px(8.))
+                            .border_b_1()
                             .border_color(border_subtle)
-                            .items_center()
-                            .gap(px(7.))
                             .child(
-                                svg()
-                                    .path(surface::LucideIcon::Search.asset_path())
-                                    .size(px(13.))
-                                    .flex_none()
-                                    .text_color(text_muted),
+                                h_flex()
+                                    .h(px(30.))
+                                    .px(px(9.))
+                                    .rounded(px(6.))
+                                    .bg(input_bg)
+                                    .border_1()
+                                    .border_color(border_subtle)
+                                    .items_center()
+                                    .gap(px(7.))
+                                    .child(
+                                        svg()
+                                            .path(surface::LucideIcon::Search.asset_path())
+                                            .size(px(13.))
+                                            .flex_none()
+                                            .text_color(text_muted),
+                                    )
+                                    .child(div().flex_1().min_w_0().child(
+                                        Input::new(&self.chat_filter_input).appearance(false),
+                                    )),
                             )
-                            .child(
-                                div()
-                                    .flex_1()
-                                    .min_w_0()
-                                    .child(Input::new(&self.chat_filter_input).appearance(false)),
-                            ),
+                            .child(h_flex().gap(px(4.)).children(triage_tabs.into_iter().map(
+                                |(tab, count, id)| {
+                                    let is_active = active_tab == tab;
+                                    let label = self.hub.chats_triage_tab_label(tab);
+                                    div()
+                                        .id(id)
+                                        .px(px(8.))
+                                        .py(px(4.))
+                                        .rounded(px(5.))
+                                        .cursor_pointer()
+                                        .text_size(px(11.5))
+                                        .font_weight(FontWeight::MEDIUM)
+                                        .when(is_active, |el| el.bg(accent_tint).text_color(accent))
+                                        .when(!is_active, |el| {
+                                            el.text_color(text_muted).hover(move |style| {
+                                                style.bg(hover_bg).text_color(text_secondary)
+                                            })
+                                        })
+                                        .on_click(cx.listener(move |this, _, _, cx| {
+                                            this.hub.set_chat_triage_tab(tab);
+                                            cx.notify();
+                                        }))
+                                        .child(
+                                            h_flex().items_center().gap(px(5.)).child(label).child(
+                                                div()
+                                                    .font_family(pane.timestamp_font_family)
+                                                    .text_size(px(10.5))
+                                                    .child(count.to_string()),
+                                            ),
+                                        )
+                                },
+                            ))),
                     )
-                    .child(h_flex().gap(px(4.)).children(triage_tabs.into_iter().map(
-                        |(tab, count, id)| {
-                            let is_active = active_tab == tab;
-                            let label = self.hub.chats_triage_tab_label(tab);
-                            div()
-                                .id(id)
-                                .px(px(8.))
-                                .py(px(4.))
-                                .rounded(px(5.))
-                                .cursor_pointer()
-                                .text_size(px(11.5))
-                                .font_weight(FontWeight::MEDIUM)
-                                .when(is_active, |el| el.bg(accent_tint).text_color(accent))
-                                .when(!is_active, |el| {
-                                    el.text_color(text_muted).hover(move |style| {
-                                        style.bg(hover_bg).text_color(text_secondary)
-                                    })
-                                })
-                                .on_click(cx.listener(move |this, _, _, cx| {
-                                    this.hub.set_chat_triage_tab(tab);
-                                    cx.notify();
-                                }))
-                                .child(
-                                    h_flex().items_center().gap(px(5.)).child(label).child(
-                                        div()
-                                            .font_family(pane.timestamp_font_family)
-                                            .text_size(px(10.5))
-                                            .child(count.to_string()),
-                                    ),
-                                )
-                        },
-                    ))),
+                },
             )
             .child(
                 v_flex()
@@ -571,110 +677,131 @@ impl XbabelHubView {
                             .text_color(surface_rgba(error.color))
                             .child(self.hub.settings_shown_message(err))
                     }))
-                    .child(self.render_compact_directory_search("chats-list", meta, &paints, cx))
-                    .when(list_rows.is_empty() && channels.is_empty(), |el| {
-                        let empty_label = if filter_active {
-                            self.hub.chats_empty_filtered_label()
-                        } else {
-                            self.hub.chats_empty_label()
-                        };
-                        el.child(
-                            div()
-                                .px(px(10.))
-                                .py(px(14.))
-                                .text_size(px(12.))
-                                .text_color(text_muted)
-                                .child(empty_label),
-                        )
+                    .when(self.hub.conversation_list_shows_people_search(), |pane| {
+                        pane.child(self.render_compact_directory_search(
+                            "chats-list",
+                            meta,
+                            &paints,
+                            cx,
+                        ))
                     })
-                    .child({
-                        let rows = list_rows;
-                        let view = cx.entity().clone();
-                        div()
-                            .relative()
-                            .flex_1()
-                            .min_h(px(0.))
-                            .child(
-                                list(chat_list.clone(), move |idx, _window, _cx| {
-                                    let Some(row) = rows.get(idx).cloned() else {
-                                        return div().into_any_element();
-                                    };
-                                    let chat_id = row.conversation_id.clone();
-                                    let chat_account = row.account_id.clone();
-                                    let is_unread = row.unread_count > 0;
-                                    let presence_color = row.presence.map(|status| {
-                                        surface_rgba(surface::presence_status_color(status))
-                                    });
-                                    let avatar_px = surface::shell_geometry_px(pane.avatar_size_px);
-                                    let badge_px =
-                                        surface::shell_geometry_px(row.provider_micro_icon.size_px);
-                                    let presence_px =
-                                        surface::shell_geometry_px(pane.presence_dot_size_px);
-                                    let avatar = div()
-                                        .relative()
-                                        .w(avatar_px)
-                                        .h(avatar_px)
-                                        .flex_none()
-                                        .child(if let Some(image) = row.image.clone() {
-                                            img(image)
+                    .when(
+                        !self.hub.neuer_chat_replaces_conversation_list()
+                            && list_rows.is_empty()
+                            && channels.is_empty(),
+                        |el| {
+                            let empty_label = if filter_active {
+                                self.hub.chats_empty_filtered_label()
+                            } else {
+                                self.hub.chats_empty_label()
+                            };
+                            el.child(
+                                div()
+                                    .px(px(10.))
+                                    .py(px(14.))
+                                    .text_size(px(12.))
+                                    .text_color(text_muted)
+                                    .child(empty_label),
+                            )
+                        },
+                    )
+                    .when(self.hub.neuer_chat_replaces_conversation_list(), |scroll| {
+                        scroll.child(self.render_neuer_chat_hits(meta, &paints, cx))
+                    })
+                    .when(
+                        !self.hub.neuer_chat_replaces_conversation_list(),
+                        |scroll| {
+                            scroll.child({
+                                let rows = list_rows;
+                                let view = cx.entity().clone();
+                                div()
+                                    .relative()
+                                    .flex_1()
+                                    .min_h(px(0.))
+                                    .child(
+                                        list(chat_list.clone(), move |idx, _window, _cx| {
+                                            let Some(row) = rows.get(idx).cloned() else {
+                                                return div().into_any_element();
+                                            };
+                                            let chat_id = row.conversation_id.clone();
+                                            let chat_account = row.account_id.clone();
+                                            let is_unread = row.unread_count > 0;
+                                            let presence_color = row.presence.map(|status| {
+                                                surface_rgba(surface::presence_status_color(status))
+                                            });
+                                            let avatar_px =
+                                                surface::shell_geometry_px(pane.avatar_size_px);
+                                            let badge_px = surface::shell_geometry_px(
+                                                row.provider_micro_icon.size_px,
+                                            );
+                                            let presence_px = surface::shell_geometry_px(
+                                                pane.presence_dot_size_px,
+                                            );
+                                            let avatar = div()
+                                                .relative()
                                                 .w(avatar_px)
                                                 .h(avatar_px)
-                                                .rounded_full()
-                                                .into_any_element()
-                                        } else {
-                                            div()
-                                                .w(avatar_px)
-                                                .h(avatar_px)
-                                                .rounded_full()
-                                                .flex()
-                                                .items_center()
-                                                .justify_center()
-                                                .bg(active_bg)
-                                                .border_1()
-                                                .border_color(border_default)
-                                                .text_size(px(12.))
-                                                .font_weight(FontWeight::SEMIBOLD)
-                                                .text_color(text_primary)
-                                                .child(row.initials.clone())
-                                                .into_any_element()
-                                        })
-                                        .when_some(presence_color, |wrap, dot_color| {
-                                            wrap.child(
-                                                div()
-                                                    .absolute()
-                                                    .top(px(-1.))
-                                                    .right(px(-1.))
-                                                    .w(presence_px)
-                                                    .h(presence_px)
-                                                    .rounded_full()
-                                                    .bg(dot_color)
-                                                    .border(px(1.5))
-                                                    .border_color(panel_bg),
-                                            )
-                                        })
-                                        .child(
-                                            div()
-                                                .absolute()
-                                                .bottom(px(-2.))
-                                                .right(px(-2.))
-                                                .w(badge_px)
-                                                .h(badge_px)
-                                                .rounded(px(4.))
-                                                .bg(elevated_bg)
-                                                .border(px(1.5))
-                                                .border_color(panel_bg)
-                                                .flex()
-                                                .items_center()
-                                                .justify_center()
-                                                .text_size(px(8.5))
-                                                .font_weight(FontWeight::BOLD)
-                                                .text_color(surface_rgba(
-                                                    row.provider_micro_icon.accent,
-                                                ))
-                                                .child(row.provider_micro_icon.code),
-                                        );
+                                                .flex_none()
+                                                .child(if let Some(image) = row.image.clone() {
+                                                    img(image)
+                                                        .w(avatar_px)
+                                                        .h(avatar_px)
+                                                        .rounded_full()
+                                                        .into_any_element()
+                                                } else {
+                                                    div()
+                                                        .w(avatar_px)
+                                                        .h(avatar_px)
+                                                        .rounded_full()
+                                                        .flex()
+                                                        .items_center()
+                                                        .justify_center()
+                                                        .bg(active_bg)
+                                                        .border_1()
+                                                        .border_color(border_default)
+                                                        .text_size(px(12.))
+                                                        .font_weight(FontWeight::SEMIBOLD)
+                                                        .text_color(text_primary)
+                                                        .child(row.initials.clone())
+                                                        .into_any_element()
+                                                })
+                                                .when_some(presence_color, |wrap, dot_color| {
+                                                    wrap.child(
+                                                        div()
+                                                            .absolute()
+                                                            .top(px(-1.))
+                                                            .right(px(-1.))
+                                                            .w(presence_px)
+                                                            .h(presence_px)
+                                                            .rounded_full()
+                                                            .bg(dot_color)
+                                                            .border(px(1.5))
+                                                            .border_color(panel_bg),
+                                                    )
+                                                })
+                                                .child(
+                                                    div()
+                                                        .absolute()
+                                                        .bottom(px(-2.))
+                                                        .right(px(-2.))
+                                                        .w(badge_px)
+                                                        .h(badge_px)
+                                                        .rounded(px(4.))
+                                                        .bg(elevated_bg)
+                                                        .border(px(1.5))
+                                                        .border_color(panel_bg)
+                                                        .flex()
+                                                        .items_center()
+                                                        .justify_center()
+                                                        .text_size(px(8.5))
+                                                        .font_weight(FontWeight::BOLD)
+                                                        .text_color(surface_rgba(
+                                                            row.provider_micro_icon.accent,
+                                                        ))
+                                                        .child(row.provider_micro_icon.code),
+                                                );
 
-                                    div()
+                                            div()
                                         .id(("chat-row", idx))
                                         .relative()
                                         .px(px(10.))
@@ -820,70 +947,75 @@ impl XbabelHubView {
                                                 ),
                                         )
                                         .into_any_element()
-                                })
-                                .size_full(),
-                            )
-                            .child(gpui_kit::base::Scrollbar::vertical(&chat_list))
-                    })
-                    .when(!channels.is_empty(), |list| {
-                        list.child(
-                            div()
-                                .px(px(10.))
-                                .pt(px(10.))
-                                .pb(px(4.))
-                                .text_size(px(11.))
-                                .font_weight(FontWeight::MEDIUM)
-                                .text_color(text_muted)
-                                .child(self.hub.chats_channels_heading()),
-                        )
-                        .children(
-                            channels.iter().copied().enumerate().map(|(idx, channel)| {
-                                let badge = self.hub.account_display_name(&channel.account_id);
-                                let channel_id = channel.id.clone();
+                                        })
+                                        .size_full(),
+                                    )
+                                    .child(gpui_kit::base::Scrollbar::vertical(&chat_list))
+                            })
+                        },
+                    )
+                    .when(
+                        !self.hub.neuer_chat_replaces_conversation_list() && !channels.is_empty(),
+                        |list| {
+                            list.child(
                                 div()
-                                    .id(("channel-row", idx))
                                     .px(px(10.))
-                                    .py(px(8.))
-                                    .rounded(px(7.))
-                                    .cursor_pointer()
-                                    .hover(move |style| style.bg(hover_bg))
-                                    .on_click(cx.listener(move |this, _, _, cx| {
-                                        let _ = this.hub.open_channel(&channel_id);
-                                        cx.notify();
-                                    }))
-                                    .child(
-                                        h_flex()
-                                            .items_center()
-                                            .justify_between()
-                                            .gap(px(6.))
-                                            .child(
-                                                div()
-                                                    .flex_1()
-                                                    .min_w_0()
-                                                    .truncate()
-                                                    .text_size(px(12.5))
-                                                    .font_weight(FontWeight::MEDIUM)
-                                                    .text_color(text_primary)
-                                                    .child(channel.title.clone()),
-                                            )
-                                            .child(
-                                                div()
-                                                    .flex_none()
-                                                    .text_size(px(10.5))
-                                                    .text_color(text_muted)
-                                                    .child(badge),
-                                            ),
-                                    )
-                                    .child(
-                                        div()
-                                            .truncate()
-                                            .text_size(px(11.5))
-                                            .text_color(text_secondary)
-                                            .child(channel.latest_line.clone()),
-                                    )
-                            }),
-                        )
-                    }),
+                                    .pt(px(10.))
+                                    .pb(px(4.))
+                                    .text_size(px(11.))
+                                    .font_weight(FontWeight::MEDIUM)
+                                    .text_color(text_muted)
+                                    .child(self.hub.chats_channels_heading()),
+                            )
+                            .children(
+                                channels.iter().copied().enumerate().map(|(idx, channel)| {
+                                    let badge = self.hub.account_display_name(&channel.account_id);
+                                    let channel_id = channel.id.clone();
+                                    div()
+                                        .id(("channel-row", idx))
+                                        .px(px(10.))
+                                        .py(px(8.))
+                                        .rounded(px(7.))
+                                        .cursor_pointer()
+                                        .hover(move |style| style.bg(hover_bg))
+                                        .on_click(cx.listener(move |this, _, _, cx| {
+                                            let _ = this.hub.open_channel(&channel_id);
+                                            cx.notify();
+                                        }))
+                                        .child(
+                                            h_flex()
+                                                .items_center()
+                                                .justify_between()
+                                                .gap(px(6.))
+                                                .child(
+                                                    div()
+                                                        .flex_1()
+                                                        .min_w_0()
+                                                        .truncate()
+                                                        .text_size(px(12.5))
+                                                        .font_weight(FontWeight::MEDIUM)
+                                                        .text_color(text_primary)
+                                                        .child(channel.title.clone()),
+                                                )
+                                                .child(
+                                                    div()
+                                                        .flex_none()
+                                                        .text_size(px(10.5))
+                                                        .text_color(text_muted)
+                                                        .child(badge),
+                                                ),
+                                        )
+                                        .child(
+                                            div()
+                                                .truncate()
+                                                .text_size(px(11.5))
+                                                .text_color(text_secondary)
+                                                .child(channel.latest_line.clone()),
+                                        )
+                                }),
+                            )
+                        },
+                    ),
             )
             .child(
                 h_flex()
