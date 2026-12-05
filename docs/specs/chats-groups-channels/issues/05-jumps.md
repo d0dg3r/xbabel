@@ -6,7 +6,7 @@
 
 **Touches:** `crates/xbabel-app/src/controller/chats.rs`, `crates/xbabel-app/src/controller/drafts.rs`
 
-**Status:** ready-for-agent
+**Status:** claimed
 
 - [ ] The **Hub** offers people search on Chats and on **Calls**, and not on Groups or Channels.
 - [ ] Opening a **DirectoryPerson** activates Chats and that Direct. When the **Conversation** is the active **Call**, the **Hub** stays on **Calls** and opens the in-call chat panel.
