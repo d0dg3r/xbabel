@@ -219,6 +219,7 @@ pub struct RecordingProcessSpawner {
     commands: Arc<Mutex<Vec<ProcessCommand>>>,
     binary: Arc<Mutex<Option<String>>>,
     exited: Arc<Mutex<Vec<Arc<AtomicBool>>>>,
+    exit_on_spawn: bool,
 }
 
 impl RecordingProcessSpawner {
@@ -227,7 +228,14 @@ impl RecordingProcessSpawner {
             commands: Arc::new(Mutex::new(Vec::new())),
             binary: Arc::new(Mutex::new(Some(binary.into()))),
             exited: Arc::new(Mutex::new(Vec::new())),
+            exit_on_spawn: false,
         }
+    }
+
+    /// The spawned process is already gone, as when Chromium exits before a page exists.
+    pub fn already_exited(mut self) -> Self {
+        self.exit_on_spawn = true;
+        self
     }
 
     /// Marks the most recently spawned process as exited.
@@ -257,7 +265,7 @@ impl ProcessSpawner for RecordingProcessSpawner {
             .lock()
             .expect("spawn log")
             .push(command.clone());
-        let exited = Arc::new(AtomicBool::new(false));
+        let exited = Arc::new(AtomicBool::new(self.exit_on_spawn));
         self.exited
             .lock()
             .expect("exit flags")

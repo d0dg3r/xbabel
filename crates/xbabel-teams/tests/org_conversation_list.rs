@@ -114,7 +114,7 @@ async fn org_library_chat_provider_lists_cached_summaries() {
 }
 
 #[tokio::test]
-async fn org_list_skips_channel_and_meeting_threads() {
+async fn org_list_keeps_a_meeting_chat_and_skips_channels() {
     let transport = Canned {
         answers: Mutex::new(
             vec![json!({
@@ -153,9 +153,12 @@ async fn org_list_skips_channel_and_meeting_threads() {
     let summaries = list_org_conversations(&transport, &AccountId("teams-org".into()), "emea")
         .await
         .expect("list");
-    assert_eq!(summaries.len(), 1);
+    assert_eq!(summaries.len(), 2);
     assert_eq!(summaries[0].id, "19:ada_me@unq.gbl.spaces");
     assert_eq!(summaries[0].kind, ConversationKind::Direct);
+    assert_eq!(summaries[1].id, "19:meet@thread.v2");
+    assert_eq!(summaries[1].kind, ConversationKind::MeetingChat);
+    assert_eq!(summaries[1].title, "Sprint");
 }
 
 #[test]

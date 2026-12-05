@@ -1,6 +1,6 @@
 # Feature Spec: Conversation List Archive & Direct Identity
 
-**Status:** done
+**Status:** done. Stories 5, 7, and 11 are superseded by ADR-0022: Org sync follows every older page, a refresh keeps walking those pages, and meeting chats stay in the list. Channels stay out.
 
 ## Problem Statement
 

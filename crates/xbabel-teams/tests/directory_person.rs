@@ -11,7 +11,7 @@ use session::{ApiResponse, Request};
 use xbabel_core::{AccountId, ChatProvider, ContextKind, ConversationKind, DirectoryPerson};
 use xbabel_teams::org_chat::{
     OrgChatsvcDirectoryTransport, OrgSessionDirectoryTransport, TeamsOrgLibraryChat,
-    open_org_directory_person, search_org_directory_people,
+    open_org_directory_person, resolve_org_search_identity, search_org_directory_people,
 };
 use xbabel_teams::personal_chat::{
     open_personal_directory_person, search_personal_directory_people,
@@ -521,4 +521,29 @@ async fn org_session_attach_fetches_the_first_page_on_the_live_transport() {
         .search_directory_people("   ")
         .expect("directory search stays on the same session identity");
     assert!(hits.is_empty());
+}
+
+#[tokio::test]
+async fn org_identity_comes_from_the_teams_tenant_list_when_graph_is_not_granted() {
+    let tab = ScriptedOrgTab::answering(vec![
+        json!({
+            "noToken": true,
+            "refreshError": "the app is not granted https://graph.microsoft.com/User.Read"
+        }),
+        json!({"results": [{"status": 200, "body": [{
+            "tenantId": "tenant-id",
+            "userId": "signed-in-guid",
+            "tenantName": "Example Corp"
+        }]}]}),
+    ]);
+    let session = session::Session::with_transport(tab, session::SessionConfig::default())
+        .await
+        .expect("org session");
+
+    let (identity, _) = resolve_org_search_identity(&session)
+        .await
+        .expect("identity without Graph");
+
+    assert_eq!(identity.user_id, "signed-in-guid");
+    assert_eq!(identity.tenant_id, "tenant-id");
 }

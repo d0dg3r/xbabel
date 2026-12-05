@@ -22,6 +22,7 @@ You are working on **xbabel** (`/home/joe/Development/example-org/xbabel`), a fo
 ## Non-Negotiable Guardrails
 
 - **Strict TDD (hard stop — never waive):** Follow `.agents/skills/tdd/SKILL.md`. One failing test for one observable behaviour → see RED → only enough code to green. No fat multi-behavior tests; no production code before a demonstrated failure.
+- **Reviews are Grok:** `/code-review` sub-agents always use the latest Grok model (high tier, `grok-4.7-high` while that slug exists). Never Composer or another family.
 - **Zero-Token Teams Rule:** Never write Microsoft Teams cookies, MSAL tokens, or Graph tokens to plain files on disk (`config.toml`, logs, or SQLite).
 - **No Secret Leaks:** Never log or commit credentials, client secrets, refresh tokens, `.env`, or local SQLite databases. Backwards-compatible `config.toml` changes must use `#[serde(default)]`.
 - **UI Theme (`gpui-kit`):** `gpui_kit::init(cx)` defaults to Light Mode; always keep `Theme::change(ThemeMode::Dark, None, cx)` active in `crates/xbabel-app/src/main.rs`.

@@ -224,9 +224,13 @@ impl XbabelHubView {
                     }),
             )
             .when(dropdown_open, |box_el| {
-                box_el.child(
+                // Later Conversation rows in the same scroll pane paint after a
+                // plain absolute child and cover the hits. `deferred` paints
+                // after that pane; `occlude` keeps the pointer on the hits.
+                box_el.child(deferred(
                     v_flex()
                         .id(SharedString::from(format!("{scope}-directory-search-dropdown")))
+                        .occlude()
                         .absolute()
                         .top_full()
                         .left_0()
@@ -349,7 +353,7 @@ impl XbabelHubView {
                                         }),
                                 )
                         })),
-                )
+                ))
             })
     }
 
@@ -463,6 +467,16 @@ impl XbabelHubView {
                             })),
                     ),
             )
+            .when_some(self.hub.older_chats_label(), |pane, label| {
+                pane.child(
+                    div()
+                        .px(px(14.))
+                        .py(px(6.))
+                        .text_size(px(11.))
+                        .text_color(text_muted)
+                        .child(label.to_string()),
+                )
+            })
             .child(
                 v_flex()
                     .px(px(10.))
@@ -562,6 +576,7 @@ impl XbabelHubView {
                     })
                     .children(list_rows.into_iter().enumerate().map(|(idx, row)| {
                         let chat_id = row.conversation_id.clone();
+                        let chat_account = row.account_id.clone();
                         let is_unread = row.unread_count > 0;
                         let presence_color = row
                             .presence
@@ -647,7 +662,7 @@ impl XbabelHubView {
                             })
                             .cursor_pointer()
                             .on_click(cx.listener(move |this, _, _, cx| {
-                                let _ = this.hub.open_conversation(&chat_id);
+                                let _ = this.hub.open_account_conversation(&chat_account, &chat_id);
                                 cx.notify();
                             }))
                             .when(row.selected, |el| {
@@ -688,6 +703,18 @@ impl XbabelHubView {
                                                         })
                                                         .text_color(text_primary)
                                                         .child(row.title.clone()),
+                                                )
+                                                .when_some(
+                                                    row.meeting_label.clone(),
+                                                    |top, mark| {
+                                                        top.child(
+                                                            div()
+                                                                .flex_none()
+                                                                .text_size(px(10.5))
+                                                                .text_color(text_muted)
+                                                                .child(mark),
+                                                        )
+                                                    },
                                                 )
                                                 .when(!row.time.is_empty(), |top| {
                                                     top.child(
@@ -2278,16 +2305,13 @@ impl XbabelHubView {
                             .p(px(24.))
                             .gap(px(16.))
                             .child(
-                                h_flex()
-                                    .items_center()
-                                    .justify_between()
-                                    .child(
-                                        div()
-                                            .text_size(px(15.))
-                                            .font_weight(FontWeight::SEMIBOLD)
-                                            .text_color(text_primary)
-                                            .child(self.hub.section_heading()),
-                                    ),
+                                h_flex().items_center().justify_between().child(
+                                    div()
+                                        .text_size(px(15.))
+                                        .font_weight(FontWeight::SEMIBOLD)
+                                        .text_color(text_primary)
+                                        .child(self.hub.section_heading()),
+                                ),
                             )
                             .child(stage_box),
                     )
@@ -2981,8 +3005,12 @@ impl XbabelHubView {
                                         .font_weight(FontWeight::SEMIBOLD)
                                 })
                                 .when(!is_today, |el| {
-                                    el.text_color(if in_month { text_secondary } else { text_muted })
-                                        .hover(move |s| s.bg(hover_bg).text_color(text_primary))
+                                    el.text_color(if in_month {
+                                        text_secondary
+                                    } else {
+                                        text_muted
+                                    })
+                                    .hover(move |s| s.bg(hover_bg).text_color(text_primary))
                                 })
                                 .child(day.format("%d").to_string())
                         }))
@@ -2997,7 +3025,10 @@ impl XbabelHubView {
                             .font_weight(FontWeight::SEMIBOLD)
                             .text_color(text_muted)
                             .pb(px(4.))
-                            .child(self.hub.settings_calendar_sources_heading(stage.sources.len())),
+                            .child(
+                                self.hub
+                                    .settings_calendar_sources_heading(stage.sources.len()),
+                            ),
                     )
                     .children(stage.sources.iter().map(|source| {
                         let color =
@@ -3254,15 +3285,13 @@ impl XbabelHubView {
                     .h(px(grid_height_px))
                     .border_l_1()
                     .border_color(grid_border)
-                    .child(
-                        v_flex().size_full().children((0..total_hours).map(|_| {
-                            div()
-                                .w_full()
-                                .h(px(hour_px))
-                                .border_b_1()
-                                .border_color(grid_border)
-                        })),
-                    )
+                    .child(v_flex().size_full().children((0..total_hours).map(|_| {
+                        div()
+                            .w_full()
+                            .h(px(hour_px))
+                            .border_b_1()
+                            .border_color(grid_border)
+                    })))
                     .children(positioned_events)
             });
 
@@ -4127,18 +4156,15 @@ impl XbabelHubView {
             .min_h_0()
             .overflow_y_scroll()
             .child(
-                h_flex()
-                    .w_full()
-                    .justify_center()
-                    .child(
-                        h_flex()
-                            .w_full()
-                            .max_w(px(1080.))
-                            .items_start()
-                            .gap(px(20.))
-                            .child(main)
-                            .child(beside_column),
-                    ),
+                h_flex().w_full().justify_center().child(
+                    h_flex()
+                        .w_full()
+                        .max_w(px(1080.))
+                        .items_start()
+                        .gap(px(20.))
+                        .child(main)
+                        .child(beside_column),
+                ),
             )
     }
 
@@ -4558,8 +4584,7 @@ impl XbabelHubView {
         } else if !flush_section {
             root = root.p_5().gap_4().child(header);
         }
-        root
-            .when(show_call_banner, |el| el.child(self.render_call_banner(cx)))
+        root.when(show_call_banner, |el| el.child(self.render_call_banner(cx)))
             .when_some(active_stage, |el, stage| {
                 let elapsed = Utc::now()
                     .timestamp()

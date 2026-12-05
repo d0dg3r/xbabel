@@ -668,7 +668,7 @@ pub struct CallMediaSurface {
     pub shared_screen: Option<CallScreenShare>,
 }
 
-/// Kind of chat the Hub is willing to store. Channels and meeting chats are rejected.
+/// Kind of chat the Hub is willing to store. Channels are rejected.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum ConversationKind {
     Direct,
@@ -701,7 +701,10 @@ impl ConversationKind {
     }
 
     pub fn is_stored(self) -> bool {
-        matches!(self, Self::Direct | Self::Group | Self::Bot)
+        matches!(
+            self,
+            Self::Direct | Self::Group | Self::Bot | Self::MeetingChat
+        )
     }
 }
 

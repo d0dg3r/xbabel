@@ -4,7 +4,9 @@
 use std::collections::HashMap;
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::process::Command;
 use std::sync::{Arc, Mutex};
+use std::thread;
 use std::time::{Duration, Instant};
 
 use serde::Deserialize;
@@ -356,6 +358,7 @@ impl TeamsSessionManager {
                 profile_dir.display()
             )));
         }
+        stop_orphaned_chromium(&profile_dir);
 
         let port = match pick_free_port() {
             Ok(port) => port,
@@ -366,14 +369,20 @@ impl TeamsSessionManager {
         };
         let command =
             teams_chromium_command(&binary, &profile_dir, port, &partition, mode, entry_url);
-        let child = match self.spawner.spawn(&command) {
+        let mut child = match self.spawner.spawn(&command) {
             Ok(child) => child,
             Err(err) => {
                 self.lock().release(&partition);
                 return Err(err);
             }
         };
-        let _ = wait_for_page_target(port, self.startup_timeout);
+        if let Err(err) = wait_for_page_target(port, self.startup_timeout)
+            && child.try_exited()
+        {
+            child.stop();
+            self.lock().release(&partition);
+            return Err(err);
+        }
 
         self.sessions.insert(
             spec.account_id.clone(),
@@ -468,4 +477,84 @@ impl Drop for TeamsSessionManager {
             self.lock().release(&partition);
         }
     }
+}
+
+fn stop_orphaned_chromium(profile_dir: &Path) {
+    let needles = profile_needles(profile_dir);
+    if needles.is_empty() {
+        return;
+    }
+    for pid in chromium_pids_for_profile(&needles) {
+        let _ = Command::new("kill")
+            .arg("-TERM")
+            .arg(pid.to_string())
+            .status();
+    }
+    let deadline = Instant::now() + Duration::from_secs(2);
+    while Instant::now() < deadline && !chromium_pids_for_profile(&needles).is_empty() {
+        thread::sleep(Duration::from_millis(50));
+    }
+    for pid in chromium_pids_for_profile(&needles) {
+        let _ = Command::new("kill")
+            .arg("-KILL")
+            .arg(pid.to_string())
+            .status();
+    }
+}
+
+fn profile_needles(profile_dir: &Path) -> Vec<String> {
+    let mut needles = Vec::new();
+    let raw = profile_dir.to_string_lossy().into_owned();
+    if raw.len() >= 12 {
+        needles.push(raw);
+    }
+    if let Ok(canonical) = profile_dir.canonicalize() {
+        let text = canonical.to_string_lossy().into_owned();
+        if text.len() >= 12 && !needles.iter().any(|needle| needle == &text) {
+            needles.push(text);
+        }
+    }
+    needles
+}
+
+fn chromium_pids_for_profile(needles: &[String]) -> Vec<i32> {
+    let mut pids = Vec::new();
+    let Ok(entries) = fs::read_dir("/proc") else {
+        return pids;
+    };
+    let self_pid = std::process::id();
+    for entry in entries.flatten() {
+        let Ok(pid) = entry.file_name().to_string_lossy().parse::<u32>() else {
+            continue;
+        };
+        if pid == self_pid {
+            continue;
+        }
+        let Ok(bytes) = fs::read(format!("/proc/{pid}/cmdline")) else {
+            continue;
+        };
+        let text = String::from_utf8_lossy(&bytes);
+        if text.contains("chrom")
+            && needles
+                .iter()
+                .any(|needle| cmdline_has_profile(&text, needle))
+        {
+            pids.push(pid as i32);
+        }
+    }
+    pids
+}
+
+fn cmdline_has_profile(cmdline: &str, profile: &str) -> bool {
+    let bytes = cmdline.as_bytes();
+    let mut start = 0;
+    while let Some(rel) = cmdline[start..].find(profile) {
+        let end = start + rel + profile.len();
+        let next = bytes.get(end).copied().unwrap_or(0);
+        if !next.is_ascii_alphanumeric() && next != b'_' && next != b'-' {
+            return true;
+        }
+        start = end;
+    }
+    false
 }

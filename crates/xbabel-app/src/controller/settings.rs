@@ -934,11 +934,7 @@ impl HubController {
         self.persist_config()
     }
 
-    pub fn toggle_mail_source(
-        &mut self,
-        source_id: &str,
-        enabled: bool,
-    ) -> Result<(), StoreError> {
+    pub fn toggle_mail_source(&mut self, source_id: &str, enabled: bool) -> Result<(), StoreError> {
         let missing = self.settings_unknown_source(source_id);
         let src = self
             .config

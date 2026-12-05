@@ -42,11 +42,16 @@ fn steady_window(window: TeamsWindow) -> SteadyTeamsWindow {
     }
 }
 
-/// `NoFreshToken` detail without `invalid_grant` / `interaction_required` still needs a sign-in window.
+/// A missing token needs the sign-in window. A refused refresh stays put, except an expired
+/// SPA refresh token (`AADSTS700084`): Microsoft requires a new sign-in from the page.
 pub(crate) fn teams_no_fresh_token_needs_sign_in(message: &str) -> bool {
-    message.contains("no fresh token")
-        && !message.contains("invalid_grant")
-        && !message.contains("interaction_required")
+    if !message.contains("no fresh token") {
+        return false;
+    }
+    if message.contains("AADSTS700084") {
+        return true;
+    }
+    !message.contains("invalid_grant") && !message.contains("interaction_required")
 }
 
 #[cfg_attr(not(test), allow(dead_code))]
@@ -385,12 +390,18 @@ impl LiveTeamsBridge for TokioLiveTeamsBridge {
                             let dir_sender = sender.clone();
                             let fetch_handle = handle.clone();
                             handle.spawn(async move {
-                                if let Ok((identity, display_name)) =
-                                    xbabel_teams::org_chat::resolve_org_search_identity(
-                                        &dir_session,
-                                    )
-                                    .await
+                                match xbabel_teams::org_chat::resolve_org_search_identity(
+                                    &dir_session,
+                                )
+                                .await
                                 {
+                                    Err(err) => {
+                                        let _ = dir_sender.send(LiveTeamsEvent::SessionFailed {
+                                            account_id: dir_account_id,
+                                            message: err.message,
+                                        });
+                                    }
+                                    Ok((identity, display_name)) => {
                                     // Page fetch keeps a non-Send chatsvc transport; run it on this worker.
                                     let fetched = tokio::task::block_in_place(|| {
                                         fetch_handle.block_on(
@@ -418,6 +429,7 @@ impl LiveTeamsBridge for TokioLiveTeamsBridge {
                                                 message: err.message,
                                             });
                                         }
+                                    }
                                     }
                                 }
                             });
@@ -957,6 +969,7 @@ impl HubController {
                 }
                 if self.teams_window_mode(account_id)
                     == TeamsWindow::Steady(SteadyTeamsWindow::SignIn)
+                    && !self.teams_spa_reauth.contains(account_id)
                 {
                     self.restart_windowless_after_sign_in(account_id);
                 }
@@ -986,12 +999,26 @@ impl HubController {
         }
     }
 
-    /// Chat got `no fresh token` without a refresh refusal: the page cache is thin, so open sign-in.
+    /// Chat could not get a token. An expired SPA refresh token keeps the sign-in window up
+    /// even while the Teams page URL still looks connected.
     pub(crate) fn note_teams_chat_token_failure(&mut self, account_id: &AccountId, message: &str) {
+        if message.contains("AADSTS700084") {
+            self.teams_spa_reauth.insert(account_id.clone());
+        }
         if !teams_no_fresh_token_needs_sign_in(message) {
             return;
         }
         self.open_sign_in_window(account_id);
+    }
+
+    /// A chat list succeeded after an expired SPA refresh, so the sign-in window can close.
+    pub(crate) fn note_teams_chat_list_recovered(&mut self, account_id: &AccountId) {
+        if !self.teams_spa_reauth.remove(account_id) {
+            return;
+        }
+        if self.teams_window_mode(account_id) == TeamsWindow::Steady(SteadyTeamsWindow::SignIn) {
+            self.restart_windowless_after_sign_in(account_id);
+        }
     }
 
     fn restart_windowless_after_sign_in(&mut self, account_id: &AccountId) {
@@ -1084,6 +1111,7 @@ impl HubController {
             bridge.detach_session(account_id);
         }
         self.teams_msal_persisted.remove(account_id);
+        self.teams_spa_reauth.remove(account_id);
         self.live_ports.remove(account_id);
         self.teams_window.remove(account_id);
         self.teams_probe_status.remove(account_id);
@@ -1802,6 +1830,69 @@ mod tests {
             "NoFreshToken without refresh refusal opens the sign-in window"
         );
         assert!(commands[1].args.iter().all(|arg| arg != "--headless=new"));
+    }
+
+    #[test]
+    fn an_expired_spa_refresh_token_keeps_the_sign_in_window_open() {
+        let spawn = RecordingProcessSpawner::with_binary("chromium-test");
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+        hub.add_teams_account("Arbeit", TeamsAccountKind::Org, ContextKind::Work)
+            .expect("org");
+        let _profiles = attach_recording_runtime(&mut hub, spawn.clone());
+        hub.open_hub(HubOpenMode::Interactive);
+        let status = Arc::new(Mutex::new(TeamsProbeStatus::Connected));
+        hub.set_teams_session_probe(Box::new(SettableSessionProbe {
+            status: Arc::clone(&status),
+        }));
+        let account_id = hub.teams_session_specs()[0].account_id.clone();
+
+        hub.note_teams_chat_token_failure(
+            &account_id,
+            "no fresh token for https://ic3.teams.office.com/Teams.AccessAsUser.All (token refresh failed in teams: invalid_grant: AADSTS700084: The refresh token was issued to a single page app (SPA)) [teams: page visible, 18 plain / 2 sealed cache entries (2 opened)]",
+        );
+        hub.apply_teams_session_probe(&account_id);
+
+        let commands = spawn.commands();
+        assert_eq!(
+            commands.len(),
+            2,
+            "a connected Teams page must not hide the sign-in window while the SPA refresh token is expired"
+        );
+        assert!(
+            commands[1]
+                .args
+                .iter()
+                .any(|arg| arg.starts_with("--app=https://teams.cloud.microsoft/")),
+            "AADSTS700084 opens the sign-in window"
+        );
+        assert!(commands[1].args.iter().all(|arg| arg != "--headless=new"));
+    }
+
+    #[test]
+    fn a_recovered_chat_list_closes_the_spa_sign_in_window() {
+        let spawn = RecordingProcessSpawner::with_binary("chromium-test");
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+        hub.add_teams_account("Arbeit", TeamsAccountKind::Org, ContextKind::Work)
+            .expect("org");
+        let _profiles = attach_recording_runtime(&mut hub, spawn.clone());
+        hub.open_hub(HubOpenMode::Interactive);
+        let account_id = hub.teams_session_specs()[0].account_id.clone();
+        hub.note_teams_chat_token_failure(
+            &account_id,
+            "no fresh token for https://ic3.teams.office.com/Teams.AccessAsUser.All (token refresh failed in teams: invalid_grant: AADSTS700084: SPA)",
+        );
+
+        hub.note_teams_chat_list_recovered(&account_id);
+
+        let commands = spawn.commands();
+        assert_eq!(
+            commands.len(),
+            3,
+            "a recovered chat list closes the sign-in window"
+        );
+        assert!(commands[2].args.iter().any(|arg| arg == "--headless=new"));
     }
 
     #[test]
@@ -3746,6 +3837,124 @@ mod tests {
             .expect("Personal live page-fetch directory search");
         assert_eq!(hits.len(), 1);
         assert_eq!(hits[0].directory_person.display_name, "Mia Keller");
+    }
+
+    struct UngrantedOrgTransport;
+
+    impl xbabel_teams::teams_engine::session::Transport for UngrantedOrgTransport {
+        fn check(
+            &self,
+        ) -> xbabel_teams::teams_engine::session::BoxFuture<
+            '_,
+            xbabel_teams::teams_engine::session::Result<()>,
+        > {
+            Box::pin(async { Ok(()) })
+        }
+
+        fn open(
+            &self,
+            _app: xbabel_teams::teams_engine::session::App,
+            _with_events: bool,
+        ) -> xbabel_teams::teams_engine::session::BoxFuture<
+            '_,
+            xbabel_teams::teams_engine::session::Result<
+                Option<xbabel_teams::teams_engine::session::OpenedTab>,
+            >,
+        > {
+            Box::pin(async move {
+                let mut channel = xbabel_teams::teams_engine::session::TabChannel::new(false);
+                tokio::spawn(async move {
+                    while let Some(cmd) = channel.commands.recv().await {
+                        cmd.respond(Ok(serde_json::json!({
+                            "result": { "value": {
+                                "noToken": true,
+                                "refreshError": "the app is not granted the scope"
+                            }}
+                        })));
+                    }
+                });
+                Ok(Some((channel.control, channel.events)))
+            })
+        }
+
+        fn wake(
+            &self,
+            _app: xbabel_teams::teams_engine::session::App,
+        ) -> xbabel_teams::teams_engine::session::BoxFuture<
+            '_,
+            xbabel_teams::teams_engine::session::Result<()>,
+        > {
+            Box::pin(async { Ok(()) })
+        }
+
+        fn diagnose(
+            &self,
+        ) -> xbabel_teams::teams_engine::session::BoxFuture<
+            '_,
+            xbabel_teams::teams_engine::session::Result<
+                xbabel_teams::teams_engine::session::Diagnosis,
+            >,
+        > {
+            Box::pin(async { Ok(xbabel_teams::teams_engine::session::Diagnosis::default()) })
+        }
+    }
+
+    #[test]
+    fn live_org_session_shows_an_error_when_its_identity_cannot_be_resolved() {
+        use std::sync::{Arc, Mutex};
+        use xbabel_teams::teams_engine::session::Transport;
+
+        let spawn = RecordingProcessSpawner::with_binary("chromium-test");
+        let mut hub = hub_with_org_and_personal();
+        let _profiles = attach_recording_runtime(&mut hub, spawn);
+        let evals = Arc::new(Mutex::new(Vec::new()));
+        let runtime = Arc::new(
+            tokio::runtime::Builder::new_multi_thread()
+                .enable_all()
+                .build()
+                .expect("tokio runtime"),
+        );
+        let (tx, rx) = tokio::sync::mpsc::unbounded_channel();
+        let bridge = TokioLiveTeamsBridge::with_connector(
+            runtime.handle().clone(),
+            tx,
+            Arc::new(move |spec, _port| {
+                let evals = Arc::clone(&evals);
+                Box::pin(async move {
+                    match spec.kind {
+                        TeamsAccountKind::Org => {
+                            let t: Arc<dyn Transport> = Arc::new(UngrantedOrgTransport);
+                            xbabel_teams::library_sessions::TeamsLibrarySession::connect_org_with_transports(
+                                spec.account_id,
+                                Arc::clone(&t),
+                                t,
+                            )
+                            .await
+                        }
+                        TeamsAccountKind::Personal => {
+                            let t: Arc<dyn Transport> =
+                                Arc::new(PersonalPageFetchFakeTransport { evals });
+                            xbabel_teams::library_sessions::TeamsLibrarySession::connect_personal_with_transport(
+                                spec.account_id,
+                                t,
+                            )
+                            .await
+                        }
+                    }
+                })
+            }),
+        )
+        .with_live_chat_sessions();
+        hub.attach_live_teams_bridge(Box::new(bridge), rx);
+        hub.open_hub(HubOpenMode::Interactive);
+
+        let deadline = std::time::Instant::now() + Duration::from_secs(5);
+        while hub.chat_error().is_none() && std::time::Instant::now() < deadline {
+            hub.pump_live_teams_events();
+            std::thread::sleep(Duration::from_millis(5));
+        }
+
+        assert!(hub.chat_error().is_some());
     }
 
     #[test]

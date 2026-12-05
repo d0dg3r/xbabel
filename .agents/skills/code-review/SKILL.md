@@ -59,6 +59,8 @@ Each smell reads *what it is* → *how to fix*; match it against the diff:
 
 Issue both sub-agent calls together, in the foreground, and aggregate the reports they return.
 
+Both sub-agents always run on **Grok**. Set `model` to the latest Grok slug in the session's available models, high tier (`grok-4.7-high` while that slug exists). Never Composer, Claude, Gemini, or GPT for these two reviews. If the user names another Grok tier, use that tier.
+
 **Standards sub-agent prompt** should include:
 
 - The full diff command and commit list.

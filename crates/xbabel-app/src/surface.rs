@@ -1330,6 +1330,8 @@ pub fn settings_chrome() -> &'static [SurfaceColor] {
         SurfaceColor::Opaque(0xE0_B6_5B),
         SurfaceColor::Opaque(0x3F_B9_7C),
         SurfaceColor::Opaque(0xE0_9F_3E),
+        SurfaceColor::Wash(0xE09F_3E1F),
+        SurfaceColor::Wash(0xE09F_3E4D),
         SurfaceColor::Opaque(0xE0_5D_5D),
     ]
 }
@@ -3876,8 +3878,14 @@ mod tests {
         assert_eq!(calls.stage_bg, SurfaceColor::Opaque(0x0A_0C_0F));
         assert_eq!(calls.tile_bg, SurfaceColor::Opaque(0x14_18_1F));
         assert_eq!(calls.card_bg, SurfaceColor::Opaque(0x19_1E_27));
-        assert_eq!(calls.floating_dock_bg, ObsidianElevation::PopoverBackdrop.color());
-        assert_eq!(calls.overlay_chip_bg, ObsidianElevation::PopoverBackdrop.color());
+        assert_eq!(
+            calls.floating_dock_bg,
+            ObsidianElevation::PopoverBackdrop.color()
+        );
+        assert_eq!(
+            calls.overlay_chip_bg,
+            ObsidianElevation::PopoverBackdrop.color()
+        );
         assert_eq!(calls.selected_row_bg, SurfaceColor::Opaque(0x24_2B_38));
         assert_eq!(calls.border_subtle, ObsidianBorder::Subtle.color());
         assert_eq!(calls.border_default, ObsidianBorder::Default.color());
@@ -3942,7 +3950,10 @@ mod tests {
             obsidian.active_tint,
             obsidian.active_border,
         ] {
-            assert!(allowed.contains(&color), "missing {color:?} in settings_chrome");
+            assert!(
+                allowed.contains(&color),
+                "missing {color:?} in settings_chrome"
+            );
         }
         for enabled in [false, true] {
             let sw = settings_switch_paint(enabled);
@@ -3957,5 +3968,17 @@ mod tests {
                 assert!(allowed.contains(&bg));
             }
         }
+    }
+
+    #[test]
+    fn settings_chrome_contains_the_account_error_banner() {
+        let allowed = settings_chrome();
+        let warn = status_banner_paint(StatusRole::Warning);
+        assert!(
+            allowed.contains(&warn.background),
+            "account error banner background {warn:?}"
+        );
+        assert!(allowed.contains(&warn.border));
+        assert!(allowed.contains(&warn.text));
     }
 }

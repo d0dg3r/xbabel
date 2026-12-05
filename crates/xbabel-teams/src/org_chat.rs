@@ -15,7 +15,7 @@ use chatsvc::{
 };
 use chrono::{DateTime, Utc};
 use serde_json::{Value, json};
-use session::{ApiResponse, Request};
+use session::{ApiResponse, Method, Request, SPACES, Scope};
 use xbabel_core::{
     AccountId, ChannelSummary, ChatLine, ChatProvider, ContextKind, ConversationKind,
     ConversationSummary, DirectoryPerson, MessagePart, Participant, ProviderError, ReadReceipt,
@@ -189,6 +189,7 @@ struct OrgPagingState {
     next_url: Option<String>,
     pages_loaded: u32,
     conversations: Vec<ConversationSummary>,
+    activity: HashMap<String, i64>,
 }
 
 #[derive(Clone, Debug)]
@@ -474,11 +475,16 @@ impl TeamsOrgLibraryChat {
         .await
         .err()
         .map(|err| err.message);
+        let title_error =
+            enrich_missing_titles(transport.clone(), region, &mut conversations, signed_in_mri)
+                .await
+                .err()
+                .map(|err| err.message);
         let channels = channel_summaries_from_conversations(&page.conversations, &account_id);
         let mut provider =
             Self::connected_with_channels(account_id, conversations.clone(), channels);
         provider.my_user_id = signed_in_mri.to_owned();
-        provider.profile_error = profile_error;
+        provider.profile_error = profile_error.or(title_error);
         provider.paging = Some(OrgPaging {
             transport,
             runtime,
@@ -487,6 +493,7 @@ impl TeamsOrgLibraryChat {
                 next_url: page.next_url,
                 pages_loaded: 1,
                 conversations: conversations.clone(),
+                activity: last_message_epochs(&page.conversations).collect(),
             })),
         });
         Ok(provider)
@@ -583,29 +590,37 @@ impl TeamsOrgLibraryChat {
         let region = paging.region.clone();
         let account_id = self.account_id.clone();
         let my_user_id = self.my_user_id.clone();
-        let (summaries, next_url) = run_on_runtime(&paging.runtime, move || async move {
-            let listing = ChatListing::with_transport(transport.clone(), &region);
-            let url = listing.first_page_url(50);
-            let page = listing
-                .page(&url)
-                .await
-                .map_err(|err| ProviderError::new(err.to_string()))?;
-            let mut summaries =
-                summaries_from_conversations(&page.conversations, &account_id, ContextKind::Work);
-            enrich_direct_emails(
-                transport,
-                &region,
-                &page.conversations,
-                &mut summaries,
-                &my_user_id,
-            )
-            .await?;
-            Ok((summaries, page.next_url))
-        })?;
+        let (summaries, next_url, activity) =
+            run_on_runtime(&paging.runtime, move || async move {
+                let listing = ChatListing::with_transport(transport.clone(), &region);
+                let url = listing.first_page_url(50);
+                let page = listing
+                    .page(&url)
+                    .await
+                    .map_err(|err| ProviderError::new(err.to_string()))?;
+                let mut summaries = summaries_from_conversations(
+                    &page.conversations,
+                    &account_id,
+                    ContextKind::Work,
+                );
+                enrich_direct_emails(
+                    transport.clone(),
+                    &region,
+                    &page.conversations,
+                    &mut summaries,
+                    &my_user_id,
+                )
+                .await?;
+                enrich_missing_titles(transport, &region, &mut summaries, &my_user_id).await?;
+                let activity: Vec<(String, i64)> =
+                    last_message_epochs(&page.conversations).collect();
+                Ok((summaries, page.next_url, activity))
+            })?;
         let mut state = paging.state.lock().expect("Org-Paging");
         state.pages_loaded = 1;
         state.next_url = next_url;
         state.conversations = summaries.clone();
+        state.activity.extend(activity);
         Ok(summaries)
     }
 }
@@ -635,12 +650,16 @@ impl ChatProvider for TeamsOrgLibraryChat {
         self.profile_error.clone()
     }
 
+    fn syncs_older_conversation_pages(&self) -> bool {
+        true
+    }
+
     fn has_conversation_page(&self, page: u32) -> bool {
         let Some(paging) = &self.paging else {
             return false;
         };
         let state = paging.state.lock().expect("Org-Paging");
-        (1..=xbabel_core::CONVERSATION_ARCHIVE_PAGE_CAP).contains(&page)
+        page >= 1
             && state.pages_loaded > 0
             && (page <= state.pages_loaded
                 || (page == state.pages_loaded + 1 && state.next_url.is_some()))
@@ -671,26 +690,34 @@ impl ChatProvider for TeamsOrgLibraryChat {
         let region = paging.region.clone();
         let account_id = self.account_id.clone();
         let my_user_id = self.my_user_id.clone();
-        let (summaries, next_url) = run_on_runtime(&paging.runtime, move || async move {
-            let page = ChatListing::with_transport(transport.clone(), &region)
-                .page(&url)
-                .await
-                .map_err(|err| ProviderError::new(err.to_string()))?;
-            let mut summaries =
-                summaries_from_conversations(&page.conversations, &account_id, ContextKind::Work);
-            enrich_direct_emails(
-                transport,
-                &region,
-                &page.conversations,
-                &mut summaries,
-                &my_user_id,
-            )
-            .await?;
-            Ok((summaries, page.next_url))
-        })?;
+        let (summaries, next_url, activity) =
+            run_on_runtime(&paging.runtime, move || async move {
+                let page = ChatListing::with_transport(transport.clone(), &region)
+                    .page(&url)
+                    .await
+                    .map_err(|err| ProviderError::new(err.to_string()))?;
+                let mut summaries = summaries_from_conversations(
+                    &page.conversations,
+                    &account_id,
+                    ContextKind::Work,
+                );
+                enrich_direct_emails(
+                    transport.clone(),
+                    &region,
+                    &page.conversations,
+                    &mut summaries,
+                    &my_user_id,
+                )
+                .await?;
+                enrich_missing_titles(transport, &region, &mut summaries, &my_user_id).await?;
+                let activity: Vec<(String, i64)> =
+                    last_message_epochs(&page.conversations).collect();
+                Ok((summaries, page.next_url, activity))
+            })?;
         let mut state = paging.state.lock().expect("Org-Paging");
         state.pages_loaded = page;
         state.next_url = next_url;
+        state.activity.extend(activity);
         Ok(summaries)
     }
 
@@ -699,16 +726,30 @@ impl ChatProvider for TeamsOrgLibraryChat {
             .get(conversation_id)
             .copied()
             .map(|arrival_ms| arrival_ms / 1000)
+            .or_else(|| {
+                let paging = self.paging.as_ref()?;
+                let state = paging.state.lock().expect("Org-Paging");
+                state.activity.get(conversation_id).copied()
+            })
     }
 
     fn latest_messages(&self, conversation_id: &str) -> Result<Vec<ChatLine>, ProviderError> {
         if let Some(message) = &self.history_error {
             return Err(ProviderError::new(message.clone()));
         }
-        self.histories
-            .get(conversation_id)
-            .cloned()
-            .ok_or_else(|| ProviderError::new("Org-Conversation-Verlauf fehlt"))
+        if let Some(lines) = self.histories.get(conversation_id) {
+            return Ok(lines.clone());
+        }
+        let Some(paging) = &self.paging else {
+            return Err(ProviderError::new("Org-Conversation-Verlauf fehlt"));
+        };
+        let transport = paging.transport.clone();
+        let region = paging.region.clone();
+        let my_user_id = self.my_user_id.clone();
+        let conversation_id = conversation_id.to_owned();
+        run_on_runtime(&paging.runtime, move || async move {
+            latest_org_messages_for(transport, &conversation_id, &region, &my_user_id).await
+        })
     }
 
     fn send_text(&mut self, conversation_id: &str, text: &str) -> Result<(), ProviderError> {
@@ -1011,11 +1052,13 @@ pub async fn open_org_directory_person_for_session(
 }
 
 /// Resolve the live Org user & tenant identity (`SearchIdentity`, display name) over Graph.
+/// A tenant that does not grant Graph `User.Read` to the Teams web app falls back to the
+/// Teams middle-tier tenant list, which carries the same user and tenant ids.
 pub async fn resolve_org_search_identity(
     session: &session::Session,
 ) -> Result<(SearchIdentity, String), ProviderError> {
     let scope = session::Scope::graph("User.Read");
-    let me = session
+    let me = match session
         .request(
             session::Method::Get,
             "https://graph.microsoft.com/v1.0/me?$select=id,displayName",
@@ -1023,7 +1066,14 @@ pub async fn resolve_org_search_identity(
             None,
         )
         .await
-        .map_err(|err| ProviderError::new(err.to_string()))?;
+    {
+        Ok(me) => me,
+        Err(graph_err) => {
+            return teams_tenant_identity(session)
+                .await
+                .map_err(|_| ProviderError::new(graph_err.to_string()));
+        }
+    };
     let user_id = me
         .body
         .get("id")
@@ -1057,6 +1107,46 @@ pub async fn resolve_org_search_identity(
             .to_owned()
     };
     Ok((SearchIdentity { user_id, tenant_id }, display_name))
+}
+
+async fn teams_tenant_identity(
+    session: &session::Session,
+) -> Result<(SearchIdentity, String), ProviderError> {
+    let tenants = session
+        .request(
+            session::Method::Get,
+            "https://teams.cloud.microsoft/api/mt/emea/beta/users/tenants",
+            &session::token_plane::TokenPlane::work_spaces_scope(),
+            None,
+        )
+        .await
+        .map_err(|err| ProviderError::new(err.to_string()))?;
+    let home = tenants
+        .body
+        .as_array()
+        .into_iter()
+        .flatten()
+        .find(|row| match session.tenant() {
+            Some(tenant) => row["tenantId"]
+                .as_str()
+                .is_some_and(|id| id.eq_ignore_ascii_case(tenant)),
+            None => true,
+        })
+        .ok_or_else(|| ProviderError::new("Teams-Tenant-Liste ohne passenden Tenant"))?;
+    let field = |name: &str| {
+        home[name]
+            .as_str()
+            .filter(|id| !id.is_empty())
+            .map(str::to_owned)
+            .ok_or_else(|| ProviderError::new(format!("Teams-Tenant-Liste ohne {name}")))
+    };
+    Ok((
+        SearchIdentity {
+            user_id: field("userId")?,
+            tenant_id: field("tenantId")?,
+        },
+        String::new(),
+    ))
 }
 
 /// Search Org people via live `SubstrateSearch` on a `session::Session` and map hits to **DirectoryPerson**.
@@ -1751,6 +1841,16 @@ struct SessionPageTransport {
 
 impl MessageTransport for SessionPageTransport {
     async fn send(&self, request: Request) -> chatsvc::Result<ApiResponse> {
+        if request.url.contains("/api/mt/") {
+            return CsaTransport::send(
+                &chatsvc::pins::SessionTransport::with_scope(
+                    &self.session,
+                    Scope::new(SPACES, "user_impersonation"),
+                ),
+                request,
+            )
+            .await;
+        }
         chatsvc::messages::SessionMessageTransport::new(&self.session)
             .send(request)
             .await
@@ -1763,6 +1863,107 @@ impl<T: MessageTransport + Sync> CsaTransport for AsCsa<T> {
     async fn send(&self, request: Request) -> chatsvc::Result<ApiResponse> {
         MessageTransport::send(&self.0, request).await
     }
+}
+
+async fn enrich_missing_titles<T>(
+    transport: T,
+    region: &str,
+    summaries: &mut [ConversationSummary],
+    my_user_id: &str,
+) -> Result<(), ProviderError>
+where
+    T: MessageTransport + Clone + Sync,
+{
+    let untitled: Vec<String> = summaries
+        .iter()
+        .filter(|summary| summary.title.trim().is_empty())
+        .map(|summary| summary.id.clone())
+        .collect();
+    if untitled.is_empty() {
+        return Ok(());
+    }
+    let listing = ChatListing::with_transport(transport.clone(), region);
+    let mut profile_ids = Vec::new();
+    let mut peers_by_chat = HashMap::new();
+    for id in untitled {
+        let thread = listing
+            .thread(&id)
+            .await
+            .map_err(|err| ProviderError::new(err.to_string()))?;
+        let peers = other_member_ids(&thread, my_user_id);
+        for peer in &peers {
+            if !profile_ids.contains(peer) {
+                profile_ids.push(peer.clone());
+            }
+        }
+        peers_by_chat.insert(id, peers);
+    }
+    if profile_ids.is_empty() {
+        return Ok(());
+    }
+    let (org_ids, full_mris): (Vec<String>, Vec<String>) =
+        profile_ids.into_iter().partition(|id| !id.contains(':'));
+    let mut profiles = Vec::new();
+    if !org_ids.is_empty() {
+        profiles.extend(
+            UserProfiles::with_transport(AsCsa(transport.clone()), region)
+                .fetch(&org_ids)
+                .await
+                .map_err(|err| ProviderError::new(err.to_string()))?,
+        );
+    }
+    if !full_mris.is_empty() {
+        profiles.extend(fetch_profiles_by_mri(transport, region, &full_mris).await?);
+    }
+    let names: HashMap<String, String> = profiles
+        .into_iter()
+        .filter_map(|profile| {
+            let name = profile
+                .display_name
+                .filter(|name| !name.trim().is_empty())?;
+            Some((profile.user_id, name))
+        })
+        .collect();
+    for summary in summaries.iter_mut() {
+        if !summary.title.trim().is_empty() {
+            continue;
+        }
+        let Some(peers) = peers_by_chat.get(&summary.id) else {
+            continue;
+        };
+        let title = peers
+            .iter()
+            .filter_map(|peer| names.get(peer))
+            .cloned()
+            .collect::<Vec<_>>()
+            .join(", ");
+        if !title.is_empty() {
+            summary.title = title;
+        }
+    }
+    Ok(())
+}
+
+fn other_member_ids(thread: &Value, my_user_id: &str) -> Vec<String> {
+    thread
+        .get("members")
+        .and_then(Value::as_array)
+        .map(|members| {
+            members
+                .iter()
+                .filter_map(|member| {
+                    let mri = member
+                        .get("id")
+                        .and_then(Value::as_str)
+                        .filter(|mri| !mri.is_empty())?;
+                    if is_signed_in_mri(mri, my_user_id) {
+                        return None;
+                    }
+                    Some(profile_key(mri))
+                })
+                .collect()
+        })
+        .unwrap_or_default()
 }
 
 async fn enrich_direct_emails<T>(
@@ -1836,12 +2037,50 @@ fn is_signed_in_mri(mri: &str, my_user_id: &str) -> bool {
     !mine.is_empty() && (mri == mine || object_id_from_mri(mri) == object_id_from_mri(mine))
 }
 
+fn profile_key(mri: &str) -> String {
+    mri.strip_prefix("8:orgid:")
+        .filter(|id| !id.is_empty())
+        .map(str::to_owned)
+        .unwrap_or_else(|| mri.to_owned())
+}
+
+async fn fetch_profiles_by_mri<T: MessageTransport + Sync>(
+    transport: T,
+    region: &str,
+    mris: &[String],
+) -> Result<Vec<chatsvc::UserProfile>, ProviderError> {
+    let url = format!(
+        "https://teams.cloud.microsoft/api/mt/{region}/beta/users/fetchShortProfile?isMailAddress=false&enableGuest=true&includeIBBarredUsers=true&skypeTeamsInfo=true"
+    );
+    let mut profiles = Vec::new();
+    for mri in mris {
+        let answer = transport
+            .send(Request::with_body(Method::Post, url.clone(), json!([mri])))
+            .await
+            .map_err(|err| ProviderError::new(err.to_string()))?;
+        if !answer.is_success() {
+            continue;
+        }
+        profiles.extend(chatsvc::user_profiles::parse_user_profiles(&answer.body));
+    }
+    Ok(profiles)
+}
+
 fn object_id_from_mri(mri: &str) -> String {
     mri.strip_prefix("8:orgid:")
         .or_else(|| mri.strip_prefix("8:live:"))
         .filter(|id| !id.is_empty())
         .unwrap_or(mri)
         .to_owned()
+}
+
+pub(crate) fn last_message_epochs(rows: &[Value]) -> impl Iterator<Item = (String, i64)> + '_ {
+    rows.iter().filter_map(|row| {
+        let id = row.get("id")?.as_str()?;
+        let arrived = row.pointer("/lastMessage/originalarrivaltime")?.as_str()?;
+        let arrived = DateTime::parse_from_rfc3339(arrived).ok()?;
+        Some((id.to_owned(), arrived.timestamp()))
+    })
 }
 
 fn summaries_from_conversations(
@@ -1917,10 +2156,11 @@ fn topic_title(row: &Value) -> String {
 }
 
 fn latest_line(row: &Value) -> String {
-    row["lastMessage"]["content"]
-        .as_str()
-        .unwrap_or("")
-        .to_string()
+    let message_type = row["lastMessage"]["messagetype"].as_str().unwrap_or("");
+    if message_type.starts_with("ThreadActivity/") || message_type.starts_with("Control/") {
+        return String::new();
+    }
+    plain_chat_body(row["lastMessage"]["content"].as_str().unwrap_or(""))
 }
 
 fn unread_count(row: &Value) -> u32 {

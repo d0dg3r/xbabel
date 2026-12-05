@@ -37,5 +37,6 @@ Current specs:
 - [Hub Reference Surfaces](hub-reference-surfaces/spec.md)
 - [Live Telephony](telephony-live/spec.md)
 - [Hub Obsidian Craft UI](hub-obsidian-craft/spec.md)
+- [Tray Window](tray-window/spec.md) (`ready-for-agent`)
 
 See [docs/agents/issue-tracker.md](../agents/issue-tracker.md) for status conventions.

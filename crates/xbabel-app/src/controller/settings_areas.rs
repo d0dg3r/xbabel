@@ -196,7 +196,7 @@ impl HubController {
             SettingsArea::Accounts => SettingsSurfacePage::AccountStudio,
             SettingsArea::Devices => SettingsSurfacePage::Devices,
             SettingsArea::Notifications | SettingsArea::Startup | SettingsArea::Sync => {
-                return SettingsPageShape::Flat
+                return SettingsPageShape::Flat;
             }
             SettingsArea::Hub | SettingsArea::Babelfish | SettingsArea::HubBackup => {
                 SettingsSurfacePage::Studio

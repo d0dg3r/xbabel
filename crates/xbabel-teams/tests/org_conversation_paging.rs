@@ -170,7 +170,7 @@ fn linked_page(id: &str, title: &str, next: Option<&str>) -> (u16, Value) {
 }
 
 #[test]
-fn org_paging_stops_after_five_pages() {
+fn org_paging_follows_a_page_past_the_old_five_page_cap() {
     let runtime = tokio::runtime::Builder::new_multi_thread()
         .enable_all()
         .build()
@@ -218,10 +218,12 @@ fn org_paging_stops_after_five_pages() {
             .unwrap_or_else(|_| panic!("Org page {page}"));
     }
 
-    assert!(!provider.has_conversation_page(6));
-    assert!(provider.list_conversation_page(6).is_err());
+    let sixth = provider
+        .list_conversation_page(6)
+        .expect("Org page past the old cap");
+    assert_eq!(sixth[0].title, "Page Six");
     assert!(
-        !transport
+        transport
             .urls()
             .iter()
             .any(|url| url == "https://chatsvc.test/page-6")
@@ -523,7 +525,7 @@ fn org_older_page_sets_the_direct_participant_email() {
 }
 
 #[test]
-fn org_older_page_leaves_meeting_chats_out_of_the_conversation_list() {
+fn org_older_page_keeps_a_meeting_chat_in_the_conversation_list() {
     let runtime = tokio::runtime::Builder::new_multi_thread()
         .enable_all()
         .build()
@@ -562,8 +564,11 @@ fn org_older_page_leaves_meeting_chats_out_of_the_conversation_list() {
         ))
         .expect("first Org page");
     let older = provider.list_conversation_page(2).expect("older Org page");
-    assert_eq!(older.len(), 1);
-    assert_eq!(older[0].id, "19:grace_me@unq.gbl.spaces");
+    assert_eq!(older.len(), 2);
+    assert_eq!(older[0].id, "19:meet@thread.v2");
+    assert_eq!(older[0].kind, xbabel_core::ConversationKind::MeetingChat);
+    assert_eq!(older[0].title, "Sprint");
+    assert_eq!(older[1].id, "19:grace_me@unq.gbl.spaces");
 }
 
 #[test]
@@ -766,4 +771,306 @@ fn org_refresh_page_one_replaces_the_list_and_drops_a_stale_older_page() {
         transport.urls(),
         vec![FIRST_PAGE_URL, "https://chatsvc.test/older", FIRST_PAGE_URL,]
     );
+}
+
+#[test]
+fn org_opening_a_listed_chat_fetches_its_messages() {
+    let runtime = tokio::runtime::Builder::new_multi_thread()
+        .enable_all()
+        .build()
+        .expect("tokio runtime");
+    let transport = SharedScript::new(vec![
+        (
+            200,
+            json!({
+                "conversations": [direct("19:ada_me@unq.gbl.spaces", "Ada Lovelace")],
+                "_metadata": {}
+            }),
+        ),
+        (
+            200,
+            json!({
+                "messages": [
+                    { "id": "2000", "content": "newest line", "messagetype": "Text" },
+                    { "id": "1000", "content": "older line", "messagetype": "Text" }
+                ],
+                "_metadata": {}
+            }),
+        ),
+    ]);
+    let provider = runtime
+        .block_on(TeamsOrgLibraryChat::fetch_with_transport(
+            transport,
+            AccountId("teams-org".into()),
+            "emea",
+            "account-mri",
+        ))
+        .expect("first Org page");
+
+    let lines = provider
+        .latest_messages("19:ada_me@unq.gbl.spaces")
+        .expect("history on open");
+
+    assert_eq!(
+        lines
+            .iter()
+            .map(|line| line.body.as_str())
+            .collect::<Vec<_>>(),
+        vec!["older line", "newest line"]
+    );
+}
+
+#[tokio::test]
+async fn org_list_preview_drops_html_tags() {
+    let mut row = direct("19:ada_me@unq.gbl.spaces", "Ada Lovelace");
+    row["lastMessage"]["content"] = json!("<p>Ship the hub</p>");
+    let transport = SharedScript::new(vec![(
+        200,
+        json!({ "conversations": [row], "_metadata": {} }),
+    )]);
+
+    let provider = TeamsOrgLibraryChat::fetch_with_transport(
+        transport,
+        AccountId("teams-org".into()),
+        "emea",
+        "account-mri",
+    )
+    .await
+    .expect("first Org page");
+
+    assert_eq!(
+        provider.list_conversations().expect("page 1")[0].latest_line,
+        "Ship the hub"
+    );
+}
+
+#[tokio::test]
+async fn org_list_preview_leaves_a_member_event_out() {
+    let mut row = direct("19:ada_me@unq.gbl.spaces", "Ada Lovelace");
+    row["lastMessage"] = json!({
+        "messagetype": "ThreadActivity/AddMember",
+        "content": "<addmember><eventtime>1763470900000</eventtime><target>8:orgid:ada</target></addmember>"
+    });
+    let transport = SharedScript::new(vec![(
+        200,
+        json!({ "conversations": [row], "_metadata": {} }),
+    )]);
+
+    let provider = TeamsOrgLibraryChat::fetch_with_transport(
+        transport,
+        AccountId("teams-org".into()),
+        "emea",
+        "account-mri",
+    )
+    .await
+    .expect("first Org page");
+
+    assert_eq!(
+        provider.list_conversations().expect("page 1")[0].latest_line,
+        ""
+    );
+}
+
+#[tokio::test]
+async fn org_list_knows_when_the_last_message_arrived() {
+    let mut row = direct("19:ada_me@unq.gbl.spaces", "Ada Lovelace");
+    row["lastMessage"]["originalarrivaltime"] = json!("2026-12-01T10:00:00.000Z");
+    let transport = SharedScript::new(vec![(
+        200,
+        json!({ "conversations": [row], "_metadata": {} }),
+    )]);
+
+    let provider = TeamsOrgLibraryChat::fetch_with_transport(
+        transport,
+        AccountId("teams-org".into()),
+        "emea",
+        "account-mri",
+    )
+    .await
+    .expect("first Org page");
+
+    assert_eq!(
+        provider.latest_message_epoch_secs("19:ada_me@unq.gbl.spaces"),
+        Some(1_796_119_200)
+    );
+}
+
+#[tokio::test]
+async fn org_untitled_direct_takes_the_other_members_profile_name() {
+    let mut row = direct("19:ada_me@unq.gbl.spaces", "");
+    row["lastMessage"] = json!({});
+    let transport = SharedScript::new(vec![
+        (200, json!({ "conversations": [row], "_metadata": {} })),
+        (
+            200,
+            json!({
+                "members": [
+                    {"id": "8:orgid:me", "role": "Admin"},
+                    {"id": "8:orgid:ada", "role": "Admin"}
+                ]
+            }),
+        ),
+        (
+            200,
+            json!({"value": [
+                {"mri": "8:orgid:ada", "objectId": "ada", "displayName": "Ada Lovelace"}
+            ]}),
+        ),
+    ]);
+
+    let provider = TeamsOrgLibraryChat::fetch_with_transport(
+        transport,
+        AccountId("teams-org".into()),
+        "emea",
+        "8:orgid:me",
+    )
+    .await
+    .expect("first Org page");
+
+    assert_eq!(
+        provider.list_conversations().expect("page 1")[0].title,
+        "Ada Lovelace"
+    );
+}
+
+#[tokio::test]
+async fn org_untitled_group_names_every_other_member() {
+    let row = json!({
+        "id": "19:group@thread.v2",
+        "threadProperties": { "productThreadType": "Chat", "topic": "" },
+        "properties": { "alerts": "0" },
+        "lastMessage": {}
+    });
+    let transport = SharedScript::new(vec![
+        (200, json!({ "conversations": [row], "_metadata": {} })),
+        (
+            200,
+            json!({
+                "members": [
+                    {"id": "8:orgid:me", "role": "Admin"},
+                    {"id": "8:orgid:ada", "role": "Admin"},
+                    {"id": "8:orgid:grace", "role": "Admin"}
+                ]
+            }),
+        ),
+        (
+            200,
+            json!({"value": [
+                {"mri": "8:orgid:ada", "objectId": "ada", "displayName": "Ada Lovelace"},
+                {"mri": "8:orgid:grace", "objectId": "grace", "displayName": "Grace Hopper"}
+            ]}),
+        ),
+    ]);
+
+    let provider = TeamsOrgLibraryChat::fetch_with_transport(
+        transport,
+        AccountId("teams-org".into()),
+        "emea",
+        "8:orgid:me",
+    )
+    .await
+    .expect("first Org page");
+
+    assert_eq!(
+        provider.list_conversations().expect("page 1")[0].title,
+        "Ada Lovelace, Grace Hopper"
+    );
+}
+
+#[tokio::test]
+async fn org_untitled_direct_names_a_personal_member_by_its_live_mri() {
+    let mut row = direct("19:ada_me@unq.gbl.spaces", "");
+    row["lastMessage"] = json!({});
+    let transport = SharedScript::new(vec![
+        (200, json!({ "conversations": [row], "_metadata": {} })),
+        (
+            200,
+            json!({
+                "members": [
+                    {"id": "8:orgid:me", "role": "Admin"},
+                    {"id": "8:live:ada", "role": "Admin"}
+                ]
+            }),
+        ),
+        (
+            200,
+            json!({"value": [
+                {"mri": "8:live:ada", "displayName": "Ada Lovelace"}
+            ]}),
+        ),
+    ]);
+    let seen = transport.clone();
+
+    let provider = TeamsOrgLibraryChat::fetch_with_transport(
+        transport,
+        AccountId("teams-org".into()),
+        "emea",
+        "8:orgid:me",
+    )
+    .await
+    .expect("first Org page");
+
+    assert_eq!(
+        provider.list_conversations().expect("page 1")[0].title,
+        "Ada Lovelace"
+    );
+    assert!(
+        seen.bodies()
+            .iter()
+            .any(|body| body == &json!(["8:live:ada"])),
+        "profile lookup must keep the live MRI"
+    );
+}
+
+#[tokio::test]
+async fn org_untitled_direct_keeps_its_name_when_another_profile_lookup_fails() {
+    let mut ada = direct("19:ada_me@unq.gbl.spaces", "");
+    ada["lastMessage"] = json!({});
+    let mut other = direct("19:other_me@unq.gbl.spaces", "");
+    other["lastMessage"] = json!({});
+    let transport = SharedScript::new(vec![
+        (
+            200,
+            json!({ "conversations": [ada, other], "_metadata": {} }),
+        ),
+        (
+            200,
+            json!({"members": [
+                {"id": "8:orgid:me", "role": "Admin"},
+                {"id": "8:orgid:ada", "role": "Admin"}
+            ]}),
+        ),
+        (
+            200,
+            json!({"members": [
+                {"id": "8:orgid:me", "role": "Admin"},
+                {"id": "8:live:bad", "role": "Admin"}
+            ]}),
+        ),
+        (
+            200,
+            json!({"value": [
+                {"mri": "8:orgid:ada", "objectId": "ada", "displayName": "Ada Lovelace"}
+            ]}),
+        ),
+        (400, json!({"error": "bad mri"})),
+    ]);
+
+    let provider = TeamsOrgLibraryChat::fetch_with_transport(
+        transport,
+        AccountId("teams-org".into()),
+        "emea",
+        "8:orgid:me",
+    )
+    .await
+    .expect("first Org page");
+
+    let ada_title = provider
+        .list_conversations()
+        .expect("page 1")
+        .into_iter()
+        .find(|chat| chat.id == "19:ada_me@unq.gbl.spaces")
+        .expect("ada")
+        .title;
+    assert_eq!(ada_title, "Ada Lovelace");
 }

@@ -362,8 +362,8 @@ impl XbabelHubView {
             .bg(Self::settings_rgba(surface::settings_card()))
             .border_1()
             .border_color(Self::settings_rgba(
-    surface::settings_obsidian_surface().border_default,
-))
+                surface::settings_obsidian_surface().border_default,
+            ))
             .gap_3()
             .child(
                 h_flex()
@@ -4065,8 +4065,8 @@ impl XbabelHubView {
             .bg(Self::settings_rgba(surface::settings_card()))
             .border_1()
             .border_color(Self::settings_rgba(
-    surface::settings_obsidian_surface().border_default,
-))
+                surface::settings_obsidian_surface().border_default,
+            ))
             .gap_3()
             .child(self.devices_switch_row(
                 "startup-login",
@@ -4145,8 +4145,8 @@ impl XbabelHubView {
             .bg(Self::settings_rgba(surface::settings_card()))
             .border_1()
             .border_color(Self::settings_rgba(
-    surface::settings_obsidian_surface().border_default,
-))
+                surface::settings_obsidian_surface().border_default,
+            ))
             .gap_3()
             .child(self.sync_interval_row(
                 "sync-interval",
@@ -4230,8 +4230,8 @@ impl XbabelHubView {
             .bg(Self::settings_rgba(surface::settings_card()))
             .border_1()
             .border_color(Self::settings_rgba(
-    surface::settings_obsidian_surface().border_default,
-))
+                surface::settings_obsidian_surface().border_default,
+            ))
             .gap_3()
             .child(self.devices_switch_row(
                 "notifications-sound",
@@ -4269,8 +4269,8 @@ impl XbabelHubView {
             .bg(Self::settings_rgba(surface::settings_card()))
             .border_1()
             .border_color(Self::settings_rgba(
-    surface::settings_obsidian_surface().border_default,
-))
+                surface::settings_obsidian_surface().border_default,
+            ))
             .gap_3()
             .child(
                 self.devices_choice_row(
@@ -4412,8 +4412,8 @@ impl XbabelHubView {
             .bg(Self::settings_rgba(surface::settings_card()))
             .border_1()
             .border_color(Self::settings_rgba(
-    surface::settings_obsidian_surface().border_default,
-))
+                surface::settings_obsidian_surface().border_default,
+            ))
             .gap_3()
             .child(
                 div()

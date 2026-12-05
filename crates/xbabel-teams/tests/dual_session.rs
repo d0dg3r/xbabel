@@ -1,14 +1,20 @@
 use std::io::{Read, Write};
 use std::net::TcpListener;
 use std::path::PathBuf;
+use std::sync::{Arc, Mutex};
 use std::thread;
+use std::time::Duration;
 
 use serde_json::json;
-use xbabel_core::{AccountId, ContextKind, ProviderKind, SessionHealth, stage_partition_name};
+use xbabel_core::{
+    AccountId, ChromiumProfileLock, ContextKind, ProviderKind, RecordingProcessSpawner,
+    SessionHealth, stage_partition_name,
+};
 use xbabel_core::{InMemorySecretStore, SecretStore};
 use xbabel_teams::session::{
-    TeamsSessionState, classify_teams_session_state, install_runtime_graph_token,
-    probe_teams_session, read_graph_access_token, teams_session_profile_dir,
+    TeamsLaunchMode, TeamsSessionManager, TeamsSessionState, classify_teams_session_state,
+    install_runtime_graph_token, probe_teams_session, read_graph_access_token,
+    teams_session_profile_dir,
 };
 use xbabel_teams::{TeamsAccountKind, TeamsSessionSpec};
 
@@ -210,4 +216,110 @@ fn reads_a_graph_token_from_cdp_into_the_secret_store_only() {
             .as_deref(),
         Some("ey.graph-token-test")
     );
+}
+
+#[test]
+fn a_browser_that_never_opens_a_page_is_not_a_running_session() {
+    let profiles = std::env::temp_dir().join(format!("xbabel-no-page-{}", std::process::id()));
+    std::fs::create_dir_all(&profiles).expect("profiles");
+    let spawn = RecordingProcessSpawner::with_binary("chromium-test").already_exited();
+    let mut manager = TeamsSessionManager::with_runtime(
+        profiles.clone(),
+        Arc::new(Mutex::new(ChromiumProfileLock::default())),
+        Box::new(spawn),
+        Duration::from_millis(0),
+    );
+    let account = AccountId("teams:personal:4".into());
+    let spec = TeamsSessionSpec {
+        account_id: account.clone(),
+        context: ContextKind::Personal,
+        kind: TeamsAccountKind::Personal,
+        partition_name: stage_partition_name(&account, ContextKind::Personal),
+    };
+
+    let started = manager.start_session(&spec, TeamsLaunchMode::Headless);
+
+    assert!(started.is_err());
+    assert_eq!(manager.launch_mode(&account), None);
+}
+
+#[test]
+fn a_browser_that_is_still_starting_stays_a_session_before_the_page_is_ready() {
+    let profiles = std::env::temp_dir().join(format!("xbabel-starting-{}", std::process::id()));
+    std::fs::create_dir_all(&profiles).expect("profiles");
+    let spawn = RecordingProcessSpawner::with_binary("chromium-test");
+    let mut manager = TeamsSessionManager::with_runtime(
+        profiles,
+        Arc::new(Mutex::new(ChromiumProfileLock::default())),
+        Box::new(spawn),
+        Duration::from_millis(0),
+    );
+    let account = AccountId("teams:personal:4".into());
+    let spec = TeamsSessionSpec {
+        account_id: account.clone(),
+        context: ContextKind::Personal,
+        kind: TeamsAccountKind::Personal,
+        partition_name: stage_partition_name(&account, ContextKind::Personal),
+    };
+
+    let started = manager.start_session(&spec, TeamsLaunchMode::Headless);
+
+    assert!(started.is_ok());
+    assert_eq!(
+        manager.launch_mode(&account),
+        Some(TeamsLaunchMode::Headless)
+    );
+}
+
+struct KillOnDrop(Option<std::process::Child>);
+
+impl Drop for KillOnDrop {
+    fn drop(&mut self) {
+        if let Some(child) = self.0.as_mut() {
+            let _ = child.kill();
+            let _ = child.wait();
+        }
+    }
+}
+
+#[test]
+fn a_leftover_chromium_on_the_profile_is_stopped_before_the_new_session() {
+    let profiles = std::env::temp_dir().join(format!("xbabel-orphan-{}", std::process::id()));
+    std::fs::create_dir_all(&profiles).expect("profiles");
+    let spawn = RecordingProcessSpawner::with_binary("chromium-test");
+    let mut manager = TeamsSessionManager::with_runtime(
+        profiles,
+        Arc::new(Mutex::new(ChromiumProfileLock::default())),
+        Box::new(spawn),
+        Duration::from_millis(0),
+    );
+    let account = AccountId("teams:personal:4".into());
+    let spec = TeamsSessionSpec {
+        account_id: account.clone(),
+        context: ContextKind::Personal,
+        kind: TeamsAccountKind::Personal,
+        partition_name: stage_partition_name(&account, ContextKind::Personal),
+    };
+    let profile = manager.profile_dir(&spec);
+    std::fs::create_dir_all(&profile).expect("profile");
+    let leftover = std::process::Command::new("sleep")
+        .arg("60")
+        .arg(profile.display().to_string())
+        .arg("chromium")
+        .stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .spawn()
+        .expect("leftover chromium");
+    let mut guard = KillOnDrop(Some(leftover));
+
+    let _ = manager.start_session(&spec, TeamsLaunchMode::Headless);
+
+    let status = guard
+        .0
+        .as_mut()
+        .expect("child")
+        .try_wait()
+        .expect("try_wait");
+    assert!(status.is_some());
 }

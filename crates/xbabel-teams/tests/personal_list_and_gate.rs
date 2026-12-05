@@ -88,6 +88,37 @@ async fn lists_personal_conversation_summaries_from_csa_without_browser() {
 }
 
 #[tokio::test]
+async fn personal_list_keeps_a_meeting_chat() {
+    let transport = Canned {
+        answers: Mutex::new(
+            vec![json!({
+                "chats": [{
+                    "id": "19:meet@thread.v2",
+                    "chatType": "meeting",
+                    "title": "Sprint",
+                    "lastMessage": { "content": "" }
+                }],
+                "metadata": { "syncToken": "x" }
+            })]
+            .into(),
+        ),
+        requests: Mutex::new(Vec::new()),
+    };
+
+    let summaries = list_personal_conversations(
+        &transport,
+        &AccountId("teams-personal".into()),
+        "account-mri",
+    )
+    .await
+    .expect("Personal list");
+
+    assert_eq!(summaries.len(), 1);
+    assert_eq!(summaries[0].kind, ConversationKind::MeetingChat);
+    assert_eq!(summaries[0].title, "Sprint");
+}
+
+#[tokio::test]
 async fn personal_direct_uses_the_other_csa_member_email() {
     let transport = Canned {
         answers: Mutex::new(
@@ -723,6 +754,66 @@ fn personal_library_chat_lists_conversations_live_on_teams_live() {
     );
 }
 
+#[tokio::test]
+async fn personal_list_preview_drops_html_tags_from_the_latest_line() {
+    let transport = Canned {
+        answers: Mutex::new(
+            vec![json!({
+                "chats": [{
+                    "id": "19:mia_me@unq.gbl.spaces",
+                    "isOneOnOne": true,
+                    "title": "Mia Keller",
+                    "lastMessage": { "content": "<p>``python sdsdsd``</p>" }
+                }],
+                "metadata": { "syncToken": "x" }
+            })]
+            .into(),
+        ),
+        requests: Mutex::new(Vec::new()),
+    };
+
+    let summaries = list_personal_conversations(
+        &transport,
+        &AccountId("teams-personal".into()),
+        "account-mri",
+    )
+    .await
+    .expect("list");
+
+    assert_eq!(summaries[0].latest_line, "``python sdsdsd``");
+    assert!(!summaries[0].latest_line.contains('<'));
+}
+
+#[tokio::test]
+async fn personal_list_uses_the_short_title_when_the_topic_is_empty() {
+    let transport = Canned {
+        answers: Mutex::new(
+            vec![json!({
+                "chats": [{
+                    "id": "19:mia_me@unq.gbl.spaces",
+                    "isOneOnOne": true,
+                    "title": "",
+                    "chatTitle": { "shortTitle": "Mia Keller" },
+                    "lastMessage": { "content": "Hoi" }
+                }],
+                "metadata": { "syncToken": "x" }
+            })]
+            .into(),
+        ),
+        requests: Mutex::new(Vec::new()),
+    };
+
+    let summaries = list_personal_conversations(
+        &transport,
+        &AccountId("teams-personal".into()),
+        "account-mri",
+    )
+    .await
+    .expect("list");
+
+    assert_eq!(summaries[0].title, "Mia Keller");
+}
+
 #[test]
 fn personal_library_chat_reads_history_live_on_teams_live() {
     let runtime = tokio::runtime::Builder::new_multi_thread()
@@ -854,5 +945,36 @@ fn personal_gates_carry_typed_not_researched_kind() {
     assert_eq!(
         chat.list_channels().unwrap_err().kind,
         ProviderErrorKind::NotResearched
+    );
+}
+
+#[test]
+fn personal_library_chat_knows_when_the_last_message_arrived() {
+    let runtime = tokio::runtime::Builder::new_multi_thread()
+        .enable_all()
+        .build()
+        .expect("tokio runtime");
+    let transport = SharedCanned::ok(vec![json!({
+        "chats": [{
+            "id": "19:mia_me@unq.gbl.spaces",
+            "isOneOnOne": true,
+            "title": "Mia Keller",
+            "lastMessage": {
+                "content": "Hoi!",
+                "originalarrivaltime": "2026-12-01T10:00:00.000Z"
+            }
+        }],
+        "metadata": { "syncToken": "tok-1" }
+    })]);
+    let live = PersonalChatsvcPageFetchTransport::new(transport);
+    let provider =
+        TeamsPersonalLibraryChat::connected(AccountId("teams-personal".into()), Vec::new())
+            .with_live_page_fetch(runtime.handle().clone(), Arc::new(live));
+
+    provider.list_conversations().expect("live list");
+
+    assert_eq!(
+        provider.latest_message_epoch_secs("19:mia_me@unq.gbl.spaces"),
+        Some(1_796_119_200)
     );
 }

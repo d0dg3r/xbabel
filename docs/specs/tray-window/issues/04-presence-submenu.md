@@ -1,0 +1,16 @@
+# 04: Presence submenu
+
+**What to build:** The tray menu gains a **Presence** submenu titled Erreichbarkeit or Presence, only when at least one connected **Account** can accept a **Presence** choice. The choices are Available, Busy, Away, and Offline, with the labels the **Hub** already uses. One mark shows only when those **Account**s already agree. A pick goes to every **Account** that can accept it and skips the rest. While a **Call** is ringing, dialing, or connected, Im Call or In Call is marked and locked, and the four choices stay visible and locked. That lock does not hang up. When the **Call** ends, the **Hub** publishes the value those **Account**s agreed on immediately before it, or publishes nothing when they did not agree. The remembered value stays in the running **Hub** only. A **MeetingStage** does not lock **Presence**. One rejecting **Account** leaves the others on the choice. When every targeted **Account** rejects, the mark returns to the previous agreement, or to no mark. The existing **Hub** error sentence names each rejecting **Account** by the label the **Hub** shows. There is no tray dialog.
+
+**Blocked by:** 03: Menu for the event, the Call, Settings, and Quit
+
+**Touches:** `crates/xbabel-core/src/contracts.rs`, `crates/xbabel-app/src/controller/chats.rs`, `crates/xbabel-app/src/controller/mod.rs`, `crates/xbabel-app/src/controller/interface_language.rs`, `crates/xbabel-app/src/linux_tray.rs`
+
+**Status:** ready-for-agent
+
+- [ ] The **Hub** tray menu shows the **Presence** submenu only when at least one connected **Account** can accept a choice. The title is Erreichbarkeit while German is active and Presence while English is active. The rows are Available, Busy, Away, and Offline, with the labels the **Hub** already uses. **QuietHours** stay off this menu.
+- [ ] The submenu shows one mark only when every publishing **Account** reports the same **Presence**. When they disagree, it shows no mark until the user picks. That pick is sent only to **Account**s that can accept it.
+- [ ] While a **Call** is ringing, dialing, or connected, the submenu shows a marked, locked InCall row with the existing InCall label, and the four choices stay visible and locked. Choosing a locked row does not hang up and does not change **Presence**. A **MeetingStage** alone leaves the four choices usable and shows no InCall row.
+- [ ] When the **Call** ends, the InCall row is gone. If the publishing **Account**s agreed immediately before the **Call**, the **Hub** publishes that value again. If they did not, it publishes nothing. The stored configuration and a **HubBackup** gain no **Presence** field.
+- [ ] When one targeted **Account** rejects the choice, the others keep it and the mark stays. When every targeted **Account** rejects it, the mark returns to the previous agreement, or to no mark when there was none. The **Hub**'s existing error sentence, in the active **InterfaceLanguage**, names each rejecting **Account** by the label the **Hub** shows. The snapshot has no tray dialog.
+- [ ] Headless test on `HubController` for each checkbox above, with a publisher that already stores **Presence** and can accept or reject a choice. The test does not publish **Presence** through Teams.

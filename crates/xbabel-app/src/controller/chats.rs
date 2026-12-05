@@ -301,6 +301,7 @@ pub struct ChatTriageCounts {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ChatListRow {
     pub conversation_id: String,
+    pub account_id: AccountId,
     pub title: String,
     pub account_badge: String,
     pub provider: ProviderKind,
@@ -314,6 +315,7 @@ pub struct ChatListRow {
     pub unread_count: u32,
     pub mentioned: bool,
     pub selected: bool,
+    pub meeting_label: Option<String>,
 }
 
 pub(crate) fn contains_chat_mention(text: &str) -> bool {
@@ -455,8 +457,19 @@ impl HubController {
             .iter()
             .filter(|chat| self.context_filter.matches(chat.context))
             .collect();
-        visible.sort_by(|left, right| left.title.cmp(&right.title));
+        visible.sort_by(|left, right| {
+            self.conversation_activity(right)
+                .cmp(&self.conversation_activity(left))
+                .then_with(|| left.title.cmp(&right.title))
+        });
         visible
+    }
+
+    fn conversation_activity(&self, chat: &ConversationSummary) -> Option<i64> {
+        self.chat_providers
+            .iter()
+            .find(|provider| provider.account_id() == &chat.account_id)
+            .and_then(|provider| provider.latest_message_epoch_secs(&chat.id))
     }
 
     /// Conversations matching the active **Context**, inline filter query, and triage tab.
@@ -485,6 +498,7 @@ impl HubController {
                 let mentioned = contains_chat_mention(&chat.latest_line);
                 ChatListRow {
                     conversation_id: chat.id.clone(),
+                    account_id: chat.account_id.clone(),
                     title: chat.title.clone(),
                     account_badge: self.account_display_name(&chat.account_id),
                     provider,
@@ -506,7 +520,13 @@ impl HubController {
                     ),
                     unread_count: chat.unread_count,
                     mentioned,
-                    selected: selected_id == Some(chat.id.as_str()),
+                    selected: selected_id == Some(chat.id.as_str())
+                        && self
+                            .selected_conversation_account
+                            .as_ref()
+                            .is_none_or(|account| account == &chat.account_id),
+                    meeting_label: (chat.kind == ConversationKind::MeetingChat)
+                        .then(|| self.meeting_chat_label().to_string()),
                 }
             })
             .collect()
@@ -1104,9 +1124,97 @@ impl HubController {
         self.chat_error = errors.into_iter().next();
     }
 
+    fn note_older_pages_pending(&mut self, account_id: &AccountId) {
+        let syncs = self.chat_providers.iter().any(|provider| {
+            provider.account_id() == account_id && provider.syncs_older_conversation_pages()
+        });
+        if !syncs {
+            return;
+        }
+        let pending = self.chat_providers.iter().any(|provider| {
+            provider.account_id() == account_id && provider.has_conversation_page(2)
+        });
+        if pending {
+            self.older_pages_pending.insert(account_id.clone());
+            self.older_pages_complete.remove(account_id);
+        } else {
+            self.older_pages_pending.remove(account_id);
+            self.older_pages_complete.insert(account_id.clone());
+        }
+    }
+
+    /// Load one older Org page for each account that is still catching up.
+    /// A failed page keeps the chats already listed and leaves the error visible.
+    pub fn continue_older_conversations(&mut self) {
+        let accounts: Vec<AccountId> = self.older_pages_pending.iter().cloned().collect();
+        for account_id in accounts {
+            let next = self
+                .conversation_pages_listed
+                .get(&account_id)
+                .copied()
+                .unwrap_or(1)
+                + 1;
+            let listed = {
+                let Some(provider) = self
+                    .chat_providers
+                    .iter()
+                    .find(|provider| provider.account_id() == &account_id)
+                else {
+                    self.older_pages_pending.remove(&account_id);
+                    continue;
+                };
+                if !provider.has_conversation_page(next) {
+                    self.older_pages_pending.remove(&account_id);
+                    continue;
+                }
+                provider.list_conversation_page(next)
+            };
+            match listed {
+                Ok(rows) => {
+                    self.append_account_conversations(&account_id, rows);
+                    self.conversation_pages_listed
+                        .insert(account_id.clone(), next);
+                    let more = self
+                        .chat_providers
+                        .iter()
+                        .find(|provider| provider.account_id() == &account_id)
+                        .is_some_and(|provider| provider.has_conversation_page(next + 1));
+                    if !more {
+                        let _ = self
+                            .store
+                            .mark_conversation_archive_walk_finished(&account_id);
+                        self.older_pages_pending.remove(&account_id);
+                        self.older_pages_complete.insert(account_id.clone());
+                    }
+                }
+                Err(err) if err.is_gated() => {
+                    self.older_pages_pending.remove(&account_id);
+                }
+                Err(err) => {
+                    self.chat_error = Some(err.message);
+                    self.older_pages_pending.remove(&account_id);
+                }
+            }
+        }
+    }
+
+    pub fn older_chats_label(&self) -> Option<&'static str> {
+        let pending = self
+            .older_pages_pending
+            .iter()
+            .any(|account_id| !self.chat_account_disabled(account_id));
+        if !pending {
+            return None;
+        }
+        Some(match self.interface_language {
+            InterfaceLanguage::German => "Ältere Chats werden geladen…",
+            InterfaceLanguage::English => "Loading older chats…",
+        })
+    }
+
     fn account_can_load_more(&self, provider: &dyn ChatProvider) -> bool {
         let account_id = provider.account_id();
-        if self.chat_account_disabled(account_id) {
+        if self.older_pages_pending.contains(account_id) || self.chat_account_disabled(account_id) {
             return false;
         }
         let Some(context) = self
@@ -1134,8 +1242,11 @@ impl HubController {
             .get(account_id)
             .copied()
             .unwrap_or(0);
-        (1..CONVERSATION_ARCHIVE_PAGE_CAP).contains(&listed)
-            && provider.has_conversation_page(listed + 1)
+        if !provider.has_conversation_page(listed + 1) {
+            return false;
+        }
+        provider.syncs_older_conversation_pages()
+            || (1..CONVERSATION_ARCHIVE_PAGE_CAP).contains(&listed)
     }
 
     #[cfg_attr(not(test), allow(dead_code))]
@@ -1340,11 +1451,9 @@ impl HubController {
         match provider.open_directory_person(person) {
             Ok((conversation, participant)) => {
                 let _ = self.store.upsert_conversation(&conversation);
-                if let Some(existing) = self
-                    .cached_conversations
-                    .iter_mut()
-                    .find(|row| row.id == conversation.id)
-                {
+                if let Some(existing) = self.cached_conversations.iter_mut().find(|row| {
+                    row.id == conversation.id && row.account_id == conversation.account_id
+                }) {
                     *existing = conversation.clone();
                 } else {
                     self.cached_conversations.push(conversation.clone());
@@ -1419,11 +1528,7 @@ impl HubController {
             InterfaceLanguage::German => "Ich".to_string(),
             InterfaceLanguage::English => "Me".to_string(),
         };
-        if let Some(chat) = self
-            .cached_conversations
-            .iter()
-            .find(|c| c.id == conversation_id)
-        {
+        if let Some(chat) = self.conversation_for(conversation_id) {
             return (
                 chat.title.clone(),
                 self.account_display_name(&chat.account_id),
@@ -1446,9 +1551,7 @@ impl HubController {
     pub fn open_composer_identity(&self) -> Option<ComposerIdentity> {
         let open = self.open_thread.as_ref()?;
         let account_id = self
-            .cached_conversations
-            .iter()
-            .find(|c| c.id == open.conversation_id)
+            .conversation_for(&open.conversation_id)
             .map(|c| c.account_id.clone())
             .or_else(|| {
                 self.cached_channels
@@ -1588,38 +1691,35 @@ impl HubController {
 
     pub fn open_context_inspector(&self, now_epoch_secs: i64) -> Option<ContextInspectorView> {
         let open = self.open_thread.as_ref()?;
-        let (account_id, display_name, email, presence) = if let Some(chat) = self
-            .cached_conversations
-            .iter()
-            .find(|c| c.id == open.conversation_id)
-        {
-            let email = Self::direct_participant_email_line(chat);
-            let live_presence = email
-                .as_ref()
-                .and_then(|addr| {
-                    self.live_participant_presence
-                        .get(&(chat.account_id.clone(), addr.clone()))
-                        .copied()
-                })
-                .or(chat.presence);
-            (
-                chat.account_id.clone(),
-                chat.title.clone(),
-                email,
-                live_presence,
-            )
-        } else {
-            let channel = self
-                .cached_channels
-                .iter()
-                .find(|c| c.id == open.conversation_id)?;
-            (
-                channel.account_id.clone(),
-                channel.title.clone(),
-                None,
-                None,
-            )
-        };
+        let (account_id, display_name, email, presence) =
+            if let Some(chat) = self.conversation_for(&open.conversation_id) {
+                let email = Self::direct_participant_email_line(chat);
+                let live_presence = email
+                    .as_ref()
+                    .and_then(|addr| {
+                        self.live_participant_presence
+                            .get(&(chat.account_id.clone(), addr.clone()))
+                            .copied()
+                    })
+                    .or(chat.presence);
+                (
+                    chat.account_id.clone(),
+                    chat.title.clone(),
+                    email,
+                    live_presence,
+                )
+            } else {
+                let channel = self
+                    .cached_channels
+                    .iter()
+                    .find(|c| c.id == open.conversation_id)?;
+                (
+                    channel.account_id.clone(),
+                    channel.title.clone(),
+                    None,
+                    None,
+                )
+            };
 
         let account_name = self.account_display_name(&account_id);
         let provider_label = self.short_provider_label(&self.provider_of_account(&account_id));
@@ -1733,9 +1833,7 @@ impl HubController {
             }
             InspectorQuickAction::Mail => {
                 let (display_name, email) = self
-                    .cached_conversations
-                    .iter()
-                    .find(|c| c.id == conversation_id)
+                    .conversation_for(&conversation_id)
                     .map(|c| (c.title.clone(), Self::direct_participant_email_line(c)))
                     .or_else(|| {
                         self.cached_channels
@@ -1935,6 +2033,8 @@ impl HubController {
             }
             if let Some(message) = list_error {
                 errors.push(message);
+            } else {
+                self.note_teams_chat_list_recovered(&account_id);
             }
             let keep_cached = !from_page_one
                 && list.is_empty()
@@ -1948,8 +2048,13 @@ impl HubController {
                     .iter()
                     .find(|provider| provider.account_id() == &account_id)
                     .and_then(|provider| provider.current_presence().ok());
-                self.replace_account_conversations(&account_id, list, presence, local_hour);
-                self.conversation_pages_listed.insert(account_id.clone(), 1);
+                if self.older_pages_complete.contains(&account_id) {
+                    self.merge_newest_page_conversations(&account_id, list, presence, local_hour);
+                } else {
+                    self.replace_account_conversations(&account_id, list, presence, local_hour);
+                    self.conversation_pages_listed.insert(account_id.clone(), 1);
+                    self.note_older_pages_pending(&account_id);
+                }
             }
             match channels {
                 Ok(channels) => {
@@ -1982,6 +2087,24 @@ impl HubController {
     }
 
     pub fn open_conversation(&mut self, conversation_id: &str) -> Result<(), ProviderError> {
+        self.open_conversation_of(None, conversation_id)
+    }
+
+    /// Open the **Conversation** `conversation_id` of `account_id` (ids can repeat across Accounts).
+    pub fn open_account_conversation(
+        &mut self,
+        account_id: &AccountId,
+        conversation_id: &str,
+    ) -> Result<(), ProviderError> {
+        self.open_conversation_of(Some(account_id.clone()), conversation_id)
+    }
+
+    fn open_conversation_of(
+        &mut self,
+        account_id: Option<AccountId>,
+        conversation_id: &str,
+    ) -> Result<(), ProviderError> {
+        self.selected_conversation_account = account_id;
         self.selected_conversation_id = Some(conversation_id.to_string());
         match self.open_conversation_unread(conversation_id) {
             Ok(()) => {
@@ -1995,13 +2118,19 @@ impl HubController {
         }
     }
 
-    fn open_conversation_unread(&mut self, conversation_id: &str) -> Result<(), ProviderError> {
-        let Some(chat) = self
-            .cached_conversations
+    /// The cached **Conversation** `conversation_id`, from the selected Account when ids repeat.
+    fn conversation_for(&self, conversation_id: &str) -> Option<&ConversationSummary> {
+        let account = self.selected_conversation_account.as_ref();
+        self.cached_conversations
             .iter()
-            .find(|chat| chat.id == conversation_id)
-            .cloned()
-        else {
+            .find(|chat| {
+                chat.id == conversation_id && account.is_none_or(|a| &chat.account_id == a)
+            })
+            .or_else(|| self.conversation_for(conversation_id))
+    }
+
+    fn open_conversation_unread(&mut self, conversation_id: &str) -> Result<(), ProviderError> {
+        let Some(chat) = self.conversation_for(conversation_id).cloned() else {
             return Err(ProviderError::new(self.settings_conversation_missing()));
         };
         // Conversations stay readable beside an active Call (ADR-0018).
@@ -2038,10 +2167,11 @@ impl HubController {
         if let Some(item) = self
             .cached_conversations
             .iter_mut()
-            .find(|item| item.id == conversation_id)
+            .find(|item| item.id == conversation_id && item.account_id == chat.account_id)
         {
             item.unread_count = 0;
         }
+        self.selected_conversation_account = Some(chat.account_id.clone());
         self.open_thread = Some(OpenThread {
             conversation_id: conversation_id.to_string(),
             lines,
@@ -2054,12 +2184,7 @@ impl HubController {
         conversation_id: &str,
         text: &str,
     ) -> Result<(), ProviderError> {
-        let Some(chat) = self
-            .cached_conversations
-            .iter()
-            .find(|chat| chat.id == conversation_id)
-            .cloned()
-        else {
+        let Some(chat) = self.conversation_for(conversation_id).cloned() else {
             return Err(ProviderError::new(self.settings_conversation_missing()));
         };
         self.send_text_on_account(&chat.account_id, conversation_id, text)
@@ -2353,9 +2478,7 @@ impl HubController {
             return Vec::new();
         };
         let mut lines = self
-            .cached_conversations
-            .iter()
-            .find(|chat| chat.id == conversation_id)
+            .conversation_for(conversation_id)
             .and_then(|chat| {
                 self.chat_providers
                     .iter()
@@ -2379,11 +2502,7 @@ impl HubController {
     }
 
     fn open_target_account_id(&self, target_id: &str) -> Result<AccountId, ProviderError> {
-        if let Some(chat) = self
-            .cached_conversations
-            .iter()
-            .find(|chat| chat.id == target_id)
-        {
+        if let Some(chat) = self.conversation_for(target_id) {
             return Ok(chat.account_id.clone());
         }
         if let Some(channel) = self
@@ -2481,10 +2600,27 @@ impl HubController {
     }
 
     /// Publish or clear typing on the open Conversation or Channel.
+    /// A Personal account whose typing surface is still gated must not paint that gate over the chat list.
     pub fn set_open_typing(&mut self, target_id: &str, active: bool) -> Result<(), ProviderError> {
-        self.with_open_chat_provider_mut(target_id, |provider| {
-            provider.set_typing(target_id, active)
-        })
+        let account_id = self.open_target_account_id(target_id)?;
+        let Some(provider) = self
+            .chat_providers
+            .iter_mut()
+            .find(|provider| provider.account_id() == &account_id)
+        else {
+            return Err(ProviderError::new("Kein Chat-Provider für dieses Konto"));
+        };
+        match provider.set_typing(target_id, active) {
+            Ok(()) => {
+                self.chat_error = None;
+                Ok(())
+            }
+            Err(err) if err.is_gated() => Err(err),
+            Err(err) => {
+                self.chat_error = Some(err.message.clone());
+                Err(err)
+            }
+        }
     }
 
     /// Typing hints for the open Conversation or Channel.
@@ -2627,9 +2763,7 @@ impl HubController {
             let _ = self.store.upsert_conversation(&stored);
         }
         let context = self
-            .cached_conversations
-            .iter()
-            .find(|chat| chat.id == conversation_id)
+            .conversation_for(conversation_id)
             .map(|chat| chat.context)
             .unwrap_or(ContextKind::Work);
         let allowed = self.quiet_allows(context, local_hour);
@@ -2641,11 +2775,7 @@ impl HubController {
     }
 
     pub fn can_place_call(&self, conversation_id: &str) -> bool {
-        let Some(chat) = self
-            .cached_conversations
-            .iter()
-            .find(|chat| chat.id == conversation_id)
-        else {
+        let Some(chat) = self.conversation_for(conversation_id) else {
             return false;
         };
         if self.account_call_busy(&chat.account_id) {
@@ -2696,10 +2826,7 @@ impl HubController {
     }
 
     fn personal_wave2_block(&self, conversation_id: &str) -> Option<String> {
-        let chat = self
-            .cached_conversations
-            .iter()
-            .find(|chat| chat.id == conversation_id)?;
+        let chat = self.conversation_for(conversation_id)?;
         let personal = self.config.accounts.iter().any(|account| {
             account.id == chat.account_id && account.provider == ProviderKind::TeamsPersonal
         });
@@ -2733,9 +2860,7 @@ impl HubController {
             ));
         }
         let account_id = self
-            .cached_conversations
-            .iter()
-            .find(|chat| chat.id == conversation_id)
+            .conversation_for(conversation_id)
             .map(|chat| chat.account_id.clone())
             .ok_or_else(|| ProviderError::new(self.settings_conversation_missing()))?;
         let participants = self
@@ -2780,9 +2905,7 @@ impl HubController {
         self.active_call_health = None;
         self.apply_reported_call(account_id.clone(), state);
         let counterpart = self
-            .cached_conversations
-            .iter()
-            .find(|chat| chat.id == conversation_id)
+            .conversation_for(conversation_id)
             .map(|chat| chat.title.clone())
             .unwrap_or_else(|| conversation_id.to_owned());
         self.note_outgoing_call_history(
@@ -2854,10 +2977,7 @@ impl HubController {
         &self,
         conversation_id: &str,
     ) -> Option<DirectCallActions> {
-        let chat = self
-            .cached_conversations
-            .iter()
-            .find(|chat| chat.id == conversation_id)?;
+        let chat = self.conversation_for(conversation_id)?;
         if chat.kind != ConversationKind::Direct {
             return None;
         }
@@ -4150,6 +4270,48 @@ impl HubController {
             .ok_or_else(|| ProviderError::new(missing))
     }
 
+    fn merge_newest_page_conversations(
+        &mut self,
+        account_id: &AccountId,
+        list: Vec<ConversationSummary>,
+        presence: Option<PresenceStatus>,
+        local_hour: u8,
+    ) {
+        if let Some(presence) = presence {
+            self.presence_by_account
+                .insert(account_id.clone(), presence);
+        }
+        for chat in list {
+            if !chat.kind.is_stored() {
+                continue;
+            }
+            let prior_unread = self
+                .cached_conversations
+                .iter()
+                .find(|item| item.id == chat.id && item.account_id == chat.account_id)
+                .map(|item| item.unread_count)
+                .unwrap_or(0);
+            if chat.unread_count > prior_unread {
+                let allowed = self.quiet_allows(chat.context, local_hour);
+                self.message_alerts.push(HubAlert {
+                    badge: true,
+                    sound: self.hub_notification_sound() && allowed,
+                    desktop: allowed,
+                });
+            }
+            let _ = self.store.upsert_conversation(&chat);
+            if let Some(existing) = self
+                .cached_conversations
+                .iter_mut()
+                .find(|item| item.id == chat.id && item.account_id == chat.account_id)
+            {
+                *existing = chat;
+            } else {
+                self.cached_conversations.push(chat);
+            }
+        }
+    }
+
     fn replace_account_conversations(
         &mut self,
         account_id: &AccountId,
@@ -4175,7 +4337,7 @@ impl HubController {
             }
             let prior_unread = previous
                 .iter()
-                .find(|item| item.id == chat.id)
+                .find(|item| item.id == chat.id && item.account_id == chat.account_id)
                 .map(|item| item.unread_count)
                 .unwrap_or(0);
             if chat.unread_count > prior_unread {
@@ -4203,7 +4365,7 @@ impl HubController {
             if self
                 .cached_conversations
                 .iter()
-                .any(|existing| existing.id == chat.id)
+                .any(|existing| existing.id == chat.id && existing.account_id == chat.account_id)
             {
                 continue;
             }
@@ -5482,6 +5644,167 @@ mod tests {
     }
 
     #[test]
+    fn opening_a_personal_chat_shows_its_messages_when_org_has_the_same_id() {
+        use xbabel_core::{ConversationKind, ConversationSummary};
+        use xbabel_teams::org_chat::TeamsOrgLibraryChat;
+        use xbabel_teams::personal_chat::TeamsPersonalLibraryChat;
+
+        let (mut hub, org, personal) = hub_with_org_and_personal_directory();
+        let notes = |account_id: &AccountId, context| ConversationSummary {
+            id: "48:notes".into(),
+            account_id: account_id.clone(),
+            context,
+            kind: ConversationKind::Direct,
+            title: "Notizen".into(),
+            unread_count: 0,
+            latest_line: String::new(),
+            presence: None,
+            direct_participant_email: None,
+        };
+        hub.attach_org_library_chat(
+            TeamsOrgLibraryChat::connected(org.clone(), vec![notes(&org, ContextKind::Work)])
+                .with_conversation_messages(
+                    "48:notes",
+                    vec![ChatLine::plain("m-org", "Arbeit-Notiz")],
+                    1,
+                ),
+        );
+        hub.attach_personal_library_chat(
+            TeamsPersonalLibraryChat::connected(
+                personal.clone(),
+                vec![notes(&personal, ContextKind::Personal)],
+            )
+            .with_messages(
+                "48:notes",
+                vec![ChatLine::plain("m-personal", "Privat-Notiz")],
+            ),
+        );
+        hub.refresh_live_inbox();
+
+        hub.open_account_conversation(&personal, "48:notes")
+            .expect("open personal notes");
+
+        let bodies: Vec<&str> = hub
+            .open_thread()
+            .expect("open thread")
+            .lines
+            .iter()
+            .map(|line| line.body.as_str())
+            .collect();
+        assert_eq!(bodies, vec!["Privat-Notiz"]);
+    }
+
+    #[test]
+    fn sending_in_an_open_personal_chat_uses_personal_when_org_has_the_same_id() {
+        use xbabel_core::{ConversationKind, ConversationSummary};
+        use xbabel_teams::org_chat::TeamsOrgLibraryChat;
+        use xbabel_teams::personal_chat::TeamsPersonalLibraryChat;
+
+        let (mut hub, org, personal) = hub_with_org_and_personal_directory();
+        let notes = |account_id: &AccountId, context| ConversationSummary {
+            id: "48:notes".into(),
+            account_id: account_id.clone(),
+            context,
+            kind: ConversationKind::Direct,
+            title: "Notizen".into(),
+            unread_count: 0,
+            latest_line: String::new(),
+            presence: None,
+            direct_participant_email: None,
+        };
+        hub.attach_org_library_chat(
+            TeamsOrgLibraryChat::connected(org.clone(), vec![notes(&org, ContextKind::Work)])
+                .with_conversation_messages("48:notes", Vec::new(), 1)
+                .with_send_error("Org darf nicht senden"),
+        );
+        hub.attach_personal_library_chat(
+            TeamsPersonalLibraryChat::connected(
+                personal.clone(),
+                vec![notes(&personal, ContextKind::Personal)],
+            )
+            .with_messages("48:notes", Vec::new()),
+        );
+        hub.refresh_live_inbox();
+        hub.open_account_conversation(&personal, "48:notes")
+            .expect("open personal notes");
+
+        let sent = hub.send_conversation_text("48:notes", "Hoi");
+
+        assert_eq!(sent.map_err(|err| err.message), Ok(()));
+    }
+
+    #[test]
+    fn chat_list_marks_only_the_opened_account_row_when_ids_repeat() {
+        use xbabel_core::{ConversationKind, ConversationSummary};
+        use xbabel_teams::org_chat::TeamsOrgLibraryChat;
+        use xbabel_teams::personal_chat::TeamsPersonalLibraryChat;
+
+        let (mut hub, org, personal) = hub_with_org_and_personal_directory();
+        let notes = |account_id: &AccountId, context| ConversationSummary {
+            id: "48:notes".into(),
+            account_id: account_id.clone(),
+            context,
+            kind: ConversationKind::Direct,
+            title: "Notizen".into(),
+            unread_count: 0,
+            latest_line: String::new(),
+            presence: None,
+            direct_participant_email: None,
+        };
+        hub.attach_org_library_chat(
+            TeamsOrgLibraryChat::connected(org.clone(), vec![notes(&org, ContextKind::Work)])
+                .with_conversation_messages("48:notes", Vec::new(), 1),
+        );
+        hub.attach_personal_library_chat(
+            TeamsPersonalLibraryChat::connected(
+                personal.clone(),
+                vec![notes(&personal, ContextKind::Personal)],
+            )
+            .with_messages("48:notes", Vec::new()),
+        );
+        hub.refresh_live_inbox();
+        hub.open_account_conversation(&personal, "48:notes")
+            .expect("open personal notes");
+
+        let selected: Vec<String> = hub
+            .chat_list_rows()
+            .into_iter()
+            .filter(|row| row.selected)
+            .map(|row| row.account_badge)
+            .collect();
+        assert_eq!(selected, vec!["Privat".to_string()]);
+    }
+
+    #[test]
+    fn clearing_personal_typing_leaves_the_chat_list_clear() {
+        use xbabel_core::{ConversationKind, ConversationSummary};
+        use xbabel_teams::personal_chat::TeamsPersonalLibraryChat;
+
+        let (mut hub, _org, personal) = hub_with_org_and_personal_directory();
+        let conversation_id = "19:me-personal_mia-personal@unq.gbl.spaces";
+        hub.attach_personal_library_chat(TeamsPersonalLibraryChat::connected(
+            personal.clone(),
+            vec![ConversationSummary {
+                id: conversation_id.into(),
+                account_id: personal,
+                context: ContextKind::Personal,
+                kind: ConversationKind::Direct,
+                title: "Mia Keller".into(),
+                unread_count: 0,
+                latest_line: "hi".into(),
+                presence: None,
+                direct_participant_email: None,
+            }],
+        ));
+        hub.refresh_live_inbox();
+
+        let cleared = hub.set_open_typing(conversation_id, false);
+
+        assert!(cleared.is_err());
+        assert!(hub.chat_error().is_none());
+    }
+
+    #[test]
     fn personal_direct_conversation_header_keeps_wave2_notice_while_the_path_is_down() {
         use xbabel_core::{CallStartMedia, ConversationKind, ConversationSummary};
         use xbabel_teams::personal_chat::TeamsPersonalLibraryChat;
@@ -6621,7 +6944,7 @@ mod tests {
     }
 
     #[test]
-    fn hub_load_more_appends_the_org_providers_older_direct() {
+    fn hub_sync_appends_the_org_providers_older_direct() {
         let runtime = tokio::runtime::Builder::new_multi_thread()
             .enable_all()
             .build()
@@ -6709,10 +7032,10 @@ mod tests {
         let mut hub = HubController::boot(config, Box::new(store)).expect("boot");
         hub.attach_org_library_chat(provider);
         hub.refresh_live_inbox();
+        hub.continue_older_conversations();
 
-        assert_eq!(hub.load_more_conversations_label(), Some("Weitere laden…"));
-        hub.load_more_conversations();
-
+        assert_eq!(hub.older_chats_label(), None);
+        assert_eq!(hub.load_more_conversations_label(), None);
         assert_eq!(
             hub.visible_conversations()
                 .iter()
@@ -7211,6 +7534,99 @@ mod tests {
             Some("ada@example.com")
         );
         assert_eq!(row.preview, "Ship the hub");
+    }
+
+    #[test]
+    fn chat_list_puts_the_most_recent_conversation_first() {
+        let org = AccountId("teams:org:1".into());
+        let personal = AccountId("teams:personal:1".into());
+        let config = HubConfig {
+            accounts: vec![
+                AccountConfig {
+                    id: org.clone(),
+                    display_name: "Arbeit".into(),
+                    provider: ProviderKind::TeamsOrg,
+                    context: ContextKind::Work,
+                },
+                AccountConfig {
+                    id: personal.clone(),
+                    display_name: "Privat".into(),
+                    provider: ProviderKind::TeamsPersonal,
+                    context: ContextKind::Personal,
+                },
+            ],
+            ..HubConfig::default()
+        };
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(config, Box::new(store)).expect("boot");
+        let summary =
+            |id: &str, account_id: &AccountId, context, title: &str| ConversationSummary {
+                id: id.into(),
+                account_id: account_id.clone(),
+                context,
+                kind: ConversationKind::Direct,
+                title: title.into(),
+                unread_count: 0,
+                latest_line: String::new(),
+                presence: None,
+                direct_participant_email: None,
+            };
+        hub.attach_chat_provider(Box::new(ListedConversations {
+            account_id: org.clone(),
+            conversations: vec![summary("ada", &org, ContextKind::Work, "Ada Lovelace")],
+            image: None,
+            latest_at: Some(100),
+        }));
+        hub.attach_chat_provider(Box::new(ListedConversations {
+            account_id: personal.clone(),
+            conversations: vec![summary("zed", &personal, ContextKind::Personal, "Zed Shaw")],
+            image: None,
+            latest_at: Some(200),
+        }));
+        hub.refresh_live_inbox();
+
+        let titles: Vec<&str> = hub
+            .visible_conversations()
+            .iter()
+            .map(|chat| chat.title.as_str())
+            .collect();
+        assert_eq!(titles, vec!["Zed Shaw", "Ada Lovelace"]);
+    }
+
+    #[test]
+    fn chat_list_row_marks_a_meeting_chat() {
+        let org = AccountId("teams:org:1".into());
+        let config = HubConfig {
+            accounts: vec![AccountConfig {
+                id: org.clone(),
+                display_name: "Arbeit".into(),
+                provider: ProviderKind::TeamsOrg,
+                context: ContextKind::Work,
+            }],
+            ..HubConfig::default()
+        };
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(config, Box::new(store)).expect("boot");
+        hub.attach_chat_provider(Box::new(ListedConversations {
+            account_id: org.clone(),
+            conversations: vec![ConversationSummary {
+                id: "19:meet@thread.v2".into(),
+                account_id: org,
+                context: ContextKind::Work,
+                kind: ConversationKind::MeetingChat,
+                title: "Sprint".into(),
+                unread_count: 0,
+                latest_line: String::new(),
+                presence: None,
+                direct_participant_email: None,
+            }],
+            image: None,
+            latest_at: None,
+        }));
+        hub.refresh_live_inbox();
+
+        let row = hub.chat_list_rows().into_iter().next().expect("row");
+        assert_eq!(row.meeting_label.as_deref(), Some("Meeting"));
     }
 
     #[test]

@@ -70,7 +70,8 @@ fn teams_engine_vendor_tree_is_present() {
 #[test]
 fn workspace_teams_engine_paths_are_in_tree_only() {
     let root = workspace_root();
-    let manifest = std::fs::read_to_string(root.join("Cargo.toml")).expect("read workspace Cargo.toml");
+    let manifest =
+        std::fs::read_to_string(root.join("Cargo.toml")).expect("read workspace Cargo.toml");
 
     const FORBIDDEN_SIBLING_TEAMS_LIB: &str = concat!("../", "rusty", "-", "teams");
     assert!(
@@ -87,7 +88,8 @@ fn workspace_teams_engine_paths_are_in_tree_only() {
     }
 
     for vendor_crate in ["webrtc-sys", "libwebrtc"] {
-        let needle = format!("{vendor_crate} = {{ path = \"vendor/teams-engine/vendor/{vendor_crate}\" }}");
+        let needle =
+            format!("{vendor_crate} = {{ path = \"vendor/teams-engine/vendor/{vendor_crate}\" }}");
         assert!(
             manifest.contains(&needle),
             "[patch.crates-io] should patch {vendor_crate} from vendor/teams-engine"

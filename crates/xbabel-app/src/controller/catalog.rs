@@ -57,6 +57,11 @@ impl HubController {
         }
     }
 
+    pub fn meeting_chat_label(&self) -> &'static str {
+        let _ = self;
+        "Meeting"
+    }
+
     pub fn chats_heading(&self) -> &'static str {
         let _ = self;
         "Chats"

@@ -108,6 +108,13 @@ pub trait HubStore: DraftStore {
     fn replace_call_history(&mut self, rows: &[CallHistoryRecord]) -> Result<(), StoreError>;
     /// Stored **Call** history, oldest first.
     fn list_call_history(&self) -> Result<Vec<CallHistoryRecord>, StoreError>;
+    /// The Org **Conversation** archive for this **Account** has followed `backwardLink` to the end.
+    fn mark_conversation_archive_walk_finished(
+        &mut self,
+        account_id: &AccountId,
+    ) -> Result<(), StoreError>;
+    /// **Account**s whose Org **Conversation** archive walk has finished.
+    fn list_finished_conversation_archive_walks(&self) -> Result<Vec<AccountId>, StoreError>;
 }
 
 /// One past **Call** kept by the **Hub**, outside a **HubBackup**.

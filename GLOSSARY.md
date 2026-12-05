@@ -65,8 +65,12 @@ A person appearing in a **Conversation**, **Channel**, **Call**, or **MeetingSta
 _Avoid_: Attendee, peer, member (when meaning the resolvable identity hook)
 
 **Presence**:
-The availability of an **Account** or a **Participant**, as shown in the **Hub**.
-_Avoid_: Status, online light, activity indicator
+The availability of an **Account** or a **Participant**, as shown in the **Hub**. A person chooses Available, Busy, Away, or Offline. In a **Call**, that **Account** shows InCall.
+_Avoid_: Status, online light, activity indicator, Do not disturb, Be right back
+
+**QuietHours**:
+A **Context**'s daily window during which the **Hub** keeps notification sound and desktop notifications off. It is not **Presence**.
+_Avoid_: Do not disturb, status, presence
 
 ### People, Address Books & Mail
 

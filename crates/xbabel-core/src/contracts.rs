@@ -74,7 +74,7 @@ impl fmt::Display for ProviderError {
 
 impl std::error::Error for ProviderError {}
 
-/// Conversation pages an Account may list, including the first page (ADR-0022).
+/// «Weitere laden…» pages for a provider that does not walk older pages itself (ADR-0022).
 pub const CONVERSATION_ARCHIVE_PAGE_CAP: u32 = 5;
 
 /// Contract for reading and replying to `Conversation`s.
@@ -86,6 +86,12 @@ pub trait ChatProvider {
     /// Profile-batch failure that must not discard summaries `list_conversations` already returned.
     fn conversation_list_error(&self) -> Option<String> {
         None
+    }
+
+    /// Org sync keeps walking older pages after the newest page is visible.
+    /// Other providers stay on the newest page until «Weitere laden…».
+    fn syncs_older_conversation_pages(&self) -> bool {
+        false
     }
 
     /// Whether this Account has archive page `page` (1-based).

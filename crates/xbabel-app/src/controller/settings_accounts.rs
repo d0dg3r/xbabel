@@ -515,12 +515,8 @@ impl HubController {
         source_label: &str,
     ) -> String {
         let mut prompt = self.settings_source_removal_prompt(source_label);
-        if let Some(account_label) =
-            self.account_label_if_last_source_only(account_id, source_id)
-        {
-            prompt.push_str(
-                &self.settings_source_removal_account_leaves_clause(&account_label),
-            );
+        if let Some(account_label) = self.account_label_if_last_source_only(account_id, source_id) {
+            prompt.push_str(&self.settings_source_removal_account_leaves_clause(&account_label));
         }
         let is_default = self.config.work_default_calendar_id.as_deref() == Some(source_id)
             || self.config.personal_default_calendar_id.as_deref() == Some(source_id);
@@ -1211,9 +1207,7 @@ impl HubController {
                     enabled: source.enabled,
                     default_for_work,
                     default_for_personal,
-                    can_set_as_default: source.enabled
-                        && source.writable
-                        && !is_context_default,
+                    can_set_as_default: source.enabled && source.writable && !is_context_default,
                     can_remove: true,
                     removal_armed: armed == Some(source.id.as_str()),
                 }
@@ -1579,9 +1573,7 @@ impl HubController {
         self.config
             .calendar_sources
             .iter()
-            .filter(|source| {
-                source.enabled && source.writable && source.context == context
-            })
+            .filter(|source| source.enabled && source.writable && source.context == context)
             .map(|source| self.shared_calendar_row(source))
             .collect()
     }
@@ -1676,11 +1668,13 @@ impl HubController {
             }
         }
         let teams_health = self.observed_health.get(account_id).copied().or_else(|| {
-            self.teams_probe_status.get(account_id).map(|probe| match probe {
-                session_lifecycle::TeamsProbeStatus::Connected => SessionHealth::Connected,
-                session_lifecycle::TeamsProbeStatus::NeedsSignIn => SessionHealth::NeedsSignIn,
-                session_lifecycle::TeamsProbeStatus::Loading => SessionHealth::Offline,
-            })
+            self.teams_probe_status
+                .get(account_id)
+                .map(|probe| match probe {
+                    session_lifecycle::TeamsProbeStatus::Connected => SessionHealth::Connected,
+                    session_lifecycle::TeamsProbeStatus::NeedsSignIn => SessionHealth::NeedsSignIn,
+                    session_lifecycle::TeamsProbeStatus::Loading => SessionHealth::Offline,
+                })
         });
         if let Some(health) = teams_health {
             match health {
@@ -2665,7 +2659,11 @@ mod tests {
         hub.select_settings_account(AccountId("slack:1".into()));
         let detail = hub.settings_account_detail().expect("detail");
         assert!(detail.enabled);
-        assert!(detail.actions.contains(&SettingsAccountAction::ToggleEnable));
+        assert!(
+            detail
+                .actions
+                .contains(&SettingsAccountAction::ToggleEnable)
+        );
         hub.set_settings_account_enabled(&AccountId("slack:1".into()), false)
             .expect("disable");
         let detail = hub.settings_account_detail().expect("detail");
@@ -3007,11 +3005,8 @@ mod tests {
         let mut hub = HubController::boot(config, Box::new(store)).expect("boot");
         hub.select_settings_account(AccountId("teams:org:1".into()));
 
-        hub.set_settings_account_context(
-            &AccountId("teams:org:1".into()),
-            ContextKind::Personal,
-        )
-        .expect("switch context");
+        hub.set_settings_account_context(&AccountId("teams:org:1".into()), ContextKind::Personal)
+            .expect("switch context");
 
         let detail = hub.settings_account_detail().expect("detail");
         assert_eq!(detail.context, ContextKind::Personal);
@@ -3524,10 +3519,7 @@ mod tests {
             .iter()
             .map(|channel| channel.title.as_str())
             .collect();
-        assert_eq!(
-            personal,
-            vec!["Matrix", "Plugin", "SIP", "Slack", "Talk"]
-        );
+        assert_eq!(personal, vec!["Matrix", "Plugin", "SIP", "Slack", "Talk"]);
 
         hub.set_context_filter(ContextFilter::Work);
         let work: Vec<_> = hub
@@ -3717,11 +3709,7 @@ mod tests {
 
         hub.select_settings_account(caldav_id.clone());
         let caldav = hub.settings_account_detail().expect("caldav detail");
-        assert!(
-            caldav
-                .actions
-                .contains(&SettingsAccountAction::SignInAgain)
-        );
+        assert!(caldav.actions.contains(&SettingsAccountAction::SignInAgain));
         assert_eq!(
             hub.settings_account_action_label(SettingsAccountAction::SignInAgain),
             "Erneut anmelden"
@@ -3737,11 +3725,7 @@ mod tests {
         hub.resolve_interface_language("en");
         hub.select_settings_account(google_id.clone());
         let google = hub.settings_account_detail().expect("google detail");
-        assert!(
-            google
-                .actions
-                .contains(&SettingsAccountAction::SignInAgain)
-        );
+        assert!(google.actions.contains(&SettingsAccountAction::SignInAgain));
         assert_eq!(
             hub.settings_account_action_label(SettingsAccountAction::SignInAgain),
             "Sign in again"
@@ -3917,7 +3901,10 @@ mod tests {
             .expect("google secret");
         for (key, value) in [
             (caldav_secret_key(&account_id), "caldav-password-stays"),
-            (imap_secret_key(&account_id, "mail-1"), "imap-password-stays"),
+            (
+                imap_secret_key(&account_id, "mail-1"),
+                "imap-password-stays",
+            ),
             (
                 carddav_secret_key(&account_id, "ab-1"),
                 "carddav-password-stays",
@@ -3933,7 +3920,9 @@ mod tests {
             ),
             (talk_secret_key(&account_id, "talk-1"), "talk-secret-stays"),
         ] {
-            hub.secrets_mut().set_secret(&key, value).expect("other secret");
+            hub.secrets_mut()
+                .set_secret(&key, value)
+                .expect("other secret");
         }
 
         hub.commit_settings_account_reauthentication(&account_id, "1//replacement-refresh")
@@ -4085,21 +4074,26 @@ mod tests {
             "Fenster öffnen"
         );
         assert!(!teams.actions.contains(&SettingsAccountAction::SignInAgain));
-        assert!(hub
-            .settings_account_reauthentication_form(&teams_id)
-            .is_none());
+        assert!(
+            hub.settings_account_reauthentication_form(&teams_id)
+                .is_none()
+        );
 
         hub.select_settings_account(plugin_id.clone());
         let plugin = hub.settings_account_detail().expect("plugin detail");
         assert!(!plugin.actions.contains(&SettingsAccountAction::SignInAgain));
-        assert!(hub
-            .settings_account_reauthentication_form(&plugin_id)
-            .is_none());
+        assert!(
+            hub.settings_account_reauthentication_form(&plugin_id)
+                .is_none()
+        );
 
         hub.select_settings_account(ics_id.clone());
         let ics = hub.settings_account_detail().expect("ics detail");
         assert!(!ics.actions.contains(&SettingsAccountAction::SignInAgain));
-        assert!(hub.settings_account_reauthentication_form(&ics_id).is_none());
+        assert!(
+            hub.settings_account_reauthentication_form(&ics_id)
+                .is_none()
+        );
     }
 
     #[test]
@@ -4240,7 +4234,7 @@ mod tests {
                 unread_count: 1,
                 latest_line: "Ship the hub".into(),
                 presence: None,
-                    direct_participant_email: None,
+                direct_participant_email: None,
             })
             .expect("seed conversation");
         store
@@ -4380,7 +4374,11 @@ mod tests {
         let armed = hub.settings_account_detail().expect("armed detail");
         assert!(!armed.actions.contains(&SettingsAccountAction::Remove));
         assert!(armed.actions.contains(&SettingsAccountAction::Disconnect));
-        assert!(armed.actions.contains(&SettingsAccountAction::CancelRemoval));
+        assert!(
+            armed
+                .actions
+                .contains(&SettingsAccountAction::CancelRemoval)
+        );
         assert_eq!(
             hub.settings_account_action_label(SettingsAccountAction::Disconnect),
             "Trennen"
@@ -4393,7 +4391,11 @@ mod tests {
         hub.resolve_interface_language("en");
         let english = hub.settings_account_detail().expect("english detail");
         assert!(english.actions.contains(&SettingsAccountAction::Disconnect));
-        assert!(english.actions.contains(&SettingsAccountAction::CancelRemoval));
+        assert!(
+            english
+                .actions
+                .contains(&SettingsAccountAction::CancelRemoval)
+        );
         assert_eq!(
             hub.settings_account_action_label(SettingsAccountAction::Disconnect),
             "Disconnect"
@@ -4435,8 +4437,7 @@ mod tests {
         };
         let mut hub = HubController::boot(config, Box::new(store)).expect("boot");
         hub.select_settings_account(armed_id.clone());
-        hub.arm_settings_account_removal(&armed_id)
-            .expect("armed");
+        hub.arm_settings_account_removal(&armed_id).expect("armed");
 
         hub.select_settings_account(other_id.clone());
         assert!(hub.settings_account_removal_question().is_none());
@@ -4444,7 +4445,11 @@ mod tests {
         assert_eq!(other.account_id, other_id);
         assert!(other.actions.contains(&SettingsAccountAction::Remove));
         assert!(!other.actions.contains(&SettingsAccountAction::Disconnect));
-        assert!(!other.actions.contains(&SettingsAccountAction::CancelRemoval));
+        assert!(
+            !other
+                .actions
+                .contains(&SettingsAccountAction::CancelRemoval)
+        );
         assert_eq!(
             hub.settings_account_action_label(SettingsAccountAction::Remove),
             "Konto löschen"
@@ -4458,7 +4463,11 @@ mod tests {
         assert_eq!(question.label, "Example AG");
         let armed = hub.settings_account_detail().expect("armed detail");
         assert!(armed.actions.contains(&SettingsAccountAction::Disconnect));
-        assert!(armed.actions.contains(&SettingsAccountAction::CancelRemoval));
+        assert!(
+            armed
+                .actions
+                .contains(&SettingsAccountAction::CancelRemoval)
+        );
         assert!(!armed.actions.contains(&SettingsAccountAction::Remove));
         assert_eq!(
             hub.settings_account_action_label(SettingsAccountAction::Disconnect),
@@ -4511,7 +4520,7 @@ mod tests {
                 unread_count: 1,
                 latest_line: "Ship the hub".into(),
                 presence: None,
-                    direct_participant_email: None,
+                direct_participant_email: None,
             })
             .expect("seed conversation");
         store
@@ -4580,8 +4589,8 @@ mod tests {
             AccountId, AddressBookSourceConfig, AddressBookSourceKind, CalendarSourceConfig,
             CalendarSourceKind, ChannelSummary, ContextKind, ConversationKind, ConversationSummary,
             DraftProposal, DraftProposalKind, MailSourceConfig, MailSourceKind,
-            MatrixAccountConfig, PluginAccountConfig, ProviderKind, SipEndpointConfig, SipTransport,
-            SlackAccountConfig, TalkAccountConfig,
+            MatrixAccountConfig, PluginAccountConfig, ProviderKind, SipEndpointConfig,
+            SipTransport, SlackAccountConfig, TalkAccountConfig,
         };
         use xbabel_store::{AccountConfig, DraftStore, HubStore};
 
@@ -4787,16 +4796,32 @@ mod tests {
                 .expect("secret");
         }
 
-        hub.arm_settings_account_removal(&full_id).expect("arm full");
+        hub.arm_settings_account_removal(&full_id)
+            .expect("arm full");
         hub.commit_settings_account_removal()
             .expect("disconnect full");
         assert!(hub.settings_account_removal_question().is_none());
         let config = hub.config();
         assert!(config.accounts.iter().all(|account| account.id != full_id));
         assert!(config.accounts.iter().any(|account| account.id == keep_id));
-        assert!(config.calendar_sources.iter().all(|source| source.id != "cal-full"));
-        assert!(config.calendar_sources.iter().any(|source| source.id == "cal-orphan"));
-        assert!(config.calendar_sources.iter().any(|source| source.id == "cal-keep"));
+        assert!(
+            config
+                .calendar_sources
+                .iter()
+                .all(|source| source.id != "cal-full")
+        );
+        assert!(
+            config
+                .calendar_sources
+                .iter()
+                .any(|source| source.id == "cal-orphan")
+        );
+        assert!(
+            config
+                .calendar_sources
+                .iter()
+                .any(|source| source.id == "cal-keep")
+        );
         assert!(config.mail_sources.is_empty());
         assert!(config.address_book_sources.is_empty());
         assert!(config.sip_endpoints.is_empty());
@@ -4811,8 +4836,18 @@ mod tests {
                 "{key}"
             );
         }
-        assert!(hub.secrets().get_secret(&secret_keys[7]).expect("orphan secret").is_some());
-        assert!(hub.secrets().get_secret(&secret_keys[8]).expect("keep secret").is_some());
+        assert!(
+            hub.secrets()
+                .get_secret(&secret_keys[7])
+                .expect("orphan secret")
+                .is_some()
+        );
+        assert!(
+            hub.secrets()
+                .get_secret(&secret_keys[8])
+                .expect("keep secret")
+                .is_some()
+        );
         assert_eq!(
             hub.visible_conversations()
                 .iter()
@@ -4841,16 +4876,28 @@ mod tests {
         hub.commit_settings_account_removal()
             .expect("disconnect orphan");
         let config = hub.config();
-        assert!(config.accounts.iter().all(|account| account.id != orphan_id));
+        assert!(
+            config
+                .accounts
+                .iter()
+                .all(|account| account.id != orphan_id)
+        );
         assert_eq!(config.accounts.len(), 1);
         assert_eq!(config.accounts[0].id, keep_id);
         assert_eq!(config.calendar_sources.len(), 1);
         assert_eq!(config.calendar_sources[0].id, "cal-keep");
         assert_eq!(
-            hub.secrets().get_secret(&secret_keys[7]).expect("orphan secret"),
+            hub.secrets()
+                .get_secret(&secret_keys[7])
+                .expect("orphan secret"),
             None
         );
-        assert!(hub.secrets().get_secret(&secret_keys[8]).expect("keep secret").is_some());
+        assert!(
+            hub.secrets()
+                .get_secret(&secret_keys[8])
+                .expect("keep secret")
+                .is_some()
+        );
         assert_eq!(
             hub.visible_conversations()
                 .iter()
@@ -4884,7 +4931,11 @@ mod tests {
             .add_teams_account("Example AG", TeamsAccountKind::Org, ContextKind::Work)
             .expect("org");
         let kept = hub
-            .add_teams_account("Microsoft Privat", TeamsAccountKind::Personal, ContextKind::Personal)
+            .add_teams_account(
+                "Microsoft Privat",
+                TeamsAccountKind::Personal,
+                ContextKind::Personal,
+            )
             .expect("personal");
         let kept_source = hub
             .config()
@@ -4916,8 +4967,7 @@ mod tests {
 
         hub.arm_settings_account_removal(&removed.account_id)
             .expect("arm");
-        hub.commit_settings_account_removal()
-            .expect("disconnect");
+        hub.commit_settings_account_removal().expect("disconnect");
 
         assert_eq!(hub.teams_runtime().launch_mode(&removed.account_id), None);
         assert!(
@@ -5080,9 +5130,7 @@ mod tests {
             )
             .expect("secret");
 
-        let question = hub
-            .arm_settings_source_removal(source_id)
-            .expect("armed");
+        let question = hub.arm_settings_source_removal(source_id).expect("armed");
         assert_eq!(question.source_id, source_id);
         assert_eq!(question.label, "Kalender");
 
@@ -5129,13 +5177,13 @@ mod tests {
             }],
             ..HubConfig::default()
         };
-        let mut hub =
-            HubController::boot(config, Box::new(SqliteHubStore::open_in_memory().expect("store")))
-                .expect("boot");
+        let mut hub = HubController::boot(
+            config,
+            Box::new(SqliteHubStore::open_in_memory().expect("store")),
+        )
+        .expect("boot");
 
-        let question = hub
-            .arm_settings_source_removal(source_id)
-            .expect("armed");
+        let question = hub.arm_settings_source_removal(source_id).expect("armed");
         assert_eq!(question.source_id, source_id);
         assert!(!hub.config().calendar_sources[0].enabled);
     }
@@ -5161,13 +5209,13 @@ mod tests {
             }],
             ..HubConfig::default()
         };
-        let mut hub =
-            HubController::boot(config, Box::new(SqliteHubStore::open_in_memory().expect("store")))
-                .expect("boot");
+        let mut hub = HubController::boot(
+            config,
+            Box::new(SqliteHubStore::open_in_memory().expect("store")),
+        )
+        .expect("boot");
 
-        let question = hub
-            .arm_settings_source_removal(source_id)
-            .expect("armed");
+        let question = hub.arm_settings_source_removal(source_id).expect("armed");
         assert_eq!(question.source_id, source_id);
         assert!(!hub.config().calendar_sources[0].writable);
     }
@@ -5192,16 +5240,16 @@ mod tests {
             }],
             ..HubConfig::default()
         };
-        let mut hub =
-            HubController::boot(config, Box::new(SqliteHubStore::open_in_memory().expect("store")))
-                .expect("boot");
+        let mut hub = HubController::boot(
+            config,
+            Box::new(SqliteHubStore::open_in_memory().expect("store")),
+        )
+        .expect("boot");
         hub.secrets_mut()
             .set_secret(&imap_secret_key(&account_id, source_id), "imap-secret")
             .expect("secret");
 
-        let question = hub
-            .arm_settings_source_removal(source_id)
-            .expect("armed");
+        let question = hub.arm_settings_source_removal(source_id).expect("armed");
         assert_eq!(question.source_id, source_id);
         assert_eq!(question.kind, SettingsSourceKind::Mail);
         assert_eq!(hub.config().mail_sources.len(), 1);
@@ -5216,9 +5264,7 @@ mod tests {
 
     #[test]
     fn arming_address_book_source_removal_deletes_nothing() {
-        use xbabel_core::{
-            AccountId, AddressBookSourceConfig, AddressBookSourceKind, ContextKind,
-        };
+        use xbabel_core::{AccountId, AddressBookSourceConfig, AddressBookSourceKind, ContextKind};
 
         let account_id = AccountId("carddav:1".into());
         let source_id = "ab-1";
@@ -5235,16 +5281,19 @@ mod tests {
             }],
             ..HubConfig::default()
         };
-        let mut hub =
-            HubController::boot(config, Box::new(SqliteHubStore::open_in_memory().expect("store")))
-                .expect("boot");
+        let mut hub = HubController::boot(
+            config,
+            Box::new(SqliteHubStore::open_in_memory().expect("store")),
+        )
+        .expect("boot");
         hub.secrets_mut()
-            .set_secret(&carddav_secret_key(&account_id, source_id), "carddav-secret")
+            .set_secret(
+                &carddav_secret_key(&account_id, source_id),
+                "carddav-secret",
+            )
             .expect("secret");
 
-        let question = hub
-            .arm_settings_source_removal(source_id)
-            .expect("armed");
+        let question = hub.arm_settings_source_removal(source_id).expect("armed");
         assert_eq!(question.source_id, source_id);
         assert_eq!(question.kind, SettingsSourceKind::AddressBook);
         assert_eq!(hub.config().address_book_sources.len(), 1);
@@ -5331,8 +5380,7 @@ mod tests {
                 "graph-token-stays",
             )
             .expect("secret");
-        hub.arm_settings_source_removal(source_id)
-            .expect("armed");
+        hub.arm_settings_source_removal(source_id).expect("armed");
 
         hub.cancel_settings_source_removal();
 
@@ -5394,9 +5442,11 @@ mod tests {
             ],
             ..HubConfig::default()
         };
-        let mut hub =
-            HubController::boot(config, Box::new(SqliteHubStore::open_in_memory().expect("store")))
-                .expect("boot");
+        let mut hub = HubController::boot(
+            config,
+            Box::new(SqliteHubStore::open_in_memory().expect("store")),
+        )
+        .expect("boot");
         hub.secrets_mut()
             .set_secret(
                 &xbabel_core::outlook_graph_secret_key(&account_id),
@@ -5406,10 +5456,8 @@ mod tests {
         hub.mark_session_teams_client(&account_id);
         assert_eq!(hub.session_use(&account_id), SessionUse::TeamsClient);
 
-        hub.arm_settings_source_removal(source_id)
-            .expect("armed");
-        hub.commit_settings_source_removal()
-            .expect("commit");
+        hub.arm_settings_source_removal(source_id).expect("armed");
+        hub.commit_settings_source_removal().expect("commit");
 
         assert!(hub.settings_source_removal_question().is_none());
         assert_eq!(
@@ -5475,9 +5523,11 @@ mod tests {
             }],
             ..HubConfig::default()
         };
-        let mut hub =
-            HubController::boot(config, Box::new(SqliteHubStore::open_in_memory().expect("store")))
-                .expect("boot");
+        let mut hub = HubController::boot(
+            config,
+            Box::new(SqliteHubStore::open_in_memory().expect("store")),
+        )
+        .expect("boot");
         hub.secrets_mut()
             .set_secret(&caldav_secret_key(&account_id), "account-secret")
             .expect("account secret");
@@ -5485,10 +5535,8 @@ mod tests {
             .set_secret(&imap_secret_key(&account_id, mail_id), "imap-secret")
             .expect("imap secret");
 
-        hub.arm_settings_source_removal(mail_id)
-            .expect("armed");
-        hub.commit_settings_source_removal()
-            .expect("commit");
+        hub.arm_settings_source_removal(mail_id).expect("armed");
+        hub.commit_settings_source_removal().expect("commit");
 
         assert!(hub.config().mail_sources.is_empty());
         assert_eq!(hub.config().calendar_sources.len(), 1);
@@ -5577,10 +5625,8 @@ mod tests {
             .expect("seed");
         let mut hub = HubController::boot(config, Box::new(store)).expect("boot");
 
-        hub.arm_settings_source_removal(source_id)
-            .expect("armed");
-        hub.commit_settings_source_removal()
-            .expect("commit");
+        hub.arm_settings_source_removal(source_id).expect("armed");
+        hub.commit_settings_source_removal().expect("commit");
 
         assert!(hub.visible_events().is_empty());
     }
@@ -5654,10 +5700,8 @@ mod tests {
             .expect("seed");
         let mut hub = HubController::boot(config, Box::new(store)).expect("boot");
 
-        hub.arm_settings_source_removal(source_id)
-            .expect("armed");
-        hub.commit_settings_source_removal()
-            .expect("commit");
+        hub.arm_settings_source_removal(source_id).expect("armed");
+        hub.commit_settings_source_removal().expect("commit");
 
         let events = hub.visible_events();
         assert_eq!(events.len(), 1);
@@ -5701,9 +5745,11 @@ mod tests {
             ],
             ..HubConfig::default()
         };
-        let mut hub =
-            HubController::boot(config, Box::new(SqliteHubStore::open_in_memory().expect("store")))
-                .expect("boot");
+        let mut hub = HubController::boot(
+            config,
+            Box::new(SqliteHubStore::open_in_memory().expect("store")),
+        )
+        .expect("boot");
         let person_id = hub
             .person_mail_index_mut()
             .ensure_person_for_email("Ada", "ada@ch.example.com");
@@ -5738,10 +5784,8 @@ mod tests {
             },
         ]);
 
-        hub.arm_settings_source_removal(mail_id)
-            .expect("armed");
-        hub.commit_settings_source_removal()
-            .expect("commit");
+        hub.arm_settings_source_removal(mail_id).expect("armed");
+        hub.commit_settings_source_removal().expect("commit");
 
         let subjects: Vec<_> = hub
             .person_mail_index()
@@ -5787,9 +5831,11 @@ mod tests {
             ],
             ..HubConfig::default()
         };
-        let mut hub =
-            HubController::boot(config, Box::new(SqliteHubStore::open_in_memory().expect("store")))
-                .expect("boot");
+        let mut hub = HubController::boot(
+            config,
+            Box::new(SqliteHubStore::open_in_memory().expect("store")),
+        )
+        .expect("boot");
         hub.person_mail_index_mut().ingest_address_book(vec![
             AddressBookEntry {
                 source_id: drop_id.into(),
@@ -5807,10 +5853,8 @@ mod tests {
             },
         ]);
 
-        hub.arm_settings_source_removal(drop_id)
-            .expect("armed");
-        hub.commit_settings_source_removal()
-            .expect("commit");
+        hub.arm_settings_source_removal(drop_id).expect("armed");
+        hub.commit_settings_source_removal().expect("commit");
 
         assert_eq!(hub.person_mail_index().people().len(), 1);
         assert_eq!(
@@ -5854,9 +5898,11 @@ mod tests {
             ],
             ..HubConfig::default()
         };
-        let mut hub =
-            HubController::boot(config, Box::new(SqliteHubStore::open_in_memory().expect("store")))
-                .expect("boot");
+        let mut hub = HubController::boot(
+            config,
+            Box::new(SqliteHubStore::open_in_memory().expect("store")),
+        )
+        .expect("boot");
         hub.person_mail_index_mut().ingest_address_book(vec![
             AddressBookEntry {
                 source_id: drop_id.into(),
@@ -5874,10 +5920,8 @@ mod tests {
             },
         ]);
 
-        hub.arm_settings_source_removal(drop_id)
-            .expect("armed");
-        hub.commit_settings_source_removal()
-            .expect("commit");
+        hub.arm_settings_source_removal(drop_id).expect("armed");
+        hub.commit_settings_source_removal().expect("commit");
 
         let emails: Vec<_> = hub
             .person_mail_index()
@@ -5922,16 +5966,19 @@ mod tests {
             }],
             ..HubConfig::default()
         };
-        let mut hub =
-            HubController::boot(config, Box::new(SqliteHubStore::open_in_memory().expect("store")))
-                .expect("boot");
-        hub.person_mail_index_mut().ingest_address_book(vec![AddressBookEntry {
-            source_id: ab_id.into(),
-            display_name: "Ada".into(),
-            emails: vec!["ada@ch.example.com".into()],
-            phones: Vec::new(),
-            context: ContextKind::Work,
-        }]);
+        let mut hub = HubController::boot(
+            config,
+            Box::new(SqliteHubStore::open_in_memory().expect("store")),
+        )
+        .expect("boot");
+        hub.person_mail_index_mut()
+            .ingest_address_book(vec![AddressBookEntry {
+                source_id: ab_id.into(),
+                display_name: "Ada".into(),
+                emails: vec!["ada@ch.example.com".into()],
+                phones: Vec::new(),
+                context: ContextKind::Work,
+            }]);
         hub.person_mail_index_mut().ingest_mail(vec![MailMessage {
             id: "m-keep".into(),
             source_id: mail_id.into(),
@@ -5947,10 +5994,8 @@ mod tests {
             attachments: Vec::new(),
         }]);
 
-        hub.arm_settings_source_removal(ab_id)
-            .expect("armed");
-        hub.commit_settings_source_removal()
-            .expect("commit");
+        hub.arm_settings_source_removal(ab_id).expect("armed");
+        hub.commit_settings_source_removal().expect("commit");
 
         assert!(
             hub.person_mail_index()
@@ -5961,9 +6006,7 @@ mod tests {
 
     #[test]
     fn committing_mail_source_removal_drops_mail_only_person() {
-        use xbabel_core::{
-            AccountId, ContextKind, MailMessage, MailSourceConfig, MailSourceKind,
-        };
+        use xbabel_core::{AccountId, ContextKind, MailMessage, MailSourceConfig, MailSourceKind};
 
         let account_id = AccountId("imap:1".into());
         let mail_id = "mail-only";
@@ -5981,9 +6024,11 @@ mod tests {
             }],
             ..HubConfig::default()
         };
-        let mut hub =
-            HubController::boot(config, Box::new(SqliteHubStore::open_in_memory().expect("store")))
-                .expect("boot");
+        let mut hub = HubController::boot(
+            config,
+            Box::new(SqliteHubStore::open_in_memory().expect("store")),
+        )
+        .expect("boot");
         hub.person_mail_index_mut()
             .ensure_person_for_email("Ada", "ada@ch.example.com");
         hub.person_mail_index_mut().ingest_mail(vec![MailMessage {
@@ -6001,10 +6046,8 @@ mod tests {
             attachments: Vec::new(),
         }]);
 
-        hub.arm_settings_source_removal(mail_id)
-            .expect("armed");
-        hub.commit_settings_source_removal()
-            .expect("commit");
+        hub.arm_settings_source_removal(mail_id).expect("armed");
+        hub.commit_settings_source_removal().expect("commit");
 
         assert!(hub.person_mail_index().people().is_empty());
     }
@@ -6039,13 +6082,13 @@ mod tests {
             }],
             ..HubConfig::default()
         };
-        let mut hub =
-            HubController::boot(config, Box::new(SqliteHubStore::open_in_memory().expect("store")))
-                .expect("boot");
+        let mut hub = HubController::boot(
+            config,
+            Box::new(SqliteHubStore::open_in_memory().expect("store")),
+        )
+        .expect("boot");
 
-        let question = hub
-            .arm_settings_source_removal(source_id)
-            .expect("armed");
+        let question = hub.arm_settings_source_removal(source_id).expect("armed");
         assert_eq!(question.label, "Kalender");
         assert_eq!(
             question.prompt,
@@ -6053,9 +6096,7 @@ mod tests {
         );
 
         hub.resolve_interface_language("en");
-        let question = hub
-            .settings_source_removal_question()
-            .expect("still armed");
+        let question = hub.settings_source_removal_question().expect("still armed");
         assert_eq!(
             question.prompt,
             "«Kalender»: the local stock of this source will go away."
@@ -6092,20 +6133,18 @@ mod tests {
             }],
             ..HubConfig::default()
         };
-        let mut hub =
-            HubController::boot(config, Box::new(SqliteHubStore::open_in_memory().expect("store")))
-                .expect("boot");
-        hub.arm_settings_source_removal(source_id)
-            .expect("armed");
+        let mut hub = HubController::boot(
+            config,
+            Box::new(SqliteHubStore::open_in_memory().expect("store")),
+        )
+        .expect("boot");
+        hub.arm_settings_source_removal(source_id).expect("armed");
 
         hub.toggle_calendar_source(source_id, false)
             .expect("toggle");
-        hub.set_source_color(source_id, "#F59E0B")
-            .expect("color");
+        hub.set_source_color(source_id, "#F59E0B").expect("color");
 
-        let question = hub
-            .settings_source_removal_question()
-            .expect("still armed");
+        let question = hub.settings_source_removal_question().expect("still armed");
         assert_eq!(question.source_id, source_id);
         assert!(!hub.config().calendar_sources[0].enabled);
         assert_eq!(hub.config().calendar_sources[0].color_hex, "#F59E0B");
@@ -6162,9 +6201,11 @@ mod tests {
             }],
             ..HubConfig::default()
         };
-        let mut hub =
-            HubController::boot(config, Box::new(SqliteHubStore::open_in_memory().expect("store")))
-                .expect("boot");
+        let mut hub = HubController::boot(
+            config,
+            Box::new(SqliteHubStore::open_in_memory().expect("store")),
+        )
+        .expect("boot");
         hub.select_settings_account(account_id.clone());
         let detail = hub.settings_account_detail().expect("detail");
         assert!(detail.calendar_sources[0].can_remove);
@@ -6198,13 +6239,13 @@ mod tests {
             }],
             ..HubConfig::default()
         };
-        let mut hub =
-            HubController::boot(config, Box::new(SqliteHubStore::open_in_memory().expect("store")))
-                .expect("boot");
+        let mut hub = HubController::boot(
+            config,
+            Box::new(SqliteHubStore::open_in_memory().expect("store")),
+        )
+        .expect("boot");
 
-        let question = hub
-            .arm_settings_source_removal(source_id)
-            .expect("armed");
+        let question = hub.arm_settings_source_removal(source_id).expect("armed");
         assert_eq!(question.label, "Feiertage ZH");
         assert_eq!(
             question.prompt,
@@ -6212,9 +6253,7 @@ mod tests {
         );
 
         hub.resolve_interface_language("en");
-        let question = hub
-            .settings_source_removal_question()
-            .expect("still armed");
+        let question = hub.settings_source_removal_question().expect("still armed");
         assert_eq!(
             question.prompt,
             "«Feiertage ZH»: the local stock of this source will go away. The Account «Feiertage ZH» leaves the list and its secrets go."
@@ -6242,18 +6281,18 @@ mod tests {
             }],
             ..HubConfig::default()
         };
-        let mut hub =
-            HubController::boot(config, Box::new(SqliteHubStore::open_in_memory().expect("store")))
-                .expect("boot");
+        let mut hub = HubController::boot(
+            config,
+            Box::new(SqliteHubStore::open_in_memory().expect("store")),
+        )
+        .expect("boot");
         hub.secrets_mut()
             .set_secret(&caldav_secret_key(&account_id), "account-secret")
             .expect("secret");
         assert_eq!(hub.settings_account_count(), 1);
 
-        hub.arm_settings_source_removal(source_id)
-            .expect("armed");
-        hub.commit_settings_source_removal()
-            .expect("commit");
+        hub.arm_settings_source_removal(source_id).expect("armed");
+        hub.commit_settings_source_removal().expect("commit");
 
         assert!(hub.settings_source_removal_question().is_none());
         assert!(hub.config().calendar_sources.is_empty());
@@ -6322,9 +6361,11 @@ mod tests {
             ],
             ..HubConfig::default()
         };
-        let mut hub =
-            HubController::boot(config, Box::new(SqliteHubStore::open_in_memory().expect("store")))
-                .expect("boot");
+        let mut hub = HubController::boot(
+            config,
+            Box::new(SqliteHubStore::open_in_memory().expect("store")),
+        )
+        .expect("boot");
 
         let sibling_question = hub
             .arm_settings_source_removal("ics-a")
@@ -6359,7 +6400,12 @@ mod tests {
                 .iter()
                 .any(|summary| summary.account_id == configured_id)
         );
-        assert!(hub.config().calendar_sources.iter().all(|source| source.id != "teams-cal"));
+        assert!(
+            hub.config()
+                .calendar_sources
+                .iter()
+                .all(|source| source.id != "teams-cal")
+        );
         assert_eq!(hub.config().accounts.len(), 1);
     }
 
@@ -6408,9 +6454,11 @@ mod tests {
             ],
             ..HubConfig::default()
         };
-        let mut hub =
-            HubController::boot(config, Box::new(SqliteHubStore::open_in_memory().expect("store")))
-                .expect("boot");
+        let mut hub = HubController::boot(
+            config,
+            Box::new(SqliteHubStore::open_in_memory().expect("store")),
+        )
+        .expect("boot");
         hub.secrets_mut()
             .set_secret(&caldav_secret_key(&account_id), "stays")
             .expect("secret");
@@ -6492,9 +6540,11 @@ mod tests {
             }],
             ..HubConfig::default()
         };
-        let mut hub =
-            HubController::boot(config, Box::new(SqliteHubStore::open_in_memory().expect("store")))
-                .expect("boot");
+        let mut hub = HubController::boot(
+            config,
+            Box::new(SqliteHubStore::open_in_memory().expect("store")),
+        )
+        .expect("boot");
         hub.secrets_mut()
             .set_secret(&caldav_secret_key(&account_id), "stays")
             .expect("secret");
@@ -6514,7 +6564,11 @@ mod tests {
         let detail = hub.settings_account_detail().expect("detail");
         assert!(!detail.calendar_sources[0].removal_armed);
         assert!(detail.actions.contains(&SettingsAccountAction::Disconnect));
-        assert!(detail.actions.contains(&SettingsAccountAction::CancelRemoval));
+        assert!(
+            detail
+                .actions
+                .contains(&SettingsAccountAction::CancelRemoval)
+        );
         assert_eq!(hub.config().accounts.len(), 1);
         assert_eq!(hub.config().calendar_sources.len(), 1);
         assert_eq!(hub.config().calendar_sources[0].id, source_id);
@@ -6558,9 +6612,11 @@ mod tests {
             work_default_calendar_id: None,
             ..HubConfig::default()
         };
-        let mut hub =
-            HubController::boot(config, Box::new(SqliteHubStore::open_in_memory().expect("store")))
-                .expect("boot");
+        let mut hub = HubController::boot(
+            config,
+            Box::new(SqliteHubStore::open_in_memory().expect("store")),
+        )
+        .expect("boot");
 
         let err = hub
             .set_context_default_calendar(ContextKind::Work, Some(source_id.into()))
@@ -6590,9 +6646,11 @@ mod tests {
             work_default_calendar_id: None,
             ..HubConfig::default()
         };
-        let mut hub =
-            HubController::boot(config, Box::new(SqliteHubStore::open_in_memory().expect("store")))
-                .expect("boot");
+        let mut hub = HubController::boot(
+            config,
+            Box::new(SqliteHubStore::open_in_memory().expect("store")),
+        )
+        .expect("boot");
 
         let err = hub
             .set_context_default_calendar(ContextKind::Work, Some(source_id.into()))
@@ -6631,9 +6689,11 @@ mod tests {
             work_default_calendar_id: None,
             ..HubConfig::default()
         };
-        let mut hub =
-            HubController::boot(config, Box::new(SqliteHubStore::open_in_memory().expect("store")))
-                .expect("boot");
+        let mut hub = HubController::boot(
+            config,
+            Box::new(SqliteHubStore::open_in_memory().expect("store")),
+        )
+        .expect("boot");
 
         let err = hub
             .set_context_default_calendar(ContextKind::Work, Some(source_id.into()))
@@ -6687,9 +6747,11 @@ mod tests {
             work_default_calendar_id: None,
             ..HubConfig::default()
         };
-        let mut hub =
-            HubController::boot(config, Box::new(SqliteHubStore::open_in_memory().expect("store")))
-                .expect("boot");
+        let mut hub = HubController::boot(
+            config,
+            Box::new(SqliteHubStore::open_in_memory().expect("store")),
+        )
+        .expect("boot");
         hub.select_settings_account(account_id.clone());
 
         hub.set_context_default_calendar(ContextKind::Work, Some(source_id.into()))
@@ -6752,9 +6814,11 @@ mod tests {
             work_default_calendar_id: Some(default_id.into()),
             ..HubConfig::default()
         };
-        let mut hub =
-            HubController::boot(config, Box::new(SqliteHubStore::open_in_memory().expect("store")))
-                .expect("boot");
+        let mut hub = HubController::boot(
+            config,
+            Box::new(SqliteHubStore::open_in_memory().expect("store")),
+        )
+        .expect("boot");
 
         hub.toggle_calendar_source(default_id, false)
             .expect("switch off");
@@ -6816,13 +6880,13 @@ mod tests {
             work_default_calendar_id: Some(default_id.into()),
             ..HubConfig::default()
         };
-        let mut hub =
-            HubController::boot(config, Box::new(SqliteHubStore::open_in_memory().expect("store")))
-                .expect("boot");
-        hub.arm_settings_source_removal(default_id)
-            .expect("armed");
-        hub.commit_settings_source_removal()
-            .expect("commit");
+        let mut hub = HubController::boot(
+            config,
+            Box::new(SqliteHubStore::open_in_memory().expect("store")),
+        )
+        .expect("boot");
+        hub.arm_settings_source_removal(default_id).expect("armed");
+        hub.commit_settings_source_removal().expect("commit");
 
         assert!(hub.config().work_default_calendar_id.is_none());
         assert_eq!(
@@ -6881,9 +6945,11 @@ mod tests {
             work_default_calendar_id: Some(default_id.into()),
             ..HubConfig::default()
         };
-        let mut hub =
-            HubController::boot(config, Box::new(SqliteHubStore::open_in_memory().expect("store")))
-                .expect("boot");
+        let mut hub = HubController::boot(
+            config,
+            Box::new(SqliteHubStore::open_in_memory().expect("store")),
+        )
+        .expect("boot");
 
         let default_question = hub
             .arm_settings_source_removal(default_id)
@@ -6951,18 +7017,17 @@ mod tests {
             ],
             ..HubConfig::default()
         };
-        let mut hub =
-            HubController::boot(config, Box::new(SqliteHubStore::open_in_memory().expect("store")))
-                .expect("boot");
-        hub.arm_settings_source_removal(armed_id)
-            .expect("armed");
+        let mut hub = HubController::boot(
+            config,
+            Box::new(SqliteHubStore::open_in_memory().expect("store")),
+        )
+        .expect("boot");
+        hub.arm_settings_source_removal(armed_id).expect("armed");
 
         hub.set_context_default_calendar(ContextKind::Work, Some(default_id.into()))
             .expect("set default");
 
-        let question = hub
-            .settings_source_removal_question()
-            .expect("still armed");
+        let question = hub.settings_source_removal_question().expect("still armed");
         assert_eq!(question.source_id, armed_id);
         assert_eq!(
             hub.config().work_default_calendar_id.as_deref(),
@@ -7046,9 +7111,11 @@ mod tests {
             ],
             ..HubConfig::default()
         };
-        let hub =
-            HubController::boot(config, Box::new(SqliteHubStore::open_in_memory().expect("store")))
-                .expect("boot");
+        let hub = HubController::boot(
+            config,
+            Box::new(SqliteHubStore::open_in_memory().expect("store")),
+        )
+        .expect("boot");
 
         let work_ids: Vec<_> = hub
             .settings_eligible_default_calendars(ContextKind::Work)
@@ -7117,9 +7184,11 @@ mod tests {
             ],
             ..HubConfig::default()
         };
-        let hub =
-            HubController::boot(config, Box::new(SqliteHubStore::open_in_memory().expect("store")))
-                .expect("boot");
+        let hub = HubController::boot(
+            config,
+            Box::new(SqliteHubStore::open_in_memory().expect("store")),
+        )
+        .expect("boot");
 
         let mixed = hub.settings_mixed_calendar_rows();
         assert_eq!(mixed.len(), 2);
@@ -7182,9 +7251,11 @@ mod tests {
             ],
             ..HubConfig::default()
         };
-        let mut hub =
-            HubController::boot(config, Box::new(SqliteHubStore::open_in_memory().expect("store")))
-                .expect("boot");
+        let mut hub = HubController::boot(
+            config,
+            Box::new(SqliteHubStore::open_in_memory().expect("store")),
+        )
+        .expect("boot");
         hub.select_settings_account(account_id);
 
         let detail = hub.settings_account_detail().expect("detail");

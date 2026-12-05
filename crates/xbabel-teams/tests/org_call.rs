@@ -2093,9 +2093,7 @@ impl xbabel_teams::org_call::OrgCallTransport for BareTransport {
 
 #[test]
 fn optional_transport_capabilities_default_to_unsupported_not_silent_ok() {
-    use xbabel_core::{
-        DeviceChoice, MicSettings, ProviderErrorKind, ShareKind, ShareSource,
-    };
+    use xbabel_core::{DeviceChoice, MicSettings, ProviderErrorKind, ShareKind, ShareSource};
     use xbabel_teams::org_call::OrgCallTransport;
 
     let mut t = BareTransport;

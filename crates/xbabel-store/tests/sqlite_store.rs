@@ -159,6 +159,28 @@ fn cache_boot_leaves_direct_participant_email_empty_without_the_column() {
 }
 
 #[test]
+fn cache_keeps_a_meeting_chat() {
+    let mut store = SqliteHubStore::open_in_memory().expect("open in-memory sqlite store");
+    let meeting = ConversationSummary {
+        id: "19:meet@thread.v2".into(),
+        account_id: AccountId("teams-org".into()),
+        context: ContextKind::Work,
+        kind: ConversationKind::MeetingChat,
+        title: "Sprint".into(),
+        unread_count: 1,
+        latest_line: "notes".into(),
+        presence: None,
+        direct_participant_email: None,
+    };
+
+    store
+        .upsert_conversation(&meeting)
+        .expect("upsert meeting chat");
+    let listed = store.list_conversations().expect("list conversations");
+    assert_eq!(listed, vec![meeting]);
+}
+
+#[test]
 fn cache_boot_leaves_group_participant_email_empty() {
     let dir = tempfile::tempdir().expect("tempdir");
     let path = dir.path().join("hub.sqlite");
@@ -215,4 +237,74 @@ fn forget_calendar_sources_drops_account_when_its_source_leaves_a_merged_event()
     assert_eq!(events.len(), 1);
     assert_eq!(events[0].source_ids, vec!["cal-personal".to_string()]);
     assert_eq!(events[0].source_accounts, vec![personal]);
+}
+
+#[test]
+fn cache_keeps_the_same_conversation_id_for_two_accounts() {
+    let mut store = SqliteHubStore::open_in_memory().expect("open in-memory sqlite store");
+    let shared = |account: &str, context, title: &str| ConversationSummary {
+        id: "48:notes".into(),
+        account_id: AccountId(account.into()),
+        context,
+        kind: ConversationKind::Direct,
+        title: title.into(),
+        unread_count: 0,
+        latest_line: String::new(),
+        presence: None,
+        direct_participant_email: None,
+    };
+    store
+        .upsert_conversation(&shared("teams:org:1", ContextKind::Work, "Arbeit"))
+        .expect("org");
+    store
+        .upsert_conversation(&shared("teams:personal:1", ContextKind::Personal, "Privat"))
+        .expect("personal");
+
+    let listed = store.list_conversations().expect("list conversations");
+    assert_eq!(listed.len(), 2);
+}
+
+#[test]
+fn cache_from_before_account_keys_takes_the_same_id_for_a_second_account() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let path = dir.path().join("hub.sqlite");
+    {
+        let conn = rusqlite::Connection::open(&path).expect("seed legacy db");
+        conn.execute_batch(
+            "
+            CREATE TABLE conversations (
+                id TEXT PRIMARY KEY,
+                account_id TEXT NOT NULL,
+                context TEXT NOT NULL,
+                kind TEXT NOT NULL,
+                title TEXT NOT NULL,
+                unread_count INTEGER NOT NULL,
+                latest_line TEXT NOT NULL,
+                presence TEXT,
+                direct_participant_email TEXT
+            );
+            INSERT INTO conversations VALUES (
+                '48:notes', 'teams:org:1', 'work', 'direct', 'Arbeit', 0, '', NULL, NULL
+            );
+            ",
+        )
+        .expect("insert legacy conversation");
+    }
+
+    let mut store = SqliteHubStore::open(&path).expect("boot legacy cache");
+    store
+        .upsert_conversation(&ConversationSummary {
+            id: "48:notes".into(),
+            account_id: AccountId("teams:personal:1".into()),
+            context: ContextKind::Personal,
+            kind: ConversationKind::Direct,
+            title: "Privat".into(),
+            unread_count: 0,
+            latest_line: String::new(),
+            presence: None,
+            direct_participant_email: None,
+        })
+        .expect("personal");
+
+    assert_eq!(store.list_conversations().expect("list").len(), 2);
 }

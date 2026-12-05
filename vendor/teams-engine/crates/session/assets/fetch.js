@@ -54,9 +54,10 @@
       if (grants(cached.scopes)) token = cached.token;
       else return {token: null, refreshError: `the app is not granted ${scope}`};
     }
+    // expiresOn on a refresh token in this cache is the access token's expiry, so a past
+    // value must still be offered. A dead refresh token comes back as invalid_grant.
     const refreshTokens = entries
       .filter(entry => entry.credentialType === 'RefreshToken' && ownAccount(entry))
-      .filter(entry => !entry.expiresOn || Number(entry.expiresOn) * 1000 > Date.now())
       .sort((first, second) => Number(second.lastUpdatedAt || 0) - Number(first.lastUpdatedAt || 0));
     let refreshError = null;
     // An earlier refusal (e.g. MFA) is what the app acts on, so a later error does not replace it.

@@ -1,7 +1,8 @@
 //! Personal Conversation list / history / send via chatsvc page-fetch on `teams.live.com`.
 //! Unresearched Personal surfaces fail openly through [`personal_not_researched`].
 
-use std::sync::Arc;
+use std::collections::HashMap;
+use std::sync::{Arc, Mutex};
 
 use chatsvc::messages::{ConversationRef, MessageTransport, Messages};
 use chatsvc::personal::{
@@ -16,7 +17,7 @@ use xbabel_core::{
     ProviderError, ProviderErrorKind, ReadReceipt, ScheduledMessage, SessionHealth, TypingHint,
 };
 
-use crate::org_chat::{chat_line_from_message, run_on_runtime};
+use crate::org_chat::{chat_line_from_message, last_message_epochs, run_on_runtime};
 
 /// Live Personal `teams.live.com` page-fetch seam for [`TeamsPersonalLibraryChat`].
 pub trait PersonalLivePageFetchTransport: Send + Sync {
@@ -32,7 +33,7 @@ pub trait PersonalLivePageFetchTransport: Send + Sync {
         runtime: &tokio::runtime::Handle,
         account_id: &AccountId,
         signed_in_mri: &str,
-    ) -> Result<Vec<ConversationSummary>, ProviderError>;
+    ) -> Result<PersonalConversationListing, ProviderError>;
 
     fn latest_messages(
         &self,
@@ -83,12 +84,12 @@ where
         runtime: &tokio::runtime::Handle,
         account_id: &AccountId,
         signed_in_mri: &str,
-    ) -> Result<Vec<ConversationSummary>, ProviderError> {
+    ) -> Result<PersonalConversationListing, ProviderError> {
         let transport = self.transport.clone();
         let account_id = account_id.clone();
         let signed_in_mri = signed_in_mri.to_owned();
         run_on_runtime(runtime, move || async move {
-            list_personal_conversations(transport, &account_id, &signed_in_mri).await
+            list_personal_conversation_listing(transport, &account_id, &signed_in_mri).await
         })
     }
 
@@ -157,12 +158,12 @@ impl PersonalLivePageFetchTransport for PersonalSessionPageFetchTransport {
         runtime: &tokio::runtime::Handle,
         account_id: &AccountId,
         signed_in_mri: &str,
-    ) -> Result<Vec<ConversationSummary>, ProviderError> {
+    ) -> Result<PersonalConversationListing, ProviderError> {
         let session = self.session.clone();
         let account_id = account_id.clone();
         let signed_in_mri = signed_in_mri.to_owned();
         run_on_runtime(runtime, move || async move {
-            list_personal_conversations(
+            list_personal_conversation_listing(
                 PersonalCookieTransport::new(&session),
                 &account_id,
                 &signed_in_mri,
@@ -359,27 +360,43 @@ fn directory_person_from_personal_profile(
     })
 }
 
+/// Personal CSA Conversations plus when each one last received a message.
+pub struct PersonalConversationListing {
+    pub conversations: Vec<ConversationSummary>,
+    pub last_message_epochs: HashMap<String, i64>,
+}
+
 /// Fetch Personal CSA updates and map stored Conversation kinds to Hub summaries.
 pub async fn list_personal_conversations<T: MessageTransport>(
     transport: T,
     account_id: &AccountId,
     signed_in_mri: &str,
 ) -> Result<Vec<ConversationSummary>, ProviderError> {
+    list_personal_conversation_listing(transport, account_id, signed_in_mri)
+        .await
+        .map(|listing| listing.conversations)
+}
+
+async fn list_personal_conversation_listing<T: MessageTransport>(
+    transport: T,
+    account_id: &AccountId,
+    signed_in_mri: &str,
+) -> Result<PersonalConversationListing, ProviderError> {
     PersonalProtocol::new()
         .ensure_researched(PersonalOperation::ListConversations)
         .map_err(|err| ProviderError::new(err.to_string()))?;
     let updates = fetch_updates(&transport)
         .await
         .map_err(|err| ProviderError::new(err.to_string()))?;
-    Ok(summaries_from_csa_chats(
-        updates
-            .get("chats")
-            .and_then(Value::as_array)
-            .map(|rows| rows.as_slice())
-            .unwrap_or(&[]),
-        account_id,
-        signed_in_mri,
-    ))
+    let rows = updates
+        .get("chats")
+        .and_then(Value::as_array)
+        .map(|rows| rows.as_slice())
+        .unwrap_or(&[]);
+    Ok(PersonalConversationListing {
+        conversations: summaries_from_csa_chats(rows, account_id, signed_in_mri),
+        last_message_epochs: last_message_epochs(rows).collect(),
+    })
 }
 
 fn summaries_from_csa_chats(
@@ -408,6 +425,13 @@ fn summary_from_csa_chat(
         .filter(|topic| !topic.is_empty())
         .map(str::to_owned)
         .or_else(|| {
+            row.pointer("/chatTitle/shortTitle")
+                .and_then(Value::as_str)
+                .map(str::trim)
+                .filter(|name| !name.is_empty())
+                .map(str::to_owned)
+        })
+        .or_else(|| {
             row["members"]
                 .as_array()
                 .into_iter()
@@ -430,11 +454,11 @@ fn summary_from_csa_chat(
                 .map(str::to_owned)
         })
         .unwrap_or_default();
-    let latest_line = row
-        .pointer("/lastMessage/content")
-        .and_then(Value::as_str)
-        .unwrap_or("")
-        .to_string();
+    let latest_line = chatsvc::strip_html(
+        row.pointer("/lastMessage/content")
+            .and_then(Value::as_str)
+            .unwrap_or(""),
+    );
     let unread_count = row["unreadCount"]
         .as_u64()
         .or_else(|| row["unread"].as_bool().map(u64::from))
@@ -595,6 +619,7 @@ pub struct TeamsPersonalLibraryChat {
     display_name: String,
     sent_texts: Vec<(String, String)>,
     live_page_fetch: Option<PersonalLivePageFetchHandle>,
+    last_message_epochs: Arc<Mutex<HashMap<String, i64>>>,
 }
 
 impl TeamsPersonalLibraryChat {
@@ -618,6 +643,7 @@ impl TeamsPersonalLibraryChat {
             display_name: String::new(),
             sent_texts: Vec::new(),
             live_page_fetch: None,
+            last_message_epochs: Arc::default(),
         }
     }
 
@@ -699,13 +725,24 @@ impl ChatProvider for TeamsPersonalLibraryChat {
 
     fn list_conversations(&self) -> Result<Vec<ConversationSummary>, ProviderError> {
         if let Some(live) = &self.live_page_fetch {
-            return live.transport.list_conversations(
+            let listing = live.transport.list_conversations(
                 &live.runtime,
                 &self.account_id,
                 &self.my_user_id,
-            );
+            )?;
+            *self.last_message_epochs.lock().expect("Personal-Aktivität") =
+                listing.last_message_epochs;
+            return Ok(listing.conversations);
         }
         Ok(self.conversations.clone())
+    }
+
+    fn latest_message_epoch_secs(&self, conversation_id: &str) -> Option<i64> {
+        self.last_message_epochs
+            .lock()
+            .expect("Personal-Aktivität")
+            .get(conversation_id)
+            .copied()
     }
 
     fn latest_messages(&self, conversation_id: &str) -> Result<Vec<ChatLine>, ProviderError> {

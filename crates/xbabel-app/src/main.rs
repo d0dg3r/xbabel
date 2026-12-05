@@ -477,6 +477,10 @@ impl XbabelHubView {
                         if day_changed {
                             view.noted_local_day = now.date_naive();
                         }
+                        if view.hub.older_chats_label().is_some() {
+                            view.hub.continue_older_conversations();
+                            cx.notify();
+                        }
                         if view.hub.active_stage().is_some()
                             || view.hub.call_video_account().is_some()
                             || view.hub.call_banner().is_some()

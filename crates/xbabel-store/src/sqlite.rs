@@ -65,7 +65,7 @@ impl SqliteHubStore {
                     title
                 );
                 CREATE TABLE IF NOT EXISTS conversations (
-                    id TEXT PRIMARY KEY,
+                    id TEXT NOT NULL,
                     account_id TEXT NOT NULL,
                     context TEXT NOT NULL,
                     kind TEXT NOT NULL,
@@ -73,7 +73,8 @@ impl SqliteHubStore {
                     unread_count INTEGER NOT NULL,
                     latest_line TEXT NOT NULL,
                     presence TEXT,
-                    direct_participant_email TEXT
+                    direct_participant_email TEXT,
+                    PRIMARY KEY (account_id, id)
                 );
                 CREATE TABLE IF NOT EXISTS channels (
                     id TEXT PRIMARY KEY,
@@ -98,6 +99,9 @@ impl SqliteHubStore {
                 );
                 CREATE INDEX IF NOT EXISTS idx_draft_proposals_context
                     ON draft_proposals (context_id);
+                CREATE TABLE IF NOT EXISTS conversation_archive_walk (
+                    account_id TEXT PRIMARY KEY
+                );
                 CREATE TABLE IF NOT EXISTS call_history (
                     id INTEGER PRIMARY KEY AUTOINCREMENT,
                     account_id TEXT NOT NULL,
@@ -197,7 +201,47 @@ impl SqliteHubStore {
                 )
                 .map_err(|err| StoreError::new(format!("migrate conversations failed: {err}")))?;
         }
-        Ok(())
+        self.key_conversations_by_account()
+    }
+
+    fn key_conversations_by_account(&self) -> Result<(), StoreError> {
+        let keyed_by_id_only: bool = self
+            .conn
+            .query_row(
+                "SELECT COUNT(*) = 1 FROM pragma_table_info('conversations') WHERE pk > 0",
+                [],
+                |row| row.get(0),
+            )
+            .map_err(|err| StoreError::new(format!("pragma table_info failed: {err}")))?;
+        if !keyed_by_id_only {
+            return Ok(());
+        }
+        self.conn
+            .execute_batch(
+                "
+                BEGIN;
+                CREATE TABLE conversations_by_account (
+                    id TEXT NOT NULL,
+                    account_id TEXT NOT NULL,
+                    context TEXT NOT NULL,
+                    kind TEXT NOT NULL,
+                    title TEXT NOT NULL,
+                    unread_count INTEGER NOT NULL,
+                    latest_line TEXT NOT NULL,
+                    presence TEXT,
+                    direct_participant_email TEXT,
+                    PRIMARY KEY (account_id, id)
+                );
+                INSERT INTO conversations_by_account
+                    SELECT id, account_id, context, kind, title, unread_count, latest_line,
+                           presence, direct_participant_email
+                    FROM conversations;
+                DROP TABLE conversations;
+                ALTER TABLE conversations_by_account RENAME TO conversations;
+                COMMIT;
+                ",
+            )
+            .map_err(|err| StoreError::new(format!("migrate conversations failed: {err}")))
     }
 }
 
@@ -215,8 +259,7 @@ impl HubStore for SqliteHubStore {
                     id, account_id, context, kind, title, unread_count, latest_line, presence,
                     direct_participant_email
                  ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)
-                 ON CONFLICT(id) DO UPDATE SET
-                    account_id = excluded.account_id,
+                 ON CONFLICT(account_id, id) DO UPDATE SET
                     context = excluded.context,
                     kind = excluded.kind,
                     title = excluded.title,
@@ -636,6 +679,34 @@ impl HubStore for SqliteHubStore {
             .map_err(|err| StoreError::new(format!("query call history failed: {err}")))?;
         rows.collect::<Result<Vec<_>, _>>()
             .map_err(|err| StoreError::new(format!("read call history failed: {err}")))
+    }
+
+    fn mark_conversation_archive_walk_finished(
+        &mut self,
+        account_id: &AccountId,
+    ) -> Result<(), StoreError> {
+        self.conn
+            .execute(
+                "INSERT INTO conversation_archive_walk (account_id) VALUES (?1)
+                 ON CONFLICT(account_id) DO NOTHING",
+                params![account_id.0],
+            )
+            .map_err(|err| StoreError::new(format!("mark archive walk failed: {err}")))?;
+        Ok(())
+    }
+
+    fn list_finished_conversation_archive_walks(&self) -> Result<Vec<AccountId>, StoreError> {
+        let mut stmt = self
+            .conn
+            .prepare(
+                "SELECT account_id FROM conversation_archive_walk ORDER BY account_id ASC",
+            )
+            .map_err(|err| StoreError::new(format!("prepare archive walks failed: {err}")))?;
+        let rows = stmt
+            .query_map([], |row| Ok(AccountId(row.get(0)?)))
+            .map_err(|err| StoreError::new(format!("query archive walks failed: {err}")))?;
+        rows.collect::<Result<Vec<_>, _>>()
+            .map_err(|err| StoreError::new(format!("read archive walks failed: {err}")))
     }
 }
 
