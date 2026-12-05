@@ -6,7 +6,7 @@
 
 **Touches:** `crates/xbabel-app/src/controller/people.rs`, `crates/xbabel-app/src/ui_people.rs`
 
-**Status:** ready-for-agent
+**Status:** claimed
 
 - [ ] The **Hub** writes the merged **Person**'s name, emails, and phones only to the switched-on **AddressBookSource**s the user selected. An unselected source, including a switched-off one, is not written.
 - [ ] No reconcile runs because a search, a chat, a **Call**, or a timer happened.
