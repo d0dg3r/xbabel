@@ -3294,6 +3294,7 @@ mod tests {
                     latest_line: "Ship the hub".into(),
                     presence: None,
                     direct_participant_email: None,
+                    direct_participant_id: None,
                 })
                 .expect("seed conversation");
             store
@@ -3307,6 +3308,7 @@ mod tests {
                     latest_line: "Stay put".into(),
                     presence: None,
                     direct_participant_email: None,
+                    direct_participant_id: None,
                 })
                 .expect("seed other conversation");
             store
@@ -4235,6 +4237,7 @@ mod tests {
                 latest_line: "Ship the hub".into(),
                 presence: None,
                 direct_participant_email: None,
+                direct_participant_id: None,
             })
             .expect("seed conversation");
         store
@@ -4521,6 +4524,7 @@ mod tests {
                 latest_line: "Ship the hub".into(),
                 presence: None,
                 direct_participant_email: None,
+                direct_participant_id: None,
             })
             .expect("seed conversation");
         store
@@ -4739,6 +4743,7 @@ mod tests {
                     latest_line: "line".into(),
                     presence: None,
                     direct_participant_email: None,
+                    direct_participant_id: None,
                 })
                 .expect("seed conversation");
         }

@@ -166,7 +166,8 @@ impl XbabelHubView {
                 cx.notify();
             }
         }
-        if self.hub.hub_window_visible() && (!due.is_empty() || self.hub.active_reminder().is_some())
+        if self.hub.hub_window_visible()
+            && (!due.is_empty() || self.hub.active_reminder().is_some())
         {
             cx.notify();
         }

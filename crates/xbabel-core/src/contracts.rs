@@ -192,6 +192,34 @@ pub trait ChatProvider {
         Err(ProviderError::unsupported("search_directory_people"))
     }
 
+    /// Start a people search that returns before the network finishes.
+    /// `false` means the Hub searches on the caller.
+    fn begin_directory_search(&self, _query: &str) -> bool {
+        false
+    }
+
+    /// A background people search has been started and not applied yet.
+    fn directory_search_pending(&self) -> bool {
+        false
+    }
+
+    /// One finished background people search, with the query it ran, if it is ready.
+    fn take_directory_search(
+        &self,
+    ) -> Option<(String, Result<Vec<DirectoryPerson>, ProviderError>)> {
+        None
+    }
+
+    /// Ask for the other person's status when a direct opens. `false` means there is no live session.
+    fn begin_direct_presence(&self, _participant_id: &str) -> bool {
+        false
+    }
+
+    /// One finished direct presence lookup, keyed by the participant id.
+    fn take_direct_presence(&self) -> Option<(String, PresenceStatus)> {
+        None
+    }
+
     /// Opening a **DirectoryPerson** starts a **Conversation** with a **Participant**.
     /// Defaults to Unsupported.
     fn open_directory_person(

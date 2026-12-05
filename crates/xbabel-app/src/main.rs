@@ -24,11 +24,11 @@ use controller::{
     InterfaceLanguage, MeetingLinkChoice, OnboardingProviderKind, PaletteItem, PaletteOutcome,
     RailIcon, SettingsAccountAction, SettingsAccountStatus, SettingsArea, SettingsAreaEntry,
     SettingsField, SettingsPageShape, SettingsStudioCard, SettingsStudioPaneMode, TopbarLivePill,
-    local_day_changed,
+    composer_text_on_enter, local_day_changed,
 };
 use gpui_kit::component::{
     StyledExt as _, h_flex,
-    input::{Input, InputEvent, InputState},
+    input::{Input, InputEvent, InputState, Textarea, TextareaState},
     v_flex,
 };
 use gpui_kit::prelude::FluentBuilder as _;
@@ -152,12 +152,14 @@ struct XbabelHubView {
     ed_location_input: Entity<InputState>,
     ed_attendee_input: Entity<InputState>,
     ed_custom_link_input: Entity<InputState>,
-    chat_draft: Entity<InputState>,
+    chat_draft: Entity<TextareaState>,
     chat_filter_input: Entity<InputState>,
     chat_list: ListState,
     chat_list_revealed: Option<usize>,
     _chat_filter_sub: Subscription,
-    call_chat_draft: Entity<InputState>,
+    _chat_draft_sub: Subscription,
+    call_chat_draft: Entity<TextareaState>,
+    _call_chat_draft_sub: Subscription,
     directory_search_input: Entity<InputState>,
     _directory_search_sub: Subscription,
     personen_search_input: Entity<InputState>,
@@ -183,6 +185,7 @@ struct XbabelHubView {
     share_picker_open: bool,
     audio_popover_open: bool,
     copied_code_block_id: Option<String>,
+    directory_search_generation: u64,
 }
 
 impl XbabelHubView {
@@ -222,8 +225,11 @@ impl XbabelHubView {
             .new(|cx| InputState::new(window, cx).placeholder(hub.calendar_attendee_placeholder()));
         let ed_custom_link_input =
             cx.new(|cx| InputState::new(window, cx).placeholder("https://zoom.us/j/..."));
-        let chat_draft =
-            cx.new(|cx| InputState::new(window, cx).placeholder(hub.chats_draft_placeholder()));
+        let chat_draft = cx.new(|cx| {
+            TextareaState::new(window, cx)
+                .submit_on_enter(true)
+                .placeholder(hub.chats_draft_placeholder())
+        });
         let chat_filter_input =
             cx.new(|cx| InputState::new(window, cx).placeholder(hub.chats_filter_placeholder()));
         let _chat_filter_sub = cx.subscribe(
@@ -236,8 +242,55 @@ impl XbabelHubView {
                 }
             },
         );
-        let call_chat_draft =
-            cx.new(|cx| InputState::new(window, cx).placeholder(hub.chats_draft_placeholder()));
+        let call_chat_draft = cx.new(|cx| {
+            TextareaState::new(window, cx)
+                .submit_on_enter(true)
+                .placeholder(hub.chats_draft_placeholder())
+        });
+        let _chat_draft_sub = cx.subscribe_in(
+            &chat_draft,
+            window,
+            |this: &mut Self, input, event: &InputEvent, window, cx| {
+                let InputEvent::PressEnter { shift, .. } = *event else {
+                    return;
+                };
+                let Some(text) = composer_text_on_enter(shift, &input.read(cx).value()) else {
+                    return;
+                };
+                let Some(conversation_id) = this
+                    .hub
+                    .open_thread()
+                    .map(|thread| thread.conversation_id.clone())
+                else {
+                    return;
+                };
+                let sent = this
+                    .hub
+                    .send_conversation_text(&conversation_id, &text)
+                    .or_else(|_| this.hub.send_channel_text(&conversation_id, &text));
+                if sent.is_ok() {
+                    input.update(cx, |input, cx| input.set_value("", window, cx));
+                }
+                let _ = this.hub.set_open_typing(&conversation_id, false);
+                cx.notify();
+            },
+        );
+        let _call_chat_draft_sub = cx.subscribe_in(
+            &call_chat_draft,
+            window,
+            |this: &mut Self, input, event: &InputEvent, window, cx| {
+                let InputEvent::PressEnter { shift, .. } = *event else {
+                    return;
+                };
+                let Some(text) = composer_text_on_enter(shift, &input.read(cx).value()) else {
+                    return;
+                };
+                if this.hub.send_call_chat_text(&text).is_ok() {
+                    input.update(cx, |input, cx| input.set_value("", window, cx));
+                }
+                cx.notify();
+            },
+        );
         let directory_search_input = cx
             .new(|cx| InputState::new(window, cx).placeholder(hub.directory_search_placeholder()));
         let dial_input =
@@ -466,7 +519,9 @@ impl XbabelHubView {
             chat_list: ListState::new(0, ListAlignment::Top, px(80.)).measure_all(),
             chat_list_revealed: None,
             _chat_filter_sub,
+            _chat_draft_sub,
             call_chat_draft,
+            _call_chat_draft_sub,
             directory_search_input,
             _directory_search_sub,
             personen_search_input,
@@ -492,6 +547,7 @@ impl XbabelHubView {
             share_picker_open: false,
             audio_popover_open: false,
             copied_code_block_id: None,
+            directory_search_generation: 0,
         };
 
         if view.hub.sync_clock_has_calendar_or_mail() {
@@ -560,7 +616,12 @@ impl XbabelHubView {
                             view.hub.continue_older_conversations();
                             repaint_hub_window = true;
                         }
-                        if view.hub.apply_background_inbox_refresh(now.hour() as u8) {
+                        let inbox_changed =
+                            view.hub.apply_background_inbox_refresh(now.hour() as u8);
+                        let directory_changed = view.hub.apply_background_directory_search();
+                        view.hub.request_missing_direct_presence();
+                        let presence_changed = view.hub.apply_background_direct_presence();
+                        if inbox_changed || directory_changed || presence_changed {
                             cx.notify();
                         }
                         if view.hub.active_stage().is_some()
@@ -634,6 +695,61 @@ impl XbabelHubView {
         .detach();
 
         view
+    }
+
+    fn schedule_directory_search(&mut self, cx: &mut Context<Self>, immediate: bool) {
+        self.directory_search_generation = self.directory_search_generation.wrapping_add(1);
+        let generation = self.directory_search_generation;
+        let query = self.hub.directory_search_query().to_owned();
+        if query.trim().is_empty() {
+            return;
+        }
+        cx.spawn(async move |this, cx| {
+            if !immediate {
+                cx.background_executor()
+                    .timer(StdDuration::from_millis(300))
+                    .await;
+            }
+            let started = this
+                .update(cx, |view, inner| {
+                    if view.directory_search_generation != generation
+                        || view.hub.directory_search_query() != query
+                    {
+                        return false;
+                    }
+                    if !view.hub.begin_background_directory_search() {
+                        let _ = view.hub.search_directory_in_context(&query);
+                        inner.notify();
+                    }
+                    true
+                })
+                .unwrap_or(false);
+            if !started {
+                return;
+            }
+            loop {
+                cx.background_executor()
+                    .timer(StdDuration::from_millis(40))
+                    .await;
+                let keep_waiting = this
+                    .update(cx, |view, inner| {
+                        if view.directory_search_generation != generation {
+                            return false;
+                        }
+                        if view.hub.apply_background_directory_search()
+                            || view.hub.apply_background_direct_presence()
+                        {
+                            inner.notify();
+                        }
+                        view.hub.directory_search_pending()
+                    })
+                    .unwrap_or(false);
+                if !keep_waiting {
+                    break;
+                }
+            }
+        })
+        .detach();
     }
 
     pub(crate) fn sync_call_pictures(&mut self, cx: &mut Context<Self>) {
@@ -1198,9 +1314,7 @@ impl XbabelHubView {
             &self.ed_location_input,
             &self.ed_attendee_input,
             &self.ed_custom_link_input,
-            &self.chat_draft,
             &self.chat_filter_input,
-            &self.call_chat_draft,
             &self.directory_search_input,
             &self.personen_search_input,
             &self.personen_write_name,
@@ -1210,6 +1324,16 @@ impl XbabelHubView {
         ]
         .into_iter()
         .any(|input| input.read(cx).focus_handle(cx).is_focused(window))
+            || self
+                .chat_draft
+                .read(cx)
+                .focus_handle(cx)
+                .is_focused(window)
+            || self
+                .call_chat_draft
+                .read(cx)
+                .focus_handle(cx)
+                .is_focused(window)
     }
 
     fn render_topbar_live_pill(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
@@ -1550,24 +1674,13 @@ impl XbabelHubView {
                                     .text_color(accent),
                             )
                             .child(
-                                v_flex()
-                                    .gap_0()
-                                    .child(
-                                        h_flex()
-                                            .items_baseline()
-                                            .text_size(px(15.))
-                                            .line_height(px(17.))
-                                            .font_weight(FontWeight::BOLD)
-                                            .child(div().text_color(accent).child("x"))
-                                            .child(div().text_color(text_primary).child("Babel")),
-                                    )
-                                    .child(
-                                        div()
-                                            .text_size(px(8.5))
-                                            .line_height(px(10.))
-                                            .text_color(text_muted)
-                                            .child("MEET · CHAT · CAL"),
-                                    ),
+                                h_flex()
+                                    .items_baseline()
+                                    .text_size(px(15.))
+                                    .line_height(px(17.))
+                                    .font_weight(FontWeight::BOLD)
+                                    .child(div().text_color(accent).child("x"))
+                                    .child(div().text_color(text_primary).child("Babel")),
                             ),
                     )
                     .child(context_seg),
@@ -2036,19 +2149,103 @@ fn apply_status_notifier_clicks(view: &mut XbabelHubView) -> Vec<xbabel_core::Tr
 
 fn apply_hub_window_on_shell(
     window: &mut Window,
-    cx: &mut App,
+    _cx: &mut App,
     decision: xbabel_core::TrayPointerDecision,
 ) {
-    match decision {
-        xbabel_core::TrayPointerDecision::Show => {
+    match (decision, shell_surface(window)) {
+        (xbabel_core::TrayPointerDecision::Show, ShellSurface::X11) => {
             map_hub_window(window);
-            window.activate_window();
-            window.refresh();
-            cx.activate(true);
+            raise_hub_window(window);
         }
-        xbabel_core::TrayPointerDecision::Hide => withdraw_hub_window(window),
-        xbabel_core::TrayPointerDecision::Menu | xbabel_core::TrayPointerDecision::None => {}
+        (xbabel_core::TrayPointerDecision::Hide, ShellSurface::X11) => {
+            withdraw_hub_window(window);
+        }
+        (xbabel_core::TrayPointerDecision::Show, ShellSurface::Wayland) => {
+            show_wayland_hub_window();
+            raise_hub_window(window);
+        }
+        (xbabel_core::TrayPointerDecision::Hide, ShellSurface::Wayland) => {
+            hide_wayland_hub_window(window);
+        }
+        (xbabel_core::TrayPointerDecision::Menu | xbabel_core::TrayPointerDecision::None, _) => {}
     }
+}
+
+fn raise_hub_window(window: &mut Window) {
+    window.activate_window();
+    // refresh marks the window dirty. request_animation_frame reads the
+    // current view and panics unless GPUI is inside prepaint or paint.
+    window.refresh();
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum ShellSurface {
+    X11,
+    Wayland,
+}
+
+fn shell_surface(window: &Window) -> ShellSurface {
+    match HasWindowHandle::window_handle(window)
+        .ok()
+        .as_ref()
+        .map(|handle| handle.as_raw())
+    {
+        Some(RawWindowHandle::Wayland(_)) => ShellSurface::Wayland,
+        _ => ShellSurface::X11,
+    }
+}
+
+/// Grok leaves the current workspace by a silent move onto `special:special`.
+/// Following that move opens the scratchpad, which is what Super+U shows.
+fn hide_wayland_hub_window(_window: &Window) {
+    if hyprland_is_running() {
+        run_hyprctl(hyprland_hide_command(std::process::id()));
+    }
+}
+
+fn show_wayland_hub_window() {
+    if hyprland_is_running() {
+        run_hyprctl(hyprland_show_command(std::process::id()));
+    }
+}
+
+fn run_hyprctl(command: [String; 2]) {
+    let _ = std::process::Command::new("hyprctl")
+        .args(command)
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .status();
+}
+
+fn hyprland_is_running() -> bool {
+    std::env::var_os("HYPRLAND_INSTANCE_SIGNATURE").is_some()
+}
+
+/// Focus warps the pointer to the window centre unless `cursor.no_warps` is
+/// on. Turn it on for this show, then put the user's setting back.
+fn hyprland_show_command(pid: u32) -> [String; 2] {
+    [
+        "eval".to_string(),
+        format!(
+            "local warps = hl.get_config(\"cursor.no_warps\"); \
+             hl.config({{[\"cursor.no_warps\"] = true}}); \
+             local ok, err = pcall(function() \
+                 hl.dispatch(hl.dsp.window.move({{ workspace = \"+0\", window = \"pid:{pid}\", follow = false }})); \
+                 hl.dispatch(hl.dsp.focus({{ window = \"pid:{pid}\" }})); \
+             end); \
+             hl.config({{[\"cursor.no_warps\"] = warps}}); \
+             if not ok then error(err) end"
+        ),
+    ]
+}
+
+fn hyprland_hide_command(pid: u32) -> [String; 2] {
+    [
+        "eval".to_string(),
+        format!(
+            "hl.dispatch(hl.dsp.window.move({{ workspace = \"special:special\", window = \"pid:{pid}\", follow = false }}))"
+        ),
+    ]
 }
 
 fn x11_hub_window(window: &Window) -> Option<(*mut std::ffi::c_void, u32)> {
@@ -2062,37 +2259,15 @@ fn x11_hub_window(window: &Window) -> Option<(*mut std::ffi::c_void, u32)> {
     }
 }
 
-/// Withdraws the mapped window so the taskbar or dock drops its button.
-/// Minimize is the wrong gesture: the button would stay.
+/// Withdraws the mapped X11 window so the taskbar drops its button.
+/// Minimize is the wrong gesture there: the button would stay.
 fn withdraw_hub_window(window: &Window) {
-    if let Some((connection, window_id)) = x11_hub_window(window) {
-        unsafe {
-            xcb_unmap_window(connection, window_id);
-            xcb_flush(connection);
-        }
-        return;
-    }
-    let Ok(window_handle) = HasWindowHandle::window_handle(window) else {
+    let Some((connection, window_id)) = x11_hub_window(window) else {
         return;
     };
-    let Ok(display_handle) = HasDisplayHandle::display_handle(window) else {
-        return;
-    };
-    if let (RawWindowHandle::Wayland(win), RawDisplayHandle::Wayland(display)) =
-        (window_handle.as_raw(), display_handle.as_raw())
-    {
-        // A null buffer unmaps an xdg_toplevel. The taskbar entry goes with it.
-        unsafe {
-            wl_proxy_marshal(
-                win.surface.as_ptr(),
-                WL_SURFACE_ATTACH,
-                std::ptr::null_mut::<std::ffi::c_void>(),
-                0_i32,
-                0_i32,
-            );
-            wl_proxy_marshal(win.surface.as_ptr(), WL_SURFACE_COMMIT);
-            wl_display_flush(display.display.as_ptr());
-        }
+    unsafe {
+        xcb_unmap_window(connection, window_id);
+        xcb_flush(connection);
     }
 }
 
@@ -2106,9 +2281,6 @@ fn map_hub_window(window: &Window) {
     }
 }
 
-const WL_SURFACE_ATTACH: u32 = 1;
-const WL_SURFACE_COMMIT: u32 = 6;
-
 #[repr(C)]
 struct XcbVoidCookie {
     _sequence: u32,
@@ -2119,12 +2291,6 @@ unsafe extern "C" {
     fn xcb_unmap_window(connection: *mut std::ffi::c_void, window: u32) -> XcbVoidCookie;
     fn xcb_map_window(connection: *mut std::ffi::c_void, window: u32) -> XcbVoidCookie;
     fn xcb_flush(connection: *mut std::ffi::c_void) -> i32;
-}
-
-#[link(name = "wayland-client")]
-unsafe extern "C" {
-    fn wl_proxy_marshal(proxy: *mut std::ffi::c_void, opcode: u32, ...);
-    fn wl_display_flush(display: *mut std::ffi::c_void) -> i32;
 }
 
 fn format_event_time(hub: &HubController, ev: &UnifiedEvent) -> String {
@@ -2392,6 +2558,7 @@ fn main() {
                 let min = surface::min_window_size();
                 gpui_kit::open_window(
                     WindowOptions {
+                        app_id: Some("xbabel".to_string()),
                         window_min_size: Some(size(
                             surface::shell_geometry_px(min.width_px),
                             surface::shell_geometry_px(min.height_px),
@@ -2455,6 +2622,42 @@ mod hub_assets_tests {
                 .unwrap_or_else(|| panic!("{} missing from Hub assets", icon.asset_path()));
             assert_eq!(bytes.as_ref(), icon.svg_bytes());
         }
+    }
+}
+
+#[cfg(test)]
+mod tray_shell_tests {
+    use super::{hyprland_hide_command, hyprland_show_command};
+
+    #[test]
+    fn wayland_hide_parks_the_hub_without_opening_the_scratchpad() {
+        let command = hyprland_hide_command(42);
+        assert_eq!(command[0], "eval");
+        let script = &command[1];
+        assert!(script.contains(
+            "hl.dispatch(hl.dsp.window.move({ workspace = \"special:special\", window = \"pid:42\", follow = false }))"
+        ));
+        assert!(!script.contains("toggle_special"));
+    }
+
+    #[test]
+    fn wayland_show_focuses_the_hub_without_warping_the_pointer() {
+        let command = hyprland_show_command(42);
+        assert_eq!(command[0], "eval");
+        let script = &command[1];
+        assert!(script.contains(
+            "hl.dispatch(hl.dsp.window.move({ workspace = \"+0\", window = \"pid:42\", follow = false }))"
+        ));
+        assert!(script.contains("hl.dispatch(hl.dsp.focus({ window = \"pid:42\" }))"));
+        assert!(script.contains("hl.config({[\"cursor.no_warps\"] = true})"));
+        assert!(script.contains("hl.config({[\"cursor.no_warps\"] = warps})"));
+        let restore = script
+            .rfind("hl.config({[\"cursor.no_warps\"] = warps})")
+            .unwrap_or(0);
+        let focus = script
+            .find("hl.dispatch(hl.dsp.focus({ window = \"pid:42\" }))")
+            .unwrap_or(usize::MAX);
+        assert!(focus < restore);
     }
 }
 

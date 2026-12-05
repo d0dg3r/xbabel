@@ -47,6 +47,16 @@ impl TeamsOrgLibraryPresence {
         transport: T,
         participant_id: &str,
     ) -> Result<PresenceStatus, ProviderError> {
+        self.lookup_open_direct(transport, participant_id).await
+    }
+
+    /// Presence for the other person when a Teams direct opens.
+    /// The request uses the participant id (`8:orgid:…`). The stored key is that id, not a mail address.
+    pub async fn lookup_open_direct<T: CardTransport>(
+        &mut self,
+        transport: T,
+        participant_id: &str,
+    ) -> Result<PresenceStatus, ProviderError> {
         let status = PresenceService::with_transport(transport)
             .status(participant_id)
             .await

@@ -669,6 +669,7 @@ mod tests {
             latest_line: String::new(),
             presence: None,
             direct_participant_email: Some("ada@example.com".into()),
+            direct_participant_id: None,
         });
         hub.cached_conversations.push(ConversationSummary {
             id: "titled".into(),
@@ -680,6 +681,7 @@ mod tests {
             latest_line: String::new(),
             presence: None,
             direct_participant_email: None,
+            direct_participant_id: None,
         });
         hub.note_live_session(AccountId("teams-work".into()), 9222);
         hub.note_live_session(AccountId("teams-titled".into()), 9223);
@@ -708,6 +710,7 @@ mod tests {
             latest_line: String::new(),
             presence: None,
             direct_participant_email: None,
+            direct_participant_id: None,
         }
     }
 

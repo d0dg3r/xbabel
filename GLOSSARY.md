@@ -33,11 +33,15 @@ _Avoid_: Token, cookie jar, login state, browser window
 ### Chat, Calls & Meetings
 
 **Conversation**:
-A 1:1 or group chat belonging to a specific **Account**, shown with that **Account**'s badge and — for a Direct — the other **Participant**'s email when known, inside a filtered **Context** view or a unified inbox.
+A Direct, a Group, a bot thread, or a **MeetingChat** on one **Account**, shown with that **Account**'s badge and, for a Direct, the other **Participant**'s email when known. Direct and bot share one list; Group and **MeetingChat** share another.
 _Avoid_: Room, DM, channel, thread (when referring to the top-level entity); peer account (the other party is a **Participant**, not an **Account**)
 
+**MeetingChat**:
+A **Conversation** that belongs to a meeting, distinct from the **Call** or **MeetingStage** in that meeting.
+_Avoid_: Call, MeetingStage, Channel
+
 **Channel**:
-A posts-and-replies space inside a team on a Teams Org **Account**. It is listed beside **Conversation**s, not as a **Conversation** row. A file, an adaptive card, a reaction, a GIF, or a **CodeBlock** belongs to a message in a **Channel** or a **Conversation**.
+A posts-and-replies space inside a team on a Teams Org **Account**. It has its own list, apart from **Conversation**s. A file, an adaptive card, a reaction, a GIF, or a **CodeBlock** belongs to a message in a **Channel** or a **Conversation**.
 _Avoid_: Conversation, room, thread (when meaning the channel itself)
 
 **CodeBlock**:

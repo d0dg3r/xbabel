@@ -181,6 +181,7 @@ active_end_hour = 18
                 latest_line: "hi".into(),
                 presence: None,
                 direct_participant_email: None,
+                direct_participant_id: None,
             })
             .expect("store conversation");
         let mut hub = HubController::boot(
@@ -233,6 +234,7 @@ active_end_hour = 18
                 latest_line: "hi".into(),
                 presence: None,
                 direct_participant_email: None,
+                direct_participant_id: None,
             }],
         ));
         hub.refresh_live_inbox_at(12);
@@ -298,6 +300,7 @@ active_end_hour = 18
                 latest_line: "hi".into(),
                 presence: None,
                 direct_participant_email: None,
+                direct_participant_id: None,
             })
             .expect("store conversation");
         let mut hub = HubController::boot(

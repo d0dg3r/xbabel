@@ -1,0 +1,14 @@
+# 07: Launch section
+
+**What to build:** The **Hub** opens on the icon that was active last, including Groups and Channels. Settings lists the launch choices with the rail hover names, so Groups and Channels appear as «Gruppen» / «Groups» and «Kanäle» / «Channels». A stored value the **Hub** does not know still opens Today. The six values that already exist still resolve to their own icons.
+
+**Blocked by:** 02 — Channels icon
+
+**Touches:** `crates/xbabel-core/src/domain.rs`, `crates/xbabel-app/src/controller/startup.rs`, `crates/xbabel-app/src/controller/settings_areas.rs`, `crates/xbabel-app/src/ui_settings.rs`
+
+**Status:** ready-for-agent
+
+- [ ] The **Hub** starts on the last active icon, including Groups and Channels.
+- [ ] The Settings launch choices are the rail hover names for all eight icons, in the active **InterfaceLanguage**.
+- [ ] A stored launch value the **Hub** does not know opens Today. Today, Calendar, Chats, **Calls**, Drafts, and **Settings** still open those icons.
+- [ ] Headless test on `HubController`. No window.

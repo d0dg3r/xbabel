@@ -1326,6 +1326,7 @@ mod tests {
                 latest_line: String::new(),
                 presence: None,
                 direct_participant_email: None,
+                direct_participant_id: None,
             })
             .expect("chat");
         let mut hub = HubController::boot_with_secrets(

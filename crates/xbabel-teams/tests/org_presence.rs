@@ -130,3 +130,61 @@ async fn keeps_last_cached_participant_presence_when_session_is_down() {
         PresenceStatus::Busy
     );
 }
+
+#[tokio::test]
+async fn opening_a_direct_looks_up_presence_for_the_participant_id_not_the_mail() {
+    use std::sync::Mutex;
+
+    struct Recording {
+        seen: Mutex<Vec<Request>>,
+    }
+
+    impl CardTransport for &Recording {
+        async fn send(&self, request: Request, _scope: Scope) -> ChatResult<ApiResponse> {
+            self.seen.lock().expect("seen").push(request.clone());
+            Ok(ApiResponse {
+                status: 200,
+                body: json!([{
+                    "mri": "8:orgid:ada-guid",
+                    "presence": {"availability": "Busy", "activity": "Busy"}
+                }]),
+                retry_after: None,
+            })
+        }
+    }
+
+    let transport = Recording {
+        seen: Mutex::new(Vec::new()),
+    };
+    let mut provider = TeamsOrgLibraryPresence::connected(
+        AccountId("teams-org".into()),
+        PresenceStatus::Available,
+    );
+    provider
+        .lookup_open_direct(&transport, "ada-guid")
+        .await
+        .expect("lookup");
+
+    let body = transport
+        .seen
+        .lock()
+        .expect("seen")
+        .iter()
+        .filter_map(|request| request.body.clone())
+        .map(|body| body.to_string())
+        .collect::<Vec<_>>()
+        .join("\n");
+    assert!(body.contains("8:orgid:ada-guid"), "{body}");
+    assert!(!body.contains("joe@example.net"), "{body}");
+    assert_eq!(
+        provider
+            .presence_for_participant("ada-guid")
+            .expect("participant id"),
+        PresenceStatus::Busy
+    );
+    assert!(
+        provider
+            .presence_for_participant("joe@example.net")
+            .is_err()
+    );
+}

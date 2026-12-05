@@ -366,6 +366,33 @@ fn strings(value: &Value, key: &str) -> Vec<String> {
         .unwrap_or_default()
 }
 
+fn address_strings(value: &Value, key: &str) -> Vec<String> {
+    let mut addresses: Vec<String> = value
+        .get(key)
+        .and_then(Value::as_array)
+        .map(|items| {
+            items
+                .iter()
+                .filter_map(|item| {
+                    item.as_str()
+                        .map(str::to_owned)
+                        .or_else(|| string(item, "Address"))
+                        .or_else(|| string(item, "address"))
+                })
+                .filter(|address| !address.is_empty())
+                .collect()
+        })
+        .unwrap_or_default();
+    if let Some(im_address) = string(value, "ImAddress")
+        && !addresses
+            .iter()
+            .any(|address| address.eq_ignore_ascii_case(&im_address))
+    {
+        addresses.push(im_address);
+    }
+    addresses
+}
+
 fn members(value: &Value, key: &str) -> Vec<ChatMember> {
     value
         .get(key)
@@ -385,13 +412,18 @@ fn members(value: &Value, key: &str) -> Vec<ChatMember> {
 }
 
 fn person_id(value: &Value) -> Option<String> {
-    string(value, "ExternalDirectoryObjectId").or_else(|| {
-        string(value, "MRI")
-            .as_deref()
-            .and_then(|mri| mri.strip_prefix("8:orgid:"))
-            .filter(|id| !id.is_empty())
-            .map(str::to_owned)
-    })
+    if let Some(id) = string(value, "ExternalDirectoryObjectId") {
+        return Some(id);
+    }
+    if let Some(mri) = string(value, "MRI") {
+        if let Some(id) = mri.strip_prefix("8:orgid:").filter(|id| !id.is_empty()) {
+            return Some(id.to_owned());
+        }
+        if mri.starts_with("8:live:") && mri.len() > "8:live:".len() {
+            return Some(mri);
+        }
+    }
+    string(value, "Id").filter(|id| !id.is_empty())
 }
 
 fn person(value: &Value) -> Option<SearchPerson> {
@@ -402,7 +434,7 @@ fn person(value: &Value) -> Option<SearchPerson> {
         display_name: string(value, "DisplayName")?,
         given_name: string(value, "GivenName"),
         surname: string(value, "Surname"),
-        email_addresses: strings(value, "EmailAddresses"),
+        email_addresses: address_strings(value, "EmailAddresses"),
         user_principal_name: string(value, "UserPrincipalName"),
         job_title: string(value, "JobTitle"),
         department: string(value, "Department"),

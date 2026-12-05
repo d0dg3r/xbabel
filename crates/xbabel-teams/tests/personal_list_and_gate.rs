@@ -218,7 +218,7 @@ async fn personal_direct_skips_the_signed_in_member_without_is_last_message_from
 }
 
 #[tokio::test]
-async fn personal_direct_leaves_participant_email_empty_without_csa_member_email() {
+async fn personal_direct_uses_the_member_user_principal_name() {
     let transport = Canned {
         answers: Mutex::new(
             vec![json!({
@@ -261,7 +261,10 @@ async fn personal_direct_leaves_participant_email_empty_without_csa_member_email
     .expect("Personal list should succeed on a fake MessageTransport");
 
     assert_eq!(summaries.len(), 1);
-    assert_eq!(summaries[0].direct_participant_email, None);
+    assert_eq!(
+        summaries[0].direct_participant_email.as_deref(),
+        Some("ada@example.com")
+    );
 }
 
 #[tokio::test]

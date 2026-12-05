@@ -74,6 +74,7 @@ impl SqliteHubStore {
                     latest_line TEXT NOT NULL,
                     presence TEXT,
                     direct_participant_email TEXT,
+                    direct_participant_id TEXT,
                     PRIMARY KEY (account_id, id)
                 );
                 CREATE TABLE IF NOT EXISTS channels (
@@ -223,6 +224,14 @@ impl SqliteHubStore {
                 )
                 .map_err(|err| StoreError::new(format!("migrate conversations failed: {err}")))?;
         }
+        if !cols.contains("direct_participant_id") {
+            self.conn
+                .execute(
+                    "ALTER TABLE conversations ADD COLUMN direct_participant_id TEXT",
+                    [],
+                )
+                .map_err(|err| StoreError::new(format!("migrate conversations failed: {err}")))?;
+        }
         self.key_conversations_by_account()
     }
 
@@ -252,11 +261,12 @@ impl SqliteHubStore {
                     latest_line TEXT NOT NULL,
                     presence TEXT,
                     direct_participant_email TEXT,
+                    direct_participant_id TEXT,
                     PRIMARY KEY (account_id, id)
                 );
                 INSERT INTO conversations_by_account
                     SELECT id, account_id, context, kind, title, unread_count, latest_line,
-                           presence, direct_participant_email
+                           presence, direct_participant_email, direct_participant_id
                     FROM conversations;
                 DROP TABLE conversations;
                 ALTER TABLE conversations_by_account RENAME TO conversations;
@@ -279,8 +289,8 @@ impl HubStore for SqliteHubStore {
             .execute(
                 "INSERT INTO conversations (
                     id, account_id, context, kind, title, unread_count, latest_line, presence,
-                    direct_participant_email
-                 ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)
+                    direct_participant_email, direct_participant_id
+                 ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)
                  ON CONFLICT(account_id, id) DO UPDATE SET
                     context = excluded.context,
                     kind = excluded.kind,
@@ -288,7 +298,8 @@ impl HubStore for SqliteHubStore {
                     unread_count = excluded.unread_count,
                     latest_line = excluded.latest_line,
                     presence = excluded.presence,
-                    direct_participant_email = excluded.direct_participant_email",
+                    direct_participant_email = excluded.direct_participant_email,
+                    direct_participant_id = excluded.direct_participant_id",
                 params![
                     conversation.id,
                     conversation.account_id.0,
@@ -299,6 +310,7 @@ impl HubStore for SqliteHubStore {
                     conversation.latest_line,
                     conversation.presence.map(presence_to_str),
                     conversation.direct_participant_email,
+                    conversation.direct_participant_id,
                 ],
             )
             .map_err(|err| StoreError::new(format!("upsert conversation failed: {err}")))?;
@@ -310,7 +322,7 @@ impl HubStore for SqliteHubStore {
             .conn
             .prepare(
                 "SELECT id, account_id, context, kind, title, unread_count, latest_line, presence,
-                        direct_participant_email
+                        direct_participant_email, direct_participant_id
                  FROM conversations
                  ORDER BY title ASC",
             )
@@ -947,6 +959,7 @@ fn row_to_conversation(row: &rusqlite::Row<'_>) -> rusqlite::Result<Conversation
             .as_deref()
             .and_then(presence_from_str),
         direct_participant_email: row.get(8)?,
+        direct_participant_id: row.get(9)?,
     })
 }
 

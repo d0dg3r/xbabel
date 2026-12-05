@@ -1,9 +1,9 @@
 //! Org Conversation / Channel list and thread via chatsvc (library path, no page bridge).
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::future::Future;
 use std::pin::Pin;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -37,6 +37,66 @@ pub trait OrgLiveDirectoryTransport: Send + Sync {
         runtime: &tokio::runtime::Handle,
         person: &DirectoryPerson,
     ) -> Result<(ConversationSummary, Participant), ProviderError>;
+
+    /// Presence of one direct counterpart. The id is the object id, not a mail address.
+    fn lookup_participant_presence(
+        &self,
+        _runtime: &tokio::runtime::Handle,
+        _participant_id: &str,
+    ) -> Result<xbabel_core::PresenceStatus, ProviderError> {
+        Err(ProviderError::unsupported("lookup_participant_presence"))
+    }
+}
+
+#[derive(Clone, Default)]
+struct CarriedDirectorySearch {
+    query: String,
+    people: Vec<DirectoryPerson>,
+}
+
+impl CarriedDirectorySearch {
+    fn apply(&mut self, query: &str, fresh: Vec<DirectoryPerson>) -> Vec<DirectoryPerson> {
+        let kept = retain_directory_people(&self.query, &self.people, query, fresh);
+        self.query = query.to_owned();
+        self.people = kept.clone();
+        kept
+    }
+}
+
+/// A longer address keeps a **DirectoryPerson** already returned for its prefix when the new lookup is empty.
+fn retain_directory_people(
+    previous_query: &str,
+    previous: &[DirectoryPerson],
+    query: &str,
+    mut fresh: Vec<DirectoryPerson>,
+) -> Vec<DirectoryPerson> {
+    let previous_query = previous_query.trim();
+    let query = query.trim();
+    if fresh.is_empty()
+        && !previous_query.is_empty()
+        && query.len() > previous_query.len()
+        && query
+            .to_lowercase()
+            .starts_with(&previous_query.to_lowercase())
+    {
+        for person in previous {
+            if fresh.iter().any(|existing| existing.id == person.id) {
+                continue;
+            }
+            if directory_person_still_matches(person, query) {
+                fresh.push(person.clone());
+            }
+        }
+    }
+    fresh
+}
+
+fn directory_person_still_matches(person: &DirectoryPerson, query: &str) -> bool {
+    let query = query.to_lowercase();
+    person
+        .email
+        .as_deref()
+        .is_some_and(|email| email.to_lowercase().starts_with(&query))
 }
 
 /// Live Org directory transport backed by chatsvc `SubstrateSearch` and `ThreadMembers`.
@@ -45,6 +105,7 @@ pub struct OrgChatsvcDirectoryTransport<T> {
     identity: SearchIdentity,
     my_user_id: String,
     region: String,
+    carried: Mutex<CarriedDirectorySearch>,
 }
 
 impl<T> OrgChatsvcDirectoryTransport<T> {
@@ -59,6 +120,7 @@ impl<T> OrgChatsvcDirectoryTransport<T> {
             identity,
             my_user_id: my_user_id.into(),
             region: region.into(),
+            carried: Mutex::new(CarriedDirectorySearch::default()),
         }
     }
 }
@@ -77,9 +139,15 @@ where
         let identity = self.identity.clone();
         let account_id = account_id.clone();
         let query = query.to_owned();
-        run_on_runtime(runtime, move || async move {
-            search_org_directory_people(transport, &account_id, identity, &query).await
-        })
+        let searched = query.clone();
+        let fresh = run_on_runtime(runtime, move || async move {
+            search_org_directory_people(transport, &account_id, identity, &searched).await
+        })?;
+        Ok(self
+            .carried
+            .lock()
+            .expect("directory search")
+            .apply(&query, fresh))
     }
 
     fn open_directory_person(
@@ -101,11 +169,16 @@ where
 pub struct OrgSessionDirectoryTransport {
     session: session::Session,
     identity: SearchIdentity,
+    carried: Mutex<CarriedDirectorySearch>,
 }
 
 impl OrgSessionDirectoryTransport {
     pub fn new(session: session::Session, identity: SearchIdentity) -> Self {
-        Self { session, identity }
+        Self {
+            session,
+            identity,
+            carried: Mutex::new(CarriedDirectorySearch::default()),
+        }
     }
 }
 
@@ -120,9 +193,16 @@ impl OrgLiveDirectoryTransport for OrgSessionDirectoryTransport {
         let identity = self.identity.clone();
         let account_id = account_id.clone();
         let query = query.to_owned();
-        run_on_runtime(runtime, move || async move {
-            search_org_directory_people_for_session(&session, &account_id, identity, &query).await
-        })
+        let searched = query.clone();
+        let fresh = run_on_runtime(runtime, move || async move {
+            search_org_directory_people_for_session(&session, &account_id, identity, &searched)
+                .await
+        })?;
+        Ok(self
+            .carried
+            .lock()
+            .expect("directory search")
+            .apply(&query, fresh))
     }
 
     fn open_directory_person(
@@ -135,6 +215,27 @@ impl OrgLiveDirectoryTransport for OrgSessionDirectoryTransport {
         let person = person.clone();
         run_on_runtime(runtime, move || async move {
             open_org_directory_person_for_session(&session, &person, &my_user_id).await
+        })
+    }
+
+    fn lookup_participant_presence(
+        &self,
+        runtime: &tokio::runtime::Handle,
+        participant_id: &str,
+    ) -> Result<xbabel_core::PresenceStatus, ProviderError> {
+        let session = self.session.clone();
+        let participant_id = participant_id.to_owned();
+        run_on_runtime(runtime, move || async move {
+            let mut presence = crate::org_presence::TeamsOrgLibraryPresence::connected(
+                AccountId("presence".into()),
+                xbabel_core::PresenceStatus::Offline,
+            );
+            presence
+                .lookup_open_direct(
+                    chatsvc::cards::SessionCardTransport::new(&session),
+                    &participant_id,
+                )
+                .await
         })
     }
 }
@@ -199,6 +300,41 @@ struct OrgBackgroundInbox {
     result: Mutex<Option<Result<Vec<ConversationSummary>, String>>>,
 }
 
+#[derive(Debug, Default)]
+struct OrgBackgroundPresence {
+    result: Mutex<Vec<FinishedDirectPresence>>,
+    inflight: Mutex<HashSet<String>>,
+}
+
+#[derive(Debug)]
+struct FinishedDirectPresence {
+    participant_id: String,
+    presence: xbabel_core::PresenceStatus,
+}
+
+#[derive(Debug)]
+struct FinishedDirectorySearch {
+    query: String,
+    people: Result<Vec<DirectoryPerson>, String>,
+}
+
+#[derive(Debug)]
+struct OrgBackgroundDirectory {
+    running: AtomicBool,
+    generation: AtomicU64,
+    result: Mutex<Option<FinishedDirectorySearch>>,
+}
+
+impl Default for OrgBackgroundDirectory {
+    fn default() -> Self {
+        Self {
+            running: AtomicBool::new(false),
+            generation: AtomicU64::new(0),
+            result: Mutex::new(None),
+        }
+    }
+}
+
 impl Default for OrgBackgroundInbox {
     fn default() -> Self {
         Self {
@@ -258,6 +394,9 @@ pub struct TeamsOrgLibraryChat {
     /// Present after a chatsvc list fetch. Sync without this cursor does not offer older pages.
     paging: Option<OrgPaging>,
     background_inbox: Arc<OrgBackgroundInbox>,
+    background_directory: Arc<OrgBackgroundDirectory>,
+    background_presence: Arc<OrgBackgroundPresence>,
+    canned_direct_presence: Arc<Mutex<HashMap<String, xbabel_core::PresenceStatus>>>,
 }
 
 impl TeamsOrgLibraryChat {
@@ -294,6 +433,9 @@ impl TeamsOrgLibraryChat {
             live_directory: None,
             paging: None,
             background_inbox: Arc::new(OrgBackgroundInbox::default()),
+            background_directory: Arc::new(OrgBackgroundDirectory::default()),
+            background_presence: Arc::new(OrgBackgroundPresence::default()),
+            canned_direct_presence: Arc::new(Mutex::new(HashMap::new())),
         }
     }
 
@@ -307,6 +449,19 @@ impl TeamsOrgLibraryChat {
             channels,
             ..Self::connected(account_id, conversations)
         }
+    }
+
+    /// Seed one direct counterpart status for Hub tests (no network).
+    pub fn with_canned_direct_presence(
+        self,
+        participant_id: impl Into<String>,
+        status: xbabel_core::PresenceStatus,
+    ) -> Self {
+        self.canned_direct_presence
+            .lock()
+            .expect("canned presence")
+            .insert(participant_id.into(), status);
+        self
     }
 
     /// Attach a live Org directory transport (`SubstrateSearch` + `ThreadMembers::create_one_to_one`).
@@ -840,6 +995,27 @@ impl ChatProvider for TeamsOrgLibraryChat {
         if let Some(message) = &self.send_error {
             return Err(ProviderError::new(message.clone()));
         }
+        if let Some(paging) = &self.paging {
+            let transport = paging.transport.clone();
+            let region = paging.region.clone();
+            let display_name = self.display_name.clone();
+            let conversation_id = conversation_id.to_owned();
+            let text = text.to_owned();
+            let posted_id = conversation_id.clone();
+            let posted_text = text.clone();
+            run_on_runtime(&paging.runtime, move || async move {
+                send_org_text(
+                    transport,
+                    &posted_id,
+                    &posted_text,
+                    &display_name,
+                    &region,
+                )
+                .await
+            })?;
+            self.sent_texts.push((conversation_id, text));
+            return Ok(());
+        }
         self.sent_texts
             .push((conversation_id.to_string(), text.to_string()));
         Ok(())
@@ -973,6 +1149,125 @@ impl ChatProvider for TeamsOrgLibraryChat {
         Ok(self.directory_hits.clone())
     }
 
+    fn begin_directory_search(&self, query: &str) -> bool {
+        let Some(live) = &self.live_directory else {
+            return false;
+        };
+        let generation = self
+            .background_directory
+            .generation
+            .fetch_add(1, Ordering::AcqRel)
+            + 1;
+        self.background_directory
+            .running
+            .store(true, Ordering::Release);
+        let transport = Arc::clone(&live.transport);
+        let runtime = live.runtime.clone();
+        let account_id = self.account_id.clone();
+        let query = query.to_owned();
+        let background = Arc::clone(&self.background_directory);
+        std::thread::spawn(move || {
+            let found = transport.search_directory_people(&runtime, &account_id, &query);
+            let mut slot = background.result.lock().expect("Org-Directory");
+            if background.generation.load(Ordering::Acquire) == generation {
+                *slot = Some(FinishedDirectorySearch {
+                    query,
+                    people: found.map_err(|err| err.message),
+                });
+                background.running.store(false, Ordering::Release);
+            }
+        });
+        true
+    }
+
+    fn directory_search_pending(&self) -> bool {
+        self.background_directory.running.load(Ordering::Acquire)
+            || self
+                .background_directory
+                .result
+                .lock()
+                .expect("Org-Directory")
+                .is_some()
+    }
+
+    fn take_directory_search(
+        &self,
+    ) -> Option<(String, Result<Vec<DirectoryPerson>, ProviderError>)> {
+        self.background_directory
+            .result
+            .lock()
+            .expect("Org-Directory")
+            .take()
+            .map(|finished| (finished.query, finished.people.map_err(ProviderError::new)))
+    }
+
+    fn begin_direct_presence(&self, participant_id: &str) -> bool {
+        if let Some(presence) = self
+            .canned_direct_presence
+            .lock()
+            .expect("canned presence")
+            .get(participant_id)
+            .copied()
+        {
+            self.background_presence
+                .result
+                .lock()
+                .expect("Org-Presence")
+                .push(FinishedDirectPresence {
+                    participant_id: participant_id.to_owned(),
+                    presence,
+                });
+            return true;
+        }
+        let Some(live) = &self.live_directory else {
+            return false;
+        };
+        {
+            let mut inflight = self
+                .background_presence
+                .inflight
+                .lock()
+                .expect("Org-Presence");
+            if !inflight.insert(participant_id.to_owned()) {
+                return true;
+            }
+        }
+        let transport = Arc::clone(&live.transport);
+        let runtime = live.runtime.clone();
+        let participant_id = participant_id.to_owned();
+        let background = Arc::clone(&self.background_presence);
+        std::thread::spawn(move || {
+            let found = transport.lookup_participant_presence(&runtime, &participant_id);
+            let mut inflight = background.inflight.lock().expect("Org-Presence");
+            match found {
+                Ok(presence) => {
+                    inflight.remove(&participant_id);
+                    background
+                        .result
+                        .lock()
+                        .expect("Org-Presence")
+                        .push(FinishedDirectPresence {
+                            participant_id,
+                            presence,
+                        });
+                }
+                Err(_) => {
+                    inflight.remove(&participant_id);
+                }
+            }
+        });
+        true
+    }
+
+    fn take_direct_presence(&self) -> Option<(String, xbabel_core::PresenceStatus)> {
+        self.background_presence
+            .result
+            .lock()
+            .expect("Org-Presence")
+            .pop()
+            .map(|finished| (finished.participant_id, finished.presence))
+    }
+
     fn open_directory_person(
         &mut self,
         person: &DirectoryPerson,
@@ -999,6 +1294,7 @@ impl ChatProvider for TeamsOrgLibraryChat {
                 latest_line: String::new(),
                 presence: None,
                 direct_participant_email: None,
+                direct_participant_id: None,
             };
             (conversation, participant)
         };
@@ -1248,10 +1544,16 @@ pub async fn search_org_directory_people_for_session(
     let search_session = SearchSession::new();
     let _ = search.init(&search_session).await;
     let suggestions = search
-        .suggestions(&search_session, query)
+        .suggestions(&search_session, &suggestion_text(query))
         .await
         .map_err(|err| ProviderError::new(err.to_string()))?;
-    Ok(directory_people_from_suggestions(suggestions, account_id))
+    let mut people = people_matching_typed_address(
+        directory_people_from_suggestions(suggestions, account_id, query),
+        query,
+    );
+    append_external_directory_people(&mut people, UserProfiles::new(session), account_id, query)
+        .await;
+    Ok(people)
 }
 
 fn direct_org_conversation(
@@ -1273,6 +1575,7 @@ fn direct_org_conversation(
         latest_line: String::new(),
         presence: None,
         direct_participant_email: None,
+        direct_participant_id: None,
     };
     (conversation, participant)
 }
@@ -1280,34 +1583,65 @@ fn direct_org_conversation(
 fn directory_people_from_suggestions(
     suggestions: chatsvc::Suggestions,
     account_id: &AccountId,
+    query: &str,
 ) -> Vec<DirectoryPerson> {
     suggestions
         .people
         .into_iter()
         .filter_map(|person| {
             let id = person.user_id.or(person.mri)?;
-            let id = id
-                .strip_prefix("8:orgid:")
-                .unwrap_or(&id)
-                .rsplit(':')
-                .next()
-                .unwrap_or(&id)
-                .to_owned();
+            let id = if let Some(rest) = id.strip_prefix("8:orgid:") {
+                rest.rsplit(':').next().unwrap_or(rest).to_owned()
+            } else if id.starts_with("8:live:") {
+                id
+            } else {
+                id.rsplit(':').next().unwrap_or(&id).to_owned()
+            };
             if id.is_empty() {
+                return None;
+            }
+            let email = email_matching_query(&person.email_addresses, person.user_principal_name.as_deref(), query);
+            if query_has_domain(query) && email.is_none() {
                 return None;
             }
             Some(DirectoryPerson {
                 id,
                 account_id: account_id.clone(),
                 display_name: person.display_name,
-                email: person
-                    .email_addresses
-                    .into_iter()
-                    .next()
-                    .or(person.user_principal_name),
+                email,
             })
         })
         .collect()
+}
+
+fn email_matching_query(
+    email_addresses: &[String],
+    user_principal_name: Option<&str>,
+    query: &str,
+) -> Option<String> {
+    let mut addresses: Vec<String> = email_addresses.to_vec();
+    if let Some(upn) = user_principal_name.filter(|upn| !upn.is_empty())
+        && !addresses
+            .iter()
+            .any(|address| address.eq_ignore_ascii_case(upn))
+    {
+        addresses.push(upn.to_owned());
+    }
+    if query_has_domain(query) {
+        let needle = query.to_lowercase();
+        addresses
+            .into_iter()
+            .find(|address| address.to_lowercase().starts_with(&needle))
+    } else {
+        addresses.into_iter().next()
+    }
+}
+
+fn query_has_domain(query: &str) -> bool {
+    matches!(
+        query.split_once('@'),
+        Some((local, domain)) if !local.is_empty() && !domain.is_empty()
+    )
 }
 
 /// Opening an Org **DirectoryPerson** creates a 1:1 **Conversation** with a **Participant**.
@@ -1326,7 +1660,7 @@ pub async fn open_org_directory_person<T: MessageTransport>(
 }
 
 /// Search Org people via Substrate suggestions and map hits to **DirectoryPerson**.
-pub async fn search_org_directory_people<T: CsaTransport>(
+pub async fn search_org_directory_people<T: CsaTransport + Clone>(
     transport: T,
     account_id: &AccountId,
     identity: SearchIdentity,
@@ -1336,13 +1670,98 @@ pub async fn search_org_directory_people<T: CsaTransport>(
     if query.is_empty() {
         return Ok(Vec::new());
     }
-    let search =
-        SubstrateSearch::with_transport(transport, identity, "https://substrate.office.com");
+    let search = SubstrateSearch::with_transport(
+        transport.clone(),
+        identity,
+        "https://substrate.office.com",
+    );
+    let search_session = SearchSession::new();
     let suggestions = search
-        .suggestions(&SearchSession::new(), query)
+        .suggestions(&search_session, &suggestion_text(query))
         .await
         .map_err(|err| ProviderError::new(err.to_string()))?;
-    Ok(directory_people_from_suggestions(suggestions, account_id))
+    let mut people = people_matching_typed_address(
+        directory_people_from_suggestions(suggestions, account_id, query),
+        query,
+    );
+    append_external_directory_people(
+        &mut people,
+        UserProfiles::with_transport(transport, chatsvc::pins::DEFAULT_REGION),
+        account_id,
+        query,
+    )
+    .await;
+    Ok(people)
+}
+
+fn suggestion_text(query: &str) -> String {
+    match query.split_once('@') {
+        Some((local, domain)) if !local.is_empty() && !domain.is_empty() => format!("{local}@"),
+        _ => query.to_owned(),
+    }
+}
+
+fn people_matching_typed_address(
+    people: Vec<DirectoryPerson>,
+    query: &str,
+) -> Vec<DirectoryPerson> {
+    let Some((local, domain)) = query.split_once('@') else {
+        return people;
+    };
+    if local.is_empty() || domain.is_empty() {
+        return people;
+    }
+    let query = query.to_lowercase();
+    people
+        .into_iter()
+        .filter(|person| {
+            person
+                .email
+                .as_deref()
+                .is_some_and(|email| email.to_lowercase().starts_with(&query))
+        })
+        .collect()
+}
+
+fn query_is_external_email(query: &str) -> bool {
+    let Some((_, domain)) = query.split_once('@') else {
+        return false;
+    };
+    let Some((_, tld)) = domain.rsplit_once('.') else {
+        return false;
+    };
+    tld.len() >= 2 && !domain.starts_with('.') && !domain.ends_with('.')
+}
+
+async fn append_external_directory_people<T: CsaTransport>(
+    people: &mut Vec<DirectoryPerson>,
+    profiles: UserProfiles<T>,
+    account_id: &AccountId,
+    query: &str,
+) {
+    if !query_is_external_email(query) {
+        return;
+    }
+    let Ok(found) = profiles.search_external(query).await else {
+        return;
+    };
+    for profile in found {
+        if profile.user_id.is_empty() || people.iter().any(|person| person.id == profile.user_id) {
+            continue;
+        }
+        let email = profile.email.or(profile.user_principal_name);
+        let display_name = profile
+            .display_name
+            .filter(|name| !name.is_empty())
+            .or_else(|| email.clone())
+            .unwrap_or_else(|| profile.user_id.clone());
+        people.push(DirectoryPerson {
+            id: profile.user_id,
+            account_id: account_id.clone(),
+            display_name,
+            email,
+        });
+    }
 }
 
 /// Fetch the first Org conversation page and map stored kinds to Hub summaries.
@@ -2058,23 +2477,44 @@ async fn enrich_direct_emails<T>(
     my_user_id: &str,
 ) -> Result<(), ProviderError>
 where
-    T: MessageTransport + Sync,
+    T: MessageTransport + Clone + Sync,
 {
-    let mut peer_ids = Vec::new();
+    let mut org_ids = Vec::new();
+    let mut live_mris = Vec::new();
     for row in rows {
-        if let Some(peer) = direct_peer_object_id(row, my_user_id)
-            && !peer_ids.contains(&peer)
-        {
-            peer_ids.push(peer);
+        let Some(mri) = direct_peer_mri(row, my_user_id).or_else(|| {
+            row.get("id")
+                .and_then(Value::as_str)
+                .and_then(|id| peer_id_from_roster(id, my_user_id))
+        }) else {
+            continue;
+        };
+        if mri.starts_with("8:live:") {
+            if !live_mris.contains(&mri) {
+                live_mris.push(mri);
+            }
+        } else {
+            let id = object_id_from_mri(&mri);
+            if !org_ids.contains(&id) {
+                org_ids.push(id);
+            }
         }
     }
-    if peer_ids.is_empty() {
+    if org_ids.is_empty() && live_mris.is_empty() {
         return Ok(());
     }
-    let profiles = UserProfiles::with_transport(AsCsa(transport), region)
-        .fetch(&peer_ids)
-        .await
-        .map_err(|err| ProviderError::new(err.to_string()))?;
+    let mut profiles = Vec::new();
+    if !org_ids.is_empty() {
+        profiles.extend(
+            UserProfiles::with_transport(AsCsa(transport.clone()), region)
+                .fetch(&org_ids)
+                .await
+                .map_err(|err| ProviderError::new(err.to_string()))?,
+        );
+    }
+    if !live_mris.is_empty() {
+        profiles.extend(fetch_profiles_by_mri(transport, region, &live_mris).await?);
+    }
     let emails: HashMap<String, String> = profiles
         .into_iter()
         .filter_map(|profile| {
@@ -2092,13 +2532,22 @@ where
         else {
             continue;
         };
-        summary.direct_participant_email =
-            direct_peer_object_id(row, my_user_id).and_then(|peer| emails.get(&peer).cloned());
+        summary.direct_participant_id = direct_peer_mri(row, my_user_id)
+            .map(|mri| participant_presence_key(&mri))
+            .or_else(|| peer_id_from_roster(&summary.id, my_user_id));
+        summary.direct_participant_email = direct_peer_mri(row, my_user_id).and_then(|mri| {
+            let key = if mri.starts_with("8:live:") {
+                mri
+            } else {
+                object_id_from_mri(&mri)
+            };
+            emails.get(&key).cloned()
+        });
     }
     Ok(())
 }
 
-fn direct_peer_object_id(row: &Value, my_user_id: &str) -> Option<String> {
+fn direct_peer_mri(row: &Value, my_user_id: &str) -> Option<String> {
     if conversation_kind(row) != Some(ConversationKind::Direct) {
         return None;
     }
@@ -2112,7 +2561,7 @@ fn direct_peer_object_id(row: &Value, my_user_id: &str) -> Option<String> {
         if is_signed_in_mri(mri, my_user_id) {
             return None;
         }
-        Some(object_id_from_mri(mri))
+        Some(mri.to_owned())
     })
 }
 
@@ -2148,6 +2597,34 @@ async fn fetch_profiles_by_mri<T: MessageTransport + Sync>(
         profiles.extend(chatsvc::user_profiles::parse_user_profiles(&answer.body));
     }
     Ok(profiles)
+}
+
+fn peer_id_from_roster(conversation_id: &str, my_user_id: &str) -> Option<String> {
+    let roster = conversation_id
+        .strip_prefix("19:")?
+        .split('@')
+        .next()?;
+    let (left, right) = roster.split_once('_')?;
+    if right.contains('_') {
+        return None;
+    }
+    let mine = object_id_from_mri(my_user_id);
+    let peer = if left == mine || left == my_user_id || left == "me" {
+        right
+    } else if right == mine || right == my_user_id || right == "me" {
+        left
+    } else {
+        return None;
+    };
+    (!peer.is_empty() && peer != "me").then(|| peer.to_owned())
+}
+
+fn participant_presence_key(mri: &str) -> String {
+    if mri.starts_with("8:live:") {
+        mri.to_owned()
+    } else {
+        object_id_from_mri(mri)
+    }
 }
 
 fn object_id_from_mri(mri: &str) -> String {
@@ -2200,6 +2677,7 @@ fn summary_from_conversation(
         latest_line,
         presence: None,
         direct_participant_email: None,
+        direct_participant_id: None,
     })
 }
 

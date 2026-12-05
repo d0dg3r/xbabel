@@ -25,6 +25,7 @@ fn fake_slack_mark_read_clears_unread_count() {
         latest_line: "ping".into(),
         presence: None,
         direct_participant_email: None,
+        direct_participant_id: None,
     }];
     provider.mark_read("C123").expect("mark_read");
     assert_eq!(provider.conversations[0].unread_count, 0);
@@ -44,6 +45,7 @@ fn fake_slack_lists_seeded_conversations() {
         latest_line: "hi".into(),
         presence: None,
         direct_participant_email: None,
+        direct_participant_id: None,
     }];
     let listed = provider.list_conversations().expect("list");
     assert_eq!(listed.len(), 1);

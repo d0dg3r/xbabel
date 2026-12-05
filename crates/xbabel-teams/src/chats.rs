@@ -204,6 +204,7 @@ pub fn parse_chat_list(
                 latest_line: row["latest_line"].as_str().unwrap_or_default().to_string(),
                 presence: row["presence"].as_str().and_then(parse_presence_str),
                 direct_participant_email: None,
+                direct_participant_id: None,
             })
         })
         .collect()

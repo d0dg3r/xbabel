@@ -1385,6 +1385,7 @@ mod tests {
                 latest_line: "Ship the hub".into(),
                 presence: None,
                 direct_participant_email: None,
+                direct_participant_id: None,
             }],
         ));
         hub.attach_org_library_presence(TeamsOrgLibraryPresence::connected(
@@ -1408,6 +1409,7 @@ mod tests {
                 latest_line: "hi".into(),
                 presence: None,
                 direct_participant_email: None,
+                direct_participant_id: None,
             }],
         ));
         hub.attach_personal_library_presence(TeamsPersonalLibraryPresence::new(
@@ -1490,6 +1492,7 @@ mod tests {
                     latest_line: "Ship the hub".into(),
                     presence: None,
                     direct_participant_email: None,
+                    direct_participant_id: None,
                 }],
             )
             .with_conversation_messages(
@@ -2671,6 +2674,7 @@ mod tests {
             latest_line: "hi".into(),
             presence: None,
             direct_participant_email: None,
+            direct_participant_id: None,
         }
     }
 
@@ -3316,6 +3320,7 @@ mod tests {
                 latest_line: "hi".into(),
                 presence: None,
                 direct_participant_email: None,
+                direct_participant_id: None,
             }],
         ));
         hub.apply_personal_library_chat(TeamsPersonalLibraryChat::connected(
@@ -3330,6 +3335,7 @@ mod tests {
                 latest_line: "hey".into(),
                 presence: None,
                 direct_participant_email: None,
+                direct_participant_id: None,
             }],
         ));
         hub.refresh_live_inbox();
@@ -3436,6 +3442,7 @@ mod tests {
             latest_line: "prior message".into(),
             presence: None,
             direct_participant_email: None,
+            direct_participant_id: None,
         });
         hub.cached_conversations.push(ConversationSummary {
             id: "19:cached_personal@unq.gbl.spaces".into(),
@@ -3447,6 +3454,7 @@ mod tests {
             latest_line: "hi".into(),
             presence: None,
             direct_participant_email: None,
+            direct_participant_id: None,
         });
 
         let runtime = Arc::new(
@@ -3561,6 +3569,7 @@ mod tests {
             latest_line: "hi".into(),
             presence: None,
             direct_participant_email: None,
+            direct_participant_id: None,
         });
 
         let runtime = Arc::new(

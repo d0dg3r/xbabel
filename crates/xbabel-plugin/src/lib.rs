@@ -257,6 +257,7 @@ fn parse_conversations(
             latest_line: row.latest_line,
             presence: None,
             direct_participant_email: None,
+            direct_participant_id: None,
         })
         .collect())
 }

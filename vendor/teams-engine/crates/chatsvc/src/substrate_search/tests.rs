@@ -211,6 +211,30 @@ fn a_person_without_a_directory_id_uses_the_orgid_mri() {
 }
 
 #[test]
+fn a_mailbox_contact_keeps_an_address_object_or_im_address() {
+    let suggestions = parse_suggestions(&json!({"Groups": [{"Type": "People", "Suggestions": [
+        {
+            "DisplayName": "Joe",
+            "Id": "joe-mail-id",
+            "EmailAddresses": [{"Address": "joe@example.net"}]
+        },
+        {
+            "DisplayName": "Live Joe",
+            "Id": "joe-live-id",
+            "ImAddress": "live-joe@outlook.example.com"
+        }
+    ]}]}));
+    assert_eq!(
+        suggestions.people[0].email_addresses,
+        vec!["joe@example.net".to_owned()]
+    );
+    assert_eq!(
+        suggestions.people[1].email_addresses,
+        vec!["live-joe@outlook.example.com".to_owned()]
+    );
+}
+
+#[test]
 fn query_fixture_maps_channel_replies_to_their_root() {
     let results = parse_query_results(&fixture(QUERY));
     assert_eq!(results.search_terms, ["erika"]);

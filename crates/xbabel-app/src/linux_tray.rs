@@ -170,21 +170,23 @@ impl Tray for StatusNotifierTray {
 }
 
 fn status_notifier_name() -> String {
-    format!("org.kde.StatusNotifierItem.xbabel.{}", std::process::id())
+    format!("org.kde.StatusNotifierItem.xbabel-{}", std::process::id())
 }
 
 fn connect_status_notifier(address: &str) -> Option<StatusNotifierTray> {
-    let path = unix_bus_path(address)?;
-    let mut stream = UnixStream::connect(path).ok()?;
-    stream.set_read_timeout(Some(Duration::from_secs(2))).ok()?;
-    stream
-        .set_write_timeout(Some(Duration::from_secs(2)))
-        .ok()?;
-    authenticate(&mut stream).ok()?;
+    connect_status_notifier_result(address).ok()
+}
+
+fn connect_status_notifier_result(address: &str) -> std::io::Result<StatusNotifierTray> {
+    let path = unix_bus_path(address).ok_or_else(|| std::io::Error::other("bus path"))?;
+    let mut stream = UnixStream::connect(&path)?;
+    stream.set_read_timeout(Some(Duration::from_secs(2)))?;
+    stream.set_write_timeout(Some(Duration::from_secs(2)))?;
+    authenticate(&mut stream)?;
     let mut serial = 1u32;
-    hello(&mut stream, &mut serial).ok()?;
+    hello(&mut stream, &mut serial)?;
     let name = status_notifier_name();
-    request_name(&mut stream, &mut serial, &name).ok()?;
+    request_name(&mut stream, &mut serial, &name)?;
     let inner = Arc::new(Mutex::new(StatusNotifierItem {
         id: STATUS_NOTIFIER_ID.to_string(),
         status: "Active".to_string(),
@@ -196,24 +198,21 @@ fn connect_status_notifier(address: &str) -> Option<StatusNotifierTray> {
     let (poke_tx, poke_rx) = mpsc::channel();
     let (ready_tx, ready_rx) = mpsc::channel();
     let shared = Arc::clone(&inner);
-    let spawned = std::thread::Builder::new()
+    std::thread::Builder::new()
         .name("xbabel-status-notifier".into())
         .spawn(move || {
-            let registered = register_item(&mut stream, &mut serial, &name).is_ok();
+            let registered = register_item(&mut stream, &mut serial, &name, &shared).is_ok();
             let _ = ready_tx.send(registered);
             if registered {
                 let _ = stream.set_read_timeout(Some(Duration::from_millis(200)));
                 serve(stream, serial, poke_rx, shared);
             }
         })
-        .is_ok();
-    if !spawned {
-        return None;
-    }
+        .map_err(|error| std::io::Error::other(error.to_string()))?;
     if ready_rx.recv_timeout(Duration::from_secs(2)) != Ok(true) {
-        return None;
+        return Err(std::io::Error::other("watcher rejected the item"));
     }
-    Some(StatusNotifierTray {
+    Ok(StatusNotifierTray {
         inner,
         poke: Some(poke_tx),
     })
@@ -228,7 +227,7 @@ fn uid_hex() -> Option<String> {
             .parse::<u32>()
             .ok()
     })?;
-    Some(format!("{uid:x}"))
+    Some(crate::linux_dbus::external_uid_token(uid))
 }
 
 fn authenticate(stream: &mut UnixStream) -> std::io::Result<()> {
@@ -240,7 +239,7 @@ fn authenticate(stream: &mut UnixStream) -> std::io::Result<()> {
         line = read_auth_line(stream)?;
     }
     if !line.starts_with("OK") {
-        return Err(std::io::Error::other("dbus auth"));
+        return Err(std::io::Error::other(format!("dbus auth: {line}")));
     }
     stream.write_all(b"BEGIN\r\n")?;
     Ok(())
@@ -293,7 +292,12 @@ fn request_name(stream: &mut UnixStream, serial: &mut u32, name: &str) -> std::i
     }
 }
 
-fn register_item(stream: &mut UnixStream, serial: &mut u32, name: &str) -> std::io::Result<()> {
+fn register_item(
+    stream: &mut UnixStream,
+    serial: &mut u32,
+    name: &str,
+    shared: &Arc<Mutex<StatusNotifierItem>>,
+) -> std::io::Result<()> {
     let fields = fields_for(
         Some(WATCHER_NAME),
         WATCHER_PATH,
@@ -303,7 +307,7 @@ fn register_item(stream: &mut UnixStream, serial: &mut u32, name: &str) -> std::
     );
     let mut body = Vec::new();
     push_str(&mut body, name);
-    call_method(stream, serial, &fields, &body)?;
+    call_while_serving(stream, serial, &fields, &body, Some(shared))?;
     let _ = write_message(
         stream,
         4,
@@ -378,18 +382,18 @@ fn reply_to_call(
     let member = message.member.as_deref().unwrap_or("");
     let interface = message.interface.as_deref().unwrap_or("");
     if member == "Ping" {
-        return method_return(stream, serial, message.serial, "", &[]);
+        return method_return(stream, serial, message, "", &[]);
     }
     if let Some(click) = status_notifier_click(member) {
         pending_clicks().lock().expect("tray clicks").push(click);
-        return method_return(stream, serial, message.serial, "", &[]);
+        return method_return(stream, serial, message, "", &[]);
     }
     if member == "GetLayout" {
         let item = notifier_snapshot(shared);
         return method_return(
             stream,
             serial,
-            message.serial,
+            message,
             "u(ia{sv}av)",
             &menu_layout_body(&item.menu),
         );
@@ -404,26 +408,25 @@ fn reply_to_call(
         {
             pending_rows().lock().expect("tray rows").push(row);
         }
-        return method_return(stream, serial, message.serial, "", &[]);
+        return method_return(stream, serial, message, "", &[]);
     }
     if member == "Get" && (interface.is_empty() || interface.ends_with("Properties")) {
         let mut index = 0;
         let _iface = parse_string(&message.body, &mut index);
         let Some(property) = parse_string(&message.body, &mut index) else {
-            return unknown_method(stream, serial, message.serial);
+            return unknown_method(stream, serial, message);
         };
         let item = notifier_snapshot(shared);
         let Some(value) = property_value(&item, &property) else {
-            return unknown_method(stream, serial, message.serial);
+            return unknown_method(stream, serial, message);
         };
         let mut body = Vec::new();
         push_property_variant(&mut body, &value);
-        return method_return(stream, serial, message.serial, "v", &body);
+        return method_return(stream, serial, message, "v", &body);
     }
     if member == "GetAll" && (interface.is_empty() || interface.ends_with("Properties")) {
         let item = notifier_snapshot(shared);
         let mut body = Vec::new();
-        push_str(&mut body, ITEM_INTERFACE);
         let (len_at, start) = begin_array(&mut body, 8);
         for (key, value) in item_properties(&item) {
             align_to(&mut body, 8);
@@ -431,11 +434,9 @@ fn reply_to_call(
             push_property_variant(&mut body, &value);
         }
         end_array(&mut body, len_at, start);
-        let (len_at, start) = begin_array(&mut body, 4);
-        end_array(&mut body, len_at, start);
-        return method_return(stream, serial, message.serial, "sa{sv}as", &body);
+        return method_return(stream, serial, message, "a{sv}", &body);
     }
-    unknown_method(stream, serial, message.serial)
+    unknown_method(stream, serial, message)
 }
 
 fn status_notifier_click(member: &str) -> Option<StatusNotifierClick> {
@@ -523,7 +524,7 @@ fn menu_row_label(row: &xbabel_core::TrayMenuRow) -> (&str, &'static str) {
         | xbabel_core::TrayMenuRow::Answer { label }
         | xbabel_core::TrayMenuRow::Reject { label }
         | xbabel_core::TrayMenuRow::Mute { label }
-        |         xbabel_core::TrayMenuRow::Hangup { label }
+        | xbabel_core::TrayMenuRow::Hangup { label }
         | xbabel_core::TrayMenuRow::Settings { label }
         | xbabel_core::TrayMenuRow::Quit { label } => (label, "standard"),
         xbabel_core::TrayMenuRow::Presence { title, .. } => (title, "standard"),
@@ -576,7 +577,15 @@ enum PropValue {
     Path(&'static str),
     Bool(bool),
     I32(i32),
-    ToolTip { icon: String, title: String },
+    ToolTip {
+        icon: String,
+        title: String,
+    },
+    Pixmap {
+        width: i32,
+        height: i32,
+        pixels: Vec<u8>,
+    },
 }
 
 fn notifier_snapshot(shared: &Arc<Mutex<StatusNotifierItem>>) -> StatusNotifierItem {
@@ -589,15 +598,14 @@ fn item_properties(item: &StatusNotifierItem) -> Vec<(&'static str, PropValue)> 
         ("Id", PropValue::Str(item.id.clone())),
         ("Title", PropValue::Str(item.id.clone())),
         ("Status", PropValue::Str(item.status.clone())),
-        ("IconName", PropValue::Str(item.icon_name.clone())),
+        ("IconName", PropValue::Str(String::new())),
+        ("IconPixmap", xbabel_glyph_pixmap()),
+        ("AttentionIconPixmap", xbabel_glyph_pixmap()),
         (
             "OverlayIconName",
             PropValue::Str(item.overlay_icon_name.clone()),
         ),
-        (
-            "AttentionIconName",
-            PropValue::Str(item.attention_icon_name.clone()),
-        ),
+        ("AttentionIconName", PropValue::Str(String::new())),
         (
             "ToolTip",
             PropValue::ToolTip {
@@ -645,30 +653,96 @@ fn push_property_variant(buf: &mut Vec<u8>, value: &PropValue) {
             push_str(buf, title);
             push_str(buf, "");
         }
+        PropValue::Pixmap {
+            width,
+            height,
+            pixels,
+        } => {
+            push_sig(buf, "a(iiay)");
+            push_pixmap_array(buf, *width, *height, pixels);
+        }
     }
+}
+
+fn push_pixmap_array(buf: &mut Vec<u8>, width: i32, height: i32, pixels: &[u8]) {
+    let (len_at, start) = begin_array(buf, 8);
+    align_to(buf, 8);
+    push_i32(buf, width);
+    push_i32(buf, height);
+    let (bytes_at, bytes_start) = begin_array(buf, 1);
+    buf.extend_from_slice(pixels);
+    end_array(buf, bytes_at, bytes_start);
+    end_array(buf, len_at, start);
+}
+
+fn xbabel_glyph_pixmap() -> PropValue {
+    static PIXMAP: std::sync::OnceLock<(i32, i32, Vec<u8>)> = std::sync::OnceLock::new();
+    let (width, height, pixels) = PIXMAP.get_or_init(draw_tray_glyph);
+    PropValue::Pixmap {
+        width: *width,
+        height: *height,
+        pixels: pixels.clone(),
+    }
+}
+
+/// Thick gold equalizer. The 32px app tile is mostly navy, which disappears on
+/// a dark panel and leaves only a few gold pixels.
+fn draw_tray_glyph() -> (i32, i32, Vec<u8>) {
+    const SIZE: u32 = 32;
+    let mut image = image::RgbaImage::new(SIZE, SIZE);
+    let heights = [0.58_f32, 0.46, 0.72, 0.88, 1.0, 0.88, 0.72, 0.46];
+    let bar_w = 3u32;
+    let gap = 1u32;
+    let max_h = SIZE - 2;
+    let gold = image::Rgba([255, 204, 48, 255]);
+    for (index, ratio) in heights.iter().enumerate() {
+        let height = ((*ratio) * max_h as f32).round() as u32;
+        let x = index as u32 * (bar_w + gap);
+        let y = (SIZE - height) / 2;
+        for py in y..y + height {
+            for px in x..x + bar_w {
+                image.put_pixel(px, py, gold);
+            }
+        }
+    }
+    let mut argb = Vec::with_capacity((SIZE * SIZE * 4) as usize);
+    for pixel in image.pixels() {
+        argb.extend_from_slice(&[pixel[3], pixel[0], pixel[1], pixel[2]]);
+    }
+    (SIZE as i32, SIZE as i32, argb)
 }
 
 fn method_return(
     stream: &mut UnixStream,
     serial: &mut u32,
-    reply_to: u32,
+    message: &DbusMessage,
     signature: &str,
     body: &[u8],
 ) -> std::io::Result<()> {
     let mut fields = Vec::new();
-    push_field(&mut fields, 5, "u", |buf| push_u32(buf, reply_to));
+    push_field(&mut fields, 5, "u", |buf| push_u32(buf, message.serial));
+    if let Some(sender) = &message.sender {
+        push_field(&mut fields, 6, "s", |buf| push_str(buf, sender));
+    }
     if !signature.is_empty() {
         push_field(&mut fields, 8, "g", |buf| push_sig(buf, signature));
     }
     write_message(stream, 2, next_serial(serial), &fields, body)
 }
 
-fn unknown_method(stream: &mut UnixStream, serial: &mut u32, reply_to: u32) -> std::io::Result<()> {
+fn unknown_method(
+    stream: &mut UnixStream,
+    serial: &mut u32,
+    message: &DbusMessage,
+) -> std::io::Result<()> {
     let mut fields = Vec::new();
     push_field(&mut fields, 4, "s", |buf| {
         push_str(buf, "org.freedesktop.DBus.Error.UnknownMethod");
     });
-    push_field(&mut fields, 5, "u", |buf| push_u32(buf, reply_to));
+    push_field(&mut fields, 5, "u", |buf| push_u32(buf, message.serial));
+    if let Some(sender) = &message.sender {
+        push_field(&mut fields, 6, "s", |buf| push_str(buf, sender));
+    }
     write_message(stream, 3, next_serial(serial), &fields, &[])
 }
 
@@ -682,15 +756,32 @@ fn call_method(
     fields: &[u8],
     body: &[u8],
 ) -> std::io::Result<DbusMessage> {
+    call_while_serving(stream, serial, fields, body, None)
+}
+
+fn call_while_serving(
+    stream: &mut UnixStream,
+    serial: &mut u32,
+    fields: &[u8],
+    body: &[u8],
+    shared: Option<&Arc<Mutex<StatusNotifierItem>>>,
+) -> std::io::Result<DbusMessage> {
     let sent = next_serial(serial);
     write_message(stream, 1, sent, fields, body)?;
     for _ in 0..32 {
         let message = read_message(stream)?;
         if message.reply_serial == Some(sent) {
             if message.kind == 3 {
-                return Err(std::io::Error::other("dbus error"));
+                let detail = String::from_utf8_lossy(&message.body);
+                return Err(std::io::Error::other(format!("dbus error: {detail}")));
             }
             return Ok(message);
+        }
+        if message.kind == 1 {
+            match shared {
+                Some(shared) => reply_to_call(stream, serial, &message, shared)?,
+                None => unknown_method(stream, serial, &message)?,
+            }
         }
     }
     Err(std::io::Error::other("dbus reply"))
@@ -738,6 +829,154 @@ mod tests {
         hub.receive_incoming_call(&account_id, 10);
         hub.sync_tray();
         assert_eq!(notifier.status(), "NeedsAttention");
+    }
+
+    #[test]
+    fn register_answers_a_property_call_before_the_watcher_replies() {
+        use std::os::unix::net::UnixStream;
+        use std::sync::{Arc, Mutex};
+
+        let (mut ours, mut theirs) = UnixStream::pair().expect("pair");
+        ours.set_read_timeout(Some(std::time::Duration::from_millis(400)))
+            .expect("timeout");
+        theirs
+            .set_read_timeout(Some(std::time::Duration::from_millis(400)))
+            .expect("timeout");
+        let shared = Arc::new(Mutex::new(super::StatusNotifierItem {
+            id: "xbabel".into(),
+            status: "Active".into(),
+            icon_name: "xbabel".into(),
+            ..super::StatusNotifierItem::default()
+        }));
+        let watcher = std::thread::spawn(move || {
+            let incoming = super::read_message(&mut theirs).expect("register");
+            let mut fields = super::fields_for(
+                None,
+                super::ITEM_PATH,
+                "org.freedesktop.DBus.Properties",
+                "GetAll",
+                "s",
+            );
+            super::push_field(&mut fields, 7, "s", |buf| super::push_str(buf, ":1.42"));
+            let mut body = Vec::new();
+            super::push_str(&mut body, super::ITEM_INTERFACE);
+            super::write_message(&mut theirs, 1, 7, &fields, &body).expect("get all");
+            let answer = super::read_message(&mut theirs).expect("item answered");
+            assert_eq!(answer.kind, 2);
+            assert_eq!(answer.destination.as_deref(), Some(":1.42"));
+            assert_eq!(answer.signature.as_deref(), Some("a{sv}"));
+            let mut fields = Vec::new();
+            super::push_field(&mut fields, 5, "u", |buf| {
+                super::push_u32(buf, incoming.serial);
+            });
+            super::write_message(&mut theirs, 2, 8, &fields, &[]).expect("return");
+        });
+        let mut serial = 1;
+        let fields = super::fields_for(
+            Some(super::WATCHER_NAME),
+            super::WATCHER_PATH,
+            super::WATCHER_NAME,
+            "RegisterStatusNotifierItem",
+            "s",
+        );
+        let mut body = Vec::new();
+        super::push_str(&mut body, "org.kde.StatusNotifierItem.xbabel.1");
+        super::call_while_serving(&mut ours, &mut serial, &fields, &body, Some(&shared))
+            .expect("register finished");
+        watcher.join().expect("watcher");
+    }
+
+    #[test]
+    fn status_notifier_sends_the_xbabel_glyph_as_a_pixmap() {
+        let props = super::item_properties(&super::StatusNotifierItem::default());
+        let pixmap = props
+            .iter()
+            .find(|(name, _)| *name == "IconPixmap")
+            .expect("pixmap");
+        let super::PropValue::Pixmap {
+            width,
+            height,
+            pixels,
+        } = &pixmap.1
+        else {
+            panic!("icon pixmap");
+        };
+        assert!(*width > 0 && *height > 0);
+        assert_eq!(
+            pixels.len(),
+            usize::try_from(*width * *height * 4).unwrap_or(0)
+        );
+        let gold = pixels
+            .chunks(4)
+            .filter(|pixel| pixel[0] > 200 && pixel[1] > 180 && pixel[2] > 140 && pixel[3] < 90)
+            .count();
+        let area = usize::try_from(*width * *height).unwrap_or(1);
+        assert!(
+            gold * 100 / area >= 35,
+            "gold covers {gold} of {area}"
+        );
+        let icon_name = props
+            .iter()
+            .find(|(name, _)| *name == "IconName")
+            .expect("icon name");
+        assert!(matches!(icon_name.1, super::PropValue::Str(ref text) if text.is_empty()));
+    }
+
+    #[test]
+    fn status_notifier_name_is_a_valid_well_known_name() {
+        let name = super::status_notifier_name();
+        assert!(name.len() <= 255);
+        for element in name.split('.') {
+            let first = element.chars().next().expect("element");
+            assert!(first.is_ascii_alphabetic() || first == '_', "{element}");
+        }
+    }
+
+    #[test]
+    fn session_watcher_lists_the_xbabel_item_when_one_is_running() {
+        let Ok(address) = std::env::var("DBUS_SESSION_BUS_ADDRESS") else {
+            return;
+        };
+        let watcher = std::process::Command::new("busctl")
+            .args(["--user", "status", "org.kde.StatusNotifierWatcher"])
+            .output();
+        if !watcher.is_ok_and(|output| output.status.success()) {
+            return;
+        }
+        let tray = super::connect_status_notifier_result(&address).expect("item");
+        let listed = std::process::Command::new("busctl")
+            .args([
+                "--user",
+                "get-property",
+                "org.kde.StatusNotifierWatcher",
+                "/StatusNotifierWatcher",
+                "org.kde.StatusNotifierWatcher",
+                "RegisteredStatusNotifierItems",
+            ])
+            .output()
+            .expect("list");
+        let text = String::from_utf8_lossy(&listed.stdout);
+        assert!(text.contains("xbabel"), "watcher list: {text}");
+        let status = std::process::Command::new("timeout")
+            .args([
+                "3",
+                "busctl",
+                "--user",
+                "get-property",
+                &super::status_notifier_name(),
+                "/StatusNotifierItem",
+                "org.kde.StatusNotifierItem",
+                "Status",
+            ])
+            .output()
+            .expect("status");
+        let status_text = String::from_utf8_lossy(&status.stdout);
+        assert!(
+            status.status.success() && status_text.contains("Active"),
+            "status: {status_text} {}",
+            String::from_utf8_lossy(&status.stderr)
+        );
+        drop(tray);
     }
 
     #[test]

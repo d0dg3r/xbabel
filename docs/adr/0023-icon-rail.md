@@ -14,3 +14,4 @@ The **Hub** rail shows one icon for each existing section (**Today**, Calendar, 
 - ADR-0017 still decides color, type, one filled gold button, and that Calendar, Chats, and **Settings** interiors were a later pass. Only the labeled rail is superseded.
 - ADR-0020 still decides fill, max measure, and the hard minimum window. Only the labeled-rail sentence is superseded.
 - The title bar keeps the logo, the name xbabel, the command palette, and the **Context** filter (**All**, **Work**, **Personal**). The rail under it is icons only.
+- The «six sections stay» clause is superseded by [ADR-0029](0029-chats-groups-and-channels-rail.md), which splits Chats into Chats, Groups, and Channels.

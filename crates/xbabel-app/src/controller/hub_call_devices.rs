@@ -866,6 +866,7 @@ camera = "banana"
                 latest_line: "hi".into(),
                 presence: None,
                 direct_participant_email: None,
+                direct_participant_id: None,
             }],
         ));
         hub.attach_org_library_call(
@@ -1394,6 +1395,7 @@ camera = "banana"
                 latest_line: "hi".into(),
                 presence: None,
                 direct_participant_email: None,
+                direct_participant_id: None,
             }],
         ));
         hub.attach_org_library_call(
@@ -1482,6 +1484,7 @@ camera = "banana"
                 latest_line: "hi".into(),
                 presence: None,
                 direct_participant_email: None,
+                direct_participant_id: None,
             }],
         ));
         hub.attach_org_library_call(
@@ -1590,6 +1593,7 @@ camera = "banana"
                 latest_line: "hi".into(),
                 presence: None,
                 direct_participant_email: None,
+                direct_participant_id: None,
             }],
         ));
         hub.attach_org_library_call(
@@ -1703,6 +1707,7 @@ camera = "banana"
                 latest_line: "hi".into(),
                 presence: None,
                 direct_participant_email: None,
+                direct_participant_id: None,
             }],
         ));
         hub.attach_org_library_call(
@@ -2200,6 +2205,7 @@ camera = "banana"
                 latest_line: "hi".into(),
                 presence: None,
                 direct_participant_email: None,
+                direct_participant_id: None,
             }],
         ));
         hub.attach_call_provider(Box::new(SwappableDevices {
@@ -3030,6 +3036,7 @@ camera = "system"
                 latest_line: "hi".into(),
                 presence: None,
                 direct_participant_email: None,
+                direct_participant_id: None,
             }],
         ));
         hub.attach_org_library_call(

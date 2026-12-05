@@ -424,6 +424,7 @@ mod tests {
             latest_line: String::new(),
             presence: None,
             direct_participant_email: None,
+            direct_participant_id: None,
         });
         hub.cached_conversations.push(ConversationSummary {
             id: "bob".into(),
@@ -435,6 +436,7 @@ mod tests {
             latest_line: String::new(),
             presence: None,
             direct_participant_email: None,
+            direct_participant_id: None,
         });
         let chats = hub
             .area_rail()
@@ -464,6 +466,7 @@ mod tests {
             latest_line: String::new(),
             presence: None,
             direct_participant_email: None,
+            direct_participant_id: None,
         });
         hub.cached_conversations.push(ConversationSummary {
             id: "personal-chat".into(),
@@ -475,6 +478,7 @@ mod tests {
             latest_line: String::new(),
             presence: None,
             direct_participant_email: None,
+            direct_participant_id: None,
         });
         hub.set_context_filter(ContextFilter::Personal);
         let chats = hub

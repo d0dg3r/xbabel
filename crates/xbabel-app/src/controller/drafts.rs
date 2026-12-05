@@ -644,6 +644,7 @@ mod tests {
                 latest_line: body.into(),
                 presence: None,
                 direct_participant_email: None,
+                direct_participant_id: None,
             }],
             messages: vec![ChatLine {
                 id: "m1".into(),
@@ -711,6 +712,7 @@ mod tests {
                 latest_line: "hi".into(),
                 presence: None,
                 direct_participant_email: None,
+                direct_participant_id: None,
             }],
             messages: vec![ChatLine {
                 id: "m1".into(),

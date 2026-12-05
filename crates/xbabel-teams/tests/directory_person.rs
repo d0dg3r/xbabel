@@ -280,6 +280,275 @@ fn org_library_chat_searches_live_substrate_when_connected() {
 }
 
 #[test]
+fn org_email_search_resolves_another_organization_by_the_full_address() {
+    let runtime = tokio::runtime::Builder::new_multi_thread()
+        .enable_all()
+        .build()
+        .expect("tokio runtime");
+    let transport = SharedCanned::ok(vec![
+        json!({ "Groups": [] }),
+        json!({
+            "mri": "8:orgid:joe-id",
+            "displayName": "Joe",
+            "mail": "joe@example.net"
+        }),
+    ]);
+    let requests = Arc::clone(&transport.requests);
+    let hits = runtime
+        .block_on(search_org_directory_people(
+            transport,
+            &AccountId("teams-org".into()),
+            SearchIdentity {
+                user_id: "me-aad-id".into(),
+                tenant_id: "tenant-id".into(),
+            },
+            "joe@example.net",
+        ))
+        .expect("email search");
+
+    assert_eq!(hits.len(), 1);
+    assert_eq!(hits[0].id, "joe-id");
+    assert_eq!(hits[0].display_name, "Joe");
+    assert_eq!(hits[0].email.as_deref(), Some("joe@example.net"));
+    let urls = requests.lock().unwrap();
+    assert!(
+        urls.iter()
+            .any(|req| req.url.contains("externalsearchv3")),
+        "full address must use external directory search, got {urls:?}"
+    );
+}
+
+#[test]
+fn org_email_search_finds_the_person_from_the_local_part() {
+    let runtime = tokio::runtime::Builder::new_multi_thread()
+        .enable_all()
+        .build()
+        .expect("tokio runtime");
+    let transport = SharedCanned::ok(vec![json!({
+        "Groups": [{
+            "Type": "People",
+            "Suggestions": [{
+                "DisplayName": "Joe",
+                "EmailAddresses": ["joe@example.net"],
+                "MRI": "8:orgid:joe-id",
+                "ExternalDirectoryObjectId": "joe-id",
+                "PeopleSubtype": "OrganizationUser"
+            }]
+        }]
+    })]);
+    let hits = runtime
+        .block_on(search_org_directory_people(
+            transport,
+            &AccountId("teams-org".into()),
+            SearchIdentity {
+                user_id: "me-aad-id".into(),
+                tenant_id: "tenant-id".into(),
+            },
+            "joe@example.net",
+        ))
+        .expect("email search");
+
+    assert_eq!(hits.len(), 1);
+    assert_eq!(hits[0].id, "joe-id");
+    assert_eq!(hits[0].display_name, "Joe");
+    assert_eq!(hits[0].email.as_deref(), Some("joe@example.net"));
+}
+
+#[test]
+fn org_prefix_hit_stays_when_the_rest_of_the_address_returns_nobody() {
+    let runtime = tokio::runtime::Builder::new_multi_thread()
+        .enable_all()
+        .build()
+        .expect("tokio runtime");
+    let transport = SharedCanned::ok(vec![
+        json!({
+            "Groups": [{
+                "Type": "People",
+                "Suggestions": [{
+                    "DisplayName": "JM",
+                    "EmailAddresses": ["jm@partner.example.com"],
+                    "MRI": "8:orgid:jm-id",
+                    "ExternalDirectoryObjectId": "jm-id"
+                }]
+            }]
+        }),
+        json!({ "Groups": [] }),
+        json!([]),
+        json!({ "EntitySets": [] }),
+    ]);
+    let identity = SearchIdentity {
+        user_id: "me-aad-id".into(),
+        tenant_id: "tenant-id".into(),
+    };
+    let live = OrgChatsvcDirectoryTransport::new(transport, identity, "me-aad-id", "emea");
+    let provider = TeamsOrgLibraryChat::connected(AccountId("teams-org".into()), Vec::new())
+        .with_live_directory(runtime.handle().clone(), Arc::new(live));
+
+    let prefix = provider
+        .search_directory_people("jm@")
+        .expect("prefix search");
+    assert_eq!(prefix.len(), 1);
+    assert_eq!(prefix[0].email.as_deref(), Some("jm@partner.example.com"));
+
+    let full = provider
+        .search_directory_people("jm@partner.example.com")
+        .expect("full address");
+    assert_eq!(full.len(), 1);
+    assert_eq!(full[0].id, "jm-id");
+    assert_eq!(full[0].email.as_deref(), Some("jm@partner.example.com"));
+}
+
+#[test]
+fn org_directory_search_keeps_a_mailbox_contact_and_a_live_mri() {
+    let runtime = tokio::runtime::Builder::new_multi_thread()
+        .enable_all()
+        .build()
+        .expect("tokio runtime");
+    let transport = SharedCanned::ok(vec![json!({
+        "Groups": [{
+            "Type": "People",
+            "Suggestions": [{
+                "DisplayName": "Joe",
+                "EmailAddresses": ["joe@example.net"],
+                "Id": "joe-mail-id",
+                "PeopleSubtype": "ImplicitContact"
+            }, {
+                "DisplayName": "Live Joe",
+                "EmailAddresses": ["joe@live.example"],
+                "MRI": "8:live:cid-joe",
+                "PeopleSubtype": "PersonalContact"
+            }]
+        }]
+    })]);
+    let hits = runtime
+        .block_on(search_org_directory_people(
+            transport,
+            &AccountId("teams-org".into()),
+            SearchIdentity {
+                user_id: "me-aad-id".into(),
+                tenant_id: "tenant-id".into(),
+            },
+            "joe",
+        ))
+        .expect("directory search");
+
+    assert_eq!(hits.len(), 2);
+    assert_eq!(hits[0].id, "joe-mail-id");
+    assert_eq!(hits[0].display_name, "Joe");
+    assert_eq!(hits[0].email.as_deref(), Some("joe@example.net"));
+    assert_eq!(hits[1].id, "8:live:cid-joe");
+    assert_eq!(hits[1].email.as_deref(), Some("joe@live.example"));
+}
+
+#[test]
+fn org_email_search_keeps_the_address_when_it_is_not_first() {
+    let runtime = tokio::runtime::Builder::new_multi_thread()
+        .enable_all()
+        .build()
+        .expect("tokio runtime");
+    let transport = SharedCanned::ok(vec![
+        json!({
+            "Groups": [{
+                "Type": "People",
+                "Suggestions": [{
+                    "DisplayName": "Joe",
+                    "EmailAddresses": ["other@contoso.example", "joe@example.net"],
+                    "Id": "joe-mail-id",
+                    "PeopleSubtype": "ImplicitContact"
+                }]
+            }]
+        }),
+        json!([]),
+    ]);
+    let hits = runtime
+        .block_on(search_org_directory_people(
+            transport,
+            &AccountId("teams-org".into()),
+            SearchIdentity {
+                user_id: "me-aad-id".into(),
+                tenant_id: "tenant-id".into(),
+            },
+            "joe@example.net",
+        ))
+        .expect("directory search");
+
+    assert_eq!(hits.len(), 1);
+    assert_eq!(hits[0].id, "joe-mail-id");
+    assert_eq!(hits[0].email.as_deref(), Some("joe@example.net"));
+}
+
+#[test]
+fn org_email_search_uses_the_local_part_and_waits_for_a_finished_domain() {
+    let runtime = tokio::runtime::Builder::new_multi_thread()
+        .enable_all()
+        .build()
+        .expect("tokio runtime");
+    let joe = json!({
+        "Groups": [{
+            "Type": "People",
+            "Suggestions": [{
+                "DisplayName": "Joe",
+                "EmailAddresses": ["joe@example.net"],
+                "Id": "joe-mail-id",
+                "PeopleSubtype": "ImplicitContact"
+            }]
+        }]
+    });
+    let full = SharedCanned::ok(vec![joe.clone(), json!([])]);
+    let full_requests = Arc::clone(&full.requests);
+    let hits = runtime
+        .block_on(search_org_directory_people(
+            full,
+            &AccountId("teams-org".into()),
+            SearchIdentity {
+                user_id: "me-aad-id".into(),
+                tenant_id: "tenant-id".into(),
+            },
+            "joe@example.net",
+        ))
+        .expect("full address");
+    assert_eq!(hits.len(), 1);
+    assert_eq!(hits[0].id, "joe-mail-id");
+    assert_eq!(hits[0].email.as_deref(), Some("joe@example.net"));
+    let asked = full_requests.lock().unwrap();
+    assert!(
+        asked.iter().any(|req| {
+            req.body.as_ref().is_some_and(|body| {
+                body["EntityRequests"]
+                    .as_array()
+                    .is_some_and(|entities| {
+                        entities.iter().any(|entity| {
+                            entity["Query"]["QueryString"].as_str() == Some("joe@")
+                        })
+                    })
+            })
+        }),
+        "suggestions must ask for the local part, got {asked:?}"
+    );
+
+    let partial = SharedCanned::ok(vec![joe]);
+    let partial_requests = Arc::clone(&partial.requests);
+    runtime
+        .block_on(search_org_directory_people(
+            partial,
+            &AccountId("teams-org".into()),
+            SearchIdentity {
+                user_id: "me-aad-id".into(),
+                tenant_id: "tenant-id".into(),
+            },
+            "joe@example-org.n",
+        ))
+        .expect("unfinished domain");
+    let partial_asked = partial_requests.lock().unwrap();
+    assert!(
+        partial_asked
+            .iter()
+            .all(|req| !req.url.contains("externalsearchv3")),
+        "an unfinished domain must not call external search, got {partial_asked:?}"
+    );
+}
+
+#[test]
 fn org_library_chat_opens_directory_person_via_create_one_to_one() {
     let runtime = tokio::runtime::Builder::new_multi_thread()
         .enable_all()

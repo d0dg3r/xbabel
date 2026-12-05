@@ -273,7 +273,6 @@ fn people_filter() -> Value {
                 "ImplicitContact",
                 "ChatImplicitContact",
                 "OrganizationContact",
-                "EDUser",
                 "Unknown",
             ],
         ),
@@ -314,11 +313,25 @@ mod tests {
             .iter()
             .map(|term| term["Term"]["PeopleSubtype"].as_str().unwrap())
             .collect();
-        assert!(names.contains(&"EDUser"));
         assert!(names.contains(&"ChatImplicitContact"));
         assert!(names.contains(&"ImplicitContact"));
         assert!(names.contains(&"OrganizationContact"));
         assert!(names.contains(&"Unknown"));
+    }
+
+    #[test]
+    fn people_suggestions_omit_the_eduser_subtype_substrate_rejects() {
+        let body = suggestion_body("joe@example.net", "session", "request");
+        let names: Vec<&str> = body["EntityRequests"][0]["Filter"]["And"][1]["Or"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter_map(|term| term["Term"]["PeopleSubtype"].as_str())
+            .collect();
+        assert!(
+            !names.contains(&"EDUser"),
+            "HTTP 400: Unsupported 'EDUser' value for 'PeopleSubtype' filter. (substrate search)"
+        );
     }
 
     #[test]

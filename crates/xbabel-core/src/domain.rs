@@ -724,6 +724,9 @@ pub struct ConversationSummary {
     /// Email of the other **Participant** on a Direct, when known.
     /// Groups and unresolved Directs leave this empty.
     pub direct_participant_email: Option<String>,
+    /// Object id of the other **Participant** on a Direct, when known.
+    /// Presence updates use this id, not the email.
+    pub direct_participant_id: Option<String>,
 }
 
 /// Lightweight summary of a Teams Org **Channel** for the separate channel list.
