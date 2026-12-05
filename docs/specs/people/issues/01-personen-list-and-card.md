@@ -6,7 +6,7 @@
 
 **Touches:** `crates/xbabel-app/src/controller/mod.rs`, `crates/xbabel-app/src/main.rs`, `crates/xbabel-app/src/ui_calendar.rs`, `crates/xbabel-app/src/ui_people.rs`, `crates/xbabel-app/src/controller/people.rs`
 
-**Status:** ready-for-agent
+**Status:** claimed
 
 - [ ] The **Hub** rail offers **Personen** after Chats, with shortcut 4, and Calls, Drafts, and **Settings** on 5, 6, and 7. The hover name follows **InterfaceLanguage**.
 - [ ] The **Hub** lists cached **Person**s of the active **Context**, sorted by display name then email. A row shows every email, or the phones when there is no email. Another **Context**'s **Person** stays off the list.
