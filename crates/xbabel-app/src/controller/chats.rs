@@ -247,6 +247,7 @@ pub struct DirectCallActions {
 
 /// One row in the compact **DirectoryPerson** search dropdown (Call toolbar & Chats).
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[cfg_attr(not(test), allow(dead_code))]
 pub struct DirectoryDropdownRow {
     pub directory_person: xbabel_core::DirectoryPerson,
     pub context: ContextKind,
@@ -1569,12 +1570,18 @@ impl HubController {
         &self.directory_hits
     }
 
+    #[cfg_attr(not(test), allow(dead_code))]
     pub fn directory_search_query(&self) -> &str {
         &self.directory_search_query
     }
 
     pub fn directory_dropdown_open(&self) -> bool {
         self.directory_dropdown_open
+    }
+
+    /// The conversation list does not keep a people search. Calls still uses the directory dropdown.
+    pub fn conversation_list_shows_people_search(&self) -> bool {
+        false
     }
 
     pub fn open_directory_dropdown(&mut self) {
@@ -1585,7 +1592,7 @@ impl HubController {
         self.directory_dropdown_open = false;
     }
 
-    fn account_context(&self, account_id: &AccountId) -> ContextKind {
+    pub(crate) fn account_context(&self, account_id: &AccountId) -> ContextKind {
         self.config
             .accounts
             .iter()
@@ -1594,6 +1601,7 @@ impl HubController {
             .unwrap_or(ContextKind::Work)
     }
 
+    #[cfg_attr(not(test), allow(dead_code))]
     fn link_directory_hit(
         &self,
         directory_person: xbabel_core::DirectoryPerson,
@@ -1610,6 +1618,7 @@ impl HubController {
     }
 
     /// Search live **DirectoryPerson**s across all enabled Org & Personal Accounts matching the active **Context**.
+    #[cfg_attr(not(test), allow(dead_code))]
     pub fn search_directory_in_context(
         &mut self,
         query: &str,
@@ -1672,6 +1681,7 @@ impl HubController {
     }
 
     /// Context-filtered rows currently visible inside the compact **DirectoryPerson** dropdown.
+    #[cfg_attr(not(test), allow(dead_code))]
     pub fn visible_directory_dropdown_rows(&self) -> Vec<DirectoryDropdownRow> {
         self.directory_hits
             .iter()
@@ -1736,6 +1746,7 @@ impl HubController {
     }
 
     /// Open a **DirectoryPerson** from the compact dropdown, closing it and focusing the 1:1 **Conversation**.
+    #[cfg_attr(not(test), allow(dead_code))]
     pub fn open_directory_person_from_dropdown(
         &mut self,
         person: &xbabel_core::DirectoryPerson,
@@ -2361,6 +2372,7 @@ impl HubController {
             })
             .collect();
         let mut applied_background = false;
+        let mut saw_listed = false;
 
         let mut errors = Vec::new();
         for InboxSnapshot {
@@ -2384,6 +2396,7 @@ impl HubController {
             let Some(listed) = listed else {
                 continue;
             };
+            saw_listed = true;
             if from_background {
                 applied_background = true;
             }
@@ -2447,11 +2460,13 @@ impl HubController {
                 self.session_use.insert(account_id, SessionUse::TeamsClient);
             }
         }
-        self.chat_error = errors
-            .into_iter()
-            .next()
-            .or_else(|| self.teams_start_errors.values().next().cloned())
-            .or(presence_rejection);
+        if saw_listed {
+            self.chat_error = errors
+                .into_iter()
+                .next()
+                .or_else(|| self.teams_start_errors.values().next().cloned())
+                .or(presence_rejection);
+        }
         applied_background
     }
 
@@ -3313,6 +3328,7 @@ impl HubController {
     }
 
     /// Direct **Anrufen** (Audio) and **Video** actions for a **DirectoryPerson** hit.
+    #[cfg_attr(not(test), allow(dead_code))]
     pub fn directory_person_call_actions(
         &self,
         person: &xbabel_core::DirectoryPerson,
@@ -4763,7 +4779,7 @@ impl HubController {
             .is_some_and(|row| !row_enabled(row))
     }
 
-    fn chat_account_disabled(&self, account_id: &AccountId) -> bool {
+    pub(crate) fn chat_account_disabled(&self, account_id: &AccountId) -> bool {
         Self::chat_linked_row_disabled(
             &self.config.matrix_accounts,
             account_id,

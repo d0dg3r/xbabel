@@ -160,6 +160,17 @@ struct XbabelHubView {
     call_chat_draft: Entity<InputState>,
     directory_search_input: Entity<InputState>,
     _directory_search_sub: Subscription,
+    personen_search_input: Entity<InputState>,
+    _personen_search_sub: Subscription,
+    personen_write_name: Entity<InputState>,
+    personen_write_email: Entity<InputState>,
+    personen_write_phone: Entity<InputState>,
+    personen_new_open: bool,
+    personen_new_source: Option<String>,
+    personen_edit_source: Option<String>,
+    personen_reconcile_selected: Vec<String>,
+    neuer_chat_input: Entity<InputState>,
+    _neuer_chat_sub: Subscription,
     dial_input: Entity<InputState>,
     _dial_sub: Subscription,
     ed_repeat: SimpleRepeat,
@@ -240,10 +251,40 @@ impl XbabelHubView {
                 }
                 InputEvent::Change | InputEvent::PressEnter { .. } => {
                     let query = input.read(cx).value().to_string();
-                    let _ = this.hub.search_directory_in_context(&query);
+                    this.hub.set_calls_people_search_text(&query);
                     cx.notify();
                 }
                 InputEvent::Blur => {}
+            },
+        );
+        let personen_search_input =
+            cx.new(|cx| InputState::new(window, cx).placeholder(hub.personen_search_placeholder()));
+        let personen_write_name =
+            cx.new(|cx| InputState::new(window, cx).placeholder(hub.personen_name_placeholder()));
+        let personen_write_email =
+            cx.new(|cx| InputState::new(window, cx).placeholder(hub.personen_email_placeholder()));
+        let personen_write_phone =
+            cx.new(|cx| InputState::new(window, cx).placeholder(hub.personen_phone_placeholder()));
+        let neuer_chat_input =
+            cx.new(|cx| InputState::new(window, cx).placeholder(hub.neuer_chat_placeholder()));
+        let _neuer_chat_sub = cx.subscribe(
+            &neuer_chat_input,
+            |this: &mut Self, input, event: &InputEvent, cx| {
+                if matches!(event, InputEvent::Change) {
+                    let query = input.read(cx).value().to_string();
+                    this.hub.set_neuer_chat_text(&query);
+                    cx.notify();
+                }
+            },
+        );
+        let _personen_search_sub = cx.subscribe(
+            &personen_search_input,
+            |this: &mut Self, input, event: &InputEvent, cx| {
+                if matches!(event, InputEvent::Change) {
+                    let query = input.read(cx).value().to_string();
+                    this.hub.set_personen_search_text(&query);
+                    cx.notify();
+                }
             },
         );
         let _dial_sub = cx.subscribe(
@@ -428,6 +469,17 @@ impl XbabelHubView {
             call_chat_draft,
             directory_search_input,
             _directory_search_sub,
+            personen_search_input,
+            _personen_search_sub,
+            personen_write_name,
+            personen_write_email,
+            personen_write_phone,
+            personen_new_open: false,
+            personen_new_source: None,
+            personen_edit_source: None,
+            personen_reconcile_selected: Vec::new(),
+            neuer_chat_input,
+            _neuer_chat_sub,
             dial_input,
             _dial_sub,
             ed_repeat: SimpleRepeat::None,
@@ -1150,6 +1202,10 @@ impl XbabelHubView {
             &self.chat_filter_input,
             &self.call_chat_draft,
             &self.directory_search_input,
+            &self.personen_search_input,
+            &self.personen_write_name,
+            &self.personen_write_email,
+            &self.personen_write_phone,
             &self.dial_input,
         ]
         .into_iter()
@@ -1728,7 +1784,13 @@ impl XbabelHubView {
             let control = Self::icon_rail_control(
                 &entry,
                 section == target,
-                move |this, _, _| this.hub.set_section(target),
+                move |this, _, _| {
+                    if target == HubSection::Personen {
+                        this.hub.open_personen();
+                    } else {
+                        this.hub.set_section(target);
+                    }
+                },
                 cx,
             );
             if target == HubSection::Settings {
@@ -1763,6 +1825,7 @@ fn rail_lucide_icon(icon: RailIcon) -> surface::LucideIcon {
         RailIcon::Today => surface::LucideIcon::Sun,
         RailIcon::Calendar => surface::LucideIcon::Calendar,
         RailIcon::Chats => surface::LucideIcon::MessageSquare,
+        RailIcon::Personen => surface::LucideIcon::Users,
         RailIcon::Calls => surface::LucideIcon::Phone,
         RailIcon::Drafts => surface::LucideIcon::FileText,
         RailIcon::Settings => surface::LucideIcon::Settings,

@@ -4627,6 +4627,11 @@ impl HubController {
             HubSection::Today => self.today_heading().into(),
             HubSection::Calendar => self.calendar_heading().into(),
             HubSection::Chats => self.chats_heading().into(),
+            HubSection::Personen => match self.interface_language {
+                InterfaceLanguage::German => "Personen",
+                InterfaceLanguage::English => "People",
+            }
+            .into(),
             HubSection::Calls => self.calls_heading().into(),
             HubSection::Drafts => self.drafts_heading().into(),
             HubSection::Settings => self.settings_rail_label(),

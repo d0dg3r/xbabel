@@ -4,11 +4,12 @@ use std::time::Duration;
 
 use chrono::{DateTime, Utc};
 use reqwest::blocking::Client;
-use serde_json::Value;
+use serde_json::{Value, json};
 use url::Url;
 use xbabel_core::{
-    AccountId, AddressBookEntry, AddressBookProvider, AddressBookSourceConfig, ContextKind,
-    MAIL_HISTORY_WINDOW_SECS, MailMessage, MailProvider, MailSourceConfig, ProviderError,
+    AccountId, AddressBookEntry, AddressBookProvider, AddressBookSourceConfig, AddressBookWrite,
+    ContextKind, MAIL_HISTORY_WINDOW_SECS, MailMessage, MailProvider, MailSourceConfig,
+    ProviderError, normalize_email,
 };
 
 pub const PEOPLE_API_BASE: &str = "https://people.googleapis.com/v1";
@@ -29,6 +30,15 @@ fn http_client() -> Result<Client, String> {
         .timeout(HTTP_TIMEOUT)
         .build()
         .map_err(|err| format!("HTTP client failed: {err}"))
+}
+
+fn ensure_source(source: &AddressBookSourceConfig, source_id: &str) -> Result<(), ProviderError> {
+    if source.id != source_id {
+        return Err(ProviderError::new(
+            "write names a different AddressBookSource",
+        ));
+    }
+    Ok(())
 }
 
 pub fn fetch_google_people(
@@ -91,6 +101,79 @@ pub fn fetch_google_people(
         });
     }
     Ok(entries)
+}
+
+const PEOPLE_WRITE_FIELDS: &str = "names,emailAddresses,phoneNumbers";
+
+fn people_exchange(request: reqwest::blocking::RequestBuilder) -> Result<String, String> {
+    let resp = request
+        .send()
+        .map_err(|err| format!("People HTTP failed: {err}"))?;
+    let status = resp.status();
+    let body = resp
+        .text()
+        .map_err(|err| format!("People read failed: {err}"))?;
+    if !status.is_success() {
+        return Err(format!("People HTTP {}: {body}", status.as_u16()));
+    }
+    Ok(body)
+}
+
+fn person_body(display_name: &str, emails: &[String], phones: &[String]) -> Value {
+    json!({
+        "names": [{ "displayName": display_name }],
+        "emailAddresses": emails
+            .iter()
+            .map(|value| json!({ "value": value }))
+            .collect::<Vec<_>>(),
+        "phoneNumbers": phones
+            .iter()
+            .map(|value| json!({ "value": value }))
+            .collect::<Vec<_>>(),
+    })
+}
+
+fn find_person_by_emails(
+    api_base: &str,
+    access_token: &str,
+    emails: &[String],
+) -> Result<(String, Option<String>), String> {
+    let mut url = Url::parse(&format!(
+        "{}/people/me/connections",
+        api_base.trim_end_matches('/')
+    ))
+    .map_err(|err| format!("people URL invalid: {err}"))?;
+    url.query_pairs_mut()
+        .append_pair("personFields", PEOPLE_WRITE_FIELDS)
+        .append_pair("pageSize", "200");
+    let body = people_exchange(http_client()?.get(url).bearer_auth(access_token))?;
+    let parsed: Value =
+        serde_json::from_str(&body).map_err(|err| format!("People JSON invalid: {err}"))?;
+    let wanted: Vec<String> = emails
+        .iter()
+        .map(|email| normalize_email(email))
+        .filter(|email| !email.is_empty())
+        .collect();
+    for person in parsed["connections"].as_array().into_iter().flatten() {
+        let matches = person["emailAddresses"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(|email| email["value"].as_str())
+            .any(|value| {
+                let normalized = normalize_email(value);
+                wanted.iter().any(|email| email == &normalized)
+            });
+        if !matches {
+            continue;
+        }
+        let resource_name = person["resourceName"].as_str().unwrap_or("").to_string();
+        if resource_name.is_empty() {
+            return Err("People entry has no resource name".into());
+        }
+        return Ok((resource_name, person["etag"].as_str().map(str::to_string)));
+    }
+    Err("People entry not found".into())
 }
 
 fn gmail_header_values(payload: &Value, name: &str) -> Vec<String> {
@@ -239,6 +322,71 @@ impl AddressBookProvider for GooglePeopleProvider<'_> {
             self.source.context,
         )
         .map_err(ProviderError::new)
+    }
+
+    fn create_entry(&mut self, write: AddressBookWrite) -> Result<(), ProviderError> {
+        ensure_source(self.source, &write.source_id)?;
+        let url = format!(
+            "{}/people:createContact",
+            self.api_base.trim_end_matches('/')
+        );
+        let body = person_body(&write.display_name, &write.emails, &write.phones);
+        people_exchange(
+            http_client()
+                .map_err(ProviderError::new)?
+                .post(url)
+                .bearer_auth(self.access_token)
+                .header("content-type", "application/json")
+                .query(&[("personFields", PEOPLE_WRITE_FIELDS)])
+                .body(body.to_string()),
+        )
+        .map_err(ProviderError::new)?;
+        Ok(())
+    }
+
+    fn replace_entry(&mut self, write: AddressBookWrite) -> Result<(), ProviderError> {
+        ensure_source(self.source, &write.source_id)?;
+        let (resource_name, etag) =
+            find_person_by_emails(self.api_base, self.access_token, &write.emails)
+                .map_err(ProviderError::new)?;
+        let url = format!(
+            "{}/{resource_name}:updateContact",
+            self.api_base.trim_end_matches('/')
+        );
+        let mut body = person_body(&write.display_name, &write.emails, &write.phones);
+        body["resourceName"] = json!(resource_name);
+        if let Some(etag) = etag {
+            body["etag"] = json!(etag);
+        }
+        people_exchange(
+            http_client()
+                .map_err(ProviderError::new)?
+                .patch(url)
+                .bearer_auth(self.access_token)
+                .header("content-type", "application/json")
+                .query(&[("updatePersonFields", PEOPLE_WRITE_FIELDS)])
+                .body(body.to_string()),
+        )
+        .map_err(ProviderError::new)?;
+        Ok(())
+    }
+
+    fn remove_entry(&mut self, _source_id: &str, email: &str) -> Result<(), ProviderError> {
+        let (resource_name, _) =
+            find_person_by_emails(self.api_base, self.access_token, &[email.to_string()])
+                .map_err(ProviderError::new)?;
+        let url = format!(
+            "{}/{resource_name}:deleteContact",
+            self.api_base.trim_end_matches('/')
+        );
+        people_exchange(
+            http_client()
+                .map_err(ProviderError::new)?
+                .delete(url)
+                .bearer_auth(self.access_token),
+        )
+        .map_err(ProviderError::new)?;
+        Ok(())
     }
 }
 

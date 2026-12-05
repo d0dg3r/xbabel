@@ -377,10 +377,35 @@ pub trait PresenceProvider {
     }
 }
 
-/// Read-only contacts directory for an **AddressBookSource**.
+/// One explicit create or replace on a single **AddressBookSource**.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AddressBookWrite {
+    pub source_id: String,
+    pub display_name: String,
+    pub emails: Vec<String>,
+    pub phones: Vec<String>,
+}
+
+/// Contacts directory for an **AddressBookSource**.
+/// Listing stays the default. Create, replace, and remove name one source.
 pub trait AddressBookProvider {
     fn account_id(&self) -> &AccountId;
     fn list_entries(&self) -> Result<Vec<AddressBookEntry>, ProviderError>;
+
+    /// Create one entry on this source. Live HTTP writes stay unsupported.
+    fn create_entry(&mut self, _write: AddressBookWrite) -> Result<(), ProviderError> {
+        Err(ProviderError::unsupported("create_entry"))
+    }
+
+    /// Replace one entry on this source. Live HTTP writes stay unsupported.
+    fn replace_entry(&mut self, _write: AddressBookWrite) -> Result<(), ProviderError> {
+        Err(ProviderError::unsupported("replace_entry"))
+    }
+
+    /// Remove one entry, identified by this source and a normalized email.
+    fn remove_entry(&mut self, _source_id: &str, _email: &str) -> Result<(), ProviderError> {
+        Err(ProviderError::unsupported("remove_entry"))
+    }
 }
 
 /// Read-only mailbox for a **MailSource**.

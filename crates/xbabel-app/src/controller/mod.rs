@@ -20,11 +20,11 @@ pub(crate) use xbabel_calendar::sync::{
     write_event_to_source, write_google_event_to_source, write_outlook_event_to_source,
 };
 pub(crate) use xbabel_core::{
-    AccountId, CONVERSATION_ARCHIVE_PAGE_CAP, CalendarSourceKind, CallProvider, CallState,
-    ChannelSummary, ChatLine, ChatProvider, ContextFilter, ContextKind, ConversationKind,
-    ConversationSummary, MeetingLink, MeetingPlatform, PersonMailIndex, PresenceProvider,
-    PresenceStatus, ProviderError, ProviderKind, RsvpStatus, SessionHealth, UnifiedEvent,
-    detect_meeting_platform,
+    AccountId, AddressBookProvider, CONVERSATION_ARCHIVE_PAGE_CAP, CalendarSourceKind,
+    CallProvider, CallState, ChannelSummary, ChatLine, ChatProvider, ContextFilter, ContextKind,
+    ConversationKind, ConversationSummary, MeetingLink, MeetingPlatform, PersonId, PersonMailIndex,
+    PresenceProvider, PresenceStatus, ProviderError, ProviderKind, RsvpStatus, SessionHealth,
+    UnifiedEvent, detect_meeting_platform,
 };
 pub(crate) use xbabel_sip::{FakeSipRegistrar, SipRegistrar};
 pub(crate) use xbabel_stage::MeetingStageController;
@@ -32,7 +32,7 @@ pub(crate) use xbabel_stage::chromium::stage_partition_name;
 pub(crate) use xbabel_stage::reminders::{DueReminder, QuietHoursWindow, ReminderScheduler};
 pub(crate) use xbabel_store::{
     AccountConfig, CalendarSourceConfig, HubConfig, HubStore, HubStoreEventCache,
-    InMemorySecretStore, SecretStore, StoreError, save_config,
+    InMemorySecretStore, LocalPersonRecord, SecretStore, StoreError, save_config,
 };
 pub(crate) use xbabel_teams::{TeamsAccountKind, TeamsSessionSpec};
 
@@ -81,6 +81,7 @@ pub enum HubSection {
     Today,
     Calendar,
     Chats,
+    Personen,
     Calls,
     Drafts,
     Settings,
@@ -91,6 +92,7 @@ pub enum RailIcon {
     Today,
     Calendar,
     Chats,
+    Personen,
     Calls,
     Drafts,
     Settings,
@@ -104,7 +106,7 @@ pub struct RailEntry {
     /// The row paints an icon. The section name is only `hover_name`.
     pub paints_text_label: bool,
     pub section: HubSection,
-    /// Global `1`–`6` shortcut keycap shown in the rail hover tooltip.
+    /// Global `1`–`7` shortcut keycap shown in the rail hover tooltip.
     pub shortcut_digit: char,
     /// Unread/pending badge count when greater than zero.
     pub unread_count: Option<u32>,
@@ -288,6 +290,12 @@ pub struct HubController {
     last_mail_sync_epoch_secs: Option<i64>,
     last_sync_errors: Vec<SourceSyncError>,
     person_mail_index: PersonMailIndex,
+    /// Fakes and later live providers, keyed by **AddressBookSource** id.
+    #[cfg_attr(not(test), allow(dead_code))]
+    address_book_providers: Vec<(String, Box<dyn AddressBookProvider>)>,
+    /// Staged «Neu» form. Cancel drops it before any **AddressBookSource** write.
+    #[cfg_attr(not(test), allow(dead_code))]
+    new_person_draft: Option<people::NewPersonDraft>,
     person_sheet: Option<PersonSheet>,
     sip_registrar: Box<dyn SipRegistrar>,
     /// The Hub window is visible at launch. Hiding it does not end the process.
@@ -315,7 +323,27 @@ pub struct HubController {
     /// Latest **DirectoryPerson** search hits (linked **Person** ids are Hub-side only).
     directory_hits: Vec<chats::DirectorySearchHit>,
     /// Compact toolbar **DirectoryPerson** search state (Call toolbar & Chats).
+    #[cfg_attr(not(test), allow(dead_code))]
     directory_search_query: String,
+    /// **Personen** search text. Separate from Chats and Calls.
+    personen_search_text: String,
+    /// **DirectoryPerson** hits for the current **Personen** search.
+    personen_directory_hits: Vec<xbabel_core::DirectoryPerson>,
+    /// Directory failure for the current **Personen** search. The **Person** list stays.
+    personen_search_error: Option<String>,
+    /// **Neuer Chat** replaces the conversation list until cancel or a started 1:1.
+    neuer_chat_open: bool,
+    /// Search text for **Neuer Chat**. Separate from **Personen** and Calls.
+    neuer_chat_text: String,
+    /// **DirectoryPerson** hits for the current **Neuer Chat** text.
+    neuer_chat_directory_hits: Vec<xbabel_core::DirectoryPerson>,
+    /// Search text for the idle Calls panel and the in-call cockpit.
+    /// Separate from **Personen** and **Neuer Chat**.
+    calls_people_search_text: String,
+    /// **DirectoryPerson** hits for the current Calls people search.
+    calls_people_directory_hits: Vec<xbabel_core::DirectoryPerson>,
+    /// **Account**s recorded on a **Person**. Search does not write this.
+    kept_accounts: HashMap<PersonId, Vec<AccountId>>,
     directory_dropdown_open: bool,
     /// **ScheduledMessage**s remembered from chatsvc (Hub does not run a send clock).
     scheduled_messages: Vec<xbabel_core::ScheduledMessage>,
@@ -354,6 +382,7 @@ mod interface_language;
 mod notification_sound;
 mod palette;
 mod people;
+pub(crate) use people::{CallsPeoplePath, CallsPeopleRow, NeuerChatRow, PersonenListEntry};
 mod session_lifecycle;
 mod settings;
 mod settings_accounts;
@@ -442,6 +471,7 @@ impl HubController {
         }
         let cached_channels = store.list_channels()?;
         let stored_calls = store.list_call_history()?;
+        let local_people = store.list_local_people()?;
         let hub_text_size = config.hub_text_size;
         let mut hub = Self {
             config,
@@ -529,6 +559,8 @@ impl HubController {
             last_mail_sync_epoch_secs: None,
             last_sync_errors: Vec::new(),
             person_mail_index: PersonMailIndex::default(),
+            address_book_providers: Vec::new(),
+            new_person_draft: None,
             person_sheet: None,
             sip_registrar: Box::new(FakeSipRegistrar::default()),
             hub_window_visible: true,
@@ -549,6 +581,15 @@ impl HubController {
             library_call_accounts: HashSet::new(),
             directory_hits: Vec::new(),
             directory_search_query: String::new(),
+            personen_search_text: String::new(),
+            personen_directory_hits: Vec::new(),
+            personen_search_error: None,
+            neuer_chat_open: false,
+            neuer_chat_text: String::new(),
+            neuer_chat_directory_hits: Vec::new(),
+            calls_people_search_text: String::new(),
+            calls_people_directory_hits: Vec::new(),
+            kept_accounts: HashMap::new(),
             directory_dropdown_open: false,
             scheduled_messages: Vec::new(),
             interface_language: InterfaceLanguage::German,
@@ -568,6 +609,7 @@ impl HubController {
             dial_notice: None,
         };
         hub.restore_stored_call_history(stored_calls);
+        hub.restore_local_people(local_people);
         hub.config.call_cockpit.normalize();
         hub.restore_persisted_chat_providers()?;
         hub.settings_studio_pane = hub.initial_settings_studio_pane();
@@ -601,6 +643,8 @@ impl HubController {
             (InterfaceLanguage::German, HubSection::Calendar) => "Kalender",
             (InterfaceLanguage::English, HubSection::Calendar) => "Calendar",
             (_, HubSection::Chats) => "Chats",
+            (InterfaceLanguage::German, HubSection::Personen) => "Personen",
+            (InterfaceLanguage::English, HubSection::Personen) => "People",
             (_, HubSection::Calls) => "Calls",
             (InterfaceLanguage::German, HubSection::Drafts) => "Entwürfe",
             (InterfaceLanguage::English, HubSection::Drafts) => "Drafts",
@@ -620,13 +664,19 @@ impl HubController {
             ("nav-today", RailIcon::Today, HubSection::Today, '1'),
             ("nav-cal", RailIcon::Calendar, HubSection::Calendar, '2'),
             ("nav-chats", RailIcon::Chats, HubSection::Chats, '3'),
-            ("nav-calls", RailIcon::Calls, HubSection::Calls, '4'),
-            ("nav-drafts", RailIcon::Drafts, HubSection::Drafts, '5'),
+            (
+                "nav-personen",
+                RailIcon::Personen,
+                HubSection::Personen,
+                '4',
+            ),
+            ("nav-calls", RailIcon::Calls, HubSection::Calls, '5'),
+            ("nav-drafts", RailIcon::Drafts, HubSection::Drafts, '6'),
             (
                 "nav-settings",
                 RailIcon::Settings,
                 HubSection::Settings,
-                '6',
+                '7',
             ),
         ]
         .into_iter()
@@ -756,6 +806,7 @@ mod tests {
                 HubSection::Today,
                 HubSection::Calendar,
                 HubSection::Chats,
+                HubSection::Personen,
                 HubSection::Calls,
                 HubSection::Drafts,
                 HubSection::Settings,
@@ -798,6 +849,12 @@ mod tests {
                     HubSection::Chats,
                     RailIcon::Chats,
                     "Chats".to_string(),
+                    false
+                ),
+                (
+                    HubSection::Personen,
+                    RailIcon::Personen,
+                    "Personen".to_string(),
                     false
                 ),
                 (
@@ -900,6 +957,7 @@ mod tests {
                 (HubSection::Today, "Heute".to_string()),
                 (HubSection::Calendar, "Kalender".to_string()),
                 (HubSection::Chats, "Chats".to_string()),
+                (HubSection::Personen, "Personen".to_string()),
                 (HubSection::Calls, "Calls".to_string()),
                 (HubSection::Drafts, "Entwürfe".to_string()),
                 (HubSection::Settings, "Einstellungen".to_string()),
@@ -911,6 +969,7 @@ mod tests {
                 (HubSection::Today, "Today".to_string()),
                 (HubSection::Calendar, "Calendar".to_string()),
                 (HubSection::Chats, "Chats".to_string()),
+                (HubSection::Personen, "People".to_string()),
                 (HubSection::Calls, "Calls".to_string()),
                 (HubSection::Drafts, "Drafts".to_string()),
                 (HubSection::Settings, "Settings".to_string()),
@@ -8929,7 +8988,10 @@ while True:
         hub.apply_window_visibility(tray_pointer_decision(TrayPointer::Close));
         let bindings = keys.bindings();
         assert_eq!(
-            bindings.iter().map(|binding| binding.id).collect::<Vec<_>>(),
+            bindings
+                .iter()
+                .map(|binding| binding.id)
+                .collect::<Vec<_>>(),
             vec![HotkeyId::Mute, HotkeyId::Answer, HotkeyId::Hangup]
         );
         assert!(bindings.iter().all(|binding| binding.chord != "Ctrl+K"));
@@ -9506,11 +9568,7 @@ while True:
             fn take_background_inbox_refresh(
                 &self,
             ) -> Option<Result<Vec<ConversationSummary>, ProviderError>> {
-                self.ready
-                    .lock()
-                    .expect("ready")
-                    .take()
-                    .map(Ok)
+                self.ready.lock().expect("ready").take().map(Ok)
             }
         }
 

@@ -75,15 +75,15 @@ _Avoid_: Do not disturb, status, presence
 ### People, Address Books & Mail
 
 **Person**:
-A merged real-world identity assembled from one or more **AddressBookSource** entries and known email addresses, used as the anchor for that individual's linked **MailMessage** history in the **Hub**.
+A merged real-world identity assembled from **AddressBookSource** entries, known email addresses, or an explicit local save of a **DirectoryPerson**'s name and email. It anchors that individual's linked **MailMessage** history and belongs to each **Context** of those entries and of its kept **Account**s. An **Account** is kept when a **DirectoryPerson** is saved onto it, or when Chat or **Call** uses that **Account** for a **Person** who already exists. The save does not create an **AddressBookSource** entry. An explicit write onto a chosen **AddressBookSource** does.
 _Avoid_: Contact, correspondent, buddy, address-book entry (when meaning the merged identity)
 
 **DirectoryPerson**:
-A live directory hit belonging to one **Account**, from that **Account**'s people search. It stays a **DirectoryPerson** when its email matches a **Person**. Opening one starts a **Conversation** with a **Participant** and, on call-capable **Account**s, can place a 1:1 **Call** against that **Conversation**.
+A live directory hit belonging to one **Account**, from that **Account**'s people search. It stays a **DirectoryPerson** when its email matches a **Person**, including after an explicit local save of its name and email onto a **Person**. Opening one starts a **Conversation** with a **Participant** and, on call-capable **Account**s, can place a 1:1 **Call** against that **Conversation**.
 _Avoid_: Person, contact, search result (when meaning the merged identity)
 
 **AddressBookSource**:
-A toggleable external contacts directory exposed by an **Account** (Microsoft Graph contacts, Google People, or later CardDAV), synced into the **Hub** and contributing to **Person** merge.
+A toggleable external contacts directory exposed by an **Account** (Microsoft Graph contacts, Google People, or CardDAV), synced into the **Hub** and contributing to **Person** merge. An explicit write changes one entry on that source, or copies a **Person** onto sources the user selected.
 _Avoid_: Contact provider, directory feed, Rolodex
 
 **MailSource**:

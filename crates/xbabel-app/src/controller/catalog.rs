@@ -471,6 +471,103 @@ impl HubController {
         }
     }
 
+    pub fn neuer_chat_label(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => "Neuer Chat",
+            InterfaceLanguage::English => "New chat",
+        }
+    }
+
+    pub fn neuer_chat_cancel_label(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => "Abbrechen",
+            InterfaceLanguage::English => "Cancel",
+        }
+    }
+
+    pub fn neuer_chat_placeholder(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => "Person oder DirectoryPerson suchen …",
+            InterfaceLanguage::English => "Search a Person or DirectoryPerson …",
+        }
+    }
+
+    pub fn personen_search_placeholder(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => "Personen suchen …",
+            InterfaceLanguage::English => "Search People …",
+        }
+    }
+
+    pub fn personen_add_label(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => "Hinzufügen",
+            InterfaceLanguage::English => "Add",
+        }
+    }
+
+    pub fn personen_new_label(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => "Neu",
+            InterfaceLanguage::English => "New",
+        }
+    }
+
+    pub fn personen_save_label(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => "Speichern",
+            InterfaceLanguage::English => "Save",
+        }
+    }
+
+    pub fn personen_name_placeholder(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German | InterfaceLanguage::English => "Name",
+        }
+    }
+
+    pub fn personen_email_placeholder(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => "E-Mail",
+            InterfaceLanguage::English => "Email",
+        }
+    }
+
+    pub fn personen_phone_placeholder(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => "Telefon",
+            InterfaceLanguage::English => "Phone",
+        }
+    }
+
+    pub fn personen_edit_label(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => "Bearbeiten",
+            InterfaceLanguage::English => "Edit",
+        }
+    }
+
+    pub fn personen_remove_label(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => "Entfernen",
+            InterfaceLanguage::English => "Remove",
+        }
+    }
+
+    pub fn personen_add_to_source_label(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => "Zur Quelle",
+            InterfaceLanguage::English => "Add to source",
+        }
+    }
+
+    pub fn personen_reconcile_label(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => "Abgleichen",
+            InterfaceLanguage::English => "Reconcile",
+        }
+    }
+
     pub fn directory_search_placeholder(&self) -> &'static str {
         match self.interface_language {
             InterfaceLanguage::German => "DirectoryPerson suchen → Anrufen …",
