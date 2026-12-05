@@ -300,6 +300,11 @@ impl XbabelHubView {
             |this: &mut Self, input, event: &InputEvent, cx| match event {
                 InputEvent::Focus => {
                     this.hub.open_directory_dropdown();
+                    if this.hub.directory_search_pending() {
+                        let query = this.hub.directory_search_query().to_owned();
+                        this.hub.note_directory_query(&query);
+                        this.schedule_directory_search(cx, true);
+                    }
                     cx.notify();
                 }
                 InputEvent::Change | InputEvent::PressEnter { .. } => {
@@ -1938,7 +1943,7 @@ fn rail_lucide_icon(icon: RailIcon) -> surface::LucideIcon {
         RailIcon::Today => surface::LucideIcon::Sun,
         RailIcon::Calendar => surface::LucideIcon::Calendar,
         RailIcon::Chats => surface::LucideIcon::MessageSquare,
-        RailIcon::Personen => surface::LucideIcon::Users,
+        RailIcon::Groups => surface::LucideIcon::Users,
         RailIcon::Calls => surface::LucideIcon::Phone,
         RailIcon::Drafts => surface::LucideIcon::FileText,
         RailIcon::Settings => surface::LucideIcon::Settings,

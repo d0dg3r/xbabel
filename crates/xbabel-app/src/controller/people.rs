@@ -2416,7 +2416,7 @@ mod tests {
     }
 
     #[test]
-    fn rail_offers_personen_after_chats_with_language_hover_and_moved_shortcuts() {
+    fn rail_offers_groups_after_chats_with_language_hover_and_shortcuts() {
         let mut hub = boot_hub();
         hub.resolve_interface_language("de");
         let german: Vec<(HubSection, char, String)> = hub
@@ -2438,7 +2438,7 @@ mod tests {
                 (HubSection::Today, '1', "Heute".to_string()),
                 (HubSection::Calendar, '2', "Kalender".to_string()),
                 (HubSection::Chats, '3', "Chats".to_string()),
-                (HubSection::Personen, '4', "Personen".to_string()),
+                (HubSection::Groups, '4', "Gruppen".to_string()),
                 (HubSection::Calls, '5', "Calls".to_string()),
                 (HubSection::Drafts, '6', "Entwürfe".to_string()),
                 (HubSection::Settings, '7', "Einstellungen".to_string()),
@@ -2450,14 +2450,14 @@ mod tests {
                 (HubSection::Today, '1', "Today".to_string()),
                 (HubSection::Calendar, '2', "Calendar".to_string()),
                 (HubSection::Chats, '3', "Chats".to_string()),
-                (HubSection::Personen, '4', "People".to_string()),
+                (HubSection::Groups, '4', "Groups".to_string()),
                 (HubSection::Calls, '5', "Calls".to_string()),
                 (HubSection::Drafts, '6', "Drafts".to_string()),
                 (HubSection::Settings, '7', "Settings".to_string()),
             ]
         );
         assert!(hub.switch_section_by_shortcut("4", false));
-        assert_eq!(hub.section(), HubSection::Personen);
+        assert_eq!(hub.section(), HubSection::Groups);
         assert!(hub.switch_section_by_shortcut("5", false));
         assert_eq!(hub.section(), HubSection::Calls);
         assert!(hub.switch_section_by_shortcut("6", false));
@@ -2702,6 +2702,7 @@ mod tests {
             latest_line: String::new(),
             presence: None,
             direct_participant_email: Some("ada@work.example".into()),
+            direct_participant_id: None,
         });
         let person_id = hub.personen_list()[0].person_id.clone();
         (hub, person_id)
@@ -3002,6 +3003,7 @@ mod tests {
             latest_line: String::new(),
             presence: None,
             direct_participant_email: Some("ada@live.example".into()),
+            direct_participant_id: None,
         });
         hub.attach_call_provider(Box::new(ReadyCall {
             account_id: AccountId("teams-personal".into()),
@@ -3072,6 +3074,7 @@ mod tests {
             latest_line: String::new(),
             presence: None,
             direct_participant_email: Some("ada@work.example".into()),
+            direct_participant_id: None,
         });
         hub.cached_conversations.push(ConversationSummary {
             id: "19:ada-personal".into(),
@@ -3083,6 +3086,7 @@ mod tests {
             latest_line: String::new(),
             presence: None,
             direct_participant_email: Some("ada@work.example".into()),
+            direct_participant_id: None,
         });
         hub.open_personen();
         let person_id = hub.personen_list()[0].person_id.clone();
@@ -3861,6 +3865,7 @@ mod tests {
                     latest_line: "Ship the hub".into(),
                     presence: None,
                     direct_participant_email: None,
+                    direct_participant_id: None,
                 }],
             )
             .with_directory_hits(vec![DirectoryPerson {
@@ -3959,6 +3964,7 @@ mod tests {
                     latest_line: String::new(),
                     presence: None,
                     direct_participant_email: Some("ada@work.example".into()),
+                    direct_participant_id: None,
                 }],
             )
             .with_directory_hits(vec![DirectoryPerson {
@@ -4115,6 +4121,7 @@ mod tests {
             latest_line: String::new(),
             presence: None,
             direct_participant_email: Some("ada@work.example".into()),
+            direct_participant_id: None,
         });
         hub.cached_conversations.push(ConversationSummary {
             id: "19:ada-personal".into(),
@@ -4126,6 +4133,7 @@ mod tests {
             latest_line: String::new(),
             presence: None,
             direct_participant_email: Some("ada@work.example".into()),
+            direct_participant_id: None,
         });
         hub.note_live_session(org.clone(), 9222);
         hub.note_live_session(personal.clone(), 9223);
@@ -4219,6 +4227,7 @@ mod tests {
                     latest_line: "Ship the hub".into(),
                     presence: None,
                     direct_participant_email: None,
+                    direct_participant_id: None,
                 }],
             )
             .with_directory_hits(vec![DirectoryPerson {
@@ -5077,6 +5086,7 @@ mod tests {
             latest_line: String::new(),
             presence: None,
             direct_participant_email: Some("ada@work.example".into()),
+            direct_participant_id: None,
         });
         let people_before = hub.person_mail_index().people().len();
         let sources_before = hub.config.address_book_sources.len();
@@ -5252,6 +5262,7 @@ mod tests {
             latest_line: String::new(),
             presence: None,
             direct_participant_email: Some("ada@work.example".into()),
+            direct_participant_id: None,
         });
         hub.note_live_session(org.clone(), 9222);
         hub.note_live_session(sip.clone(), 9223);
@@ -6714,6 +6725,7 @@ mod tests {
             latest_line: String::new(),
             presence: None,
             direct_participant_email: Some("ada@work.example".into()),
+            direct_participant_id: None,
         });
         let writes = Arc::new(Mutex::new(Vec::new()));
         hub.attach_address_book_provider(

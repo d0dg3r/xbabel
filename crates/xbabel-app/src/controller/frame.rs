@@ -131,7 +131,7 @@ impl HubController {
             "1" => HubSection::Today,
             "2" => HubSection::Calendar,
             "3" => HubSection::Chats,
-            "4" => HubSection::Personen,
+            "4" => HubSection::Groups,
             "5" => HubSection::Calls,
             "6" => HubSection::Drafts,
             "7" => HubSection::Settings,
@@ -876,7 +876,7 @@ mod tests {
         assert!(hub.switch_section_by_shortcut("3", false));
         assert_eq!(hub.section(), HubSection::Chats);
         assert!(hub.switch_section_by_shortcut("4", false));
-        assert_eq!(hub.section(), HubSection::Personen);
+        assert_eq!(hub.section(), HubSection::Groups);
         assert!(hub.switch_section_by_shortcut("5", false));
         assert_eq!(hub.section(), HubSection::Calls);
         assert!(hub.switch_section_by_shortcut("6", false));

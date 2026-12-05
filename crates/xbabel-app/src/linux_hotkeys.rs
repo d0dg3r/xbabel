@@ -560,6 +560,7 @@ mod tests {
 
     #[test]
     fn headless_hub_reports_the_missing_portal_sentence_without_opening_a_portal() {
+        let _session_bus = crate::linux_tray::lock_session_bus_address();
         let _bus = SessionBusAddressGuard::clear();
         let store = SqliteHubStore::open_in_memory().expect("store");
         let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");

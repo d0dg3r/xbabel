@@ -504,9 +504,32 @@ impl HubController {
 
     /// Chats rows for the active **Context** and triage filter, keeping **Provider** micro-badge and Direct email beside the preview.
     pub fn chat_list_rows(&self) -> Vec<ChatListRow> {
+        self.conversation_rows_for(|chat| {
+            matches!(
+                chat.kind,
+                ConversationKind::Direct | ConversationKind::Bot
+            )
+        })
+    }
+
+    /// Groups rows: Group and **MeetingChat** in the active **Context**.
+    pub fn group_list_rows(&self) -> Vec<ChatListRow> {
+        self.conversation_rows_for(|chat| {
+            matches!(
+                chat.kind,
+                ConversationKind::Group | ConversationKind::MeetingChat
+            )
+        })
+    }
+
+    fn conversation_rows_for(
+        &self,
+        include: impl Fn(&ConversationSummary) -> bool,
+    ) -> Vec<ChatListRow> {
         let selected_id = self.selected_conversation_id();
         self.filtered_conversations()
             .into_iter()
+            .filter(|chat| include(chat))
             .map(|chat| {
                 let provider = self.provider_of_account(&chat.account_id);
                 let provider_micro_icon = crate::surface::provider_micro_icon(&provider);
@@ -7748,6 +7771,7 @@ mod tests {
                             "_metadata": { "backwardLink": "https://chatsvc.test/older" }
                         }),
                     ),
+                    (200, serde_json::json!({"value": []})),
                     (
                         200,
                         serde_json::json!({
@@ -7763,6 +7787,7 @@ mod tests {
                             "_metadata": { "backwardLink": "https://chatsvc.test/older" }
                         }),
                     ),
+                    (200, serde_json::json!({"value": []})),
                     (
                         200,
                         serde_json::json!({
@@ -8380,6 +8405,77 @@ mod tests {
     }
 
     #[test]
+    fn chats_list_keeps_direct_and_bot_only() {
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+        let account = AccountId("work".into());
+        let row = |id: &str, kind: ConversationKind, title: &str| ConversationSummary {
+            id: id.into(),
+            account_id: account.clone(),
+            context: ContextKind::Work,
+            kind,
+            title: title.into(),
+            unread_count: 0,
+            latest_line: String::new(),
+            presence: None,
+            direct_participant_email: None,
+            direct_participant_id: None,
+        };
+        hub.cached_conversations
+            .push(row("ada", ConversationKind::Direct, "Ada"));
+        hub.cached_conversations
+            .push(row("bot", ConversationKind::Bot, "Deploy bot"));
+        hub.cached_conversations
+            .push(row("fam", ConversationKind::Group, "Family"));
+        hub.cached_conversations
+            .push(row("meet", ConversationKind::MeetingChat, "Sprint"));
+
+        let titles: Vec<String> = hub
+            .chat_list_rows()
+            .into_iter()
+            .map(|row| row.title)
+            .collect();
+        assert_eq!(titles, vec!["Ada".to_string(), "Deploy bot".to_string()]);
+    }
+
+    #[test]
+    fn groups_list_keeps_group_and_meeting_chat_only() {
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+        let account = AccountId("work".into());
+        let row = |id: &str, kind: ConversationKind, title: &str| ConversationSummary {
+            id: id.into(),
+            account_id: account.clone(),
+            context: ContextKind::Work,
+            kind,
+            title: title.into(),
+            unread_count: 0,
+            latest_line: String::new(),
+            presence: None,
+            direct_participant_email: None,
+            direct_participant_id: None,
+        };
+        hub.cached_conversations
+            .push(row("ada", ConversationKind::Direct, "Ada"));
+        hub.cached_conversations
+            .push(row("bot", ConversationKind::Bot, "Deploy bot"));
+        hub.cached_conversations
+            .push(row("fam", ConversationKind::Group, "Family"));
+        hub.cached_conversations
+            .push(row("meet", ConversationKind::MeetingChat, "Sprint"));
+
+        let titles: Vec<String> = hub
+            .group_list_rows()
+            .into_iter()
+            .map(|row| row.title)
+            .collect();
+        assert_eq!(
+            titles,
+            vec!["Family".to_string(), "Sprint".to_string()]
+        );
+    }
+
+    #[test]
     fn chat_list_row_marks_a_meeting_chat() {
         let org = AccountId("teams:org:1".into());
         let config = HubConfig {
@@ -8412,7 +8508,7 @@ mod tests {
         }));
         hub.refresh_live_inbox();
 
-        let row = hub.chat_list_rows().into_iter().next().expect("row");
+        let row = hub.group_list_rows().into_iter().next().expect("row");
         assert_eq!(row.meeting_label.as_deref(), Some("Meeting"));
     }
 
@@ -8523,7 +8619,7 @@ mod tests {
         }));
         hub.refresh_live_inbox();
 
-        let row = hub.chat_list_rows().into_iter().next().expect("row");
+        let row = hub.group_list_rows().into_iter().next().expect("row");
         assert_eq!(row.image.as_deref(), Some("https://cdn.example/ada.png"));
     }
 

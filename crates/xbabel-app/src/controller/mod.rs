@@ -81,6 +81,7 @@ pub enum HubSection {
     Today,
     Calendar,
     Chats,
+    Groups,
     Personen,
     Calls,
     Drafts,
@@ -92,7 +93,7 @@ pub enum RailIcon {
     Today,
     Calendar,
     Chats,
-    Personen,
+    Groups,
     Calls,
     Drafts,
     Settings,
@@ -645,6 +646,8 @@ impl HubController {
             (InterfaceLanguage::German, HubSection::Calendar) => "Kalender",
             (InterfaceLanguage::English, HubSection::Calendar) => "Calendar",
             (_, HubSection::Chats) => "Chats",
+            (InterfaceLanguage::German, HubSection::Groups) => "Gruppen",
+            (InterfaceLanguage::English, HubSection::Groups) => "Groups",
             (InterfaceLanguage::German, HubSection::Personen) => "Personen",
             (InterfaceLanguage::English, HubSection::Personen) => "People",
             (_, HubSection::Calls) => "Calls",
@@ -659,6 +662,23 @@ impl HubController {
         let chats_unread: u32 = self
             .visible_conversations()
             .iter()
+            .filter(|chat| {
+                matches!(
+                    chat.kind,
+                    ConversationKind::Direct | ConversationKind::Bot
+                )
+            })
+            .map(|chat| chat.unread_count)
+            .sum();
+        let groups_unread: u32 = self
+            .visible_conversations()
+            .iter()
+            .filter(|chat| {
+                matches!(
+                    chat.kind,
+                    ConversationKind::Group | ConversationKind::MeetingChat
+                )
+            })
             .map(|chat| chat.unread_count)
             .sum();
         let pending_drafts = self.drafts_badge_count().unwrap_or(0) as u32;
@@ -666,12 +686,7 @@ impl HubController {
             ("nav-today", RailIcon::Today, HubSection::Today, '1'),
             ("nav-cal", RailIcon::Calendar, HubSection::Calendar, '2'),
             ("nav-chats", RailIcon::Chats, HubSection::Chats, '3'),
-            (
-                "nav-personen",
-                RailIcon::Personen,
-                HubSection::Personen,
-                '4',
-            ),
+            ("nav-groups", RailIcon::Groups, HubSection::Groups, '4'),
             ("nav-calls", RailIcon::Calls, HubSection::Calls, '5'),
             ("nav-drafts", RailIcon::Drafts, HubSection::Drafts, '6'),
             (
@@ -691,6 +706,7 @@ impl HubController {
             shortcut_digit,
             unread_count: match section {
                 HubSection::Chats if chats_unread > 0 => Some(chats_unread),
+                HubSection::Groups if groups_unread > 0 => Some(groups_unread),
                 HubSection::Drafts if pending_drafts > 0 => Some(pending_drafts),
                 _ => None,
             },
@@ -810,7 +826,7 @@ mod tests {
                 HubSection::Today,
                 HubSection::Calendar,
                 HubSection::Chats,
-                HubSection::Personen,
+                HubSection::Groups,
                 HubSection::Calls,
                 HubSection::Drafts,
                 HubSection::Settings,
@@ -856,9 +872,9 @@ mod tests {
                     false
                 ),
                 (
-                    HubSection::Personen,
-                    RailIcon::Personen,
-                    "Personen".to_string(),
+                    HubSection::Groups,
+                    RailIcon::Groups,
+                    "Gruppen".to_string(),
                     false
                 ),
                 (
@@ -881,6 +897,139 @@ mod tests {
                 ),
             ]
         );
+    }
+
+    #[test]
+    fn chats_badge_sums_unread_on_its_rows_in_the_active_context() {
+        use xbabel_core::{ConversationKind, ConversationSummary};
+
+        let store = SqliteHubStore::open_in_memory().expect("open store");
+        let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+        let account = AccountId("work".into());
+        let chat = |id: &str, context, kind, unread| ConversationSummary {
+            id: id.into(),
+            account_id: account.clone(),
+            context,
+            kind,
+            title: id.into(),
+            unread_count: unread,
+            latest_line: String::new(),
+            presence: None,
+            direct_participant_email: None,
+            direct_participant_id: None,
+        };
+        hub.cached_conversations.push(chat(
+            "ada",
+            ContextKind::Work,
+            ConversationKind::Direct,
+            2,
+        ));
+        hub.cached_conversations.push(chat(
+            "bot",
+            ContextKind::Work,
+            ConversationKind::Bot,
+            1,
+        ));
+        hub.cached_conversations.push(chat(
+            "family",
+            ContextKind::Work,
+            ConversationKind::Group,
+            9,
+        ));
+        hub.cached_conversations.push(chat(
+            "home",
+            ContextKind::Personal,
+            ConversationKind::Direct,
+            4,
+        ));
+        hub.set_context_filter(ContextFilter::Work);
+
+        let chats = hub
+            .area_rail()
+            .into_iter()
+            .find(|entry| entry.section == HubSection::Chats)
+            .expect("chats rail");
+        assert_eq!(chats.unread_count, Some(3));
+    }
+
+    #[test]
+    fn groups_badge_sums_unread_on_its_rows_in_the_active_context() {
+        use xbabel_core::{ConversationKind, ConversationSummary};
+
+        let store = SqliteHubStore::open_in_memory().expect("open store");
+        let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+        let account = AccountId("work".into());
+        let chat = |id: &str, context, kind, unread| ConversationSummary {
+            id: id.into(),
+            account_id: account.clone(),
+            context,
+            kind,
+            title: id.into(),
+            unread_count: unread,
+            latest_line: String::new(),
+            presence: None,
+            direct_participant_email: None,
+            direct_participant_id: None,
+        };
+        hub.cached_conversations.push(chat(
+            "family",
+            ContextKind::Work,
+            ConversationKind::Group,
+            2,
+        ));
+        hub.cached_conversations.push(chat(
+            "sprint",
+            ContextKind::Work,
+            ConversationKind::MeetingChat,
+            3,
+        ));
+        hub.cached_conversations.push(chat(
+            "ada",
+            ContextKind::Work,
+            ConversationKind::Direct,
+            8,
+        ));
+        hub.cached_conversations.push(chat(
+            "home",
+            ContextKind::Personal,
+            ConversationKind::Group,
+            4,
+        ));
+        hub.set_context_filter(ContextFilter::Work);
+
+        let groups = hub
+            .area_rail()
+            .into_iter()
+            .find(|entry| entry.section == HubSection::Groups)
+            .expect("groups rail");
+        assert_eq!(groups.unread_count, Some(5));
+    }
+
+    #[test]
+    fn groups_badge_is_absent_when_its_unread_sum_is_zero() {
+        use xbabel_core::{ConversationKind, ConversationSummary};
+
+        let store = SqliteHubStore::open_in_memory().expect("open store");
+        let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+        hub.cached_conversations.push(ConversationSummary {
+            id: "family".into(),
+            account_id: AccountId("work".into()),
+            context: ContextKind::Work,
+            kind: ConversationKind::Group,
+            title: "Family".into(),
+            unread_count: 0,
+            latest_line: String::new(),
+            presence: None,
+            direct_participant_email: None,
+            direct_participant_id: None,
+        });
+
+        let groups = hub
+            .area_rail()
+            .into_iter()
+            .find(|entry| entry.section == HubSection::Groups)
+            .expect("groups rail");
+        assert_eq!(groups.unread_count, None);
     }
 
     #[test]
@@ -963,7 +1112,7 @@ mod tests {
                 (HubSection::Today, "Heute".to_string()),
                 (HubSection::Calendar, "Kalender".to_string()),
                 (HubSection::Chats, "Chats".to_string()),
-                (HubSection::Personen, "Personen".to_string()),
+                (HubSection::Groups, "Gruppen".to_string()),
                 (HubSection::Calls, "Calls".to_string()),
                 (HubSection::Drafts, "Entwürfe".to_string()),
                 (HubSection::Settings, "Einstellungen".to_string()),
@@ -975,7 +1124,7 @@ mod tests {
                 (HubSection::Today, "Today".to_string()),
                 (HubSection::Calendar, "Calendar".to_string()),
                 (HubSection::Chats, "Chats".to_string()),
-                (HubSection::Personen, "People".to_string()),
+                (HubSection::Groups, "Groups".to_string()),
                 (HubSection::Calls, "Calls".to_string()),
                 (HubSection::Drafts, "Drafts".to_string()),
                 (HubSection::Settings, "Settings".to_string()),

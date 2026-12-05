@@ -432,7 +432,11 @@ impl XbabelHubView {
             .person_sheet()
             .is_some()
             .then(|| self.render_person_sheet(cx).into_any_element());
-        let list_rows = self.hub.chat_list_rows();
+        let list_rows = if self.hub.section() == HubSection::Groups {
+            self.hub.group_list_rows()
+        } else {
+            self.hub.chat_list_rows()
+        };
         let count_changed = self.chat_list.item_count() != list_rows.len();
         if count_changed {
             self.chat_list.reset(list_rows.len());
@@ -1077,7 +1081,6 @@ impl XbabelHubView {
                     })
                     .unwrap_or_else(|| self.hub.chats_untitled_label().into());
                 let conversation_id = thread.conversation_id.clone();
-                let peer_title = title.clone();
                 let person_conversation_id = conversation_id.clone();
                 let is_group = conversations
                     .iter()
@@ -1245,12 +1248,7 @@ impl XbabelHubView {
                                 &paints,
                                 move |this, _, cx| {
                                     if is_group {
-                                        let _ = this
-                                            .hub
-                                            .open_person_sheet_from_group_requires_pick();
-                                        this.hub.open_person_sheet_for_participant(
-                                            &peer_title,
-                                            None,
+                                        this.hub.open_person_sheet_for_open_conversation(
                                             Utc::now().timestamp(),
                                         );
                                     } else {
@@ -4759,6 +4757,7 @@ impl XbabelHubView {
             }
             HubSection::Settings => self.render_settings(cx).into_any_element(),
             HubSection::Chats => self.render_chats(cx).into_any_element(),
+            HubSection::Groups => self.render_chats(cx).into_any_element(),
             HubSection::Personen => self.render_personen(cx).into_any_element(),
             HubSection::Calls => self.render_calls(cx).into_any_element(),
             HubSection::Drafts => self.render_drafts(cx).into_any_element(),
@@ -4776,6 +4775,7 @@ impl XbabelHubView {
         let flush_section = matches!(
             self.hub.section(),
             HubSection::Chats
+                | HubSection::Groups
                 | HubSection::Personen
                 | HubSection::Calls
                 | HubSection::Settings
@@ -4959,6 +4959,7 @@ impl XbabelHubView {
                     HubSection::Today
                     | HubSection::Calendar
                     | HubSection::Chats
+                    | HubSection::Groups
                     | HubSection::Personen
                     | HubSection::Calls
                     | HubSection::Drafts
