@@ -1585,7 +1585,7 @@ impl HubController {
         self.directory_dropdown_open = false;
     }
 
-    fn account_context(&self, account_id: &AccountId) -> ContextKind {
+    pub(crate) fn account_context(&self, account_id: &AccountId) -> ContextKind {
         self.config
             .accounts
             .iter()
@@ -4767,7 +4767,7 @@ impl HubController {
             .is_some_and(|row| !row_enabled(row))
     }
 
-    fn chat_account_disabled(&self, account_id: &AccountId) -> bool {
+    pub(crate) fn chat_account_disabled(&self, account_id: &AccountId) -> bool {
         Self::chat_linked_row_disabled(
             &self.config.matrix_accounts,
             account_id,

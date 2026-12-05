@@ -471,6 +471,13 @@ impl HubController {
         }
     }
 
+    pub fn personen_search_placeholder(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => "Personen suchen …",
+            InterfaceLanguage::English => "Search People …",
+        }
+    }
+
     pub fn directory_search_placeholder(&self) -> &'static str {
         match self.interface_language {
             InterfaceLanguage::German => "DirectoryPerson suchen → Anrufen …",

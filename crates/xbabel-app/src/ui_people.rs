@@ -1,5 +1,6 @@
 //! Person sheet UI for mail-on-participant (ADR-0007).
 
+use crate::controller::PersonenListEntry;
 use crate::*;
 
 impl XbabelHubView {
@@ -8,33 +9,88 @@ impl XbabelHubView {
             .hub
             .person_sheet()
             .and_then(|sheet| sheet.person_id.clone());
-        let rows = self.hub.personen_list();
+        let search_error = self.hub.personen_search_error().map(str::to_string);
+        let rows = self.hub.personen_search_rows();
         let mut list = v_flex()
             .id("personen-list")
             .w(px(320.))
             .h_full()
             .flex_none()
-            .overflow_y_scroll();
+            .overflow_y_scroll()
+            .child(
+                div()
+                    .id("personen-search")
+                    .px_2()
+                    .py_1()
+                    .child(Input::new(&self.personen_search_input)),
+            );
+        if let Some(search_error) = search_error {
+            let warning = surface::status(surface::StatusRole::Warning);
+            list = list.child(
+                div()
+                    .id("personen-search-error")
+                    .px_2()
+                    .text_color(surface_rgba(warning.color))
+                    .child(search_error),
+            );
+        }
         for (index, row) in rows.into_iter().enumerate() {
-            let person_id = row.person_id.clone();
-            let active = selected.as_ref() == Some(&row.person_id);
-            let detail = row.emails_or_phones.join(", ");
-            let label = if detail.is_empty() {
-                row.display_name
-            } else {
-                format!("{}  {detail}", row.display_name)
-            };
-            list = list.child(Self::navigation_control(
-                format!("personen-row-{index}"),
-                label,
-                active,
-                move |this, _, cx| {
-                    this.hub
-                        .choose_personen_row(&person_id, Utc::now().timestamp());
-                    cx.notify();
-                },
-                cx,
-            ));
+            match row {
+                PersonenListEntry::Person(row) => {
+                    let person_id = row.person_id.clone();
+                    let active = selected.as_ref() == Some(&row.person_id);
+                    let detail = row.emails_or_phones.join(", ");
+                    let label = if detail.is_empty() {
+                        row.display_name
+                    } else {
+                        format!("{}  {detail}", row.display_name)
+                    };
+                    list = list.child(Self::navigation_control(
+                        format!("personen-row-{index}"),
+                        label,
+                        active,
+                        move |this, _, cx| {
+                            this.hub
+                                .choose_personen_row(&person_id, Utc::now().timestamp());
+                            cx.notify();
+                        },
+                        cx,
+                    ));
+                }
+                PersonenListEntry::Directory {
+                    directory_person,
+                    account_label,
+                    offers_add: _,
+                } => {
+                    let label = format!("{}  {account_label}", directory_person.display_name);
+                    let chat_person = directory_person.clone();
+                    let call_person = directory_person.clone();
+                    list = list.child(Self::navigation_control(
+                        format!("personen-directory-{index}"),
+                        label,
+                        false,
+                        move |this, _, cx| {
+                            let _ = this.hub.open_personen_directory_chat(&chat_person);
+                            cx.notify();
+                        },
+                        cx,
+                    ));
+                    let call_label = self.hub.chats_place_call_label().to_string();
+                    list = list.child(Self::navigation_control(
+                        format!("personen-directory-call-{index}"),
+                        call_label,
+                        false,
+                        move |this, _, cx| {
+                            let _ = this.hub.call_personen_directory_person(
+                                &call_person,
+                                xbabel_core::CallStartMedia::Audio,
+                            );
+                            cx.notify();
+                        },
+                        cx,
+                    ));
+                }
+            }
         }
 
         h_flex()

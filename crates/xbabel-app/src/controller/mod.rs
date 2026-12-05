@@ -22,7 +22,7 @@ pub(crate) use xbabel_calendar::sync::{
 pub(crate) use xbabel_core::{
     AccountId, CONVERSATION_ARCHIVE_PAGE_CAP, CalendarSourceKind, CallProvider, CallState,
     ChannelSummary, ChatLine, ChatProvider, ContextFilter, ContextKind, ConversationKind,
-    ConversationSummary, MeetingLink, MeetingPlatform, PersonMailIndex, PresenceProvider,
+    ConversationSummary, MeetingLink, MeetingPlatform, PersonId, PersonMailIndex, PresenceProvider,
     PresenceStatus, ProviderError, ProviderKind, RsvpStatus, SessionHealth, UnifiedEvent,
     detect_meeting_platform,
 };
@@ -318,6 +318,14 @@ pub struct HubController {
     directory_hits: Vec<chats::DirectorySearchHit>,
     /// Compact toolbar **DirectoryPerson** search state (Call toolbar & Chats).
     directory_search_query: String,
+    /// **Personen** search text. Separate from Chats and Calls.
+    personen_search_text: String,
+    /// **DirectoryPerson** hits for the current **Personen** search.
+    personen_directory_hits: Vec<xbabel_core::DirectoryPerson>,
+    /// Directory failure for the current **Personen** search. The **Person** list stays.
+    personen_search_error: Option<String>,
+    /// **Account**s recorded on a **Person**. Search does not write this.
+    kept_accounts: HashMap<PersonId, Vec<AccountId>>,
     directory_dropdown_open: bool,
     /// **ScheduledMessage**s remembered from chatsvc (Hub does not run a send clock).
     scheduled_messages: Vec<xbabel_core::ScheduledMessage>,
@@ -356,6 +364,7 @@ mod interface_language;
 mod notification_sound;
 mod palette;
 mod people;
+pub(crate) use people::PersonenListEntry;
 mod session_lifecycle;
 mod settings;
 mod settings_accounts;
@@ -551,6 +560,10 @@ impl HubController {
             library_call_accounts: HashSet::new(),
             directory_hits: Vec::new(),
             directory_search_query: String::new(),
+            personen_search_text: String::new(),
+            personen_directory_hits: Vec::new(),
+            personen_search_error: None,
+            kept_accounts: HashMap::new(),
             directory_dropdown_open: false,
             scheduled_messages: Vec::new(),
             interface_language: InterfaceLanguage::German,

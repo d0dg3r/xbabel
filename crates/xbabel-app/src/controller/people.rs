@@ -32,6 +32,19 @@ pub(crate) struct PersonenRow {
     pub emails_or_phones: Vec<String>,
 }
 
+/// One line in **Personen**: a merged **Person**, or a **DirectoryPerson** hit.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) enum PersonenListEntry {
+    Person(PersonenRow),
+    Directory {
+        directory_person: xbabel_core::DirectoryPerson,
+        account_label: String,
+        /// This ticket never offers «Hinzufügen». A later ticket turns it on for a new email.
+        #[allow(dead_code)]
+        offers_add: bool,
+    },
+}
+
 /// One way to reach a **Person** from the person card.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum PersonPath {
@@ -77,16 +90,137 @@ impl HubController {
         self.set_section(HubSection::Personen);
     }
 
+    #[cfg_attr(not(test), allow(dead_code))]
+    pub fn personen_search_text(&self) -> &str {
+        &self.personen_search_text
+    }
+
+    pub fn personen_search_error(&self) -> Option<&str> {
+        self.personen_search_error.as_deref()
+    }
+
+    /// **Account**s recorded on this **Person**. Looking her up does not add one.
+    #[cfg_attr(not(test), allow(dead_code))]
+    pub fn person_kept_accounts(&self, person_id: &PersonId) -> Vec<AccountId> {
+        self.kept_accounts
+            .get(person_id)
+            .cloned()
+            .unwrap_or_default()
+    }
+
+    /// Keep the **Personen** search text. Does not write the Chats or Calls search.
+    pub fn set_personen_search_text(&mut self, text: &str) {
+        self.personen_search_text = text.to_string();
+        self.refresh_personen_directory();
+    }
+
+    fn refresh_personen_directory(&mut self) {
+        let trimmed = self.personen_search_text.trim().to_string();
+        if trimmed.is_empty() {
+            self.personen_directory_hits.clear();
+            self.personen_search_error = None;
+            return;
+        }
+        let account_ids: Vec<AccountId> = self
+            .chat_providers
+            .iter()
+            .map(|provider| provider.account_id().clone())
+            .filter(|account_id| {
+                !self.chat_account_disabled(account_id)
+                    && self
+                        .context_filter
+                        .matches(self.account_context(account_id))
+            })
+            .collect();
+        let mut hits = Vec::new();
+        let mut first_error: Option<String> = None;
+        for account_id in account_ids {
+            let Some(provider) = self
+                .chat_providers
+                .iter()
+                .find(|provider| provider.account_id() == &account_id)
+            else {
+                continue;
+            };
+            match provider.search_directory_people(&trimmed) {
+                Ok(people) => hits.extend(people),
+                Err(err) if err.is_gated() => {}
+                Err(err) => {
+                    if first_error.is_none() {
+                        first_error = Some(err.message);
+                    }
+                }
+            }
+        }
+        self.personen_directory_hits = hits;
+        self.personen_search_error = first_error;
+    }
+
+    fn person_matches_personen_search(&self, person_id: &PersonId, needle: &str) -> bool {
+        let Some(person) = self.person_mail_index.person(person_id) else {
+            return false;
+        };
+        person.display_name.to_lowercase().contains(needle)
+            || person
+                .emails
+                .iter()
+                .any(|email| email.to_lowercase().contains(needle))
+            || person
+                .phones
+                .iter()
+                .any(|phone| phone.to_lowercase().contains(needle))
+    }
+
+    /// **Personen** rows for the current search text.
+    pub fn personen_search_rows(&self) -> Vec<PersonenListEntry> {
+        let needle = self.personen_search_text.trim().to_lowercase();
+        let persons: Vec<PersonenRow> = self
+            .personen_list()
+            .into_iter()
+            .filter(|person| {
+                needle.is_empty() || self.person_matches_personen_search(&person.person_id, &needle)
+            })
+            .collect();
+        let visible_emails: HashSet<String> = persons
+            .iter()
+            .filter_map(|row| self.person_mail_index.person(&row.person_id))
+            .flat_map(|person| person.emails.iter().cloned())
+            .collect();
+        let mut rows: Vec<PersonenListEntry> =
+            persons.into_iter().map(PersonenListEntry::Person).collect();
+        if needle.is_empty() {
+            return rows;
+        }
+        for hit in &self.personen_directory_hits {
+            if !self
+                .context_filter
+                .matches(self.account_context(&hit.account_id))
+            {
+                continue;
+            }
+            if hit
+                .email
+                .as_deref()
+                .is_some_and(|email| visible_emails.contains(&normalize_email(email)))
+            {
+                continue;
+            }
+            rows.push(PersonenListEntry::Directory {
+                directory_person: hit.clone(),
+                account_label: self.account_display_name(&hit.account_id),
+                offers_add: false,
+            });
+        }
+        rows
+    }
+
     /// Cached **Person**s of the active **Context**, sorted by display name then email.
     pub fn personen_list(&self) -> Vec<PersonenRow> {
         let mut people: Vec<&Person> = self
             .person_mail_index
             .people()
             .iter()
-            .filter(|person| {
-                self.person_mail_index
-                    .in_context(&person.id, self.context_filter)
-            })
+            .filter(|person| self.person_in_active_context(person))
             .collect();
         people.sort_by(|left, right| {
             left.display_name.cmp(&right.display_name).then_with(|| {
@@ -109,6 +243,58 @@ impl HubController {
                 },
             })
             .collect()
+    }
+
+    fn person_in_active_context(&self, person: &Person) -> bool {
+        self.person_mail_index
+            .in_context(&person.id, self.context_filter)
+            || self.kept_accounts.get(&person.id).is_some_and(|accounts| {
+                accounts.iter().any(|account_id| {
+                    self.context_filter
+                        .matches(self.account_context(account_id))
+                })
+            })
+    }
+
+    fn record_directory_account_on_existing_person(
+        &mut self,
+        directory_person: &xbabel_core::DirectoryPerson,
+    ) {
+        let Some(email) = directory_person.email.as_deref() else {
+            return;
+        };
+        let Some(person_id) = self
+            .person_mail_index
+            .resolve_by_email(email)
+            .map(|person| person.id.clone())
+        else {
+            return;
+        };
+        let accounts = self.kept_accounts.entry(person_id).or_default();
+        if !accounts.contains(&directory_person.account_id) {
+            accounts.push(directory_person.account_id.clone());
+        }
+    }
+
+    /// Chat on a **DirectoryPerson** row. Records the **Account** when she is already a **Person**.
+    pub fn open_personen_directory_chat(
+        &mut self,
+        directory_person: &xbabel_core::DirectoryPerson,
+    ) -> Result<(), ProviderError> {
+        self.record_directory_account_on_existing_person(directory_person);
+        self.open_directory_person(directory_person)?;
+        self.set_section(HubSection::Chats);
+        Ok(())
+    }
+
+    /// Call on a **DirectoryPerson** row. Records the **Account** when she is already a **Person**.
+    pub fn call_personen_directory_person(
+        &mut self,
+        directory_person: &xbabel_core::DirectoryPerson,
+        media: xbabel_core::CallStartMedia,
+    ) -> Result<(), ProviderError> {
+        self.record_directory_account_on_existing_person(directory_person);
+        self.call_directory_person(directory_person, media)
     }
 
     /// Stay in **Personen** and open that **Person**'s existing **MailMessage** card.
@@ -199,6 +385,51 @@ impl HubController {
                     label,
                     path: PersonPath::Video {
                         account_id: chat.account_id.clone(),
+                    },
+                });
+            }
+        }
+        let mut reached_accounts: HashSet<AccountId> = buttons
+            .iter()
+            .filter_map(|button| match &button.path {
+                PersonPath::Chat { account_id }
+                | PersonPath::Audio { account_id }
+                | PersonPath::Video { account_id } => Some(account_id.clone()),
+                PersonPath::SipAudio { .. } => None,
+            })
+            .collect();
+        for hit in &self.personen_directory_hits {
+            let Some(email) = hit.email.as_deref() else {
+                continue;
+            };
+            if !emails.contains(&normalize_email(email))
+                || !self
+                    .context_filter
+                    .matches(self.account_context(&hit.account_id))
+                || !reached_accounts.insert(hit.account_id.clone())
+            {
+                continue;
+            }
+            let label = self.account_display_name(&hit.account_id);
+            buttons.push(PersonPathButton {
+                label: label.clone(),
+                path: PersonPath::Chat {
+                    account_id: hit.account_id.clone(),
+                },
+            });
+            if self.account_offers_person_audio(&hit.account_id) {
+                buttons.push(PersonPathButton {
+                    label: label.clone(),
+                    path: PersonPath::Audio {
+                        account_id: hit.account_id.clone(),
+                    },
+                });
+            }
+            if self.account_offers_person_video(&hit.account_id) {
+                buttons.push(PersonPathButton {
+                    label,
+                    path: PersonPath::Video {
+                        account_id: hit.account_id.clone(),
                     },
                 });
             }
@@ -1526,5 +1757,590 @@ mod tests {
         assert_eq!(sheet.messages.len(), 1);
         assert_eq!(sheet.messages[0].id, "mail-1");
         assert_eq!(sheet.messages[0].subject, "Hallo Ada");
+    }
+
+    #[test]
+    fn personen_search_text_stays_separate_and_empty_lists_the_active_context() {
+        let mut hub = boot_hub();
+        hub.person_mail_index_mut().ingest_address_book(vec![
+            AddressBookEntry {
+                source_id: "work-book".into(),
+                display_name: "Ada".into(),
+                emails: vec!["ada@work.example".into()],
+                phones: Vec::new(),
+                context: ContextKind::Work,
+            },
+            AddressBookEntry {
+                source_id: "home-book".into(),
+                display_name: "Bea".into(),
+                emails: vec!["bea@personal.example".into()],
+                phones: Vec::new(),
+                context: ContextKind::Personal,
+            },
+        ]);
+        hub.set_context_filter(ContextFilter::Work);
+        hub.set_chat_filter_query("Chats needle");
+        hub.search_directory_in_context("Calls needle")
+            .expect("Calls search");
+
+        hub.set_personen_search_text("");
+
+        assert_eq!(hub.personen_search_text(), "");
+        assert_eq!(hub.chat_filter_query(), "Chats needle");
+        assert_eq!(hub.directory_search_query(), "Calls needle");
+        let names: Vec<String> = hub
+            .personen_search_rows()
+            .iter()
+            .map(|row| match row {
+                PersonenListEntry::Person(person) => person.display_name.clone(),
+                PersonenListEntry::Directory { .. } => {
+                    panic!("empty Personen search listed a DirectoryPerson")
+                }
+            })
+            .collect();
+        assert_eq!(names, vec!["Ada".to_string()]);
+    }
+
+    #[test]
+    fn typing_in_personen_narrows_persons_and_appends_teams_directory_hits() {
+        use xbabel_core::DirectoryPerson;
+        use xbabel_teams::org_chat::TeamsOrgLibraryChat;
+        use xbabel_teams::personal_chat::TeamsPersonalLibraryChat;
+
+        let org = AccountId("teams-org".into());
+        let personal = AccountId("teams-personal".into());
+        let home = AccountId("teams-home".into());
+        let config = HubConfig {
+            accounts: vec![
+                AccountConfig {
+                    id: org.clone(),
+                    display_name: "Arbeit".into(),
+                    provider: ProviderKind::TeamsOrg,
+                    context: ContextKind::Work,
+                },
+                AccountConfig {
+                    id: personal.clone(),
+                    display_name: "Privat".into(),
+                    provider: ProviderKind::TeamsPersonal,
+                    context: ContextKind::Work,
+                },
+                AccountConfig {
+                    id: home.clone(),
+                    display_name: "Daheim".into(),
+                    provider: ProviderKind::TeamsPersonal,
+                    context: ContextKind::Personal,
+                },
+            ],
+            ..HubConfig::default()
+        };
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(config, Box::new(store)).expect("boot");
+        hub.person_mail_index_mut().ingest_address_book(vec![
+            AddressBookEntry {
+                source_id: "work-book".into(),
+                display_name: "Ada".into(),
+                emails: vec!["ada@work.example".into()],
+                phones: Vec::new(),
+                context: ContextKind::Work,
+            },
+            AddressBookEntry {
+                source_id: "work-book".into(),
+                display_name: "Cam".into(),
+                emails: vec!["cam@work.example".into()],
+                phones: Vec::new(),
+                context: ContextKind::Work,
+            },
+            AddressBookEntry {
+                source_id: "home-book".into(),
+                display_name: "Bea".into(),
+                emails: vec!["bea@personal.example".into()],
+                phones: Vec::new(),
+                context: ContextKind::Personal,
+            },
+        ]);
+        hub.set_context_filter(ContextFilter::Work);
+        hub.set_chat_filter_query("Chats needle");
+        hub.search_directory_in_context("Calls needle")
+            .expect("Calls search");
+        hub.attach_org_library_chat(
+            TeamsOrgLibraryChat::connected(org.clone(), Vec::new()).with_directory_hits(vec![
+                DirectoryPerson {
+                    id: "nia-org".into(),
+                    account_id: org.clone(),
+                    display_name: "Nia".into(),
+                    email: Some("nia@org.example".into()),
+                },
+            ]),
+        );
+        hub.attach_personal_library_chat(
+            TeamsPersonalLibraryChat::connected(personal.clone(), Vec::new()).with_directory_hits(
+                vec![DirectoryPerson {
+                    id: "oskar-personal".into(),
+                    account_id: personal.clone(),
+                    display_name: "Oskar".into(),
+                    email: Some("oskar@personal.example".into()),
+                }],
+            ),
+        );
+        hub.attach_personal_library_chat(
+            TeamsPersonalLibraryChat::connected(home.clone(), Vec::new()).with_directory_hits(
+                vec![DirectoryPerson {
+                    id: "ida-home".into(),
+                    account_id: home,
+                    display_name: "Ida".into(),
+                    email: Some("ida@home.example".into()),
+                }],
+            ),
+        );
+
+        hub.set_personen_search_text("Ada");
+
+        let shown: Vec<(String, Option<String>)> = hub
+            .personen_search_rows()
+            .iter()
+            .map(|row| match row {
+                PersonenListEntry::Person(person) => (person.display_name.clone(), None),
+                PersonenListEntry::Directory {
+                    directory_person,
+                    account_label,
+                    ..
+                } => (
+                    directory_person.display_name.clone(),
+                    Some(account_label.clone()),
+                ),
+            })
+            .collect();
+        assert_eq!(
+            shown,
+            vec![
+                ("Ada".into(), None),
+                ("Nia".into(), Some("Arbeit".into())),
+                ("Oskar".into(), Some("Privat".into())),
+            ]
+        );
+        assert_eq!(hub.chat_filter_query(), "Chats needle");
+        assert_eq!(hub.directory_search_query(), "Calls needle");
+    }
+
+    #[test]
+    fn a_provider_without_people_search_adds_no_personen_hit() {
+        use xbabel_core::DirectoryPerson;
+        use xbabel_teams::org_chat::TeamsOrgLibraryChat;
+
+        let org = AccountId("teams-org".into());
+        let slack = AccountId("slack-work".into());
+        let config = HubConfig {
+            accounts: vec![
+                AccountConfig {
+                    id: org.clone(),
+                    display_name: "Arbeit".into(),
+                    provider: ProviderKind::TeamsOrg,
+                    context: ContextKind::Work,
+                },
+                AccountConfig {
+                    id: slack.clone(),
+                    display_name: "Slack".into(),
+                    provider: ProviderKind::Slack,
+                    context: ContextKind::Work,
+                },
+            ],
+            ..HubConfig::default()
+        };
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(config, Box::new(store)).expect("boot");
+        hub.person_mail_index_mut()
+            .ingest_address_book(vec![AddressBookEntry {
+                source_id: "work-book".into(),
+                display_name: "Ada".into(),
+                emails: vec!["ada@work.example".into()],
+                phones: Vec::new(),
+                context: ContextKind::Work,
+            }]);
+        hub.set_context_filter(ContextFilter::Work);
+        hub.attach_org_library_chat(
+            TeamsOrgLibraryChat::connected(org, Vec::new()).with_directory_hits(vec![
+                DirectoryPerson {
+                    id: "nia-org".into(),
+                    account_id: AccountId("teams-org".into()),
+                    display_name: "Nia".into(),
+                    email: Some("nia@org.example".into()),
+                },
+            ]),
+        );
+        hub.attach_chat_provider(Box::new(ListingChat { account_id: slack }));
+
+        hub.set_personen_search_text("Ada");
+
+        let shown: Vec<(String, Option<String>)> = hub
+            .personen_search_rows()
+            .iter()
+            .map(|row| match row {
+                PersonenListEntry::Person(person) => (person.display_name.clone(), None),
+                PersonenListEntry::Directory {
+                    directory_person,
+                    account_label,
+                    ..
+                } => (
+                    directory_person.display_name.clone(),
+                    Some(account_label.clone()),
+                ),
+            })
+            .collect();
+        assert_eq!(
+            shown,
+            vec![("Ada".into(), None), ("Nia".into(), Some("Arbeit".into()))]
+        );
+        assert_eq!(hub.personen_search_error(), None);
+    }
+
+    #[test]
+    fn a_directory_error_leaves_the_person_list_and_surfaces_on_the_search() {
+        use xbabel_teams::org_chat::TeamsOrgLibraryChat;
+
+        let org = AccountId("teams-org".into());
+        let config = HubConfig {
+            accounts: vec![AccountConfig {
+                id: org.clone(),
+                display_name: "Arbeit".into(),
+                provider: ProviderKind::TeamsOrg,
+                context: ContextKind::Work,
+            }],
+            ..HubConfig::default()
+        };
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(config, Box::new(store)).expect("boot");
+        hub.person_mail_index_mut().ingest_address_book(vec![
+            AddressBookEntry {
+                source_id: "work-book".into(),
+                display_name: "Ada".into(),
+                emails: vec!["ada@work.example".into()],
+                phones: Vec::new(),
+                context: ContextKind::Work,
+            },
+            AddressBookEntry {
+                source_id: "work-book".into(),
+                display_name: "Cam".into(),
+                emails: vec!["cam@work.example".into()],
+                phones: Vec::new(),
+                context: ContextKind::Work,
+            },
+        ]);
+        hub.set_context_filter(ContextFilter::Work);
+        hub.set_chat_filter_query("Chats needle");
+        hub.search_directory_in_context("Calls needle")
+            .expect("Calls search");
+        hub.attach_org_library_chat(
+            TeamsOrgLibraryChat::connected(org, Vec::new())
+                .with_directory_search_error("substrate people down"),
+        );
+
+        hub.set_personen_search_text("a");
+
+        let shown: Vec<String> = hub
+            .personen_search_rows()
+            .iter()
+            .map(|row| match row {
+                PersonenListEntry::Person(person) => person.display_name.clone(),
+                PersonenListEntry::Directory {
+                    directory_person, ..
+                } => {
+                    panic!("directory error appended {}", directory_person.display_name)
+                }
+            })
+            .collect();
+        assert_eq!(shown, vec!["Ada".to_string(), "Cam".to_string()]);
+        assert_eq!(hub.personen_search_error(), Some("substrate people down"));
+        assert_eq!(hub.chat_error(), None);
+        assert_eq!(hub.chat_filter_query(), "Chats needle");
+        assert_eq!(hub.directory_search_query(), "Calls needle");
+    }
+
+    #[test]
+    fn a_directory_hit_for_a_visible_person_is_not_a_second_row() {
+        use xbabel_core::DirectoryPerson;
+        use xbabel_teams::org_chat::TeamsOrgLibraryChat;
+
+        let org = AccountId("teams-org".into());
+        let config = HubConfig {
+            accounts: vec![AccountConfig {
+                id: org.clone(),
+                display_name: "Arbeit".into(),
+                provider: ProviderKind::TeamsOrg,
+                context: ContextKind::Work,
+            }],
+            ..HubConfig::default()
+        };
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(config, Box::new(store)).expect("boot");
+        hub.person_mail_index_mut()
+            .ingest_address_book(vec![AddressBookEntry {
+                source_id: "work-book".into(),
+                display_name: "Ada".into(),
+                emails: vec!["ada@work.example".into()],
+                phones: Vec::new(),
+                context: ContextKind::Work,
+            }]);
+        hub.set_context_filter(ContextFilter::Work);
+        hub.attach_org_library_chat(
+            TeamsOrgLibraryChat::connected(org.clone(), Vec::new()).with_directory_hits(vec![
+                DirectoryPerson {
+                    id: "ada-org".into(),
+                    account_id: org.clone(),
+                    display_name: "Ada Lovelace".into(),
+                    email: Some("Ada@work.example".into()),
+                },
+                DirectoryPerson {
+                    id: "nia-org".into(),
+                    account_id: org,
+                    display_name: "Nia".into(),
+                    email: Some("nia@org.example".into()),
+                },
+            ]),
+        );
+
+        hub.set_personen_search_text("a");
+
+        let shown: Vec<(String, Option<String>)> = hub
+            .personen_search_rows()
+            .iter()
+            .map(|row| match row {
+                PersonenListEntry::Person(person) => (person.display_name.clone(), None),
+                PersonenListEntry::Directory {
+                    directory_person,
+                    account_label,
+                    ..
+                } => (
+                    directory_person.display_name.clone(),
+                    Some(account_label.clone()),
+                ),
+            })
+            .collect();
+        assert_eq!(
+            shown,
+            vec![("Ada".into(), None), ("Nia".into(), Some("Arbeit".into()))]
+        );
+    }
+
+    #[test]
+    fn a_visible_persons_directory_account_is_a_path_only_during_the_search() {
+        use xbabel_core::DirectoryPerson;
+        use xbabel_teams::org_chat::TeamsOrgLibraryChat;
+
+        let org = AccountId("teams-org".into());
+        let config = HubConfig {
+            accounts: vec![AccountConfig {
+                id: org.clone(),
+                display_name: "Arbeit".into(),
+                provider: ProviderKind::TeamsOrg,
+                context: ContextKind::Work,
+            }],
+            ..HubConfig::default()
+        };
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(config, Box::new(store)).expect("boot");
+        hub.person_mail_index_mut()
+            .ingest_address_book(vec![AddressBookEntry {
+                source_id: "work-book".into(),
+                display_name: "Ada".into(),
+                emails: vec!["ada@work.example".into()],
+                phones: Vec::new(),
+                context: ContextKind::Work,
+            }]);
+        hub.set_context_filter(ContextFilter::Work);
+        hub.open_personen();
+        let person_id = hub.personen_list()[0].person_id.clone();
+        hub.choose_personen_row(&person_id, 1_700_000_200);
+        hub.attach_org_library_chat(
+            TeamsOrgLibraryChat::connected(org.clone(), Vec::new()).with_directory_hits(vec![
+                DirectoryPerson {
+                    id: "ada-org".into(),
+                    account_id: org.clone(),
+                    display_name: "Ada Lovelace".into(),
+                    email: Some("ada@work.example".into()),
+                },
+            ]),
+        );
+
+        hub.set_personen_search_text("Ada");
+
+        let during = hub.person_path_buttons();
+        assert!(
+            during.iter().any(|button| {
+                button.label == "Arbeit"
+                    && matches!(
+                        &button.path,
+                        PersonPath::Chat { account_id } if account_id == &org
+                    )
+            }),
+            "search hit should offer a chat path"
+        );
+        assert!(
+            during.iter().any(|button| {
+                button.label == "Arbeit"
+                    && matches!(
+                        &button.path,
+                        PersonPath::Audio { account_id } if account_id == &org
+                    )
+            }),
+            "search hit should offer a call path"
+        );
+        assert!(
+            hub.person_kept_accounts(&person_id).is_empty(),
+            "search must not record the Account"
+        );
+
+        hub.set_personen_search_text("");
+
+        assert!(
+            hub.person_path_buttons().is_empty(),
+            "the path leaves when the hit leaves the search"
+        );
+        assert!(hub.person_kept_accounts(&person_id).is_empty());
+    }
+
+    #[test]
+    fn chat_on_a_hidden_person_row_records_her_account_in_this_context() {
+        use xbabel_core::DirectoryPerson;
+        use xbabel_teams::org_chat::TeamsOrgLibraryChat;
+
+        let org = AccountId("teams-org".into());
+        let config = HubConfig {
+            accounts: vec![AccountConfig {
+                id: org.clone(),
+                display_name: "Arbeit".into(),
+                provider: ProviderKind::TeamsOrg,
+                context: ContextKind::Work,
+            }],
+            ..HubConfig::default()
+        };
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(config, Box::new(store)).expect("boot");
+        hub.person_mail_index_mut()
+            .ingest_address_book(vec![AddressBookEntry {
+                source_id: "home-book".into(),
+                display_name: "Bea".into(),
+                emails: vec!["bea@personal.example".into()],
+                phones: Vec::new(),
+                context: ContextKind::Personal,
+            }]);
+        let person_id = PersonId("person:bea@personal.example".into());
+        hub.set_context_filter(ContextFilter::Work);
+        assert!(hub.personen_list().is_empty());
+        hub.attach_org_library_chat(
+            TeamsOrgLibraryChat::connected(org.clone(), Vec::new())
+                .with_my_user_id("me-org")
+                .with_directory_hits(vec![DirectoryPerson {
+                    id: "bea-org".into(),
+                    account_id: org.clone(),
+                    display_name: "Bea Keller".into(),
+                    email: Some("bea@personal.example".into()),
+                }]),
+        );
+
+        hub.set_personen_search_text("Bea");
+
+        let before = hub.personen_search_rows();
+        assert_eq!(before.len(), 1);
+        let directory_person = match &before[0] {
+            PersonenListEntry::Directory {
+                directory_person,
+                account_label,
+                offers_add,
+            } => {
+                assert_eq!(
+                    directory_person.email.as_deref(),
+                    Some("bea@personal.example")
+                );
+                assert_eq!(account_label, "Arbeit");
+                assert!(!offers_add, "a hidden Person offers no Hinzufügen");
+                directory_person.clone()
+            }
+            PersonenListEntry::Person(_) => panic!("hidden Person was listed as herself"),
+        };
+
+        hub.open_personen_directory_chat(&directory_person)
+            .expect("chat");
+
+        assert_eq!(hub.person_kept_accounts(&person_id), vec![org.clone()]);
+        assert_eq!(hub.personen_list().len(), 1);
+        assert_eq!(hub.personen_list()[0].person_id, person_id);
+        assert_eq!(hub.personen_list()[0].display_name, "Bea");
+        let after: Vec<String> = hub
+            .personen_search_rows()
+            .iter()
+            .map(|row| match row {
+                PersonenListEntry::Person(person) => person.display_name.clone(),
+                PersonenListEntry::Directory {
+                    directory_person, ..
+                } => {
+                    panic!(
+                        "recorded Person stayed a DirectoryPerson row: {}",
+                        directory_person.display_name
+                    )
+                }
+            })
+            .collect();
+        assert_eq!(after, vec!["Bea".to_string()]);
+        assert_eq!(hub.person_mail_index().people().len(), 1);
+    }
+
+    #[test]
+    fn call_on_a_hidden_person_row_records_her_account_in_this_context() {
+        use xbabel_core::{CallStartMedia, DirectoryPerson};
+        use xbabel_teams::org_chat::TeamsOrgLibraryChat;
+
+        let org = AccountId("teams-org".into());
+        let config = HubConfig {
+            accounts: vec![AccountConfig {
+                id: org.clone(),
+                display_name: "Arbeit".into(),
+                provider: ProviderKind::TeamsOrg,
+                context: ContextKind::Work,
+            }],
+            ..HubConfig::default()
+        };
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(config, Box::new(store)).expect("boot");
+        hub.person_mail_index_mut()
+            .ingest_address_book(vec![AddressBookEntry {
+                source_id: "home-book".into(),
+                display_name: "Bea".into(),
+                emails: vec!["bea@personal.example".into()],
+                phones: Vec::new(),
+                context: ContextKind::Personal,
+            }]);
+        let person_id = PersonId("person:bea@personal.example".into());
+        hub.set_context_filter(ContextFilter::Work);
+        hub.note_live_session(org.clone(), 9222);
+        hub.attach_org_library_chat(
+            TeamsOrgLibraryChat::connected(org.clone(), Vec::new())
+                .with_my_user_id("me-org")
+                .with_directory_hits(vec![DirectoryPerson {
+                    id: "bea-org".into(),
+                    account_id: org.clone(),
+                    display_name: "Bea Keller".into(),
+                    email: Some("bea@personal.example".into()),
+                }]),
+        );
+        hub.attach_call_provider(Box::new(ReadyCall {
+            account_id: org.clone(),
+            state: None,
+        }));
+        hub.set_personen_search_text("Bea");
+        let directory_person = match &hub.personen_search_rows()[0] {
+            PersonenListEntry::Directory {
+                directory_person, ..
+            } => directory_person.clone(),
+            PersonenListEntry::Person(_) => panic!("hidden Person was listed as herself"),
+        };
+
+        hub.call_personen_directory_person(&directory_person, CallStartMedia::Audio)
+            .expect("call");
+
+        assert_eq!(hub.section(), HubSection::Calls);
+        assert_eq!(hub.person_kept_accounts(&person_id), vec![org]);
+        assert_eq!(hub.personen_list().len(), 1);
+        assert_eq!(hub.personen_list()[0].person_id, person_id);
+        assert_eq!(hub.person_mail_index().people().len(), 1);
     }
 }
