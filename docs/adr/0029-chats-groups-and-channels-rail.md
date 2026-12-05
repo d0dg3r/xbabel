@@ -12,7 +12,7 @@ One Chats icon listed every **Conversation** and, under a heading, every **Chann
 ## Consequences
 
 - [ADR-0023](0023-icon-rail.md) still decides an icon-only rail, hover names, and the **Context** filter in the title bar. Its «six sections stay» clause is superseded for this split.
-- Until **Personen** exists the order is Today, Calendar, Chats, Groups, Channels, **Calls**, Drafts, **Settings**, shortcuts 1–8. With **Personen** it takes 6, and **Calls**, Drafts, and **Settings** become 7, 8, and 9.
+- **Personen** already ships. The order is Today, Calendar, Chats, Groups, Channels, **Personen**, **Calls**, Drafts, **Settings**, shortcuts 1–9. **Personen** keeps the hover names and people glyph it already has. Groups uses the people glyph as well.
 - Hover names are «Chats» in both languages, «Gruppen» / «Groups», and «Kanäle» / «Channels». Glyphs are the existing speech bubble, Lucide `users`, and Lucide `hash`.
 - Each icon opens the same message stream and composer and remembers its own **Conversation** or **Channel** and its own filter. Triage (All / Unread / Mentions) stays on Chats and Groups. Channels have a filter and no triage. A **Context** change hides rows; the remembered **Conversation** or **Channel** stays and shows only while its row is in the filter.
 - The badge is the sum of unread counts on that icon's rows in the active **Context**, and is absent at zero.

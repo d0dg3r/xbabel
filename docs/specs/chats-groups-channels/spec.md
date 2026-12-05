@@ -10,15 +10,15 @@ The **Hub** has one Chats icon. It lists every **Conversation** — Direct, bot,
 
 The rail replaces that one icon with three, in this order: **Chats**, Groups, Channels. **Chats** lists Direct and bot **Conversation**s. Groups lists Group and **MeetingChat**. Channels lists **Channel**s and nothing else. Each icon opens the same message stream and composer the **Hub** already uses, and each remembers its own open **Conversation** or **Channel**, its own filter, and — for the two **Conversation** icons — its own triage. [ADR-0029](../../adr/0029-chats-groups-and-channels-rail.md) records why. [ADR-0023](../../adr/0023-icon-rail.md) still decides an icon-only rail.
 
-Until **Personen** exists, the rail is Today, Calendar, Chats, Groups, Channels, **Calls**, Drafts, **Settings**, with shortcuts 1–8. This spec does not add **Personen**.
+**Personen** already ships. The rail keeps that icon, with the hover names and people glyph it already has, immediately after Channels and before **Calls**. Shortcuts run 1–9: the three lists are 3, 4, and 5, **Personen** is 6, and **Calls**, Drafts, and **Settings** are 7, 8, and 9. This spec does not rebuild **Personen**.
 
 ## User Stories
 
 ### Rail
 
 1. As a user, I want Chats, Groups, and Channels as three icons, so that each list has its own place.
-2. As a user, I want them in that order after Calendar and before **Calls**, so that the three lists stay one block.
-3. As a user, I want the shortcuts to be 3, 4, and 5 for those three icons, and 6, 7, and 8 for **Calls**, Drafts, and **Settings**, so that each icon has its own key.
+2. As a user, I want them in that order after Calendar, with the existing **Personen** icon immediately after Channels and before **Calls**, so that the three lists stay one block and **Personen** stays on the rail.
+3. As a user, I want the shortcuts to be 3, 4, and 5 for those three icons, 6 for **Personen**, and 7, 8, and 9 for **Calls**, Drafts, and **Settings**, so that each icon has its own key.
 4. As a user, I want those shortcuts ignored while a text input is focused, so that typing a digit does not leave the composer.
 5. As a user, I want the Chats hover name to be «Chats» in German and in English, so that the 1:1 list keeps the name it already has.
 6. As a user, I want the Groups hover name to be «Gruppen» in German and «Groups» in English, so that the name follows the **InterfaceLanguage**.
@@ -75,7 +75,7 @@ Until **Personen** exists, the rail is Today, Calendar, Chats, Groups, Channels,
 
 ### Launch
 
-48. As a user, I want the **Hub** to open on whichever of the eight icons was active last, including Groups and Channels, so that a restart returns me there.
+48. As a user, I want the **Hub** to open on whichever of the nine icons was active last, including Groups, Channels, and **Personen**, so that a restart returns me there.
 49. As a user, I want Settings to offer Groups and Channels with the same names as the rail, so that I can choose them as the start icon.
 50. As a user, I want a stored start value the **Hub** does not know to open Today, so that an old or foreign value stays safe.
 
@@ -87,8 +87,8 @@ Until **Personen** exists, the rail is Today, Calendar, Chats, Groups, Channels,
 - **Today** drops the jump that opened the single Chats section once more than five unread **Conversation**s existed. A row opens the owning section. The tray formula is unchanged.
 - People search stays the control Chats and **Calls** already have. Groups and Channels do not gain it. A **DirectoryPerson** and a chat **DraftProposal** select the section that owns the **Conversation**, except when that **Conversation** is the active **Call**: the **Hub** stays on **Calls** and opens the existing in-call chat panel.
 - J/K, the inspector shortcut, send, refresh, summarise, translate, and the person card follow an open **Conversation** or **Channel** on any of the three sections. Direct call actions stay limited to a Direct. The older-pages line is shown for the **Conversation** archive on Chats and Groups only. The compact active-**Call** bar includes Groups and Channels.
-- The stored launch section accepts the two new values. Deserialization of an unknown value still resolves to Today. The Settings control lists the eight sections.
-- **Personen** is not part of this rail. When that section is built, it sits after Channels and before **Calls**, and its spec's «directly after Chats, shortcut 4» line changes then.
+- The stored launch section accepts Groups and Channels. Deserialization of an unknown value still resolves to Today. The Settings control lists the nine rail sections, including **Personen**.
+- **Personen** already ships. This spec keeps that icon immediately after Channels, with the hover names «Personen» / «People» and the people glyph it already has. Groups uses the people glyph as well. This spec does not rebuild **Personen** or **Neuer Chat**.
 - No Provider protocol, sync, or token storage changes. Secrets stay off plain disk.
 
 ## Testing Decisions
