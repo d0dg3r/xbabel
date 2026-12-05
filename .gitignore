@@ -2,6 +2,7 @@
 target/
 target-shared/
 **/*.rs.bk
+.gradle/
 
 # Environment and local secrets
 .env
