@@ -6,7 +6,7 @@
 
 **Touches:** `crates/xbabel-app/src/ui_calendar.rs`, `crates/xbabel-app/src/controller/chats.rs`
 
-**Status:** ready-for-agent
+**Status:** claimed
 
 - [ ] The **Hub** conversation list has no permanent people search. The Calls search is still there.
 - [ ] «Neuer Chat» replaces the list and searches **Person**s and **DirectoryPerson**s in the active **Context** with its own text. It does not offer «Hinzufügen», a **Call**, or the person card, and it does not create a **Person**.
