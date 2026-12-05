@@ -284,6 +284,8 @@ pub struct HubController {
     person_mail_index: PersonMailIndex,
     person_sheet: Option<PersonSheet>,
     sip_registrar: Box<dyn SipRegistrar>,
+    /// The Hub window is visible at launch. Hiding it does not end the process.
+    hub_window_visible: bool,
     tray: Option<Box<dyn xbabel_core::Tray>>,
     hotkeys: Option<Box<dyn xbabel_core::Hotkeys>>,
     teams_runtime: Option<xbabel_teams::session::TeamsSessionManager>,
@@ -521,6 +523,7 @@ impl HubController {
             person_mail_index: PersonMailIndex::default(),
             person_sheet: None,
             sip_registrar: Box::new(FakeSipRegistrar::default()),
+            hub_window_visible: true,
             tray: None,
             hotkeys: None,
             teams_runtime: None,
@@ -8905,6 +8908,137 @@ while True:
         let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
         hub.resolve_interface_language("de");
         assert_eq!(hub.meeting_stage_microphone_label(), "Mikrofon");
+    }
+
+    #[test]
+    fn shortcuts_stay_mute_answer_and_hangup_and_ctrl_k_stays_unbound() {
+        use xbabel_core::{HotkeyId, RecordingHotkeys, TrayPointer, tray_pointer_decision};
+
+        let keys = RecordingHotkeys::default();
+        let (mut hub, _, _) = boot_sip_hub();
+        hub.attach_hotkeys(Box::new(keys.clone()));
+        hub.install_default_call_hotkeys().expect("install");
+        hub.apply_window_visibility(tray_pointer_decision(TrayPointer::Close));
+        let bindings = keys.bindings();
+        assert_eq!(
+            bindings.iter().map(|binding| binding.id).collect::<Vec<_>>(),
+            vec![HotkeyId::Mute, HotkeyId::Answer, HotkeyId::Hangup]
+        );
+        assert!(bindings.iter().all(|binding| binding.chord != "Ctrl+K"));
+    }
+
+    #[test]
+    fn middle_click_leaves_the_window_and_the_section() {
+        use xbabel_core::{TrayPointer, tray_pointer_decision};
+
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+        hub.set_section(HubSection::Drafts);
+        hub.apply_window_visibility(tray_pointer_decision(TrayPointer::Middle));
+        assert!(hub.hub_window_visible());
+        assert_eq!(hub.section(), HubSection::Drafts);
+    }
+
+    #[test]
+    fn right_click_leaves_the_window_and_the_section() {
+        use xbabel_core::{TrayPointer, tray_pointer_decision};
+
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+        hub.set_section(HubSection::Calendar);
+        hub.apply_window_visibility(tray_pointer_decision(TrayPointer::Close));
+        hub.apply_window_visibility(tray_pointer_decision(TrayPointer::Right));
+        assert!(!hub.hub_window_visible());
+        assert_eq!(hub.section(), HubSection::Calendar);
+    }
+
+    #[test]
+    fn hiding_leaves_the_meeting_stage_up() {
+        use xbabel_core::{TrayPointer, tray_pointer_decision};
+
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+        hub.active_stage = Some(ActiveStageInfo {
+            event_id: "meet".into(),
+            title: "Standup".into(),
+            account_id: AccountId("acct".into()),
+            context: ContextKind::Work,
+            link: MeetingLink {
+                platform: MeetingPlatform::Jitsi,
+                url: "https://meet.jit.si/standup".into(),
+            },
+            started_epoch_secs: 1_700_000_000,
+            muted: false,
+        });
+        hub.apply_window_visibility(tray_pointer_decision(TrayPointer::Left { focused: true }));
+        assert!(!hub.hub_window_visible());
+        assert_eq!(
+            hub.active_stage().map(|stage| stage.event_id.as_str()),
+            Some("meet")
+        );
+        assert_eq!(
+            hub.active_stage().map(|stage| stage.title.as_str()),
+            Some("Standup")
+        );
+    }
+
+    #[test]
+    fn hiding_leaves_the_call_up() {
+        use xbabel_core::{TrayPointer, tray_pointer_decision};
+
+        let (mut hub, endpoint_id, _) = boot_sip_hub();
+        hub.place_sip_call(&endpoint_id, "sip:1002@pbx.example.test")
+            .expect("place");
+        assert_eq!(
+            hub.call_banner().map(|banner| banner.state),
+            Some(CallState::Connected)
+        );
+        hub.apply_window_visibility(tray_pointer_decision(TrayPointer::Close));
+        assert!(!hub.hub_window_visible());
+        assert_eq!(
+            hub.call_banner().map(|banner| banner.state),
+            Some(CallState::Connected)
+        );
+    }
+
+    #[test]
+    fn showing_leaves_the_hub_section() {
+        use xbabel_core::{TrayPointer, tray_pointer_decision};
+
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+        hub.set_section(HubSection::Calls);
+        hub.apply_window_visibility(tray_pointer_decision(TrayPointer::Close));
+        assert!(!hub.hub_window_visible());
+        hub.apply_window_visibility(tray_pointer_decision(TrayPointer::Left { focused: false }));
+        assert!(hub.hub_window_visible());
+        assert_eq!(hub.section(), HubSection::Calls);
+    }
+
+    #[test]
+    fn hiding_leaves_the_hub_section() {
+        use xbabel_core::{TrayPointer, TrayPointerDecision, tray_pointer_decision};
+
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+        hub.set_section(HubSection::Settings);
+        let decision = tray_pointer_decision(TrayPointer::Left { focused: true });
+        assert_eq!(decision, TrayPointerDecision::Hide);
+        hub.apply_window_visibility(decision);
+        assert_eq!(hub.section(), HubSection::Settings);
+        assert!(!hub.hub_window_visible());
+    }
+
+    #[test]
+    fn the_hub_starts_with_the_window_visible() {
+        use xbabel_core::RecordingTray;
+
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+        assert!(hub.hub_window_visible());
+        hub.attach_tray(Box::new(RecordingTray::default()));
+        hub.sync_tray();
+        assert!(hub.hub_window_visible());
     }
 
     #[test]

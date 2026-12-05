@@ -6,9 +6,9 @@
 
 **Touches:** `crates/xbabel-core/src/platform.rs`, `crates/xbabel-app/src/linux_tray.rs`, `crates/xbabel-app/src/main.rs`
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] The pointer decision the shell calls hides on a focused left click and on the close control, and shows on any other left click. The **Hub** section stays unchanged, and a **Call** or **MeetingStage** stays up.
-- [ ] A middle click does nothing. A right click is the menu and does not show or hide the window.
-- [ ] The **Hub** starts with the window visible. The shortcuts stay Mute, Answer, and Hangup, and `Ctrl+K` stays unbound.
-- [ ] Headless test on `HubController` and on that pointer decision. The test does not open a window or a session bus.
+- [x] The pointer decision the shell calls hides on a focused left click and on the close control, and shows on any other left click. The **Hub** section stays unchanged, and a **Call** or **MeetingStage** stays up.
+- [x] A middle click does nothing. A right click is the menu and does not show or hide the window.
+- [x] The **Hub** starts with the window visible. The shortcuts stay Mute, Answer, and Hangup, and `Ctrl+K` stays unbound.
+- [x] Headless test on `HubController` and on that pointer decision. The test does not open a window or a session bus.

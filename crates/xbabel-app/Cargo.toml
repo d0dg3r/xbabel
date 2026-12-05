@@ -25,6 +25,7 @@ argon2 = "0.5"
 aes-gcm = "0.10"
 rand = { workspace = true }
 gpui-kit = { workspace = true }
+raw-window-handle = "=0.6.2"
 image = { version = "0.25", default-features = false }
 notify-rust = { workspace = true }
 serde_json = { workspace = true }

@@ -50,6 +50,41 @@ pub enum TrayAction {
     FocusHub,
 }
 
+/// A pointer event the shell turns into show, hide, the menu, or nothing.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TrayPointer {
+    /// Left click. `focused` is whether the Hub window is the focused window.
+    Left { focused: bool },
+    /// The window close control.
+    Close,
+    /// Middle click. It does not show, hide, or open the menu.
+    Middle,
+    /// Right click. The shell opens the menu and leaves the window as it is.
+    Right,
+}
+
+/// What the shell does with the Hub window for one pointer event.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TrayPointerDecision {
+    Show,
+    Hide,
+    /// Middle click: the shell leaves the window as it is.
+    None,
+    /// Right click: the menu, not a show or a hide.
+    Menu,
+}
+
+/// Maps a tray pointer to show, hide, the menu, or nothing.
+/// The shell calls this. It does not change the Hub section.
+pub fn tray_pointer_decision(pointer: TrayPointer) -> TrayPointerDecision {
+    match pointer {
+        TrayPointer::Left { focused: true } | TrayPointer::Close => TrayPointerDecision::Hide,
+        TrayPointer::Left { focused: false } => TrayPointerDecision::Show,
+        TrayPointer::Middle => TrayPointerDecision::None,
+        TrayPointer::Right => TrayPointerDecision::Menu,
+    }
+}
+
 /// Platform tray surface. Production uses StatusNotifier; tests use `RecordingTray`.
 pub trait Tray {
     fn set_state(&mut self, state: TrayState);
@@ -296,6 +331,46 @@ impl UrlOpener for RecordingUrlOpener {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn focused_left_click_hides_the_hub_window() {
+        assert_eq!(
+            tray_pointer_decision(TrayPointer::Left { focused: true }),
+            TrayPointerDecision::Hide
+        );
+    }
+
+    #[test]
+    fn unfocused_left_click_shows_the_hub_window() {
+        assert_eq!(
+            tray_pointer_decision(TrayPointer::Left { focused: false }),
+            TrayPointerDecision::Show
+        );
+    }
+
+    #[test]
+    fn close_control_hides_the_hub_window() {
+        assert_eq!(
+            tray_pointer_decision(TrayPointer::Close),
+            TrayPointerDecision::Hide
+        );
+    }
+
+    #[test]
+    fn middle_click_does_nothing() {
+        assert_eq!(
+            tray_pointer_decision(TrayPointer::Middle),
+            TrayPointerDecision::None
+        );
+    }
+
+    #[test]
+    fn right_click_is_the_menu_and_does_not_show_or_hide() {
+        assert_eq!(
+            tray_pointer_decision(TrayPointer::Right),
+            TrayPointerDecision::Menu
+        );
+    }
 
     #[test]
     fn authorization_url_is_handed_to_the_opener() {

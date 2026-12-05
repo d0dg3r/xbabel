@@ -33,6 +33,7 @@ use gpui_kit::component::{
 };
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
+use raw_window_handle::{HasDisplayHandle, HasWindowHandle, RawDisplayHandle, RawWindowHandle};
 use std::cell::Cell;
 use std::time::Duration as StdDuration;
 use xbabel_calendar::caldav::{CalDavPreset, discover_caldav_sources};
@@ -103,6 +104,9 @@ enum EditorLinkMode {
 
 struct XbabelHubView {
     hub: HubController,
+    /// The operating system reports this Hub window as focused.
+    window_focused: bool,
+    _window_activation: Subscription,
     _tokio_runtime: std::sync::Arc<tokio::runtime::Runtime>,
     paths: XdgPaths,
     focus_handle: FocusHandle,
@@ -353,8 +357,24 @@ impl XbabelHubView {
                 }
             },
         );
+        let window_focused = window.is_window_active();
+        let window_activation = cx.observe_window_activation(window, |view, window, _cx| {
+            view.window_focused = window.is_window_active();
+        });
+        let hub_view = cx.entity();
+        window.on_window_should_close(cx, move |window, cx| {
+            hub_view.update(cx, |view, _cx| {
+                let decision = xbabel_core::tray_pointer_decision(xbabel_core::TrayPointer::Close);
+                view.hub.apply_window_visibility(decision);
+                view.window_focused = false;
+            });
+            withdraw_hub_window(window);
+            false
+        });
         let mut view = Self {
             hub,
+            window_focused,
+            _window_activation: window_activation,
             _tokio_runtime: tokio_runtime,
             paths,
             focus_handle,
@@ -430,7 +450,9 @@ impl XbabelHubView {
                             view.hub.apply_live_teams_event(next);
                         }
                         view.sync_call_pictures(cx);
-                        cx.notify();
+                        if view.hub.hub_window_visible() {
+                            cx.notify();
+                        }
                     })
                     .is_ok();
                 if !keep_going {
@@ -477,9 +499,10 @@ impl XbabelHubView {
                         if day_changed {
                             view.noted_local_day = now.date_naive();
                         }
+                        let mut present = false;
                         if view.hub.older_chats_label().is_some() {
                             view.hub.continue_older_conversations();
-                            cx.notify();
+                            present = true;
                         }
                         if view.hub.active_stage().is_some()
                             || view.hub.call_video_account().is_some()
@@ -487,26 +510,28 @@ impl XbabelHubView {
                             || ticks.is_multiple_of(30)
                             || day_changed
                         {
-                            cx.notify();
+                            present = true;
                         }
                         if ticks.is_multiple_of(15) {
                             view.poll_and_notify_reminders(cx);
                         }
-                        let raise_hub =
-                            linux_tray::take_status_notifier_actions()
-                                .into_iter()
-                                .any(|action| {
-                                    let focus = action == xbabel_core::TrayAction::FocusHub;
-                                    let _ = view.hub.dispatch_tray_action(action);
-                                    focus
-                                });
+                        let shell_decisions = apply_status_notifier_clicks(view);
+                        for action in linux_tray::take_status_notifier_actions() {
+                            let _ = view.hub.dispatch_tray_action(action);
+                        }
                         for id in linux_hotkeys::take_portal_shortcut_presses() {
                             let _ = view.hub.dispatch_hotkey(id);
                         }
                         linux_hotkeys::apply_portal_grant(&mut view.hub);
                         view.hub.sync_tray();
-                        if raise_hub {
-                            cx.activate(true);
+                        let entity_id = cx.entity_id();
+                        let _ = cx.with_window(entity_id, |window, cx| {
+                            for decision in shell_decisions {
+                                apply_hub_window_on_shell(window, cx, decision);
+                            }
+                        });
+                        if view.hub.hub_window_visible() && present {
+                            cx.notify();
                         }
                     })
                     .is_ok();
@@ -1884,6 +1909,122 @@ fn event_falls_on_day(ev: &UnifiedEvent, day: NaiveDate) -> bool {
         (Some(s), Some(e)) => day >= s && day <= e,
         _ => false,
     }
+}
+
+fn apply_status_notifier_clicks(view: &mut XbabelHubView) -> Vec<xbabel_core::TrayPointerDecision> {
+    let mut decisions = Vec::new();
+    for click in linux_tray::take_status_notifier_clicks() {
+        let focused = view.hub.hub_window_visible() && view.window_focused;
+        let pointer = match click {
+            linux_tray::StatusNotifierClick::Left => xbabel_core::TrayPointer::Left { focused },
+            linux_tray::StatusNotifierClick::Middle => xbabel_core::TrayPointer::Middle,
+            linux_tray::StatusNotifierClick::Right => xbabel_core::TrayPointer::Right,
+        };
+        let decision = xbabel_core::tray_pointer_decision(pointer);
+        view.hub.apply_window_visibility(decision);
+        match decision {
+            xbabel_core::TrayPointerDecision::Show => view.window_focused = true,
+            xbabel_core::TrayPointerDecision::Hide => view.window_focused = false,
+            xbabel_core::TrayPointerDecision::Menu | xbabel_core::TrayPointerDecision::None => {}
+        }
+        decisions.push(decision);
+    }
+    decisions
+}
+
+fn apply_hub_window_on_shell(
+    window: &mut Window,
+    cx: &mut App,
+    decision: xbabel_core::TrayPointerDecision,
+) {
+    match decision {
+        xbabel_core::TrayPointerDecision::Show => {
+            map_hub_window(window);
+            window.activate_window();
+            window.refresh();
+            cx.activate(true);
+        }
+        xbabel_core::TrayPointerDecision::Hide => withdraw_hub_window(window),
+        xbabel_core::TrayPointerDecision::Menu | xbabel_core::TrayPointerDecision::None => {}
+    }
+}
+
+/// Withdraws the mapped window so the taskbar or dock drops its button.
+/// Minimize is the wrong gesture: the button would stay.
+fn withdraw_hub_window(window: &Window) {
+    let Ok(window_handle) = HasWindowHandle::window_handle(window) else {
+        return;
+    };
+    let Ok(display_handle) = HasDisplayHandle::display_handle(window) else {
+        return;
+    };
+    match (window_handle.as_raw(), display_handle.as_raw()) {
+        (RawWindowHandle::Xcb(win), RawDisplayHandle::Xcb(display)) => {
+            let Some(connection) = display.connection else {
+                return;
+            };
+            unsafe {
+                xcb_unmap_window(connection.as_ptr(), win.window.get());
+                xcb_flush(connection.as_ptr());
+            }
+        }
+        (RawWindowHandle::Wayland(win), RawDisplayHandle::Wayland(display)) => {
+            // A null buffer unmaps an xdg_toplevel. The taskbar entry goes with it.
+            unsafe {
+                wl_proxy_marshal(
+                    win.surface.as_ptr(),
+                    WL_SURFACE_ATTACH,
+                    std::ptr::null_mut::<std::ffi::c_void>(),
+                    0_i32,
+                    0_i32,
+                );
+                wl_proxy_marshal(win.surface.as_ptr(), WL_SURFACE_COMMIT);
+                wl_display_flush(display.display.as_ptr());
+            }
+        }
+        _ => {}
+    }
+}
+
+fn map_hub_window(window: &Window) {
+    let Ok(window_handle) = HasWindowHandle::window_handle(window) else {
+        return;
+    };
+    let Ok(display_handle) = HasDisplayHandle::display_handle(window) else {
+        return;
+    };
+    if let (RawWindowHandle::Xcb(win), RawDisplayHandle::Xcb(display)) =
+        (window_handle.as_raw(), display_handle.as_raw())
+    {
+        let Some(connection) = display.connection else {
+            return;
+        };
+        unsafe {
+            xcb_map_window(connection.as_ptr(), win.window.get());
+            xcb_flush(connection.as_ptr());
+        }
+    }
+}
+
+const WL_SURFACE_ATTACH: u32 = 1;
+const WL_SURFACE_COMMIT: u32 = 6;
+
+#[repr(C)]
+struct XcbVoidCookie {
+    _sequence: u32,
+}
+
+#[link(name = "xcb")]
+unsafe extern "C" {
+    fn xcb_unmap_window(connection: *mut std::ffi::c_void, window: u32) -> XcbVoidCookie;
+    fn xcb_map_window(connection: *mut std::ffi::c_void, window: u32) -> XcbVoidCookie;
+    fn xcb_flush(connection: *mut std::ffi::c_void) -> i32;
+}
+
+#[link(name = "wayland-client")]
+unsafe extern "C" {
+    fn wl_proxy_marshal(proxy: *mut std::ffi::c_void, opcode: u32, ...);
+    fn wl_display_flush(display: *mut std::ffi::c_void) -> i32;
 }
 
 fn format_event_time(hub: &HubController, ev: &UnifiedEvent) -> String {

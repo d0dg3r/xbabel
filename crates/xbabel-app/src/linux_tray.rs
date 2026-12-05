@@ -28,9 +28,27 @@ fn pending_actions() -> &'static Mutex<Vec<TrayAction>> {
     &PENDING
 }
 
-/// Tray clicks waiting for the Hub poll. Empty when no StatusNotifier is connected.
+/// A StatusNotifier pointer. The shell maps it with the Hub window focus.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum StatusNotifierClick {
+    Left,
+    Middle,
+    Right,
+}
+
+fn pending_clicks() -> &'static Mutex<Vec<StatusNotifierClick>> {
+    static PENDING: Mutex<Vec<StatusNotifierClick>> = Mutex::new(Vec::new());
+    &PENDING
+}
+
+/// Tray menu rows waiting for the Hub poll. Empty when no StatusNotifier is connected.
 pub fn take_status_notifier_actions() -> Vec<TrayAction> {
     std::mem::take(&mut pending_actions().lock().expect("tray actions"))
+}
+
+/// Tray pointer clicks waiting for the Hub poll. Empty when no StatusNotifier is connected.
+pub fn take_status_notifier_clicks() -> Vec<StatusNotifierClick> {
+    std::mem::take(&mut pending_clicks().lock().expect("tray clicks"))
 }
 
 #[cfg(test)]
@@ -327,11 +345,11 @@ fn reply_to_call(
     if member == "Ping" {
         return method_return(stream, serial, message.serial, "", &[]);
     }
-    if member == "Activate" || member == "ContextMenu" || member == "SecondaryActivate" {
-        pending_actions()
+    if let Some(click) = status_notifier_click(member) {
+        pending_clicks()
             .lock()
-            .expect("tray actions")
-            .push(TrayAction::FocusHub);
+            .expect("tray clicks")
+            .push(click);
         return method_return(stream, serial, message.serial, "", &[]);
     }
     if member == "GetLayout" {
@@ -384,6 +402,15 @@ fn reply_to_call(
         return method_return(stream, serial, message.serial, "sa{sv}as", &body);
     }
     unknown_method(stream, serial, message.serial)
+}
+
+fn status_notifier_click(member: &str) -> Option<StatusNotifierClick> {
+    match member {
+        "Activate" => Some(StatusNotifierClick::Left),
+        "SecondaryActivate" => Some(StatusNotifierClick::Middle),
+        "ContextMenu" => Some(StatusNotifierClick::Right),
+        _ => None,
+    }
 }
 
 const MENU_PATH: &str = "/StatusNotifierItem/Menu";
@@ -705,9 +732,37 @@ mod tests {
             &activate_body(),
         );
         assert_eq!(
-            super::take_status_notifier_actions(),
-            vec![TrayAction::FocusHub]
+            super::take_status_notifier_clicks(),
+            vec![super::StatusNotifierClick::Left]
         );
+        assert!(super::take_status_notifier_actions().is_empty());
+        let _ = menu_call(
+            &mut client,
+            &mut serial,
+            super::ITEM_PATH,
+            super::ITEM_INTERFACE,
+            "SecondaryActivate",
+            "is",
+            &activate_body(),
+        );
+        assert_eq!(
+            super::take_status_notifier_clicks(),
+            vec![super::StatusNotifierClick::Middle]
+        );
+        let _ = menu_call(
+            &mut client,
+            &mut serial,
+            super::ITEM_PATH,
+            super::ITEM_INTERFACE,
+            "ContextMenu",
+            "is",
+            &activate_body(),
+        );
+        assert_eq!(
+            super::take_status_notifier_clicks(),
+            vec![super::StatusNotifierClick::Right]
+        );
+        assert!(super::take_status_notifier_actions().is_empty());
     }
 
     fn menu_call(

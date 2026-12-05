@@ -1002,6 +1002,20 @@ impl HubController {
         self.dispatch_tray_action(action)
     }
 
+    /// The Hub window starts visible. Attaching the tray does not hide it.
+    pub fn hub_window_visible(&self) -> bool {
+        self.hub_window_visible
+    }
+
+    /// Show and hide change only whether the Hub window is visible.
+    pub fn apply_window_visibility(&mut self, decision: xbabel_core::TrayPointerDecision) {
+        match decision {
+            xbabel_core::TrayPointerDecision::Show => self.hub_window_visible = true,
+            xbabel_core::TrayPointerDecision::Hide => self.hub_window_visible = false,
+            xbabel_core::TrayPointerDecision::Menu | xbabel_core::TrayPointerDecision::None => {}
+        }
+    }
+
     #[cfg_attr(not(test), allow(dead_code))]
     pub fn sync_tray(&mut self) {
         let state = match self.call_banner.as_ref().map(|b| b.state) {
