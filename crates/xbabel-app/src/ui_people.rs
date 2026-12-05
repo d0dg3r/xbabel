@@ -117,6 +117,30 @@ impl XbabelHubView {
         let path_buttons = self.hub.person_path_buttons();
 
         let mut list = v_flex().gap_1().w_full();
+        if let Some(person_id) = &sheet.person_id {
+            for (index, source) in self
+                .hub
+                .person_address_book_source_fields(person_id)
+                .into_iter()
+                .enumerate()
+            {
+                let detail = format!(
+                    "{}  {}  {}",
+                    source.source_name,
+                    source.emails.join(", "),
+                    source.phones.join(", ")
+                );
+                list = list.child(
+                    div()
+                        .id(SharedString::from(format!(
+                            "person-source-{index}-{}",
+                            source.source_id
+                        )))
+                        .child(Self::shell_text(body_face, source.display_name))
+                        .child(Self::shell_text(meta, detail)),
+                );
+            }
+        }
         if let Some(reason) = &sheet.empty_reason {
             list = list.child(
                 div()

@@ -181,6 +181,100 @@ impl PersonMailIndex {
 
     pub fn ingest_address_book(&mut self, entries: Vec<AddressBookEntry>) {
         self.address_book_entries = entries;
+        self.rebuild_people_from_address_book();
+    }
+
+    /// Add one **AddressBookSource** entry and merge again. Other entries stay.
+    pub fn insert_address_book_entry(&mut self, entry: AddressBookEntry) {
+        self.address_book_entries.push(entry);
+        self.rebuild_people_from_address_book();
+    }
+
+    /// Replace one source's entry that already carries one of `previous_emails`.
+    pub fn replace_address_book_entry(
+        &mut self,
+        source_id: &str,
+        previous_emails: &[String],
+        entry: AddressBookEntry,
+    ) {
+        if let Some(existing) = self.address_book_entries.iter_mut().find(|item| {
+            item.source_id == source_id
+                && item
+                    .emails
+                    .iter()
+                    .any(|email| previous_emails.iter().any(|previous| previous == email))
+        }) {
+            *existing = entry;
+        }
+        self.rebuild_people_from_address_book();
+    }
+
+    /// Drop one source's entry identified by a normalized email. Other entries stay.
+    /// A **Person** identified by remaining mail keeps the **Context** of that mail.
+    pub fn remove_address_book_entry(&mut self, source_id: &str, email: &str) {
+        let normalized = normalize_email(email);
+        let previous_people = self.people.clone();
+        self.address_book_entries.retain(|entry| {
+            !(entry.source_id == source_id
+                && entry
+                    .emails
+                    .iter()
+                    .any(|item| normalize_email(item) == normalized))
+        });
+        let (people, contexts) = merge_address_book_entries(self.address_book_entries.clone());
+        self.people = people;
+        self.contexts_by_person = contexts;
+        let remaining_mail_emails: HashSet<String> =
+            self.messages.iter().flat_map(linkable_addresses).collect();
+        let mut present_emails: HashSet<String> = self
+            .people
+            .iter()
+            .flat_map(|person| person.emails.iter().cloned())
+            .collect();
+        for person in previous_people {
+            let identified_by_mail = person
+                .emails
+                .iter()
+                .any(|email| remaining_mail_emails.contains(email));
+            if !identified_by_mail {
+                continue;
+            }
+            if person
+                .emails
+                .iter()
+                .any(|email| present_emails.contains(email))
+            {
+                continue;
+            }
+            for email in &person.emails {
+                present_emails.insert(email.clone());
+            }
+            let mail_contexts = self.contexts_from_mail(&person.emails);
+            self.contexts_by_person
+                .entry(person.id.clone())
+                .or_default()
+                .extend(mail_contexts);
+            self.people.push(person);
+        }
+        self.people
+            .sort_by(|left, right| left.id.0.cmp(&right.id.0));
+        self.apply_local_anchors();
+        self.recompute_links();
+    }
+
+    fn contexts_from_mail(&self, emails: &[String]) -> HashSet<ContextKind> {
+        self.messages
+            .iter()
+            .filter(|message| {
+                linkable_addresses(message)
+                    .iter()
+                    .any(|address| emails.iter().any(|email| email == address))
+            })
+            .map(|message| message.context)
+            .collect()
+    }
+
+    fn rebuild_people_from_address_book(&mut self) {
         let (people, contexts) = merge_address_book_entries(self.address_book_entries.clone());
         self.people = people;
         self.contexts_by_person = contexts;

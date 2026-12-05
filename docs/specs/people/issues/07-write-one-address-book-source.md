@@ -6,9 +6,9 @@
 
 **Touches:** `crates/xbabel-core/src/contracts.rs`, `crates/xbabel-app/src/controller/people.rs`, `crates/xbabel-app/src/ui_people.rs`
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] The **Hub** «Neu» writes one switched-on **AddressBookSource** and creates the **Person** in that source's **Context**. The recorded write is that source plus the name, emails, and phones. Missing email or cancel records no write. Other sources stay unchanged.
-- [ ] The **Hub** can add, replace, or remove one source's entry for an existing **Person**. The card shows that source's own fields. A switched-off source cannot be written. Editing one source does not write the others.
-- [ ] The **Person** stays while another **AddressBookSource**, remaining mail, or a local save still identifies her, and leaves the list when the last anchor is removed. Saving a **DirectoryPerson** still records no **AddressBookSource** write.
-- [ ] Headless test on `HubController` with a fake address-book provider that records each write. The test does not open a browser or put a token on disk.
+- [x] The **Hub** «Neu» writes one switched-on **AddressBookSource** and creates the **Person** in that source's **Context**. The recorded write is that source plus the name, emails, and phones. Missing email or cancel records no write. Other sources stay unchanged.
+- [x] The **Hub** can add, replace, or remove one source's entry for an existing **Person**. The card shows that source's own fields. A switched-off source cannot be written. Editing one source does not write the others.
+- [x] The **Person** stays while another **AddressBookSource**, remaining mail, or a local save still identifies her, and leaves the list when the last anchor is removed. Saving a **DirectoryPerson** still records no **AddressBookSource** write.
+- [x] Headless test on `HubController` with a fake address-book provider that records each write. The test does not open a browser or put a token on disk.
