@@ -244,7 +244,7 @@ impl XbabelHubView {
                 }
                 InputEvent::Change | InputEvent::PressEnter { .. } => {
                     let query = input.read(cx).value().to_string();
-                    let _ = this.hub.search_directory_in_context(&query);
+                    this.hub.set_calls_people_search_text(&query);
                     cx.notify();
                 }
                 InputEvent::Blur => {}
