@@ -1037,7 +1037,14 @@ impl HubController {
                 self.dispatch_tray_action(xbabel_core::TrayAction::Hangup)?;
                 Ok(None)
             }
-            xbabel_core::TrayMenuRow::Separator => Ok(None),
+            xbabel_core::TrayMenuRow::Separator
+            | xbabel_core::TrayMenuRow::Presence { .. } => Ok(None),
+            xbabel_core::TrayMenuRow::PresenceChoice { status } => {
+                if !self.call_locks_presence() {
+                    self.publish_presence_choice(*status)?;
+                }
+                Ok(None)
+            }
             xbabel_core::TrayMenuRow::Settings { .. } => {
                 self.set_section(HubSection::Settings);
                 Ok(Some(xbabel_core::TrayShellRequest::Show))
@@ -1076,6 +1083,9 @@ impl HubController {
                 id: event_id,
                 label: title,
             });
+        }
+        if let Some(presence) = self.tray_presence_menu_row() {
+            menu.push(presence);
         }
         let actions = self.call_actions();
         if actions.answer {
@@ -1125,6 +1135,167 @@ impl HubController {
             },
             tooltip: "xbabel",
             menu,
+        }
+    }
+
+    /// Presence submenu for connected Accounts that can accept a choice.
+    /// QuietHours stay off this menu.
+    fn tray_presence_menu_row(&self) -> Option<xbabel_core::TrayMenuRow> {
+        let publishing = self.presence_providers.iter().any(|provider| {
+            provider.accepts_presence_choice() && self.account_is_connected(provider.account_id())
+        });
+        if !publishing {
+            return None;
+        }
+        let title = match self.interface_language {
+            InterfaceLanguage::German => "Erreichbarkeit",
+            InterfaceLanguage::English => "Presence",
+        };
+        let locked = self.call_locks_presence();
+        let agreed = if locked {
+            None
+        } else {
+            self.presence_choice
+                .or_else(|| self.agreed_publishing_presence())
+        };
+        let mut choices = Vec::new();
+        if locked {
+            choices.push(xbabel_core::TrayPresenceChoice {
+                status: PresenceStatus::InCall,
+                label: self.presence_label(PresenceStatus::InCall).to_string(),
+                marked: true,
+                locked: true,
+            });
+        }
+        choices.extend(
+            [
+                PresenceStatus::Available,
+                PresenceStatus::Busy,
+                PresenceStatus::Away,
+                PresenceStatus::Offline,
+            ]
+            .into_iter()
+            .map(|status| xbabel_core::TrayPresenceChoice {
+                status,
+                label: self.presence_label(status).to_string(),
+                marked: agreed == Some(status),
+                locked,
+            }),
+        );
+        Some(xbabel_core::TrayMenuRow::Presence {
+            title: title.to_string(),
+            choices,
+        })
+    }
+
+    pub(super) fn set_call_banner(&mut self, banner: Option<CallBanner>) {
+        let was_locked = self.call_locks_presence();
+        self.call_banner = banner;
+        let now_locked = self.call_locks_presence();
+        if !was_locked && now_locked {
+            self.presence_before_call = Some(self.agreed_publishing_presence());
+            self.presence_choice = None;
+        } else if was_locked
+            && !now_locked
+            && let Some(Some(choice)) = self.presence_before_call.take()
+        {
+            let _ = self.publish_presence_choice(choice);
+        }
+    }
+
+    fn call_locks_presence(&self) -> bool {
+        self.call_banner.as_ref().is_some_and(|banner| {
+            matches!(
+                banner.state,
+                CallState::RingingIncoming | CallState::Dialing | CallState::Connected
+            )
+        })
+    }
+
+    fn agreed_publishing_presence(&self) -> Option<PresenceStatus> {
+        let mut agreed = None;
+        for provider in &self.presence_providers {
+            if !provider.accepts_presence_choice()
+                || !self.account_is_connected(provider.account_id())
+            {
+                continue;
+            }
+            let Ok(status) = provider.current_presence() else {
+                return None;
+            };
+            if !matches!(
+                status,
+                PresenceStatus::Available
+                    | PresenceStatus::Busy
+                    | PresenceStatus::Away
+                    | PresenceStatus::Offline
+            ) {
+                return None;
+            }
+            match agreed {
+                None => agreed = Some(status),
+                Some(current) if current == status => {}
+                Some(_) => return None,
+            }
+        }
+        agreed
+    }
+
+    fn publish_presence_choice(&mut self, choice: PresenceStatus) -> Result<(), ProviderError> {
+        let targets: Vec<AccountId> = self
+            .presence_providers
+            .iter()
+            .filter(|provider| {
+                provider.accepts_presence_choice()
+                    && self.account_is_connected(provider.account_id())
+            })
+            .map(|provider| provider.account_id().clone())
+            .collect();
+        let mut accepted = 0usize;
+        let mut rejected = Vec::new();
+        for account_id in targets {
+            let label = self.account_display_name(&account_id);
+            let result = self
+                .presence_providers
+                .iter_mut()
+                .find(|provider| provider.account_id() == &account_id)
+                .map(|provider| provider.accept_presence_choice(choice));
+            match result {
+                Some(Ok(())) => accepted += 1,
+                Some(Err(_)) => rejected.push(label),
+                None => {}
+            }
+        }
+        if accepted > 0 {
+            self.presence_choice = Some(choice);
+        } else if !rejected.is_empty() {
+            self.presence_choice = None;
+        }
+        if rejected.is_empty() {
+            self.chat_error = None;
+        } else {
+            self.chat_error = Some(self.presence_choice_rejected_source(&rejected));
+        }
+        Ok(())
+    }
+
+    fn presence_choice_rejected_source(&self, labels: &[String]) -> String {
+        let named = labels
+            .iter()
+            .map(|label| format!("«{label}»"))
+            .collect::<Vec<_>>()
+            .join("\n");
+        format!("presence choice rejected:\n{named}")
+    }
+
+    fn account_is_connected(&self, account_id: &AccountId) -> bool {
+        match self.observed_health.get(account_id) {
+            Some(SessionHealth::Connected) => true,
+            Some(_) => false,
+            None => self.chat_providers.iter().any(|provider| {
+                provider.account_id() == account_id
+                    && provider.session_health() == SessionHealth::Connected
+            }),
         }
     }
 
@@ -3322,10 +3493,10 @@ impl HubController {
             };
         }
         // Busy Account still shows the offer; accept ends the active Call, reject leaves it.
-        self.call_banner = Some(CallBanner {
+        self.set_call_banner(Some(CallBanner {
             account_id: account_id.clone(),
             state: CallState::RingingIncoming,
-        });
+        }));
         self.ringing_local_hour = Some(local_hour);
         self.incoming_on_stage = false;
         let context = self
@@ -3442,13 +3613,13 @@ impl HubController {
         self.incoming_offer = None;
         self.incoming_on_stage = false;
         if self.session_use(account_id) == SessionUse::InCall {
-            self.call_banner = Some(CallBanner {
+            self.set_call_banner(Some(CallBanner {
                 account_id: account_id.clone(),
                 state: CallState::Connected,
-            });
+            }));
             return Ok(());
         }
-        self.call_banner = None;
+        self.set_call_banner(None);
         Ok(())
     }
 
@@ -3456,7 +3627,7 @@ impl HubController {
         self.call_provider_mut(account_id)?.hangup()?;
         self.finish_call_history(account_id);
         self.outgoing_call_progress = None;
-        self.call_banner = None;
+        self.set_call_banner(None);
         self.call_started_epoch_secs = None;
         self.call_video_account = None;
         self.active_call_conversation_id = None;
@@ -4059,7 +4230,7 @@ impl HubController {
                         .as_ref()
                         .is_some_and(|banner| banner.account_id == account_id)
                     {
-                        self.call_banner = None;
+                        self.set_call_banner(None);
                         self.call_started_epoch_secs = None;
                         self.call_video_account = None;
                         self.active_call_conversation_id = None;
@@ -4176,14 +4347,14 @@ impl HubController {
                     self.incoming_offer = None;
                     self.incoming_on_stage = false;
                     if self.session_use(&account_id) == SessionUse::InCall {
-                        self.call_banner = Some(CallBanner {
+                        self.set_call_banner(Some(CallBanner {
                             account_id,
                             state: CallState::Connected,
-                        });
+                        }));
                     } else if self.call_banner.as_ref().is_some_and(|b| {
                         b.account_id == account_id && b.state == CallState::RingingIncoming
                     }) {
-                        self.call_banner = None;
+                        self.set_call_banner(None);
                         self.call_started_epoch_secs = None;
                     }
                 }
@@ -4234,10 +4405,10 @@ impl HubController {
                 self.call_started_epoch_secs = None;
                 self.call_audio_refreshed = false;
                 self.call_cameras_refreshed = false;
-                self.call_banner = Some(CallBanner {
+                self.set_call_banner(Some(CallBanner {
                     account_id,
                     state: CallState::Dialing,
-                });
+                }));
             }
             _ => {}
         }
@@ -4249,10 +4420,10 @@ impl HubController {
         }
         self.session_use
             .insert(account_id.clone(), SessionUse::InCall);
-        self.call_banner = Some(CallBanner {
+        self.set_call_banner(Some(CallBanner {
             account_id: account_id.clone(),
             state: CallState::Connected,
-        });
+        }));
         if self.call_started_epoch_secs.is_none() {
             self.call_started_epoch_secs = Some(Utc::now().timestamp());
         }
@@ -9286,7 +9457,9 @@ mod tests {
                 | TrayMenuRow::Hangup { .. }
                 | TrayMenuRow::Separator
                 | TrayMenuRow::Settings { .. }
-                | TrayMenuRow::Quit { .. } => None,
+                | TrayMenuRow::Quit { .. }
+                | TrayMenuRow::Presence { .. }
+                | TrayMenuRow::PresenceChoice { .. } => None,
             })
             .collect();
         assert_eq!(event_rows, vec![("standup".into(), "Standup".into())]);
@@ -9838,6 +10011,638 @@ mod tests {
         assert!(hub.settings_search_hits().is_empty());
     }
 
+    #[test]
+    fn tray_presence_submenu_appears_only_when_a_connected_account_can_accept() {
+        use xbabel_core::{InterfaceLanguage, PresenceStatus, SessionHealth, TrayMenuRow};
+
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+        hub.config.work_quiet_hours.enabled = true;
+        hub.config.personal_quiet_hours.enabled = true;
+        let work = AccountId("work".into());
+        hub.config.accounts.push(AccountConfig {
+            id: work.clone(),
+            display_name: "Arbeit".into(),
+            provider: ProviderKind::TeamsOrg,
+            context: ContextKind::Work,
+        });
+        hub.attach_presence_provider(Box::new(RecordingPresence::new(
+            work.clone(),
+            PresenceStatus::Available,
+            false,
+        )));
+
+        assert!(tray_presence(&hub.tray_snapshot().menu).is_none());
+
+        hub.attach_presence_provider(Box::new(RecordingPresence::new(
+            work.clone(),
+            PresenceStatus::Available,
+            true,
+        )));
+        hub.observe_session_health(&work, SessionHealth::Offline);
+        assert!(tray_presence(&hub.tray_snapshot().menu).is_none());
+
+        hub.observe_session_health(&work, SessionHealth::Connected);
+        let (title, labels) = tray_presence(&hub.tray_snapshot().menu).expect("submenu");
+        assert_eq!(title, "Erreichbarkeit");
+        assert_eq!(
+            labels,
+            vec![
+                (PresenceStatus::Available, "Verfügbar".to_string()),
+                (PresenceStatus::Busy, "Beschäftigt".to_string()),
+                (PresenceStatus::Away, "Abwesend".to_string()),
+                (PresenceStatus::Offline, "Offline".to_string()),
+            ]
+        );
+        assert!(presence_menu_has_no_quiet_hours(&hub));
+        assert!(matches!(
+            hub.tray_snapshot().menu.as_slice(),
+            [
+                TrayMenuRow::Presence { .. },
+                TrayMenuRow::Separator,
+                TrayMenuRow::Settings { .. },
+                TrayMenuRow::Quit { .. },
+            ]
+        ));
+
+        hub.set_interface_language(InterfaceLanguage::English)
+            .expect("english");
+        let (title, labels) = tray_presence(&hub.tray_snapshot().menu).expect("submenu");
+        assert_eq!(title, "Presence");
+        assert_eq!(
+            labels,
+            vec![
+                (PresenceStatus::Available, "Available".to_string()),
+                (PresenceStatus::Busy, "Busy".to_string()),
+                (PresenceStatus::Away, "Away".to_string()),
+                (PresenceStatus::Offline, "Offline".to_string()),
+            ]
+        );
+        assert!(presence_menu_has_no_quiet_hours(&hub));
+    }
+
+    #[test]
+    fn tray_presence_marks_one_choice_only_when_publishing_accounts_agree() {
+        use xbabel_core::{PresenceStatus, SessionHealth, TrayMenuRow};
+
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+        let work = AccountId("work".into());
+        let personal = AccountId("personal".into());
+        let observe = AccountId("observe".into());
+        for (id, name) in [
+            (work.clone(), "Arbeit"),
+            (personal.clone(), "Privat"),
+            (observe.clone(), "Nur lesen"),
+        ] {
+            hub.config.accounts.push(AccountConfig {
+                id,
+                display_name: name.into(),
+                provider: ProviderKind::TeamsOrg,
+                context: ContextKind::Work,
+            });
+        }
+        let (work_presence, work_state) =
+            RecordingPresence::sharing(work.clone(), PresenceStatus::Available, true);
+        let (personal_presence, personal_state) =
+            RecordingPresence::sharing(personal.clone(), PresenceStatus::Busy, true);
+        let (observe_presence, observe_state) =
+            RecordingPresence::sharing(observe.clone(), PresenceStatus::Offline, false);
+        hub.attach_presence_provider(Box::new(work_presence));
+        hub.attach_presence_provider(Box::new(personal_presence));
+        hub.attach_presence_provider(Box::new(observe_presence));
+        for id in [&work, &personal, &observe] {
+            hub.observe_session_health(id, SessionHealth::Connected);
+        }
+
+        assert_eq!(
+            presence_marks(&hub.tray_snapshot().menu),
+            vec![
+                (PresenceStatus::Available, false),
+                (PresenceStatus::Busy, false),
+                (PresenceStatus::Away, false),
+                (PresenceStatus::Offline, false),
+            ]
+        );
+
+        personal_state.borrow_mut().status = PresenceStatus::Available;
+        assert_eq!(
+            presence_marks(&hub.tray_snapshot().menu),
+            vec![
+                (PresenceStatus::Available, true),
+                (PresenceStatus::Busy, false),
+                (PresenceStatus::Away, false),
+                (PresenceStatus::Offline, false),
+            ]
+        );
+
+        let request = hub
+            .choose_tray_row(&TrayMenuRow::PresenceChoice {
+                status: PresenceStatus::Away,
+            })
+            .expect("pick");
+        assert_eq!(request, None);
+        assert_eq!(work_state.borrow().status, PresenceStatus::Away);
+        assert_eq!(personal_state.borrow().status, PresenceStatus::Away);
+        assert_eq!(observe_state.borrow().status, PresenceStatus::Offline);
+        assert_eq!(
+            presence_marks(&hub.tray_snapshot().menu),
+            vec![
+                (PresenceStatus::Available, false),
+                (PresenceStatus::Busy, false),
+                (PresenceStatus::Away, true),
+                (PresenceStatus::Offline, false),
+            ]
+        );
+    }
+
+    #[test]
+    fn tray_presence_locks_during_a_call_and_stays_usable_for_a_meeting_stage() {
+        use chrono::Local;
+        use xbabel_core::{CallState, MeetingLink, MeetingPlatform, PresenceStatus, TrayMenuRow, UnifiedEvent};
+
+        let (mut hub, state) = hub_with_publishing_presence(PresenceStatus::Busy);
+        let work = AccountId("work".into());
+        hub.receive_incoming_call(&work, 10);
+        assert_eq!(
+            hub.call_banner().map(|banner| banner.state),
+            Some(CallState::RingingIncoming)
+        );
+        assert_eq!(
+            presence_choice_rows(&hub.tray_snapshot().menu),
+            locked_in_call_rows("Im Call", "Verfügbar", "Beschäftigt", "Abwesend", "Offline")
+        );
+        hub.choose_tray_row(&TrayMenuRow::PresenceChoice {
+            status: PresenceStatus::Available,
+        })
+        .expect("locked pick");
+        assert_eq!(state.borrow().status, PresenceStatus::Busy);
+        assert_eq!(
+            hub.call_banner().map(|banner| banner.state),
+            Some(CallState::RingingIncoming)
+        );
+
+        hub.apply_reported_call(work.clone(), Some(CallState::Dialing));
+        assert_eq!(
+            presence_choice_rows(&hub.tray_snapshot().menu),
+            locked_in_call_rows("Im Call", "Verfügbar", "Beschäftigt", "Abwesend", "Offline")
+        );
+
+        hub.apply_reported_call(work, Some(CallState::Connected));
+        assert_eq!(
+            presence_choice_rows(&hub.tray_snapshot().menu),
+            locked_in_call_rows("Im Call", "Verfügbar", "Beschäftigt", "Abwesend", "Offline")
+        );
+        hub.set_interface_language(xbabel_core::InterfaceLanguage::English)
+            .expect("english");
+        assert_eq!(
+            presence_choice_rows(&hub.tray_snapshot().menu),
+            locked_in_call_rows("In Call", "Available", "Busy", "Away", "Offline")
+        );
+        hub.choose_tray_row(&TrayMenuRow::PresenceChoice {
+            status: PresenceStatus::Away,
+        })
+        .expect("locked pick");
+        assert_eq!(state.borrow().status, PresenceStatus::Busy);
+        assert_eq!(
+            hub.call_banner().map(|banner| banner.state),
+            Some(CallState::Connected)
+        );
+
+        let (mut stage_hub, stage_state) = hub_with_publishing_presence(PresenceStatus::Busy);
+        let now = Local::now().timestamp();
+        stage_hub.cached_events.push(UnifiedEvent {
+            id: "standup".into(),
+            title: "Standup".into(),
+            start_epoch_secs: now - 30,
+            end_epoch_secs: now + 3_600,
+            meeting_links: vec![MeetingLink {
+                platform: MeetingPlatform::Jitsi,
+                url: "https://meet.jit.si/standup".into(),
+            }],
+            ..UnifiedEvent::default()
+        });
+        stage_hub.join_event_meeting("standup", now).expect("join");
+        assert!(stage_hub.active_stage().is_some());
+        assert!(stage_hub.call_banner().is_none());
+        assert_eq!(
+            presence_choice_rows(&stage_hub.tray_snapshot().menu),
+            vec![
+                (PresenceStatus::Available, "Verfügbar".into(), false, false),
+                (PresenceStatus::Busy, "Beschäftigt".into(), true, false),
+                (PresenceStatus::Away, "Abwesend".into(), false, false),
+                (PresenceStatus::Offline, "Offline".into(), false, false),
+            ]
+        );
+        stage_hub
+            .choose_tray_row(&TrayMenuRow::PresenceChoice {
+                status: PresenceStatus::Away,
+            })
+            .expect("usable pick");
+        assert_eq!(stage_state.borrow().status, PresenceStatus::Away);
+    }
+
+    #[test]
+    fn tray_presence_restores_the_pre_call_agreement_only_in_the_running_hub() {
+        use xbabel_core::PresenceStatus;
+
+        let (mut agreed, work_state, personal_state) =
+            publishing_pair(PresenceStatus::Away, PresenceStatus::Away);
+        let work = AccountId("work".into());
+        agreed.attach_call_provider(Box::new(StubCall {
+            account_id: work.clone(),
+        }));
+        agreed.receive_incoming_call(&work, 10);
+        assert!(presence_choice_rows(&agreed.tray_snapshot().menu)
+            .iter()
+            .any(|(status, _, marked, locked)| {
+                *status == PresenceStatus::InCall && *marked && *locked
+            }));
+        work_state.borrow_mut().status = PresenceStatus::InCall;
+        personal_state.borrow_mut().status = PresenceStatus::InCall;
+        agreed.reject_call(&work).expect("end");
+        assert!(agreed.call_banner().is_none());
+        assert_eq!(work_state.borrow().status, PresenceStatus::Away);
+        assert_eq!(personal_state.borrow().status, PresenceStatus::Away);
+        assert_eq!(
+            presence_choice_rows(&agreed.tray_snapshot().menu),
+            vec![
+                (PresenceStatus::Available, "Verfügbar".into(), false, false),
+                (PresenceStatus::Busy, "Beschäftigt".into(), false, false),
+                (PresenceStatus::Away, "Abwesend".into(), true, false),
+                (PresenceStatus::Offline, "Offline".into(), false, false),
+            ]
+        );
+        assert_stored_configuration_has_no_presence(&agreed);
+
+        let (mut split, work_state, personal_state) =
+            publishing_pair(PresenceStatus::Available, PresenceStatus::Busy);
+        split.attach_call_provider(Box::new(StubCall {
+            account_id: work.clone(),
+        }));
+        split.receive_incoming_call(&work, 10);
+        work_state.borrow_mut().status = PresenceStatus::InCall;
+        personal_state.borrow_mut().status = PresenceStatus::InCall;
+        split.reject_call(&work).expect("end");
+        assert!(split.call_banner().is_none());
+        assert_eq!(work_state.borrow().status, PresenceStatus::InCall);
+        assert_eq!(personal_state.borrow().status, PresenceStatus::InCall);
+        assert_eq!(
+            presence_choice_rows(&split.tray_snapshot().menu),
+            vec![
+                (PresenceStatus::Available, "Verfügbar".into(), false, false),
+                (PresenceStatus::Busy, "Beschäftigt".into(), false, false),
+                (PresenceStatus::Away, "Abwesend".into(), false, false),
+                (PresenceStatus::Offline, "Offline".into(), false, false),
+            ]
+        );
+        assert_stored_configuration_has_no_presence(&split);
+    }
+
+    #[test]
+    fn tray_presence_keeps_a_partial_choice_and_names_every_rejecting_account() {
+        use xbabel_core::{InterfaceLanguage, PresenceStatus, TrayMenuRow};
+
+        let (mut split, work_state, personal_state) =
+            publishing_pair(PresenceStatus::Available, PresenceStatus::Busy);
+        work_state.borrow_mut().reject = true;
+        personal_state.borrow_mut().reject = true;
+        let request = split
+            .choose_tray_row(&TrayMenuRow::PresenceChoice {
+                status: PresenceStatus::Away,
+            })
+            .expect("pick");
+        assert_eq!(request, None);
+        assert_eq!(work_state.borrow().status, PresenceStatus::Available);
+        assert_eq!(personal_state.borrow().status, PresenceStatus::Busy);
+        assert!(
+            presence_marks(&split.tray_snapshot().menu)
+                .iter()
+                .all(|(_, marked)| !marked)
+        );
+        assert_eq!(
+            split.settings_shown_message(split.chat_error().expect("error")),
+            "Erreichbarkeit für «Arbeit» und «Privat» fehlgeschlagen"
+        );
+        let snapshot = format!("{:?}", split.tray_snapshot());
+        assert!(!snapshot.contains("fehlgeschlagen"));
+        assert!(!snapshot.contains("dialog"));
+
+        split
+            .set_interface_language(InterfaceLanguage::English)
+            .expect("english");
+        assert_eq!(
+            split.settings_shown_message(split.chat_error().expect("error")),
+            "Presence for «Arbeit» and «Privat» failed"
+        );
+
+        let (mut partial, work_state, personal_state) =
+            publishing_pair(PresenceStatus::Busy, PresenceStatus::Busy);
+        personal_state.borrow_mut().reject = true;
+        partial
+            .choose_tray_row(&TrayMenuRow::PresenceChoice {
+                status: PresenceStatus::Away,
+            })
+            .expect("pick");
+        assert_eq!(work_state.borrow().status, PresenceStatus::Away);
+        assert_eq!(personal_state.borrow().status, PresenceStatus::Busy);
+        assert_eq!(
+            presence_marks(&partial.tray_snapshot().menu),
+            vec![
+                (PresenceStatus::Available, false),
+                (PresenceStatus::Busy, false),
+                (PresenceStatus::Away, true),
+                (PresenceStatus::Offline, false),
+            ]
+        );
+        assert_eq!(
+            partial.settings_shown_message(partial.chat_error().expect("error")),
+            "Erreichbarkeit für «Privat» fehlgeschlagen"
+        );
+        assert!(!format!("{:?}", partial.tray_snapshot()).contains("fehlgeschlagen"));
+
+        let (mut agreed, work_state, personal_state) =
+            publishing_pair(PresenceStatus::Available, PresenceStatus::Available);
+        work_state.borrow_mut().reject = true;
+        personal_state.borrow_mut().reject = true;
+        agreed
+            .choose_tray_row(&TrayMenuRow::PresenceChoice {
+                status: PresenceStatus::Busy,
+            })
+            .expect("pick");
+        assert_eq!(work_state.borrow().status, PresenceStatus::Available);
+        assert_eq!(personal_state.borrow().status, PresenceStatus::Available);
+        assert_eq!(
+            presence_marks(&agreed.tray_snapshot().menu),
+            vec![
+                (PresenceStatus::Available, true),
+                (PresenceStatus::Busy, false),
+                (PresenceStatus::Away, false),
+                (PresenceStatus::Offline, false),
+            ]
+        );
+        assert_eq!(
+            agreed.settings_shown_message(agreed.chat_error().expect("error")),
+            "Erreichbarkeit für «Arbeit» und «Privat» fehlgeschlagen"
+        );
+    }
+
+    fn publishing_pair(
+        work_status: xbabel_core::PresenceStatus,
+        personal_status: xbabel_core::PresenceStatus,
+    ) -> (
+        HubController,
+        Rc<RefCell<RecordingPresenceState>>,
+        Rc<RefCell<RecordingPresenceState>>,
+    ) {
+        use xbabel_core::SessionHealth;
+
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+        let work = AccountId("work".into());
+        let personal = AccountId("personal".into());
+        for (id, name) in [(work.clone(), "Arbeit"), (personal.clone(), "Privat")] {
+            hub.config.accounts.push(AccountConfig {
+                id,
+                display_name: name.into(),
+                provider: ProviderKind::TeamsOrg,
+                context: ContextKind::Work,
+            });
+        }
+        let (work_presence, work_state) =
+            RecordingPresence::sharing(work.clone(), work_status, true);
+        let (personal_presence, personal_state) =
+            RecordingPresence::sharing(personal.clone(), personal_status, true);
+        hub.attach_presence_provider(Box::new(work_presence));
+        hub.attach_presence_provider(Box::new(personal_presence));
+        hub.observe_session_health(&work, SessionHealth::Connected);
+        hub.observe_session_health(&personal, SessionHealth::Connected);
+        (hub, work_state, personal_state)
+    }
+
+    fn assert_stored_configuration_has_no_presence(hub: &HubController) {
+        let config = serde_json::to_value(hub.config()).expect("config");
+        assert!(!json_has_presence_field(&config), "{config}");
+        let payload = hub.hub_backup_payload().expect("backup");
+        let backup: serde_json::Value = serde_json::from_slice(&payload).expect("backup json");
+        assert!(!json_has_presence_field(&backup), "{backup}");
+    }
+
+    fn json_has_presence_field(value: &serde_json::Value) -> bool {
+        match value {
+            serde_json::Value::Object(map) => {
+                map.keys().any(|key| key.to_ascii_lowercase().contains("presence"))
+                    || map.values().any(json_has_presence_field)
+            }
+            serde_json::Value::Array(items) => items.iter().any(json_has_presence_field),
+            _ => false,
+        }
+    }
+
+    struct StubCall {
+        account_id: AccountId,
+    }
+
+    impl CallProvider for StubCall {
+        fn account_id(&self) -> &AccountId {
+            &self.account_id
+        }
+
+        fn call_state(&self) -> Option<xbabel_core::CallState> {
+            None
+        }
+
+        fn place_call(&mut self, _conversation_id: &str) -> Result<(), xbabel_core::ProviderError> {
+            Ok(())
+        }
+
+        fn answer(&mut self) -> Result<(), xbabel_core::ProviderError> {
+            Ok(())
+        }
+
+        fn reject(&mut self) -> Result<(), xbabel_core::ProviderError> {
+            Ok(())
+        }
+
+        fn hangup(&mut self) -> Result<(), xbabel_core::ProviderError> {
+            Ok(())
+        }
+
+        fn set_muted(&mut self, _muted: bool) -> Result<(), xbabel_core::ProviderError> {
+            Ok(())
+        }
+    }
+
+    fn hub_with_publishing_presence(
+        status: xbabel_core::PresenceStatus,
+    ) -> (
+        HubController,
+        Rc<RefCell<RecordingPresenceState>>,
+    ) {
+        use xbabel_core::SessionHealth;
+
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+        let work = AccountId("work".into());
+        hub.config.accounts.push(AccountConfig {
+            id: work.clone(),
+            display_name: "Arbeit".into(),
+            provider: ProviderKind::TeamsOrg,
+            context: ContextKind::Work,
+        });
+        let (presence, state) = RecordingPresence::sharing(work.clone(), status, true);
+        hub.attach_presence_provider(Box::new(presence));
+        hub.observe_session_health(&work, SessionHealth::Connected);
+        (hub, state)
+    }
+
+    fn locked_in_call_rows(
+        in_call: &str,
+        available: &str,
+        busy: &str,
+        away: &str,
+        offline: &str,
+    ) -> Vec<(xbabel_core::PresenceStatus, String, bool, bool)> {
+        use xbabel_core::PresenceStatus;
+        vec![
+            (PresenceStatus::InCall, in_call.into(), true, true),
+            (PresenceStatus::Available, available.into(), false, true),
+            (PresenceStatus::Busy, busy.into(), false, true),
+            (PresenceStatus::Away, away.into(), false, true),
+            (PresenceStatus::Offline, offline.into(), false, true),
+        ]
+    }
+
+    fn presence_choice_rows(
+        menu: &[xbabel_core::TrayMenuRow],
+    ) -> Vec<(xbabel_core::PresenceStatus, String, bool, bool)> {
+        menu.iter()
+            .find_map(|row| match row {
+                xbabel_core::TrayMenuRow::Presence { choices, .. } => Some(
+                    choices
+                        .iter()
+                        .map(|choice| {
+                            (
+                                choice.status,
+                                choice.label.clone(),
+                                choice.marked,
+                                choice.locked,
+                            )
+                        })
+                        .collect(),
+                ),
+                _ => None,
+            })
+            .unwrap_or_default()
+    }
+
+    struct RecordingPresenceState {
+        status: PresenceStatus,
+        accepts: bool,
+        reject: bool,
+    }
+
+    struct RecordingPresence {
+        account_id: AccountId,
+        state: Rc<RefCell<RecordingPresenceState>>,
+    }
+
+    impl RecordingPresence {
+        fn new(account_id: AccountId, status: PresenceStatus, accepts: bool) -> Self {
+            Self::sharing(account_id, status, accepts).0
+        }
+
+        fn sharing(
+            account_id: AccountId,
+            status: PresenceStatus,
+            accepts: bool,
+        ) -> (Self, Rc<RefCell<RecordingPresenceState>>) {
+            let state = Rc::new(RefCell::new(RecordingPresenceState {
+                status,
+                accepts,
+                reject: false,
+            }));
+            (
+                Self {
+                    account_id,
+                    state: Rc::clone(&state),
+                },
+                state,
+            )
+        }
+    }
+
+    impl PresenceProvider for RecordingPresence {
+        fn account_id(&self) -> &AccountId {
+            &self.account_id
+        }
+
+        fn current_presence(&self) -> Result<PresenceStatus, xbabel_core::ProviderError> {
+            Ok(self.state.borrow().status)
+        }
+
+        fn accepts_presence_choice(&self) -> bool {
+            self.state.borrow().accepts
+        }
+
+        fn accept_presence_choice(
+            &mut self,
+            choice: PresenceStatus,
+        ) -> Result<(), xbabel_core::ProviderError> {
+            let mut state = self.state.borrow_mut();
+            if state.reject || !state.accepts {
+                return Err(xbabel_core::ProviderError::new("rejected"));
+            }
+            state.status = choice;
+            Ok(())
+        }
+    }
+
+    fn presence_marks(
+        menu: &[xbabel_core::TrayMenuRow],
+    ) -> Vec<(xbabel_core::PresenceStatus, bool)> {
+        menu.iter()
+            .find_map(|row| match row {
+                xbabel_core::TrayMenuRow::Presence { choices, .. } => Some(
+                    choices
+                        .iter()
+                        .map(|choice| (choice.status, choice.marked))
+                        .collect(),
+                ),
+                _ => None,
+            })
+            .unwrap_or_default()
+    }
+
+    fn tray_presence(
+        menu: &[xbabel_core::TrayMenuRow],
+    ) -> Option<(String, Vec<(xbabel_core::PresenceStatus, String)>)> {
+        menu.iter().find_map(|row| match row {
+            xbabel_core::TrayMenuRow::Presence { title, choices } => Some((
+                title.clone(),
+                choices
+                    .iter()
+                    .map(|choice| (choice.status, choice.label.clone()))
+                    .collect(),
+            )),
+            _ => None,
+        })
+    }
+
+    fn presence_menu_has_no_quiet_hours(hub: &HubController) -> bool {
+        let menu = hub.tray_snapshot().menu;
+        let labels = menu_labels(&menu);
+        labels.iter().all(|label| {
+            !label.contains("Ruhezeiten")
+                && !label.contains("Quiet hours")
+                && label != "QuietHours"
+        }) && tray_presence(&menu).is_some_and(|(_, choices)| {
+            choices.iter().all(|(_, label)| {
+                !label.contains("Ruhezeiten") && !label.contains("Quiet hours")
+            })
+        })
+    }
+
     fn menu_labels(menu: &[xbabel_core::TrayMenuRow]) -> Vec<String> {
         menu.iter()
             .filter_map(|row| match row {
@@ -9848,6 +10653,8 @@ mod tests {
                 | xbabel_core::TrayMenuRow::Hangup { label }
                 | xbabel_core::TrayMenuRow::Settings { label }
                 | xbabel_core::TrayMenuRow::Quit { label } => Some(label.clone()),
+                xbabel_core::TrayMenuRow::Presence { title, .. } => Some(title.clone()),
+                xbabel_core::TrayMenuRow::PresenceChoice { .. } => None,
                 xbabel_core::TrayMenuRow::Separator => None,
             })
             .collect()

@@ -46,6 +46,26 @@ impl HubController {
         self.interface_language
     }
 
+    /// The Hub error sentence when one or more Accounts reject a Presence choice.
+    fn settings_presence_choice_rejected(&self, named: &str) -> String {
+        let labels: Vec<&str> = named.split('\n').filter(|line| !line.is_empty()).collect();
+        let joined = match labels.as_slice() {
+            [] => String::new(),
+            [one] => (*one).to_string(),
+            [head @ .., last] => {
+                let and = match self.interface_language {
+                    InterfaceLanguage::German => "und",
+                    InterfaceLanguage::English => "and",
+                };
+                format!("{} {and} {last}", head.join(", "))
+            }
+        };
+        match self.interface_language {
+            InterfaceLanguage::German => format!("Erreichbarkeit für {joined} fehlgeschlagen"),
+            InterfaceLanguage::English => format!("Presence for {joined} failed"),
+        }
+    }
+
     /// Label for the tray Quit row. German is Beenden. English is Quit.
     pub fn tray_quit_label(&self) -> &'static str {
         match self.interface_language {
@@ -2842,6 +2862,9 @@ impl HubController {
     pub fn settings_shown_message(&self, message: &str) -> String {
         if let Some(sentence) = self.call_failure_sentence(message) {
             return sentence.to_string();
+        }
+        if let Some(named) = message.strip_prefix("presence choice rejected:\n") {
+            return self.settings_presence_choice_rejected(named);
         }
         if message == TEAMS_BROWSER_TARGET_MISSING_DE {
             return self.settings_teams_browser_target_missing().to_string();

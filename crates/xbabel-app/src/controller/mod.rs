@@ -222,6 +222,13 @@ pub struct HubController {
     live_typing_hints: HashMap<String, Vec<xbabel_core::TypingHint>>,
     live_participant_presence: HashMap<(AccountId, String), PresenceStatus>,
     call_banner: Option<CallBanner>,
+    /// Agreement of publishing Accounts immediately before the current Call.
+    /// Absent when no Call is up. The inner absence means they did not agree.
+    /// Lives only in the running Hub.
+    presence_before_call: Option<Option<PresenceStatus>>,
+    /// The user's Presence pick after at least one Account accepted it.
+    /// Absent when the mark follows what the publishing Accounts report.
+    presence_choice: Option<PresenceStatus>,
     call_started_epoch_secs: Option<i64>,
     /// Local hour captured when the current Call started ringing.
     ringing_local_hour: Option<u8>,
@@ -470,6 +477,8 @@ impl HubController {
             live_typing_hints: HashMap::new(),
             live_participant_presence: HashMap::new(),
             call_banner: None,
+            presence_before_call: None,
+            presence_choice: None,
             call_started_epoch_secs: None,
             ringing_local_hour: None,
             outgoing_call_progress: None,

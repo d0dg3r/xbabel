@@ -5,7 +5,7 @@ use std::process::{Child, Command, Stdio};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 
-use crate::ProviderError;
+use crate::{PresenceStatus, ProviderError};
 
 /// A process argv handed to a `ProcessSpawner`. Callers do not spawn it themselves.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -50,6 +50,17 @@ pub struct TraySnapshot {
     pub menu: Vec<TrayMenuRow>,
 }
 
+/// One Presence choice inside the tray submenu.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TrayPresenceChoice {
+    pub status: PresenceStatus,
+    pub label: String,
+    /// True when every publishing Account reports this Presence, or when InCall is shown.
+    pub marked: bool,
+    /// True while a Call is ringing, dialing, or connected.
+    pub locked: bool,
+}
+
 /// One tray menu row the Hub reports.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum TrayMenuRow {
@@ -69,6 +80,13 @@ pub enum TrayMenuRow {
     Settings { label: String },
     /// Quit. Always last. Beenden or Quit.
     Quit { label: String },
+    /// Presence submenu. Present only when a connected Account can accept a choice.
+    Presence {
+        title: String,
+        choices: Vec<TrayPresenceChoice>,
+    },
+    /// A Presence choice the user picked from the submenu.
+    PresenceChoice { status: PresenceStatus },
 }
 
 /// What choosing a tray row asks the shell to do. The test process does not exit.

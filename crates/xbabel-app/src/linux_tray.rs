@@ -450,8 +450,23 @@ fn status_notifier_click(member: &str) -> Option<StatusNotifierClick> {
 const MENU_PATH: &str = "/StatusNotifierItem/Menu";
 
 fn menu_row_at(menu: &[xbabel_core::TrayMenuRow], id: i32) -> Option<xbabel_core::TrayMenuRow> {
-    let index = usize::try_from(id.checked_sub(1)?).ok()?;
-    menu.get(index).cloned()
+    if (1..1_000).contains(&id) {
+        let index = usize::try_from(id.checked_sub(1)?).ok()?;
+        return menu.get(index).cloned();
+    }
+    if id >= 1_000 {
+        let offset = id - 1_000;
+        let parent = usize::try_from(offset / 10).ok()?;
+        let child = usize::try_from(offset % 10).ok()?;
+        let xbabel_core::TrayMenuRow::Presence { choices, .. } = menu.get(parent)? else {
+            return None;
+        };
+        let choice = choices.get(child)?;
+        return Some(xbabel_core::TrayMenuRow::PresenceChoice {
+            status: choice.status,
+        });
+    }
+    None
 }
 
 fn menu_layout_body(menu: &[xbabel_core::TrayMenuRow]) -> Vec<u8> {
@@ -468,8 +483,33 @@ fn menu_layout_body(menu: &[xbabel_core::TrayMenuRow]) -> Vec<u8> {
         push_sig(&mut body, "(ia{sv}av)");
         align_to(&mut body, 8);
         push_i32(&mut body, id);
-        push_string_dict(&mut body, &[("label", label), ("type", kind)]);
+        let choices = match row {
+            xbabel_core::TrayMenuRow::Presence { choices, .. } => choices.as_slice(),
+            _ => &[],
+        };
+        if choices.is_empty() {
+            push_string_dict(&mut body, &[("label", label), ("type", kind)]);
+        } else {
+            push_string_dict(
+                &mut body,
+                &[
+                    ("label", label),
+                    ("type", kind),
+                    ("children-display", "submenu"),
+                ],
+            );
+        }
         let (child_len, child_start) = begin_array(&mut body, 8);
+        for (child_index, choice) in choices.iter().enumerate() {
+            let child_id = presence_choice_id(index, child_index);
+            align_to(&mut body, 8);
+            push_sig(&mut body, "(ia{sv}av)");
+            align_to(&mut body, 8);
+            push_i32(&mut body, child_id);
+            push_presence_choice_dict(&mut body, &choice.label, choice.marked, choice.locked);
+            let (nested_len, nested_start) = begin_array(&mut body, 8);
+            end_array(&mut body, nested_len, nested_start);
+        }
         end_array(&mut body, child_len, child_start);
     }
     end_array(&mut body, len_at, start);
@@ -483,10 +523,41 @@ fn menu_row_label(row: &xbabel_core::TrayMenuRow) -> (&str, &'static str) {
         | xbabel_core::TrayMenuRow::Answer { label }
         | xbabel_core::TrayMenuRow::Reject { label }
         | xbabel_core::TrayMenuRow::Mute { label }
-        | xbabel_core::TrayMenuRow::Hangup { label }
+        |         xbabel_core::TrayMenuRow::Hangup { label }
         | xbabel_core::TrayMenuRow::Settings { label }
         | xbabel_core::TrayMenuRow::Quit { label } => (label, "standard"),
+        xbabel_core::TrayMenuRow::Presence { title, .. } => (title, "standard"),
+        xbabel_core::TrayMenuRow::PresenceChoice { .. } => ("", "standard"),
     }
+}
+
+fn presence_choice_id(parent_index: usize, child_index: usize) -> i32 {
+    let parent = i32::try_from(parent_index).unwrap_or(0);
+    let child = i32::try_from(child_index).unwrap_or(0);
+    1_000 + parent * 10 + child
+}
+
+fn push_presence_choice_dict(buf: &mut Vec<u8>, label: &str, marked: bool, locked: bool) {
+    let (len_at, start) = begin_array(buf, 8);
+    for (key, value) in [
+        ("label", label),
+        ("type", "standard"),
+        ("toggle-type", "radio"),
+    ] {
+        align_to(buf, 8);
+        push_str(buf, key);
+        push_sig(buf, "s");
+        push_str(buf, value);
+    }
+    align_to(buf, 8);
+    push_str(buf, "toggle-state");
+    push_sig(buf, "i");
+    push_i32(buf, i32::from(marked));
+    align_to(buf, 8);
+    push_str(buf, "enabled");
+    push_sig(buf, "b");
+    push_u32(buf, u32::from(!locked));
+    end_array(buf, len_at, start);
 }
 
 fn push_string_dict(buf: &mut Vec<u8>, entries: &[(&str, &str)]) {
