@@ -46,6 +46,14 @@ impl HubController {
         self.interface_language
     }
 
+    /// Label for the tray Quit row. German is Beenden. English is Quit.
+    pub fn tray_quit_label(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => "Beenden",
+            InterfaceLanguage::English => "Quit",
+        }
+    }
+
     /// Copy for the language control in the active **InterfaceLanguage**.
     pub fn interface_language_control(&self) -> InterfaceLanguageControl {
         let (label, german_option, english_option) = match self.interface_language {

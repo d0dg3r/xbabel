@@ -25,8 +25,8 @@ const ITEM_INTERFACE: &str = "org.kde.StatusNotifierItem";
 const WATCHER_NAME: &str = "org.kde.StatusNotifierWatcher";
 const WATCHER_PATH: &str = "/StatusNotifierWatcher";
 
-fn pending_actions() -> &'static Mutex<Vec<TrayAction>> {
-    static PENDING: Mutex<Vec<TrayAction>> = Mutex::new(Vec::new());
+fn pending_rows() -> &'static Mutex<Vec<xbabel_core::TrayMenuRow>> {
+    static PENDING: Mutex<Vec<xbabel_core::TrayMenuRow>> = Mutex::new(Vec::new());
     &PENDING
 }
 
@@ -44,8 +44,8 @@ fn pending_clicks() -> &'static Mutex<Vec<StatusNotifierClick>> {
 }
 
 /// Tray menu rows waiting for the Hub poll. Empty when no StatusNotifier is connected.
-pub fn take_status_notifier_actions() -> Vec<TrayAction> {
-    std::mem::take(&mut pending_actions().lock().expect("tray actions"))
+pub fn take_status_notifier_rows() -> Vec<xbabel_core::TrayMenuRow> {
+    std::mem::take(&mut pending_rows().lock().expect("tray rows"))
 }
 
 /// Tray pointer clicks waiting for the Hub poll. Empty when no StatusNotifier is connected.
@@ -68,6 +68,7 @@ pub(crate) struct StatusNotifierItem {
     attention_icon_name: String,
     tooltip: String,
     label: String,
+    menu: Vec<xbabel_core::TrayMenuRow>,
 }
 
 #[cfg(test)]
@@ -158,6 +159,7 @@ impl Tray for StatusNotifierTray {
             item.attention_icon_name = snapshot.glyph.to_string();
             item.tooltip = snapshot.tooltip.to_string();
             item.label = snapshot.unread_text.unwrap_or_default();
+            item.menu = snapshot.menu;
         }
         if let Some(poke) = &self.poke {
             let _ = poke.send(());
@@ -350,7 +352,12 @@ fn publish_status(stream: &mut UnixStream, serial: &mut u32, status: &str) -> st
         &signal_fields("NewStatus", "s"),
         &body,
     )?;
-    for member in ["NewIcon", "NewOverlayIcon", "NewAttentionIcon", "NewToolTip"] {
+    for member in [
+        "NewIcon",
+        "NewOverlayIcon",
+        "NewAttentionIcon",
+        "NewToolTip",
+    ] {
         write_message(
             stream,
             4,
@@ -374,29 +381,28 @@ fn reply_to_call(
         return method_return(stream, serial, message.serial, "", &[]);
     }
     if let Some(click) = status_notifier_click(member) {
-        pending_clicks()
-            .lock()
-            .expect("tray clicks")
-            .push(click);
+        pending_clicks().lock().expect("tray clicks").push(click);
         return method_return(stream, serial, message.serial, "", &[]);
     }
     if member == "GetLayout" {
+        let item = notifier_snapshot(shared);
         return method_return(
             stream,
             serial,
             message.serial,
             "u(ia{sv}av)",
-            &menu_layout_body(),
+            &menu_layout_body(&item.menu),
         );
     }
     if member == "Event" {
         let mut index = 0;
         let id = parse_i32(&message.body, &mut index).unwrap_or(0);
         let event = parse_string(&message.body, &mut index).unwrap_or_default();
+        let item = notifier_snapshot(shared);
         if event == "clicked"
-            && let Some(action) = menu_action(id)
+            && let Some(row) = menu_row_at(&item.menu, id)
         {
-            pending_actions().lock().expect("tray actions").push(action);
+            pending_rows().lock().expect("tray rows").push(row);
         }
         return method_return(stream, serial, message.serial, "", &[]);
     }
@@ -443,34 +449,44 @@ fn status_notifier_click(member: &str) -> Option<StatusNotifierClick> {
 
 const MENU_PATH: &str = "/StatusNotifierItem/Menu";
 
-fn menu_action(id: i32) -> Option<TrayAction> {
-    match id {
-        1 => Some(TrayAction::Answer),
-        2 => Some(TrayAction::Reject),
-        3 => Some(TrayAction::Mute),
-        4 => Some(TrayAction::Hangup),
-        _ => None,
-    }
+fn menu_row_at(menu: &[xbabel_core::TrayMenuRow], id: i32) -> Option<xbabel_core::TrayMenuRow> {
+    let index = usize::try_from(id.checked_sub(1)?).ok()?;
+    menu.get(index).cloned()
 }
 
-fn menu_layout_body() -> Vec<u8> {
+fn menu_layout_body(menu: &[xbabel_core::TrayMenuRow]) -> Vec<u8> {
     let mut body = Vec::new();
     push_u32(&mut body, 1);
     align_to(&mut body, 8);
     push_i32(&mut body, 0);
     push_string_dict(&mut body, &[("children-display", "submenu")]);
     let (len_at, start) = begin_array(&mut body, 8);
-    for (id, label) in [(1, "Answer"), (2, "Reject"), (3, "Mute"), (4, "Hangup")] {
+    for (index, row) in menu.iter().enumerate() {
+        let id = i32::try_from(index + 1).unwrap_or(i32::MAX);
+        let (label, kind) = menu_row_label(row);
         align_to(&mut body, 8);
         push_sig(&mut body, "(ia{sv}av)");
         align_to(&mut body, 8);
         push_i32(&mut body, id);
-        push_string_dict(&mut body, &[("label", label), ("type", "standard")]);
+        push_string_dict(&mut body, &[("label", label), ("type", kind)]);
         let (child_len, child_start) = begin_array(&mut body, 8);
         end_array(&mut body, child_len, child_start);
     }
     end_array(&mut body, len_at, start);
     body
+}
+
+fn menu_row_label(row: &xbabel_core::TrayMenuRow) -> (&str, &'static str) {
+    match row {
+        xbabel_core::TrayMenuRow::Separator => ("", "separator"),
+        xbabel_core::TrayMenuRow::Event { label, .. }
+        | xbabel_core::TrayMenuRow::Answer { label }
+        | xbabel_core::TrayMenuRow::Reject { label }
+        | xbabel_core::TrayMenuRow::Mute { label }
+        | xbabel_core::TrayMenuRow::Hangup { label }
+        | xbabel_core::TrayMenuRow::Settings { label }
+        | xbabel_core::TrayMenuRow::Quit { label } => (label, "standard"),
+    }
 }
 
 fn push_string_dict(buf: &mut Vec<u8>, entries: &[(&str, &str)]) {
@@ -718,9 +734,9 @@ mod tests {
         use std::os::unix::net::UnixStream;
         use std::sync::{Arc, Mutex};
         use std::time::Duration;
-        use xbabel_core::TrayAction;
+        use xbabel_core::TrayMenuRow;
 
-        let _ = super::take_status_notifier_actions();
+        let _ = super::take_status_notifier_rows();
         let (mut client, server) = UnixStream::pair().expect("socket pair");
         client
             .set_read_timeout(Some(Duration::from_secs(2)))
@@ -728,9 +744,24 @@ mod tests {
         server
             .set_read_timeout(Some(Duration::from_millis(200)))
             .expect("server timeout");
+        let menu = vec![
+            TrayMenuRow::Answer {
+                label: "Answer".into(),
+            },
+            TrayMenuRow::Reject {
+                label: "Reject".into(),
+            },
+            TrayMenuRow::Mute {
+                label: "Mute".into(),
+            },
+            TrayMenuRow::Hangup {
+                label: "Hangup".into(),
+            },
+        ];
         let shared = Arc::new(Mutex::new(super::StatusNotifierItem {
             id: "xbabel".into(),
             status: "Active".into(),
+            menu: menu.clone(),
             ..super::StatusNotifierItem::default()
         }));
         let (_poke_tx, poke_rx) = std::sync::mpsc::channel();
@@ -751,12 +782,7 @@ mod tests {
         for label in ["Answer", "Reject", "Mute", "Hangup"] {
             assert!(labels.contains(label), "{labels}");
         }
-        for (id, action) in [
-            (1, TrayAction::Answer),
-            (2, TrayAction::Reject),
-            (3, TrayAction::Mute),
-            (4, TrayAction::Hangup),
-        ] {
+        for (id, row) in menu.into_iter().enumerate() {
             let _ = menu_call(
                 &mut client,
                 &mut serial,
@@ -764,9 +790,9 @@ mod tests {
                 "com.canonical.dbusmenu",
                 "Event",
                 "isvu",
-                &click_body(id),
+                &click_body(i32::try_from(id + 1).expect("id")),
             );
-            assert_eq!(super::take_status_notifier_actions(), vec![action]);
+            assert_eq!(super::take_status_notifier_rows(), vec![row]);
         }
         let _ = menu_call(
             &mut client,
@@ -781,7 +807,7 @@ mod tests {
             super::take_status_notifier_clicks(),
             vec![super::StatusNotifierClick::Left]
         );
-        assert!(super::take_status_notifier_actions().is_empty());
+        assert!(super::take_status_notifier_rows().is_empty());
         let _ = menu_call(
             &mut client,
             &mut serial,
@@ -808,7 +834,7 @@ mod tests {
             super::take_status_notifier_clicks(),
             vec![super::StatusNotifierClick::Right]
         );
-        assert!(super::take_status_notifier_actions().is_empty());
+        assert!(super::take_status_notifier_rows().is_empty());
     }
 
     fn menu_call(

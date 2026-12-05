@@ -46,6 +46,38 @@ pub struct TraySnapshot {
     pub unread_text: Option<String>,
     /// Always `xbabel`, in either InterfaceLanguage.
     pub tooltip: &'static str,
+    /// Menu rows in order. The event row is present only when that UnifiedEvent owns the Today slot.
+    pub menu: Vec<TrayMenuRow>,
+}
+
+/// One tray menu row the Hub reports.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum TrayMenuRow {
+    /// The UnifiedEvent that owns the Today slot. `label` is the event title.
+    Event { id: String, label: String },
+    /// Answer, with the Hub's existing label.
+    Answer { label: String },
+    /// Reject, with the Hub's existing label.
+    Reject { label: String },
+    /// Mute, with the Hub's existing label.
+    Mute { label: String },
+    /// Hangup, with the Hub's existing label.
+    Hangup { label: String },
+    /// Sits immediately above Settings when a row precedes it.
+    Separator,
+    /// Settings, with the Hub's existing section label.
+    Settings { label: String },
+    /// Quit. Always last. Beenden or Quit.
+    Quit { label: String },
+}
+
+/// What choosing a tray row asks the shell to do. The test process does not exit.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TrayShellRequest {
+    /// Show and raise the Hub window.
+    Show,
+    /// End the process. The shell does this. The test does not exit.
+    EndProcess,
 }
 
 impl Default for TraySnapshot {
@@ -57,6 +89,7 @@ impl Default for TraySnapshot {
             call_emblem: false,
             unread_text: None,
             tooltip: "xbabel",
+            menu: Vec::new(),
         }
     }
 }

@@ -516,8 +516,21 @@ impl XbabelHubView {
                             view.poll_and_notify_reminders(cx);
                         }
                         let shell_decisions = apply_status_notifier_clicks(view);
-                        for action in linux_tray::take_status_notifier_actions() {
-                            let _ = view.hub.dispatch_tray_action(action);
+                        let mut menu_show = false;
+                        let mut end_process = false;
+                        for row in linux_tray::take_status_notifier_rows() {
+                            match view.hub.choose_tray_row(&row) {
+                                Ok(Some(xbabel_core::TrayShellRequest::Show)) => menu_show = true,
+                                Ok(Some(xbabel_core::TrayShellRequest::EndProcess)) => {
+                                    end_process = true;
+                                }
+                                Ok(None) | Err(_) => {}
+                            }
+                        }
+                        if menu_show {
+                            view.hub
+                                .apply_window_visibility(xbabel_core::TrayPointerDecision::Show);
+                            view.window_focused = true;
                         }
                         for id in linux_hotkeys::take_portal_shortcut_presses() {
                             let _ = view.hub.dispatch_hotkey(id);
@@ -526,10 +539,20 @@ impl XbabelHubView {
                         view.hub.sync_tray();
                         let entity_id = cx.entity_id();
                         let _ = cx.with_window(entity_id, |window, cx| {
+                            if menu_show {
+                                apply_hub_window_on_shell(
+                                    window,
+                                    cx,
+                                    xbabel_core::TrayPointerDecision::Show,
+                                );
+                            }
                             for decision in shell_decisions {
                                 apply_hub_window_on_shell(window, cx, decision);
                             }
                         });
+                        if end_process {
+                            cx.quit();
+                        }
                         if view.hub.hub_window_visible() && present {
                             cx.notify();
                         }
