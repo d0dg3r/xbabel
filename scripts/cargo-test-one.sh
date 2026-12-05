@@ -30,6 +30,10 @@ fi
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"
 
+# shellcheck source=scripts/lib/cargo-lock.sh
+source "$ROOT/scripts/lib/cargo-lock.sh"
+xbabel_cargo_lock cargo-test-one
+
 crate="$1"
 name="$2"
 log="$(mktemp)"

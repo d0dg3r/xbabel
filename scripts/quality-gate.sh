@@ -9,6 +9,10 @@ export PATH="/usr/bin:/bin:/usr/local/bin:/usr/sbin:/sbin:${PATH:-}"
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"
 
+# shellcheck source=scripts/lib/cargo-lock.sh
+source "$ROOT/scripts/lib/cargo-lock.sh"
+xbabel_cargo_lock quality-gate
+
 echo "[quality-gate] cargo test --workspace --locked"
 cargo test --workspace --locked
 
