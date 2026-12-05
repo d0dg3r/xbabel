@@ -365,6 +365,16 @@ pub trait PresenceProvider {
     ) -> Result<PresenceStatus, ProviderError> {
         Err(ProviderError::unsupported("presence_for_participant"))
     }
+
+    /// Whether this Account can accept a Presence choice. The default cannot.
+    fn accepts_presence_choice(&self) -> bool {
+        false
+    }
+
+    /// Store one Presence choice. Unsupported when the Account cannot accept one.
+    fn accept_presence_choice(&mut self, _choice: PresenceStatus) -> Result<(), ProviderError> {
+        Err(ProviderError::unsupported("accept_presence_choice"))
+    }
 }
 
 /// Read-only contacts directory for an **AddressBookSource**.

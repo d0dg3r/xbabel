@@ -150,7 +150,7 @@ impl HubController {
         keys
     }
 
-    fn hub_backup_payload(&self) -> Result<Vec<u8>, StoreError> {
+    pub(super) fn hub_backup_payload(&self) -> Result<Vec<u8>, StoreError> {
         let mut secrets = Vec::new();
         for key in self.account_secret_keys() {
             if let Some(value) = self.secrets.get_secret(&key)? {

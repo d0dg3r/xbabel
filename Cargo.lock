@@ -12352,6 +12352,7 @@ dependencies = [
  "log",
  "notify-rust",
  "rand 0.9.5",
+ "raw-window-handle",
  "serde_json",
  "tempfile",
  "tokio",

@@ -338,6 +338,15 @@ pub(crate) fn contains_chat_mention(text: &str) -> bool {
     false
 }
 
+/// What the publishing Accounts agreed immediately before a Call.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub(super) enum PresenceBeforeCall {
+    #[default]
+    NoCall,
+    NoAgreement,
+    Agreed(PresenceStatus),
+}
+
 impl HubController {
     pub fn chat_triage_tab(&self) -> ChatTriageTab {
         self.chat_triage_tab
@@ -1002,15 +1011,322 @@ impl HubController {
         self.dispatch_tray_action(action)
     }
 
+    /// Choosing the UnifiedEvent row opens Today, selects that event, and asks the shell to show.
+    /// It does not join.
+    #[cfg_attr(not(test), allow(dead_code))]
+    pub fn choose_tray_row(
+        &mut self,
+        row: &xbabel_core::TrayMenuRow,
+    ) -> Result<Option<xbabel_core::TrayShellRequest>, ProviderError> {
+        match row {
+            xbabel_core::TrayMenuRow::Event { id, .. } => {
+                let TodaySlot::Event { event_id, .. } = self.today_slot(Local::now()) else {
+                    return Ok(None);
+                };
+                if event_id != *id {
+                    return Ok(None);
+                }
+                self.set_section(HubSection::Today);
+                self.select_event(&event_id);
+                Ok(Some(xbabel_core::TrayShellRequest::Show))
+            }
+            xbabel_core::TrayMenuRow::Answer { .. } => {
+                self.dispatch_tray_action(xbabel_core::TrayAction::Answer)?;
+                Ok(None)
+            }
+            xbabel_core::TrayMenuRow::Reject { .. } => {
+                self.dispatch_tray_action(xbabel_core::TrayAction::Reject)?;
+                Ok(None)
+            }
+            xbabel_core::TrayMenuRow::Mute { .. } => {
+                self.dispatch_tray_action(xbabel_core::TrayAction::Mute)?;
+                Ok(None)
+            }
+            xbabel_core::TrayMenuRow::Hangup { .. } => {
+                self.dispatch_tray_action(xbabel_core::TrayAction::Hangup)?;
+                Ok(None)
+            }
+            xbabel_core::TrayMenuRow::Separator
+            | xbabel_core::TrayMenuRow::Presence { .. } => Ok(None),
+            xbabel_core::TrayMenuRow::PresenceChoice { status } => {
+                if !self.call_locks_presence() {
+                    self.publish_presence_choice(*status)?;
+                }
+                Ok(None)
+            }
+            xbabel_core::TrayMenuRow::Settings { .. } => {
+                self.set_section(HubSection::Settings);
+                Ok(Some(xbabel_core::TrayShellRequest::Show))
+            }
+            xbabel_core::TrayMenuRow::Quit { .. } => {
+                Ok(Some(xbabel_core::TrayShellRequest::EndProcess))
+            }
+        }
+    }
+
+    /// Tray icon for the whole run: shown, on the one xbabel glyph.
+    /// Ringing asks for attention and carries no call emblem.
+    #[cfg_attr(not(test), allow(dead_code))]
+    pub fn tray_snapshot(&self) -> xbabel_core::TraySnapshot {
+        let state = self.call_banner.as_ref().map(|banner| banner.state);
+        let attention = state == Some(CallState::RingingIncoming);
+        let call_emblem = matches!(state, Some(CallState::Dialing | CallState::Connected));
+        let unread_rows = u32::try_from(
+            self.cached_conversations
+                .iter()
+                .filter(|chat| chat.unread_count > 0)
+                .count()
+                + self
+                    .cached_channels
+                    .iter()
+                    .filter(|channel| channel.unread_count > 0)
+                    .count(),
+        )
+        .unwrap_or(u32::MAX);
+        let mut menu = Vec::new();
+        if let TodaySlot::Event {
+            event_id, title, ..
+        } = self.today_slot(Local::now())
+        {
+            menu.push(xbabel_core::TrayMenuRow::Event {
+                id: event_id,
+                label: title,
+            });
+        }
+        if let Some(presence) = self.tray_presence_menu_row() {
+            menu.push(presence);
+        }
+        let actions = self.call_actions();
+        if actions.answer {
+            menu.push(xbabel_core::TrayMenuRow::Answer {
+                label: self.calls_answer_label().to_string(),
+            });
+        }
+        if actions.reject {
+            menu.push(xbabel_core::TrayMenuRow::Reject {
+                label: self.calls_reject_label().to_string(),
+            });
+        }
+        if actions.mute {
+            menu.push(xbabel_core::TrayMenuRow::Mute {
+                label: self.call_mute_toggle_label().to_string(),
+            });
+        }
+        if actions.hangup {
+            menu.push(xbabel_core::TrayMenuRow::Hangup {
+                label: self.calls_hangup_label().to_string(),
+            });
+        }
+        if !menu.is_empty() {
+            menu.push(xbabel_core::TrayMenuRow::Separator);
+        }
+        let settings_label = self
+            .area_rail()
+            .into_iter()
+            .find(|entry| entry.section == HubSection::Settings)
+            .map(|entry| entry.hover_name)
+            .unwrap_or_default();
+        menu.push(xbabel_core::TrayMenuRow::Settings {
+            label: settings_label,
+        });
+        menu.push(xbabel_core::TrayMenuRow::Quit {
+            label: self.tray_quit_label().to_string(),
+        });
+        xbabel_core::TraySnapshot {
+            shown: true,
+            glyph: "xbabel",
+            attention,
+            call_emblem,
+            unread_text: match unread_rows {
+                0 => None,
+                100.. => Some("99+".to_string()),
+                count => Some(count.to_string()),
+            },
+            tooltip: "xbabel",
+            menu,
+        }
+    }
+
+    fn account_publishes_presence(&self, provider: &dyn PresenceProvider) -> bool {
+        provider.accepts_presence_choice() && self.account_is_connected(provider.account_id())
+    }
+
+    fn presence_choices() -> [PresenceStatus; 4] {
+        [
+            PresenceStatus::Available,
+            PresenceStatus::Busy,
+            PresenceStatus::Away,
+            PresenceStatus::Offline,
+        ]
+    }
+
+    /// Presence submenu for connected Accounts that can accept a choice.
+    /// QuietHours stay off this menu.
+    fn tray_presence_menu_row(&self) -> Option<xbabel_core::TrayMenuRow> {
+        let publishing = self
+            .presence_providers
+            .iter()
+            .any(|provider| self.account_publishes_presence(provider.as_ref()));
+        if !publishing {
+            return None;
+        }
+        let title = match self.interface_language {
+            InterfaceLanguage::German => "Erreichbarkeit",
+            InterfaceLanguage::English => "Presence",
+        };
+        let locked = self.call_locks_presence();
+        let agreed = if locked {
+            None
+        } else {
+            self.presence_choice
+                .or_else(|| self.agreed_publishing_presence())
+        };
+        let mut choices = Vec::new();
+        if locked {
+            choices.push(xbabel_core::TrayPresenceChoice {
+                status: PresenceStatus::InCall,
+                label: self.presence_label(PresenceStatus::InCall).to_string(),
+                marked: true,
+                locked: true,
+            });
+        }
+        choices.extend(Self::presence_choices().into_iter().map(|status| {
+            xbabel_core::TrayPresenceChoice {
+                status,
+                label: self.presence_label(status).to_string(),
+                marked: agreed == Some(status),
+                locked,
+            }
+        }));
+        Some(xbabel_core::TrayMenuRow::Presence {
+            title: title.to_string(),
+            choices,
+        })
+    }
+
+    pub(super) fn set_call_banner(&mut self, banner: Option<CallBanner>) {
+        let was_locked = self.call_locks_presence();
+        self.call_banner = banner;
+        let now_locked = self.call_locks_presence();
+        if !was_locked && now_locked {
+            self.presence_before_call = match self.agreed_publishing_presence() {
+                Some(choice) => PresenceBeforeCall::Agreed(choice),
+                None => PresenceBeforeCall::NoAgreement,
+            };
+            self.presence_choice = None;
+        } else if was_locked && !now_locked {
+            let remembered =
+                std::mem::replace(&mut self.presence_before_call, PresenceBeforeCall::NoCall);
+            if let PresenceBeforeCall::Agreed(choice) = remembered {
+                let _ = self.publish_presence_choice(choice);
+            }
+        }
+    }
+
+    fn call_locks_presence(&self) -> bool {
+        self.call_banner.as_ref().is_some_and(|banner| {
+            matches!(
+                banner.state,
+                CallState::RingingIncoming | CallState::Dialing | CallState::Connected
+            )
+        })
+    }
+
+    fn agreed_publishing_presence(&self) -> Option<PresenceStatus> {
+        let mut agreed = None;
+        for provider in &self.presence_providers {
+            if !self.account_publishes_presence(provider.as_ref()) {
+                continue;
+            }
+            let Ok(status) = provider.current_presence() else {
+                return None;
+            };
+            if !Self::presence_choices().contains(&status) {
+                return None;
+            }
+            match agreed {
+                None => agreed = Some(status),
+                Some(current) if current == status => {}
+                Some(_) => return None,
+            }
+        }
+        agreed
+    }
+
+    fn publish_presence_choice(&mut self, choice: PresenceStatus) -> Result<(), ProviderError> {
+        let targets: Vec<AccountId> = self
+            .presence_providers
+            .iter()
+            .filter(|provider| self.account_publishes_presence(provider.as_ref()))
+            .map(|provider| provider.account_id().clone())
+            .collect();
+        let mut accepted = 0usize;
+        let mut rejected = Vec::new();
+        for account_id in targets {
+            let label = self.account_display_name(&account_id);
+            let result = self
+                .presence_providers
+                .iter_mut()
+                .find(|provider| provider.account_id() == &account_id)
+                .map(|provider| provider.accept_presence_choice(choice));
+            match result {
+                Some(Ok(())) => accepted += 1,
+                Some(Err(_)) => rejected.push(label),
+                None => {}
+            }
+        }
+        if accepted > 0 {
+            self.presence_choice = Some(choice);
+        } else if !rejected.is_empty() {
+            self.presence_choice = None;
+        }
+        if rejected.is_empty() {
+            self.chat_error = None;
+        } else {
+            self.chat_error = Some(self.presence_choice_rejected_source(&rejected));
+        }
+        Ok(())
+    }
+
+    fn presence_choice_rejected_source(&self, labels: &[String]) -> String {
+        let named = labels
+            .iter()
+            .map(|label| format!("«{label}»"))
+            .collect::<Vec<_>>()
+            .join("\n");
+        format!("presence choice rejected:\n{named}")
+    }
+
+    fn account_is_connected(&self, account_id: &AccountId) -> bool {
+        match self.observed_health.get(account_id) {
+            Some(SessionHealth::Connected) => true,
+            Some(_) => false,
+            None => self.chat_providers.iter().any(|provider| {
+                provider.account_id() == account_id
+                    && provider.session_health() == SessionHealth::Connected
+            }),
+        }
+    }
+
+    /// The Hub window starts visible. Attaching the tray does not hide it.
+    pub fn hub_window_visible(&self) -> bool {
+        self.hub_window_visible
+    }
+
+    /// Show and hide change only whether the Hub window is visible.
+    pub fn apply_window_visibility(&mut self, decision: xbabel_core::TrayPointerDecision) {
+        match decision {
+            xbabel_core::TrayPointerDecision::Show => self.hub_window_visible = true,
+            xbabel_core::TrayPointerDecision::Hide => self.hub_window_visible = false,
+            xbabel_core::TrayPointerDecision::Menu | xbabel_core::TrayPointerDecision::None => {}
+        }
+    }
+
     #[cfg_attr(not(test), allow(dead_code))]
     pub fn sync_tray(&mut self) {
-        let state = match self.call_banner.as_ref().map(|b| b.state) {
-            Some(CallState::RingingIncoming) => xbabel_core::TrayState::Ringing,
-            Some(CallState::Dialing) | Some(CallState::Connected) => xbabel_core::TrayState::InCall,
-            _ => xbabel_core::TrayState::Idle,
-        };
+        let snapshot = self.tray_snapshot();
         if let Some(tray) = self.tray.as_mut() {
-            tray.set_state(state);
+            tray.set_state(snapshot);
         }
     }
 
@@ -1033,7 +1349,6 @@ impl HubController {
                     .map(|(id, _)| id.clone())
             });
         match action {
-            xbabel_core::TrayAction::FocusHub => Ok(()),
             xbabel_core::TrayAction::Answer => {
                 let id = account_id
                     .ok_or_else(|| ProviderError::new(self.settings_no_call_to_answer()))?;
@@ -1984,6 +2299,9 @@ impl HubController {
     }
 
     fn refresh_inbox(&mut self, local_hour: u8, start_background: bool) -> bool {
+        let presence_rejection = self.chat_error.clone().filter(|message| {
+            message.starts_with("presence choice rejected:\n")
+        });
         struct InboxSnapshot {
             account_id: AccountId,
             health: SessionHealth,
@@ -2132,7 +2450,8 @@ impl HubController {
         self.chat_error = errors
             .into_iter()
             .next()
-            .or_else(|| self.teams_start_errors.values().next().cloned());
+            .or_else(|| self.teams_start_errors.values().next().cloned())
+            .or(presence_rejection);
         applied_background
     }
 
@@ -3236,10 +3555,10 @@ impl HubController {
             };
         }
         // Busy Account still shows the offer; accept ends the active Call, reject leaves it.
-        self.call_banner = Some(CallBanner {
+        self.set_call_banner(Some(CallBanner {
             account_id: account_id.clone(),
             state: CallState::RingingIncoming,
-        });
+        }));
         self.ringing_local_hour = Some(local_hour);
         self.incoming_on_stage = false;
         let context = self
@@ -3356,13 +3675,13 @@ impl HubController {
         self.incoming_offer = None;
         self.incoming_on_stage = false;
         if self.session_use(account_id) == SessionUse::InCall {
-            self.call_banner = Some(CallBanner {
+            self.set_call_banner(Some(CallBanner {
                 account_id: account_id.clone(),
                 state: CallState::Connected,
-            });
+            }));
             return Ok(());
         }
-        self.call_banner = None;
+        self.set_call_banner(None);
         Ok(())
     }
 
@@ -3370,7 +3689,7 @@ impl HubController {
         self.call_provider_mut(account_id)?.hangup()?;
         self.finish_call_history(account_id);
         self.outgoing_call_progress = None;
-        self.call_banner = None;
+        self.set_call_banner(None);
         self.call_started_epoch_secs = None;
         self.call_video_account = None;
         self.active_call_conversation_id = None;
@@ -3973,7 +4292,7 @@ impl HubController {
                         .as_ref()
                         .is_some_and(|banner| banner.account_id == account_id)
                     {
-                        self.call_banner = None;
+                        self.set_call_banner(None);
                         self.call_started_epoch_secs = None;
                         self.call_video_account = None;
                         self.active_call_conversation_id = None;
@@ -4090,14 +4409,14 @@ impl HubController {
                     self.incoming_offer = None;
                     self.incoming_on_stage = false;
                     if self.session_use(&account_id) == SessionUse::InCall {
-                        self.call_banner = Some(CallBanner {
+                        self.set_call_banner(Some(CallBanner {
                             account_id,
                             state: CallState::Connected,
-                        });
+                        }));
                     } else if self.call_banner.as_ref().is_some_and(|b| {
                         b.account_id == account_id && b.state == CallState::RingingIncoming
                     }) {
-                        self.call_banner = None;
+                        self.set_call_banner(None);
                         self.call_started_epoch_secs = None;
                     }
                 }
@@ -4148,10 +4467,10 @@ impl HubController {
                 self.call_started_epoch_secs = None;
                 self.call_audio_refreshed = false;
                 self.call_cameras_refreshed = false;
-                self.call_banner = Some(CallBanner {
+                self.set_call_banner(Some(CallBanner {
                     account_id,
                     state: CallState::Dialing,
-                });
+                }));
             }
             _ => {}
         }
@@ -4163,10 +4482,10 @@ impl HubController {
         }
         self.session_use
             .insert(account_id.clone(), SessionUse::InCall);
-        self.call_banner = Some(CallBanner {
+        self.set_call_banner(Some(CallBanner {
             account_id: account_id.clone(),
             state: CallState::Connected,
-        });
+        }));
         if self.call_started_epoch_secs.is_none() {
             self.call_started_epoch_secs = Some(Utc::now().timestamp());
         }
@@ -8946,5 +9265,1535 @@ mod tests {
         let sheet = hub.person_sheet().expect("person sheet opened");
         assert_eq!(sheet.display_name, "Mara Lindner");
         assert_eq!(sheet.email.as_deref(), Some("mara@acme.example"));
+    }
+
+    #[test]
+    fn hidden_idle_hub_keeps_the_tray_icon_on_the_xbabel_glyph() {
+        use xbabel_core::{TrayPointer, tray_pointer_decision};
+
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+        hub.apply_window_visibility(tray_pointer_decision(TrayPointer::Close));
+
+        assert!(!hub.hub_window_visible());
+        assert!(hub.call_banner().is_none());
+        let snapshot = hub.tray_snapshot();
+        assert!(snapshot.shown);
+        assert_eq!(snapshot.glyph, "xbabel");
+    }
+
+    #[test]
+    fn ringing_call_asks_for_tray_attention_without_a_call_emblem() {
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+        hub.receive_incoming_call(&AccountId("work".into()), 12);
+
+        let snapshot = hub.tray_snapshot();
+        assert!(snapshot.shown);
+        assert_eq!(snapshot.glyph, "xbabel");
+        assert!(snapshot.attention);
+        assert!(!snapshot.call_emblem);
+    }
+
+    #[test]
+    fn dialing_call_shows_the_tray_call_emblem_without_attention() {
+        use xbabel_core::CallState;
+
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+        hub.apply_reported_call(AccountId("work".into()), Some(CallState::Dialing));
+
+        let snapshot = hub.tray_snapshot();
+        assert!(snapshot.shown);
+        assert_eq!(snapshot.glyph, "xbabel");
+        assert!(!snapshot.attention);
+        assert!(snapshot.call_emblem);
+    }
+
+    #[test]
+    fn connected_call_shows_the_tray_call_emblem_without_attention() {
+        use xbabel_core::CallState;
+
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+        hub.apply_reported_call(AccountId("work".into()), Some(CallState::Connected));
+
+        let snapshot = hub.tray_snapshot();
+        assert!(snapshot.shown);
+        assert_eq!(snapshot.glyph, "xbabel");
+        assert!(!snapshot.attention);
+        assert!(snapshot.call_emblem);
+    }
+
+    #[test]
+    fn meeting_stage_alone_leaves_the_tray_glyph_plain() {
+        use xbabel_core::{MeetingLink, MeetingPlatform, UnifiedEvent};
+
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+        hub.cached_events.push(UnifiedEvent {
+            id: "standup".into(),
+            title: "Standup".into(),
+            meeting_links: vec![MeetingLink {
+                platform: MeetingPlatform::Jitsi,
+                url: "https://meet.jit.si/standup".into(),
+            }],
+            ..UnifiedEvent::default()
+        });
+        hub.join_event_meeting("standup", 1_700_000_000)
+            .expect("join");
+
+        assert!(hub.active_stage().is_some());
+        assert!(hub.call_banner().is_none());
+        let snapshot = hub.tray_snapshot();
+        assert!(snapshot.shown);
+        assert_eq!(snapshot.glyph, "xbabel");
+        assert!(!snapshot.attention);
+        assert!(!snapshot.call_emblem);
+    }
+
+    #[test]
+    fn tray_unread_text_counts_conversations_and_channels_in_every_context() {
+        use xbabel_core::ContextFilter;
+
+        let work = AccountId("work".into());
+        let personal = AccountId("personal".into());
+        let config = HubConfig {
+            accounts: vec![
+                AccountConfig {
+                    id: work.clone(),
+                    display_name: "Arbeit".into(),
+                    provider: ProviderKind::TeamsOrg,
+                    context: ContextKind::Work,
+                },
+                AccountConfig {
+                    id: personal.clone(),
+                    display_name: "Privat".into(),
+                    provider: ProviderKind::TeamsPersonal,
+                    context: ContextKind::Personal,
+                },
+            ],
+            ..HubConfig::default()
+        };
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(config, Box::new(store)).expect("boot");
+        hub.set_context_filter(ContextFilter::Work);
+        hub.cached_conversations.push(direct_summary(&work, "ada", ContextKind::Work, 4));
+        hub.cached_conversations
+            .push(direct_summary(&personal, "mia", ContextKind::Personal, 100));
+        hub.cached_conversations
+            .push(direct_summary(&work, "bob", ContextKind::Work, 0));
+        hub.cached_channels
+            .push(channel_summary(&work, "ops", 2));
+        hub.cached_channels
+            .push(channel_summary(&personal, "family", 0));
+
+        assert_eq!(hub.tray_snapshot().unread_text.as_deref(), Some("3"));
+    }
+
+    #[test]
+    fn tray_unread_text_is_absent_when_nothing_is_unread() {
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+        hub.cached_conversations.push(direct_summary(
+            &AccountId("work".into()),
+            "ada",
+            ContextKind::Work,
+            0,
+        ));
+
+        assert_eq!(hub.tray_snapshot().unread_text, None);
+    }
+
+    #[test]
+    fn tray_unread_text_shows_99_plus_from_100() {
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+        let account = AccountId("work".into());
+        for index in 0..100 {
+            hub.cached_conversations.push(direct_summary(
+                &account,
+                &index.to_string(),
+                ContextKind::Work,
+                1,
+            ));
+        }
+
+        assert_eq!(hub.tray_snapshot().unread_text.as_deref(), Some("99+"));
+    }
+
+    #[test]
+    fn tray_unread_text_shows_the_count_through_99() {
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+        let account = AccountId("work".into());
+        for index in 0..99 {
+            hub.cached_conversations.push(direct_summary(
+                &account,
+                &index.to_string(),
+                ContextKind::Work,
+                1,
+            ));
+        }
+
+        assert_eq!(hub.tray_snapshot().unread_text.as_deref(), Some("99"));
+    }
+
+    #[test]
+    fn tray_unread_text_stays_during_quiet_hours() {
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+        hub.config.work_quiet_hours.enabled = true;
+        hub.config.work_quiet_hours.active_start_hour = 0;
+        hub.config.work_quiet_hours.active_end_hour = 0;
+        hub.config.personal_quiet_hours.enabled = true;
+        hub.config.personal_quiet_hours.active_start_hour = 0;
+        hub.config.personal_quiet_hours.active_end_hour = 0;
+        hub.cached_conversations.push(direct_summary(
+            &AccountId("work".into()),
+            "ada",
+            ContextKind::Work,
+            3,
+        ));
+
+        assert_eq!(hub.tray_snapshot().unread_text.as_deref(), Some("1"));
+    }
+
+    #[test]
+    fn tray_tooltip_is_xbabel_in_german_and_english() {
+        use xbabel_core::InterfaceLanguage;
+
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+        hub.set_interface_language(InterfaceLanguage::German)
+            .expect("german");
+        assert_eq!(hub.interface_language(), InterfaceLanguage::German);
+        assert_eq!(hub.tray_snapshot().tooltip, "xbabel");
+
+        hub.set_interface_language(InterfaceLanguage::English)
+            .expect("english");
+        assert_eq!(hub.interface_language(), InterfaceLanguage::English);
+        assert_eq!(hub.tray_snapshot().tooltip, "xbabel");
+    }
+
+    #[test]
+    fn tray_menu_lists_the_unified_event_title_when_the_today_slot_is_that_event() {
+        use chrono::Local;
+        use xbabel_core::{MeetingLink, MeetingPlatform, TrayMenuRow, UnifiedEvent};
+
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+        let now = Local::now().timestamp();
+        hub.cached_events.push(UnifiedEvent {
+            id: "standup".into(),
+            title: "Standup".into(),
+            start_epoch_secs: now - 30,
+            end_epoch_secs: now + 3_600,
+            meeting_links: vec![MeetingLink {
+                platform: MeetingPlatform::Jitsi,
+                url: "https://meet.jit.si/standup".into(),
+            }],
+            ..UnifiedEvent::default()
+        });
+        hub.cached_events.push(UnifiedEvent {
+            id: "later".into(),
+            title: "Spaeter".into(),
+            start_epoch_secs: now + 7_200,
+            end_epoch_secs: now + 10_800,
+            meeting_links: vec![MeetingLink {
+                platform: MeetingPlatform::Jitsi,
+                url: "https://meet.jit.si/later".into(),
+            }],
+            ..UnifiedEvent::default()
+        });
+
+        let event_rows: Vec<_> = hub
+            .tray_snapshot()
+            .menu
+            .into_iter()
+            .filter_map(|row| match row {
+                TrayMenuRow::Event { id, label } => Some((id, label)),
+                TrayMenuRow::Answer { .. }
+                | TrayMenuRow::Reject { .. }
+                | TrayMenuRow::Mute { .. }
+                | TrayMenuRow::Hangup { .. }
+                | TrayMenuRow::Separator
+                | TrayMenuRow::Settings { .. }
+                | TrayMenuRow::Quit { .. }
+                | TrayMenuRow::Presence { .. }
+                | TrayMenuRow::PresenceChoice { .. } => None,
+            })
+            .collect();
+        assert_eq!(event_rows, vec![("standup".into(), "Standup".into())]);
+    }
+
+    #[test]
+    fn choosing_the_unified_event_row_opens_today_selects_it_and_asks_to_show_without_joining() {
+        use chrono::Local;
+        use xbabel_core::{
+            MeetingLink, MeetingPlatform, TrayMenuRow, TrayPointer, TrayShellRequest, UnifiedEvent,
+            tray_pointer_decision,
+        };
+
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+        hub.set_section(HubSection::Chats);
+        hub.apply_window_visibility(tray_pointer_decision(TrayPointer::Close));
+        let now = Local::now().timestamp();
+        hub.cached_events.push(UnifiedEvent {
+            id: "standup".into(),
+            title: "Standup".into(),
+            start_epoch_secs: now - 30,
+            end_epoch_secs: now + 3_600,
+            meeting_links: vec![MeetingLink {
+                platform: MeetingPlatform::Jitsi,
+                url: "https://meet.jit.si/standup".into(),
+            }],
+            ..UnifiedEvent::default()
+        });
+
+        let row = hub
+            .tray_snapshot()
+            .menu
+            .into_iter()
+            .find(|row| matches!(row, TrayMenuRow::Event { id, .. } if id == "standup"))
+            .expect("event row");
+        let request = hub.choose_tray_row(&row).expect("choose");
+
+        assert_eq!(request, Some(TrayShellRequest::Show));
+        assert_eq!(hub.section(), HubSection::Today);
+        assert_eq!(
+            hub.selected_event().map(|event| event.id.as_str()),
+            Some("standup")
+        );
+        assert!(hub.active_stage().is_none());
+    }
+
+    #[test]
+    fn tray_menu_omits_the_unified_event_while_a_call_owns_the_today_slot() {
+        use chrono::Local;
+        use xbabel_core::{MeetingLink, MeetingPlatform, TrayMenuRow, UnifiedEvent};
+
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+        let now = Local::now().timestamp();
+        hub.cached_events.push(UnifiedEvent {
+            id: "standup".into(),
+            title: "Standup".into(),
+            start_epoch_secs: now - 30,
+            end_epoch_secs: now + 3_600,
+            meeting_links: vec![MeetingLink {
+                platform: MeetingPlatform::Jitsi,
+                url: "https://meet.jit.si/standup".into(),
+            }],
+            ..UnifiedEvent::default()
+        });
+        hub.receive_incoming_call(&AccountId("work".into()), 10);
+
+        assert!(matches!(
+            hub.today_slot(Local::now()),
+            TodaySlot::Call { .. }
+        ));
+        assert!(
+            hub.tray_snapshot().menu.iter().all(|row| {
+                !matches!(row, TrayMenuRow::Event { label, .. } if label == "Standup")
+            })
+        );
+    }
+
+    #[test]
+    fn tray_menu_omits_the_unified_event_while_a_meeting_stage_owns_the_today_slot() {
+        use chrono::Local;
+        use xbabel_core::{MeetingLink, MeetingPlatform, TrayMenuRow, UnifiedEvent};
+
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+        let now = Local::now().timestamp();
+        hub.cached_events.push(UnifiedEvent {
+            id: "standup".into(),
+            title: "Standup".into(),
+            start_epoch_secs: now - 30,
+            end_epoch_secs: now + 3_600,
+            meeting_links: vec![MeetingLink {
+                platform: MeetingPlatform::Jitsi,
+                url: "https://meet.jit.si/standup".into(),
+            }],
+            ..UnifiedEvent::default()
+        });
+        hub.join_event_meeting("standup", now).expect("join");
+
+        assert!(matches!(hub.today_slot(Local::now()), TodaySlot::Stage(_)));
+        assert!(
+            hub.tray_snapshot().menu.iter().all(|row| {
+                !matches!(row, TrayMenuRow::Event { label, .. } if label == "Standup")
+            })
+        );
+    }
+
+    #[test]
+    fn ringing_call_menu_offers_answer_then_reject() {
+        use xbabel_core::TrayMenuRow;
+
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+        hub.receive_incoming_call(&AccountId("work".into()), 10);
+
+        let call_rows: Vec<_> = hub
+            .tray_snapshot()
+            .menu
+            .into_iter()
+            .filter(|row| {
+                matches!(
+                    row,
+                    TrayMenuRow::Answer { .. }
+                        | TrayMenuRow::Reject { .. }
+                        | TrayMenuRow::Mute { .. }
+                        | TrayMenuRow::Hangup { .. }
+                )
+            })
+            .collect();
+        assert_eq!(
+            call_rows,
+            vec![
+                TrayMenuRow::Answer {
+                    label: "Annehmen".into(),
+                },
+                TrayMenuRow::Reject {
+                    label: "Ablehnen".into(),
+                },
+            ]
+        );
+    }
+
+    #[test]
+    fn choosing_answer_while_ringing_answers_the_call_and_leaves_the_window() {
+        use xbabel_core::{TrayMenuRow, TrayPointer, tray_pointer_decision};
+
+        let (mut hub, account_id) = sip_hub();
+        hub.receive_incoming_call(&account_id, 10);
+        hub.apply_window_visibility(tray_pointer_decision(TrayPointer::Close));
+
+        let row = hub
+            .tray_snapshot()
+            .menu
+            .into_iter()
+            .find(|row| matches!(row, TrayMenuRow::Answer { .. }))
+            .expect("answer");
+        let request = hub.choose_tray_row(&row).expect("answer");
+
+        assert_eq!(request, None);
+        assert!(!hub.hub_window_visible());
+        assert_eq!(
+            hub.call_banner().map(|banner| banner.state),
+            Some(CallState::Connected)
+        );
+    }
+
+    #[test]
+    fn choosing_reject_while_ringing_rejects_the_call_and_leaves_the_window() {
+        use xbabel_core::{TrayMenuRow, TrayPointer, tray_pointer_decision};
+
+        let (mut hub, account_id) = sip_hub();
+        hub.receive_incoming_call(&account_id, 10);
+        hub.apply_window_visibility(tray_pointer_decision(TrayPointer::Close));
+
+        let row = hub
+            .tray_snapshot()
+            .menu
+            .into_iter()
+            .find(|row| matches!(row, TrayMenuRow::Reject { .. }))
+            .expect("reject");
+        let request = hub.choose_tray_row(&row).expect("reject");
+
+        assert_eq!(request, None);
+        assert!(!hub.hub_window_visible());
+        assert!(hub.call_banner().is_none());
+    }
+
+    #[test]
+    fn dialing_call_menu_offers_only_hangup() {
+        use xbabel_core::TrayMenuRow;
+
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+        hub.apply_reported_call(AccountId("work".into()), Some(CallState::Dialing));
+
+        let call_rows: Vec<_> = hub
+            .tray_snapshot()
+            .menu
+            .into_iter()
+            .filter(|row| {
+                matches!(
+                    row,
+                    TrayMenuRow::Answer { .. }
+                        | TrayMenuRow::Reject { .. }
+                        | TrayMenuRow::Mute { .. }
+                        | TrayMenuRow::Hangup { .. }
+                )
+            })
+            .collect();
+        assert_eq!(
+            call_rows,
+            vec![TrayMenuRow::Hangup {
+                label: "Auflegen".into(),
+            }]
+        );
+    }
+
+    #[test]
+    fn choosing_hangup_while_dialing_hangs_up_and_leaves_the_window() {
+        use xbabel_core::{TrayMenuRow, TrayPointer, tray_pointer_decision};
+
+        let (mut hub, account_id) = sip_hub();
+        hub.apply_reported_call(account_id, Some(CallState::Dialing));
+        hub.apply_window_visibility(tray_pointer_decision(TrayPointer::Close));
+
+        let row = hub
+            .tray_snapshot()
+            .menu
+            .into_iter()
+            .find(|row| matches!(row, TrayMenuRow::Hangup { .. }))
+            .expect("hangup");
+        let request = hub.choose_tray_row(&row).expect("hangup");
+
+        assert_eq!(request, None);
+        assert!(!hub.hub_window_visible());
+        assert!(hub.call_banner().is_none());
+    }
+
+    #[test]
+    fn connected_call_menu_offers_mute_then_hangup() {
+        use xbabel_core::TrayMenuRow;
+
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+        hub.apply_reported_call(AccountId("work".into()), Some(CallState::Connected));
+
+        let call_rows: Vec<_> = hub
+            .tray_snapshot()
+            .menu
+            .into_iter()
+            .filter(|row| {
+                matches!(
+                    row,
+                    TrayMenuRow::Answer { .. }
+                        | TrayMenuRow::Reject { .. }
+                        | TrayMenuRow::Mute { .. }
+                        | TrayMenuRow::Hangup { .. }
+                )
+            })
+            .collect();
+        assert_eq!(
+            call_rows,
+            vec![
+                TrayMenuRow::Mute {
+                    label: "Stumm".into(),
+                },
+                TrayMenuRow::Hangup {
+                    label: "Auflegen".into(),
+                },
+            ]
+        );
+    }
+
+    #[test]
+    fn choosing_mute_while_connected_mutes_the_call_and_leaves_the_window() {
+        use xbabel_core::{TrayMenuRow, TrayPointer, tray_pointer_decision};
+
+        let (mut hub, _account_id) = sip_hub();
+        let endpoint_id = hub.config().sip_endpoints[0].id.clone();
+        hub.place_sip_call(&endpoint_id, "sip:1002@pbx.example.test")
+            .expect("place");
+        assert!(!hub.is_call_muted());
+        hub.apply_window_visibility(tray_pointer_decision(TrayPointer::Close));
+
+        let row = hub
+            .tray_snapshot()
+            .menu
+            .into_iter()
+            .find(|row| matches!(row, TrayMenuRow::Mute { .. }))
+            .expect("mute");
+        let request = hub.choose_tray_row(&row).expect("mute");
+
+        assert_eq!(request, None);
+        assert!(!hub.hub_window_visible());
+        assert!(hub.is_call_muted());
+        assert_eq!(
+            hub.call_banner().map(|banner| banner.state),
+            Some(CallState::Connected)
+        );
+    }
+
+    #[test]
+    fn choosing_hangup_while_connected_hangs_up_and_leaves_the_window() {
+        use xbabel_core::{TrayMenuRow, TrayPointer, tray_pointer_decision};
+
+        let (mut hub, _account_id) = sip_hub();
+        let endpoint_id = hub.config().sip_endpoints[0].id.clone();
+        hub.place_sip_call(&endpoint_id, "sip:1002@pbx.example.test")
+            .expect("place");
+        hub.apply_window_visibility(tray_pointer_decision(TrayPointer::Close));
+
+        let row = hub
+            .tray_snapshot()
+            .menu
+            .into_iter()
+            .find(|row| matches!(row, TrayMenuRow::Hangup { .. }))
+            .expect("hangup");
+        let request = hub.choose_tray_row(&row).expect("hangup");
+
+        assert_eq!(request, None);
+        assert!(!hub.hub_window_visible());
+        assert!(hub.call_banner().is_none());
+    }
+
+    #[test]
+    fn a_call_that_is_not_ringing_dialing_or_connected_offers_no_call_rows() {
+        use xbabel_core::TrayMenuRow;
+
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+        assert!(hub.call_banner().is_none());
+        assert!(hub.tray_snapshot().menu.iter().all(|row| {
+            !matches!(
+                row,
+                TrayMenuRow::Answer { .. }
+                    | TrayMenuRow::Reject { .. }
+                    | TrayMenuRow::Mute { .. }
+                    | TrayMenuRow::Hangup { .. }
+            )
+        }));
+    }
+
+    #[test]
+    fn tray_menu_always_includes_settings_with_the_hub_label() {
+        use xbabel_core::{InterfaceLanguage, TrayMenuRow};
+
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+        let german: Vec<_> = hub
+            .tray_snapshot()
+            .menu
+            .into_iter()
+            .filter_map(|row| match row {
+                TrayMenuRow::Settings { label } => Some(label),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(german, vec!["Einstellungen".to_string()]);
+
+        hub.set_interface_language(InterfaceLanguage::English)
+            .expect("english");
+        let english: Vec<_> = hub
+            .tray_snapshot()
+            .menu
+            .into_iter()
+            .filter_map(|row| match row {
+                TrayMenuRow::Settings { label } => Some(label),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(english, vec!["Settings".to_string()]);
+    }
+
+    #[test]
+    fn choosing_settings_opens_settings_and_asks_to_show_the_window() {
+        use xbabel_core::{TrayMenuRow, TrayPointer, TrayShellRequest, tray_pointer_decision};
+
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+        hub.set_section(HubSection::Chats);
+        hub.apply_window_visibility(tray_pointer_decision(TrayPointer::Close));
+
+        let row = hub
+            .tray_snapshot()
+            .menu
+            .into_iter()
+            .find(|row| matches!(row, TrayMenuRow::Settings { .. }))
+            .expect("settings");
+        let request = hub.choose_tray_row(&row).expect("settings");
+
+        assert_eq!(request, Some(TrayShellRequest::Show));
+        assert_eq!(hub.section(), HubSection::Settings);
+        assert!(!hub.hub_window_visible());
+    }
+
+    #[test]
+    fn quit_is_always_last_and_labelled_beenden_or_quit() {
+        use xbabel_core::{InterfaceLanguage, TrayMenuRow};
+
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+        let menu = hub.tray_snapshot().menu;
+        assert!(matches!(
+            menu.last(),
+            Some(TrayMenuRow::Quit { label }) if label == "Beenden"
+        ));
+
+        hub.set_interface_language(InterfaceLanguage::English)
+            .expect("english");
+        let menu = hub.tray_snapshot().menu;
+        assert!(matches!(
+            menu.last(),
+            Some(TrayMenuRow::Quit { label }) if label == "Quit"
+        ));
+    }
+
+    #[test]
+    fn choosing_quit_asks_the_shell_to_end_the_process_without_hiding() {
+        use xbabel_core::{TrayMenuRow, TrayShellRequest};
+
+        let (mut hub, _account_id) = sip_hub();
+        let endpoint_id = hub.config().sip_endpoints[0].id.clone();
+        hub.place_sip_call(&endpoint_id, "sip:1002@pbx.example.test")
+            .expect("place");
+        assert!(hub.hub_window_visible());
+
+        let row = hub
+            .tray_snapshot()
+            .menu
+            .into_iter()
+            .find(|row| matches!(row, TrayMenuRow::Quit { .. }))
+            .expect("quit");
+        let request = hub.choose_tray_row(&row).expect("quit");
+
+        assert_eq!(request, Some(TrayShellRequest::EndProcess));
+        assert!(hub.hub_window_visible());
+        assert_eq!(
+            hub.call_banner().map(|banner| banner.state),
+            Some(CallState::Connected)
+        );
+    }
+
+    #[test]
+    fn tray_separator_sits_above_settings_only_when_a_row_precedes_it() {
+        use chrono::Local;
+        use xbabel_core::{MeetingLink, MeetingPlatform, TrayMenuRow, UnifiedEvent};
+
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+        assert!(
+            !hub.tray_snapshot()
+                .menu
+                .iter()
+                .any(|row| matches!(row, TrayMenuRow::Separator))
+        );
+
+        let now = Local::now().timestamp();
+        hub.cached_events.push(UnifiedEvent {
+            id: "standup".into(),
+            title: "Standup".into(),
+            start_epoch_secs: now - 30,
+            end_epoch_secs: now + 3_600,
+            meeting_links: vec![MeetingLink {
+                platform: MeetingPlatform::Jitsi,
+                url: "https://meet.jit.si/standup".into(),
+            }],
+            ..UnifiedEvent::default()
+        });
+        let menu = hub.tray_snapshot().menu;
+        let settings_at = menu
+            .iter()
+            .position(|row| matches!(row, TrayMenuRow::Settings { .. }))
+            .expect("settings");
+        assert!(settings_at > 0);
+        assert!(matches!(menu[settings_at - 1], TrayMenuRow::Separator));
+    }
+
+    #[test]
+    fn tray_menu_has_no_open_row_sign_out_or_notification_list() {
+        use xbabel_core::TrayMenuRow;
+
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+        assert_eq!(
+            hub.tray_snapshot().menu,
+            vec![
+                TrayMenuRow::Settings {
+                    label: "Einstellungen".into(),
+                },
+                TrayMenuRow::Quit {
+                    label: "Beenden".into(),
+                },
+            ]
+        );
+
+        hub.receive_incoming_call(&AccountId("work".into()), 10);
+        let labels = menu_labels(&hub.tray_snapshot().menu);
+        for banned in [
+            "Open",
+            "Öffnen",
+            "Abmelden",
+            "Sign out",
+            "Benachrichtigungen",
+            "Notifications",
+        ] {
+            assert!(
+                labels.iter().all(|label| label != banned),
+                "{banned} in {labels:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn settings_catalog_keeps_its_fields_and_gains_no_hidden_start_or_quit_switch() {
+        use xbabel_core::InterfaceLanguage;
+
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+        assert_eq!(
+            hub.settings_fields(SettingsArea::Startup),
+            vec![SettingsField::StartAtLogin, SettingsField::LaunchSection]
+        );
+        assert_eq!(
+            hub.settings_fields(SettingsArea::Accounts),
+            vec![SettingsField::AccountConnect, SettingsField::AccountRemove]
+        );
+        assert_eq!(
+            hub.settings_fields(SettingsArea::Hub),
+            vec![
+                SettingsField::WorkDefaultCalendar,
+                SettingsField::PersonalDefaultCalendar,
+                SettingsField::WorkQuietHours,
+                SettingsField::PersonalQuietHours,
+                SettingsField::JitsiBaseUrl,
+                SettingsField::InterfaceLanguage,
+                SettingsField::HubTextSize,
+            ]
+        );
+        hub.set_settings_search_query("beenden");
+        assert!(hub.settings_search_hits().is_empty());
+        hub.set_settings_search_query("versteckt");
+        assert!(hub.settings_search_hits().is_empty());
+        hub.set_interface_language(InterfaceLanguage::English)
+            .expect("english");
+        hub.set_settings_search_query("quit");
+        assert!(hub.settings_search_hits().is_empty());
+        hub.set_settings_search_query("hidden");
+        assert!(hub.settings_search_hits().is_empty());
+    }
+
+    #[test]
+    fn tray_presence_submenu_appears_only_when_a_connected_account_can_accept() {
+        use xbabel_core::{InterfaceLanguage, PresenceStatus, SessionHealth, TrayMenuRow};
+
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+        hub.config.work_quiet_hours.enabled = true;
+        hub.config.personal_quiet_hours.enabled = true;
+        let work = AccountId("work".into());
+        hub.config.accounts.push(AccountConfig {
+            id: work.clone(),
+            display_name: "Arbeit".into(),
+            provider: ProviderKind::TeamsOrg,
+            context: ContextKind::Work,
+        });
+        hub.attach_presence_provider(Box::new(RecordingPresence::new(
+            work.clone(),
+            PresenceStatus::Available,
+            false,
+        )));
+
+        assert!(tray_presence(&hub.tray_snapshot().menu).is_none());
+
+        hub.attach_presence_provider(Box::new(RecordingPresence::new(
+            work.clone(),
+            PresenceStatus::Available,
+            true,
+        )));
+        hub.observe_session_health(&work, SessionHealth::Offline);
+        assert!(tray_presence(&hub.tray_snapshot().menu).is_none());
+
+        hub.observe_session_health(&work, SessionHealth::Connected);
+        let (title, labels) = tray_presence(&hub.tray_snapshot().menu).expect("submenu");
+        assert_eq!(title, "Erreichbarkeit");
+        assert_eq!(
+            labels,
+            vec![
+                (PresenceStatus::Available, "Verfügbar".to_string()),
+                (PresenceStatus::Busy, "Beschäftigt".to_string()),
+                (PresenceStatus::Away, "Abwesend".to_string()),
+                (PresenceStatus::Offline, "Offline".to_string()),
+            ]
+        );
+        assert!(presence_menu_has_no_quiet_hours(&hub));
+        assert!(matches!(
+            hub.tray_snapshot().menu.as_slice(),
+            [
+                TrayMenuRow::Presence { .. },
+                TrayMenuRow::Separator,
+                TrayMenuRow::Settings { .. },
+                TrayMenuRow::Quit { .. },
+            ]
+        ));
+
+        hub.set_interface_language(InterfaceLanguage::English)
+            .expect("english");
+        let (title, labels) = tray_presence(&hub.tray_snapshot().menu).expect("submenu");
+        assert_eq!(title, "Presence");
+        assert_eq!(
+            labels,
+            vec![
+                (PresenceStatus::Available, "Available".to_string()),
+                (PresenceStatus::Busy, "Busy".to_string()),
+                (PresenceStatus::Away, "Away".to_string()),
+                (PresenceStatus::Offline, "Offline".to_string()),
+            ]
+        );
+        assert!(presence_menu_has_no_quiet_hours(&hub));
+    }
+
+    #[test]
+    fn tray_presence_marks_one_choice_only_when_publishing_accounts_agree() {
+        use xbabel_core::{PresenceStatus, SessionHealth, TrayMenuRow};
+
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+        let work = AccountId("work".into());
+        let personal = AccountId("personal".into());
+        let observe = AccountId("observe".into());
+        for (id, name) in [
+            (work.clone(), "Arbeit"),
+            (personal.clone(), "Privat"),
+            (observe.clone(), "Nur lesen"),
+        ] {
+            hub.config.accounts.push(AccountConfig {
+                id,
+                display_name: name.into(),
+                provider: ProviderKind::TeamsOrg,
+                context: ContextKind::Work,
+            });
+        }
+        let (work_presence, work_state) =
+            RecordingPresence::sharing(work.clone(), PresenceStatus::Available, true);
+        let (personal_presence, personal_state) =
+            RecordingPresence::sharing(personal.clone(), PresenceStatus::Busy, true);
+        let (observe_presence, observe_state) =
+            RecordingPresence::sharing(observe.clone(), PresenceStatus::Offline, false);
+        hub.attach_presence_provider(Box::new(work_presence));
+        hub.attach_presence_provider(Box::new(personal_presence));
+        hub.attach_presence_provider(Box::new(observe_presence));
+        for id in [&work, &personal, &observe] {
+            hub.observe_session_health(id, SessionHealth::Connected);
+        }
+
+        assert_eq!(
+            presence_marks(&hub.tray_snapshot().menu),
+            vec![
+                (PresenceStatus::Available, false),
+                (PresenceStatus::Busy, false),
+                (PresenceStatus::Away, false),
+                (PresenceStatus::Offline, false),
+            ]
+        );
+
+        personal_state.borrow_mut().status = PresenceStatus::Available;
+        assert_eq!(
+            presence_marks(&hub.tray_snapshot().menu),
+            vec![
+                (PresenceStatus::Available, true),
+                (PresenceStatus::Busy, false),
+                (PresenceStatus::Away, false),
+                (PresenceStatus::Offline, false),
+            ]
+        );
+
+        let request = hub
+            .choose_tray_row(&TrayMenuRow::PresenceChoice {
+                status: PresenceStatus::Away,
+            })
+            .expect("pick");
+        assert_eq!(request, None);
+        assert_eq!(work_state.borrow().status, PresenceStatus::Away);
+        assert_eq!(personal_state.borrow().status, PresenceStatus::Away);
+        assert_eq!(observe_state.borrow().status, PresenceStatus::Offline);
+        assert_eq!(
+            presence_marks(&hub.tray_snapshot().menu),
+            vec![
+                (PresenceStatus::Available, false),
+                (PresenceStatus::Busy, false),
+                (PresenceStatus::Away, true),
+                (PresenceStatus::Offline, false),
+            ]
+        );
+    }
+
+    #[test]
+    fn tray_presence_locks_during_a_call_and_stays_usable_for_a_meeting_stage() {
+        use chrono::Local;
+        use xbabel_core::{CallState, MeetingLink, MeetingPlatform, PresenceStatus, TrayMenuRow, UnifiedEvent};
+
+        let (mut hub, state) = hub_with_publishing_presence(PresenceStatus::Busy);
+        let work = AccountId("work".into());
+        hub.receive_incoming_call(&work, 10);
+        assert_eq!(
+            hub.call_banner().map(|banner| banner.state),
+            Some(CallState::RingingIncoming)
+        );
+        assert_eq!(
+            presence_choice_rows(&hub.tray_snapshot().menu),
+            locked_in_call_rows("Im Call", "Verfügbar", "Beschäftigt", "Abwesend", "Offline")
+        );
+        hub.choose_tray_row(&TrayMenuRow::PresenceChoice {
+            status: PresenceStatus::Available,
+        })
+        .expect("locked pick");
+        assert_eq!(state.borrow().status, PresenceStatus::Busy);
+        assert_eq!(
+            hub.call_banner().map(|banner| banner.state),
+            Some(CallState::RingingIncoming)
+        );
+
+        hub.apply_reported_call(work.clone(), Some(CallState::Dialing));
+        assert_eq!(
+            presence_choice_rows(&hub.tray_snapshot().menu),
+            locked_in_call_rows("Im Call", "Verfügbar", "Beschäftigt", "Abwesend", "Offline")
+        );
+
+        hub.apply_reported_call(work, Some(CallState::Connected));
+        assert_eq!(
+            presence_choice_rows(&hub.tray_snapshot().menu),
+            locked_in_call_rows("Im Call", "Verfügbar", "Beschäftigt", "Abwesend", "Offline")
+        );
+        hub.set_interface_language(xbabel_core::InterfaceLanguage::English)
+            .expect("english");
+        assert_eq!(
+            presence_choice_rows(&hub.tray_snapshot().menu),
+            locked_in_call_rows("In Call", "Available", "Busy", "Away", "Offline")
+        );
+        hub.choose_tray_row(&TrayMenuRow::PresenceChoice {
+            status: PresenceStatus::Away,
+        })
+        .expect("locked pick");
+        assert_eq!(state.borrow().status, PresenceStatus::Busy);
+        assert_eq!(
+            hub.call_banner().map(|banner| banner.state),
+            Some(CallState::Connected)
+        );
+
+        let (mut stage_hub, stage_state) = hub_with_publishing_presence(PresenceStatus::Busy);
+        let now = Local::now().timestamp();
+        stage_hub.cached_events.push(UnifiedEvent {
+            id: "standup".into(),
+            title: "Standup".into(),
+            start_epoch_secs: now - 30,
+            end_epoch_secs: now + 3_600,
+            meeting_links: vec![MeetingLink {
+                platform: MeetingPlatform::Jitsi,
+                url: "https://meet.jit.si/standup".into(),
+            }],
+            ..UnifiedEvent::default()
+        });
+        stage_hub.join_event_meeting("standup", now).expect("join");
+        assert!(stage_hub.active_stage().is_some());
+        assert!(stage_hub.call_banner().is_none());
+        assert_eq!(
+            presence_choice_rows(&stage_hub.tray_snapshot().menu),
+            vec![
+                (PresenceStatus::Available, "Verfügbar".into(), false, false),
+                (PresenceStatus::Busy, "Beschäftigt".into(), true, false),
+                (PresenceStatus::Away, "Abwesend".into(), false, false),
+                (PresenceStatus::Offline, "Offline".into(), false, false),
+            ]
+        );
+        stage_hub
+            .choose_tray_row(&TrayMenuRow::PresenceChoice {
+                status: PresenceStatus::Away,
+            })
+            .expect("usable pick");
+        assert_eq!(stage_state.borrow().status, PresenceStatus::Away);
+    }
+
+    #[test]
+    fn tray_presence_restores_the_pre_call_agreement_only_in_the_running_hub() {
+        use xbabel_core::PresenceStatus;
+
+        let (mut agreed, work_state, personal_state) =
+            publishing_pair(PresenceStatus::Away, PresenceStatus::Away);
+        let work = AccountId("work".into());
+        agreed.attach_call_provider(Box::new(StubCall {
+            account_id: work.clone(),
+        }));
+        agreed.receive_incoming_call(&work, 10);
+        assert!(presence_choice_rows(&agreed.tray_snapshot().menu)
+            .iter()
+            .any(|(status, _, marked, locked)| {
+                *status == PresenceStatus::InCall && *marked && *locked
+            }));
+        work_state.borrow_mut().status = PresenceStatus::InCall;
+        personal_state.borrow_mut().status = PresenceStatus::InCall;
+        agreed.reject_call(&work).expect("end");
+        assert!(agreed.call_banner().is_none());
+        assert_eq!(work_state.borrow().status, PresenceStatus::Away);
+        assert_eq!(personal_state.borrow().status, PresenceStatus::Away);
+        assert_eq!(
+            presence_choice_rows(&agreed.tray_snapshot().menu),
+            vec![
+                (PresenceStatus::Available, "Verfügbar".into(), false, false),
+                (PresenceStatus::Busy, "Beschäftigt".into(), false, false),
+                (PresenceStatus::Away, "Abwesend".into(), true, false),
+                (PresenceStatus::Offline, "Offline".into(), false, false),
+            ]
+        );
+        assert_stored_configuration_has_no_presence(&agreed);
+
+        let (mut split, work_state, personal_state) =
+            publishing_pair(PresenceStatus::Available, PresenceStatus::Busy);
+        split.attach_call_provider(Box::new(StubCall {
+            account_id: work.clone(),
+        }));
+        split.receive_incoming_call(&work, 10);
+        work_state.borrow_mut().status = PresenceStatus::InCall;
+        personal_state.borrow_mut().status = PresenceStatus::InCall;
+        split.reject_call(&work).expect("end");
+        assert!(split.call_banner().is_none());
+        assert_eq!(work_state.borrow().status, PresenceStatus::InCall);
+        assert_eq!(personal_state.borrow().status, PresenceStatus::InCall);
+        assert_eq!(
+            presence_choice_rows(&split.tray_snapshot().menu),
+            vec![
+                (PresenceStatus::Available, "Verfügbar".into(), false, false),
+                (PresenceStatus::Busy, "Beschäftigt".into(), false, false),
+                (PresenceStatus::Away, "Abwesend".into(), false, false),
+                (PresenceStatus::Offline, "Offline".into(), false, false),
+            ]
+        );
+        assert_stored_configuration_has_no_presence(&split);
+    }
+
+    #[test]
+    fn tray_presence_keeps_a_partial_choice_and_names_every_rejecting_account() {
+        use xbabel_core::{InterfaceLanguage, PresenceStatus, TrayMenuRow};
+
+        let (mut split, work_state, personal_state) =
+            publishing_pair(PresenceStatus::Available, PresenceStatus::Busy);
+        work_state.borrow_mut().reject = true;
+        personal_state.borrow_mut().reject = true;
+        let request = split
+            .choose_tray_row(&TrayMenuRow::PresenceChoice {
+                status: PresenceStatus::Away,
+            })
+            .expect("pick");
+        assert_eq!(request, None);
+        assert_eq!(work_state.borrow().status, PresenceStatus::Available);
+        assert_eq!(personal_state.borrow().status, PresenceStatus::Busy);
+        assert!(
+            presence_marks(&split.tray_snapshot().menu)
+                .iter()
+                .all(|(_, marked)| !marked)
+        );
+        assert_eq!(
+            split.settings_shown_message(split.chat_error().expect("error")),
+            "Erreichbarkeit für «Arbeit» und «Privat» fehlgeschlagen"
+        );
+        let snapshot = format!("{:?}", split.tray_snapshot());
+        assert!(!snapshot.contains("fehlgeschlagen"));
+        assert!(!snapshot.contains("dialog"));
+
+        split
+            .set_interface_language(InterfaceLanguage::English)
+            .expect("english");
+        assert_eq!(
+            split.settings_shown_message(split.chat_error().expect("error")),
+            "Presence for «Arbeit» and «Privat» failed"
+        );
+
+        let (mut partial, work_state, personal_state) =
+            publishing_pair(PresenceStatus::Busy, PresenceStatus::Busy);
+        personal_state.borrow_mut().reject = true;
+        partial
+            .choose_tray_row(&TrayMenuRow::PresenceChoice {
+                status: PresenceStatus::Away,
+            })
+            .expect("pick");
+        assert_eq!(work_state.borrow().status, PresenceStatus::Away);
+        assert_eq!(personal_state.borrow().status, PresenceStatus::Busy);
+        assert_eq!(
+            presence_marks(&partial.tray_snapshot().menu),
+            vec![
+                (PresenceStatus::Available, false),
+                (PresenceStatus::Busy, false),
+                (PresenceStatus::Away, true),
+                (PresenceStatus::Offline, false),
+            ]
+        );
+        assert_eq!(
+            partial.settings_shown_message(partial.chat_error().expect("error")),
+            "Erreichbarkeit für «Privat» fehlgeschlagen"
+        );
+        assert!(!format!("{:?}", partial.tray_snapshot()).contains("fehlgeschlagen"));
+
+        let (mut agreed, work_state, personal_state) =
+            publishing_pair(PresenceStatus::Available, PresenceStatus::Available);
+        work_state.borrow_mut().reject = true;
+        personal_state.borrow_mut().reject = true;
+        agreed
+            .choose_tray_row(&TrayMenuRow::PresenceChoice {
+                status: PresenceStatus::Busy,
+            })
+            .expect("pick");
+        assert_eq!(work_state.borrow().status, PresenceStatus::Available);
+        assert_eq!(personal_state.borrow().status, PresenceStatus::Available);
+        assert_eq!(
+            presence_marks(&agreed.tray_snapshot().menu),
+            vec![
+                (PresenceStatus::Available, true),
+                (PresenceStatus::Busy, false),
+                (PresenceStatus::Away, false),
+                (PresenceStatus::Offline, false),
+            ]
+        );
+        assert_eq!(
+            agreed.settings_shown_message(agreed.chat_error().expect("error")),
+            "Erreichbarkeit für «Arbeit» und «Privat» fehlgeschlagen"
+        );
+    }
+
+    #[test]
+    fn rejected_presence_choice_stays_on_the_error_line_after_the_inbox_refresh() {
+        use xbabel_core::{PresenceStatus, TrayMenuRow, TrayPointerDecision};
+
+        let (mut hub, state) = hub_with_publishing_presence(PresenceStatus::Available);
+        state.borrow_mut().reject = true;
+        hub.apply_window_visibility(TrayPointerDecision::Hide);
+        hub.choose_tray_row(&TrayMenuRow::PresenceChoice {
+            status: PresenceStatus::Away,
+        })
+        .expect("pick");
+        hub.refresh_live_inbox_at(12);
+        hub.apply_window_visibility(TrayPointerDecision::Show);
+
+        assert!(hub.hub_window_visible());
+        assert_eq!(
+            hub.settings_shown_message(hub.chat_error().expect("error")),
+            "Erreichbarkeit für «Arbeit» fehlgeschlagen"
+        );
+    }
+
+    fn publishing_pair(
+        work_status: xbabel_core::PresenceStatus,
+        personal_status: xbabel_core::PresenceStatus,
+    ) -> (
+        HubController,
+        Rc<RefCell<RecordingPresenceState>>,
+        Rc<RefCell<RecordingPresenceState>>,
+    ) {
+        use xbabel_core::SessionHealth;
+
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+        let work = AccountId("work".into());
+        let personal = AccountId("personal".into());
+        for (id, name) in [(work.clone(), "Arbeit"), (personal.clone(), "Privat")] {
+            hub.config.accounts.push(AccountConfig {
+                id,
+                display_name: name.into(),
+                provider: ProviderKind::TeamsOrg,
+                context: ContextKind::Work,
+            });
+        }
+        let (work_presence, work_state) =
+            RecordingPresence::sharing(work.clone(), work_status, true);
+        let (personal_presence, personal_state) =
+            RecordingPresence::sharing(personal.clone(), personal_status, true);
+        hub.attach_presence_provider(Box::new(work_presence));
+        hub.attach_presence_provider(Box::new(personal_presence));
+        hub.observe_session_health(&work, SessionHealth::Connected);
+        hub.observe_session_health(&personal, SessionHealth::Connected);
+        (hub, work_state, personal_state)
+    }
+
+    fn assert_stored_configuration_has_no_presence(hub: &HubController) {
+        let config = serde_json::to_value(hub.config()).expect("config");
+        assert!(!json_has_presence_field(&config), "{config}");
+        let payload = hub.hub_backup_payload().expect("backup");
+        let backup: serde_json::Value = serde_json::from_slice(&payload).expect("backup json");
+        assert!(!json_has_presence_field(&backup), "{backup}");
+    }
+
+    fn json_has_presence_field(value: &serde_json::Value) -> bool {
+        match value {
+            serde_json::Value::Object(map) => {
+                map.keys().any(|key| key.to_ascii_lowercase().contains("presence"))
+                    || map.values().any(json_has_presence_field)
+            }
+            serde_json::Value::Array(items) => items.iter().any(json_has_presence_field),
+            _ => false,
+        }
+    }
+
+    struct StubCall {
+        account_id: AccountId,
+    }
+
+    impl CallProvider for StubCall {
+        fn account_id(&self) -> &AccountId {
+            &self.account_id
+        }
+
+        fn call_state(&self) -> Option<xbabel_core::CallState> {
+            None
+        }
+
+        fn place_call(&mut self, _conversation_id: &str) -> Result<(), xbabel_core::ProviderError> {
+            Ok(())
+        }
+
+        fn answer(&mut self) -> Result<(), xbabel_core::ProviderError> {
+            Ok(())
+        }
+
+        fn reject(&mut self) -> Result<(), xbabel_core::ProviderError> {
+            Ok(())
+        }
+
+        fn hangup(&mut self) -> Result<(), xbabel_core::ProviderError> {
+            Ok(())
+        }
+
+        fn set_muted(&mut self, _muted: bool) -> Result<(), xbabel_core::ProviderError> {
+            Ok(())
+        }
+    }
+
+    fn hub_with_publishing_presence(
+        status: xbabel_core::PresenceStatus,
+    ) -> (
+        HubController,
+        Rc<RefCell<RecordingPresenceState>>,
+    ) {
+        use xbabel_core::SessionHealth;
+
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+        let work = AccountId("work".into());
+        hub.config.accounts.push(AccountConfig {
+            id: work.clone(),
+            display_name: "Arbeit".into(),
+            provider: ProviderKind::TeamsOrg,
+            context: ContextKind::Work,
+        });
+        let (presence, state) = RecordingPresence::sharing(work.clone(), status, true);
+        hub.attach_presence_provider(Box::new(presence));
+        hub.observe_session_health(&work, SessionHealth::Connected);
+        (hub, state)
+    }
+
+    fn locked_in_call_rows(
+        in_call: &str,
+        available: &str,
+        busy: &str,
+        away: &str,
+        offline: &str,
+    ) -> Vec<(xbabel_core::PresenceStatus, String, bool, bool)> {
+        use xbabel_core::PresenceStatus;
+        vec![
+            (PresenceStatus::InCall, in_call.into(), true, true),
+            (PresenceStatus::Available, available.into(), false, true),
+            (PresenceStatus::Busy, busy.into(), false, true),
+            (PresenceStatus::Away, away.into(), false, true),
+            (PresenceStatus::Offline, offline.into(), false, true),
+        ]
+    }
+
+    fn presence_choice_rows(
+        menu: &[xbabel_core::TrayMenuRow],
+    ) -> Vec<(xbabel_core::PresenceStatus, String, bool, bool)> {
+        menu.iter()
+            .find_map(|row| match row {
+                xbabel_core::TrayMenuRow::Presence { choices, .. } => Some(
+                    choices
+                        .iter()
+                        .map(|choice| {
+                            (
+                                choice.status,
+                                choice.label.clone(),
+                                choice.marked,
+                                choice.locked,
+                            )
+                        })
+                        .collect(),
+                ),
+                _ => None,
+            })
+            .unwrap_or_default()
+    }
+
+    struct RecordingPresenceState {
+        status: PresenceStatus,
+        accepts: bool,
+        reject: bool,
+    }
+
+    struct RecordingPresence {
+        account_id: AccountId,
+        state: Rc<RefCell<RecordingPresenceState>>,
+    }
+
+    impl RecordingPresence {
+        fn new(account_id: AccountId, status: PresenceStatus, accepts: bool) -> Self {
+            Self::sharing(account_id, status, accepts).0
+        }
+
+        fn sharing(
+            account_id: AccountId,
+            status: PresenceStatus,
+            accepts: bool,
+        ) -> (Self, Rc<RefCell<RecordingPresenceState>>) {
+            let state = Rc::new(RefCell::new(RecordingPresenceState {
+                status,
+                accepts,
+                reject: false,
+            }));
+            (
+                Self {
+                    account_id,
+                    state: Rc::clone(&state),
+                },
+                state,
+            )
+        }
+    }
+
+    impl PresenceProvider for RecordingPresence {
+        fn account_id(&self) -> &AccountId {
+            &self.account_id
+        }
+
+        fn current_presence(&self) -> Result<PresenceStatus, xbabel_core::ProviderError> {
+            Ok(self.state.borrow().status)
+        }
+
+        fn accepts_presence_choice(&self) -> bool {
+            self.state.borrow().accepts
+        }
+
+        fn accept_presence_choice(
+            &mut self,
+            choice: PresenceStatus,
+        ) -> Result<(), xbabel_core::ProviderError> {
+            let mut state = self.state.borrow_mut();
+            if state.reject || !state.accepts {
+                return Err(xbabel_core::ProviderError::new("rejected"));
+            }
+            state.status = choice;
+            Ok(())
+        }
+    }
+
+    fn presence_marks(
+        menu: &[xbabel_core::TrayMenuRow],
+    ) -> Vec<(xbabel_core::PresenceStatus, bool)> {
+        menu.iter()
+            .find_map(|row| match row {
+                xbabel_core::TrayMenuRow::Presence { choices, .. } => Some(
+                    choices
+                        .iter()
+                        .map(|choice| (choice.status, choice.marked))
+                        .collect(),
+                ),
+                _ => None,
+            })
+            .unwrap_or_default()
+    }
+
+    fn tray_presence(
+        menu: &[xbabel_core::TrayMenuRow],
+    ) -> Option<(String, Vec<(xbabel_core::PresenceStatus, String)>)> {
+        menu.iter().find_map(|row| match row {
+            xbabel_core::TrayMenuRow::Presence { title, choices } => Some((
+                title.clone(),
+                choices
+                    .iter()
+                    .map(|choice| (choice.status, choice.label.clone()))
+                    .collect(),
+            )),
+            _ => None,
+        })
+    }
+
+    fn presence_menu_has_no_quiet_hours(hub: &HubController) -> bool {
+        let menu = hub.tray_snapshot().menu;
+        let labels = menu_labels(&menu);
+        labels.iter().all(|label| {
+            !label.contains("Ruhezeiten")
+                && !label.contains("Quiet hours")
+                && label != "QuietHours"
+        }) && tray_presence(&menu).is_some_and(|(_, choices)| {
+            choices.iter().all(|(_, label)| {
+                !label.contains("Ruhezeiten") && !label.contains("Quiet hours")
+            })
+        })
+    }
+
+    fn menu_labels(menu: &[xbabel_core::TrayMenuRow]) -> Vec<String> {
+        menu.iter()
+            .filter_map(|row| match row {
+                xbabel_core::TrayMenuRow::Event { label, .. }
+                | xbabel_core::TrayMenuRow::Answer { label }
+                | xbabel_core::TrayMenuRow::Reject { label }
+                | xbabel_core::TrayMenuRow::Mute { label }
+                | xbabel_core::TrayMenuRow::Hangup { label }
+                | xbabel_core::TrayMenuRow::Settings { label }
+                | xbabel_core::TrayMenuRow::Quit { label } => Some(label.clone()),
+                xbabel_core::TrayMenuRow::Presence { title, .. } => Some(title.clone()),
+                xbabel_core::TrayMenuRow::PresenceChoice { .. } => None,
+                xbabel_core::TrayMenuRow::Separator => None,
+            })
+            .collect()
+    }
+
+    fn sip_hub() -> (HubController, AccountId) {
+        use xbabel_core::SipTransport;
+        use xbabel_store::InMemorySecretStore;
+
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot_with_secrets(
+            HubConfig::default(),
+            None,
+            Box::new(store),
+            Box::new(InMemorySecretStore::default()),
+        )
+        .expect("boot");
+        hub.add_sip_account(
+            "Home",
+            "sip:pbx.example.test",
+            "1001",
+            "pw",
+            ContextKind::Work,
+            SipTransport::Udp,
+        )
+        .expect("sip");
+        let account_id = hub.config().sip_endpoints[0].account_id.clone();
+        (hub, account_id)
+    }
+
+    fn direct_summary(
+        account_id: &AccountId,
+        id: &str,
+        context: ContextKind,
+        unread_count: u32,
+    ) -> ConversationSummary {
+        ConversationSummary {
+            id: id.into(),
+            account_id: account_id.clone(),
+            context,
+            kind: ConversationKind::Direct,
+            title: id.into(),
+            unread_count,
+            latest_line: String::new(),
+            presence: None,
+            direct_participant_email: None,
+        }
+    }
+
+    fn channel_summary(account_id: &AccountId, id: &str, unread_count: u32) -> ChannelSummary {
+        ChannelSummary {
+            id: id.into(),
+            account_id: account_id.clone(),
+            title: id.into(),
+            unread_count,
+            latest_line: String::new(),
+        }
     }
 }

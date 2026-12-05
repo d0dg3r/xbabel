@@ -15,22 +15,42 @@ use crate::linux_dbus::{
     parse_string, push_field, push_i32, push_sig, push_str, push_u32, read_message, unix_bus_path,
     write_message,
 };
-use xbabel_core::{Tray, TrayAction, TrayState};
+use xbabel_core::{Tray, TrayAction, TraySnapshot};
 
 const STATUS_NOTIFIER_ID: &str = "xbabel";
+/// Overlay drawn on the xbabel glyph while a Call is dialing or connected.
+const CALL_EMBLEM_ICON: &str = "phone";
 const ITEM_PATH: &str = "/StatusNotifierItem";
 const ITEM_INTERFACE: &str = "org.kde.StatusNotifierItem";
 const WATCHER_NAME: &str = "org.kde.StatusNotifierWatcher";
 const WATCHER_PATH: &str = "/StatusNotifierWatcher";
 
-fn pending_actions() -> &'static Mutex<Vec<TrayAction>> {
-    static PENDING: Mutex<Vec<TrayAction>> = Mutex::new(Vec::new());
+fn pending_rows() -> &'static Mutex<Vec<xbabel_core::TrayMenuRow>> {
+    static PENDING: Mutex<Vec<xbabel_core::TrayMenuRow>> = Mutex::new(Vec::new());
     &PENDING
 }
 
-/// Tray clicks waiting for the Hub poll. Empty when no StatusNotifier is connected.
-pub fn take_status_notifier_actions() -> Vec<TrayAction> {
-    std::mem::take(&mut pending_actions().lock().expect("tray actions"))
+/// A StatusNotifier pointer. The shell maps it with the Hub window focus.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum StatusNotifierClick {
+    Left,
+    Middle,
+    Right,
+}
+
+fn pending_clicks() -> &'static Mutex<Vec<StatusNotifierClick>> {
+    static PENDING: Mutex<Vec<StatusNotifierClick>> = Mutex::new(Vec::new());
+    &PENDING
+}
+
+/// Tray menu rows waiting for the Hub poll. Empty when no StatusNotifier is connected.
+pub fn take_status_notifier_rows() -> Vec<xbabel_core::TrayMenuRow> {
+    std::mem::take(&mut pending_rows().lock().expect("tray rows"))
+}
+
+/// Tray pointer clicks waiting for the Hub poll. Empty when no StatusNotifier is connected.
+pub fn take_status_notifier_clicks() -> Vec<StatusNotifierClick> {
+    std::mem::take(&mut pending_clicks().lock().expect("tray clicks"))
 }
 
 #[cfg(test)]
@@ -39,10 +59,16 @@ pub struct RecordingStatusNotifier {
     inner: Arc<Mutex<StatusNotifierItem>>,
 }
 
-#[derive(Default)]
+#[derive(Clone, Default)]
 pub(crate) struct StatusNotifierItem {
     id: String,
     status: String,
+    icon_name: String,
+    overlay_icon_name: String,
+    attention_icon_name: String,
+    tooltip: String,
+    label: String,
+    menu: Vec<xbabel_core::TrayMenuRow>,
 }
 
 #[cfg(test)]
@@ -113,13 +139,28 @@ struct StatusNotifierTray {
 }
 
 impl Tray for StatusNotifierTray {
-    fn set_state(&mut self, state: TrayState) {
-        let status = match state {
-            TrayState::Idle => "Passive",
-            TrayState::Ringing => "NeedsAttention",
-            TrayState::InCall => "Active",
+    fn set_state(&mut self, snapshot: TraySnapshot) {
+        let status = if snapshot.attention {
+            "NeedsAttention"
+        } else if snapshot.shown {
+            "Active"
+        } else {
+            "Passive"
         };
-        self.inner.lock().expect("notifier").status = status.to_string();
+        {
+            let mut item = self.inner.lock().expect("notifier");
+            item.status = status.to_string();
+            item.icon_name = snapshot.glyph.to_string();
+            item.overlay_icon_name = if snapshot.call_emblem {
+                CALL_EMBLEM_ICON.to_string()
+            } else {
+                String::new()
+            };
+            item.attention_icon_name = snapshot.glyph.to_string();
+            item.tooltip = snapshot.tooltip.to_string();
+            item.label = snapshot.unread_text.unwrap_or_default();
+            item.menu = snapshot.menu;
+        }
         if let Some(poke) = &self.poke {
             let _ = poke.send(());
         }
@@ -146,7 +187,11 @@ fn connect_status_notifier(address: &str) -> Option<StatusNotifierTray> {
     request_name(&mut stream, &mut serial, &name).ok()?;
     let inner = Arc::new(Mutex::new(StatusNotifierItem {
         id: STATUS_NOTIFIER_ID.to_string(),
-        status: "Passive".to_string(),
+        status: "Active".to_string(),
+        icon_name: STATUS_NOTIFIER_ID.to_string(),
+        attention_icon_name: STATUS_NOTIFIER_ID.to_string(),
+        tooltip: STATUS_NOTIFIER_ID.to_string(),
+        ..StatusNotifierItem::default()
     }));
     let (poke_tx, poke_rx) = mpsc::channel();
     let (ready_tx, ready_rx) = mpsc::channel();
@@ -266,7 +311,7 @@ fn register_item(stream: &mut UnixStream, serial: &mut u32, name: &str) -> std::
         &signal_fields("NewStatus", "s"),
         &{
             let mut body = Vec::new();
-            push_str(&mut body, "Passive");
+            push_str(&mut body, "Active");
             body
         },
     );
@@ -307,13 +352,21 @@ fn publish_status(stream: &mut UnixStream, serial: &mut u32, status: &str) -> st
         &signal_fields("NewStatus", "s"),
         &body,
     )?;
-    write_message(
-        stream,
-        4,
-        next_serial(serial),
-        &signal_fields("NewIcon", ""),
-        &[],
-    )
+    for member in [
+        "NewIcon",
+        "NewOverlayIcon",
+        "NewAttentionIcon",
+        "NewToolTip",
+    ] {
+        write_message(
+            stream,
+            4,
+            next_serial(serial),
+            &signal_fields(member, ""),
+            &[],
+        )?;
+    }
+    Ok(())
 }
 
 fn reply_to_call(
@@ -327,30 +380,29 @@ fn reply_to_call(
     if member == "Ping" {
         return method_return(stream, serial, message.serial, "", &[]);
     }
-    if member == "Activate" || member == "ContextMenu" || member == "SecondaryActivate" {
-        pending_actions()
-            .lock()
-            .expect("tray actions")
-            .push(TrayAction::FocusHub);
+    if let Some(click) = status_notifier_click(member) {
+        pending_clicks().lock().expect("tray clicks").push(click);
         return method_return(stream, serial, message.serial, "", &[]);
     }
     if member == "GetLayout" {
+        let item = notifier_snapshot(shared);
         return method_return(
             stream,
             serial,
             message.serial,
             "u(ia{sv}av)",
-            &menu_layout_body(),
+            &menu_layout_body(&item.menu),
         );
     }
     if member == "Event" {
         let mut index = 0;
         let id = parse_i32(&message.body, &mut index).unwrap_or(0);
         let event = parse_string(&message.body, &mut index).unwrap_or_default();
+        let item = notifier_snapshot(shared);
         if event == "clicked"
-            && let Some(action) = menu_action(id)
+            && let Some(row) = menu_row_at(&item.menu, id)
         {
-            pending_actions().lock().expect("tray actions").push(action);
+            pending_rows().lock().expect("tray rows").push(row);
         }
         return method_return(stream, serial, message.serial, "", &[]);
     }
@@ -360,8 +412,8 @@ fn reply_to_call(
         let Some(property) = parse_string(&message.body, &mut index) else {
             return unknown_method(stream, serial, message.serial);
         };
-        let (id, status) = notifier_snapshot(shared);
-        let Some(value) = property_value(&id, &status, &property) else {
+        let item = notifier_snapshot(shared);
+        let Some(value) = property_value(&item, &property) else {
             return unknown_method(stream, serial, message.serial);
         };
         let mut body = Vec::new();
@@ -369,11 +421,11 @@ fn reply_to_call(
         return method_return(stream, serial, message.serial, "v", &body);
     }
     if member == "GetAll" && (interface.is_empty() || interface.ends_with("Properties")) {
-        let (id, status) = notifier_snapshot(shared);
+        let item = notifier_snapshot(shared);
         let mut body = Vec::new();
         push_str(&mut body, ITEM_INTERFACE);
         let (len_at, start) = begin_array(&mut body, 8);
-        for (key, value) in item_properties(&id, &status) {
+        for (key, value) in item_properties(&item) {
             align_to(&mut body, 8);
             push_str(&mut body, key);
             push_property_variant(&mut body, &value);
@@ -386,36 +438,126 @@ fn reply_to_call(
     unknown_method(stream, serial, message.serial)
 }
 
-const MENU_PATH: &str = "/StatusNotifierItem/Menu";
-
-fn menu_action(id: i32) -> Option<TrayAction> {
-    match id {
-        1 => Some(TrayAction::Answer),
-        2 => Some(TrayAction::Reject),
-        3 => Some(TrayAction::Mute),
-        4 => Some(TrayAction::Hangup),
+fn status_notifier_click(member: &str) -> Option<StatusNotifierClick> {
+    match member {
+        "Activate" => Some(StatusNotifierClick::Left),
+        "SecondaryActivate" => Some(StatusNotifierClick::Middle),
+        "ContextMenu" => Some(StatusNotifierClick::Right),
         _ => None,
     }
 }
 
-fn menu_layout_body() -> Vec<u8> {
+const MENU_PATH: &str = "/StatusNotifierItem/Menu";
+
+fn menu_row_at(menu: &[xbabel_core::TrayMenuRow], id: i32) -> Option<xbabel_core::TrayMenuRow> {
+    if (1..1_000).contains(&id) {
+        let index = usize::try_from(id.checked_sub(1)?).ok()?;
+        return menu.get(index).cloned();
+    }
+    if id >= 1_000 {
+        let offset = id - 1_000;
+        let parent = usize::try_from(offset / 10).ok()?;
+        let child = usize::try_from(offset % 10).ok()?;
+        let xbabel_core::TrayMenuRow::Presence { choices, .. } = menu.get(parent)? else {
+            return None;
+        };
+        let choice = choices.get(child)?;
+        return Some(xbabel_core::TrayMenuRow::PresenceChoice {
+            status: choice.status,
+        });
+    }
+    None
+}
+
+fn menu_layout_body(menu: &[xbabel_core::TrayMenuRow]) -> Vec<u8> {
     let mut body = Vec::new();
     push_u32(&mut body, 1);
     align_to(&mut body, 8);
     push_i32(&mut body, 0);
     push_string_dict(&mut body, &[("children-display", "submenu")]);
     let (len_at, start) = begin_array(&mut body, 8);
-    for (id, label) in [(1, "Answer"), (2, "Reject"), (3, "Mute"), (4, "Hangup")] {
+    for (index, row) in menu.iter().enumerate() {
+        let id = i32::try_from(index + 1).unwrap_or(i32::MAX);
+        let (label, kind) = menu_row_label(row);
         align_to(&mut body, 8);
         push_sig(&mut body, "(ia{sv}av)");
         align_to(&mut body, 8);
         push_i32(&mut body, id);
-        push_string_dict(&mut body, &[("label", label), ("type", "standard")]);
+        let choices = match row {
+            xbabel_core::TrayMenuRow::Presence { choices, .. } => choices.as_slice(),
+            _ => &[],
+        };
+        if choices.is_empty() {
+            push_string_dict(&mut body, &[("label", label), ("type", kind)]);
+        } else {
+            push_string_dict(
+                &mut body,
+                &[
+                    ("label", label),
+                    ("type", kind),
+                    ("children-display", "submenu"),
+                ],
+            );
+        }
         let (child_len, child_start) = begin_array(&mut body, 8);
+        for (child_index, choice) in choices.iter().enumerate() {
+            let child_id = presence_choice_id(index, child_index);
+            align_to(&mut body, 8);
+            push_sig(&mut body, "(ia{sv}av)");
+            align_to(&mut body, 8);
+            push_i32(&mut body, child_id);
+            push_presence_choice_dict(&mut body, &choice.label, choice.marked, choice.locked);
+            let (nested_len, nested_start) = begin_array(&mut body, 8);
+            end_array(&mut body, nested_len, nested_start);
+        }
         end_array(&mut body, child_len, child_start);
     }
     end_array(&mut body, len_at, start);
     body
+}
+
+fn menu_row_label(row: &xbabel_core::TrayMenuRow) -> (&str, &'static str) {
+    match row {
+        xbabel_core::TrayMenuRow::Separator => ("", "separator"),
+        xbabel_core::TrayMenuRow::Event { label, .. }
+        | xbabel_core::TrayMenuRow::Answer { label }
+        | xbabel_core::TrayMenuRow::Reject { label }
+        | xbabel_core::TrayMenuRow::Mute { label }
+        |         xbabel_core::TrayMenuRow::Hangup { label }
+        | xbabel_core::TrayMenuRow::Settings { label }
+        | xbabel_core::TrayMenuRow::Quit { label } => (label, "standard"),
+        xbabel_core::TrayMenuRow::Presence { title, .. } => (title, "standard"),
+        xbabel_core::TrayMenuRow::PresenceChoice { .. } => ("", "standard"),
+    }
+}
+
+fn presence_choice_id(parent_index: usize, child_index: usize) -> i32 {
+    let parent = i32::try_from(parent_index).unwrap_or(0);
+    let child = i32::try_from(child_index).unwrap_or(0);
+    1_000 + parent * 10 + child
+}
+
+fn push_presence_choice_dict(buf: &mut Vec<u8>, label: &str, marked: bool, locked: bool) {
+    let (len_at, start) = begin_array(buf, 8);
+    for (key, value) in [
+        ("label", label),
+        ("type", "standard"),
+        ("toggle-type", "radio"),
+    ] {
+        align_to(buf, 8);
+        push_str(buf, key);
+        push_sig(buf, "s");
+        push_str(buf, value);
+    }
+    align_to(buf, 8);
+    push_str(buf, "toggle-state");
+    push_sig(buf, "i");
+    push_i32(buf, i32::from(marked));
+    align_to(buf, 8);
+    push_str(buf, "enabled");
+    push_sig(buf, "b");
+    push_u32(buf, u32::from(!locked));
+    end_array(buf, len_at, start);
 }
 
 fn push_string_dict(buf: &mut Vec<u8>, entries: &[(&str, &str)]) {
@@ -434,38 +576,46 @@ enum PropValue {
     Path(&'static str),
     Bool(bool),
     I32(i32),
+    ToolTip { icon: String, title: String },
 }
 
-fn notifier_snapshot(shared: &Arc<Mutex<StatusNotifierItem>>) -> (String, String) {
-    let item = shared.lock().expect("notifier");
-    (item.id.clone(), item.status.clone())
+fn notifier_snapshot(shared: &Arc<Mutex<StatusNotifierItem>>) -> StatusNotifierItem {
+    shared.lock().expect("notifier").clone()
 }
 
-fn item_properties(id: &str, status: &str) -> Vec<(&'static str, PropValue)> {
+fn item_properties(item: &StatusNotifierItem) -> Vec<(&'static str, PropValue)> {
     vec![
         ("Category", PropValue::Str("Communications".into())),
-        ("Id", PropValue::Str(id.to_string())),
-        ("Title", PropValue::Str(id.to_string())),
-        ("Status", PropValue::Str(status.to_string())),
-        ("IconName", PropValue::Str(icon_name(status).into())),
+        ("Id", PropValue::Str(item.id.clone())),
+        ("Title", PropValue::Str(item.id.clone())),
+        ("Status", PropValue::Str(item.status.clone())),
+        ("IconName", PropValue::Str(item.icon_name.clone())),
+        (
+            "OverlayIconName",
+            PropValue::Str(item.overlay_icon_name.clone()),
+        ),
+        (
+            "AttentionIconName",
+            PropValue::Str(item.attention_icon_name.clone()),
+        ),
+        (
+            "ToolTip",
+            PropValue::ToolTip {
+                icon: item.icon_name.clone(),
+                title: item.tooltip.clone(),
+            },
+        ),
+        ("XAyatanaLabel", PropValue::Str(item.label.clone())),
         ("ItemIsMenu", PropValue::Bool(false)),
         ("Menu", PropValue::Path(MENU_PATH)),
         ("WindowId", PropValue::I32(0)),
     ]
 }
 
-fn property_value(id: &str, status: &str, name: &str) -> Option<PropValue> {
-    item_properties(id, status)
+fn property_value(item: &StatusNotifierItem, name: &str) -> Option<PropValue> {
+    item_properties(item)
         .into_iter()
         .find_map(|(key, value)| (key == name).then_some(value))
-}
-
-fn icon_name(status: &str) -> &'static str {
-    if status == "NeedsAttention" || status == "Active" {
-        "call-start"
-    } else {
-        "user-available"
-    }
 }
 
 fn push_property_variant(buf: &mut Vec<u8>, value: &PropValue) {
@@ -485,6 +635,15 @@ fn push_property_variant(buf: &mut Vec<u8>, value: &PropValue) {
         PropValue::I32(number) => {
             push_sig(buf, "i");
             push_i32(buf, *number);
+        }
+        PropValue::ToolTip { icon, title } => {
+            push_sig(buf, "(sa(iiay)ss)");
+            align_to(buf, 8);
+            push_str(buf, icon);
+            let (len_at, start) = begin_array(buf, 8);
+            end_array(buf, len_at, start);
+            push_str(buf, title);
+            push_str(buf, "");
         }
     }
 }
@@ -574,7 +733,7 @@ mod tests {
         install_at_linux_hub_start(&mut hub, notifier.session());
         assert!(hub.tray_service_missing().is_none());
         assert_eq!(notifier.item_id(), "xbabel");
-        assert_eq!(notifier.status(), "Passive");
+        assert_eq!(notifier.status(), "Active");
 
         hub.receive_incoming_call(&account_id, 10);
         hub.sync_tray();
@@ -646,9 +805,9 @@ mod tests {
         use std::os::unix::net::UnixStream;
         use std::sync::{Arc, Mutex};
         use std::time::Duration;
-        use xbabel_core::TrayAction;
+        use xbabel_core::TrayMenuRow;
 
-        let _ = super::take_status_notifier_actions();
+        let _ = super::take_status_notifier_rows();
         let (mut client, server) = UnixStream::pair().expect("socket pair");
         client
             .set_read_timeout(Some(Duration::from_secs(2)))
@@ -656,9 +815,25 @@ mod tests {
         server
             .set_read_timeout(Some(Duration::from_millis(200)))
             .expect("server timeout");
+        let menu = vec![
+            TrayMenuRow::Answer {
+                label: "Answer".into(),
+            },
+            TrayMenuRow::Reject {
+                label: "Reject".into(),
+            },
+            TrayMenuRow::Mute {
+                label: "Mute".into(),
+            },
+            TrayMenuRow::Hangup {
+                label: "Hangup".into(),
+            },
+        ];
         let shared = Arc::new(Mutex::new(super::StatusNotifierItem {
             id: "xbabel".into(),
-            status: "Passive".into(),
+            status: "Active".into(),
+            menu: menu.clone(),
+            ..super::StatusNotifierItem::default()
         }));
         let (_poke_tx, poke_rx) = std::sync::mpsc::channel();
         let item = Arc::clone(&shared);
@@ -678,12 +853,7 @@ mod tests {
         for label in ["Answer", "Reject", "Mute", "Hangup"] {
             assert!(labels.contains(label), "{labels}");
         }
-        for (id, action) in [
-            (1, TrayAction::Answer),
-            (2, TrayAction::Reject),
-            (3, TrayAction::Mute),
-            (4, TrayAction::Hangup),
-        ] {
+        for (id, row) in menu.into_iter().enumerate() {
             let _ = menu_call(
                 &mut client,
                 &mut serial,
@@ -691,9 +861,9 @@ mod tests {
                 "com.canonical.dbusmenu",
                 "Event",
                 "isvu",
-                &click_body(id),
+                &click_body(i32::try_from(id + 1).expect("id")),
             );
-            assert_eq!(super::take_status_notifier_actions(), vec![action]);
+            assert_eq!(super::take_status_notifier_rows(), vec![row]);
         }
         let _ = menu_call(
             &mut client,
@@ -705,9 +875,37 @@ mod tests {
             &activate_body(),
         );
         assert_eq!(
-            super::take_status_notifier_actions(),
-            vec![TrayAction::FocusHub]
+            super::take_status_notifier_clicks(),
+            vec![super::StatusNotifierClick::Left]
         );
+        assert!(super::take_status_notifier_rows().is_empty());
+        let _ = menu_call(
+            &mut client,
+            &mut serial,
+            super::ITEM_PATH,
+            super::ITEM_INTERFACE,
+            "SecondaryActivate",
+            "is",
+            &activate_body(),
+        );
+        assert_eq!(
+            super::take_status_notifier_clicks(),
+            vec![super::StatusNotifierClick::Middle]
+        );
+        let _ = menu_call(
+            &mut client,
+            &mut serial,
+            super::ITEM_PATH,
+            super::ITEM_INTERFACE,
+            "ContextMenu",
+            "is",
+            &activate_body(),
+        );
+        assert_eq!(
+            super::take_status_notifier_clicks(),
+            vec![super::StatusNotifierClick::Right]
+        );
+        assert!(super::take_status_notifier_rows().is_empty());
     }
 
     fn menu_call(

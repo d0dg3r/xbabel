@@ -5,7 +5,7 @@ use std::process::{Child, Command, Stdio};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 
-use crate::ProviderError;
+use crate::{PresenceStatus, ProviderError};
 
 /// A process argv handed to a `ProcessSpawner`. Callers do not spawn it themselves.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -31,6 +31,87 @@ pub trait UrlOpener: Send + Sync {
     fn open_url(&self, url: &str) -> Result<(), ProviderError>;
 }
 
+/// What the tray paints for one Hub moment.
+///
+/// The icon stays shown on one xbabel glyph. Idle is not a status the desktop may hide.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TraySnapshot {
+    pub shown: bool,
+    pub glyph: &'static str,
+    /// True only while a Call is ringing.
+    pub attention: bool,
+    /// True while a Call is dialing or connected.
+    pub call_emblem: bool,
+    /// Absent at zero. The count of Conversations and Channels with unread, not a sum of those counts.
+    pub unread_text: Option<String>,
+    /// Always `xbabel`, in either InterfaceLanguage.
+    pub tooltip: &'static str,
+    /// Menu rows in order. The event row is present only when that UnifiedEvent owns the Today slot.
+    pub menu: Vec<TrayMenuRow>,
+}
+
+/// One Presence choice inside the tray submenu.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TrayPresenceChoice {
+    pub status: PresenceStatus,
+    pub label: String,
+    /// True when every publishing Account reports this Presence, or when InCall is shown.
+    pub marked: bool,
+    /// True while a Call is ringing, dialing, or connected.
+    pub locked: bool,
+}
+
+/// One tray menu row the Hub reports.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum TrayMenuRow {
+    /// The UnifiedEvent that owns the Today slot. `label` is the event title.
+    Event { id: String, label: String },
+    /// Answer, with the Hub's existing label.
+    Answer { label: String },
+    /// Reject, with the Hub's existing label.
+    Reject { label: String },
+    /// Mute, with the Hub's existing label.
+    Mute { label: String },
+    /// Hangup, with the Hub's existing label.
+    Hangup { label: String },
+    /// Sits immediately above Settings when a row precedes it.
+    Separator,
+    /// Settings, with the Hub's existing section label.
+    Settings { label: String },
+    /// Quit. Always last. Beenden or Quit.
+    Quit { label: String },
+    /// Presence submenu. Present only when a connected Account can accept a choice.
+    Presence {
+        title: String,
+        choices: Vec<TrayPresenceChoice>,
+    },
+    /// A Presence choice the user picked from the submenu.
+    PresenceChoice { status: PresenceStatus },
+}
+
+/// What choosing a tray row asks the shell to do. The test process does not exit.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TrayShellRequest {
+    /// Show and raise the Hub window.
+    Show,
+    /// End the process. The shell does this. The test does not exit.
+    EndProcess,
+}
+
+impl Default for TraySnapshot {
+    fn default() -> Self {
+        Self {
+            shown: true,
+            glyph: "xbabel",
+            attention: false,
+            call_emblem: false,
+            unread_text: None,
+            tooltip: "xbabel",
+            menu: Vec::new(),
+        }
+    }
+}
+
 /// Visual state for the system tray (telephony-focus).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum TrayState {
@@ -47,12 +128,46 @@ pub enum TrayAction {
     Reject,
     Mute,
     Hangup,
-    FocusHub,
+}
+
+/// A pointer event the shell turns into show, hide, the menu, or nothing.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TrayPointer {
+    /// Left click. `focused` is whether the Hub window is the focused window.
+    Left { focused: bool },
+    /// The window close control.
+    Close,
+    /// Middle click. It does not show, hide, or open the menu.
+    Middle,
+    /// Right click. The shell opens the menu and leaves the window as it is.
+    Right,
+}
+
+/// What the shell does with the Hub window for one pointer event.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TrayPointerDecision {
+    Show,
+    Hide,
+    /// Middle click: the shell leaves the window as it is.
+    None,
+    /// Right click: the menu, not a show or a hide.
+    Menu,
+}
+
+/// Maps a tray pointer to show, hide, the menu, or nothing.
+/// The shell calls this. It does not change the Hub section.
+pub fn tray_pointer_decision(pointer: TrayPointer) -> TrayPointerDecision {
+    match pointer {
+        TrayPointer::Left { focused: true } | TrayPointer::Close => TrayPointerDecision::Hide,
+        TrayPointer::Left { focused: false } => TrayPointerDecision::Show,
+        TrayPointer::Middle => TrayPointerDecision::None,
+        TrayPointer::Right => TrayPointerDecision::Menu,
+    }
 }
 
 /// Platform tray surface. Production uses StatusNotifier; tests use `RecordingTray`.
 pub trait Tray {
-    fn set_state(&mut self, state: TrayState);
+    fn set_state(&mut self, snapshot: TraySnapshot);
     fn note_action(&mut self, action: TrayAction);
 }
 
@@ -64,13 +179,20 @@ pub struct RecordingTray {
 
 #[derive(Debug, Default)]
 struct RecordingTrayLog {
-    state: TrayState,
+    snapshot: TraySnapshot,
     actions: Vec<TrayAction>,
 }
 
 impl RecordingTray {
     pub fn state(&self) -> TrayState {
-        self.inner.lock().expect("tray").state
+        let snapshot = self.inner.lock().expect("tray").snapshot.clone();
+        if snapshot.attention {
+            TrayState::Ringing
+        } else if snapshot.call_emblem {
+            TrayState::InCall
+        } else {
+            TrayState::Idle
+        }
     }
 
     pub fn actions(&self) -> Vec<TrayAction> {
@@ -79,8 +201,8 @@ impl RecordingTray {
 }
 
 impl Tray for RecordingTray {
-    fn set_state(&mut self, state: TrayState) {
-        self.inner.lock().expect("tray").state = state;
+    fn set_state(&mut self, snapshot: TraySnapshot) {
+        self.inner.lock().expect("tray").snapshot = snapshot;
     }
 
     fn note_action(&mut self, action: TrayAction) {
@@ -296,6 +418,46 @@ impl UrlOpener for RecordingUrlOpener {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn focused_left_click_hides_the_hub_window() {
+        assert_eq!(
+            tray_pointer_decision(TrayPointer::Left { focused: true }),
+            TrayPointerDecision::Hide
+        );
+    }
+
+    #[test]
+    fn unfocused_left_click_shows_the_hub_window() {
+        assert_eq!(
+            tray_pointer_decision(TrayPointer::Left { focused: false }),
+            TrayPointerDecision::Show
+        );
+    }
+
+    #[test]
+    fn close_control_hides_the_hub_window() {
+        assert_eq!(
+            tray_pointer_decision(TrayPointer::Close),
+            TrayPointerDecision::Hide
+        );
+    }
+
+    #[test]
+    fn middle_click_does_nothing() {
+        assert_eq!(
+            tray_pointer_decision(TrayPointer::Middle),
+            TrayPointerDecision::None
+        );
+    }
+
+    #[test]
+    fn right_click_is_the_menu_and_does_not_show_or_hide() {
+        assert_eq!(
+            tray_pointer_decision(TrayPointer::Right),
+            TrayPointerDecision::Menu
+        );
+    }
 
     #[test]
     fn authorization_url_is_handed_to_the_opener() {

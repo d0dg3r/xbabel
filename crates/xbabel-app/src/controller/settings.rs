@@ -889,7 +889,7 @@ impl HubController {
             .as_ref()
             .is_some_and(|banner| &banner.account_id == account_id)
         {
-            self.call_banner = None;
+            self.set_call_banner(None);
         }
         if self
             .call_video_account
