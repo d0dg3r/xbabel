@@ -405,6 +405,45 @@ impl XbabelHubView {
         list
     }
 
+    pub(super) fn schedule_list_filter_sync(
+        &mut self,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let section = self.hub.section();
+        if !matches!(
+            section,
+            HubSection::Chats | HubSection::Groups | HubSection::Channels
+        ) || self.list_filter_bound == Some(section)
+        {
+            return;
+        }
+        cx.on_next_frame(window, |this, window, cx| {
+            this.sync_list_filter_input(window, cx);
+            cx.notify();
+        });
+    }
+
+    fn sync_list_filter_input(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let section = self.hub.section();
+        if !matches!(
+            section,
+            HubSection::Chats | HubSection::Groups | HubSection::Channels
+        ) {
+            return;
+        }
+        if self.list_filter_bound == Some(section) {
+            return;
+        }
+        self.list_filter_bound = Some(section);
+        let placeholder = self.hub.list_filter_placeholder().to_string();
+        let query = self.hub.chat_filter_query().to_string();
+        self.chat_filter_input.update(cx, |input, cx| {
+            input.set_placeholder(placeholder, window, cx);
+            input.set_value(query, window, cx);
+        });
+    }
+
     pub(crate) fn render_chats(&mut self, cx: &mut Context<Self>) -> impl IntoElement {
         let paints = self.chats_and_calls_paints();
         let pane = surface::chat_list_pane_geometry();
@@ -445,11 +484,7 @@ impl XbabelHubView {
         } else {
             Vec::new()
         };
-        let pane_heading = if on_channels {
-            self.hub.chats_channels_heading()
-        } else {
-            self.hub.chats_heading()
-        };
+        let pane_heading = self.hub.list_pane_heading();
         let list_empty = if on_channels {
             channel_rows.is_empty()
         } else {
@@ -623,7 +658,8 @@ impl XbabelHubView {
                                         Input::new(&self.chat_filter_input).appearance(false),
                                     )),
                             )
-                            .child(h_flex().gap(px(4.)).children(triage_tabs.into_iter().map(
+                            .when(self.hub.list_shows_triage(), |filters| {
+                                filters.child(h_flex().gap(px(4.)).children(triage_tabs.into_iter().map(
                                 |(tab, count, id)| {
                                     let is_active = active_tab == tab;
                                     let label = self.hub.chats_triage_tab_label(tab);
@@ -654,7 +690,8 @@ impl XbabelHubView {
                                             ),
                                         )
                                 },
-                            ))),
+                            )))
+                            }),
                     )
                 },
             )

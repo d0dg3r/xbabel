@@ -154,6 +154,7 @@ struct XbabelHubView {
     ed_custom_link_input: Entity<InputState>,
     chat_draft: Entity<TextareaState>,
     chat_filter_input: Entity<InputState>,
+    list_filter_bound: Option<HubSection>,
     chat_list: ListState,
     chat_list_revealed: Option<usize>,
     _chat_filter_sub: Subscription,
@@ -521,6 +522,7 @@ impl XbabelHubView {
             ed_custom_link_input,
             chat_draft,
             chat_filter_input,
+            list_filter_bound: None,
             chat_list: ListState::new(0, ListAlignment::Top, px(80.)).measure_all(),
             chat_list_revealed: None,
             _chat_filter_sub,
@@ -1991,6 +1993,7 @@ fn hub_assets() -> HubAssets {
 impl Render for XbabelHubView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         self.schedule_account_label_sync(window, cx);
+        self.schedule_list_filter_sync(window, cx);
         v_flex()
             .id("xbabel-root")
             .relative()
