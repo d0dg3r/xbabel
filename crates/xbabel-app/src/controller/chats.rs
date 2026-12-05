@@ -1727,9 +1727,9 @@ impl HubController {
         self.directory_dropdown_open
     }
 
-    /// The conversation list does not keep a people search. Calls still uses the directory dropdown.
+    /// People search stays on Chats and on Calls. Groups and Channels only filter their own rows.
     pub fn conversation_list_shows_people_search(&self) -> bool {
-        false
+        matches!(self.section, HubSection::Chats | HubSection::Calls)
     }
 
     pub fn open_directory_dropdown(&mut self) {
@@ -2296,7 +2296,7 @@ impl HubController {
         }
     }
 
-    fn open_row_owner(&self, id: &str) -> Option<HubSection> {
+    pub(super) fn open_row_owner(&self, id: &str) -> Option<HubSection> {
         if let Some(chat) = self.cached_conversations.iter().find(|chat| chat.id == id) {
             return Some(match chat.kind {
                 ConversationKind::Direct | ConversationKind::Bot => HubSection::Chats,

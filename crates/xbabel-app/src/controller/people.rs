@@ -1055,10 +1055,15 @@ impl HubController {
     ) -> Result<(), ProviderError> {
         match path {
             CallsPeoplePath::Chat { .. } => {
-                self.open_directory_person(directory_person)?;
+                let (conversation, _) = self.open_directory_person(directory_person)?;
                 self.person_sheet = None;
                 self.directory_dropdown_open = false;
-                self.set_section(HubSection::Chats);
+                if self.active_call_conversation_id.as_deref() == Some(conversation.id.as_str()) {
+                    self.set_section(HubSection::Calls);
+                    self.expand_call_chat();
+                } else {
+                    self.set_section(HubSection::Chats);
+                }
                 Ok(())
             }
             CallsPeoplePath::Audio { .. } => {
@@ -3968,6 +3973,126 @@ mod tests {
         assert!(hub.directory_dropdown_open());
         assert!(!hub.conversation_list_shows_people_search());
         assert_eq!(hub.visible_conversations()[0].title, "Existing");
+    }
+
+    #[test]
+    fn people_search_is_offered_on_chats_and_calls_and_absent_on_groups_and_channels() {
+        let mut hub = boot_hub();
+
+        hub.set_section(HubSection::Chats);
+        assert!(hub.conversation_list_shows_people_search());
+        hub.set_section(HubSection::Calls);
+        assert!(hub.conversation_list_shows_people_search());
+        hub.set_section(HubSection::Groups);
+        assert!(!hub.conversation_list_shows_people_search());
+        hub.set_section(HubSection::Channels);
+        assert!(!hub.conversation_list_shows_people_search());
+    }
+
+    #[test]
+    fn opening_a_directory_person_on_the_active_call_stays_on_calls_and_opens_in_call_chat() {
+        use xbabel_core::DirectoryPerson;
+        use xbabel_teams::org_chat::TeamsOrgLibraryChat;
+
+        let org = AccountId("teams-org".into());
+        let config = HubConfig {
+            accounts: vec![AccountConfig {
+                id: org.clone(),
+                display_name: "Arbeit".into(),
+                provider: ProviderKind::TeamsOrg,
+                context: ContextKind::Work,
+            }],
+            ..HubConfig::default()
+        };
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(config, Box::new(store)).expect("boot");
+        hub.attach_org_library_chat(
+            TeamsOrgLibraryChat::connected(org.clone(), Vec::new())
+                .with_my_user_id("me-org")
+                .with_directory_hits(vec![DirectoryPerson {
+                    id: "ada-org".into(),
+                    account_id: org,
+                    display_name: "Ada Lovelace".into(),
+                    email: Some("ada@contoso.example".into()),
+                }]),
+        );
+        let conversation_id = "19:ada-org_me-org@unq.gbl.spaces";
+        hub.set_active_call_conversation(Some(conversation_id.into()));
+        hub.collapse_call_chat();
+        hub.set_section(HubSection::Calls);
+        hub.set_calls_people_search_text("Ada");
+        let chat_index = match &hub.calls_people_rows()[0] {
+            CallsPeopleRow::Directory { paths, .. } => paths
+                .iter()
+                .position(|action| matches!(action.path, CallsPeoplePath::Chat { .. }))
+                .expect("chat path"),
+            CallsPeopleRow::Person { .. } => panic!("Ada was listed as a Person"),
+        };
+
+        hub.choose_calls_people_path(0, chat_index)
+            .expect("open the Direct");
+
+        assert_eq!(hub.section(), HubSection::Calls);
+        assert!(hub.is_call_chat_open());
+        assert_eq!(
+            hub.open_thread().map(|open| open.conversation_id.as_str()),
+            Some(conversation_id)
+        );
+        assert_eq!(hub.active_call_conversation_id(), Some(conversation_id));
+    }
+
+    #[test]
+    fn opening_a_directory_person_activates_chats_and_that_direct() {
+        use xbabel_core::{ConversationKind, DirectoryPerson};
+        use xbabel_teams::org_chat::TeamsOrgLibraryChat;
+
+        let org = AccountId("teams-org".into());
+        let config = HubConfig {
+            accounts: vec![AccountConfig {
+                id: org.clone(),
+                display_name: "Arbeit".into(),
+                provider: ProviderKind::TeamsOrg,
+                context: ContextKind::Work,
+            }],
+            ..HubConfig::default()
+        };
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(config, Box::new(store)).expect("boot");
+        hub.attach_org_library_chat(
+            TeamsOrgLibraryChat::connected(org.clone(), Vec::new())
+                .with_my_user_id("me-org")
+                .with_directory_hits(vec![DirectoryPerson {
+                    id: "ada-org".into(),
+                    account_id: org,
+                    display_name: "Ada Lovelace".into(),
+                    email: Some("ada@contoso.example".into()),
+                }]),
+        );
+        hub.set_section(HubSection::Calls);
+        hub.set_calls_people_search_text("Ada");
+        let chat_index = match &hub.calls_people_rows()[0] {
+            CallsPeopleRow::Directory { paths, .. } => paths
+                .iter()
+                .position(|action| matches!(action.path, CallsPeoplePath::Chat { .. }))
+                .expect("chat path"),
+            CallsPeopleRow::Person { .. } => panic!("Ada was listed as a Person"),
+        };
+
+        hub.choose_calls_people_path(0, chat_index)
+            .expect("open the Direct");
+
+        let conversation_id = "19:ada-org_me-org@unq.gbl.spaces";
+        assert_eq!(hub.section(), HubSection::Chats);
+        assert_eq!(
+            hub.open_thread().map(|open| open.conversation_id.as_str()),
+            Some(conversation_id)
+        );
+        let opened = hub
+            .visible_conversations()
+            .into_iter()
+            .find(|chat| chat.id == conversation_id)
+            .expect("Direct row");
+        assert_eq!(opened.kind, ConversationKind::Direct);
     }
 
     #[test]
