@@ -6,8 +6,8 @@
 
 **Touches:** `crates/xbabel-mail/src/graph.rs`
 
-**Status:** claimed
+**Status:** done
 
-- [ ] The Graph **AddressBookProvider** creates, replaces, and deletes one entry of name, emails, and phones for one **AddressBookSource** against an HTTP double.
-- [ ] A replace sends that entry only. A delete removes that entry only. The double records no street, photo, birthday, note, or distribution list.
-- [ ] Headless test on the Graph provider. The test does not open a browser or write a token to disk.
+- [x] The Graph **AddressBookProvider** creates, replaces, and deletes one entry of name, emails, and phones for one **AddressBookSource** against an HTTP double.
+- [x] A replace sends that entry only. A delete removes that entry only. The double records no street, photo, birthday, note, or distribution list.
+- [x] Headless test on the Graph provider. The test does not open a browser or write a token to disk.
