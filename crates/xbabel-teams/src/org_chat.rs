@@ -3,6 +3,7 @@
 use std::collections::HashMap;
 use std::future::Future;
 use std::pin::Pin;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -192,6 +193,21 @@ struct OrgPagingState {
     activity: HashMap<String, i64>,
 }
 
+#[derive(Debug)]
+struct OrgBackgroundInbox {
+    running: AtomicBool,
+    result: Mutex<Option<Result<Vec<ConversationSummary>, String>>>,
+}
+
+impl Default for OrgBackgroundInbox {
+    fn default() -> Self {
+        Self {
+            running: AtomicBool::new(false),
+            result: Mutex::new(None),
+        }
+    }
+}
+
 #[derive(Clone, Debug)]
 struct OrgPaging {
     transport: OrgPageTransport,
@@ -241,6 +257,7 @@ pub struct TeamsOrgLibraryChat {
     live_directory: Option<OrgLiveDirectoryHandle>,
     /// Present after a chatsvc list fetch. Sync without this cursor does not offer older pages.
     paging: Option<OrgPaging>,
+    background_inbox: Arc<OrgBackgroundInbox>,
 }
 
 impl TeamsOrgLibraryChat {
@@ -276,6 +293,7 @@ impl TeamsOrgLibraryChat {
             read_receipts: Vec::new(),
             live_directory: None,
             paging: None,
+            background_inbox: Arc::new(OrgBackgroundInbox::default()),
         }
     }
 
@@ -586,43 +604,55 @@ impl TeamsOrgLibraryChat {
         let Some(paging) = &self.paging else {
             return Ok(self.conversations.clone());
         };
-        let transport = paging.transport.clone();
-        let region = paging.region.clone();
-        let account_id = self.account_id.clone();
-        let my_user_id = self.my_user_id.clone();
-        let (summaries, next_url, activity) =
-            run_on_runtime(&paging.runtime, move || async move {
-                let listing = ChatListing::with_transport(transport.clone(), &region);
-                let url = listing.first_page_url(50);
-                let page = listing
-                    .page(&url)
-                    .await
-                    .map_err(|err| ProviderError::new(err.to_string()))?;
-                let mut summaries = summaries_from_conversations(
-                    &page.conversations,
-                    &account_id,
-                    ContextKind::Work,
-                );
-                enrich_direct_emails(
-                    transport.clone(),
-                    &region,
-                    &page.conversations,
-                    &mut summaries,
-                    &my_user_id,
-                )
-                .await?;
-                enrich_missing_titles(transport, &region, &mut summaries, &my_user_id).await?;
-                let activity: Vec<(String, i64)> =
-                    last_message_epochs(&page.conversations).collect();
-                Ok((summaries, page.next_url, activity))
-            })?;
-        let mut state = paging.state.lock().expect("Org-Paging");
-        state.pages_loaded = 1;
-        state.next_url = next_url;
-        state.conversations = summaries.clone();
-        state.activity.extend(activity);
-        Ok(summaries)
+        let loaded = run_on_runtime(&paging.runtime, {
+            let transport = paging.transport.clone();
+            let region = paging.region.clone();
+            let account_id = self.account_id.clone();
+            let my_user_id = self.my_user_id.clone();
+            move || load_org_first_page(transport, region, account_id, my_user_id)
+        })?;
+        Ok(store_org_first_page(paging, loaded))
     }
+}
+
+async fn load_org_first_page(
+    transport: OrgPageTransport,
+    region: String,
+    account_id: AccountId,
+    my_user_id: String,
+) -> Result<(Vec<ConversationSummary>, Option<String>, Vec<(String, i64)>), ProviderError> {
+    let listing = ChatListing::with_transport(transport.clone(), &region);
+    let url = listing.first_page_url(50);
+    let page = listing
+        .page(&url)
+        .await
+        .map_err(|err| ProviderError::new(err.to_string()))?;
+    let mut summaries =
+        summaries_from_conversations(&page.conversations, &account_id, ContextKind::Work);
+    enrich_direct_emails(
+        transport.clone(),
+        &region,
+        &page.conversations,
+        &mut summaries,
+        &my_user_id,
+    )
+    .await?;
+    enrich_missing_titles(transport, &region, &mut summaries, &my_user_id).await?;
+    let activity: Vec<(String, i64)> = last_message_epochs(&page.conversations).collect();
+    Ok((summaries, page.next_url, activity))
+}
+
+fn store_org_first_page(
+    paging: &OrgPaging,
+    loaded: (Vec<ConversationSummary>, Option<String>, Vec<(String, i64)>),
+) -> Vec<ConversationSummary> {
+    let (summaries, next_url, activity) = loaded;
+    let mut state = paging.state.lock().expect("Org-Paging");
+    state.pages_loaded = 1;
+    state.next_url = next_url;
+    state.conversations = summaries.clone();
+    state.activity.extend(activity);
+    summaries
 }
 
 impl ChatProvider for TeamsOrgLibraryChat {
@@ -652,6 +682,60 @@ impl ChatProvider for TeamsOrgLibraryChat {
 
     fn syncs_older_conversation_pages(&self) -> bool {
         true
+    }
+
+    fn begin_background_inbox_refresh(&self) -> bool {
+        let Some(paging) = &self.paging else {
+            return false;
+        };
+        if self
+            .background_inbox
+            .running
+            .swap(true, Ordering::AcqRel)
+        {
+            return true;
+        }
+        let transport = paging.transport.clone();
+        let region = paging.region.clone();
+        let account_id = self.account_id.clone();
+        let my_user_id = self.my_user_id.clone();
+        let paging = paging.clone();
+        let background = Arc::clone(&self.background_inbox);
+        let runtime = paging.runtime.clone();
+        std::thread::spawn(move || {
+            let loaded = runtime.block_on(load_org_first_page(
+                transport,
+                region,
+                account_id,
+                my_user_id,
+            ));
+            let stored = loaded.map(|page| store_org_first_page(&paging, page));
+            *background.result.lock().expect("Org-Inbox") =
+                Some(stored.map_err(|err| err.message));
+            background.running.store(false, Ordering::Release);
+        });
+        true
+    }
+
+    fn background_inbox_refresh_pending(&self) -> bool {
+        self.background_inbox.running.load(Ordering::Acquire)
+            || self
+                .background_inbox
+                .result
+                .lock()
+                .expect("Org-Inbox")
+                .is_some()
+    }
+
+    fn take_background_inbox_refresh(
+        &self,
+    ) -> Option<Result<Vec<ConversationSummary>, ProviderError>> {
+        self.background_inbox
+            .result
+            .lock()
+            .expect("Org-Inbox")
+            .take()
+            .map(|result| result.map_err(ProviderError::new))
     }
 
     fn has_conversation_page(&self, page: u32) -> bool {

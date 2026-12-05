@@ -108,6 +108,24 @@ pub trait ChatProvider {
         Err(ProviderError::unsupported("list_conversation_page"))
     }
 
+    /// Start an inbox refresh that returns before the network finishes.
+    /// `false` means the Hub fetches on the caller.
+    fn begin_background_inbox_refresh(&self) -> bool {
+        false
+    }
+
+    /// A background inbox refresh has been started and not applied yet.
+    fn background_inbox_refresh_pending(&self) -> bool {
+        false
+    }
+
+    /// One finished background inbox refresh, if it is ready.
+    fn take_background_inbox_refresh(
+        &self,
+    ) -> Option<Result<Vec<ConversationSummary>, ProviderError>> {
+        None
+    }
+
     /// Image this Provider already has for a Conversation. The Hub does not fetch one.
     fn supplied_conversation_image(&self, _conversation_id: &str) -> Option<String> {
         None

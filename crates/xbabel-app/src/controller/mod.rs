@@ -9236,7 +9236,8 @@ while True:
             hub.continue_older_conversations();
         }
         let store = SqliteHubStore::open(&path).expect("reopen");
-        let mut hub = HubController::boot(dual_teams_hub_config(), Box::new(store)).expect("reboot");
+        let mut hub =
+            HubController::boot(dual_teams_hub_config(), Box::new(store)).expect("reboot");
         hub.attach_chat_provider(Box::new(PagedChat {
             account_id: AccountId("teams-org".into()),
             pages,
@@ -9251,6 +9252,176 @@ while True:
             vec!["Archive 1".to_string(), "Archive 2".to_string()]
         );
         assert_eq!(hub.older_chats_label(), None);
+    }
+
+    #[test]
+    fn hub_live_inbox_refresh_returns_before_the_page_fetch_finishes() {
+        use std::sync::atomic::{AtomicBool, Ordering};
+        use std::sync::{Arc, Condvar, Mutex};
+        use std::time::{Duration, Instant};
+
+        struct Gate(Arc<(Mutex<bool>, Condvar)>);
+        impl Drop for Gate {
+            fn drop(&mut self) {
+                let (lock, cv) = &*self.0;
+                *lock.lock().expect("gate") = true;
+                cv.notify_all();
+            }
+        }
+
+        struct SlowPage {
+            account_id: AccountId,
+            gate: Arc<(Mutex<bool>, Condvar)>,
+            running: Arc<AtomicBool>,
+            ready: Arc<Mutex<Option<Vec<ConversationSummary>>>>,
+        }
+
+        impl SlowPage {
+            fn wait(&self) {
+                let (lock, cv) = &*self.gate;
+                let mut open = lock.lock().expect("gate");
+                while !*open {
+                    open = cv.wait(open).expect("gate");
+                }
+            }
+        }
+
+        impl ChatProvider for SlowPage {
+            fn account_id(&self) -> &AccountId {
+                &self.account_id
+            }
+
+            fn session_health(&self) -> SessionHealth {
+                SessionHealth::Connected
+            }
+
+            fn list_conversations(&self) -> Result<Vec<ConversationSummary>, ProviderError> {
+                Ok(Vec::new())
+            }
+
+            fn latest_messages(&self, _: &str) -> Result<Vec<ChatLine>, ProviderError> {
+                Ok(Vec::new())
+            }
+
+            fn send_text(&mut self, _: &str, _: &str) -> Result<(), ProviderError> {
+                Ok(())
+            }
+
+            fn mark_read(&mut self, _: &str) -> Result<(), ProviderError> {
+                Ok(())
+            }
+
+            fn has_conversation_page(&self, page: u32) -> bool {
+                page == 1
+            }
+
+            fn list_conversation_page(
+                &self,
+                page: u32,
+            ) -> Result<Vec<ConversationSummary>, ProviderError> {
+                if page != 1 {
+                    return Err(ProviderError::new("keine weitere Conversation-Seite"));
+                }
+                self.wait();
+                Ok(vec![archive_summary(
+                    "teams-org",
+                    ContextKind::Work,
+                    "19:neu@unq.gbl.spaces",
+                    "Neu",
+                    ConversationKind::Direct,
+                )])
+            }
+
+            fn begin_background_inbox_refresh(&self) -> bool {
+                if self.running.swap(true, Ordering::AcqRel) {
+                    return true;
+                }
+                let gate = Arc::clone(&self.gate);
+                let ready = Arc::clone(&self.ready);
+                let running = Arc::clone(&self.running);
+                std::thread::spawn(move || {
+                    let (lock, cv) = &*gate;
+                    let mut open = lock.lock().expect("gate");
+                    while !*open {
+                        open = cv.wait(open).expect("gate");
+                    }
+                    *ready.lock().expect("ready") = Some(vec![archive_summary(
+                        "teams-org",
+                        ContextKind::Work,
+                        "19:neu@unq.gbl.spaces",
+                        "Neu",
+                        ConversationKind::Direct,
+                    )]);
+                    running.store(false, Ordering::Release);
+                });
+                true
+            }
+
+            fn background_inbox_refresh_pending(&self) -> bool {
+                self.running.load(Ordering::Acquire) || self.ready.lock().expect("ready").is_some()
+            }
+
+            fn take_background_inbox_refresh(
+                &self,
+            ) -> Option<Result<Vec<ConversationSummary>, ProviderError>> {
+                self.ready
+                    .lock()
+                    .expect("ready")
+                    .take()
+                    .map(Ok)
+            }
+        }
+
+        let gate = Arc::new((Mutex::new(false), Condvar::new()));
+        let _open_on_drop = Gate(Arc::clone(&gate));
+        let opened_early = Arc::new(AtomicBool::new(false));
+        let watchdog_gate = Arc::clone(&gate);
+        let watchdog_flag = Arc::clone(&opened_early);
+        std::thread::spawn(move || {
+            std::thread::sleep(Duration::from_millis(500));
+            let (lock, cv) = &*watchdog_gate;
+            let mut open = lock.lock().expect("gate");
+            if !*open {
+                watchdog_flag.store(true, Ordering::SeqCst);
+                *open = true;
+                cv.notify_all();
+            }
+        });
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(dual_teams_hub_config(), Box::new(store)).expect("boot");
+        hub.attach_chat_provider(Box::new(SlowPage {
+            account_id: AccountId("teams-org".into()),
+            gate: Arc::clone(&gate),
+            running: Arc::new(AtomicBool::new(false)),
+            ready: Arc::new(Mutex::new(None)),
+        }));
+        let started = Instant::now();
+        hub.refresh_live_inbox_at(12);
+        assert!(
+            started.elapsed() < Duration::from_millis(400),
+            "live inbox refresh blocked the caller"
+        );
+        assert!(
+            !opened_early.load(Ordering::SeqCst),
+            "live inbox refresh blocked the caller"
+        );
+        assert!(
+            !visible_titles(&hub).iter().any(|title| title == "Neu"),
+            "the blocked page must not be visible before it finishes"
+        );
+        *gate.0.lock().expect("gate") = true;
+        gate.1.notify_all();
+        let deadline = Instant::now() + Duration::from_secs(2);
+        let mut applied = false;
+        while Instant::now() < deadline {
+            if hub.apply_background_inbox_refresh(12) {
+                applied = true;
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        assert!(applied, "finished page was not applied");
+        assert_eq!(visible_titles(&hub), vec!["Neu".to_string()]);
     }
 
     #[test]

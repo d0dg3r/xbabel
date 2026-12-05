@@ -150,6 +150,8 @@ struct XbabelHubView {
     ed_custom_link_input: Entity<InputState>,
     chat_draft: Entity<InputState>,
     chat_filter_input: Entity<InputState>,
+    chat_list: ListState,
+    chat_list_revealed: Option<usize>,
     _chat_filter_sub: Subscription,
     call_chat_draft: Entity<InputState>,
     directory_search_input: Entity<InputState>,
@@ -400,6 +402,8 @@ impl XbabelHubView {
             ed_custom_link_input,
             chat_draft,
             chat_filter_input,
+            chat_list: ListState::new(0, ListAlignment::Top, px(80.)).measure_all(),
+            chat_list_revealed: None,
             _chat_filter_sub,
             call_chat_draft,
             directory_search_input,
@@ -479,6 +483,9 @@ impl XbabelHubView {
                         }
                         if view.hub.older_chats_label().is_some() {
                             view.hub.continue_older_conversations();
+                            cx.notify();
+                        }
+                        if view.hub.apply_background_inbox_refresh(now.hour() as u8) {
                             cx.notify();
                         }
                         if view.hub.active_stage().is_some()

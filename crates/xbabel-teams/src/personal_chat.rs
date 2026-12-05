@@ -2,6 +2,7 @@
 //! Unresearched Personal surfaces fail openly through [`personal_not_researched`].
 
 use std::collections::HashMap;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 
 use chatsvc::messages::{ConversationRef, MessageTransport, Messages};
@@ -620,6 +621,22 @@ pub struct TeamsPersonalLibraryChat {
     sent_texts: Vec<(String, String)>,
     live_page_fetch: Option<PersonalLivePageFetchHandle>,
     last_message_epochs: Arc<Mutex<HashMap<String, i64>>>,
+    background_inbox: Arc<PersonalBackgroundInbox>,
+}
+
+#[derive(Debug)]
+struct PersonalBackgroundInbox {
+    running: AtomicBool,
+    result: Mutex<Option<Result<Vec<ConversationSummary>, String>>>,
+}
+
+impl Default for PersonalBackgroundInbox {
+    fn default() -> Self {
+        Self {
+            running: AtomicBool::new(false),
+            result: Mutex::new(None),
+        }
+    }
 }
 
 impl TeamsPersonalLibraryChat {
@@ -644,6 +661,7 @@ impl TeamsPersonalLibraryChat {
             sent_texts: Vec::new(),
             live_page_fetch: None,
             last_message_epochs: Arc::default(),
+            background_inbox: Arc::new(PersonalBackgroundInbox::default()),
         }
     }
 
@@ -721,6 +739,59 @@ impl ChatProvider for TeamsPersonalLibraryChat {
 
     fn session_health(&self) -> SessionHealth {
         self.health
+    }
+
+    fn begin_background_inbox_refresh(&self) -> bool {
+        let Some(live) = &self.live_page_fetch else {
+            return false;
+        };
+        if self
+            .background_inbox
+            .running
+            .swap(true, Ordering::AcqRel)
+        {
+            return true;
+        }
+        let runtime = live.runtime.clone();
+        let transport = Arc::clone(&live.transport);
+        let account_id = self.account_id.clone();
+        let signed_in_mri = self.my_user_id.clone();
+        let epochs = Arc::clone(&self.last_message_epochs);
+        let background = Arc::clone(&self.background_inbox);
+        std::thread::spawn(move || {
+            let listed = transport.list_conversations(&runtime, &account_id, &signed_in_mri);
+            let stored = match listed {
+                Ok(listing) => {
+                    *epochs.lock().expect("Personal-Aktivität") = listing.last_message_epochs;
+                    Ok(listing.conversations)
+                }
+                Err(err) => Err(err.message),
+            };
+            *background.result.lock().expect("Personal-Inbox") = Some(stored);
+            background.running.store(false, Ordering::Release);
+        });
+        true
+    }
+
+    fn background_inbox_refresh_pending(&self) -> bool {
+        self.background_inbox.running.load(Ordering::Acquire)
+            || self
+                .background_inbox
+                .result
+                .lock()
+                .expect("Personal-Inbox")
+                .is_some()
+    }
+
+    fn take_background_inbox_refresh(
+        &self,
+    ) -> Option<Result<Vec<ConversationSummary>, ProviderError>> {
+        self.background_inbox
+            .result
+            .lock()
+            .expect("Personal-Inbox")
+            .take()
+            .map(|result| result.map_err(ProviderError::new))
     }
 
     fn list_conversations(&self) -> Result<Vec<ConversationSummary>, ProviderError> {

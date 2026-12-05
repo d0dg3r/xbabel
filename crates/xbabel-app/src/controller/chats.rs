@@ -1956,15 +1956,41 @@ impl HubController {
 
     pub fn refresh_live_inbox(&mut self) {
         self.refresh_live_inbox_at(12);
+        self.finish_background_inbox_refresh(12);
+    }
+
+    /// Apply a background inbox refresh that has already finished. Does not start a fetch.
+    pub fn apply_background_inbox_refresh(&mut self, local_hour: u8) -> bool {
+        self.refresh_inbox(local_hour, false)
     }
 
     pub fn refresh_live_inbox_at(&mut self, local_hour: u8) {
+        self.refresh_inbox(local_hour, true);
+    }
+
+    fn finish_background_inbox_refresh(&mut self, local_hour: u8) {
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(30);
+        loop {
+            self.apply_background_inbox_refresh(local_hour);
+            let pending = self
+                .chat_providers
+                .iter()
+                .any(|provider| provider.background_inbox_refresh_pending());
+            if !pending || std::time::Instant::now() > deadline {
+                return;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        }
+    }
+
+    fn refresh_inbox(&mut self, local_hour: u8, start_background: bool) -> bool {
         struct InboxSnapshot {
             account_id: AccountId,
             health: SessionHealth,
-            listed: Result<Vec<ConversationSummary>, String>,
+            listed: Option<Result<Vec<ConversationSummary>, String>>,
             list_error: Option<String>,
             from_page_one: bool,
+            from_background: bool,
             channels: Result<Vec<ChannelSummary>, ProviderError>,
         }
 
@@ -1980,16 +2006,30 @@ impl HubController {
                     .unwrap_or_else(|| provider.session_health());
                 let from_page_one =
                     health == SessionHealth::Connected && provider.has_conversation_page(1);
-                let listed = if from_page_one {
-                    match provider.list_conversation_page(1) {
+                let finished = provider.take_background_inbox_refresh();
+                let from_background = finished.is_some();
+                let walk_pending = self.older_pages_pending.contains(&account_id);
+                let background = if !start_background {
+                    from_background || provider.background_inbox_refresh_pending()
+                } else if walk_pending {
+                    false
+                } else {
+                    provider.begin_background_inbox_refresh()
+                };
+                let listed = if let Some(result) = finished {
+                    Some(result.map_err(|err| err.message))
+                } else if background || !start_background {
+                    None
+                } else if from_page_one {
+                    Some(match provider.list_conversation_page(1) {
                         Ok(list) => Ok(list),
                         Err(err) if err.is_gated() => {
                             provider.list_conversations().map_err(|err| err.message)
                         }
                         Err(err) => Err(err.message),
-                    }
+                    })
                 } else {
-                    provider.list_conversations().map_err(|err| err.message)
+                    Some(provider.list_conversations().map_err(|err| err.message))
                 };
                 InboxSnapshot {
                     account_id,
@@ -1997,10 +2037,12 @@ impl HubController {
                     listed,
                     list_error: provider.conversation_list_error(),
                     from_page_one,
+                    from_background,
                     channels: provider.list_channels(),
                 }
             })
             .collect();
+        let mut applied_background = false;
 
         let mut errors = Vec::new();
         for InboxSnapshot {
@@ -2009,6 +2051,7 @@ impl HubController {
             listed,
             list_error,
             from_page_one,
+            from_background,
             channels,
         } in snapshots
         {
@@ -2020,6 +2063,12 @@ impl HubController {
                 .get(&account_id)
                 .copied()
                 .unwrap_or(health);
+            let Some(listed) = listed else {
+                continue;
+            };
+            if from_background {
+                applied_background = true;
+            }
             let list = match listed {
                 Ok(list) => list,
                 Err(err) => {
@@ -2084,6 +2133,7 @@ impl HubController {
             .into_iter()
             .next()
             .or_else(|| self.teams_start_errors.values().next().cloned());
+        applied_background
     }
 
     pub fn open_conversation(&mut self, conversation_id: &str) -> Result<(), ProviderError> {
