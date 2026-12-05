@@ -6,9 +6,9 @@
 
 **Touches:** `crates/xbabel-app/src/controller/today.rs`, `crates/xbabel-app/src/ui_calendar.rs`
 
-**Status:** claimed
+**Status:** done
 
-- [ ] The **Hub** **Today** unread column lists Direct, bot, Group, and **MeetingChat** with a non-zero unread count, skips **Channel**s, and keeps at most five rows.
-- [ ] «Alle Chats» is absent when more than five unread **Conversation**s exist.
-- [ ] Opening a **Today** row selects that **Conversation** and the icon that owns its kind: Chats for Direct and bot, Groups for Group and **MeetingChat**.
-- [ ] Headless test on `HubController`. No window.
+- [x] The **Hub** **Today** unread column lists Direct, bot, Group, and **MeetingChat** with a non-zero unread count, skips **Channel**s, and keeps at most five rows.
+- [x] «Alle Chats» is absent when more than five unread **Conversation**s exist.
+- [x] Opening a **Today** row selects that **Conversation** and the icon that owns its kind: Chats for Direct and bot, Groups for Group and **MeetingChat**.
+- [x] Headless test on `HubController`. No window.

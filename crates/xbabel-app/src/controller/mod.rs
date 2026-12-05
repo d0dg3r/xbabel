@@ -1526,6 +1526,80 @@ mod tests {
     }
 
     #[test]
+    fn today_unread_column_lists_unread_chats_and_groups_and_skips_channels() {
+        use xbabel_core::{ChannelSummary, ConversationKind, SessionHealth};
+
+        let config = two_teams_config();
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(config, Box::new(store)).expect("boot");
+        hub.attach_chat_provider(Box::new(FakeChat {
+            account_id: AccountId("teams:org:1".into()),
+            health: SessionHealth::Connected,
+            conversations: Ok(vec![
+                chat_summary(
+                    "ada",
+                    "teams:org:1",
+                    ContextKind::Work,
+                    ConversationKind::Direct,
+                    "Ada",
+                    1,
+                    "hi",
+                ),
+                chat_summary(
+                    "bot",
+                    "teams:org:1",
+                    ContextKind::Work,
+                    ConversationKind::Bot,
+                    "Deploy",
+                    2,
+                    "built",
+                ),
+                chat_summary(
+                    "team",
+                    "teams:org:1",
+                    ContextKind::Work,
+                    ConversationKind::Group,
+                    "Team",
+                    3,
+                    "standup",
+                ),
+                chat_summary(
+                    "meet",
+                    "teams:org:1",
+                    ContextKind::Work,
+                    ConversationKind::MeetingChat,
+                    "Sprint",
+                    1,
+                    "notes",
+                ),
+                chat_summary(
+                    "read",
+                    "teams:org:1",
+                    ContextKind::Work,
+                    ConversationKind::Direct,
+                    "Gelesen",
+                    0,
+                    "fertig",
+                ),
+            ]),
+            messages: Ok(Vec::new()),
+            send_error: None,
+        }));
+        hub.refresh_live_inbox();
+        hub.cached_channels.push(ChannelSummary {
+            id: "chan-general".into(),
+            account_id: AccountId("teams:org:1".into()),
+            title: "General".into(),
+            unread_count: 9,
+            latest_line: "post".into(),
+        });
+
+        let column = hub.today_unread_column();
+        let titles: Vec<_> = column.rows.iter().map(|row| row.title.as_str()).collect();
+        assert_eq!(titles, vec!["Ada", "Deploy", "Sprint", "Team"]);
+    }
+
+    #[test]
     fn today_unread_row_exposes_title_account_badge_count_and_latest_line() {
         use xbabel_core::ConversationKind;
 
@@ -1859,7 +1933,7 @@ mod tests {
     }
 
     #[test]
-    fn sixth_unread_conversation_adds_an_action_that_opens_chats() {
+    fn sixth_unread_conversation_omits_the_all_chats_action() {
         use xbabel_core::{ConversationKind, SessionHealth};
 
         let config = two_teams_config();
@@ -1887,10 +1961,8 @@ mod tests {
             send_error: None,
         }));
         hub.refresh_live_inbox();
-        assert!(hub.today_unread_column().show_all_chats);
+        assert!(!hub.today_unread_column().show_all_chats);
         assert_eq!(hub.section(), HubSection::Today);
-        hub.open_today_all_chats();
-        assert_eq!(hub.section(), HubSection::Chats);
     }
 
     #[test]
@@ -1980,6 +2052,138 @@ mod tests {
                 .map(|thread| thread.conversation_id.as_str()),
             Some("bea")
         );
+    }
+
+    #[test]
+    fn opening_a_today_group_row_activates_groups_on_that_conversation() {
+        use xbabel_core::{ChatLine, ConversationKind, SessionHealth};
+
+        let config = two_teams_config();
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(config, Box::new(store)).expect("boot");
+        hub.attach_chat_provider(Box::new(FakeChat {
+            account_id: AccountId("teams:org:1".into()),
+            health: SessionHealth::Connected,
+            conversations: Ok(vec![chat_summary(
+                "team",
+                "teams:org:1",
+                ContextKind::Work,
+                ConversationKind::Group,
+                "Team",
+                3,
+                "standup",
+            )]),
+            messages: Ok(vec![ChatLine {
+                id: "m1".into(),
+                body: "latest page".into(),
+                parts: Vec::new(),
+                edited: false,
+                deleted: false,
+                from_self: false,
+            }]),
+            send_error: None,
+        }));
+        hub.refresh_live_inbox();
+        let column = hub.today_unread_column();
+        let team = column
+            .rows
+            .iter()
+            .find(|row| row.title == "Team")
+            .expect("team row");
+
+        hub.open_today_unread(&team.conversation_id)
+            .expect("open team");
+
+        assert_eq!(hub.section(), HubSection::Groups);
+        assert_eq!(hub.selected_conversation_id(), Some("team"));
+    }
+
+    #[test]
+    fn opening_a_today_meeting_chat_row_activates_groups_on_that_conversation() {
+        use xbabel_core::{ChatLine, ConversationKind, SessionHealth};
+
+        let config = two_teams_config();
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(config, Box::new(store)).expect("boot");
+        hub.attach_chat_provider(Box::new(FakeChat {
+            account_id: AccountId("teams:org:1".into()),
+            health: SessionHealth::Connected,
+            conversations: Ok(vec![chat_summary(
+                "sprint",
+                "teams:org:1",
+                ContextKind::Work,
+                ConversationKind::MeetingChat,
+                "Sprint",
+                1,
+                "notes",
+            )]),
+            messages: Ok(vec![ChatLine {
+                id: "m1".into(),
+                body: "latest page".into(),
+                parts: Vec::new(),
+                edited: false,
+                deleted: false,
+                from_self: false,
+            }]),
+            send_error: None,
+        }));
+        hub.refresh_live_inbox();
+        let column = hub.today_unread_column();
+        let sprint = column
+            .rows
+            .iter()
+            .find(|row| row.title == "Sprint")
+            .expect("sprint row");
+
+        hub.open_today_unread(&sprint.conversation_id)
+            .expect("open sprint");
+
+        assert_eq!(hub.section(), HubSection::Groups);
+        assert_eq!(hub.selected_conversation_id(), Some("sprint"));
+    }
+
+    #[test]
+    fn opening_a_today_bot_row_activates_chats_on_that_conversation() {
+        use xbabel_core::{ChatLine, ConversationKind, SessionHealth};
+
+        let config = two_teams_config();
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(config, Box::new(store)).expect("boot");
+        hub.attach_chat_provider(Box::new(FakeChat {
+            account_id: AccountId("teams:org:1".into()),
+            health: SessionHealth::Connected,
+            conversations: Ok(vec![chat_summary(
+                "deploy",
+                "teams:org:1",
+                ContextKind::Work,
+                ConversationKind::Bot,
+                "Deploy",
+                2,
+                "built",
+            )]),
+            messages: Ok(vec![ChatLine {
+                id: "m1".into(),
+                body: "latest page".into(),
+                parts: Vec::new(),
+                edited: false,
+                deleted: false,
+                from_self: false,
+            }]),
+            send_error: None,
+        }));
+        hub.refresh_live_inbox();
+        let column = hub.today_unread_column();
+        let deploy = column
+            .rows
+            .iter()
+            .find(|row| row.title == "Deploy")
+            .expect("deploy row");
+
+        hub.open_today_unread(&deploy.conversation_id)
+            .expect("open deploy");
+
+        assert_eq!(hub.section(), HubSection::Chats);
+        assert_eq!(hub.selected_conversation_id(), Some("deploy"));
     }
 
     #[test]
