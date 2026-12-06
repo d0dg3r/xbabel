@@ -6,7 +6,7 @@
 
 **Touches:** `crates/xbabel-app/src/controller/chats.rs`, `crates/xbabel-app/src/controller/call_history.rs`, `crates/xbabel-app/src/controller/stage.rs`, `crates/xbabel-app/src/controller/session_lifecycle.rs`, `crates/xbabel-app/src/controller/mod.rs`
 
-**Status:** ready-for-agent
+**Status:** claimed
 
 - [ ] The **Call** end sequence clears the same fields on hangup and on `CallEvent::State(Ended)`, including the flag a **MeetingStage** reads. **Session** use, the window after the **Call**, and the **Presence** saved around the banner move with that sequence.
 - [ ] The **Hub** **MeetingStage** only reads that flag. It does not become a **Call**.
