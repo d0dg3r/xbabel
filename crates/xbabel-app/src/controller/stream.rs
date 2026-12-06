@@ -143,20 +143,18 @@ impl Stream {
         conversations: impl IntoIterator<Item = &'a ConversationSummary>,
         _channels: &[(ContextKind, u32)],
     ) -> u32 {
-        match icon {
-            HubSection::Chats => conversations
-                .into_iter()
-                .filter(|chat| {
-                    self.context.matches(chat.context)
-                        && matches!(
-                            chat.kind,
-                            ConversationKind::Direct | ConversationKind::Bot
-                        )
-                })
-                .map(|chat| chat.unread_count)
-                .sum(),
-            _ => 0,
-        }
+        let counts_kind = |kind: ConversationKind| match icon {
+            HubSection::Chats => matches!(kind, ConversationKind::Direct | ConversationKind::Bot),
+            HubSection::Groups => {
+                matches!(kind, ConversationKind::Group | ConversationKind::MeetingChat)
+            }
+            _ => false,
+        };
+        conversations
+            .into_iter()
+            .filter(|chat| self.context.matches(chat.context) && counts_kind(chat.kind))
+            .map(|chat| chat.unread_count)
+            .sum()
     }
 
     /// Unread **Conversation**s in the active **Context**. A **Channel** stays off.

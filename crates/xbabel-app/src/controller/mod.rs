@@ -679,17 +679,11 @@ impl HubController {
             self.visible_conversations(),
             &[],
         );
-        let groups_unread: u32 = self
-            .visible_conversations()
-            .iter()
-            .filter(|chat| {
-                matches!(
-                    chat.kind,
-                    ConversationKind::Group | ConversationKind::MeetingChat
-                )
-            })
-            .map(|chat| chat.unread_count)
-            .sum();
+        let groups_unread = self.stream.unread_sum(
+            HubSection::Groups,
+            self.visible_conversations(),
+            &[],
+        );
         let channels_unread: u32 = self
             .visible_channels()
             .iter()
@@ -1039,6 +1033,58 @@ mod tests {
             .find(|entry| entry.section == HubSection::Chats)
             .expect("chats rail");
         assert_eq!(chats.unread_count, Some(3));
+    }
+
+    #[test]
+    fn groups_unread_sum_is_group_and_meeting_chat_in_the_active_context() {
+        use xbabel_core::ConversationKind;
+
+        let store = SqliteHubStore::open_in_memory().expect("open store");
+        let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+        hub.cached_conversations.push(chat_summary(
+            "family",
+            "work",
+            ContextKind::Work,
+            ConversationKind::Group,
+            "Family",
+            2,
+            "",
+        ));
+        hub.cached_conversations.push(chat_summary(
+            "sprint",
+            "work",
+            ContextKind::Work,
+            ConversationKind::MeetingChat,
+            "Sprint",
+            3,
+            "",
+        ));
+        hub.cached_conversations.push(chat_summary(
+            "ada",
+            "work",
+            ContextKind::Work,
+            ConversationKind::Direct,
+            "Ada",
+            8,
+            "",
+        ));
+        hub.cached_conversations.push(chat_summary(
+            "home",
+            "personal",
+            ContextKind::Personal,
+            ConversationKind::Group,
+            "Home",
+            4,
+            "",
+        ));
+        hub.set_context_filter(ContextFilter::Work);
+        let channels: &[(ContextKind, u32)] = &[];
+
+        assert_eq!(
+            hub.stream
+                .unread_sum(HubSection::Groups, &hub.cached_conversations, channels),
+            5
+        );
     }
 
     #[test]
