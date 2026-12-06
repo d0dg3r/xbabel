@@ -6,8 +6,8 @@
 
 **Touches:** `crates/xbabel-app/src/controller/chats.rs`, `crates/xbabel-app/src/controller/hub_call_devices.rs`, `crates/xbabel-app/src/controller/mod.rs`, `crates/xbabel-app/src/ui_settings.rs`
 
-**Status:** claimed
+**Status:** done
 
-- [ ] The **Call** applies the saved **HubCallDevices** once at start and owns the in-call choice. That choice does not replace the saved devices.
-- [ ] The **Hub** Geräte card in `ui_settings.rs` still shows the saved microphone, speaker, and camera. A **MeetingStage** does not take those devices. **DeviceCheck** stays a check, not a **Call**.
-- [ ] Headless test on `HubController` for the saved card versus the in-call choice, and on the **Call** module for the one-shot apply. No window. No sound card.
+- [x] The **Call** applies the saved **HubCallDevices** once at start and owns the in-call choice. That choice does not replace the saved devices.
+- [x] The **Hub** Geräte card in `ui_settings.rs` still shows the saved microphone, speaker, and camera. A **MeetingStage** does not take those devices. **DeviceCheck** stays a check, not a **Call**.
+- [x] Headless test on `HubController` for the saved card versus the in-call choice, and on the **Call** module for the one-shot apply. No window. No sound card.
