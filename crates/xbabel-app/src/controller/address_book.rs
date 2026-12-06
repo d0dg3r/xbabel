@@ -1,11 +1,13 @@
 use xbabel_core::{
-    AddressBookEntry, AddressBookProvider, AddressBookWrite, Person, PersonId, ProviderError,
+    AddressBookEntry, AddressBookProvider, AddressBookSourceConfig, AddressBookWrite, Person,
+    PersonId, ProviderError,
 };
 
 /// Explicit **AddressBookSource** writes. The module reads the **Person** it already holds.
 pub(crate) struct AddressBook {
     people: Vec<Person>,
     entries: Vec<AddressBookEntry>,
+    sources: Vec<AddressBookSourceConfig>,
     providers: Vec<(String, Box<dyn AddressBookProvider>)>,
 }
 
@@ -14,12 +16,26 @@ impl AddressBook {
         Self {
             people,
             entries: Vec::new(),
+            sources: Vec::new(),
             providers: Vec::new(),
         }
     }
 
     pub(crate) fn remember_entry(&mut self, entry: AddressBookEntry) {
         self.entries.push(entry);
+    }
+
+    pub(crate) fn remember_source(&mut self, source: AddressBookSourceConfig) {
+        self.sources.push(source);
+    }
+
+    fn switched_on(&self, source_id: &str) -> bool {
+        if self.sources.is_empty() {
+            return true;
+        }
+        self.sources
+            .iter()
+            .any(|source| source.id == source_id && source.enabled)
     }
 
     pub(crate) fn attach_provider(
@@ -40,6 +56,9 @@ impl AddressBook {
         else {
             return false;
         };
+        if !self.switched_on(source_id) {
+            return false;
+        }
         let Some(provider) = self
             .providers
             .iter_mut()
@@ -211,8 +230,8 @@ mod tests {
     use std::sync::{Arc, Mutex};
 
     use xbabel_core::{
-        AccountId, AddressBookEntry, AddressBookProvider, AddressBookWrite, ContextKind, Person,
-        PersonId, ProviderError,
+        AccountId, AddressBookEntry, AddressBookProvider, AddressBookSourceConfig,
+        AddressBookSourceKind, AddressBookWrite, ContextKind, Person, PersonId, ProviderError,
     };
 
     use super::*;
@@ -471,5 +490,37 @@ mod tests {
                 phones: vec!["+41791111111".into()],
             }]
         );
+    }
+
+    #[test]
+    fn a_switched_off_source_refuses_an_add() {
+        let person_id = PersonId("person:ada@work.example".into());
+        let mut book = AddressBook::holding(vec![Person {
+            id: person_id.clone(),
+            display_name: "Ada".into(),
+            emails: vec!["ada@work.example".into()],
+            phones: vec!["+41791111111".into()],
+        }]);
+        book.remember_source(AddressBookSourceConfig {
+            id: "work-book".into(),
+            account_id: AccountId("work-account".into()),
+            kind: AddressBookSourceKind::GraphContacts,
+            context: ContextKind::Work,
+            name: "Arbeit".into(),
+            enabled: false,
+            url: String::new(),
+            username: None,
+        });
+        let writes = Arc::new(Mutex::new(Vec::new()));
+        book.attach_provider(
+            "work-book",
+            Box::new(RecordingAddressBook {
+                account_id: AccountId("work-account".into()),
+                writes: Arc::clone(&writes),
+            }),
+        );
+
+        assert!(!book.add_person(&person_id, "work-book"));
+        assert!(writes.lock().expect("writes").is_empty());
     }
 }
