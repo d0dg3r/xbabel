@@ -10334,6 +10334,101 @@ while True:
     }
 
     #[test]
+    fn hub_asks_for_the_list_the_open_stream_and_load_more_without_a_page_number() {
+        struct AskedChat {
+            account_id: AccountId,
+        }
+
+        impl ChatProvider for AskedChat {
+            fn account_id(&self) -> &AccountId {
+                &self.account_id
+            }
+
+            fn session_health(&self) -> SessionHealth {
+                SessionHealth::Connected
+            }
+
+            fn list_conversations(&self) -> Result<Vec<ConversationSummary>, ProviderError> {
+                Ok(vec![archive_summary(
+                    "teams-org",
+                    ContextKind::Work,
+                    "19:ada@unq.gbl.spaces",
+                    "From List",
+                    ConversationKind::Direct,
+                )])
+            }
+
+            fn conversation_list(&self) -> Result<Vec<ConversationSummary>, ProviderError> {
+                Ok(vec![archive_summary(
+                    "teams-org",
+                    ContextKind::Work,
+                    "19:ada@unq.gbl.spaces",
+                    "Ada Lovelace",
+                    ConversationKind::Direct,
+                )])
+            }
+
+            fn load_more_conversations(&self) -> Result<Vec<ConversationSummary>, ProviderError> {
+                Ok(vec![archive_summary(
+                    "teams-org",
+                    ContextKind::Work,
+                    "19:grace@unq.gbl.spaces",
+                    "Grace Hopper",
+                    ConversationKind::Direct,
+                )])
+            }
+
+            fn has_older_conversations(&self) -> bool {
+                true
+            }
+
+            fn latest_messages(&self, _: &str) -> Result<Vec<ChatLine>, ProviderError> {
+                Ok(vec![ChatLine::plain("latest", "newest only")])
+            }
+
+            fn open_stream(&self, _: &str) -> Result<Vec<ChatLine>, ProviderError> {
+                Ok(vec![
+                    ChatLine::plain("older", "earlier line"),
+                    ChatLine::plain("latest", "newest line"),
+                ])
+            }
+
+            fn send_text(&mut self, _: &str, _: &str) -> Result<(), ProviderError> {
+                Ok(())
+            }
+
+            fn mark_read(&mut self, _: &str) -> Result<(), ProviderError> {
+                Ok(())
+            }
+        }
+
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(dual_teams_hub_config(), Box::new(store)).expect("boot");
+        hub.attach_chat_provider(Box::new(AskedChat {
+            account_id: AccountId("teams-org".into()),
+        }));
+        hub.refresh_live_inbox();
+        assert_eq!(visible_titles(&hub), vec!["Ada Lovelace".to_string()]);
+
+        hub.open_conversation("19:ada@unq.gbl.spaces")
+            .expect("open");
+        let lines = hub
+            .open_thread()
+            .expect("open stream")
+            .lines
+            .iter()
+            .map(|line| line.body.as_str())
+            .collect::<Vec<_>>();
+        assert_eq!(lines, vec!["earlier line", "newest line"]);
+
+        hub.load_more_conversations();
+        assert_eq!(
+            visible_titles(&hub),
+            vec!["Ada Lovelace".to_string(), "Grace Hopper".to_string()]
+        );
+    }
+
+    #[test]
     fn hub_open_shows_the_stream_without_a_page_number() {
         struct StreamChat {
             account_id: AccountId,

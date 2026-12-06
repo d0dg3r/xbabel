@@ -1746,7 +1746,7 @@ impl HubController {
             .get(account_id)
             .copied()
             .unwrap_or(0);
-        if !provider.has_conversation_page(listed + 1) {
+        if !provider.has_older_conversations() && !provider.has_conversation_page(listed + 1) {
             return false;
         }
         provider.syncs_older_conversation_pages()

@@ -129,6 +129,12 @@ pub trait ChatProvider {
         self.list_conversation_page(2)
     }
 
+    /// Older conversations remain that `load_more_conversations` has not returned.
+    /// The Hub does not pass a page number.
+    fn has_older_conversations(&self) -> bool {
+        false
+    }
+
     /// Start an inbox refresh that returns before the network finishes.
     /// `false` means the Hub fetches on the caller.
     fn begin_background_inbox_refresh(&self) -> bool {
