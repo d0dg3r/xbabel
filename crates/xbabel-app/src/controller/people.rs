@@ -3617,6 +3617,58 @@ mod tests {
     }
 
     #[test]
+    fn call_reports_the_used_account_to_the_address_book() {
+        use xbabel_core::{CallStartMedia, DirectoryPerson};
+        use xbabel_teams::org_chat::TeamsOrgLibraryChat;
+
+        let org = AccountId("teams-org".into());
+        let config = HubConfig {
+            accounts: vec![AccountConfig {
+                id: org.clone(),
+                display_name: "Arbeit".into(),
+                provider: ProviderKind::TeamsOrg,
+                context: ContextKind::Work,
+            }],
+            ..HubConfig::default()
+        };
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(config, Box::new(store)).expect("boot");
+        hub.person_mail_index_mut()
+            .ingest_address_book(vec![AddressBookEntry {
+                source_id: "work-book".into(),
+                display_name: "Ada".into(),
+                emails: vec!["ada@work.example".into()],
+                phones: Vec::new(),
+                context: ContextKind::Work,
+            }]);
+        hub.set_context_filter(ContextFilter::Work);
+        hub.open_personen();
+        let person_id = hub.personen_list()[0].person_id.clone();
+        hub.choose_personen_row(&person_id, 1_700_000_200);
+        hub.note_live_session(org.clone(), 9222);
+        hub.attach_org_library_chat(
+            TeamsOrgLibraryChat::connected(org.clone(), Vec::new())
+                .with_my_user_id("me-org")
+                .with_directory_hits(vec![DirectoryPerson {
+                    id: "ada-org".into(),
+                    account_id: org.clone(),
+                    display_name: "Ada Lovelace".into(),
+                    email: Some("ada@work.example".into()),
+                }]),
+        );
+        hub.attach_call_provider(Box::new(ReadyCall {
+            account_id: org.clone(),
+            state: None,
+        }));
+        hub.set_personen_search_text("Ada");
+
+        hub.place_person_call_path(&org, CallStartMedia::Audio)
+            .expect("place the call");
+
+        assert_eq!(hub.address_book_kept_accounts(&person_id), vec![org]);
+    }
+
+    #[test]
     fn directory_account_on_the_person_card_opens_the_direct_conversation_and_records_it() {
         use xbabel_core::DirectoryPerson;
         use xbabel_teams::org_chat::TeamsOrgLibraryChat;
