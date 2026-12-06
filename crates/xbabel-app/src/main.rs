@@ -641,7 +641,7 @@ impl XbabelHubView {
                         }
                         let mut repaint_hub_window = false;
                         if view.hub.older_chats_label().is_some() {
-                            view.hub.continue_older_conversations();
+                            view.hub.ask_conversation_list();
                             repaint_hub_window = true;
                         }
                         let inbox_changed =

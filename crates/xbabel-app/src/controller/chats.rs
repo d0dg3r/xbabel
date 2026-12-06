@@ -1575,25 +1575,16 @@ impl HubController {
         })
     }
 
-    /// Append the next archive page for every visible Account that still has room.
+    /// Append the next older conversations for every visible Account that still has room.
     pub fn load_more_conversations(&mut self) {
-        let targets: Vec<(AccountId, u32)> = self
+        let targets: Vec<AccountId> = self
             .chat_providers
             .iter()
             .filter(|provider| self.account_can_load_more(provider.as_ref()))
-            .map(|provider| {
-                let account_id = provider.account_id().clone();
-                let next = self
-                    .conversation_pages_listed
-                    .get(&account_id)
-                    .copied()
-                    .unwrap_or(0)
-                    + 1;
-                (account_id, next)
-            })
+            .map(|provider| provider.account_id().clone())
             .collect();
         let mut errors = Vec::new();
-        for (account_id, page) in targets {
+        for account_id in targets {
             let listed = {
                 let Some(provider) = self
                     .chat_providers
@@ -1602,12 +1593,21 @@ impl HubController {
                 else {
                     continue;
                 };
-                provider.list_conversation_page(page)
+                provider.load_more_conversations()
             };
             match listed {
                 Ok(rows) => {
+                    if rows.is_empty() {
+                        continue;
+                    }
                     self.append_account_conversations(&account_id, rows);
-                    self.conversation_pages_listed.insert(account_id, page);
+                    let next = self
+                        .conversation_pages_listed
+                        .get(&account_id)
+                        .copied()
+                        .unwrap_or(0)
+                        + 1;
+                    self.conversation_pages_listed.insert(account_id, next);
                 }
                 Err(err) if err.is_gated() => {}
                 Err(err) => errors.push(err.message),
@@ -1635,17 +1635,16 @@ impl HubController {
         }
     }
 
-    /// Load one older Org page for each account that is still catching up.
-    /// A failed page keeps the chats already listed and leaves the error visible.
+    /// The one-second tick asks for the list. The provider walks; no page number is passed.
+    pub fn ask_conversation_list(&mut self) {
+        self.continue_older_conversations();
+    }
+
+    /// Load one older page for each Account that is still walking.
+    /// The provider chooses the page. A failed page keeps the chats already listed.
     pub fn continue_older_conversations(&mut self) {
         let accounts: Vec<AccountId> = self.older_pages_pending.iter().cloned().collect();
         for account_id in accounts {
-            let next = self
-                .conversation_pages_listed
-                .get(&account_id)
-                .copied()
-                .unwrap_or(1)
-                + 1;
             let listed = {
                 let Some(provider) = self
                     .chat_providers
@@ -1655,15 +1654,24 @@ impl HubController {
                     self.older_pages_pending.remove(&account_id);
                     continue;
                 };
-                if !provider.has_conversation_page(next) {
-                    self.older_pages_pending.remove(&account_id);
-                    continue;
-                }
-                provider.list_conversation_page(next)
+                provider.load_more_conversations()
             };
             match listed {
+                Ok(rows) if rows.is_empty() => {
+                    let _ = self
+                        .store
+                        .mark_conversation_archive_walk_finished(&account_id);
+                    self.older_pages_pending.remove(&account_id);
+                    self.older_pages_complete.insert(account_id);
+                }
                 Ok(rows) => {
                     self.append_account_conversations(&account_id, rows);
+                    let next = self
+                        .conversation_pages_listed
+                        .get(&account_id)
+                        .copied()
+                        .unwrap_or(1)
+                        + 1;
                     self.conversation_pages_listed
                         .insert(account_id.clone(), next);
                     let more = self
@@ -2885,16 +2893,8 @@ impl HubController {
                     Some(result.map_err(|err| err.message))
                 } else if background || !start_background {
                     None
-                } else if from_page_one {
-                    Some(match provider.list_conversation_page(1) {
-                        Ok(list) => Ok(list),
-                        Err(err) if err.is_gated() => {
-                            provider.list_conversations().map_err(|err| err.message)
-                        }
-                        Err(err) => Err(err.message),
-                    })
                 } else {
-                    Some(provider.list_conversations().map_err(|err| err.message))
+                    Some(provider.conversation_list().map_err(|err| err.message))
                 };
                 InboxSnapshot {
                     account_id,
@@ -3032,7 +3032,10 @@ impl HubController {
         };
         let older = provider.older_messages(&conversation_id)?;
         if let Some(thread) = self.open_thread.as_mut() {
-            let mut lines = older;
+            let mut lines: Vec<ChatLine> = older
+                .into_iter()
+                .filter(|line| thread.lines.iter().all(|shown| shown.id != line.id))
+                .collect();
             lines.append(&mut thread.lines);
             thread.lines = lines;
         }
@@ -3103,7 +3106,7 @@ impl HubController {
         else {
             return Err(ProviderError::new(missing_provider));
         };
-        let mut lines = provider.latest_messages(conversation_id)?;
+        let mut lines = provider.open_stream(conversation_id)?;
         if let Some(extra) = self.live_conversation_lines.get(conversation_id) {
             for line in extra {
                 upsert_chat_line(&mut lines, line.clone());
@@ -3176,7 +3179,7 @@ impl HubController {
         else {
             return Err(ProviderError::new(missing_provider));
         };
-        let lines = provider.latest_messages(channel_id)?;
+        let lines = provider.open_stream(channel_id)?;
         let _ = provider.mark_read(channel_id);
         if let Some(item) = self
             .cached_channels
@@ -3469,7 +3472,7 @@ impl HubController {
                     .iter()
                     .find(|provider| provider.account_id() == &chat.account_id)
             })
-            .and_then(|provider| provider.latest_messages(conversation_id).ok())
+            .and_then(|provider| provider.open_stream(conversation_id).ok())
             .unwrap_or_default();
         if let Some(extra) = self.live_conversation_lines.get(conversation_id) {
             for line in extra {
@@ -3535,7 +3538,7 @@ impl HubController {
         else {
             return Err(ProviderError::new("Kein Chat-Provider für dieses Konto"));
         };
-        let lines = provider.latest_messages(target_id)?;
+        let lines = provider.open_stream(target_id)?;
         if let Some(thread) = self.open_thread.as_mut()
             && thread.conversation_id == target_id
         {
