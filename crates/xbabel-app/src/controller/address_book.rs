@@ -1,6 +1,8 @@
+use std::collections::HashMap;
+
 use xbabel_core::{
-    AddressBookEntry, AddressBookProvider, AddressBookSourceConfig, AddressBookWrite, ContextKind,
-    Person, PersonId, ProviderError,
+    AccountId, AddressBookEntry, AddressBookProvider, AddressBookSourceConfig, AddressBookWrite,
+    ContextKind, Person, PersonId, ProviderError,
 };
 
 /// Explicit **AddressBookSource** writes. The module reads the **Person** it already holds.
@@ -9,6 +11,7 @@ pub(crate) struct AddressBook {
     entries: Vec<AddressBookEntry>,
     sources: Vec<AddressBookSourceConfig>,
     providers: Vec<(String, Box<dyn AddressBookProvider>)>,
+    kept_accounts: HashMap<PersonId, Vec<AccountId>>,
 }
 
 impl AddressBook {
@@ -18,7 +21,38 @@ impl AddressBook {
             entries: Vec::new(),
             sources: Vec::new(),
             providers: Vec::new(),
+            kept_accounts: HashMap::new(),
         }
+    }
+
+    /// Keep the **Account** of a saved **DirectoryPerson**.
+    #[cfg_attr(not(test), allow(dead_code))]
+    pub(crate) fn save_directory_person(
+        &mut self,
+        directory_person: &xbabel_core::DirectoryPerson,
+    ) -> bool {
+        let Some(email) = directory_person.email.as_deref() else {
+            return false;
+        };
+        let normalized = xbabel_core::normalize_email(email);
+        if normalized.is_empty() {
+            return false;
+        }
+        let person_id = PersonId(format!("person:{normalized}"));
+        self.kept_accounts
+            .entry(person_id)
+            .or_default()
+            .push(directory_person.account_id.clone());
+        true
+    }
+
+    /// **Account**s kept for this **Person**.
+    #[cfg_attr(not(test), allow(dead_code))]
+    pub(crate) fn kept_accounts(&self, person_id: &PersonId) -> Vec<AccountId> {
+        self.kept_accounts
+            .get(person_id)
+            .cloned()
+            .unwrap_or_default()
     }
 
     pub(crate) fn remember_entry(&mut self, entry: AddressBookEntry) {
@@ -841,5 +875,23 @@ mod tests {
             .find(|entry| entry.source_id == "home-book")
             .expect("home entry");
         assert_eq!(home.display_name, "Ada Home");
+    }
+
+    #[test]
+    fn saving_a_directory_person_keeps_her_account() {
+        let mut book = AddressBook::holding(Vec::new());
+        let account = AccountId("teams-org".into());
+
+        assert!(book.save_directory_person(&xbabel_core::DirectoryPerson {
+            id: "nia-org".into(),
+            account_id: account.clone(),
+            display_name: "Nia Keller".into(),
+            email: Some("Nia@Org.Example".into()),
+        }));
+
+        assert_eq!(
+            book.kept_accounts(&PersonId("person:nia@org.example".into())),
+            vec![account]
+        );
     }
 }
