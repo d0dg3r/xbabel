@@ -1118,6 +1118,18 @@ impl ChatProvider for TeamsOrgLibraryChat {
         true
     }
 
+    fn has_older_conversations(&self) -> bool {
+        let Some(paging) = &self.paging else {
+            return false;
+        };
+        paging
+            .state
+            .lock()
+            .expect("Org-Paging")
+            .next_url
+            .is_some()
+    }
+
     fn begin_background_inbox_refresh(&self) -> bool {
         let Some(paging) = &self.paging else {
             return false;

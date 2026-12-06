@@ -348,6 +348,32 @@ async fn org_sync_offers_an_older_page_without_fetching_it() {
 }
 
 #[tokio::test]
+async fn org_reports_older_conversations_from_the_backward_link_without_a_page_number() {
+    let transport = SharedScript::new(vec![
+        (
+            200,
+            json!({
+                "conversations": [direct("19:ada_me@unq.gbl.spaces", "Ada Lovelace")],
+                "_metadata": { "backwardLink": "https://chatsvc.test/older" }
+            }),
+        ),
+        empty_short_profile(),
+    ]);
+
+    let provider = TeamsOrgLibraryChat::fetch_with_transport(
+        transport.clone(),
+        AccountId("teams-org".into()),
+        "emea",
+        "account-mri",
+    )
+    .await
+    .expect("first Org page");
+
+    assert!(provider.has_older_conversations());
+    assert_eq!(transport.urls(), vec![FIRST_PAGE_URL, SHORT_PROFILE_URL]);
+}
+
+#[tokio::test]
 async fn org_direct_without_members_keeps_the_other_id_from_the_thread() {
     let transport = SharedScript::new(vec![
         (
