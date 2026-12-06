@@ -134,23 +134,39 @@ impl HubController {
     }
 
     fn apply_saved_hub_call_devices(&mut self, account_id: &AccountId) -> bool {
-        let Ok(lists) = self.refresh_call_audio_devices(account_id) else {
-            return false;
-        };
-        let Ok(cameras) = self.refresh_call_cameras(account_id) else {
-            return false;
-        };
-        let input_keys: Vec<String> = lists
-            .inputs
-            .iter()
-            .map(|device| device.key.clone())
-            .collect();
-        let output_keys: Vec<String> = lists
-            .outputs
-            .iter()
-            .map(|device| device.key.clone())
-            .collect();
-        let camera_keys: Vec<String> = cameras.iter().map(|device| device.key.clone()).collect();
+        let (input_keys, output_keys, camera_keys): (Vec<String>, Vec<String>, Vec<String>) =
+            if self.computer_call_devices.is_some() {
+                (
+                    self.hub_listed_inputs
+                        .iter()
+                        .map(|device| device.key.clone())
+                        .collect(),
+                    self.hub_listed_outputs
+                        .iter()
+                        .map(|device| device.key.clone())
+                        .collect(),
+                    self.hub_listed_cameras
+                        .iter()
+                        .map(|device| device.key.clone())
+                        .collect(),
+                )
+            } else {
+                let Ok(lists) = self.refresh_call_audio_devices(account_id) else {
+                    return false;
+                };
+                let Ok(cameras) = self.refresh_call_cameras(account_id) else {
+                    return false;
+                };
+                (
+                    lists.inputs.iter().map(|device| device.key.clone()).collect(),
+                    lists
+                        .outputs
+                        .iter()
+                        .map(|device| device.key.clone())
+                        .collect(),
+                    cameras.iter().map(|device| device.key.clone()).collect(),
+                )
+            };
         let saved = self.hub_call_devices();
         let mic = xbabel_core::MicSettings {
             noise_suppression: self.hub_noise_suppression(),

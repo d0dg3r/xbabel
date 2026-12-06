@@ -214,8 +214,11 @@ impl HubController {
         self.selected_settings_area
     }
 
-    /// Puts `area` on the right of **Settings**.
+    /// Puts `area` on the right of **Settings**. Leaving Geräte ends a **DeviceCheck**.
     pub fn select_settings_area(&mut self, area: SettingsArea) {
+        if area != SettingsArea::Devices {
+            self.stop_device_check();
+        }
         self.selected_settings_area = area;
     }
 
@@ -343,6 +346,9 @@ impl HubController {
             .into_iter()
             .any(|hit| hit.area == area && hit.field == field);
         if listed {
+            if area != SettingsArea::Devices {
+                self.stop_device_check();
+            }
             self.selected_settings_area = area;
             self.selected_settings_field = field;
             // Hits that belong to existing **Account**s leave catalog-add mode.
