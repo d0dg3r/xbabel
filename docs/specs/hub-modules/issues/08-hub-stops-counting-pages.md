@@ -6,7 +6,7 @@
 
 **Touches:** `crates/xbabel-app/src/controller/chats.rs`, `crates/xbabel-app/src/ui_calendar.rs`, `crates/xbabel-app/src/main.rs`, `crates/xbabel-app/src/controller/mod.rs`
 
-**Status:** ready-for-agent
+**Status:** claimed
 
 - [ ] The **Hub** asks **ChatProvider** for the conversation list, the open stream, and load-more. It does not pass a page number.
 - [ ] `ui_calendar.rs` shows «Ältere Chats werden geladen…» on Chats and Groups while an Org walk is in progress, and shows «Weitere laden…» for a provider that does not walk, capped at five pages. Channels show neither line.
