@@ -1,9 +1,51 @@
+use xbabel_core::{AccountId, DirectoryPerson, PersonId, normalize_email};
+
+use super::people::{CallsPeopleAction, CallsPeoplePath, CallsPeopleRow};
+
 /// **Personen**, **Neuer Chat**, and the field Chats, Calls, and the cockpit share.
 #[cfg_attr(not(test), allow(dead_code))]
 pub(crate) struct PeopleSearch {
     personen_text: String,
     neuer_chat_text: String,
     shared_text: String,
+    shared_hits: Vec<DirectoryPerson>,
+}
+
+/// People, accounts, and direct chats the search may list.
+#[cfg_attr(not(test), allow(dead_code))]
+pub(crate) struct SearchRoster {
+    pub people: Vec<SearchPerson>,
+    pub accounts: Vec<SearchAccount>,
+    pub directs: Vec<SearchDirect>,
+    pub sip_audio: bool,
+    pub audio_label: String,
+    pub video_label: String,
+}
+
+#[cfg_attr(not(test), allow(dead_code))]
+pub(crate) struct SearchPerson {
+    pub person_id: PersonId,
+    pub display_name: String,
+    pub emails: Vec<String>,
+    pub phones: Vec<String>,
+    pub visible: bool,
+}
+
+#[cfg_attr(not(test), allow(dead_code))]
+pub(crate) struct SearchAccount {
+    pub account_id: AccountId,
+    pub label: String,
+    pub offers_audio: bool,
+    pub offers_video: bool,
+    pub in_context: bool,
+}
+
+#[cfg_attr(not(test), allow(dead_code))]
+pub(crate) struct SearchDirect {
+    pub account_id: AccountId,
+    pub conversation_id: String,
+    pub email: String,
+    pub in_context: bool,
 }
 
 #[cfg_attr(not(test), allow(dead_code))]
@@ -13,7 +55,59 @@ impl PeopleSearch {
             personen_text: String::new(),
             neuer_chat_text: String::new(),
             shared_text: String::new(),
+            shared_hits: Vec::new(),
         }
+    }
+
+    pub(crate) fn store_shared(&mut self, hits: Vec<DirectoryPerson>) {
+        self.shared_hits = hits;
+    }
+
+    /// Shared-field rows. A **DirectoryPerson** whose email matches a visible **Person** is not a second row.
+    pub(crate) fn shared_rows(&self, roster: &SearchRoster) -> Vec<CallsPeopleRow> {
+        let needle = self.shared_text.trim().to_lowercase();
+        let people: Vec<&SearchPerson> = roster
+            .people
+            .iter()
+            .filter(|person| person.visible && person_matches(person, &needle))
+            .collect();
+        let visible_emails: std::collections::HashSet<String> = people
+            .iter()
+            .flat_map(|person| person.emails.iter().map(|email| normalize_email(email)))
+            .collect();
+        let mut rows: Vec<CallsPeopleRow> = people
+            .iter()
+            .map(|person| CallsPeopleRow::Person {
+                paths: self.shared_paths_for_person(person, roster),
+                person_id: person.person_id.clone(),
+                display_name: person.display_name.clone(),
+            })
+            .collect();
+        if needle.is_empty() {
+            return rows;
+        }
+        for hit in &self.shared_hits {
+            let Some(account) = roster
+                .accounts
+                .iter()
+                .find(|account| account.account_id == hit.account_id && account.in_context)
+            else {
+                continue;
+            };
+            if hit
+                .email
+                .as_deref()
+                .is_some_and(|email| visible_emails.contains(&normalize_email(email)))
+            {
+                continue;
+            }
+            rows.push(CallsPeopleRow::Directory {
+                paths: account_paths(account, roster),
+                directory_person: hit.clone(),
+                account_label: account.label.clone(),
+            });
+        }
+        rows
     }
 
     pub(crate) fn personen_text(&self) -> &str {
@@ -45,6 +139,121 @@ impl PeopleSearch {
     pub(crate) fn focus_shared(&mut self) {}
 }
 
+fn account_paths(account: &SearchAccount, roster: &SearchRoster) -> Vec<CallsPeopleAction> {
+    let mut paths = vec![CallsPeopleAction {
+        label: account.label.clone(),
+        path: CallsPeoplePath::Chat {
+            account_id: account.account_id.clone(),
+        },
+    }];
+    if account.offers_audio {
+        paths.push(CallsPeopleAction {
+            label: roster.audio_label.clone(),
+            path: CallsPeoplePath::Audio {
+                account_id: account.account_id.clone(),
+            },
+        });
+    }
+    if account.offers_video {
+        paths.push(CallsPeopleAction {
+            label: roster.video_label.clone(),
+            path: CallsPeoplePath::Video {
+                account_id: account.account_id.clone(),
+            },
+        });
+    }
+    paths
+}
+
+impl PeopleSearch {
+    fn shared_paths_for_person(
+        &self,
+        person: &SearchPerson,
+        roster: &SearchRoster,
+    ) -> Vec<CallsPeopleAction> {
+        let emails: std::collections::HashSet<String> = person
+            .emails
+            .iter()
+            .map(|email| normalize_email(email))
+            .collect();
+        let mut directs: Vec<&SearchDirect> = roster
+            .directs
+            .iter()
+            .filter(|direct| {
+                direct.in_context && emails.contains(&normalize_email(&direct.email))
+            })
+            .collect();
+        directs.sort_by(|left, right| {
+            account_label(roster, &left.account_id)
+                .cmp(&account_label(roster, &right.account_id))
+                .then_with(|| left.account_id.0.cmp(&right.account_id.0))
+                .then_with(|| left.conversation_id.cmp(&right.conversation_id))
+        });
+        let mut paths = Vec::new();
+        let mut reached = std::collections::HashSet::new();
+        for direct in directs {
+            if !reached.insert(direct.account_id.clone()) {
+                continue;
+            }
+            if let Some(account) = roster.accounts.iter().find(|account| {
+                account.account_id == direct.account_id && account.in_context
+            }) {
+                paths.extend(account_paths(account, roster));
+            }
+        }
+        if !self.shared_text.trim().is_empty() {
+            for hit in &self.shared_hits {
+                let Some(email) = hit.email.as_deref() else {
+                    continue;
+                };
+                if !emails.contains(&normalize_email(email))
+                    || !reached.insert(hit.account_id.clone())
+                {
+                    continue;
+                }
+                if let Some(account) = roster.accounts.iter().find(|account| {
+                    account.account_id == hit.account_id && account.in_context
+                }) {
+                    paths.extend(account_paths(account, roster));
+                }
+            }
+        }
+        if roster.sip_audio {
+            for phone in &person.phones {
+                paths.push(CallsPeopleAction {
+                    label: phone.clone(),
+                    path: CallsPeoplePath::SipAudio {
+                        phone: phone.clone(),
+                    },
+                });
+            }
+        }
+        paths
+    }
+}
+
+fn account_label(roster: &SearchRoster, account_id: &AccountId) -> String {
+    roster
+        .accounts
+        .iter()
+        .find(|account| &account.account_id == account_id)
+        .map(|account| account.label.clone())
+        .unwrap_or_default()
+}
+
+fn person_matches(person: &SearchPerson, needle: &str) -> bool {
+    needle.is_empty()
+        || person.display_name.to_lowercase().contains(needle)
+        || person
+            .emails
+            .iter()
+            .any(|email| email.to_lowercase().contains(needle))
+        || person
+            .phones
+            .iter()
+            .any(|phone| phone.to_lowercase().contains(needle))
+}
+
 fn note_changed_text(slot: &mut String, text: &str) -> Option<String> {
     if *slot == text {
         return None;
@@ -60,7 +269,7 @@ fn note_changed_text(slot: &mut String, text: &str) -> Option<String> {
 
 #[cfg(test)]
 mod tests {
-    use super::PeopleSearch;
+    use super::{PeopleSearch, SearchAccount, SearchDirect, SearchPerson, SearchRoster};
 
     #[test]
     fn personen_and_neuer_chat_keep_their_own_texts() {
@@ -103,5 +312,133 @@ mod tests {
         assert_eq!(search.neuer_chat_text(), "Bea");
         assert_eq!(search.shared_text(), "Cam");
         assert_eq!(search.set_shared_text("Cam"), None);
+    }
+
+    #[test]
+    fn a_directory_person_matching_a_visible_person_is_one_shared_row() {
+        use xbabel_core::{AccountId, DirectoryPerson, PersonId};
+
+        use super::super::people::CallsPeopleRow;
+
+        let mut search = PeopleSearch::new();
+        assert_eq!(search.set_shared_text("a"), Some("a".to_string()));
+        search.store_shared(vec![
+            DirectoryPerson {
+                id: "ada-org".into(),
+                account_id: AccountId("teams-org".into()),
+                display_name: "Ada Lovelace".into(),
+                email: Some("Ada@work.example".into()),
+            },
+            DirectoryPerson {
+                id: "nia-org".into(),
+                account_id: AccountId("teams-org".into()),
+                display_name: "Nia".into(),
+                email: Some("nia@org.example".into()),
+            },
+        ]);
+
+        let names: Vec<String> = search
+            .shared_rows(&SearchRoster {
+                people: vec![SearchPerson {
+                    person_id: PersonId("person:ada@work.example".into()),
+                    display_name: "Ada".into(),
+                    emails: vec!["ada@work.example".into()],
+                    phones: Vec::new(),
+                    visible: true,
+                }],
+                accounts: vec![SearchAccount {
+                    account_id: AccountId("teams-org".into()),
+                    label: "Arbeit".into(),
+                    offers_audio: true,
+                    offers_video: true,
+                    in_context: true,
+                }],
+            directs: Vec::new(),
+            sip_audio: false,
+            audio_label: "Anrufen".into(),
+            video_label: "Video".into(),
+        })
+            .into_iter()
+            .map(|row| match row {
+                CallsPeopleRow::Person { display_name, .. } => display_name,
+                CallsPeopleRow::Directory {
+                    directory_person, ..
+                } => directory_person.display_name,
+            })
+            .collect();
+
+        assert_eq!(names, vec!["Ada".to_string(), "Nia".to_string()]);
+    }
+
+    #[test]
+    fn the_shared_field_offers_chat_audio_video_and_sip() {
+        use xbabel_core::{AccountId, PersonId};
+
+        use super::super::people::{CallsPeoplePath, CallsPeopleRow};
+
+        let org = AccountId("teams-org".into());
+        let mut search = PeopleSearch::new();
+        assert_eq!(search.set_shared_text("a"), Some("a".to_string()));
+        let rows = search.shared_rows(&SearchRoster {
+            people: vec![
+                SearchPerson {
+                    person_id: PersonId("person:ada@work.example".into()),
+                    display_name: "Ada".into(),
+                    emails: vec!["ada@work.example".into()],
+                    phones: Vec::new(),
+                    visible: true,
+                },
+                SearchPerson {
+                    person_id: PersonId("person:cam".into()),
+                    display_name: "Cam".into(),
+                    emails: Vec::new(),
+                    phones: vec!["+41791234567".into()],
+                    visible: true,
+                },
+            ],
+            accounts: vec![SearchAccount {
+                account_id: org.clone(),
+                label: "Arbeit".into(),
+                offers_audio: true,
+                offers_video: true,
+                in_context: true,
+            }],
+            directs: vec![SearchDirect {
+                account_id: org.clone(),
+                conversation_id: "19:ada".into(),
+                email: "ada@work.example".into(),
+                in_context: true,
+            }],
+            sip_audio: true,
+            audio_label: "Anrufen".into(),
+            video_label: "Video".into(),
+        });
+
+        let ada = match &rows[0] {
+            CallsPeopleRow::Person { paths, .. } => paths.clone(),
+            CallsPeopleRow::Directory { .. } => panic!("Ada was a DirectoryPerson"),
+        };
+        assert_eq!(
+            ada.into_iter().map(|action| action.path).collect::<Vec<_>>(),
+            vec![
+                CallsPeoplePath::Chat {
+                    account_id: org.clone(),
+                },
+                CallsPeoplePath::Audio {
+                    account_id: org.clone(),
+                },
+                CallsPeoplePath::Video { account_id: org },
+            ]
+        );
+        let cam = match &rows[1] {
+            CallsPeopleRow::Person { paths, .. } => paths.clone(),
+            CallsPeopleRow::Directory { .. } => panic!("Cam was a DirectoryPerson"),
+        };
+        assert_eq!(
+            cam.into_iter().map(|action| action.path).collect::<Vec<_>>(),
+            vec![CallsPeoplePath::SipAudio {
+                phone: "+41791234567".into(),
+            }]
+        );
     }
 }
