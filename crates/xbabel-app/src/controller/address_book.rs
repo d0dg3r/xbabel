@@ -93,6 +93,26 @@ impl AddressBook {
             })
             .is_ok()
     }
+
+    /// Create one entry from a **Person**. Her name, emails, and phones come from her.
+    pub(crate) fn create_person(&mut self, person: &Person, source_id: &str) -> bool {
+        let Some(provider) = self
+            .providers
+            .iter_mut()
+            .find(|(id, _)| id == source_id)
+            .map(|(_, provider)| provider)
+        else {
+            return false;
+        };
+        provider
+            .create_entry(AddressBookWrite {
+                source_id: source_id.to_string(),
+                display_name: person.display_name.clone(),
+                emails: person.emails.clone(),
+                phones: person.phones.clone(),
+            })
+            .is_ok()
+    }
 }
 
 #[cfg(test)]
@@ -202,6 +222,37 @@ mod tests {
                     "ada@work.example".into(),
                 ],
                 phones: vec!["+41791111111".into(), "+41792222222".into()],
+            }]
+        );
+    }
+
+    #[test]
+    fn creating_a_person_writes_her_name_emails_and_phones() {
+        let person = Person {
+            id: PersonId("person:ada@work.example".into()),
+            display_name: "Ada Lovelace".into(),
+            emails: vec!["ada@work.example".into()],
+            phones: vec!["+41791234567".into()],
+        };
+        let mut book = AddressBook::holding(Vec::new());
+        let writes = Arc::new(Mutex::new(Vec::new()));
+        book.attach_provider(
+            "work-book",
+            Box::new(RecordingAddressBook {
+                account_id: AccountId("work-account".into()),
+                writes: Arc::clone(&writes),
+            }),
+        );
+
+        assert!(book.create_person(&person, "work-book"));
+
+        assert_eq!(
+            writes.lock().expect("writes").as_slice(),
+            &[AddressBookWrite {
+                source_id: "work-book".into(),
+                display_name: "Ada Lovelace".into(),
+                emails: vec!["ada@work.example".into()],
+                phones: vec!["+41791234567".into()],
             }]
         );
     }
