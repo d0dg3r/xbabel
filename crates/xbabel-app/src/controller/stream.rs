@@ -141,8 +141,15 @@ impl Stream {
         &self,
         icon: HubSection,
         conversations: impl IntoIterator<Item = &'a ConversationSummary>,
-        _channels: &[(ContextKind, u32)],
+        channels: &[(ContextKind, u32)],
     ) -> u32 {
+        if icon == HubSection::Channels {
+            return channels
+                .iter()
+                .filter(|(context, _)| self.context.matches(*context))
+                .map(|(_, unread)| *unread)
+                .sum();
+        }
         let counts_kind = |kind: ConversationKind| match icon {
             HubSection::Chats => matches!(kind, ConversationKind::Direct | ConversationKind::Bot),
             HubSection::Groups => {

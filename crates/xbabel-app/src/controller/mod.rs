@@ -684,11 +684,19 @@ impl HubController {
             self.visible_conversations(),
             &[],
         );
-        let channels_unread: u32 = self
-            .visible_channels()
+        let channel_unreads: Vec<(ContextKind, u32)> = self
+            .cached_channels
             .iter()
-            .map(|channel| channel.unread_count)
-            .sum();
+            .map(|channel| {
+                (
+                    self.context_of_account(&channel.account_id),
+                    channel.unread_count,
+                )
+            })
+            .collect();
+        let channels_unread =
+            self.stream
+                .unread_sum(HubSection::Channels, std::iter::empty(), &channel_unreads);
         let pending_drafts = self.drafts_badge_count().unwrap_or(0) as u32;
         [
             ("nav-today", RailIcon::Today, HubSection::Today, '1'),
@@ -1135,6 +1143,24 @@ mod tests {
             .find(|entry| entry.section == HubSection::Groups)
             .expect("groups rail");
         assert_eq!(groups.unread_count, Some(5));
+    }
+
+    #[test]
+    fn channels_unread_sum_follows_the_active_context() {
+        let store = SqliteHubStore::open_in_memory().expect("open store");
+        let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+        hub.set_context_filter(ContextFilter::Work);
+        let channels = [
+            (ContextKind::Work, 2u32),
+            (ContextKind::Work, 3),
+            (ContextKind::Personal, 9),
+        ];
+
+        assert_eq!(
+            hub.stream
+                .unread_sum(HubSection::Channels, &[] as &[ConversationSummary], &channels),
+            5
+        );
     }
 
     #[test]
