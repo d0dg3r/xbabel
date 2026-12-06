@@ -6,7 +6,7 @@
 
 **Touches:** `crates/xbabel-app/src/controller/people.rs`, `crates/xbabel-app/src/controller/chats.rs`, `crates/xbabel-app/src/ui_calendar.rs`, `crates/xbabel-app/src/ui_people.rs`, `crates/xbabel-app/src/main.rs`, `crates/xbabel-app/src/controller/mod.rs`
 
-**Status:** ready-for-agent
+**Status:** claimed
 
 - [ ] The **Hub** search module owns the three texts. **Personen** and **Neuer Chat** stay independent. Chats, Calls, and the cockpit share one text. One text change runs one search. Focus does not run another.
 - [ ] `ui_calendar.rs` paints the shared field on Chats and on Calls, and in the cockpit, from that one text. A row click runs only for a single path. The field has no «Hinzufügen». Chat, audio, video, and SIP paths stay.
