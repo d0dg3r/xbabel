@@ -1,6 +1,6 @@
 # Feature Spec: Today Obsidian Executive Briefing (Variante A)
 
-**Status:** ready-for-agent
+**Status:** done
 
 ## Problem Statement
 
