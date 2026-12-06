@@ -58,6 +58,10 @@ impl ChatProvider for PagedChat {
         Ok(listed)
     }
 
+    fn load_more_conversations(&self) -> Result<Vec<ConversationSummary>, ProviderError> {
+        Ok(self.pages.get(1).cloned().unwrap_or_default())
+    }
+
     fn has_conversation_page(&self, page: u32) -> bool {
         page >= 1 && (page as usize) <= self.pages.len()
     }
@@ -287,6 +291,17 @@ fn chat_provider_conversation_list_does_not_read_a_page_number() {
             .collect::<Vec<_>>(),
         vec!["Ada Lovelace"]
     );
+}
+
+#[test]
+fn chat_provider_load_more_does_not_read_a_page_number() {
+    let chat = PagedDefault::two_pages();
+
+    let more = chat
+        .load_more_conversations()
+        .expect("load-more without reading a page number");
+
+    assert!(more.is_empty());
 }
 
 #[test]

@@ -115,12 +115,9 @@ pub trait ChatProvider {
     }
 
     /// Next older conversations, without a page number.
-    /// A provider with no older page stays one-shot.
+    /// A provider with no older conversations stays one-shot.
     fn load_more_conversations(&self) -> Result<Vec<ConversationSummary>, ProviderError> {
-        if !self.has_conversation_page(2) {
-            return Ok(Vec::new());
-        }
-        self.list_conversation_page(2)
+        Ok(Vec::new())
     }
 
     /// Older conversations remain that `load_more_conversations` has not returned.
