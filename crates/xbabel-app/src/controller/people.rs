@@ -291,18 +291,18 @@ impl HubController {
             .collect()
     }
 
-    /// Replace one source's entry. Other **AddressBookSource**s are not written.
+    /// Replace one source's entry with the **Person**. Other **AddressBookSource**s are not written.
     pub fn replace_person_on_address_book_source(
         &mut self,
         person_id: &PersonId,
         source_id: &str,
-        display_name: &str,
-        emails: &[String],
-        phones: &[String],
     ) -> bool {
-        let Some(person) = self.person_mail_index.person(person_id).cloned() else {
+        let Some(person) = self.person_mail_index().person(person_id).cloned() else {
             return false;
         };
+        if person.emails.is_empty() {
+            return false;
+        }
         let Some(source) = self
             .config
             .address_book_sources
@@ -312,46 +312,10 @@ impl HubController {
         else {
             return false;
         };
-        if !source.enabled {
-            return false;
-        }
-        let emails: Vec<String> = emails
-            .iter()
-            .map(|email| normalize_email(email))
-            .filter(|email| !email.is_empty())
-            .collect();
-        if emails.is_empty() {
-            return false;
-        }
-        let on_source = self
-            .person_mail_index
-            .address_book_entries()
-            .iter()
-            .any(|entry| {
-                entry.source_id == source_id
-                    && entry
-                        .emails
-                        .iter()
-                        .any(|email| person.emails.iter().any(|own| own == email))
-            });
-        if !on_source {
-            return false;
-        }
-        let Some(provider) = self
-            .address_book_providers
-            .iter_mut()
-            .find(|(id, _)| id == source_id)
-            .map(|(_, provider)| provider)
-        else {
-            return false;
-        };
-        let write = AddressBookWrite {
-            source_id: source_id.to_string(),
-            display_name: display_name.to_string(),
-            emails: emails.clone(),
-            phones: phones.to_vec(),
-        };
-        if provider.replace_entry(write.clone()).is_err() {
+        let mut book = self.address_book_session();
+        let wrote = book.replace_person(person_id, source_id);
+        self.restore_address_book_session(&mut book);
+        if !wrote {
             return false;
         }
         self.person_mail_index.replace_address_book_entry(
@@ -359,9 +323,9 @@ impl HubController {
             &person.emails,
             AddressBookEntry {
                 source_id: source.id,
-                display_name: write.display_name,
-                emails: write.emails,
-                phones: write.phones,
+                display_name: person.display_name,
+                emails: person.emails.clone(),
+                phones: person.phones,
                 context: source.context,
             },
         );
@@ -6180,24 +6144,15 @@ mod tests {
             );
         }
 
-        assert!(hub.replace_person_on_address_book_source(
-            &person_id,
-            "work-book",
-            "Ada Lovelace",
-            &[
-                "ada@work.example".to_string(),
-                "zia@alias.example".to_string()
-            ],
-            &["+41793333333".to_string()],
-        ));
+        assert!(hub.replace_person_on_address_book_source(&person_id, "work-book"));
 
         assert_eq!(
             writes.lock().expect("writes").as_slice(),
             &[AddressBookWrite {
                 source_id: "work-book".into(),
-                display_name: "Ada Lovelace".into(),
-                emails: vec!["ada@work.example".into(), "zia@alias.example".into()],
-                phones: vec!["+41793333333".into()],
+                display_name: "Ada".into(),
+                emails: vec!["ada@work.example".into()],
+                phones: vec!["+41791111111".into(), "+41792222222".into()],
             }]
         );
         assert_eq!(
@@ -6213,9 +6168,9 @@ mod tests {
                 PersonAddressBookSourceFields {
                     source_id: "work-book".into(),
                     source_name: "Arbeit".into(),
-                    display_name: "Ada Lovelace".into(),
-                    emails: vec!["ada@work.example".into(), "zia@alias.example".into()],
-                    phones: vec!["+41793333333".into()],
+                    display_name: "Ada".into(),
+                    emails: vec!["ada@work.example".into()],
+                    phones: vec!["+41791111111".into(), "+41792222222".into()],
                 },
             ]
         );
@@ -6225,13 +6180,7 @@ mod tests {
             .expect("person")
             .emails
             .clone();
-        assert_eq!(
-            shown,
-            vec![
-                "ada@work.example".to_string(),
-                "zia@alias.example".to_string()
-            ]
-        );
+        assert_eq!(shown, vec!["ada@work.example".to_string()]);
     }
 
     #[test]
