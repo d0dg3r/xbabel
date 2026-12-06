@@ -358,4 +358,3 @@ fn teams_session_enables_third_party_cookies_for_msal_silent_renewal() {
     assert_eq!(saved["custom"], 1);
     let _ = std::fs::remove_dir_all(&profiles);
 }
-

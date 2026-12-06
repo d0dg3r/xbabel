@@ -334,7 +334,13 @@ async fn org_live_send_posts_the_message() {
             self.0.requests.lock().unwrap().push(request.clone());
             Ok(ApiResponse {
                 status: 200,
-                body: self.0.answers.lock().unwrap().pop_front().unwrap_or(json!({})),
+                body: self
+                    .0
+                    .answers
+                    .lock()
+                    .unwrap()
+                    .pop_front()
+                    .unwrap_or(json!({})),
                 retry_after: None,
             })
         }
@@ -470,7 +476,13 @@ async fn org_live_edit_posts_the_change() {
             self.0.requests.lock().unwrap().push(request.clone());
             Ok(ApiResponse {
                 status: 200,
-                body: self.0.answers.lock().unwrap().pop_front().unwrap_or(json!({})),
+                body: self
+                    .0
+                    .answers
+                    .lock()
+                    .unwrap()
+                    .pop_front()
+                    .unwrap_or(json!({})),
                 retry_after: None,
             })
         }
@@ -529,7 +541,13 @@ async fn org_live_send_with_mention_posts_the_mention_property() {
             self.0.requests.lock().unwrap().push(request.clone());
             Ok(ApiResponse {
                 status: 200,
-                body: self.0.answers.lock().unwrap().pop_front().unwrap_or(json!({})),
+                body: self
+                    .0
+                    .answers
+                    .lock()
+                    .unwrap()
+                    .pop_front()
+                    .unwrap_or(json!({})),
                 retry_after: None,
             })
         }
@@ -561,12 +579,7 @@ async fn org_live_send_with_mention_posts_the_mention_property() {
     .await
     .expect("page");
     provider
-        .send_mention(
-            "19:ada_me@unq.gbl.spaces",
-            "hi Ada",
-            "8:orgid:ada",
-            "Ada",
-        )
+        .send_mention("19:ada_me@unq.gbl.spaces", "hi Ada", "8:orgid:ada", "Ada")
         .expect("mention");
     let bodies: Vec<Value> = transport
         .0
@@ -601,7 +614,13 @@ async fn org_live_send_gif_posts_the_gif_body() {
             self.0.requests.lock().unwrap().push(request.clone());
             Ok(ApiResponse {
                 status: 200,
-                body: self.0.answers.lock().unwrap().pop_front().unwrap_or(json!({})),
+                body: self
+                    .0
+                    .answers
+                    .lock()
+                    .unwrap()
+                    .pop_front()
+                    .unwrap_or(json!({})),
                 retry_after: None,
             })
         }
@@ -647,10 +666,16 @@ async fn org_live_send_gif_posts_the_gif_body() {
         .iter()
         .filter_map(|request| request.body.clone())
         .collect();
-    let posted = bodies
-        .iter()
-        .any(|body| body["content"].as_str().unwrap_or("").contains("schema.skype.com/Giphy"));
-    assert!(posted, "live GIF send must post the GIF body, got {bodies:?}");
+    let posted = bodies.iter().any(|body| {
+        body["content"]
+            .as_str()
+            .unwrap_or("")
+            .contains("schema.skype.com/Giphy")
+    });
+    assert!(
+        posted,
+        "live GIF send must post the GIF body, got {bodies:?}"
+    );
 }
 
 #[tokio::test]
@@ -668,7 +693,13 @@ async fn org_profile_photo_fetch_is_the_conversation_image() {
             self.0.requests.lock().unwrap().push(request.clone());
             Ok(ApiResponse {
                 status: 200,
-                body: self.0.answers.lock().unwrap().pop_front().unwrap_or(json!({})),
+                body: self
+                    .0
+                    .answers
+                    .lock()
+                    .unwrap()
+                    .pop_front()
+                    .unwrap_or(json!({})),
                 retry_after: None,
             })
         }
@@ -715,7 +746,8 @@ async fn org_profile_photo_fetch_is_the_conversation_image() {
         .map(|request| request.url.clone())
         .collect();
     assert!(
-        urls.iter().any(|url| url.contains("/users/ada-guid/photos/240x240/$value")),
+        urls.iter()
+            .any(|url| url.contains("/users/ada-guid/photos/240x240/$value")),
         "profile photo must fetch the Graph photo, got {urls:?}"
     );
 }
@@ -735,7 +767,13 @@ async fn org_listing_marks_pinned_muted_and_hidden() {
             self.0.requests.lock().unwrap().push(request.clone());
             Ok(ApiResponse {
                 status: 200,
-                body: self.0.answers.lock().unwrap().pop_front().unwrap_or(json!({})),
+                body: self
+                    .0
+                    .answers
+                    .lock()
+                    .unwrap()
+                    .pop_front()
+                    .unwrap_or(json!({})),
                 retry_after: None,
             })
         }
@@ -747,8 +785,7 @@ async fn org_listing_marks_pinned_muted_and_hidden() {
             "threadProperties": { "productThreadType": "OneToOneChat", "topic": id },
             "lastMessage": { "content": "hi", "imdisplayname": "Ada" }
         });
-        if let (Some(map), Some(Value::Object(extra))) =
-            (conversation.as_object_mut(), Some(extra))
+        if let (Some(map), Some(Value::Object(extra))) = (conversation.as_object_mut(), Some(extra))
         {
             for (key, value) in extra {
                 map.insert(key, value);
@@ -798,7 +835,13 @@ async fn org_live_read_receipts_read_the_horizons() {
             self.0.requests.lock().unwrap().push(request.clone());
             Ok(ApiResponse {
                 status: 200,
-                body: self.0.answers.lock().unwrap().pop_front().unwrap_or(json!({})),
+                body: self
+                    .0
+                    .answers
+                    .lock()
+                    .unwrap()
+                    .pop_front()
+                    .unwrap_or(json!({})),
                 retry_after: None,
             })
         }
@@ -869,7 +912,13 @@ async fn org_live_reply_posts_the_message_reference() {
             self.0.requests.lock().unwrap().push(request.clone());
             Ok(ApiResponse {
                 status: 200,
-                body: self.0.answers.lock().unwrap().pop_front().unwrap_or(json!({})),
+                body: self
+                    .0
+                    .answers
+                    .lock()
+                    .unwrap()
+                    .pop_front()
+                    .unwrap_or(json!({})),
                 retry_after: None,
             })
         }
@@ -912,14 +961,12 @@ async fn org_live_reply_posts_the_message_reference() {
         .filter_map(|request| request.body.clone())
         .collect();
     let quoted = bodies.iter().any(|body| {
-        body["attachments"]
-            .as_array()
-            .is_some_and(|items| {
-                items.iter().any(|item| {
-                    item["contentType"].as_str() == Some("messageReference")
-                        && item["id"].as_str() == Some("9")
-                })
+        body["attachments"].as_array().is_some_and(|items| {
+            items.iter().any(|item| {
+                item["contentType"].as_str() == Some("messageReference")
+                    && item["id"].as_str() == Some("9")
             })
+        })
     });
     assert!(quoted, "reply must post a messageReference, got {bodies:?}");
 }
@@ -939,7 +986,13 @@ async fn org_live_link_preview_reads_the_title() {
             self.0.requests.lock().unwrap().push(request.clone());
             Ok(ApiResponse {
                 status: 200,
-                body: self.0.answers.lock().unwrap().pop_front().unwrap_or(json!({})),
+                body: self
+                    .0
+                    .answers
+                    .lock()
+                    .unwrap()
+                    .pop_front()
+                    .unwrap_or(json!({})),
                 retry_after: None,
             })
         }

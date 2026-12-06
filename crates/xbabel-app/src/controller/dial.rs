@@ -240,21 +240,7 @@ impl HubController {
     }
 
     fn account_can_place_person_call(&self, account: &AccountConfig) -> bool {
-        let Some(provider) = self
-            .call_providers
-            .iter()
-            .find(|provider| provider.account_id() == &account.id)
-        else {
-            return false;
-        };
-        if self.session_use(&account.id) != SessionUse::TeamsClient {
-            return false;
-        }
-        match account.provider {
-            ProviderKind::TeamsOrg => true,
-            ProviderKind::TeamsPersonal => provider.audio_call_ready(),
-            _ => false,
-        }
+        self.dial_field_may_place(&account.id)
     }
 
     fn dial_no_match_sentence(&self) -> String {

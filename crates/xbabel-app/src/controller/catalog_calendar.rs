@@ -37,6 +37,10 @@ impl HubController {
         self.phrase("Nichts ungelesen", "Nothing unread")
     }
 
+    pub fn today_unread_heading(&self) -> &'static str {
+        self.phrase("Ungelesen", "Unread")
+    }
+
     pub fn today_all_chats(&self) -> &'static str {
         self.phrase("Alle Chats", "All Chats")
     }
@@ -55,6 +59,33 @@ impl HubController {
 
     pub fn today_all_day(&self) -> &'static str {
         self.phrase("ganztägig", "all day")
+    }
+
+    pub fn today_now_badge(&self) -> &'static str {
+        self.phrase("Jetzt", "Now")
+    }
+
+    pub fn today_agenda_heading(&self) -> &'static str {
+        self.phrase("Agenda", "Agenda")
+    }
+
+    pub fn today_agenda_count_label(&self, count: usize) -> String {
+        match self.interface_language {
+            InterfaceLanguage::German => {
+                if count == 1 {
+                    "1 Termin".to_string()
+                } else {
+                    format!("{count} Termine")
+                }
+            }
+            InterfaceLanguage::English => {
+                if count == 1 {
+                    "1 event".to_string()
+                } else {
+                    format!("{count} events")
+                }
+            }
+        }
     }
 
     pub fn calendar_jump_today(&self) -> &'static str {
@@ -347,7 +378,7 @@ impl HubController {
         format!("{month} {} ({})", date.year(), self.visible_date(date))
     }
 
-    fn calendar_month_name(&self, month: u32) -> &'static str {
+    pub(super) fn calendar_month_name(&self, month: u32) -> &'static str {
         let names = match self.interface_language {
             InterfaceLanguage::German => [
                 "Januar",
@@ -596,6 +627,24 @@ mod tests {
     fn english_today_all_day_label_is_all_day() {
         let hub = hub_in("en");
         assert_eq!(hub.today_all_day(), "all day");
+    }
+
+    #[test]
+    fn today_now_badge_localizes_jetzt_and_now() {
+        assert_eq!(hub_in("de").today_now_badge(), "Jetzt");
+        assert_eq!(hub_in("en").today_now_badge(), "Now");
+    }
+
+    #[test]
+    fn today_agenda_heading_and_count_localize_for_german_and_english() {
+        let de = hub_in("de");
+        let en = hub_in("en");
+        assert_eq!(de.today_agenda_heading(), "Agenda");
+        assert_eq!(en.today_agenda_heading(), "Agenda");
+        assert_eq!(de.today_agenda_count_label(1), "1 Termin");
+        assert_eq!(de.today_agenda_count_label(3), "3 Termine");
+        assert_eq!(en.today_agenda_count_label(1), "1 event");
+        assert_eq!(en.today_agenda_count_label(3), "3 events");
     }
 
     #[test]
@@ -1451,5 +1500,11 @@ mod tests {
     fn english_calendar_plain_badge_is_calendar() {
         let hub = hub_in("en");
         assert_eq!(hub.calendar_plain_badge(), "Calendar");
+    }
+
+    #[test]
+    fn today_unread_heading_localizes_german_and_english() {
+        assert_eq!(hub_in("de").today_unread_heading(), "Ungelesen");
+        assert_eq!(hub_in("en").today_unread_heading(), "Unread");
     }
 }

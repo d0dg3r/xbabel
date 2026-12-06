@@ -880,13 +880,10 @@ async fn personal_direct_title_skips_me_when_i_sent_last() {
         requests: Mutex::new(Vec::new()),
     };
 
-    let summaries = list_personal_conversations(
-        &transport,
-        &AccountId("teams-personal".into()),
-        "8:live:me",
-    )
-    .await
-    .expect("list");
+    let summaries =
+        list_personal_conversations(&transport, &AccountId("teams-personal".into()), "8:live:me")
+            .await
+            .expect("list");
 
     assert_eq!(summaries[0].title, "Ada Lovelace");
 }
@@ -914,13 +911,10 @@ async fn personal_group_title_joins_the_other_members() {
         requests: Mutex::new(Vec::new()),
     };
 
-    let summaries = list_personal_conversations(
-        &transport,
-        &AccountId("teams-personal".into()),
-        "8:live:me",
-    )
-    .await
-    .expect("list");
+    let summaries =
+        list_personal_conversations(&transport, &AccountId("teams-personal".into()), "8:live:me")
+            .await
+            .expect("list");
 
     assert_eq!(summaries[0].title, "Ada Lovelace, Grace Hopper");
 }
@@ -1118,13 +1112,10 @@ async fn personal_conversation_with_is_read_false_counts_as_unread() {
         requests: Mutex::new(Vec::new()),
     };
 
-    let summaries = list_personal_conversations(
-        &transport,
-        &AccountId("teams-personal".into()),
-        "8:live:me",
-    )
-    .await
-    .expect("Personal list");
+    let summaries =
+        list_personal_conversations(&transport, &AccountId("teams-personal".into()), "8:live:me")
+            .await
+            .expect("Personal list");
 
     assert_eq!(summaries[0].unread_count, 1);
     assert_eq!(summaries[1].unread_count, 0);

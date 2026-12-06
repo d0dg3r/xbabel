@@ -4,7 +4,7 @@ use xbabel_core::{
 };
 use xbabel_store::{
     AccountConfig, BabelfishConfig, CalendarSourceConfig, HubConfig, InMemorySecretStore,
-    QuietHoursConfig, SecretStore, load_config, save_config,
+    QuickLinkConfig, QuietHoursConfig, SecretStore, load_config, save_config,
 };
 
 #[test]
@@ -123,6 +123,7 @@ fn missing_config_returns_defaults_and_round_trips_without_secrets() {
         time_zone: String::new(),
         call_cockpit: xbabel_core::CallCockpitLayout::default(),
         speed_dials: Vec::new(),
+        quick_links: Vec::new(),
     };
 
     save_config(&config_path, &custom).expect("save config");
@@ -190,4 +191,42 @@ active_end_hour = 18
             open: true,
         }
     );
+}
+
+#[test]
+fn hub_config_round_trips_quick_links_and_defaults_when_missing() {
+    let legacy_raw = r#"
+default_jitsi_base_url = "https://meet.jit.si"
+
+[work_quiet_hours]
+enabled = true
+active_start_hour = 8
+active_end_hour = 18
+"#;
+    let legacy: HubConfig = toml::from_str(legacy_raw).expect("parse legacy config");
+    assert!(legacy.quick_links.is_empty());
+
+    let dir = tempfile::tempdir().expect("create tempdir");
+    let config_path = dir.path().join("xbabel/config.toml");
+    let config = HubConfig {
+        quick_links: vec![
+            QuickLinkConfig {
+                id: "ql-1".into(),
+                label: "Forgejo".into(),
+                url: "https://git.example.lan".into(),
+                context: Some(ContextKind::Work),
+            },
+            QuickLinkConfig {
+                id: "ql-2".into(),
+                label: "Docs".into(),
+                url: "https://docs.rs".into(),
+                context: None,
+            },
+        ],
+        ..HubConfig::default()
+    };
+
+    save_config(&config_path, &config).expect("save config");
+    let reloaded = load_config(&config_path).expect("reload config");
+    assert_eq!(reloaded.quick_links, config.quick_links);
 }

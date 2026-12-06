@@ -936,8 +936,7 @@ impl TeamsPersonalLibraryChat {
 
     /// Place a finished background listing for the next Hub apply. Shares the inbox slot across clones.
     pub fn stage_background_listing(&self, conversations: Vec<ConversationSummary>) {
-        *self.background_inbox.result.lock().expect("Personal-Inbox") =
-            Some(Ok(conversations));
+        *self.background_inbox.result.lock().expect("Personal-Inbox") = Some(Ok(conversations));
     }
 
     pub fn with_messages(mut self, conversation_id: &str, lines: Vec<ChatLine>) -> Self {
@@ -1009,7 +1008,11 @@ impl ChatProvider for TeamsPersonalLibraryChat {
             return false;
         };
         {
-            let mut started = self.background_media.started.lock().expect("Personal-Media");
+            let mut started = self
+                .background_media
+                .started
+                .lock()
+                .expect("Personal-Media");
             if !started.insert(url.to_owned()) {
                 return false;
             }
@@ -1085,11 +1088,7 @@ impl ChatProvider for TeamsPersonalLibraryChat {
         let Some(live) = &self.live_page_fetch else {
             return false;
         };
-        if self
-            .background_inbox
-            .running
-            .swap(true, Ordering::AcqRel)
-        {
+        if self.background_inbox.running.swap(true, Ordering::AcqRel) {
             return true;
         }
         let runtime = live.runtime.clone();

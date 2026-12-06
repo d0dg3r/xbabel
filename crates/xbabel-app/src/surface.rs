@@ -320,11 +320,32 @@ pub enum LucideIcon {
     Paperclip,
     Sparkles,
     Close,
+    MicOff,
+    VideoOff,
+    MonitorUp,
+    PhoneOff,
+    ChevronUp,
+    ChevronDown,
+    Signal,
+    UserPlus,
+    Mail,
+    RotateCcw,
+    GripVertical,
+    Clock,
+    CalendarPlus,
+    Send,
+    DockBottom,
+    DockRightTop,
+    DockRightBottom,
+    Check,
+    ArrowLeft,
+    ExternalLink,
+    Plus,
 }
 
 #[allow(dead_code)]
 impl LucideIcon {
-    pub fn all() -> [Self; 16] {
+    pub fn all() -> [Self; 37] {
         [
             Self::Sun,
             Self::Calendar,
@@ -342,6 +363,27 @@ impl LucideIcon {
             Self::Paperclip,
             Self::Sparkles,
             Self::Close,
+            Self::MicOff,
+            Self::VideoOff,
+            Self::MonitorUp,
+            Self::PhoneOff,
+            Self::ChevronUp,
+            Self::ChevronDown,
+            Self::Signal,
+            Self::UserPlus,
+            Self::Mail,
+            Self::RotateCcw,
+            Self::GripVertical,
+            Self::Clock,
+            Self::CalendarPlus,
+            Self::Send,
+            Self::DockBottom,
+            Self::DockRightTop,
+            Self::DockRightBottom,
+            Self::Check,
+            Self::ArrowLeft,
+            Self::ExternalLink,
+            Self::Plus,
         ]
     }
 
@@ -363,6 +405,27 @@ impl LucideIcon {
             Self::Paperclip => "icons/lucide/paperclip.svg",
             Self::Sparkles => "icons/lucide/sparkles.svg",
             Self::Close => "icons/lucide/x.svg",
+            Self::MicOff => "icons/lucide/mic-off.svg",
+            Self::VideoOff => "icons/lucide/video-off.svg",
+            Self::MonitorUp => "icons/lucide/monitor-up.svg",
+            Self::PhoneOff => "icons/lucide/phone-off.svg",
+            Self::ChevronUp => "icons/lucide/chevron-up.svg",
+            Self::ChevronDown => "icons/lucide/chevron-down.svg",
+            Self::Signal => "icons/lucide/signal.svg",
+            Self::UserPlus => "icons/lucide/user-plus.svg",
+            Self::Mail => "icons/lucide/mail.svg",
+            Self::RotateCcw => "icons/lucide/rotate-ccw.svg",
+            Self::GripVertical => "icons/lucide/grip-vertical.svg",
+            Self::Clock => "icons/lucide/clock.svg",
+            Self::CalendarPlus => "icons/lucide/calendar-plus.svg",
+            Self::Send => "icons/lucide/send.svg",
+            Self::DockBottom => "icons/lucide/dock-bottom.svg",
+            Self::DockRightTop => "icons/lucide/dock-right-top.svg",
+            Self::DockRightBottom => "icons/lucide/dock-right-bottom.svg",
+            Self::Check => "icons/lucide/check.svg",
+            Self::ArrowLeft => "icons/lucide/arrow-left.svg",
+            Self::ExternalLink => "icons/lucide/external-link.svg",
+            Self::Plus => "icons/lucide/plus.svg",
         }
     }
 
@@ -384,6 +447,29 @@ impl LucideIcon {
             Self::Paperclip => include_str!("../../../assets/icons/lucide/paperclip.svg"),
             Self::Sparkles => include_str!("../../../assets/icons/lucide/sparkles.svg"),
             Self::Close => include_str!("../../../assets/icons/lucide/x.svg"),
+            Self::MicOff => include_str!("../../../assets/icons/lucide/mic-off.svg"),
+            Self::VideoOff => include_str!("../../../assets/icons/lucide/video-off.svg"),
+            Self::MonitorUp => include_str!("../../../assets/icons/lucide/monitor-up.svg"),
+            Self::PhoneOff => include_str!("../../../assets/icons/lucide/phone-off.svg"),
+            Self::ChevronUp => include_str!("../../../assets/icons/lucide/chevron-up.svg"),
+            Self::ChevronDown => include_str!("../../../assets/icons/lucide/chevron-down.svg"),
+            Self::Signal => include_str!("../../../assets/icons/lucide/signal.svg"),
+            Self::UserPlus => include_str!("../../../assets/icons/lucide/user-plus.svg"),
+            Self::Mail => include_str!("../../../assets/icons/lucide/mail.svg"),
+            Self::RotateCcw => include_str!("../../../assets/icons/lucide/rotate-ccw.svg"),
+            Self::GripVertical => include_str!("../../../assets/icons/lucide/grip-vertical.svg"),
+            Self::Clock => include_str!("../../../assets/icons/lucide/clock.svg"),
+            Self::CalendarPlus => include_str!("../../../assets/icons/lucide/calendar-plus.svg"),
+            Self::Send => include_str!("../../../assets/icons/lucide/send.svg"),
+            Self::DockBottom => include_str!("../../../assets/icons/lucide/dock-bottom.svg"),
+            Self::DockRightTop => include_str!("../../../assets/icons/lucide/dock-right-top.svg"),
+            Self::DockRightBottom => {
+                include_str!("../../../assets/icons/lucide/dock-right-bottom.svg")
+            }
+            Self::Check => include_str!("../../../assets/icons/lucide/check.svg"),
+            Self::ArrowLeft => include_str!("../../../assets/icons/lucide/arrow-left.svg"),
+            Self::ExternalLink => include_str!("../../../assets/icons/lucide/external-link.svg"),
+            Self::Plus => include_str!("../../../assets/icons/lucide/plus.svg"),
         }
     }
 
@@ -752,6 +838,7 @@ pub fn paint_actions(actions: &[ShellAction]) -> Vec<ShellActionPaint> {
 }
 
 /// The chat thread stays a stack of lines. This pass does not put it on a card.
+#[cfg_attr(not(test), allow(dead_code))]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct TranscriptLayout {
     pub stacked_lines: bool,
@@ -760,6 +847,7 @@ pub struct TranscriptLayout {
     pub content_max_measure_px: u16,
 }
 
+#[cfg_attr(not(test), allow(dead_code))]
 pub fn conversation_transcript() -> TranscriptLayout {
     TranscriptLayout {
         stacked_lines: true,
@@ -1009,6 +1097,117 @@ pub fn today_obsidian_surface() -> TodayObsidianSurface {
         hero_border: ObsidianBorder::Default.color(),
         agenda_bar_width_px: 3,
         time_font_family: "JetBrains Mono",
+    }
+}
+
+/// Obsidian Craft four-state **Today** Hero Slot surface tokens and compact empty height (ADR-0025).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct TodayHeroSlotSurface {
+    pub empty_height_px: u16,
+    pub empty_bg: SurfaceColor,
+    pub empty_border: SurfaceColor,
+    pub empty_check_color: SurfaceColor,
+    pub event_bg: SurfaceColor,
+    pub event_border: SurfaceColor,
+    pub event_badge_bg: SurfaceColor,
+    pub event_badge_text: SurfaceColor,
+    pub live_bg: SurfaceColor,
+    pub live_border: SurfaceColor,
+    pub live_dot: SurfaceColor,
+    pub muted_bg: SurfaceColor,
+    pub danger_bg: SurfaceColor,
+    pub danger_text: SurfaceColor,
+}
+
+pub fn today_hero_slot_surface() -> TodayHeroSlotSurface {
+    let live = topbar_live_pill_surface();
+    TodayHeroSlotSurface {
+        empty_height_px: 44,
+        empty_bg: ObsidianElevation::Panel.color(),
+        empty_border: ObsidianBorder::Subtle.color(),
+        empty_check_color: PresenceStatusRole::Online.color(),
+        event_bg: ObsidianElevation::Elevated.color(),
+        event_border: ObsidianAccent::Border.color(),
+        event_badge_bg: ObsidianAccent::Tint.color(),
+        event_badge_text: ObsidianAccent::Champagne.color(),
+        live_bg: live.active_bg,
+        live_border: live.active_border,
+        live_dot: PresenceStatusRole::Online.color(),
+        muted_bg: live.muted_bg,
+        danger_bg: live.danger_bg,
+        danger_text: live.danger_text,
+    }
+}
+
+/// Obsidian Craft **Today** temporal agenda and inline inspector surface tokens (ADR-0025).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct TodayAgendaSurface {
+    pub panel_bg: SurfaceColor,
+    pub panel_border: SurfaceColor,
+    pub row_bg: SurfaceColor,
+    pub row_hover_bg: SurfaceColor,
+    pub row_border: SurfaceColor,
+    pub now_bg: SurfaceColor,
+    pub now_border: SurfaceColor,
+    pub now_badge_bg: SurfaceColor,
+    pub now_badge_text: SurfaceColor,
+    pub inspector_bg: SurfaceColor,
+    pub inspector_border: SurfaceColor,
+    pub past_opacity_percent: u8,
+    pub past_hover_opacity_percent: u8,
+}
+
+pub fn today_agenda_surface() -> TodayAgendaSurface {
+    TodayAgendaSurface {
+        panel_bg: ObsidianElevation::Panel.color(),
+        panel_border: ObsidianBorder::Subtle.color(),
+        row_bg: ObsidianElevation::Elevated.color(),
+        row_hover_bg: ObsidianElevation::Hover.color(),
+        row_border: ObsidianBorder::Subtle.color(),
+        now_bg: ObsidianAccent::SubtleWash.color(),
+        now_border: ObsidianAccent::Border.color(),
+        now_badge_bg: ObsidianAccent::Tint.color(),
+        now_badge_text: ObsidianAccent::Champagne.color(),
+        inspector_bg: ObsidianElevation::Elevated.color(),
+        inspector_border: ObsidianAccent::Border.color(),
+        past_opacity_percent: 55,
+        past_hover_opacity_percent: 85,
+    }
+}
+
+/// Obsidian Craft **Today** unread column and drafts card surface tokens (ADR-0025).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct TodayUnreadSurface {
+    pub panel_bg: SurfaceColor,
+    pub panel_border: SurfaceColor,
+    pub row_bg: SurfaceColor,
+    pub row_hover_bg: SurfaceColor,
+    pub row_border: SurfaceColor,
+    pub avatar_bg: SurfaceColor,
+    pub avatar_border: SurfaceColor,
+    pub count_pill_bg: SurfaceColor,
+    pub count_pill_border: SurfaceColor,
+    pub count_pill_text: SurfaceColor,
+    pub muted_pill_bg: SurfaceColor,
+    pub muted_pill_border: SurfaceColor,
+    pub muted_pill_text: SurfaceColor,
+}
+
+pub fn today_unread_surface() -> TodayUnreadSurface {
+    TodayUnreadSurface {
+        panel_bg: ObsidianElevation::Panel.color(),
+        panel_border: ObsidianBorder::Subtle.color(),
+        row_bg: ObsidianElevation::Elevated.color(),
+        row_hover_bg: ObsidianElevation::Hover.color(),
+        row_border: ObsidianBorder::Subtle.color(),
+        avatar_bg: ObsidianElevation::Active.color(),
+        avatar_border: ObsidianBorder::Default.color(),
+        count_pill_bg: ObsidianAccent::Tint.color(),
+        count_pill_border: ObsidianAccent::Border.color(),
+        count_pill_text: ObsidianAccent::Champagne.color(),
+        muted_pill_bg: ObsidianElevation::Elevated.color(),
+        muted_pill_border: ObsidianBorder::Subtle.color(),
+        muted_pill_text: ObsidianText::Muted.color(),
     }
 }
 
@@ -1867,6 +2066,7 @@ pub struct CallsObsidianSurface {
     pub border_subtle: SurfaceColor,
     pub border_default: SurfaceColor,
     pub active_border: SurfaceColor,
+    pub header_height_px: u16,
     pub timer_font_family: &'static str,
 }
 
@@ -1882,7 +2082,77 @@ pub fn calls_obsidian_surface() -> CallsObsidianSurface {
         border_subtle: ObsidianBorder::Subtle.color(),
         border_default: ObsidianBorder::Default.color(),
         active_border: ObsidianAccent::Champagne.color(),
+        header_height_px: 36,
         timer_font_family: "JetBrains Mono",
+    }
+}
+
+/// Map **NetworkLevel** to its Obsidian Craft signal icon color (Good=emerald, Poor=amber, Bad=red).
+pub fn call_signal_icon_color(level: xbabel_core::NetworkLevel) -> SurfaceColor {
+    match level {
+        xbabel_core::NetworkLevel::Good => PresenceStatusRole::Online.color(),
+        xbabel_core::NetworkLevel::Poor => PresenceStatusRole::Away.color(),
+        xbabel_core::NetworkLevel::Bad => PresenceStatusRole::Busy.color(),
+    }
+}
+
+/// Map a **CompanionWidget** to its Lucide icon in the Call cockpit header and panel chrome.
+pub fn call_cockpit_widget_icon(widget: xbabel_core::CompanionWidget) -> LucideIcon {
+    match widget {
+        xbabel_core::CompanionWidget::Chat => LucideIcon::MessageSquare,
+        xbabel_core::CompanionWidget::Kalender => LucideIcon::Calendar,
+        xbabel_core::CompanionWidget::Mails => LucideIcon::Mail,
+    }
+}
+
+/// Map a **CockpitSlot** to its schematic mini-dock Lucide icon in widget panel headers.
+pub fn call_cockpit_slot_icon(slot: xbabel_core::CockpitSlot) -> LucideIcon {
+    match slot {
+        xbabel_core::CockpitSlot::Bottom => LucideIcon::DockBottom,
+        xbabel_core::CockpitSlot::RightTop => LucideIcon::DockRightTop,
+        xbabel_core::CockpitSlot::RightBottom => LucideIcon::DockRightBottom,
+    }
+}
+
+/// Obsidian-glass Floating Control Dock surface tokens anchored bottom-center inside `#call-media-stage`.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct CallControlDockSurface {
+    pub dock_bg: SurfaceColor,
+    pub dock_hover_bg: SurfaceColor,
+    pub dock_border: SurfaceColor,
+    pub dock_hover_border: SurfaceColor,
+    pub divider: SurfaceColor,
+    pub button_hover_bg: SurfaceColor,
+    pub muted_bg: SurfaceColor,
+    pub muted_border: SurfaceColor,
+    pub muted_icon: SurfaceColor,
+    pub share_active_bg: SurfaceColor,
+    pub share_active_border: SurfaceColor,
+    pub share_live_dot: SurfaceColor,
+    pub hangup_bg: SurfaceColor,
+    pub hangup_hover_bg: SurfaceColor,
+    pub hangup_icon: SurfaceColor,
+    pub idle_opacity: f32,
+}
+
+pub fn call_control_dock_surface() -> CallControlDockSurface {
+    CallControlDockSurface {
+        dock_bg: SurfaceColor::Wash(0x191E_27D9),
+        dock_hover_bg: ObsidianElevation::Elevated.color(),
+        dock_border: ObsidianBorder::Default.color(),
+        dock_hover_border: ObsidianBorder::Strong.color(),
+        divider: ObsidianBorder::Default.color(),
+        button_hover_bg: ObsidianElevation::SubtleHover.color(),
+        muted_bg: SurfaceColor::Wash(0xE05D_5D24),
+        muted_border: SurfaceColor::Wash(0xE05D_5D4D),
+        muted_icon: SurfaceColor::Opaque(0xF5_7C_7C),
+        share_active_bg: ObsidianAccent::Tint.color(),
+        share_active_border: ObsidianAccent::Border.color(),
+        share_live_dot: ObsidianAccent::Champagne.color(),
+        hangup_bg: PresenceStatusRole::Busy.color(),
+        hangup_hover_bg: SurfaceColor::Opaque(0xEB_6B_6B),
+        hangup_icon: ObsidianText::Primary.color(),
+        idle_opacity: 0.85,
     }
 }
 
@@ -3639,8 +3909,12 @@ mod tests {
             LucideIcon::Sparkles,
             LucideIcon::Close,
         ];
-        assert_eq!(LucideIcon::all(), required);
+        let all = LucideIcon::all();
         for icon in required {
+            assert!(
+                all.contains(&icon),
+                "{icon:?} missing from LucideIcon::all()"
+            );
             let svg = icon.svg_str();
             assert!(svg.contains("<svg"), "{icon:?} missing <svg>");
             assert!(
@@ -3654,6 +3928,109 @@ mod tests {
             );
         }
         assert!(lucide_license().contains("ISC License"));
+    }
+
+    #[test]
+    fn call_cockpit_lucide_icons_expose_valid_svgs_and_paths() {
+        let call_lucide = [
+            (LucideIcon::MicOff, "icons/lucide/mic-off.svg"),
+            (LucideIcon::VideoOff, "icons/lucide/video-off.svg"),
+            (LucideIcon::MonitorUp, "icons/lucide/monitor-up.svg"),
+            (LucideIcon::PhoneOff, "icons/lucide/phone-off.svg"),
+            (LucideIcon::ChevronUp, "icons/lucide/chevron-up.svg"),
+            (LucideIcon::ChevronDown, "icons/lucide/chevron-down.svg"),
+            (LucideIcon::Signal, "icons/lucide/signal.svg"),
+            (LucideIcon::UserPlus, "icons/lucide/user-plus.svg"),
+            (LucideIcon::Mail, "icons/lucide/mail.svg"),
+            (LucideIcon::RotateCcw, "icons/lucide/rotate-ccw.svg"),
+            (LucideIcon::GripVertical, "icons/lucide/grip-vertical.svg"),
+            (LucideIcon::Clock, "icons/lucide/clock.svg"),
+            (LucideIcon::CalendarPlus, "icons/lucide/calendar-plus.svg"),
+            (LucideIcon::Send, "icons/lucide/send.svg"),
+        ];
+        let all = LucideIcon::all();
+        for (icon, expected_path) in call_lucide {
+            assert!(
+                all.contains(&icon),
+                "{icon:?} missing from LucideIcon::all()"
+            );
+            assert_eq!(icon.asset_path(), expected_path);
+            let svg = icon.svg_str();
+            assert!(!svg.trim().is_empty(), "{icon:?} svg must be non-empty");
+            assert!(svg.contains("<svg"), "{icon:?} missing <svg>");
+            assert!(
+                svg.contains("viewBox=\"0 0 24 24\""),
+                "{icon:?} must use 24x24 viewBox"
+            );
+            assert!(
+                svg.contains("stroke=\"currentColor\""),
+                "{icon:?} must use currentColor stroke"
+            );
+            assert!(
+                svg.contains("stroke-width=\"1.5\""),
+                "{icon:?} must use 1.5px stroke"
+            );
+        }
+
+        let mini_dock = [
+            (LucideIcon::DockBottom, "icons/lucide/dock-bottom.svg"),
+            (LucideIcon::DockRightTop, "icons/lucide/dock-right-top.svg"),
+            (
+                LucideIcon::DockRightBottom,
+                "icons/lucide/dock-right-bottom.svg",
+            ),
+        ];
+        for (icon, expected_path) in mini_dock {
+            assert!(
+                all.contains(&icon),
+                "{icon:?} missing from LucideIcon::all()"
+            );
+            assert_eq!(icon.asset_path(), expected_path);
+            let svg = icon.svg_str();
+            assert!(!svg.trim().is_empty(), "{icon:?} svg must be non-empty");
+            assert!(svg.contains("<svg"), "{icon:?} missing <svg>");
+            assert!(
+                svg.contains("viewBox=\"0 0 16 16\""),
+                "{icon:?} must use 16x16 viewBox"
+            );
+            assert!(
+                svg.contains("currentColor"),
+                "{icon:?} must use currentColor"
+            );
+        }
+    }
+
+    #[test]
+    fn today_lucide_icons_expose_valid_svgs_and_paths() {
+        let today_icons = [
+            (LucideIcon::Check, "icons/lucide/check.svg"),
+            (LucideIcon::ArrowLeft, "icons/lucide/arrow-left.svg"),
+            (LucideIcon::ExternalLink, "icons/lucide/external-link.svg"),
+            (LucideIcon::Plus, "icons/lucide/plus.svg"),
+        ];
+        let all = LucideIcon::all();
+        for (icon, expected_path) in today_icons {
+            assert!(
+                all.contains(&icon),
+                "{icon:?} missing from LucideIcon::all()"
+            );
+            assert_eq!(icon.asset_path(), expected_path);
+            let svg = icon.svg_str();
+            assert!(!svg.trim().is_empty(), "{icon:?} svg must be non-empty");
+            assert!(svg.contains("<svg"), "{icon:?} missing <svg>");
+            assert!(
+                svg.contains("viewBox=\"0 0 24 24\""),
+                "{icon:?} must use 24x24 viewBox"
+            );
+            assert!(
+                svg.contains("stroke=\"currentColor\""),
+                "{icon:?} must use currentColor stroke"
+            );
+            assert!(
+                svg.contains("stroke-width=\"1.5\""),
+                "{icon:?} must use 1.5px stroke"
+            );
+        }
     }
 
     #[test]
@@ -3848,6 +4225,40 @@ mod tests {
     }
 
     #[test]
+    fn today_hero_slot_surface_uses_compact_empty_height_and_obsidian_state_roles() {
+        let slot = today_hero_slot_surface();
+        assert_eq!(slot.empty_height_px, 44);
+        assert_eq!(slot.empty_bg, ObsidianElevation::Panel.color());
+        assert_eq!(slot.empty_border, ObsidianBorder::Subtle.color());
+        assert_eq!(slot.empty_check_color, PresenceStatusRole::Online.color());
+        assert_eq!(slot.event_bg, ObsidianElevation::Elevated.color());
+        assert_eq!(slot.event_border, ObsidianAccent::Border.color());
+        assert_eq!(slot.event_badge_bg, ObsidianAccent::Tint.color());
+        assert_eq!(slot.event_badge_text, ObsidianAccent::Champagne.color());
+        assert_eq!(slot.live_bg, topbar_live_pill_surface().active_bg);
+        assert_eq!(slot.live_border, topbar_live_pill_surface().active_border);
+        assert_eq!(slot.live_dot, PresenceStatusRole::Online.color());
+        assert_eq!(slot.danger_bg, topbar_live_pill_surface().danger_bg);
+        assert_eq!(slot.danger_text, topbar_live_pill_surface().danger_text);
+    }
+
+    #[test]
+    fn today_agenda_surface_uses_panel_elevated_rows_champagne_now_and_past_opacity() {
+        let agenda = today_agenda_surface();
+        assert_eq!(agenda.panel_bg, SurfaceColor::Opaque(0x14_18_1F));
+        assert_eq!(agenda.row_bg, SurfaceColor::Opaque(0x19_1E_27));
+        assert_eq!(agenda.row_hover_bg, SurfaceColor::Opaque(0x1E_24_30));
+        assert_eq!(agenda.now_bg, ObsidianAccent::SubtleWash.color());
+        assert_eq!(agenda.now_border, ObsidianAccent::Border.color());
+        assert_eq!(agenda.now_badge_bg, ObsidianAccent::Tint.color());
+        assert_eq!(agenda.now_badge_text, ObsidianAccent::Champagne.color());
+        assert_eq!(agenda.inspector_bg, SurfaceColor::Opaque(0x19_1E_27));
+        assert_eq!(agenda.inspector_border, ObsidianAccent::Border.color());
+        assert_eq!(agenda.past_opacity_percent, 55);
+        assert_eq!(agenda.past_hover_opacity_percent, 85);
+    }
+
+    #[test]
     fn drafts_obsidian_surface_uses_panel_list_elevated_preview_and_hairline_borders() {
         let drafts = drafts_obsidian_surface();
         assert_eq!(drafts.list_panel_bg, SurfaceColor::Opaque(0x14_18_1F));
@@ -3990,5 +4401,83 @@ mod tests {
         );
         assert!(allowed.contains(&warn.border));
         assert!(allowed.contains(&warn.text));
+    }
+
+    #[test]
+    fn call_signal_icon_color_maps_network_level_to_obsidian_status_colors() {
+        assert_eq!(
+            call_signal_icon_color(xbabel_core::NetworkLevel::Good),
+            PresenceStatusRole::Online.color()
+        );
+        assert_eq!(
+            call_signal_icon_color(xbabel_core::NetworkLevel::Poor),
+            PresenceStatusRole::Away.color()
+        );
+        assert_eq!(
+            call_signal_icon_color(xbabel_core::NetworkLevel::Bad),
+            PresenceStatusRole::Busy.color()
+        );
+    }
+
+    #[test]
+    fn call_cockpit_header_uses_36px_height_and_lucide_widget_icons() {
+        assert_eq!(calls_obsidian_surface().header_height_px, 36);
+        assert_eq!(
+            call_cockpit_widget_icon(xbabel_core::CompanionWidget::Chat),
+            LucideIcon::MessageSquare
+        );
+        assert_eq!(
+            call_cockpit_widget_icon(xbabel_core::CompanionWidget::Kalender),
+            LucideIcon::Calendar
+        );
+        assert_eq!(
+            call_cockpit_widget_icon(xbabel_core::CompanionWidget::Mails),
+            LucideIcon::Mail
+        );
+    }
+
+    #[test]
+    fn call_control_dock_surface_uses_obsidian_glass_rose_mute_champagne_share_and_red_hangup() {
+        let dock = call_control_dock_surface();
+        assert_eq!(dock.dock_bg, SurfaceColor::Wash(0x191E_27D9));
+        assert_eq!(dock.dock_hover_bg, ObsidianElevation::Elevated.color());
+        assert_eq!(dock.dock_border, ObsidianBorder::Default.color());
+        assert_eq!(dock.dock_hover_border, ObsidianBorder::Strong.color());
+        assert_eq!(dock.divider, ObsidianBorder::Default.color());
+        assert_eq!(dock.muted_bg, SurfaceColor::Wash(0xE05D_5D24));
+        assert_eq!(dock.muted_icon, SurfaceColor::Opaque(0xF5_7C_7C));
+        assert_eq!(dock.share_active_bg, ObsidianAccent::Tint.color());
+        assert_eq!(dock.share_live_dot, ObsidianAccent::Champagne.color());
+        assert_eq!(dock.hangup_bg, PresenceStatusRole::Busy.color());
+        assert_eq!(dock.hangup_icon, ObsidianText::Primary.color());
+        assert!(dock.idle_opacity > 0.7 && dock.idle_opacity < 1.0);
+    }
+
+    #[test]
+    fn call_cockpit_slot_icon_maps_each_slot_to_schematic_dock_icon() {
+        assert_eq!(
+            call_cockpit_slot_icon(xbabel_core::CockpitSlot::Bottom),
+            LucideIcon::DockBottom
+        );
+        assert_eq!(
+            call_cockpit_slot_icon(xbabel_core::CockpitSlot::RightTop),
+            LucideIcon::DockRightTop
+        );
+        assert_eq!(
+            call_cockpit_slot_icon(xbabel_core::CockpitSlot::RightBottom),
+            LucideIcon::DockRightBottom
+        );
+    }
+
+    #[test]
+    fn today_unread_surface_separates_panel_elevated_hover_and_avatar_tokens() {
+        let unread = today_unread_surface();
+        assert_eq!(unread.panel_bg, SurfaceColor::Opaque(0x14_18_1F));
+        assert_eq!(unread.row_bg, SurfaceColor::Opaque(0x19_1E_27));
+        assert_eq!(unread.row_hover_bg, SurfaceColor::Opaque(0x1E_24_30));
+        assert_eq!(unread.avatar_bg, SurfaceColor::Opaque(0x24_2B_38));
+        assert_eq!(unread.avatar_border, ObsidianBorder::Default.color());
+        assert_eq!(unread.count_pill_text, SurfaceColor::Opaque(0xD4_A8_4B));
+        assert_eq!(unread.muted_pill_text, SurfaceColor::Opaque(0x63_6B_78));
     }
 }
