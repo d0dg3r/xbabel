@@ -7,11 +7,11 @@
 
 **Blocked by:** 01, 04
 
-**Status:** ready-for-agent
+**Status:** done
 
 **Touches:** `crates/xbabel-store/src/config.rs`, `crates/xbabel-app/src/controller/today.rs`, `crates/xbabel-app/src/ui_calendar.rs`, `crates/xbabel-app/src/main.rs`, `crates/xbabel-app/src/surface.rs`
 
-- [ ] A unit test in `xbabel-store` verifies `HubConfig` round-trips `quick_links` and defaults cleanly when missing from legacy TOML/JSON config.
-- [ ] Hub-seam tests verify adding (including `https://` normalization and rejecting invalid schemes), context filtering (`All` / `Work` / `Personal`), removing, and opening Quick Links on `HubController`.
-- [ ] `crates/xbabel-app/src/ui_calendar.rs` and `crates/xbabel-app/src/main.rs` wire the Quick Links panel, inline add form, `XdgUrlOpener` click handler, and remove button.
-- [ ] `./scripts/check-agent-guardrails.sh` and `./scripts/quality-gate.sh` are green.
+- [x] A unit test in `xbabel-store` verifies `HubConfig` round-trips `quick_links` and defaults cleanly when missing from legacy TOML/JSON config.
+- [x] Hub-seam tests verify adding (including `https://` normalization and rejecting invalid schemes), context filtering (`All` / `Work` / `Personal`), removing, and opening Quick Links on `HubController`.
+- [x] `crates/xbabel-app/src/ui_calendar.rs` and `crates/xbabel-app/src/main.rs` wire the Quick Links panel, inline add form, `XdgUrlOpener` click handler, and remove button.
+- [x] `./scripts/check-agent-guardrails.sh` and `./scripts/quality-gate.sh` are green.

@@ -191,6 +191,9 @@ struct XbabelHubView {
     copied_code_block_id: Option<String>,
     directory_search_generation: u64,
     chat_media: std::collections::HashMap<String, ChatMediaItem>,
+    quick_link_form_open: bool,
+    quick_link_label_input: Entity<InputState>,
+    quick_link_url_input: Entity<InputState>,
 }
 
 #[derive(Clone)]
@@ -324,6 +327,12 @@ impl XbabelHubView {
             .new(|cx| InputState::new(window, cx).placeholder(hub.directory_search_placeholder()));
         let dial_input =
             cx.new(|cx| InputState::new(window, cx).placeholder(hub.dial_field_placeholder()));
+        let quick_link_label_input = cx.new(|cx| {
+            InputState::new(window, cx).placeholder(hub.today_quick_links_label_placeholder())
+        });
+        let quick_link_url_input = cx.new(|cx| {
+            InputState::new(window, cx).placeholder(hub.today_quick_links_url_placeholder())
+        });
         let _directory_search_sub = cx.subscribe(
             &directory_search_input,
             |this: &mut Self, input, event: &InputEvent, cx| match event {
@@ -586,6 +595,9 @@ impl XbabelHubView {
             copied_code_block_id: None,
             directory_search_generation: 0,
             chat_media: std::collections::HashMap::new(),
+            quick_link_form_open: false,
+            quick_link_label_input,
+            quick_link_url_input,
         };
 
         if view.hub.sync_clock_has_calendar_or_mail() {

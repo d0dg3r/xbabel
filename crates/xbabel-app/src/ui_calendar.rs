@@ -4173,7 +4173,9 @@ impl XbabelHubView {
                                     .items_center()
                                     .gap(px(8.))
                                     .min_w_0()
-                                    .child(div().size(px(8.)).rounded_full().bg(live_dot).flex_none())
+                                    .child(
+                                        div().size(px(8.)).rounded_full().bg(live_dot).flex_none(),
+                                    )
                                     .child(
                                         div()
                                             .font_family("Inter")
@@ -4211,7 +4213,9 @@ impl XbabelHubView {
                                                 .border_color(border_subtle)
                                                 .child(
                                                     svg()
-                                                        .path(surface::LucideIcon::Video.asset_path())
+                                                        .path(
+                                                            surface::LucideIcon::Video.asset_path(),
+                                                        )
                                                         .size(px(11.))
                                                         .text_color(text_secondary),
                                                 )
@@ -4512,9 +4516,8 @@ impl XbabelHubView {
                                 match this.hub.join_today_slot(Local::now()) {
                                     Ok(()) => this.stage_status = None,
                                     Err(err) => {
-                                        this.stage_status = Some(
-                                            this.hub.settings_shown_message(&err.to_string()),
-                                        )
+                                        this.stage_status =
+                                            Some(this.hub.settings_shown_message(&err.to_string()))
                                     }
                                 }
                                 cx.notify();
@@ -4685,13 +4688,11 @@ impl XbabelHubView {
                                     row.time_label,
                                 )),
                         )
-                        .child(
-                            div().flex_1().min_w_0().child(inter_line(
-                                surface::TypeStep::Body,
-                                self.step_size(surface::ShellStep::Body),
-                                row.title,
-                            )),
-                        )
+                        .child(div().flex_1().min_w_0().child(inter_line(
+                            surface::TypeStep::Body,
+                            self.step_size(surface::ShellStep::Body),
+                            row.title,
+                        )))
                         .when(is_now || row.platform_label.is_some(), |el| {
                             el.child(
                                 h_flex()
@@ -5070,19 +5071,16 @@ impl XbabelHubView {
                                                 .child(row.unread_count.to_string()),
                                         ),
                                 )
-                                .when_some(
-                                    row.direct_participant_email.clone(),
-                                    |body, email| {
-                                        body.child(
-                                            div()
-                                                .font_family("Inter")
-                                                .text_size(px(11.))
-                                                .text_color(text_muted)
-                                                .truncate()
-                                                .child(email),
-                                        )
-                                    },
-                                )
+                                .when_some(row.direct_participant_email.clone(), |body, email| {
+                                    body.child(
+                                        div()
+                                            .font_family("Inter")
+                                            .text_size(px(11.))
+                                            .text_color(text_muted)
+                                            .truncate()
+                                            .child(email),
+                                    )
+                                })
                                 .child(
                                     div()
                                         .font_family("Inter")
@@ -5231,6 +5229,285 @@ impl XbabelHubView {
                 )
                 .into_any_element(),
         )
+    }
+
+    fn render_today_quick_links(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
+        let unread_surface = surface::today_unread_surface();
+        let panel_bg = surface_rgba(unread_surface.panel_bg);
+        let panel_border = surface_rgba(unread_surface.panel_border);
+        let row_bg = surface_rgba(unread_surface.row_bg);
+        let row_hover_bg = surface_rgba(unread_surface.row_hover_bg);
+        let row_border = surface_rgba(unread_surface.row_border);
+        let avatar_bg = surface_rgba(unread_surface.avatar_bg);
+        let avatar_border = surface_rgba(unread_surface.avatar_border);
+        let accent = surface_rgba(surface::ObsidianAccent::Champagne.color());
+        let accent_hover = surface_rgba(surface::ObsidianAccent::ChampagneHover.color());
+        let accent_tint = surface_rgba(surface::ObsidianAccent::Tint.color());
+        let accent_border = surface_rgba(surface::ObsidianAccent::Border.color());
+        let on_accent = surface_rgba(surface::ObsidianAccent::OnChampagne.color());
+        let text_primary = surface_rgba(surface::ObsidianText::Primary.color());
+        let text_secondary = surface_rgba(surface::ObsidianText::Secondary.color());
+        let text_muted = surface_rgba(surface::ObsidianText::Muted.color());
+
+        let links = self.hub.today_quick_links();
+        let form_open = self.quick_link_form_open;
+        let add_tooltip = self.hub.today_quick_links_add_label();
+        let remove_tooltip = self.hub.today_quick_links_remove_label();
+
+        let header = h_flex()
+            .id("today-quick-links-header")
+            .items_center()
+            .justify_between()
+            .gap_2()
+            .child(
+                h_flex()
+                    .items_center()
+                    .gap_2()
+                    .child(
+                        svg()
+                            .path(surface::LucideIcon::ExternalLink.asset_path())
+                            .size(px(14.))
+                            .text_color(if links.is_empty() {
+                                text_secondary
+                            } else {
+                                accent
+                            }),
+                    )
+                    .child(
+                        div()
+                            .font_family("Inter")
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .text_size(px(13.))
+                            .text_color(text_primary)
+                            .child(self.hub.today_quick_links_heading()),
+                    ),
+            )
+            .child(
+                div()
+                    .id("today-quick-links-add-toggle")
+                    .size(px(24.))
+                    .rounded(px(6.))
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .bg(if form_open { accent_tint } else { row_bg })
+                    .border_1()
+                    .border_color(if form_open { accent_border } else { row_border })
+                    .cursor_pointer()
+                    .hover(move |s| s.bg(row_hover_bg))
+                    .tooltip(move |window, cx| {
+                        gpui_kit::component::tooltip::Tooltip::new(add_tooltip).build(window, cx)
+                    })
+                    .on_click(cx.listener(|this, _, _, cx| {
+                        this.quick_link_form_open = !this.quick_link_form_open;
+                        cx.notify();
+                    }))
+                    .child(
+                        svg()
+                            .path(surface::LucideIcon::Plus.asset_path())
+                            .size(px(13.))
+                            .text_color(if form_open { accent } else { text_secondary }),
+                    ),
+            );
+
+        let inline_form = form_open.then(|| {
+            v_flex()
+                .id("today-quick-links-form")
+                .p(px(10.))
+                .gap_2()
+                .rounded(px(7.))
+                .bg(row_bg)
+                .border_1()
+                .border_color(row_border)
+                .child(Input::new(&self.quick_link_label_input))
+                .child(Input::new(&self.quick_link_url_input))
+                .child(
+                    h_flex().justify_end().child(
+                        div()
+                            .id("today-quick-links-save")
+                            .px(px(12.))
+                            .py(px(5.))
+                            .rounded(px(6.))
+                            .bg(accent)
+                            .font_family("Inter")
+                            .text_size(px(12.))
+                            .font_weight(FontWeight::MEDIUM)
+                            .text_color(on_accent)
+                            .cursor_pointer()
+                            .hover(move |s| s.bg(accent_hover))
+                            .on_click(cx.listener(|this, _, window, cx| {
+                                let label =
+                                    this.quick_link_label_input.read(cx).value().to_string();
+                                let url = this.quick_link_url_input.read(cx).value().to_string();
+                                if this.hub.add_today_quick_link(&label, &url).is_ok() {
+                                    this.quick_link_label_input
+                                        .update(cx, |input, cx| input.set_value("", window, cx));
+                                    this.quick_link_url_input
+                                        .update(cx, |input, cx| input.set_value("", window, cx));
+                                    this.quick_link_form_open = false;
+                                }
+                                cx.notify();
+                            }))
+                            .child(self.hub.today_quick_links_save_label()),
+                    ),
+                )
+                .into_any_element()
+        });
+
+        let body = if links.is_empty() {
+            v_flex()
+                .id("today-quick-links-empty")
+                .items_center()
+                .justify_center()
+                .gap_3()
+                .py_6()
+                .child(
+                    div()
+                        .size(px(44.))
+                        .rounded_full()
+                        .bg(row_bg)
+                        .border_1()
+                        .border_color(row_border)
+                        .flex()
+                        .items_center()
+                        .justify_center()
+                        .child(
+                            svg()
+                                .path(surface::LucideIcon::ExternalLink.asset_path())
+                                .size(px(20.))
+                                .text_color(text_muted),
+                        ),
+                )
+                .child(
+                    div()
+                        .font_family("Inter")
+                        .text_size(px(12.5))
+                        .text_color(text_secondary)
+                        .child(self.hub.today_quick_links_empty()),
+                )
+                .into_any_element()
+        } else {
+            v_flex()
+                .gap_2()
+                .children(links.into_iter().enumerate().map(|(idx, row)| {
+                    let row_group = SharedString::from(format!("today-quick-link-row-{idx}"));
+                    let open_id = row.id.clone();
+                    let remove_id = row.id.clone();
+                    h_flex()
+                        .id(("today-quick-link", idx))
+                        .group(row_group.clone())
+                        .items_center()
+                        .gap(px(10.))
+                        .p(px(10.))
+                        .rounded(px(7.))
+                        .bg(row_bg)
+                        .border_1()
+                        .border_color(row_border)
+                        .cursor_pointer()
+                        .hover(move |s| s.bg(row_hover_bg))
+                        .on_click(cx.listener(move |this, _, _, _| {
+                            if let Some(url) = this.hub.today_quick_link_url(&open_id) {
+                                let _ = XdgUrlOpener.open_url(&url);
+                            }
+                        }))
+                        .child(
+                            div()
+                                .size(px(28.))
+                                .flex_none()
+                                .rounded(px(6.))
+                                .bg(avatar_bg)
+                                .border_1()
+                                .border_color(avatar_border)
+                                .flex()
+                                .items_center()
+                                .justify_center()
+                                .font_family("Inter")
+                                .text_size(px(10.5))
+                                .font_weight(FontWeight::SEMIBOLD)
+                                .text_color(text_primary)
+                                .child(row.initials),
+                        )
+                        .child(
+                            v_flex()
+                                .flex_1()
+                                .min_w_0()
+                                .gap(px(1.))
+                                .child(
+                                    div()
+                                        .font_family("Inter")
+                                        .text_size(px(12.5))
+                                        .font_weight(FontWeight::MEDIUM)
+                                        .text_color(text_primary)
+                                        .truncate()
+                                        .child(row.label),
+                                )
+                                .child(
+                                    div()
+                                        .font_family("Inter")
+                                        .text_size(px(11.))
+                                        .text_color(text_muted)
+                                        .truncate()
+                                        .child(row.host),
+                                ),
+                        )
+                        .child(
+                            h_flex()
+                                .flex_none()
+                                .items_center()
+                                .gap(px(6.))
+                                .child(
+                                    div()
+                                        .id(("today-quick-link-remove", idx))
+                                        .size(px(22.))
+                                        .rounded(px(5.))
+                                        .flex()
+                                        .items_center()
+                                        .justify_center()
+                                        .opacity(0.0)
+                                        .group_hover(row_group, |s| s.opacity(0.85))
+                                        .hover(move |s| s.bg(avatar_bg))
+                                        .cursor_pointer()
+                                        .tooltip(move |window, cx| {
+                                            gpui_kit::component::tooltip::Tooltip::new(
+                                                remove_tooltip,
+                                            )
+                                            .build(window, cx)
+                                        })
+                                        .on_click(cx.listener(move |this, _, _, cx| {
+                                            cx.stop_propagation();
+                                            let _ = this.hub.remove_today_quick_link(&remove_id);
+                                            cx.notify();
+                                        }))
+                                        .child(
+                                            svg()
+                                                .path(surface::LucideIcon::Close.asset_path())
+                                                .size(px(12.))
+                                                .text_color(text_secondary),
+                                        ),
+                                )
+                                .child(
+                                    svg()
+                                        .path(surface::LucideIcon::ExternalLink.asset_path())
+                                        .size(px(13.))
+                                        .text_color(text_muted),
+                                ),
+                        )
+                }))
+                .into_any_element()
+        };
+
+        v_flex()
+            .id("today-quick-links")
+            .w(px(380.))
+            .p_4()
+            .rounded(px(9.))
+            .bg(panel_bg)
+            .border_1()
+            .border_color(panel_border)
+            .gap_3()
+            .child(header)
+            .children(inline_form)
+            .child(body)
     }
 
     fn render_today_header(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
@@ -5398,7 +5675,8 @@ impl XbabelHubView {
         let beside_column = v_flex()
             .gap_3()
             .child(beside)
-            .children(self.render_today_drafts_preview(cx));
+            .children(self.render_today_drafts_preview(cx))
+            .child(self.render_today_quick_links(cx));
         div()
             .id("today-scroll")
             .flex_1()

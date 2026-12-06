@@ -102,6 +102,16 @@ pub struct TodayDraftsPreview {
     pub items: Vec<TodayDraftPreviewRow>,
 }
 
+/// One persisted web bookmark row shown in the **Today** Quick Links panel.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TodayQuickLinkRow {
+    pub id: String,
+    pub label: String,
+    pub url: String,
+    pub host: String,
+    pub initials: String,
+}
+
 impl HubController {
     /// Localized Executive Day Header summary for the local day of `now` in the active **Context**.
     pub fn today_header(&self, now: DateTime<Local>) -> TodayHeaderSummary {
@@ -410,6 +420,132 @@ impl HubController {
         self.set_section(HubSection::Drafts);
     }
 
+    /// Persisted Quick Links for the **Today** panel, filtered by the active **Context**.
+    pub fn today_quick_links(&self) -> Vec<TodayQuickLinkRow> {
+        self.config
+            .quick_links
+            .iter()
+            .filter(|entry| {
+                matches!(
+                    (self.context_filter, entry.context),
+                    (ContextFilter::All, _)
+                        | (_, None)
+                        | (ContextFilter::Work, Some(ContextKind::Work))
+                        | (ContextFilter::Personal, Some(ContextKind::Personal))
+                )
+            })
+            .map(quick_link_row)
+            .collect()
+    }
+
+    /// Adds a Quick Link to `HubConfig` and persists it.
+    pub fn add_today_quick_link(
+        &mut self,
+        label: &str,
+        url: &str,
+    ) -> Result<TodayQuickLinkRow, ProviderError> {
+        let (normalized_url, host) = normalize_quick_link_url(url).map_err(ProviderError::new)?;
+        let trimmed_label = label.trim();
+        let final_label = if trimmed_label.is_empty() {
+            host.clone()
+        } else {
+            trimmed_label.to_string()
+        };
+        let mut next_num = self.config.quick_links.len() + 1;
+        while self
+            .config
+            .quick_links
+            .iter()
+            .any(|item| item.id == format!("ql-{next_num}"))
+        {
+            next_num += 1;
+        }
+        let context = match self.context_filter {
+            ContextFilter::All => None,
+            ContextFilter::Work => Some(ContextKind::Work),
+            ContextFilter::Personal => Some(ContextKind::Personal),
+        };
+        let entry = xbabel_store::QuickLinkConfig {
+            id: format!("ql-{next_num}"),
+            label: final_label,
+            url: normalized_url,
+            context,
+        };
+        let row = quick_link_row(&entry);
+        self.config.quick_links.push(entry);
+        self.persist_config()
+            .map_err(|err| ProviderError::new(err.to_string()))?;
+        Ok(row)
+    }
+
+    /// Removes a persisted Quick Link by `id` and saves `HubConfig`.
+    pub fn remove_today_quick_link(&mut self, id: &str) -> Result<bool, ProviderError> {
+        let before = self.config.quick_links.len();
+        self.config.quick_links.retain(|entry| entry.id != id);
+        if self.config.quick_links.len() == before {
+            return Ok(false);
+        }
+        self.persist_config()
+            .map_err(|err| ProviderError::new(err.to_string()))?;
+        Ok(true)
+    }
+
+    /// Resolves a saved Quick Link URL by `id` for opening in the browser.
+    pub fn today_quick_link_url(&self, id: &str) -> Option<String> {
+        self.config
+            .quick_links
+            .iter()
+            .find(|entry| entry.id == id)
+            .map(|entry| entry.url.clone())
+    }
+
+    pub fn today_quick_links_heading(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German | InterfaceLanguage::English => "Quick Links",
+        }
+    }
+
+    pub fn today_quick_links_add_label(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => "Link hinzufügen",
+            InterfaceLanguage::English => "Add link",
+        }
+    }
+
+    pub fn today_quick_links_label_placeholder(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => "Name (optional)",
+            InterfaceLanguage::English => "Label (optional)",
+        }
+    }
+
+    pub fn today_quick_links_url_placeholder(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German | InterfaceLanguage::English => "https://…",
+        }
+    }
+
+    pub fn today_quick_links_save_label(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => "Speichern",
+            InterfaceLanguage::English => "Save",
+        }
+    }
+
+    pub fn today_quick_links_remove_label(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => "Link entfernen",
+            InterfaceLanguage::English => "Remove link",
+        }
+    }
+
+    pub fn today_quick_links_empty(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => "Noch keine Quick Links gespeichert",
+            InterfaceLanguage::English => "No quick links saved yet",
+        }
+    }
+
     pub fn open_today_unread(&mut self, conversation_id: &str) -> Result<(), ProviderError> {
         let section = self
             .visible_conversations()
@@ -521,6 +657,89 @@ fn today_stage_line(stage: &ActiveStageInfo, running: &str, leave: &str) -> Toda
         leave_label: leave.into(),
         platform_label: meeting_platform_label(stage.link.platform),
     }
+}
+
+fn quick_link_row(entry: &xbabel_store::QuickLinkConfig) -> TodayQuickLinkRow {
+    let host = extract_quick_link_host(&entry.url).unwrap_or_else(|| entry.url.clone());
+    let initials = quick_link_host_initials(&host);
+    TodayQuickLinkRow {
+        id: entry.id.clone(),
+        label: entry.label.clone(),
+        url: entry.url.clone(),
+        host,
+        initials,
+    }
+}
+
+fn normalize_quick_link_url(raw: &str) -> Result<(String, String), String> {
+    let trimmed = raw.trim();
+    if trimmed.is_empty() {
+        return Err("Quick Link URL is empty.".into());
+    }
+    if trimmed.chars().any(char::is_whitespace) {
+        return Err("Quick Link URL must not contain whitespace.".into());
+    }
+    let normalized = if let Some((scheme, rest)) = trimmed.split_once("://") {
+        if scheme.eq_ignore_ascii_case("http") {
+            format!("http://{rest}")
+        } else if scheme.eq_ignore_ascii_case("https") {
+            format!("https://{rest}")
+        } else {
+            return Err("Only http:// and https:// URLs are supported.".into());
+        }
+    } else {
+        let authority_end = trimmed.find(['/', '?', '#']).unwrap_or(trimmed.len());
+        let head = &trimmed[..authority_end];
+        if let Some((before_colon, after_colon)) = head.split_once(':') {
+            let is_port = !before_colon.is_empty()
+                && !after_colon.is_empty()
+                && after_colon.chars().all(|c| c.is_ascii_digit());
+            if !is_port {
+                return Err("Only http:// and https:// URLs are supported.".into());
+            }
+        }
+        format!("https://{trimmed}")
+    };
+    let host = extract_quick_link_host(&normalized)
+        .ok_or_else(|| "Quick Link URL is missing a valid host.".to_string())?;
+    Ok((normalized, host))
+}
+
+fn extract_quick_link_host(url: &str) -> Option<String> {
+    let rest = url
+        .strip_prefix("https://")
+        .or_else(|| url.strip_prefix("http://"))?;
+    let authority_end = rest.find(['/', '?', '#']).unwrap_or(rest.len());
+    let authority = &rest[..authority_end];
+    if authority.is_empty() {
+        return None;
+    }
+    let host_port = authority
+        .rsplit_once('@')
+        .map(|(_, hp)| hp)
+        .unwrap_or(authority);
+    let host = if host_port.starts_with('[') {
+        let end = host_port.find(']')?;
+        &host_port[..=end]
+    } else {
+        host_port.split(':').next().unwrap_or("")
+    };
+    if host.is_empty() {
+        None
+    } else {
+        Some(host.to_ascii_lowercase())
+    }
+}
+
+fn quick_link_host_initials(host: &str) -> String {
+    let stripped = host.strip_prefix("www.").unwrap_or(host);
+    let primary = stripped.split('.').next().unwrap_or(stripped);
+    primary
+        .chars()
+        .filter(|ch| ch.is_alphanumeric())
+        .take(2)
+        .flat_map(char::to_uppercase)
+        .collect()
 }
 
 fn classify_today_event_timing(ev: &UnifiedEvent, now_secs: i64) -> TodayEventTiming {
@@ -2715,8 +2934,7 @@ mod tests {
             .with_ymd_and_hms(2026, 6, 15, 10, 30, 0)
             .single()
             .expect("now");
-        hub.cached_events
-            .push(timed_event("past", "Retro", 8, 0));
+        hub.cached_events.push(timed_event("past", "Retro", 8, 0));
         hub.cached_events
             .push(timed_event("running", "Standup", 10, 0));
         hub.cached_events
@@ -2748,18 +2966,14 @@ mod tests {
         let mut standup = timed_event("standup", "Standup", 10, 0);
         standup.meeting_links = vec![join_link("https://meet.jit.si/standup")];
         hub.cached_events.push(standup);
-        hub.cached_events
-            .push(timed_event("lunch", "Lunch", 12, 0));
+        hub.cached_events.push(timed_event("lunch", "Lunch", 12, 0));
 
         let rows = hub.today_agenda(now);
         let platforms: Vec<(&str, Option<&str>)> = rows
             .iter()
             .map(|row| (row.event_id.as_str(), row.platform_label))
             .collect();
-        assert_eq!(
-            platforms,
-            vec![("standup", Some("Jitsi")), ("lunch", None)]
-        );
+        assert_eq!(platforms, vec![("standup", Some("Jitsi")), ("lunch", None)]);
     }
 
     #[test]
@@ -2825,10 +3039,7 @@ mod tests {
             .iter()
             .map(|row| (row.title.as_str(), row.initials.as_str()))
             .collect();
-        assert_eq!(
-            initials,
-            vec![("Ada Lovelace", "AL"), ("Design", "DE")]
-        );
+        assert_eq!(initials, vec![("Ada Lovelace", "AL"), ("Design", "DE")]);
     }
 
     #[test]
@@ -2898,12 +3109,184 @@ mod tests {
                     "T",
                     crate::surface::SurfaceColor::Opaque(0x8C_9B_F0),
                 ),
-                (
-                    "Ops",
-                    "S",
-                    crate::surface::SurfaceColor::Opaque(0xD9_8A_A8),
-                ),
+                ("Ops", "S", crate::surface::SurfaceColor::Opaque(0xD9_8A_A8),),
             ]
         );
+    }
+
+    #[test]
+    fn adding_a_today_quick_link_persists_and_lists_it() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let config_path = dir.path().join("config.toml");
+        let store = SqliteHubStore::open_in_memory().expect("open store");
+        let mut hub = HubController::boot_with_secrets(
+            HubConfig::default(),
+            Some(config_path.clone()),
+            Box::new(store),
+            Box::new(InMemorySecretStore::default()),
+        )
+        .expect("boot");
+
+        let added = hub
+            .add_today_quick_link("  Forgejo  ", "  https://git.example.lan/repos  ")
+            .expect("add quick link");
+
+        assert_eq!(added.label, "Forgejo");
+        assert_eq!(added.url, "https://git.example.lan/repos");
+        assert_eq!(added.host, "git.example.lan");
+        assert_eq!(added.initials, "GI");
+        assert_eq!(hub.today_quick_links(), vec![added.clone()]);
+
+        let reloaded = xbabel_store::load_config(&config_path).expect("reload config");
+        assert_eq!(reloaded.quick_links.len(), 1);
+        assert_eq!(reloaded.quick_links[0].id, added.id);
+        assert_eq!(reloaded.quick_links[0].label, "Forgejo");
+        assert_eq!(reloaded.quick_links[0].url, "https://git.example.lan/repos");
+    }
+
+    #[test]
+    fn today_quick_links_filters_by_active_context() {
+        let store = SqliteHubStore::open_in_memory().expect("open store");
+        let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+
+        hub.set_context_filter(ContextFilter::All);
+        hub.add_today_quick_link("Docs", "https://docs.rs")
+            .expect("add shared");
+
+        hub.set_context_filter(ContextFilter::Work);
+        hub.add_today_quick_link("Jira", "https://jira.example.com")
+            .expect("add work");
+
+        hub.set_context_filter(ContextFilter::Personal);
+        hub.add_today_quick_link("News", "https://srf.ch")
+            .expect("add personal");
+
+        let personal_labels: Vec<String> = hub
+            .today_quick_links()
+            .into_iter()
+            .map(|r| r.label)
+            .collect();
+        assert_eq!(personal_labels, vec!["Docs", "News"]);
+
+        hub.set_context_filter(ContextFilter::Work);
+        let work_labels: Vec<String> = hub
+            .today_quick_links()
+            .into_iter()
+            .map(|r| r.label)
+            .collect();
+        assert_eq!(work_labels, vec!["Docs", "Jira"]);
+
+        hub.set_context_filter(ContextFilter::All);
+        let all_labels: Vec<String> = hub
+            .today_quick_links()
+            .into_iter()
+            .map(|r| r.label)
+            .collect();
+        assert_eq!(all_labels, vec!["Docs", "Jira", "News"]);
+    }
+
+    #[test]
+    fn adding_a_quick_link_normalizes_bare_host_and_falls_back_label() {
+        let store = SqliteHubStore::open_in_memory().expect("open store");
+        let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+
+        let row = hub
+            .add_today_quick_link("   ", "docs.rs/gpui")
+            .expect("add bare host");
+        assert_eq!(row.url, "https://docs.rs/gpui");
+        assert_eq!(row.host, "docs.rs");
+        assert_eq!(row.label, "docs.rs");
+        assert_eq!(row.initials, "DO");
+    }
+
+    #[test]
+    fn adding_a_quick_link_rejects_empty_and_non_http_schemes() {
+        let store = SqliteHubStore::open_in_memory().expect("open store");
+        let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+
+        assert!(hub.add_today_quick_link("Empty", "   ").is_err());
+        assert!(
+            hub.add_today_quick_link("XSS", "javascript:alert(1)")
+                .is_err()
+        );
+        assert!(
+            hub.add_today_quick_link("File", "file:///etc/passwd")
+                .is_err()
+        );
+        assert!(
+            hub.add_today_quick_link("FTP", "ftp://files.example.com")
+                .is_err()
+        );
+        assert!(hub.today_quick_links().is_empty());
+    }
+
+    #[test]
+    fn removing_a_today_quick_link_deletes_and_persists() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let config_path = dir.path().join("config.toml");
+        let store = SqliteHubStore::open_in_memory().expect("open store");
+        let mut hub = HubController::boot_with_secrets(
+            HubConfig::default(),
+            Some(config_path.clone()),
+            Box::new(store),
+            Box::new(InMemorySecretStore::default()),
+        )
+        .expect("boot");
+
+        let first = hub
+            .add_today_quick_link("Docs", "https://docs.rs")
+            .expect("add first");
+        let second = hub
+            .add_today_quick_link("Git", "https://git.example.lan")
+            .expect("add second");
+
+        assert!(hub.remove_today_quick_link(&first.id).expect("remove"));
+        assert!(!hub.remove_today_quick_link("missing-id").expect("missing"));
+        assert_eq!(hub.today_quick_links(), vec![second.clone()]);
+
+        let reloaded = xbabel_store::load_config(&config_path).expect("reload config");
+        assert_eq!(reloaded.quick_links.len(), 1);
+        assert_eq!(reloaded.quick_links[0].id, second.id);
+    }
+
+    #[test]
+    fn today_quick_link_url_resolves_saved_link_for_opening() {
+        let store = SqliteHubStore::open_in_memory().expect("open store");
+        let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+
+        let added = hub
+            .add_today_quick_link("Docs", "docs.rs")
+            .expect("add link");
+        assert_eq!(
+            hub.today_quick_link_url(&added.id).as_deref(),
+            Some("https://docs.rs")
+        );
+        assert_eq!(hub.today_quick_link_url("unknown-id"), None);
+    }
+
+    #[test]
+    fn today_quick_links_labels_are_localized_without_eszett() {
+        let store = SqliteHubStore::open_in_memory().expect("open store");
+        let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+
+        hub.resolve_interface_language("de-CH");
+        let de = [
+            hub.today_quick_links_heading(),
+            hub.today_quick_links_add_label(),
+            hub.today_quick_links_label_placeholder(),
+            hub.today_quick_links_url_placeholder(),
+            hub.today_quick_links_save_label(),
+            hub.today_quick_links_remove_label(),
+            hub.today_quick_links_empty(),
+        ];
+        assert_eq!(de[1], "Link hinzufügen");
+        assert_eq!(de[4], "Speichern");
+        assert!(de.iter().all(|s| !s.contains('ß')));
+
+        hub.resolve_interface_language("en");
+        assert_eq!(hub.today_quick_links_heading(), "Quick Links");
+        assert_eq!(hub.today_quick_links_add_label(), "Add link");
+        assert_eq!(hub.today_quick_links_save_label(), "Save");
+        assert_eq!(hub.today_quick_links_remove_label(), "Remove link");
     }
 }
