@@ -52,6 +52,25 @@ impl AddressBook {
         true
     }
 
+    /// Keep the **Account** a chat or a **Call** used for a **Person** who already exists.
+    #[cfg_attr(not(test), allow(dead_code))]
+    pub(crate) fn record_used_account(
+        &mut self,
+        directory_person: &xbabel_core::DirectoryPerson,
+    ) -> bool {
+        let Some(email) = directory_person.email.as_deref() else {
+            return false;
+        };
+        let Some(person_id) = self.person_id_for_email(&xbabel_core::normalize_email(email)) else {
+            return false;
+        };
+        let accounts = self.kept_accounts.entry(person_id).or_default();
+        if !accounts.contains(&directory_person.account_id) {
+            accounts.push(directory_person.account_id.clone());
+        }
+        true
+    }
+
     fn person_id_for_email(&self, normalized_email: &str) -> Option<PersonId> {
         self.people
             .iter()
@@ -949,5 +968,25 @@ mod tests {
             book.kept_accounts(&PersonId("person:nia@org.example".into())),
             vec![account]
         );
+    }
+
+    #[test]
+    fn recording_a_used_account_keeps_it_when_the_person_exists() {
+        let person_id = PersonId("person:ada@work.example".into());
+        let account = AccountId("teams-org".into());
+        let mut book = AddressBook::holding(vec![Person {
+            id: person_id.clone(),
+            display_name: "Ada".into(),
+            emails: vec!["ada@work.example".into()],
+            phones: Vec::new(),
+        }]);
+
+        assert!(book.record_used_account(&xbabel_core::DirectoryPerson {
+            id: "ada-org".into(),
+            account_id: account.clone(),
+            display_name: "Ada Lovelace".into(),
+            email: Some("Ada@Work.Example".into()),
+        }));
+        assert_eq!(book.kept_accounts(&person_id), vec![account]);
     }
 }
