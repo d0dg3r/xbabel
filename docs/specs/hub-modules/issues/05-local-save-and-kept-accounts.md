@@ -6,7 +6,7 @@
 
 **Touches:** `crates/xbabel-app/src/controller/people.rs`, `crates/xbabel-app/src/controller/chats.rs`, `crates/xbabel-app/src/controller/mod.rs`
 
-**Status:** ready-for-agent
+**Status:** claimed
 
 - [ ] The **Hub** local save of a **DirectoryPerson** does not write an **AddressBookSource**. Search, opening a **Conversation**, and placing a **Call** do not write one either.
 - [ ] Chat or a **Call** reports a used **Account** to the address-book module when the **Person** already exists. The callers do not hold the kept-**Account** map. Search does not report one.
