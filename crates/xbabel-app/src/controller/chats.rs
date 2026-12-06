@@ -4599,12 +4599,12 @@ impl HubController {
             noise_options,
             microphone_heading: self.calls_microphone_heading(),
             inputs: self.audio_device_picker_options(
-                &self.call_audio_devices.inputs,
+                self.call_picker_inputs(),
                 &self.selected_audio_input,
             ),
             speaker_heading: self.calls_speaker_heading(),
             outputs: self.audio_device_picker_options(
-                &self.call_audio_devices.outputs,
+                self.call_picker_outputs(),
                 &self.selected_audio_output,
             ),
             refresh_label: self.calls_refresh_devices_label(),
@@ -4700,6 +4700,30 @@ impl HubController {
         &self.selected_camera
     }
 
+    fn call_picker_inputs(&self) -> &[xbabel_core::AudioDevice] {
+        if self.computer_call_devices.is_some() {
+            &self.hub_listed_inputs
+        } else {
+            &self.call_audio_devices.inputs
+        }
+    }
+
+    fn call_picker_outputs(&self) -> &[xbabel_core::AudioDevice] {
+        if self.computer_call_devices.is_some() {
+            &self.hub_listed_outputs
+        } else {
+            &self.call_audio_devices.outputs
+        }
+    }
+
+    fn call_picker_cameras(&self) -> &[xbabel_core::CameraDevice] {
+        if self.computer_call_devices.is_some() {
+            &self.hub_listed_cameras
+        } else {
+            &self.call_cameras
+        }
+    }
+
     /// Camera picker entries for the Call controls (`SystemDefault` plus discovered cameras).
     pub fn call_camera_picker_options(&self) -> Vec<CallCameraOption> {
         let mut options = vec![CallCameraOption {
@@ -4707,7 +4731,7 @@ impl HubController {
             label: self.calls_default_camera_label().to_owned(),
             selected: self.selected_camera == xbabel_core::DeviceChoice::SystemDefault,
         }];
-        for camera in &self.call_cameras {
+        for camera in self.call_picker_cameras() {
             let choice = xbabel_core::DeviceChoice::Device(camera.key.clone());
             options.push(CallCameraOption {
                 selected: self.selected_camera == choice,
@@ -5182,6 +5206,9 @@ impl HubController {
         if !hub_media {
             self.show_teams_client_call_window(&account_id);
         }
+        if self.computer_call_devices.is_some() {
+            let _ = self.refresh_hub_call_devices();
+        }
         self.apply_saved_hub_call_devices_once(&account_id);
     }
 
@@ -5248,23 +5275,43 @@ impl HubController {
     }
 
     fn apply_saved_hub_call_devices(&mut self, account_id: &AccountId) -> bool {
-        let Ok(lists) = self.refresh_call_audio_devices(account_id) else {
-            return false;
-        };
-        let Ok(cameras) = self.refresh_call_cameras(account_id) else {
-            return false;
-        };
-        let input_keys: Vec<String> = lists
-            .inputs
-            .iter()
-            .map(|device| device.key.clone())
-            .collect();
-        let output_keys: Vec<String> = lists
-            .outputs
-            .iter()
-            .map(|device| device.key.clone())
-            .collect();
-        let camera_keys: Vec<String> = cameras.iter().map(|device| device.key.clone()).collect();
+        let (input_keys, output_keys, camera_keys): (Vec<String>, Vec<String>, Vec<String>) =
+            if self.computer_call_devices.is_some() {
+                (
+                    self.hub_listed_inputs
+                        .iter()
+                        .map(|device| device.key.clone())
+                        .collect(),
+                    self.hub_listed_outputs
+                        .iter()
+                        .map(|device| device.key.clone())
+                        .collect(),
+                    self.hub_listed_cameras
+                        .iter()
+                        .map(|device| device.key.clone())
+                        .collect(),
+                )
+            } else {
+                let Ok(lists) = self.refresh_call_audio_devices(account_id) else {
+                    return false;
+                };
+                let Ok(cameras) = self.refresh_call_cameras(account_id) else {
+                    return false;
+                };
+                (
+                    lists
+                        .inputs
+                        .iter()
+                        .map(|device| device.key.clone())
+                        .collect(),
+                    lists
+                        .outputs
+                        .iter()
+                        .map(|device| device.key.clone())
+                        .collect(),
+                    cameras.iter().map(|device| device.key.clone()).collect(),
+                )
+            };
         let saved = self.hub_call_devices();
         let mic = xbabel_core::MicSettings {
             noise_suppression: self.hub_noise_suppression(),
