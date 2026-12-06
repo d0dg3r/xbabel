@@ -1142,6 +1142,43 @@ mod tests {
         );
     }
 
+    #[test]
+    fn a_meeting_stage_does_not_take_the_saved_hub_call_devices() {
+        use xbabel_core::{DeviceChoice, MeetingLink, MeetingPlatform, UnifiedEvent};
+
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+        hub.set_hub_call_microphone(DeviceChoice::Device("mic-usb".into()))
+            .expect("save microphone");
+        hub.set_hub_call_speaker(DeviceChoice::Device("spk-usb".into()))
+            .expect("save speaker");
+        hub.set_hub_call_camera(DeviceChoice::Device("cam-usb".into()))
+            .expect("save camera");
+        hub.cached_events.push(UnifiedEvent {
+            id: "standup".into(),
+            title: "Standup".into(),
+            meeting_links: vec![MeetingLink {
+                platform: MeetingPlatform::Jitsi,
+                url: "https://meet.jit.si/standup".into(),
+            }],
+            ..UnifiedEvent::default()
+        });
+
+        hub.join_event_meeting("standup", 1_700_000_000)
+            .expect("MeetingStage");
+
+        assert!(hub.active_stage().is_some());
+        assert!(hub.call_banner().is_none());
+        let choice = hub.in_call_devices();
+        assert_eq!(choice.microphone, DeviceChoice::SystemDefault);
+        assert_eq!(choice.speaker, DeviceChoice::SystemDefault);
+        assert_eq!(choice.camera, DeviceChoice::SystemDefault);
+        assert_eq!(
+            hub.hub_call_devices().microphone,
+            DeviceChoice::Device("mic-usb".into())
+        );
+    }
+
     struct RecordingDevices {
         account_id: AccountId,
         state: Option<CallState>,
