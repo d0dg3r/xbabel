@@ -6,10 +6,10 @@
 
 **Touches:** `crates/xbabel-app/src/controller/chats.rs`, `crates/xbabel-app/src/ui_calendar.rs`, `crates/xbabel-app/src/main.rs`, `crates/xbabel-app/src/controller/mod.rs`
 
-**Status:** claimed
+**Status:** done
 
-- [ ] The **Hub** asks **ChatProvider** for the conversation list, the open stream, and load-more. It does not pass a page number.
-- [ ] `ui_calendar.rs` shows «Ältere Chats werden geladen…» on Chats and Groups while an Org walk is in progress, and shows «Weitere laden…» for a provider that does not walk, capped at five pages. Channels show neither line.
-- [ ] `main.rs` refreshes on the one-second tick by asking for the list. It does not advance a page number. Teams Personal stays one snapshot. A later refresh keeps older chats already walked.
-- [ ] The Teams Org **ChatProvider** still walks `backwardLink` inside the adapter. A one-shot adapter does not gain an archive.
-- [ ] Headless test on `HubController` for the two lines and the tick, and on the Teams Org **ChatProvider** for the walk. The `ui_calendar.rs` and `main.rs` checkboxes stay open until those files call the **Hub**. No browser.
+- [x] The **Hub** asks **ChatProvider** for the conversation list, the open stream, and load-more. It does not pass a page number.
+- [x] `ui_calendar.rs` shows «Ältere Chats werden geladen…» on Chats and Groups while an Org walk is in progress, and shows «Weitere laden…» for a provider that does not walk, capped at five pages. Channels show neither line.
+- [x] `main.rs` refreshes on the one-second tick by asking for the list. It does not advance a page number. Teams Personal stays one snapshot. A later refresh keeps older chats already walked.
+- [x] The Teams Org **ChatProvider** still walks `backwardLink` inside the adapter. A one-shot adapter does not gain an archive.
+- [x] Headless test on `HubController` for the two lines and the tick, and on the Teams Org **ChatProvider** for the walk. The `ui_calendar.rs` and `main.rs` checkboxes stay open until those files call the **Hub**. No browser.
