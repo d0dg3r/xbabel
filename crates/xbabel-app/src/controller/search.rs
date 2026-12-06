@@ -1,7 +1,8 @@
 use xbabel_core::{AccountId, DirectoryPerson, PersonId, normalize_email};
 
 use super::people::{
-    CallsPeopleAction, CallsPeoplePath, CallsPeopleRow, PersonenListEntry, PersonenRow,
+    CallsPeopleAction, CallsPeoplePath, CallsPeopleRow, NeuerChatPath, NeuerChatRow,
+    PersonenListEntry, PersonenRow,
 };
 
 /// **Personen**, **Neuer Chat**, and the field Chats, Calls, and the cockpit share.
@@ -13,6 +14,7 @@ pub(crate) struct PeopleSearch {
     shared_hits: Vec<DirectoryPerson>,
     personen_hits: Vec<DirectoryPerson>,
     personen_error: Option<String>,
+    neuer_chat_hits: Vec<DirectoryPerson>,
 }
 
 /// People, accounts, and direct chats the search may list.
@@ -72,7 +74,58 @@ impl PeopleSearch {
             shared_hits: Vec::new(),
             personen_hits: Vec::new(),
             personen_error: None,
+            neuer_chat_hits: Vec::new(),
         }
+    }
+
+    pub(crate) fn store_neuer_chat(&mut self, hits: Vec<DirectoryPerson>) {
+        self.neuer_chat_hits = hits;
+    }
+
+    /// **Neuer Chat** rows. Chat paths only: no **Call**, no SIP, no «Hinzufügen».
+    pub(crate) fn neuer_chat_rows(&self, roster: &SearchRoster) -> Vec<NeuerChatRow> {
+        let needle = self.neuer_chat_text.trim().to_lowercase();
+        let people: Vec<&SearchPerson> = roster
+            .people
+            .iter()
+            .filter(|person| person.visible && person_matches(person, &needle))
+            .collect();
+        let visible_emails: std::collections::HashSet<String> = people
+            .iter()
+            .flat_map(|person| person.emails.iter().map(|email| normalize_email(email)))
+            .collect();
+        let mut rows: Vec<NeuerChatRow> = people
+            .iter()
+            .map(|person| NeuerChatRow::Person {
+                paths: self.neuer_chat_paths(person, roster),
+                person_id: person.person_id.clone(),
+                display_name: person.display_name.clone(),
+            })
+            .collect();
+        if needle.is_empty() {
+            return rows;
+        }
+        for hit in &self.neuer_chat_hits {
+            let Some(account) = roster
+                .accounts
+                .iter()
+                .find(|account| account.account_id == hit.account_id && account.in_context)
+            else {
+                continue;
+            };
+            if hit
+                .email
+                .as_deref()
+                .is_some_and(|email| visible_emails.contains(&normalize_email(email)))
+            {
+                continue;
+            }
+            rows.push(NeuerChatRow::Directory {
+                directory_person: hit.clone(),
+                account_label: account.label.clone(),
+            });
+        }
+        rows
     }
 
     pub(crate) fn store_personen(&mut self, hits: Vec<DirectoryPerson>, error: Option<String>) {
@@ -270,6 +323,61 @@ fn account_paths(account: &SearchAccount, roster: &SearchRoster) -> Vec<CallsPeo
 }
 
 impl PeopleSearch {
+    fn neuer_chat_paths(&self, person: &SearchPerson, roster: &SearchRoster) -> Vec<NeuerChatPath> {
+        let emails: std::collections::HashSet<String> = person
+            .emails
+            .iter()
+            .map(|email| normalize_email(email))
+            .collect();
+        let mut directs: Vec<&SearchDirect> = roster
+            .directs
+            .iter()
+            .filter(|direct| direct.in_context && emails.contains(&normalize_email(&direct.email)))
+            .collect();
+        directs.sort_by(|left, right| {
+            account_label(roster, &left.account_id)
+                .cmp(&account_label(roster, &right.account_id))
+                .then_with(|| left.account_id.0.cmp(&right.account_id.0))
+                .then_with(|| left.conversation_id.cmp(&right.conversation_id))
+        });
+        let mut paths = Vec::new();
+        let mut reached = std::collections::HashSet::new();
+        for direct in directs {
+            if !reached.insert(direct.account_id.clone()) {
+                continue;
+            }
+            paths.push(NeuerChatPath {
+                account_id: direct.account_id.clone(),
+                label: account_label(roster, &direct.account_id),
+                conversation_id: Some(direct.conversation_id.clone()),
+                directory_person: None,
+            });
+        }
+        if self.neuer_chat_text.trim().is_empty() {
+            return paths;
+        }
+        for hit in &self.neuer_chat_hits {
+            let Some(email) = hit.email.as_deref() else {
+                continue;
+            };
+            if !emails.contains(&normalize_email(email))
+                || !roster.accounts.iter().any(|account| {
+                    account.account_id == hit.account_id && account.in_context
+                })
+                || !reached.insert(hit.account_id.clone())
+            {
+                continue;
+            }
+            paths.push(NeuerChatPath {
+                account_id: hit.account_id.clone(),
+                label: account_label(roster, &hit.account_id),
+                conversation_id: None,
+                directory_person: Some(hit.clone()),
+            });
+        }
+        paths
+    }
+
     fn shared_paths_for_person(
         &self,
         person: &SearchPerson,
@@ -716,9 +824,65 @@ mod tests {
             .collect();
 
         assert_eq!(names, vec!["Ada".to_string()]);
-        assert_eq!(
-            search.personen_error(),
-            Some("substrate people down")
-        );
+        assert_eq!(search.personen_error(), Some("substrate people down"));
+    }
+
+    #[test]
+    fn neuer_chat_stays_chat_only() {
+        use xbabel_core::{AccountId, DirectoryPerson, PersonId};
+
+        use super::super::people::NeuerChatRow;
+
+        let org = AccountId("teams-org".into());
+        let mut search = PeopleSearch::new();
+        assert_eq!(search.set_neuer_chat_text("a"), Some("a".to_string()));
+        search.store_neuer_chat(vec![DirectoryPerson {
+            id: "nia-org".into(),
+            account_id: org.clone(),
+            display_name: "Nia".into(),
+            email: Some("nia@org.example".into()),
+        }]);
+        let rows = search.neuer_chat_rows(&SearchRoster {
+            people: vec![SearchPerson {
+                person_id: PersonId("person:ada@work.example".into()),
+                display_name: "Ada".into(),
+                emails: vec!["ada@work.example".into()],
+                phones: vec!["+41791234567".into()],
+                visible: true,
+            }],
+            accounts: vec![SearchAccount {
+                account_id: org.clone(),
+                label: "Arbeit".into(),
+                offers_audio: true,
+                offers_video: true,
+                in_context: true,
+            }],
+            directs: vec![SearchDirect {
+                account_id: org.clone(),
+                conversation_id: "19:ada".into(),
+                email: "ada@work.example".into(),
+                in_context: true,
+            }],
+            sip_audio: true,
+            audio_label: "Anrufen".into(),
+            video_label: "Video".into(),
+        });
+
+        match &rows[0] {
+            NeuerChatRow::Person { paths, .. } => {
+                assert_eq!(paths.len(), 1);
+                assert_eq!(paths[0].account_id, org);
+                assert_eq!(paths[0].conversation_id.as_deref(), Some("19:ada"));
+                assert!(paths[0].directory_person.is_none());
+            }
+            NeuerChatRow::Directory { .. } => panic!("Ada was a DirectoryPerson"),
+        }
+        match &rows[1] {
+            NeuerChatRow::Directory {
+                directory_person, ..
+            } => assert_eq!(directory_person.display_name, "Nia"),
+            NeuerChatRow::Person { .. } => panic!("Nia was a Person"),
+        }
+        assert_eq!(rows.len(), 2);
     }
 }
