@@ -40,13 +40,27 @@ impl HubController {
 
     /// **Conversation** place check. A Teams Personal **Conversation** places only as a Direct whose audio path is ready.
     pub(crate) fn conversation_place_ready(&self, conversation_id: &str) -> bool {
+        let account = self.selected_conversation_account.as_ref();
         let Some(chat) = self
             .cached_conversations
             .iter()
-            .find(|chat| chat.id == conversation_id)
+            .find(|chat| {
+                chat.id == conversation_id && account.is_none_or(|id| &chat.account_id == id)
+            })
+            .or_else(|| {
+                self.cached_conversations
+                    .iter()
+                    .find(|chat| chat.id == conversation_id)
+            })
         else {
             return false;
         };
+        if self.account_call_busy(&chat.account_id) {
+            return false;
+        }
+        if self.session_use(&chat.account_id) != SessionUse::TeamsClient {
+            return false;
+        }
         match self.account_kind(&chat.account_id) {
             Some(ProviderKind::TeamsOrg) => matches!(
                 chat.kind,
@@ -60,18 +74,38 @@ impl HubController {
         }
     }
 
-    /// **Person**-path place check for audio. Teams Personal still offers audio when the audio path is down.
+    /// **Person**-path place check for audio. Teams Org and Teams Personal offer audio without a live audio path.
     pub(crate) fn person_path_offers_audio(&self, account_id: &AccountId) -> bool {
         matches!(
             self.account_kind(account_id),
-            Some(ProviderKind::TeamsPersonal)
+            Some(ProviderKind::TeamsOrg | ProviderKind::TeamsPersonal)
         )
     }
 
-    /// Dial-field place check. Teams Personal places only when the audio path is ready.
-    pub(crate) fn dial_field_may_place(&self, account_id: &AccountId) -> bool {
+    /// **Person**-path place check for video. Teams Org always offers it. Teams Personal offers it when the audio path is ready.
+    pub(crate) fn person_path_offers_video(&self, account_id: &AccountId) -> bool {
         match self.account_kind(account_id) {
+            Some(ProviderKind::TeamsOrg) => true,
             Some(ProviderKind::TeamsPersonal) => self.account_audio_call_ready(account_id),
+            _ => false,
+        }
+    }
+
+    /// Dial-field place check. A live call provider and the Teams client **Session** are required. Teams Org can place. Teams Personal places only when the audio path is ready.
+    pub(crate) fn dial_field_may_place(&self, account_id: &AccountId) -> bool {
+        let Some(provider) = self
+            .call_providers
+            .iter()
+            .find(|provider| provider.account_id() == account_id)
+        else {
+            return false;
+        };
+        if self.session_use(account_id) != SessionUse::TeamsClient {
+            return false;
+        }
+        match self.account_kind(account_id) {
+            Some(ProviderKind::TeamsOrg) => true,
+            Some(ProviderKind::TeamsPersonal) => provider.audio_call_ready(),
             _ => false,
         }
     }
@@ -85,9 +119,9 @@ impl HubController {
     }
 
     fn account_audio_call_ready(&self, account_id: &AccountId) -> bool {
-        self.call_providers.iter().any(|provider| {
-            provider.account_id() == account_id && provider.audio_call_ready()
-        })
+        self.call_providers
+            .iter()
+            .any(|provider| provider.account_id() == account_id && provider.audio_call_ready())
     }
 }
 
@@ -160,8 +194,11 @@ mod tests {
         let account_id = AccountId("work".into());
         let mut hub = boot_work_hub(account_id.clone());
         hub.mark_session_teams_client(&account_id);
-        hub.cached_conversations
-            .push(work_conversation("ada", &account_id, ConversationKind::Direct));
+        hub.cached_conversations.push(work_conversation(
+            "ada",
+            &account_id,
+            ConversationKind::Direct,
+        ));
 
         assert!(hub.conversation_place_ready("ada"));
     }
@@ -178,6 +215,137 @@ mod tests {
         ));
 
         assert!(hub.conversation_place_ready("fam"));
+    }
+
+    #[test]
+    fn an_org_meeting_conversation_cannot_be_placed() {
+        let account_id = AccountId("work".into());
+        let mut hub = boot_work_hub(account_id.clone());
+        hub.mark_session_teams_client(&account_id);
+        hub.cached_conversations.push(work_conversation(
+            "meet",
+            &account_id,
+            ConversationKind::MeetingChat,
+        ));
+
+        assert!(!hub.conversation_place_ready("meet"));
+    }
+
+    #[test]
+    fn a_busy_account_cannot_place_from_the_open_conversation() {
+        let account_id = AccountId("work".into());
+        let mut hub = boot_work_hub(account_id.clone());
+        hub.mark_session_teams_client(&account_id);
+        hub.set_call_banner(Some(CallBanner {
+            account_id: account_id.clone(),
+            state: CallState::Dialing,
+        }));
+        hub.cached_conversations.push(work_conversation(
+            "ada",
+            &account_id,
+            ConversationKind::Direct,
+        ));
+
+        assert!(!hub.conversation_place_ready("ada"));
+    }
+
+    #[test]
+    fn a_conversation_cannot_be_placed_when_the_session_is_not_the_teams_client() {
+        let account_id = AccountId("work".into());
+        let mut hub = boot_work_hub(account_id.clone());
+        hub.cached_conversations.push(work_conversation(
+            "ada",
+            &account_id,
+            ConversationKind::Direct,
+        ));
+
+        assert_eq!(hub.session_use(&account_id), SessionUse::Down);
+        assert!(!hub.conversation_place_ready("ada"));
+    }
+
+    #[test]
+    fn the_conversation_check_follows_the_selected_account_when_the_same_id_is_cached_twice() {
+        let work = AccountId("work".into());
+        let other = AccountId("other".into());
+        let mut hub = boot_work_hub(work.clone());
+        hub.config.accounts.push(AccountConfig {
+            id: other.clone(),
+            display_name: "Other".into(),
+            provider: ProviderKind::TeamsOrg,
+            context: ContextKind::Work,
+        });
+        hub.mark_session_teams_client(&work);
+        hub.mark_session_teams_client(&other);
+        hub.cached_conversations
+            .push(work_conversation("ada", &work, ConversationKind::Direct));
+        hub.cached_conversations.push(work_conversation(
+            "ada",
+            &other,
+            ConversationKind::MeetingChat,
+        ));
+        hub.selected_conversation_account = Some(other);
+
+        assert!(!hub.conversation_place_ready("ada"));
+    }
+
+    #[test]
+    fn an_org_account_still_offers_person_path_audio_when_the_session_is_down() {
+        let account_id = AccountId("work".into());
+        let hub = boot_work_hub(account_id.clone());
+
+        assert_eq!(hub.session_use(&account_id), SessionUse::Down);
+        assert!(hub.person_path_offers_audio(&account_id));
+    }
+
+    #[test]
+    fn an_org_account_offers_person_path_video_without_a_live_audio_path() {
+        let account_id = AccountId("work".into());
+        let hub = boot_work_hub(account_id.clone());
+
+        assert!(hub.person_path_offers_video(&account_id));
+    }
+
+    #[test]
+    fn a_personal_account_offers_person_path_video_when_the_audio_path_is_ready() {
+        let account_id = AccountId("home".into());
+        let mut hub = boot_personal_hub(account_id.clone());
+        hub.attach_call_provider(Box::new(OpenAudioCall {
+            account_id: account_id.clone(),
+        }));
+
+        assert!(hub.person_path_offers_video(&account_id));
+    }
+
+    #[test]
+    fn the_dial_field_places_an_org_account_with_a_live_call_provider_on_the_teams_client() {
+        let account_id = AccountId("work".into());
+        let mut hub = boot_work_hub(account_id.clone());
+        hub.mark_session_teams_client(&account_id);
+        hub.attach_call_provider(Box::new(ClosedAudioCall {
+            account_id: account_id.clone(),
+        }));
+
+        assert!(hub.dial_field_may_place(&account_id));
+    }
+
+    #[test]
+    fn the_dial_field_refuses_an_org_account_without_a_live_call_provider() {
+        let account_id = AccountId("work".into());
+        let mut hub = boot_work_hub(account_id.clone());
+        hub.mark_session_teams_client(&account_id);
+
+        assert!(!hub.dial_field_may_place(&account_id));
+    }
+
+    #[test]
+    fn the_dial_field_refuses_when_the_session_is_not_the_teams_client() {
+        let account_id = AccountId("work".into());
+        let mut hub = boot_work_hub(account_id.clone());
+        hub.attach_call_provider(Box::new(ClosedAudioCall {
+            account_id: account_id.clone(),
+        }));
+
+        assert!(!hub.dial_field_may_place(&account_id));
     }
 
     fn boot_personal_hub(account_id: AccountId) -> HubController {
@@ -227,6 +395,44 @@ mod tests {
             presence: None,
             direct_participant_email: Some("ada@example.com".into()),
             direct_participant_id: Some("ada-id".into()),
+        }
+    }
+
+    struct OpenAudioCall {
+        account_id: AccountId,
+    }
+
+    impl CallProvider for OpenAudioCall {
+        fn account_id(&self) -> &AccountId {
+            &self.account_id
+        }
+
+        fn call_state(&self) -> Option<CallState> {
+            None
+        }
+
+        fn audio_call_ready(&self) -> bool {
+            true
+        }
+
+        fn place_call(&mut self, _conversation_id: &str) -> Result<(), ProviderError> {
+            Ok(())
+        }
+
+        fn answer(&mut self) -> Result<(), ProviderError> {
+            Ok(())
+        }
+
+        fn reject(&mut self) -> Result<(), ProviderError> {
+            Ok(())
+        }
+
+        fn hangup(&mut self) -> Result<(), ProviderError> {
+            Ok(())
+        }
+
+        fn set_muted(&mut self, _muted: bool) -> Result<(), ProviderError> {
+            Ok(())
         }
     }
 
