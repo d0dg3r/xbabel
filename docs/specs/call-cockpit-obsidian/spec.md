@@ -1,6 +1,6 @@
 # Feature Spec: Call Cockpit Obsidian UI
 
-**Status:** ready-for-agent
+**Status:** done
 
 ## Problem Statement
 
@@ -13,7 +13,7 @@ Bring the active **Call** cockpit to a cohesive **Obsidian Craft** (`#0A0C0F` / 
 1. **Single 36px Call header & banner deduplication:** Suppress the global amber active-call banner while the user is already on the **Calls** tab. Render one 36px header bar above the stage with the **Call** title, a compact signal-quality icon (with hover tooltip for RTT and packet loss), a `user-plus` icon popover for searching/calling a person (replacing the raw `DirectoryPerson` placeholder), Lucide icon toggles for `Chat`, `Kalender`, and `Mails`, and a `rotate-ccw` layout-reset icon.
 2. **Obsidian-glass Floating Control Dock:** Place active media controls in a translucent bottom-center floating dock inside the media stage (always subtly visible, full opacity on hover): a Mic/Mute + Audio/Noise split-button, a Camera + Camera-picker split-button, a Screen-Share button with live indicator, a hairline divider, and a red `phone-off` Hang-up button.
 3. **Stage polish:** Render camera-off remote tiles with centered monogram avatar circles, speaking-ring highlights, and dark glass name/status pills. Render shared screens edge-to-edge with a floating top-left live-share pill (including a quick stop icon). Shrink the remote camera strip during screen share to a compact ~36px participant-chip row whenever all remote cameras are off, and add a collapse toggle.
-4. **Companion widget chrome & content polish:** Replace `Unten`, `Rechts ↑`, `Rechts ↓`, `-`, and permanent `::` text in each widget header with a Lucide widget icon, hover-only `grip-vertical` drag indicator, a 3-button schematic mini-dock icon segment (active slot in Champagne tint), and an `×` close icon. Style **In-Call-Chat** with dimmed timeline dividers for call system events, Pro-Stream messages (own messages with Champagne wash), and a framed composer with a Champagne `send` icon button. In 1:1 calls, omit the redundant `Participant:` chip row in `Kalender` and `Mails` (displaying the peer name in the panel header instead) and only render participant switcher chips for 2+ participants; upgrade `Kalender` free slots with `clock` and `calendar-plus` icons and `Mails` missing-identity state with a calm icon empty state.
+4. **Companion widget chrome & content polish:** Replace `Unten`, `Rechts ↑`, `Rechts ↓`, `-`, and permanent `::` text in each widget header with a Lucide widget icon, hover-only `grip-vertical` drag indicator, a 3-button schematic mini-dock icon segment (active slot in Champagne tint), and an `×` close icon. Style **In-Call-Chat** with dimmed timeline dividers for call system events, Pro-Stream messages (own messages with Champagne wash), and a framed composer with a Champagne `send` icon button. In 1:1 calls, omit the redundant `Participant:` chip row in `Kalender` and `Mails` (displaying the **Participant** display name in the panel header instead) and only render participant switcher chips for 2+ participants; upgrade `Kalender` free slots with `clock` and `calendar-plus` icons and `Mails` missing-identity state with a calm icon empty state.
 
 ## Design Decisions (Confirmed via Interactive Prototype)
 
