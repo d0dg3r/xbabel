@@ -185,15 +185,21 @@ impl HubController {
             .push((source_id.to_string(), provider));
     }
 
-    /// «Neu»: create one entry on a switched-on **AddressBookSource** and the **Person** in its **Context**.
-    #[cfg_attr(not(test), allow(dead_code))]
+    /// «Neu»: create one entry on a switched-on **AddressBookSource** from a **Person**.
     pub fn create_person_on_address_book_source(
         &mut self,
-        display_name: &str,
-        emails: &[String],
-        phones: &[String],
+        person: &Person,
         source_id: &str,
     ) -> bool {
+        let emails: Vec<String> = person
+            .emails
+            .iter()
+            .map(|email| normalize_email(email))
+            .filter(|email| !email.is_empty())
+            .collect();
+        if emails.is_empty() {
+            return false;
+        }
         let Some(source) = self
             .config
             .address_book_sources
@@ -203,40 +209,24 @@ impl HubController {
         else {
             return false;
         };
-        if !source.enabled {
-            return false;
-        }
-        let emails: Vec<String> = emails
-            .iter()
-            .map(|email| normalize_email(email))
-            .filter(|email| !email.is_empty())
-            .collect();
-        if emails.is_empty() {
-            return false;
-        }
-        let Some(provider) = self
-            .address_book_providers
-            .iter_mut()
-            .find(|(id, _)| id == source_id)
-            .map(|(_, provider)| provider)
-        else {
-            return false;
+        let person = Person {
+            id: PersonId(format!("person:{}", emails[0])),
+            display_name: person.display_name.clone(),
+            emails,
+            phones: person.phones.clone(),
         };
-        let write = AddressBookWrite {
-            source_id: source_id.to_string(),
-            display_name: display_name.to_string(),
-            emails: emails.to_vec(),
-            phones: phones.to_vec(),
-        };
-        if provider.create_entry(write.clone()).is_err() {
+        let mut book = self.address_book_session();
+        let wrote = book.create_person(&person, source_id);
+        self.restore_address_book_session(&mut book);
+        if !wrote {
             return false;
         }
         self.person_mail_index
             .insert_address_book_entry(AddressBookEntry {
                 source_id: source.id,
-                display_name: write.display_name,
-                emails: write.emails,
-                phones: write.phones,
+                display_name: person.display_name,
+                emails: person.emails,
+                phones: person.phones,
                 context: source.context,
             });
         true
@@ -358,12 +348,22 @@ impl HubController {
         let Some(draft) = self.new_person_draft.clone() else {
             return false;
         };
-        let wrote = self.create_person_on_address_book_source(
-            &draft.display_name,
-            &draft.emails,
-            &draft.phones,
-            &draft.source_id,
-        );
+        let emails: Vec<String> = draft
+            .emails
+            .iter()
+            .map(|email| normalize_email(email))
+            .filter(|email| !email.is_empty())
+            .collect();
+        if emails.is_empty() {
+            return false;
+        }
+        let person = Person {
+            id: PersonId(format!("person:{}", emails[0])),
+            display_name: draft.display_name,
+            emails,
+            phones: draft.phones,
+        };
+        let wrote = self.create_person_on_address_book_source(&person, &draft.source_id);
         if wrote {
             self.new_person_draft = None;
         }
@@ -5707,9 +5707,12 @@ mod tests {
         );
 
         assert!(hub.create_person_on_address_book_source(
-            "Ada Lovelace",
-            &["ada@work.example".to_string()],
-            &["+41791234567".to_string()],
+            &Person {
+                id: PersonId("person:ada@work.example".into()),
+                display_name: "Ada Lovelace".into(),
+                emails: vec!["ada@work.example".into()],
+                phones: vec!["+41791234567".into()],
+            },
             "work-book",
         ));
 
@@ -5803,15 +5806,21 @@ mod tests {
         let before = hub.person_mail_index().people().to_vec();
 
         assert!(!hub.create_person_on_address_book_source(
-            "Ada Lovelace",
-            &[],
-            &["+41791234567".to_string()],
+            &Person {
+                id: PersonId("person:".into()),
+                display_name: "Ada Lovelace".into(),
+                emails: Vec::new(),
+                phones: vec!["+41791234567".into()],
+            },
             "work-book",
         ));
         assert!(!hub.create_person_on_address_book_source(
-            "Ada Lovelace",
-            &["   ".to_string()],
-            &[],
+            &Person {
+                id: PersonId("person:".into()),
+                display_name: "Ada Lovelace".into(),
+                emails: vec!["   ".into()],
+                phones: Vec::new(),
+            },
             "work-book",
         ));
 
@@ -5938,9 +5947,12 @@ mod tests {
         );
 
         assert!(!hub.create_person_on_address_book_source(
-            "Ada Lovelace",
-            &["ada@work.example".to_string()],
-            &["+41791234567".to_string()],
+            &Person {
+                id: PersonId("person:ada@work.example".into()),
+                display_name: "Ada Lovelace".into(),
+                emails: vec!["ada@work.example".into()],
+                phones: vec!["+41791234567".into()],
+            },
             "work-book",
         ));
 
