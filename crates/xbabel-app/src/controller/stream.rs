@@ -126,6 +126,17 @@ impl Stream {
         self.context
     }
 
+    /// The rail icon that owns a **Conversation**. A Direct opens Chats.
+    pub(crate) fn icon_for(kind: ConversationKind) -> HubSection {
+        match kind {
+            ConversationKind::Direct => HubSection::Chats,
+            ConversationKind::Group
+            | ConversationKind::MeetingChat
+            | ConversationKind::Bot
+            | ConversationKind::Channel => HubSection::Chats,
+        }
+    }
+
     /// Unread **Conversation**s in the active **Context**. A **Channel** stays off.
     pub(crate) fn unread_conversations<'a>(
         &self,

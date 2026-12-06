@@ -2028,6 +2028,16 @@ mod tests {
     }
 
     #[test]
+    fn a_direct_names_chats() {
+        use xbabel_core::ConversationKind;
+
+        assert_eq!(
+            stream::Stream::icon_for(ConversationKind::Direct),
+            HubSection::Chats
+        );
+    }
+
+    #[test]
     fn choosing_an_unread_row_opens_chats_on_that_conversation() {
         use xbabel_core::{ChatLine, ConversationKind, SessionHealth};
 
