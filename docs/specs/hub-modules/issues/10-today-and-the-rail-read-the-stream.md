@@ -6,7 +6,7 @@
 
 **Touches:** `crates/xbabel-app/src/controller/today.rs`, `crates/xbabel-app/src/controller/mod.rs`
 
-**Status:** ready-for-agent
+**Status:** claimed
 
 - [ ] The **Hub** **Today** list is unread **Conversation**s. **Channel**s stay off that list. A row opens the icon the stream names: Group and **MeetingChat** open Groups, a Direct opens Chats.
 - [ ] The **Hub** rail badge is the unread sum the stream reports for that icon in the active **Context**. Zero shows no badge. The tray still adds **Conversation**s and **Channel**s across every **Context**.
