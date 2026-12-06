@@ -35,7 +35,7 @@ impl AddressBook {
             return false;
         };
         let normalized = xbabel_core::normalize_email(email);
-        if normalized.is_empty() {
+        if normalized.is_empty() || self.person_id_for_email(&normalized).is_some() {
             return false;
         }
         let person_id = PersonId(format!("person:{normalized}"));
@@ -44,6 +44,18 @@ impl AddressBook {
             .or_default()
             .push(directory_person.account_id.clone());
         true
+    }
+
+    fn person_id_for_email(&self, normalized_email: &str) -> Option<PersonId> {
+        self.people
+            .iter()
+            .find(|person| {
+                person
+                    .emails
+                    .iter()
+                    .any(|email| email == normalized_email)
+            })
+            .map(|person| person.id.clone())
     }
 
     /// **Account**s kept for this **Person**.
@@ -893,5 +905,24 @@ mod tests {
             book.kept_accounts(&PersonId("person:nia@org.example".into())),
             vec![account]
         );
+    }
+
+    #[test]
+    fn saving_a_directory_person_who_already_exists_does_not_keep_her_account() {
+        let person_id = PersonId("person:ada@work.example".into());
+        let mut book = AddressBook::holding(vec![Person {
+            id: person_id.clone(),
+            display_name: "Ada".into(),
+            emails: vec!["ada@work.example".into()],
+            phones: Vec::new(),
+        }]);
+
+        assert!(!book.save_directory_person(&xbabel_core::DirectoryPerson {
+            id: "ada-org".into(),
+            account_id: AccountId("teams-org".into()),
+            display_name: "Ada Lovelace".into(),
+            email: Some("Ada@Work.Example".into()),
+        }));
+        assert!(book.kept_accounts(&person_id).is_empty());
     }
 }
