@@ -3647,6 +3647,191 @@ mod tests {
     }
 
     #[test]
+    fn opening_a_conversation_writes_no_address_book_source() {
+        use std::sync::{Arc, Mutex};
+        use xbabel_core::{
+            AddressBookProvider, AddressBookSourceConfig, AddressBookSourceKind, AddressBookWrite,
+            DirectoryPerson,
+        };
+        use xbabel_teams::org_chat::TeamsOrgLibraryChat;
+
+        struct RecordingAddressBook {
+            account_id: AccountId,
+            writes: Arc<Mutex<Vec<AddressBookWrite>>>,
+        }
+
+        impl AddressBookProvider for RecordingAddressBook {
+            fn account_id(&self) -> &AccountId {
+                &self.account_id
+            }
+
+            fn list_entries(&self) -> Result<Vec<AddressBookEntry>, ProviderError> {
+                Ok(Vec::new())
+            }
+
+            fn create_entry(&mut self, write: AddressBookWrite) -> Result<(), ProviderError> {
+                self.writes.lock().expect("writes").push(write);
+                Ok(())
+            }
+        }
+
+        let org = AccountId("teams-org".into());
+        let config = HubConfig {
+            accounts: vec![AccountConfig {
+                id: org.clone(),
+                display_name: "Arbeit".into(),
+                provider: ProviderKind::TeamsOrg,
+                context: ContextKind::Work,
+            }],
+            address_book_sources: vec![AddressBookSourceConfig {
+                id: "work-book".into(),
+                account_id: org.clone(),
+                kind: AddressBookSourceKind::GraphContacts,
+                context: ContextKind::Work,
+                name: "Arbeit".into(),
+                enabled: true,
+                url: String::new(),
+                username: None,
+            }],
+            ..HubConfig::default()
+        };
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(config, Box::new(store)).expect("boot");
+        hub.person_mail_index_mut()
+            .ingest_address_book(vec![AddressBookEntry {
+                source_id: "work-book".into(),
+                display_name: "Ada".into(),
+                emails: vec!["ada@work.example".into()],
+                phones: Vec::new(),
+                context: ContextKind::Work,
+            }]);
+        let writes = Arc::new(Mutex::new(Vec::new()));
+        hub.attach_address_book_provider(
+            "work-book",
+            Box::new(RecordingAddressBook {
+                account_id: org.clone(),
+                writes: Arc::clone(&writes),
+            }),
+        );
+        hub.set_context_filter(ContextFilter::Work);
+        hub.open_personen();
+        let person_id = hub.personen_list()[0].person_id.clone();
+        hub.choose_personen_row(&person_id, 1_700_000_200);
+        hub.attach_org_library_chat(
+            TeamsOrgLibraryChat::connected(org, Vec::new())
+                .with_my_user_id("me-org")
+                .with_directory_hits(vec![DirectoryPerson {
+                    id: "ada-org".into(),
+                    account_id: AccountId("teams-org".into()),
+                    display_name: "Ada Lovelace".into(),
+                    email: Some("ada@work.example".into()),
+                }]),
+        );
+        hub.set_personen_search_text("Ada");
+
+        hub.open_person_chat_path(&AccountId("teams-org".into()))
+            .expect("open the 1:1");
+
+        assert!(writes.lock().expect("writes").is_empty());
+        assert_eq!(hub.person_mail_index().address_book_entries().len(), 1);
+    }
+
+    #[test]
+    fn placing_a_call_writes_no_address_book_source() {
+        use std::sync::{Arc, Mutex};
+        use xbabel_core::{
+            AddressBookProvider, AddressBookSourceConfig, AddressBookSourceKind, AddressBookWrite,
+            CallStartMedia, DirectoryPerson,
+        };
+        use xbabel_teams::org_chat::TeamsOrgLibraryChat;
+
+        struct RecordingAddressBook {
+            account_id: AccountId,
+            writes: Arc<Mutex<Vec<AddressBookWrite>>>,
+        }
+
+        impl AddressBookProvider for RecordingAddressBook {
+            fn account_id(&self) -> &AccountId {
+                &self.account_id
+            }
+
+            fn list_entries(&self) -> Result<Vec<AddressBookEntry>, ProviderError> {
+                Ok(Vec::new())
+            }
+
+            fn create_entry(&mut self, write: AddressBookWrite) -> Result<(), ProviderError> {
+                self.writes.lock().expect("writes").push(write);
+                Ok(())
+            }
+        }
+
+        let org = AccountId("teams-org".into());
+        let config = HubConfig {
+            accounts: vec![AccountConfig {
+                id: org.clone(),
+                display_name: "Arbeit".into(),
+                provider: ProviderKind::TeamsOrg,
+                context: ContextKind::Work,
+            }],
+            address_book_sources: vec![AddressBookSourceConfig {
+                id: "work-book".into(),
+                account_id: org.clone(),
+                kind: AddressBookSourceKind::GraphContacts,
+                context: ContextKind::Work,
+                name: "Arbeit".into(),
+                enabled: true,
+                url: String::new(),
+                username: None,
+            }],
+            ..HubConfig::default()
+        };
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(config, Box::new(store)).expect("boot");
+        hub.person_mail_index_mut()
+            .ingest_address_book(vec![AddressBookEntry {
+                source_id: "work-book".into(),
+                display_name: "Ada".into(),
+                emails: vec!["ada@work.example".into()],
+                phones: Vec::new(),
+                context: ContextKind::Work,
+            }]);
+        let writes = Arc::new(Mutex::new(Vec::new()));
+        hub.attach_address_book_provider(
+            "work-book",
+            Box::new(RecordingAddressBook {
+                account_id: org.clone(),
+                writes: Arc::clone(&writes),
+            }),
+        );
+        hub.set_context_filter(ContextFilter::Work);
+        hub.open_personen();
+        let person_id = hub.personen_list()[0].person_id.clone();
+        hub.choose_personen_row(&person_id, 1_700_000_200);
+        hub.note_live_session(org.clone(), 9222);
+        hub.attach_org_library_chat(
+            TeamsOrgLibraryChat::connected(org.clone(), Vec::new())
+                .with_my_user_id("me-org")
+                .with_directory_hits(vec![DirectoryPerson {
+                    id: "ada-org".into(),
+                    account_id: org.clone(),
+                    display_name: "Ada Lovelace".into(),
+                    email: Some("ada@work.example".into()),
+                }]),
+        );
+        hub.attach_call_provider(Box::new(ReadyCall {
+            account_id: org.clone(),
+            state: None,
+        }));
+        hub.set_personen_search_text("Ada");
+
+        hub.place_person_call_path(&org, CallStartMedia::Audio)
+            .expect("place the call");
+
+        assert!(writes.lock().expect("writes").is_empty());
+        assert_eq!(hub.person_mail_index().address_book_entries().len(), 1);
+    }
+
+    #[test]
     fn chat_reports_the_used_account_to_the_address_book() {
         use xbabel_core::DirectoryPerson;
         use xbabel_teams::org_chat::TeamsOrgLibraryChat;
