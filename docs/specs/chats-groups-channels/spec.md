@@ -1,6 +1,6 @@
 # Feature Spec: Chats, Groups, and Channels
 
-**Status:** ready-for-agent
+**Status:** done
 
 ## Problem Statement
 
