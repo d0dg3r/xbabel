@@ -719,11 +719,12 @@ impl HubController {
                 visible: false,
             });
         }
-        let accounts = self
-            .chat_providers
+        let mut accounts: Vec<super::search::SearchAccount> = self
+            .config
+            .accounts
             .iter()
-            .map(|provider| {
-                let account_id = provider.account_id().clone();
+            .map(|account| {
+                let account_id = account.id.clone();
                 super::search::SearchAccount {
                     label: self.account_display_name(&account_id),
                     offers_audio: self.account_offers_person_audio(&account_id),
@@ -735,6 +736,24 @@ impl HubController {
                 }
             })
             .collect();
+        for provider in &self.chat_providers {
+            let account_id = provider.account_id().clone();
+            if accounts
+                .iter()
+                .any(|account| account.account_id == account_id)
+            {
+                continue;
+            }
+            accounts.push(super::search::SearchAccount {
+                label: self.account_display_name(&account_id),
+                offers_audio: self.account_offers_person_audio(&account_id),
+                offers_video: self.account_offers_person_video(&account_id),
+                in_context: self
+                    .context_filter
+                    .matches(self.account_context(&account_id)),
+                account_id,
+            });
+        }
         let directs = self
             .cached_conversations
             .iter()
