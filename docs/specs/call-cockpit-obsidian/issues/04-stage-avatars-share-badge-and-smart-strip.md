@@ -7,10 +7,10 @@
 
 **Blocked by:** 01, 03
 
-**Status:** ready-for-agent
+**Status:** done
 
 **Touches:** `crates/xbabel-app/src/ui_call_cockpit.rs`, `crates/xbabel-app/src/controller/call_cockpit.rs`
 
-- [ ] A unit/Hub-seam test verifies monogram initial extraction and smart camera-strip mode selection (`VideoTiles`, `CompactChips`, `Collapsed`) for remote video on/off and collapsed states.
-- [ ] `crates/xbabel-app/src/ui_call_cockpit.rs` renders monogram avatars on camera-off tiles, the floating top-left share pill with stop action, and the smart collapsible camera strip.
-- [ ] `./scripts/check-agent-guardrails.sh` and `./scripts/quality-gate.sh` are green.
+- [x] A unit/Hub-seam test verifies monogram initial extraction and smart camera-strip mode selection (`VideoTiles`, `CompactChips`, `Collapsed`) for remote video on/off and collapsed states.
+- [x] `crates/xbabel-app/src/ui_call_cockpit.rs` renders monogram avatars on camera-off tiles, the floating top-left share pill with stop action, and the smart collapsible camera strip.
+- [x] `./scripts/check-agent-guardrails.sh` and `./scripts/quality-gate.sh` are green.

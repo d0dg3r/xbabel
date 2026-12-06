@@ -73,6 +73,41 @@ fn media_stage_sections(vm: &controller::CallStageViewModel) -> Vec<MediaStageSe
     }
 }
 
+pub(crate) fn call_participant_monogram(display_name: &str) -> String {
+    let mut parts = display_name.split_whitespace();
+    let first = parts.next().and_then(|word| word.chars().next());
+    let second = parts.next().and_then(|word| word.chars().next());
+    match (first, second) {
+        (Some(a), Some(b)) => format!("{}{}", a.to_uppercase(), b.to_uppercase()),
+        (Some(a), None) => {
+            let mut chars = display_name.trim().chars();
+            let first = chars.next().unwrap_or(a);
+            match chars.next() {
+                Some(b) => format!("{}{}", first.to_uppercase(), b.to_uppercase()),
+                None => first.to_uppercase().to_string(),
+            }
+        }
+        _ => "?".to_string(),
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum CameraStripMode {
+    VideoTiles,
+    CompactChips,
+    Collapsed,
+}
+
+pub(crate) fn camera_strip_mode(any_remote_video_live: bool, collapsed: bool) -> CameraStripMode {
+    if collapsed {
+        CameraStripMode::Collapsed
+    } else if any_remote_video_live {
+        CameraStripMode::VideoTiles
+    } else {
+        CameraStripMode::CompactChips
+    }
+}
+
 pub(crate) fn call_health_status_role(
     level: xbabel_core::NetworkLevel,
 ) -> Option<surface::StatusRole> {
@@ -737,6 +772,9 @@ impl XbabelHubView {
         self.camera_picker_open = popovers.camera_open;
         self.share_picker_open = popovers.share_open;
         self.call_people_popover_open = popovers.people_open;
+        if action == CallDockAction::HangUp {
+            self.camera_strip_collapsed = false;
+        }
         if sync_pictures {
             self.sync_call_pictures(cx);
         }
@@ -756,6 +794,7 @@ impl XbabelHubView {
         let picker_id = account_id.clone();
         let select_cam_id = account_id.clone();
         let share_toggle_id = account_id.clone();
+        let share_pill_stop_id = account_id.clone();
         let share_portal_screen_id = account_id.clone();
         let share_portal_window_id = account_id.clone();
         let share_source_account_id = account_id.clone();
@@ -1321,50 +1360,255 @@ impl XbabelHubView {
             .border_1()
             .border_color(surface_rgba(calls_surface.border_default));
 
+        let avatar_bg = surface_rgba(surface::ObsidianElevation::Elevated.color());
+        let avatar_border = surface_rgba(calls_surface.border_default);
+        let live_status_dot = surface_rgba(surface::PresenceStatusRole::Online.color());
+        let off_status_dot = surface_rgba(surface::PresenceStatusRole::Offline.color());
+        let strip_hover_bg = surface_rgba(surface::ObsidianElevation::SubtleHover.color());
+
         if let Some(vm) = stage_vm {
             for section in media_stage_sections(&vm) {
                 match section {
                     MediaStageSection::CompactCameraStrip => {
-                        stage = stage.child(
-                            h_flex()
+                        let any_remote_video_live = vm
+                            .remote_tiles
+                            .iter()
+                            .any(|tile| self.call_pictures.live(&tile.video_key, now).is_some());
+                        let strip_mode =
+                            camera_strip_mode(any_remote_video_live, self.camera_strip_collapsed);
+                        let collapse_label = self.hub.call_strip_collapse_label();
+                        let expand_label = self.hub.call_strip_expand_label();
+                        let strip_el = match strip_mode {
+                            CameraStripMode::VideoTiles => h_flex()
                                 .id("call-camera-strip")
                                 .h(px(108.))
                                 .flex_shrink_0()
+                                .items_center()
+                                .justify_between()
                                 .gap_2()
-                                .children(vm.remote_tiles.iter().map(|tile| {
-                                    let tile_image = self.call_pictures.live(&tile.video_key, now);
-                                    div()
-                                        .relative()
-                                        .w(px(176.))
-                                        .h(px(96.))
-                                        .rounded_md()
-                                        .overflow_hidden()
-                                        .bg(surface_rgba(calls_surface.tile_bg))
-                                        .border_1()
-                                        .border_color(surface_rgba(calls_surface.border_subtle))
-                                        .when_some(tile_image, |box_el, image| {
-                                            box_el.child(
+                                .child(h_flex().flex_1().min_w_0().items_center().gap_2().children(
+                                    vm.remote_tiles.iter().map(|tile| {
+                                        let tile_image =
+                                            self.call_pictures.live(&tile.video_key, now);
+                                        let has_live_video = tile_image.is_some();
+                                        let monogram = call_participant_monogram(&tile.display_name);
+                                        div()
+                                            .relative()
+                                            .w(px(176.))
+                                            .h(px(96.))
+                                            .rounded_md()
+                                            .overflow_hidden()
+                                            .bg(surface_rgba(calls_surface.tile_bg))
+                                            .border_1()
+                                            .border_color(border_subtle)
+                                            .child(if let Some(image) = tile_image {
                                                 img(ImageSource::Render(image))
                                                     .size_full()
-                                                    .object_fit(ObjectFit::Cover),
+                                                    .object_fit(ObjectFit::Cover)
+                                                    .into_any_element()
+                                            } else {
+                                                div()
+                                                    .size_full()
+                                                    .flex()
+                                                    .items_center()
+                                                    .justify_center()
+                                                    .child(
+                                                        div()
+                                                            .size(px(36.))
+                                                            .rounded_full()
+                                                            .bg(avatar_bg)
+                                                            .border_1()
+                                                            .border_color(avatar_border)
+                                                            .flex()
+                                                            .items_center()
+                                                            .justify_center()
+                                                            .text_size(px(13.))
+                                                            .font_weight(FontWeight::SEMIBOLD)
+                                                            .text_color(icon_primary)
+                                                            .child(monogram),
+                                                    )
+                                                    .into_any_element()
+                                            })
+                                            .child(
+                                                h_flex()
+                                                    .absolute()
+                                                    .left_1()
+                                                    .bottom_1()
+                                                    .items_center()
+                                                    .gap_1()
+                                                    .px_1p5()
+                                                    .py_0p5()
+                                                    .rounded_full()
+                                                    .bg(surface_rgba(
+                                                        calls_surface.overlay_chip_bg,
+                                                    ))
+                                                    .border_1()
+                                                    .border_color(border_subtle)
+                                                    .child(
+                                                        div()
+                                                            .size(px(6.))
+                                                            .flex_none()
+                                                            .rounded_full()
+                                                            .bg(if has_live_video {
+                                                                live_status_dot
+                                                            } else {
+                                                                off_status_dot
+                                                            }),
+                                                    )
+                                                    .child(Self::shell_text(
+                                                        meta,
+                                                        tile.display_name.clone(),
+                                                    )),
                                             )
+                                    }),
+                                ))
+                                .child(
+                                    div()
+                                        .id("call-camera-strip-toggle")
+                                        .flex()
+                                        .flex_none()
+                                        .items_center()
+                                        .justify_center()
+                                        .size(px(28.))
+                                        .rounded_md()
+                                        .cursor_pointer()
+                                        .border_1()
+                                        .border_color(border_subtle)
+                                        .hover(move |s| s.bg(strip_hover_bg))
+                                        .tooltip(move |window, cx| {
+                                            gpui_kit::component::tooltip::Tooltip::new(
+                                                collapse_label,
+                                            )
+                                            .build(window, cx)
                                         })
+                                        .on_click(cx.listener(|this, _, _, cx| {
+                                            this.camera_strip_collapsed = true;
+                                            cx.notify();
+                                        }))
                                         .child(
-                                            div()
-                                                .absolute()
-                                                .left_1()
-                                                .bottom_1()
-                                                .px_1p5()
-                                                .py_0p5()
-                                                .rounded_sm()
-                                                .bg(surface_rgba(calls_surface.overlay_chip_bg))
+                                            svg()
+                                                .path(surface::LucideIcon::ChevronUp.asset_path())
+                                                .size(px(14.))
+                                                .text_color(icon_secondary),
+                                        ),
+                                )
+                                .into_any_element(),
+                            CameraStripMode::CompactChips => h_flex()
+                                .id("call-camera-strip")
+                                .h(px(36.))
+                                .flex_shrink_0()
+                                .items_center()
+                                .justify_between()
+                                .gap_2()
+                                .child(
+                                    h_flex().flex_1().min_w_0().items_center().gap_1p5().children(
+                                        vm.remote_tiles.iter().map(|tile| {
+                                            let monogram =
+                                                call_participant_monogram(&tile.display_name);
+                                            h_flex()
+                                                .h(px(30.))
+                                                .px_2()
+                                                .gap_1p5()
+                                                .items_center()
+                                                .rounded_full()
+                                                .bg(surface_rgba(calls_surface.card_bg))
+                                                .border_1()
+                                                .border_color(border_subtle)
+                                                .child(
+                                                    div()
+                                                        .size(px(20.))
+                                                        .flex_none()
+                                                        .rounded_full()
+                                                        .bg(surface_rgba(calls_surface.tile_bg))
+                                                        .border_1()
+                                                        .border_color(avatar_border)
+                                                        .flex()
+                                                        .items_center()
+                                                        .justify_center()
+                                                        .text_size(px(10.))
+                                                        .font_weight(FontWeight::SEMIBOLD)
+                                                        .text_color(icon_primary)
+                                                        .child(monogram),
+                                                )
                                                 .child(Self::shell_text(
                                                     meta,
                                                     tile.display_name.clone(),
-                                                )),
-                                        )
-                                })),
-                        );
+                                                ))
+                                        }),
+                                    ),
+                                )
+                                .child(
+                                    div()
+                                        .id("call-camera-strip-toggle")
+                                        .flex()
+                                        .flex_none()
+                                        .items_center()
+                                        .justify_center()
+                                        .size(px(28.))
+                                        .rounded_md()
+                                        .cursor_pointer()
+                                        .border_1()
+                                        .border_color(border_subtle)
+                                        .hover(move |s| s.bg(strip_hover_bg))
+                                        .tooltip(move |window, cx| {
+                                            gpui_kit::component::tooltip::Tooltip::new(
+                                                collapse_label,
+                                            )
+                                            .build(window, cx)
+                                        })
+                                        .on_click(cx.listener(|this, _, _, cx| {
+                                            this.camera_strip_collapsed = true;
+                                            cx.notify();
+                                        }))
+                                        .child(
+                                            svg()
+                                                .path(surface::LucideIcon::ChevronUp.asset_path())
+                                                .size(px(14.))
+                                                .text_color(icon_secondary),
+                                        ),
+                                )
+                                .into_any_element(),
+                            CameraStripMode::Collapsed => h_flex()
+                                .id("call-camera-strip")
+                                .flex_shrink_0()
+                                .items_center()
+                                .justify_end()
+                                .child(
+                                    h_flex()
+                                        .id("call-camera-strip-toggle")
+                                        .h(px(26.))
+                                        .px_2p5()
+                                        .gap_1p5()
+                                        .items_center()
+                                        .rounded_full()
+                                        .bg(surface_rgba(calls_surface.card_bg))
+                                        .border_1()
+                                        .border_color(border_subtle)
+                                        .cursor_pointer()
+                                        .hover(move |s| s.bg(strip_hover_bg))
+                                        .tooltip(move |window, cx| {
+                                            gpui_kit::component::tooltip::Tooltip::new(expand_label)
+                                                .build(window, cx)
+                                        })
+                                        .on_click(cx.listener(|this, _, _, cx| {
+                                            this.camera_strip_collapsed = false;
+                                            cx.notify();
+                                        }))
+                                        .child(Self::shell_text(
+                                            meta,
+                                            self.hub
+                                                .call_strip_participants_label(vm.remote_tiles.len()),
+                                        ))
+                                        .child(
+                                            svg()
+                                                .path(surface::LucideIcon::ChevronDown.asset_path())
+                                                .size(px(14.))
+                                                .text_color(icon_secondary),
+                                        ),
+                                )
+                                .into_any_element(),
+                        };
+                        stage = stage.child(strip_el);
                     }
                     MediaStageSection::LargeSharedScreen => {
                         if let Some(ref share) = vm.shared_screen {
@@ -1378,9 +1622,12 @@ impl XbabelHubView {
                                     share.sharer_name
                                 )
                             };
+                            let stop_label = self.hub.calls_stop_share_label();
+                            let stop_account_id = share_pill_stop_id.clone();
                             stage = stage.child(
-                                v_flex()
+                                div()
                                     .id("call-shared-screen-stage")
+                                    .relative()
                                     .flex_1()
                                     .min_h(px(220.))
                                     .rounded_md()
@@ -1388,16 +1635,77 @@ impl XbabelHubView {
                                     .bg(surface_rgba(calls_surface.stage_bg))
                                     .border_1()
                                     .border_color(surface_rgba(calls_surface.border_default))
-                                    .child(
-                                        div().px_2().py_1().child(Self::shell_text(meta, heading)),
-                                    )
                                     .when_some(screen_image, |box_el, image| {
                                         box_el.child(
                                             img(ImageSource::Render(image))
                                                 .size_full()
                                                 .object_fit(ObjectFit::Contain),
                                         )
-                                    }),
+                                    })
+                                    .child(
+                                        h_flex()
+                                            .id("call-share-live-pill")
+                                            .occlude()
+                                            .absolute()
+                                            .top_3()
+                                            .left_3()
+                                            .items_center()
+                                            .gap_2()
+                                            .px_2p5()
+                                            .py_1()
+                                            .rounded_full()
+                                            .bg(surface_rgba(calls_surface.floating_dock_bg))
+                                            .border_1()
+                                            .border_color(surface_rgba(
+                                                calls_surface.border_default,
+                                            ))
+                                            .child(
+                                                div()
+                                                    .id("call-share-live-pill-dot")
+                                                    .size(px(7.))
+                                                    .flex_none()
+                                                    .rounded_full()
+                                                    .bg(share_live_dot),
+                                            )
+                                            .child(Self::shell_text(meta, heading))
+                                            .when(share.is_local, |pill| {
+                                                pill.child(
+                                                    div()
+                                                        .id("call-share-pill-stop")
+                                                        .flex()
+                                                        .items_center()
+                                                        .justify_center()
+                                                        .size(px(20.))
+                                                        .rounded_full()
+                                                        .cursor_pointer()
+                                                        .hover(move |s| s.bg(button_hover_bg))
+                                                        .tooltip(move |window, cx| {
+                                                            gpui_kit::component::tooltip::Tooltip::new(
+                                                                stop_label,
+                                                            )
+                                                            .build(window, cx)
+                                                        })
+                                                        .on_click(cx.listener(
+                                                            move |this, _, _, cx| {
+                                                                this.apply_call_dock_action(
+                                                                    &stop_account_id,
+                                                                    CallDockAction::ToggleScreenShare,
+                                                                    cx,
+                                                                );
+                                                            },
+                                                        ))
+                                                        .child(
+                                                            svg()
+                                                                .path(
+                                                                    surface::LucideIcon::Close
+                                                                        .asset_path(),
+                                                                )
+                                                                .size(px(12.))
+                                                                .text_color(icon_primary),
+                                                        ),
+                                                )
+                                            }),
+                                    ),
                             );
                         }
                     }
@@ -1410,6 +1718,8 @@ impl XbabelHubView {
                                 .gap_3()
                                 .children(vm.remote_tiles.iter().map(|tile| {
                                     let tile_image = self.call_pictures.live(&tile.video_key, now);
+                                    let has_live_video = tile_image.is_some();
+                                    let monogram = call_participant_monogram(&tile.display_name);
                                     div()
                                         .relative()
                                         .flex_1()
@@ -1419,25 +1729,61 @@ impl XbabelHubView {
                                         .overflow_hidden()
                                         .bg(surface_rgba(calls_surface.tile_bg))
                                         .border_1()
-                                        .border_color(surface_rgba(calls_surface.border_subtle))
-                                        .when_some(tile_image, |box_el, image| {
-                                            box_el.child(
-                                                img(ImageSource::Render(image))
-                                                    .size_full()
-                                                    .object_fit(ObjectFit::Cover),
-                                            )
+                                        .border_color(border_subtle)
+                                        .child(if let Some(image) = tile_image {
+                                            img(ImageSource::Render(image))
+                                                .size_full()
+                                                .object_fit(ObjectFit::Cover)
+                                                .into_any_element()
+                                        } else {
+                                            div()
+                                                .size_full()
+                                                .flex()
+                                                .items_center()
+                                                .justify_center()
+                                                .child(
+                                                    div()
+                                                        .size(px(64.))
+                                                        .rounded_full()
+                                                        .bg(avatar_bg)
+                                                        .border_1()
+                                                        .border_color(avatar_border)
+                                                        .flex()
+                                                        .items_center()
+                                                        .justify_center()
+                                                        .text_size(px(22.))
+                                                        .font_weight(FontWeight::SEMIBOLD)
+                                                        .text_color(icon_primary)
+                                                        .child(monogram),
+                                                )
+                                                .into_any_element()
                                         })
                                         .child(
-                                            div()
+                                            h_flex()
                                                 .absolute()
                                                 .left_2()
                                                 .bottom_2()
-                                                .px_2()
+                                                .items_center()
+                                                .gap_1p5()
+                                                .px_2p5()
                                                 .py_1()
-                                                .rounded_sm()
+                                                .rounded_full()
                                                 .bg(surface_rgba(calls_surface.overlay_chip_bg))
+                                                .border_1()
+                                                .border_color(border_subtle)
+                                                .child(
+                                                    div()
+                                                        .size(px(6.))
+                                                        .flex_none()
+                                                        .rounded_full()
+                                                        .bg(if has_live_video {
+                                                            live_status_dot
+                                                        } else {
+                                                            off_status_dot
+                                                        }),
+                                                )
                                                 .child(Self::shell_text(
-                                                    body,
+                                                    meta,
                                                     tile.display_name.clone(),
                                                 )),
                                         )
@@ -2339,5 +2685,30 @@ mod tests {
         assert!(!popovers.share_open);
         assert!(!popovers.people_open);
         assert!(hub.call_banner().is_none());
+    }
+
+    #[test]
+    fn call_participant_monogram_extracts_initials_with_fallback() {
+        use super::call_participant_monogram;
+
+        assert_eq!(call_participant_monogram("Jo Example"), "JM");
+        assert_eq!(call_participant_monogram("  Ada   Lovelace Byron "), "AL");
+        assert_eq!(call_participant_monogram("Ada"), "AD");
+        assert_eq!(call_participant_monogram("a"), "A");
+        assert_eq!(call_participant_monogram("   "), "?");
+        assert_eq!(call_participant_monogram(""), "?");
+    }
+
+    #[test]
+    fn camera_strip_mode_selects_video_tiles_compact_chips_or_collapsed() {
+        use super::{CameraStripMode, camera_strip_mode};
+
+        assert_eq!(camera_strip_mode(true, false), CameraStripMode::VideoTiles);
+        assert_eq!(
+            camera_strip_mode(false, false),
+            CameraStripMode::CompactChips
+        );
+        assert_eq!(camera_strip_mode(true, true), CameraStripMode::Collapsed);
+        assert_eq!(camera_strip_mode(false, true), CameraStripMode::Collapsed);
     }
 }

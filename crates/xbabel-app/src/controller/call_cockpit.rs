@@ -282,6 +282,27 @@ impl HubController {
         }
     }
 
+    pub fn call_strip_collapse_label(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => "Teilnehmerleiste einklappen",
+            InterfaceLanguage::English => "Collapse participant strip",
+        }
+    }
+
+    pub fn call_strip_expand_label(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => "Teilnehmerleiste ausklappen",
+            InterfaceLanguage::English => "Expand participant strip",
+        }
+    }
+
+    pub fn call_strip_participants_label(&self, count: usize) -> String {
+        match self.interface_language {
+            InterfaceLanguage::German => format!("Teilnehmer ({count})"),
+            InterfaceLanguage::English => format!("Participants ({count})"),
+        }
+    }
+
     pub fn send_call_chat_text(&mut self, text: &str) -> Result<(), ProviderError> {
         let conversation_id = self
             .active_call_conversation_id
@@ -1672,5 +1693,21 @@ mod tests {
         hub.resolve_interface_language("en");
         let en = hub.call_cockpit_mails(1_700_000_100);
         assert_eq!(en.empty_notice.as_deref(), Some("No Mails in cache."));
+    }
+
+    #[test]
+    fn call_strip_labels_follow_interface_language() {
+        let (mut hub, _org) = hub_with_active_org_call();
+        assert_eq!(
+            hub.call_strip_collapse_label(),
+            "Teilnehmerleiste einklappen"
+        );
+        assert_eq!(hub.call_strip_expand_label(), "Teilnehmerleiste ausklappen");
+        assert_eq!(hub.call_strip_participants_label(3), "Teilnehmer (3)");
+
+        hub.resolve_interface_language("en");
+        assert_eq!(hub.call_strip_collapse_label(), "Collapse participant strip");
+        assert_eq!(hub.call_strip_expand_label(), "Expand participant strip");
+        assert_eq!(hub.call_strip_participants_label(3), "Participants (3)");
     }
 }
