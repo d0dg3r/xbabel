@@ -1518,7 +1518,11 @@ impl HubController {
     }
 
     /// «Weitere laden…» when a visible Account still has an older page under the cap.
+    /// Channels does not page the Conversation archive.
     pub fn load_more_conversations_label(&self) -> Option<&'static str> {
+        if self.section == HubSection::Channels {
+            return None;
+        }
         let offered = self
             .chat_providers
             .iter()
@@ -2074,6 +2078,7 @@ impl HubController {
                     conversation_id: conversation.id.clone(),
                     lines: Vec::new(),
                 });
+                self.remember_open_row_slot();
                 self.chat_error = None;
                 Ok((conversation, participant))
             }
@@ -2371,7 +2376,7 @@ impl HubController {
         }
     }
 
-    fn remember_open_row(&mut self) {
+    fn remember_open_row_slot(&mut self) {
         let Some(open) = self.open_thread.clone() else {
             return;
         };
@@ -2381,6 +2386,10 @@ impl HubController {
         if let Some(slot) = self.remembered_open_mut(owner) {
             *slot = Some(open);
         }
+    }
+
+    fn remember_open_row(&mut self) {
+        self.remember_open_row_slot();
         self.publish_active_icon_open();
     }
 
@@ -3034,6 +3043,8 @@ impl HubController {
         let mut stored = channel;
         stored.unread_count = 0;
         let _ = self.store.upsert_channel(&stored);
+        self.selected_conversation_account = Some(stored.account_id.clone());
+        self.selected_conversation_id = Some(channel_id.to_string());
         self.open_thread = Some(OpenThread {
             conversation_id: channel_id.to_string(),
             lines,
@@ -3582,6 +3593,14 @@ impl HubController {
     }
 
     pub fn can_place_call(&self, conversation_id: &str) -> bool {
+        self.conversation_for(conversation_id)
+            .is_some_and(|chat| chat.kind == ConversationKind::Direct)
+            && self.conversation_call_ready(conversation_id)
+    }
+
+    /// Whether a **Conversation** can be dialed onto the Calls surface.
+    /// Anrufen and Video are offered only for a Direct; a Group can still be placed.
+    fn conversation_call_ready(&self, conversation_id: &str) -> bool {
         let Some(chat) = self.conversation_for(conversation_id) else {
             return false;
         };
@@ -3661,7 +3680,7 @@ impl HubController {
             self.chat_error = Some(message.clone());
             return Err(ProviderError::new(message));
         }
-        if !self.can_place_call(conversation_id) {
+        if !self.conversation_call_ready(conversation_id) {
             return Err(ProviderError::new(
                 self.settings_call_only_teams_org_direct(),
             ));
@@ -9993,6 +10012,61 @@ mod tests {
     }
 
     #[test]
+    fn opening_a_channel_selects_that_row_for_j_and_k() {
+        let work = AccountId("teams:org:1".into());
+        let config = HubConfig {
+            accounts: vec![AccountConfig {
+                id: work.clone(),
+                display_name: "Arbeit".into(),
+                provider: ProviderKind::TeamsOrg,
+                context: ContextKind::Work,
+            }],
+            ..HubConfig::default()
+        };
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(config, Box::new(store)).expect("boot");
+        let channel = |id: &str, title: &str| ChannelSummary {
+            id: id.into(),
+            account_id: work.clone(),
+            title: title.into(),
+            unread_count: 0,
+            latest_line: String::new(),
+        };
+        hub.attach_org_library_chat(
+            TeamsOrgLibraryChat::connected_with_channels(
+                work.clone(),
+                vec![ConversationSummary {
+                    id: "ada".into(),
+                    account_id: work.clone(),
+                    context: ContextKind::Work,
+                    kind: ConversationKind::Direct,
+                    title: "Ada".into(),
+                    unread_count: 0,
+                    latest_line: String::new(),
+                    presence: None,
+                    direct_participant_email: None,
+                    direct_participant_id: None,
+                }],
+                vec![
+                    channel("general", "General"),
+                    channel("ops", "Ops"),
+                    channel("random", "Random"),
+                ],
+            )
+            .with_conversation_messages("ada", vec![ChatLine::plain("m-ada", "hi")], 1)
+            .with_conversation_messages("ops", vec![ChatLine::plain("m-ops", "notes")], 2),
+        );
+        hub.refresh_live_inbox();
+        hub.set_section(HubSection::Chats);
+        hub.open_conversation("ada").expect("select a Conversation");
+        hub.set_section(HubSection::Channels);
+        hub.open_channel("ops").expect("open Ops");
+
+        assert!(hub.step_chat_selection_by_key("j", false));
+        assert_eq!(hub.selected_conversation_id(), Some("random"));
+    }
+
+    #[test]
     fn chat_list_row_exposes_provider_micro_icon_presence_unread_and_selected_state() {
         let slack = AccountId("slack:1".into());
         let config = HubConfig {
@@ -10484,6 +10558,85 @@ mod tests {
         hub.set_section(HubSection::Channels);
         assert!(!hub.step_chat_selection_by_key("k", false));
         assert_eq!(hub.selected_conversation_id(), None);
+    }
+
+    #[test]
+    fn context_inspector_withholds_call_on_a_group() {
+        let work = AccountId("teams:org:1".into());
+        let config = HubConfig {
+            accounts: vec![AccountConfig {
+                id: work.clone(),
+                display_name: "Arbeit".into(),
+                provider: ProviderKind::TeamsOrg,
+                context: ContextKind::Work,
+            }],
+            ..HubConfig::default()
+        };
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(config, Box::new(store)).expect("boot");
+        let row = |id: &str, kind: ConversationKind| ConversationSummary {
+            id: id.into(),
+            account_id: work.clone(),
+            context: ContextKind::Work,
+            kind,
+            title: id.into(),
+            unread_count: 0,
+            latest_line: String::new(),
+            presence: None,
+            direct_participant_email: None,
+            direct_participant_id: None,
+        };
+        hub.attach_org_library_chat(
+            TeamsOrgLibraryChat::connected_with_channels(
+                work.clone(),
+                vec![
+                    row("ada", ConversationKind::Direct),
+                    row("fam", ConversationKind::Group),
+                    row("meet", ConversationKind::MeetingChat),
+                ],
+                vec![ChannelSummary {
+                    id: "ops".into(),
+                    account_id: work.clone(),
+                    title: "Ops".into(),
+                    unread_count: 0,
+                    latest_line: String::new(),
+                }],
+            )
+            .with_conversation_messages("ada", vec![ChatLine::plain("m-ada", "hi")], 1)
+            .with_conversation_messages("fam", vec![ChatLine::plain("m-fam", "hi")], 2)
+            .with_conversation_messages("meet", vec![ChatLine::plain("m-meet", "hi")], 3)
+            .with_conversation_messages("ops", vec![ChatLine::plain("m-ops", "hi")], 4),
+        );
+        hub.refresh_live_inbox();
+        hub.set_section(HubSection::Groups);
+        hub.open_conversation("fam").expect("open Group");
+        let group = hub
+            .open_context_inspector(1_700_000_000)
+            .expect("inspector");
+        assert!(!group.can_call);
+        assert!(!hub.can_place_call("fam"));
+
+        hub.open_conversation("meet").expect("open MeetingChat");
+        let meeting = hub
+            .open_context_inspector(1_700_000_000)
+            .expect("inspector");
+        assert!(!meeting.can_call);
+        assert!(!hub.can_place_call("meet"));
+
+        hub.set_section(HubSection::Channels);
+        hub.open_channel("ops").expect("open Channel");
+        let channel = hub
+            .open_context_inspector(1_700_000_000)
+            .expect("inspector");
+        assert!(!channel.can_call);
+        assert!(!hub.can_place_call("ops"));
+
+        hub.set_section(HubSection::Chats);
+        hub.open_conversation("ada").expect("open Direct");
+        let direct = hub
+            .open_context_inspector(1_700_000_000)
+            .expect("inspector");
+        assert!(direct.can_call);
     }
 
     #[test]

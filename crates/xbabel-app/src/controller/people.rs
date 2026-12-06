@@ -709,8 +709,17 @@ impl HubController {
         self.neuer_chat_directory_hits.clear();
     }
 
+    /// **Neuer Chat** stays on Chats and on Calls. Groups and Channels do not gain it.
+    pub fn conversation_list_shows_neuer_chat(&self) -> bool {
+        matches!(self.section, HubSection::Chats | HubSection::Calls)
+    }
+
     /// Replace the conversation list with **Neuer Chat**. Does not write a **Person**.
+    /// Groups and Channels do not open it. The button is painted only on Chats and Calls.
     pub fn begin_neuer_chat(&mut self) {
+        if matches!(self.section, HubSection::Groups | HubSection::Channels) {
+            return;
+        }
         self.neuer_chat_open = true;
         self.person_sheet = None;
     }
@@ -3984,6 +3993,29 @@ mod tests {
     }
 
     #[test]
+    fn neuer_chat_stays_on_chats_and_calls_and_is_absent_on_groups_and_channels() {
+        let mut hub = boot_hub();
+
+        hub.set_section(HubSection::Chats);
+        hub.begin_neuer_chat();
+        assert!(hub.neuer_chat_replaces_conversation_list());
+        hub.cancel_neuer_chat();
+
+        hub.set_section(HubSection::Calls);
+        hub.begin_neuer_chat();
+        assert!(hub.neuer_chat_replaces_conversation_list());
+        hub.cancel_neuer_chat();
+
+        hub.set_section(HubSection::Groups);
+        hub.begin_neuer_chat();
+        assert!(!hub.neuer_chat_replaces_conversation_list());
+
+        hub.set_section(HubSection::Channels);
+        hub.begin_neuer_chat();
+        assert!(!hub.neuer_chat_replaces_conversation_list());
+    }
+
+    #[test]
     fn people_search_is_offered_on_chats_and_calls_and_absent_on_groups_and_channels() {
         let mut hub = boot_hub();
 
@@ -4101,6 +4133,72 @@ mod tests {
             .find(|chat| chat.id == conversation_id)
             .expect("Direct row");
         assert_eq!(opened.kind, ConversationKind::Direct);
+    }
+
+    #[test]
+    fn opening_a_directory_person_replaces_the_direct_chats_remembers() {
+        use xbabel_core::{ChatLine, ConversationKind, ConversationSummary, DirectoryPerson};
+        use xbabel_teams::org_chat::TeamsOrgLibraryChat;
+
+        let org = AccountId("teams-org".into());
+        let config = HubConfig {
+            accounts: vec![AccountConfig {
+                id: org.clone(),
+                display_name: "Arbeit".into(),
+                provider: ProviderKind::TeamsOrg,
+                context: ContextKind::Work,
+            }],
+            ..HubConfig::default()
+        };
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(config, Box::new(store)).expect("boot");
+        let remembered = "19:cam_me@unq.gbl.spaces";
+        hub.attach_org_library_chat(
+            TeamsOrgLibraryChat::connected(
+                org.clone(),
+                vec![ConversationSummary {
+                    id: remembered.into(),
+                    account_id: org.clone(),
+                    context: ContextKind::Work,
+                    kind: ConversationKind::Direct,
+                    title: "Cam".into(),
+                    unread_count: 0,
+                    latest_line: "earlier".into(),
+                    presence: None,
+                    direct_participant_email: Some("cam@contoso.example".into()),
+                    direct_participant_id: Some("cam-org".into()),
+                }],
+            )
+            .with_my_user_id("me-org")
+            .with_conversation_messages(remembered, vec![ChatLine::plain("m-cam", "earlier")], 1)
+            .with_directory_hits(vec![DirectoryPerson {
+                id: "ada-org".into(),
+                account_id: org,
+                display_name: "Ada Lovelace".into(),
+                email: Some("ada@contoso.example".into()),
+            }]),
+        );
+        hub.refresh_live_inbox();
+        hub.set_section(HubSection::Chats);
+        hub.open_conversation(remembered).expect("remember Cam");
+        hub.set_section(HubSection::Calls);
+        hub.set_calls_people_search_text("Ada");
+        let chat_index = match &hub.calls_people_rows()[0] {
+            CallsPeopleRow::Directory { paths, .. } => paths
+                .iter()
+                .position(|action| matches!(action.path, CallsPeoplePath::Chat { .. }))
+                .expect("chat path"),
+            CallsPeopleRow::Person { .. } => panic!("Ada was listed as a Person"),
+        };
+
+        hub.choose_calls_people_path(0, chat_index)
+            .expect("open the Direct");
+
+        assert_eq!(hub.section(), HubSection::Chats);
+        assert_eq!(
+            hub.open_thread().map(|open| open.conversation_id.as_str()),
+            Some("19:ada-org_me-org@unq.gbl.spaces")
+        );
     }
 
     #[test]

@@ -657,6 +657,7 @@ impl HubController {
             self.selected_event_id = None;
         }
         self.section = section;
+        let _ = self.set_hub_launch_section(section);
         self.publish_active_icon_open();
     }
     fn rail_hover_name(&self, section: HubSection) -> &'static str {
@@ -4655,7 +4656,7 @@ mod tests {
         ));
         hub.refresh_live_inbox();
 
-        assert!(hub.can_place_call("group"));
+        assert!(!hub.can_place_call("group"));
         hub.place_call("group").expect("place group");
         assert_eq!(hub.section(), HubSection::Calls);
         assert_eq!(
@@ -10545,6 +10546,42 @@ while True:
             vec!["Ada Lovelace"]
         );
         assert_eq!(hub.load_more_conversations_label(), Some("Weitere laden…"));
+    }
+
+    #[test]
+    fn weitere_laden_is_absent_on_channels() {
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(dual_teams_hub_config(), Box::new(store)).expect("boot");
+        hub.attach_chat_provider(Box::new(PagedChat {
+            account_id: AccountId("teams-org".into()),
+            pages: vec![
+                vec![archive_summary(
+                    "teams-org",
+                    ContextKind::Work,
+                    "19:ada@unq.gbl.spaces",
+                    "Ada Lovelace",
+                    ConversationKind::Direct,
+                )],
+                vec![archive_summary(
+                    "teams-org",
+                    ContextKind::Work,
+                    "19:grace@unq.gbl.spaces",
+                    "Grace Hopper",
+                    ConversationKind::Direct,
+                )],
+            ],
+            channels: Vec::new(),
+            older_error: None,
+            sync_older_pages: false,
+        }));
+        hub.refresh_live_inbox();
+
+        hub.set_section(HubSection::Chats);
+        assert_eq!(hub.load_more_conversations_label(), Some("Weitere laden…"));
+        hub.set_section(HubSection::Groups);
+        assert_eq!(hub.load_more_conversations_label(), Some("Weitere laden…"));
+        hub.set_section(HubSection::Channels);
+        assert_eq!(hub.load_more_conversations_label(), None);
     }
 
     #[test]

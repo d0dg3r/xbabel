@@ -267,6 +267,63 @@ active_end_hour = 18
     }
 
     #[test]
+    fn navigating_to_channels_records_the_launch_section() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let path = dir.path().join("config.toml");
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot_with_secrets(
+            HubConfig::default(),
+            Some(path.clone()),
+            Box::new(store),
+            Box::new(xbabel_store::InMemorySecretStore::default()),
+        )
+        .expect("boot");
+        hub.set_section(HubSection::Channels);
+        let reloaded = xbabel_store::load_config(&path).expect("reload launch section");
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let hub = HubController::boot(reloaded, Box::new(store)).expect("boot reloaded");
+        assert_eq!(hub.section(), HubSection::Channels);
+    }
+
+    #[test]
+    fn navigating_to_groups_records_the_launch_section() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let path = dir.path().join("config.toml");
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot_with_secrets(
+            HubConfig::default(),
+            Some(path.clone()),
+            Box::new(store),
+            Box::new(xbabel_store::InMemorySecretStore::default()),
+        )
+        .expect("boot");
+        hub.set_section(HubSection::Groups);
+        let reloaded = xbabel_store::load_config(&path).expect("reload launch section");
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let hub = HubController::boot(reloaded, Box::new(store)).expect("boot reloaded");
+        assert_eq!(hub.section(), HubSection::Groups);
+    }
+
+    #[test]
+    fn navigating_to_personen_records_the_launch_section() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let path = dir.path().join("config.toml");
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot_with_secrets(
+            HubConfig::default(),
+            Some(path.clone()),
+            Box::new(store),
+            Box::new(xbabel_store::InMemorySecretStore::default()),
+        )
+        .expect("boot");
+        hub.set_section(HubSection::Personen);
+        let reloaded = xbabel_store::load_config(&path).expect("reload launch section");
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let hub = HubController::boot(reloaded, Box::new(store)).expect("boot reloaded");
+        assert_eq!(hub.section(), HubSection::Personen);
+    }
+
+    #[test]
     fn setting_the_launch_section_to_channels_stores_channels() {
         let dir = tempfile::tempdir().expect("tempdir");
         let path = dir.path().join("config.toml");

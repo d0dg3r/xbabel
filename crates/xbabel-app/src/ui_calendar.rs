@@ -472,6 +472,8 @@ impl XbabelHubView {
             .is_some()
             .then(|| self.render_person_sheet(cx).into_any_element());
         let on_channels = self.hub.section() == HubSection::Channels;
+        let neuer_chat = self.hub.conversation_list_shows_neuer_chat()
+            && self.hub.neuer_chat_replaces_conversation_list();
         let list_rows = if on_channels {
             Vec::new()
         } else if self.hub.section() == HubSection::Groups {
@@ -571,7 +573,7 @@ impl XbabelHubView {
                                 cx,
                             ))
                             .when(
-                                !self.hub.neuer_chat_replaces_conversation_list(),
+                                self.hub.conversation_list_shows_neuer_chat() && !neuer_chat,
                                 |actions| {
                                     actions.child(Self::shell_action(
                                         "neuer-chat",
@@ -586,9 +588,7 @@ impl XbabelHubView {
                                     ))
                                 },
                             )
-                            .when(
-                                self.hub.neuer_chat_replaces_conversation_list(),
-                                |actions| {
+                            .when(neuer_chat, |actions| {
                                     actions.child(Self::shell_action(
                                         "neuer-chat-cancel",
                                         self.hub.neuer_chat_cancel_label(),
@@ -627,9 +627,7 @@ impl XbabelHubView {
                         .child(label.to_string()),
                 )
             })
-            .when(
-                !self.hub.neuer_chat_replaces_conversation_list(),
-                |column| {
+            .when(!neuer_chat, |column| {
                     column.child(
                         v_flex()
                             .px(px(10.))
@@ -721,7 +719,7 @@ impl XbabelHubView {
                         ))
                     })
                     .when(
-                        !self.hub.neuer_chat_replaces_conversation_list() && list_empty,
+                        !neuer_chat && list_empty,
                         |el| {
                             let empty_label = if filter_active {
                                 self.hub.chats_empty_filtered_label()
@@ -738,11 +736,11 @@ impl XbabelHubView {
                             )
                         },
                     )
-                    .when(self.hub.neuer_chat_replaces_conversation_list(), |scroll| {
+                    .when(neuer_chat, |scroll| {
                         scroll.child(self.render_neuer_chat_hits(meta, &paints, cx))
                     })
                     .when(
-                        !self.hub.neuer_chat_replaces_conversation_list() && !on_channels,
+                        !neuer_chat && !on_channels,
                         |scroll| {
                             scroll.child({
                                 let rows = list_rows;
@@ -1005,7 +1003,7 @@ impl XbabelHubView {
                         },
                     )
                     .when(
-                        on_channels && !self.hub.neuer_chat_replaces_conversation_list(),
+                        on_channels && !neuer_chat,
                         |list| {
                             list.children(channel_rows.into_iter().enumerate().map(
                                 |(idx, row)| {
@@ -2024,14 +2022,16 @@ impl XbabelHubView {
             .child(
                 h_flex()
                     .gap(px(6.))
-                    .child(quick_action_btn(
-                        "chat-inspector-action-call",
-                        surface::LucideIcon::Phone,
-                        call_label,
-                        crate::controller::InspectorQuickAction::Call,
-                        inspector.can_call,
-                        cx,
-                    ))
+                    .when(inspector.can_call, |actions| {
+                        actions.child(quick_action_btn(
+                            "chat-inspector-action-call",
+                            surface::LucideIcon::Phone,
+                            call_label,
+                            crate::controller::InspectorQuickAction::Call,
+                            true,
+                            cx,
+                        ))
+                    })
                     .child(quick_action_btn(
                         "chat-inspector-action-calendar",
                         surface::LucideIcon::Calendar,
