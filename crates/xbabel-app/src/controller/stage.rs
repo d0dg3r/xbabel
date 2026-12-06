@@ -131,7 +131,7 @@ impl HubController {
             .iter()
             .find(|provider| provider.account_id() == account_id)
             .and_then(|provider| provider.call_state());
-        self.active_call_health = None;
+        self.call.active_call_health = None;
         self.apply_reported_call(account_id.clone(), state);
         self.chat_error = None;
         Ok(())
@@ -208,7 +208,7 @@ impl HubController {
             self.mark_session_teams_client(&account_id);
         }
         self.active_stage = None;
-        self.incoming_on_stage = false;
+        self.call.incoming_on_stage = false;
         Ok(())
     }
     pub fn poll_reminders(&mut self, now_epoch_secs: i64, local_hour: u8) -> Vec<DueReminder> {
@@ -371,6 +371,44 @@ impl HubController {
 mod tests {
     use super::*;
     use xbabel_store::SqliteHubStore;
+
+    #[test]
+    fn a_meeting_stage_stays_a_stage_when_the_incoming_call_ends() {
+        let account_id = AccountId("work".into());
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let config = HubConfig {
+            accounts: vec![AccountConfig {
+                id: account_id.clone(),
+                display_name: "Arbeit".into(),
+                provider: ProviderKind::TeamsOrg,
+                context: ContextKind::Work,
+            }],
+            ..HubConfig::default()
+        };
+        let mut hub = HubController::boot(config, Box::new(store)).expect("boot");
+        hub.cached_events.push(UnifiedEvent {
+            id: "meet".into(),
+            title: "Teams".into(),
+            start_epoch_secs: 10,
+            end_epoch_secs: 20,
+            source_accounts: vec![account_id.clone()],
+            meeting_links: vec![MeetingLink {
+                platform: MeetingPlatform::Teams,
+                url: "https://teams.microsoft.com/l/meetup-join/abc".into(),
+            }],
+            ..UnifiedEvent::default()
+        });
+        hub.join_event_meeting("meet", 11).expect("stage");
+        hub.receive_incoming_call(&account_id, 12);
+        assert!(hub.incoming_call_on_meeting_stage());
+
+        hub.apply_call_event(account_id, xbabel_core::CallEvent::State(CallState::Ended));
+
+        assert_eq!(
+            hub.active_stage().map(|stage| stage.event_id.as_str()),
+            Some("meet")
+        );
+    }
 
     #[test]
     fn english_desktop_message_summary_keeps_xbabel() {

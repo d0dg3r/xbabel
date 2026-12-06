@@ -4,11 +4,11 @@
 
 **Blocked by:** None (can start immediately).
 
-**Touches:** `crates/xbabel-app/src/controller/people.rs`, `crates/xbabel-app/src/ui_people.rs`, `crates/xbabel-app/src/controller/mod.rs`
+**Touches:** `crates/xbabel-app/src/controller/address_book.rs`, `crates/xbabel-app/src/controller/people.rs`, `crates/xbabel-app/src/ui_people.rs`, `crates/xbabel-app/src/controller/mod.rs`
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] The **Hub** address-book module reads the **Person** for create, replace, add, remove, and reconcile. `ui_people.rs` does not copy her name, emails, and phones back into the write.
-- [ ] A switched-off **AddressBookSource** is refused. A failed source is named, the local **Person** stays, and successful writes stay. Mail on the card stays read-only.
-- [ ] The merge index is not a public **Hub** interface. Core person-mail tests still cover the merge.
-- [ ] Headless test on the address-book module with a fake address-book provider. The test does not open a browser or write a token to disk.
+- [x] The **Hub** address-book module reads the **Person** for create, replace, add, remove, and reconcile. `ui_people.rs` does not copy her name, emails, and phones back into the write.
+- [x] A switched-off **AddressBookSource** is refused. A failed source is named, the local **Person** stays, and successful writes stay. Mail on the card stays read-only.
+- [x] The merge index is not a public **Hub** interface. Core person-mail tests still cover the merge.
+- [x] Headless test on the address-book module with a fake address-book provider. The test does not open a browser or write a token to disk.

@@ -77,6 +77,58 @@ fn fake_slack_returns_seeded_latest_messages() {
 }
 
 #[test]
+fn fake_slack_load_more_stays_empty_when_there_is_no_older_page() {
+    let account_id = AccountId("slack-1".into());
+    let mut provider = FakeSlackChatProvider::new(account_id.clone());
+    provider.conversations = vec![ConversationSummary {
+        id: "D456".into(),
+        account_id,
+        context: ContextKind::Work,
+        kind: ConversationKind::Direct,
+        title: "Bea".into(),
+        unread_count: 0,
+        latest_line: "hi".into(),
+        latest_from_self: false,
+        presence: None,
+        direct_participant_email: None,
+        direct_participant_id: None,
+    }];
+
+    let more = provider
+        .load_more_conversations()
+        .expect("one-shot load-more");
+
+    assert!(more.is_empty());
+}
+
+#[test]
+fn fake_slack_conversation_list_stays_the_one_held_conversation() {
+    let account_id = AccountId("slack-1".into());
+    let mut provider = FakeSlackChatProvider::new(account_id.clone());
+    provider.conversations = vec![ConversationSummary {
+        id: "D456".into(),
+        account_id,
+        context: ContextKind::Work,
+        kind: ConversationKind::Direct,
+        title: "Bea".into(),
+        unread_count: 0,
+        latest_line: "hi".into(),
+        latest_from_self: false,
+        presence: None,
+        direct_participant_email: None,
+        direct_participant_id: None,
+    }];
+
+    let listed = provider
+        .conversation_list()
+        .expect("one-shot conversation list");
+
+    assert_eq!(listed.len(), 1);
+    assert_eq!(listed[0].id, "D456");
+    assert_eq!(listed[0].title, "Bea");
+}
+
+#[test]
 fn fake_slack_send_text_records_outbound_message() {
     let account_id = AccountId("slack-1".into());
     let mut provider = FakeSlackChatProvider::new(account_id);

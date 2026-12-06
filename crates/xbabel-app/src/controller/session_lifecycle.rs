@@ -1162,7 +1162,8 @@ impl HubController {
             .retain(|provider| provider.account_id() != account_id);
         self.presence_providers
             .retain(|provider| provider.account_id() != account_id);
-        self.session_use
+        self.call
+            .session_use
             .insert(account_id.clone(), SessionUse::Down);
     }
 
@@ -3052,6 +3053,29 @@ mod tests {
                 .any(|arg| arg == "https://teams.cloud.microsoft/")
         );
         assert!(latest.args.iter().all(|arg| !arg.starts_with("--app=")));
+    }
+
+    #[test]
+    fn a_remote_end_restores_the_windowless_session() {
+        let spawn = RecordingProcessSpawner::with_binary("chromium-test");
+        let mut hub = hub_with_org_and_personal();
+        let _profiles = attach_recording_runtime(&mut hub, spawn.clone());
+        hub.open_hub(HubOpenMode::Interactive);
+        let org = org_account_id(&hub);
+        hub.cached_conversations.push(direct_chat(org.clone()));
+        hub.attach_call_provider(Box::new(ConnectingCall {
+            account_id: org.clone(),
+            state: None,
+        }));
+        hub.place_call("ada").expect("call");
+
+        hub.apply_call_event(org.clone(), xbabel_core::CallEvent::State(CallState::Ended));
+
+        let latest = spawn.commands().pop().expect("ending the Call relaunches");
+        assert!(
+            latest.args.iter().any(|arg| arg == "--headless=new"),
+            "a remote end returns to the windowless Session"
+        );
     }
 
     #[test]

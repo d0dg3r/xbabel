@@ -217,7 +217,7 @@ impl HubController {
     /// Live **Call** or **MeetingStage** ahead of the next joinable **UnifiedEvent**.
     /// A **Call** keeps a **MeetingStage** as `stage_line`. Neither is filtered by **Context**.
     pub fn today_slot(&self, now: DateTime<Local>) -> TodaySlot {
-        if let Some(banner) = self.call_banner.as_ref().filter(|banner| {
+        if let Some(banner) = self.call.call_banner.as_ref().filter(|banner| {
             matches!(
                 banner.state,
                 CallState::RingingIncoming | CallState::Dialing | CallState::Connected
@@ -310,7 +310,7 @@ impl HubController {
     /// **Calls** omits it during an active Call so the cockpit is the only Call control set.
     pub fn call_bar(&self) -> Option<&CallBanner> {
         let suppressed_on_calls = self.section == HubSection::Calls
-            && self.call_banner.as_ref().is_some_and(|banner| {
+            && self.call.call_banner.as_ref().is_some_and(|banner| {
                 matches!(
                     banner.state,
                     xbabel_core::CallState::Dialing | xbabel_core::CallState::Connected
@@ -319,7 +319,7 @@ impl HubController {
         if self.section == HubSection::Today || suppressed_on_calls {
             None
         } else {
-            self.call_banner.as_ref()
+            self.call.call_banner.as_ref()
         }
     }
 
@@ -346,11 +346,8 @@ impl HubController {
     }
 
     pub fn today_unread_column(&self) -> TodayUnreadColumn {
-        let unread: Vec<&ConversationSummary> = self
-            .visible_conversations()
-            .into_iter()
-            .filter(|chat| chat.unread_count > 0)
-            .collect();
+        let visible = self.visible_conversations();
+        let unread = self.stream.unread_conversations(visible);
         let total_unread = unread.iter().map(|chat| chat.unread_count).sum();
         let rows = unread
             .into_iter()
@@ -547,14 +544,11 @@ impl HubController {
     }
 
     pub fn open_today_unread(&mut self, conversation_id: &str) -> Result<(), ProviderError> {
-        let section = self
-            .visible_conversations()
-            .into_iter()
+        let visible = self.visible_conversations();
+        let section = visible
+            .iter()
             .find(|chat| chat.id == conversation_id)
-            .map(|chat| match chat.kind {
-                ConversationKind::Group | ConversationKind::MeetingChat => HubSection::Groups,
-                _ => HubSection::Chats,
-            })
+            .map(|chat| super::stream::Stream::icon_for(chat.kind))
             .unwrap_or(HubSection::Chats);
         self.open_conversation(conversation_id)?;
         self.set_section(section);

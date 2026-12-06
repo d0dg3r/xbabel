@@ -17,7 +17,7 @@ impl XbabelHubView {
             .hub
             .person_sheet()
             .and_then(|sheet| sheet.person_id.clone());
-        let search_error = self.hub.personen_search_error().map(str::to_string);
+        let search_error = self.hub.people_search().personen_error().map(str::to_string);
         let rows = self.hub.personen_search_rows();
         let paints = self.chats_and_calls_paints();
         let new_open = self.personen_new_open;
@@ -224,7 +224,6 @@ impl XbabelHubView {
             let editing = self.personen_edit_source.clone();
             let switched_on = self.hub.switched_on_address_book_sources();
             let reconcile_selected = self.personen_reconcile_selected.clone();
-            let merged = self.hub.person_mail_index().person(&person_id).cloned();
             for (index, source) in fields.into_iter().enumerate() {
                 let detail = format!(
                     "{}  {}  {}",
@@ -233,9 +232,6 @@ impl XbabelHubView {
                     source.phones.join(", ")
                 );
                 let edit_id = source.source_id.clone();
-                let edit_name = source.display_name.clone();
-                let edit_emails = source.emails.join(", ");
-                let edit_phones = source.phones.join(", ");
                 let remove_id = source.source_id.clone();
                 let remove_person = person_id.clone();
                 list = list.child(
@@ -251,19 +247,10 @@ impl XbabelHubView {
                             self.hub.personen_edit_label(),
                             surface::ShellAction::OpenPerson,
                             &paints,
-                            move |this, window, cx| {
+                            move |this, _, cx| {
                                 this.personen_new_open = false;
                                 this.hub.cancel_new_person();
                                 this.personen_edit_source = Some(edit_id.clone());
-                                this.personen_write_name.update(cx, |input, cx| {
-                                    input.set_value(edit_name.clone(), window, cx);
-                                });
-                                this.personen_write_email.update(cx, |input, cx| {
-                                    input.set_value(edit_emails.clone(), window, cx);
-                                });
-                                this.personen_write_phone.update(cx, |input, cx| {
-                                    input.set_value(edit_phones.clone(), window, cx);
-                                });
                                 cx.notify();
                             },
                             cx,
@@ -287,9 +274,6 @@ impl XbabelHubView {
             if editing.is_some() {
                 let save_person = person_id.clone();
                 list = list
-                    .child(Input::new(&self.personen_write_name))
-                    .child(Input::new(&self.personen_write_email))
-                    .child(Input::new(&self.personen_write_phone))
                     .child(Self::shell_action(
                         "person-source-save",
                         self.hub.personen_save_label(),
@@ -299,16 +283,9 @@ impl XbabelHubView {
                             let Some(source_id) = this.personen_edit_source.clone() else {
                                 return;
                             };
-                            let name = this.personen_write_name.read(cx).value().to_string();
-                            let emails = comma_fields(&this.personen_write_email.read(cx).value());
-                            let phones = comma_fields(&this.personen_write_phone.read(cx).value());
-                            let _ = this.hub.replace_person_on_address_book_source(
-                                &save_person,
-                                &source_id,
-                                &name,
-                                &emails,
-                                &phones,
-                            );
+                            let _ = this
+                                .hub
+                                .replace_person_on_address_book_source(&save_person, &source_id);
                             this.personen_edit_source = None;
                             cx.notify();
                         },
@@ -332,7 +309,6 @@ impl XbabelHubView {
                 }
                 let source_id = source.id.clone();
                 let add_person = person_id.clone();
-                let added = merged.clone();
                 list = list.child(Self::shell_action(
                     format!("person-source-add-{index}"),
                     format!(
@@ -343,16 +319,9 @@ impl XbabelHubView {
                     surface::ShellAction::OpenPerson,
                     &paints,
                     move |this, _, cx| {
-                        let Some(person) = added.clone() else {
-                            return;
-                        };
-                        let _ = this.hub.add_person_to_address_book_source(
-                            &add_person,
-                            &person.display_name,
-                            &person.emails,
-                            &person.phones,
-                            &source_id,
-                        );
+                        let _ = this
+                            .hub
+                            .add_person_to_address_book_source(&add_person, &source_id);
                         cx.notify();
                     },
                     cx,

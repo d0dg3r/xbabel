@@ -6,9 +6,9 @@
 
 **Touches:** `crates/xbabel-core/src/contracts.rs`, `crates/xbabel-teams/src/org_chat.rs`
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] **ChatProvider** no longer takes a page number from the **Hub**. The **Hub** asks for the conversation list, the open stream, and load-more.
-- [ ] The Teams Org **ChatProvider** still walks `backwardLink` inside the adapter. The two archive lines from 08 stay. Slack, Matrix, Talk, and IPC stay one-shot when they have no older pages.
-- [ ] Reactions, a GIF, a scheduled message, typing, and a read receipt stay on **ChatProvider**.
-- [ ] Headless test on **ChatProvider** and on the Teams Org adapter. A **Hub** test shows the shell asks for the list, the open stream, and load-more, and does not pass a page number. No browser.
+- [x] **ChatProvider** no longer takes a page number from the **Hub**. The **Hub** asks for the conversation list, the open stream, and load-more.
+- [x] The Teams Org **ChatProvider** still walks `backwardLink` inside the adapter. The two archive lines from 08 stay. Slack, Matrix, Talk, and IPC stay one-shot when they have no older pages.
+- [x] Reactions, a GIF, a scheduled message, typing, and a read receipt stay on **ChatProvider**.
+- [x] Headless test on **ChatProvider** and on the Teams Org adapter. A **Hub** test shows the shell asks for the list, the open stream, and load-more, and does not pass a page number. No browser.

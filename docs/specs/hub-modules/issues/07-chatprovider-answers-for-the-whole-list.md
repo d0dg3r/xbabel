@@ -6,9 +6,9 @@
 
 **Touches:** `crates/xbabel-core/src/contracts.rs`, `crates/xbabel-teams/src/org_chat.rs`
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] **ChatProvider** answers for the conversation list, the open stream, and load-more without a page number. The existing page methods still answer.
-- [ ] The Teams Org **ChatProvider** can serve those answers. The Org walk stays inside that adapter. Slack, Matrix, Talk, and IPC stay one-shot when they have no older pages.
-- [ ] Reactions, a GIF, a scheduled message, typing, and a read receipt stay on **ChatProvider**.
-- [ ] Headless test on **ChatProvider** and on the Teams Org adapter. The test does not drive a page number through the **Hub**. No browser.
+- [x] **ChatProvider** answers for the conversation list, the open stream, and load-more without a page number. The existing page methods still answer.
+- [x] The Teams Org **ChatProvider** can serve those answers. The Org walk stays inside that adapter. Slack, Matrix, Talk, and IPC stay one-shot when they have no older pages.
+- [x] Reactions, a GIF, a scheduled message, typing, and a read receipt stay on **ChatProvider**.
+- [x] Headless test on **ChatProvider** and on the Teams Org adapter. The test does not drive a page number through the **Hub**. No browser.

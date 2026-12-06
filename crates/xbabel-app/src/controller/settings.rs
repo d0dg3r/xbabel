@@ -56,7 +56,9 @@ impl HubController {
         });
         self.persist_config()?;
         self.attach_call_provider(Box::new(FakeSipCallProvider::new(account_id.clone())));
-        self.session_use.insert(account_id, SessionUse::TeamsClient);
+        self.call
+            .session_use
+            .insert(account_id, SessionUse::TeamsClient);
         let _ = self.register_sip_endpoint(&endpoint_id)?;
         Ok(endpoint_id)
     }
@@ -210,7 +212,9 @@ impl HubController {
                 access_token: session.access_token,
             },
         )));
-        self.session_use.insert(account_id, SessionUse::TeamsClient);
+        self.call
+            .session_use
+            .insert(account_id, SessionUse::TeamsClient);
         Ok(matrix_id)
     }
 
@@ -270,7 +274,9 @@ impl HubController {
             "https://slack.com/api",
             context,
         )));
-        self.session_use.insert(account_id, SessionUse::TeamsClient);
+        self.call
+            .session_use
+            .insert(account_id, SessionUse::TeamsClient);
         Ok(slack_id)
     }
 
@@ -322,7 +328,9 @@ impl HubController {
             app_password.to_string(),
             context,
         )));
-        self.session_use.insert(account_id, SessionUse::TeamsClient);
+        self.call
+            .session_use
+            .insert(account_id, SessionUse::TeamsClient);
         Ok(talk_id)
     }
 
@@ -349,7 +357,8 @@ impl HubController {
                     access_token: token,
                 },
             )));
-            self.session_use
+            self.call
+                .session_use
                 .insert(account.account_id.clone(), SessionUse::TeamsClient);
         }
 
@@ -370,7 +379,8 @@ impl HubController {
                 "https://slack.com/api",
                 account.context,
             )));
-            self.session_use
+            self.call
+                .session_use
                 .insert(account.account_id.clone(), SessionUse::TeamsClient);
         }
 
@@ -392,7 +402,8 @@ impl HubController {
                 app_password,
                 account.context,
             )));
-            self.session_use
+            self.call
+                .session_use
                 .insert(account.account_id.clone(), SessionUse::TeamsClient);
         }
 
@@ -406,7 +417,8 @@ impl HubController {
                 account.account_id.clone(),
                 Box::new(transport),
             )));
-            self.session_use
+            self.call
+                .session_use
                 .insert(account.account_id.clone(), SessionUse::TeamsClient);
         }
 
@@ -515,7 +527,9 @@ impl HubController {
             account_id.clone(),
             transport,
         )));
-        self.session_use.insert(account_id, SessionUse::TeamsClient);
+        self.call
+            .session_use
+            .insert(account_id, SessionUse::TeamsClient);
         Ok(plugin_id)
     }
 
@@ -881,10 +895,11 @@ impl HubController {
         self.presence_providers
             .retain(|provider| provider.account_id() != account_id);
         self.live_ports.remove(account_id);
-        self.session_use.remove(account_id);
+        self.call.session_use.remove(account_id);
         self.observed_health.remove(account_id);
         self.presence_by_account.remove(account_id);
         if self
+            .call
             .call_banner
             .as_ref()
             .is_some_and(|banner| &banner.account_id == account_id)
@@ -892,11 +907,12 @@ impl HubController {
             self.set_call_banner(None);
         }
         if self
+            .call
             .call_video_account
             .as_ref()
             .is_some_and(|id| id == account_id)
         {
-            self.call_video_account = None;
+            self.call.call_video_account = None;
         }
         if self.open_thread.as_ref().is_some_and(|thread| {
             self.cached_conversations

@@ -199,7 +199,7 @@ impl XbabelHubView {
     ) -> impl IntoElement {
         let dropdown_open = self.hub.directory_dropdown_open();
         let rows = self.hub.calls_people_rows();
-        let has_query = !self.hub.calls_people_search_text().trim().is_empty();
+        let has_query = !self.hub.people_search().shared_text().trim().is_empty();
         div()
             .id(SharedString::from(format!("{scope}-directory-search-box")))
             .relative()
@@ -505,9 +505,6 @@ impl XbabelHubView {
             self.chat_list_revealed = selected_idx;
         }
         let chat_list = self.chat_list.clone();
-        let conversations = self.hub.visible_conversations();
-        let channels = self.hub.visible_channels();
-        let thread = self.hub.open_thread().cloned();
         let active_tab = self.hub.chat_triage_tab();
         let counts = self.hub.chat_triage_counts();
         let filter_active = active_tab != crate::controller::ChatTriageTab::All
@@ -1119,21 +1116,9 @@ impl XbabelHubView {
             .min_h_0()
             .bg(surface_rgba(pro_stream.canvas_bg))
             .children(sheet)
-            .child(if let Some(thread) = thread {
-                let title = conversations
-                    .iter()
-                    .copied()
-                    .find(|chat| chat.id == thread.conversation_id)
-                    .map(|chat| chat.title.clone())
-                    .or_else(|| {
-                        channels
-                            .iter()
-                            .copied()
-                            .find(|ch| ch.id == thread.conversation_id)
-                            .map(|ch| ch.title.clone())
-                    })
-                    .unwrap_or_else(|| self.hub.chats_untitled_label().into());
-                let conversation_id = thread.conversation_id.clone();
+            .child(if let Some(prepared) = self.hub.prepared_stream() {
+                let title = prepared.title.clone();
+                let conversation_id = prepared.id.clone();
                 let header_call_actions = self.hub.conversation_header_call_actions(&conversation_id);
                 let peer = self.hub.open_chat_peer();
                 let peer_line = peer.as_ref().and_then(|peer| {
@@ -1146,8 +1131,6 @@ impl XbabelHubView {
                     }
                 });
                 let show_babelfish = crate::babelfish::babelfish_actions_visible(self.hub.config());
-                let stream_messages = self.hub.open_pro_stream_messages();
-                let open_blocks = self.hub.open_code_blocks();
                 let composer_identity = self.hub.open_composer_identity();
                 let inline_draft = self.hub.open_conversation_inline_draft();
                 let code_fallback_lang = self.hub.chats_code_block_label();
@@ -1376,13 +1359,13 @@ impl XbabelHubView {
                             .into_any_element(),
                     );
                 }
-                for (line, item) in thread.lines.iter().zip(stream_messages) {
-                    let body_text = if line.deleted {
-                        format!("(gelöscht) {}", line.body)
-                    } else if line.edited {
-                        format!("{} (bearbeitet)", line.body)
+                for item in &prepared.messages {
+                    let body_text = if item.deleted {
+                        format!("(gelöscht) {}", item.body)
+                    } else if item.edited {
+                        format!("{} (bearbeitet)", item.body)
                     } else {
-                        line.body.clone()
+                        item.body.clone()
                     };
                     let side = if item.from_self {
                         surface::MessageSide::Own
@@ -1442,20 +1425,12 @@ impl XbabelHubView {
                         );
                     }
                     let mut reactions: Vec<(String, usize)> = Vec::new();
-                    for part in &line.parts {
+                    for part in &item.parts {
                         match part {
-                            xbabel_core::MessagePart::CodeBlock { .. } => {
-                                let shown = open_blocks.get(block_at);
+                            xbabel_core::MessagePart::CodeBlock { source, language } => {
                                 block_at += 1;
-                                let source = shown
-                                    .map(|block| block.copy_source.as_str())
-                                    .unwrap_or("");
-                                let language = shown.and_then(|block| block.language.as_deref());
-                                let clipboard_text = shown
-                                    .map(|block| {
-                                        self.hub.code_block_clipboard_text(block).to_string()
-                                    })
-                                    .unwrap_or_default();
+                                let language = language.as_deref();
+                                let clipboard_text = source.clone();
                                 let copy_key =
                                     format!("code-block-copy-{conversation_id}-{block_at}");
                                 let is_copied =
@@ -1946,13 +1921,8 @@ impl XbabelHubView {
                                             ) else {
                                                 return;
                                             };
-                                            let sent = this
-                                                .hub
-                                                .send_conversation_text(&conversation_id, &text)
-                                                .or_else(|_| {
-                                                    this.hub
-                                                        .send_channel_text(&conversation_id, &text)
-                                                });
+                                            let sent =
+                                                this.hub.send_open_text(&conversation_id, &text);
                                             if sent.is_ok() {
                                                 this.chat_draft.update(cx, |input, cx| {
                                                     input.set_value("", window, cx);

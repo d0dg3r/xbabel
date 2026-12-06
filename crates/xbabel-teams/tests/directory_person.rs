@@ -782,7 +782,7 @@ async fn org_session_attach_fetches_the_first_page_on_the_live_transport() {
         listed[0].direct_participant_email.as_deref(),
         Some("ada@example.com")
     );
-    assert!(provider.has_conversation_page(2));
+    assert!(provider.has_older_conversations());
     let hits = provider
         .search_directory_people("   ")
         .expect("directory search stays on the same session identity");

@@ -101,8 +101,9 @@ pub struct CallCockpitViewModel {
 
 impl HubController {
     pub fn active_call_account(&self) -> Option<&AccountId> {
-        self.call_video_account.as_ref().or_else(|| {
-            self.call_banner
+        self.call.call_video_account.as_ref().or_else(|| {
+            self.call
+                .call_banner
                 .as_ref()
                 .filter(|banner| matches!(banner.state, CallState::Dialing | CallState::Connected))
                 .map(|banner| &banner.account_id)
@@ -162,7 +163,7 @@ impl HubController {
         let make_pill = |widget: CompanionWidget, base: &'static str| {
             let open = layout.placement(widget).open;
             let unread_count = if widget == CompanionWidget::Chat {
-                self.call_chat_unread_count
+                self.call.call_chat_unread_count
             } else {
                 0
             };
@@ -196,7 +197,7 @@ impl HubController {
                 has_right_column,
                 right_widget_fills,
             },
-            chat_conversation_id: self.active_call_conversation_id.clone(),
+            chat_conversation_id: self.call.active_call_conversation_id.clone(),
         }
     }
 
@@ -308,6 +309,7 @@ impl HubController {
 
     pub fn send_call_chat_text(&mut self, text: &str) -> Result<(), ProviderError> {
         let conversation_id = self
+            .call
             .active_call_conversation_id
             .clone()
             .ok_or_else(|| ProviderError::new(self.settings_conversation_missing()))?;
@@ -319,6 +321,7 @@ impl HubController {
             return Vec::new();
         }
         let conv_participants = self
+            .call
             .active_call_conversation_id
             .as_deref()
             .and_then(|id| self.conversation_participants.get(id));
@@ -348,7 +351,7 @@ impl HubController {
             return list.clone();
         }
 
-        if let Some(conv_id) = self.active_call_conversation_id.as_deref()
+        if let Some(conv_id) = self.call.active_call_conversation_id.as_deref()
             && let Some(conv) = self.cached_conversations.iter().find(|c| c.id == conv_id)
         {
             return vec![Participant {
@@ -363,7 +366,7 @@ impl HubController {
 
     pub fn active_cockpit_participant(&self) -> Option<Participant> {
         let participants = self.active_call_participants();
-        if let Some(selected_id) = self.cockpit_selected_participant_id.as_deref()
+        if let Some(selected_id) = self.call.cockpit_selected_participant_id.as_deref()
             && let Some(found) = participants.iter().find(|p| p.id == selected_id)
         {
             return Some(found.clone());
@@ -377,8 +380,8 @@ impl HubController {
             .into_iter()
             .any(|p| p.id == participant_id);
         if exists {
-            self.cockpit_selected_participant_id = Some(participant_id.to_string());
-            self.cockpit_opened_mail_id = None;
+            self.call.cockpit_selected_participant_id = Some(participant_id.to_string());
+            self.call.cockpit_opened_mail_id = None;
             true
         } else {
             false
@@ -442,7 +445,8 @@ impl HubController {
         let items: Vec<CockpitMailItem> = messages
             .into_iter()
             .map(|message| {
-                let expanded = self.cockpit_opened_mail_id.as_deref() == Some(message.id.as_str());
+                let expanded =
+                    self.call.cockpit_opened_mail_id.as_deref() == Some(message.id.as_str());
                 let display_subject = if message.subject.is_empty() {
                     self.person_missing_subject().to_string()
                 } else {
@@ -480,11 +484,11 @@ impl HubController {
     }
 
     pub fn toggle_cockpit_mail_open(&mut self, message_id: &str) -> bool {
-        if self.cockpit_opened_mail_id.as_deref() == Some(message_id) {
-            self.cockpit_opened_mail_id = None;
+        if self.call.cockpit_opened_mail_id.as_deref() == Some(message_id) {
+            self.call.cockpit_opened_mail_id = None;
             false
         } else {
-            self.cockpit_opened_mail_id = Some(message_id.to_string());
+            self.call.cockpit_opened_mail_id = Some(message_id.to_string());
             true
         }
     }
@@ -648,6 +652,7 @@ impl HubController {
         };
         match widget {
             CompanionWidget::Chat => match self
+                .call
                 .active_call_conversation_id
                 .as_deref()
                 .and_then(|id| self.cached_conversations.iter().find(|c| c.id == id))
