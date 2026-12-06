@@ -1,6 +1,6 @@
 use xbabel_core::{
-    AddressBookEntry, AddressBookProvider, AddressBookSourceConfig, AddressBookWrite, Person,
-    PersonId, ProviderError,
+    AddressBookEntry, AddressBookProvider, AddressBookSourceConfig, AddressBookWrite, ContextKind,
+    Person, PersonId, ProviderError,
 };
 
 /// Explicit **AddressBookSource** writes. The module reads the **Person** it already holds.
@@ -48,6 +48,10 @@ impl AddressBook {
 
     pub(crate) fn take_providers(&mut self) -> Vec<(String, Box<dyn AddressBookProvider>)> {
         std::mem::take(&mut self.providers)
+    }
+
+    pub(crate) fn entries(&self) -> &[AddressBookEntry] {
+        &self.entries
     }
 
     /// Add an existing **Person** to one **AddressBookSource**. Her name, emails, and phones come from her.
@@ -242,8 +246,38 @@ impl AddressBook {
                     .unwrap_or_else(|| source_id.clone());
                 return Err(ProviderError::new(name));
             }
+            self.record_person_on_source(source_id, &person, on_source);
         }
         Ok(())
+    }
+
+    fn record_person_on_source(&mut self, source_id: &str, person: &Person, on_source: bool) {
+        let context = self
+            .sources
+            .iter()
+            .find(|source| source.id == source_id)
+            .map(|source| source.context)
+            .unwrap_or(ContextKind::Work);
+        let entry = AddressBookEntry {
+            source_id: source_id.to_string(),
+            display_name: person.display_name.clone(),
+            emails: person.emails.clone(),
+            phones: person.phones.clone(),
+            context,
+        };
+        if on_source {
+            if let Some(existing) = self.entries.iter_mut().find(|entry| {
+                entry.source_id == source_id
+                    && entry
+                        .emails
+                        .iter()
+                        .any(|email| person.emails.iter().any(|own| own == email))
+            }) {
+                *existing = entry;
+            }
+        } else {
+            self.entries.push(entry);
+        }
     }
 }
 

@@ -273,7 +273,8 @@ impl XbabelHubView {
             }
             if editing.is_some() {
                 let save_person = person_id.clone();
-                list = list.child(Self::shell_action(
+                list = list
+                    .child(Self::shell_action(
                         "person-source-save",
                         self.hub.personen_save_label(),
                         surface::ShellAction::OpenPerson,

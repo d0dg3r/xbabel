@@ -1,7 +1,7 @@
 use super::*;
 use xbabel_core::{
-    AddressBookEntry, AddressBookWrite, MailAttachmentMeta, MailMessage, Person, PersonId,
-    PersonMailCache, PersonMailIndex, ProviderError, normalize_email, normalize_phone,
+    AddressBookEntry, MailAttachmentMeta, MailMessage, Person, PersonId, PersonMailCache,
+    PersonMailIndex, ProviderError, normalize_email, normalize_phone,
 };
 use xbabel_mail::sync::{MailSyncReport, sync_address_book_sources, sync_mail_sources};
 
@@ -156,13 +156,12 @@ pub(crate) struct PersonSheet {
 }
 
 impl HubController {
-    #[allow(dead_code)]
-    pub fn person_mail_index(&self) -> &PersonMailIndex {
+    pub(crate) fn person_mail_index(&self) -> &PersonMailIndex {
         &self.person_mail_index
     }
 
     #[allow(dead_code)]
-    pub fn person_mail_index_mut(&mut self) -> &mut PersonMailIndex {
+    pub(crate) fn person_mail_index_mut(&mut self) -> &mut PersonMailIndex {
         &mut self.person_mail_index
     }
 
@@ -451,23 +450,19 @@ impl HubController {
         person_id: &PersonId,
         source_id: &str,
     ) -> bool {
-        let Some(person) = self.person_mail_index.person(person_id).cloned() else {
+        let Some(person) = self.person_mail_index().person(person_id).cloned() else {
             return false;
         };
-        let Some(source) = self
+        if !self
             .config
             .address_book_sources
             .iter()
-            .find(|source| source.id == source_id)
-            .cloned()
-        else {
-            return false;
-        };
-        if !source.enabled {
+            .any(|source| source.id == source_id)
+        {
             return false;
         }
         let Some(email) = self
-            .person_mail_index
+            .person_mail_index()
             .address_book_entries()
             .iter()
             .find(|entry| {
@@ -487,15 +482,10 @@ impl HubController {
         else {
             return false;
         };
-        let Some(provider) = self
-            .address_book_providers
-            .iter_mut()
-            .find(|(id, _)| id == source_id)
-            .map(|(_, provider)| provider)
-        else {
-            return false;
-        };
-        if provider.remove_entry(source_id, &email).is_err() {
+        let mut book = self.address_book_session();
+        let wrote = book.remove_person(person_id, source_id);
+        self.restore_address_book_session(&mut book);
+        if !wrote {
             return false;
         }
         self.person_mail_index
@@ -503,76 +493,21 @@ impl HubController {
         true
     }
 
-    /// Copy the merged **Person** onto each switched-on **AddressBookSource** the user selected.
+    /// Copy the **Person** onto each switched-on **AddressBookSource** the user selected.
     pub fn reconcile_person_onto_selected_address_book_sources(
         &mut self,
         person_id: &PersonId,
         source_ids: &[String],
     ) -> Result<(), ProviderError> {
-        let Some(person) = self.person_mail_index.person(person_id).cloned() else {
+        if self.person_mail_index().person(person_id).is_none() {
             return Err(ProviderError::new("Person nicht gefunden"));
-        };
-        for source_id in source_ids {
-            let Some(source) = self
-                .config
-                .address_book_sources
-                .iter()
-                .find(|source| source.id == *source_id)
-                .cloned()
-            else {
-                continue;
-            };
-            if !source.enabled {
-                continue;
-            }
-            let on_source = self
-                .person_mail_index
-                .address_book_entries()
-                .iter()
-                .any(|entry| {
-                    entry.source_id == *source_id
-                        && entry
-                            .emails
-                            .iter()
-                            .any(|email| person.emails.iter().any(|own| own == email))
-                });
-            let Some(provider) = self
-                .address_book_providers
-                .iter_mut()
-                .find(|(id, _)| id == source_id)
-                .map(|(_, provider)| provider)
-            else {
-                return Err(ProviderError::new("AddressBookSource fehlt"));
-            };
-            let write = AddressBookWrite {
-                source_id: source_id.clone(),
-                display_name: person.display_name.clone(),
-                emails: person.emails.clone(),
-                phones: person.phones.clone(),
-            };
-            let wrote = if on_source {
-                provider.replace_entry(write.clone())
-            } else {
-                provider.create_entry(write.clone())
-            };
-            if wrote.is_err() {
-                return Err(ProviderError::new(source.name));
-            }
-            let entry = AddressBookEntry {
-                source_id: source.id,
-                display_name: write.display_name,
-                emails: write.emails,
-                phones: write.phones,
-                context: source.context,
-            };
-            if on_source {
-                self.person_mail_index
-                    .replace_address_book_entry(source_id, &person.emails, entry);
-            } else {
-                self.person_mail_index.insert_address_book_entry(entry);
-            }
         }
-        Ok(())
+        let mut book = self.address_book_session();
+        let result = book.reconcile_person(person_id, source_ids);
+        let entries = book.entries().to_vec();
+        self.restore_address_book_session(&mut book);
+        self.person_mail_index.ingest_address_book(entries);
+        result
     }
 
     /// Open **Personen** on the cached **Person** list. Does not sync **AddressBookSource**s.
