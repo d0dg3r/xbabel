@@ -516,8 +516,14 @@ impl HubController {
     }
 
     #[cfg_attr(not(test), allow(dead_code))]
+    #[cfg_attr(not(test), allow(dead_code))]
+    pub(crate) fn people_search(&self) -> &super::search::PeopleSearch {
+        &self.search
+    }
+
+    #[cfg_attr(not(test), allow(dead_code))]
     pub fn personen_search_text(&self) -> &str {
-        &self.personen_search_text
+        self.search.personen_text()
     }
 
     pub fn personen_search_error(&self) -> Option<&str> {
@@ -603,13 +609,13 @@ impl HubController {
 
     #[cfg_attr(not(test), allow(dead_code))]
     pub fn neuer_chat_text(&self) -> &str {
-        &self.neuer_chat_text
+        self.search.neuer_chat_text()
     }
 
     /// Restore the conversation list. Writes no **Person** and no **AddressBookSource**.
     pub fn cancel_neuer_chat(&mut self) {
         self.neuer_chat_open = false;
-        self.neuer_chat_text.clear();
+        self.search.set_neuer_chat_text("");
         self.neuer_chat_directory_hits.clear();
     }
 
@@ -631,19 +637,24 @@ impl HubController {
     /// Calls people search text. It is not the **Personen** text and not the **Neuer Chat** text.
     #[cfg_attr(not(test), allow(dead_code))]
     pub fn calls_people_search_text(&self) -> &str {
-        &self.calls_people_search_text
+        self.search.shared_text()
     }
 
     /// Search **Person**s and **DirectoryPerson**s for the idle Calls panel and the in-call cockpit.
-    /// Does not write a **Person** or an **AddressBookSource**.
-    pub fn set_calls_people_search_text(&mut self, text: &str) {
-        self.calls_people_search_text = text.to_string();
+    /// Does not write a **Person** or an **AddressBookSource**. The same text searches once.
+    pub fn set_calls_people_search_text(&mut self, text: &str) -> Option<String> {
+        let before = self.search.shared_text().to_string();
+        let query = self.search.set_shared_text(text);
+        if self.search.shared_text() == before {
+            return None;
+        }
         self.directory_dropdown_open = true;
         self.refresh_calls_people_directory();
+        query
     }
 
     fn refresh_calls_people_directory(&mut self) {
-        let trimmed = self.calls_people_search_text.trim().to_string();
+        let trimmed = self.search.shared_text().trim().to_string();
         if trimmed.is_empty() {
             self.calls_people_directory_hits.clear();
             return;
@@ -677,7 +688,7 @@ impl HubController {
 
     /// **Person**s and **DirectoryPerson**s for Calls in the active **Context**.
     pub fn calls_people_rows(&self) -> Vec<CallsPeopleRow> {
-        let needle = self.calls_people_search_text.trim().to_lowercase();
+        let needle = self.search.shared_text().trim().to_lowercase();
         let persons: Vec<PersonenRow> = self
             .personen_list()
             .into_iter()
@@ -754,7 +765,7 @@ impl HubController {
             reached.insert(chat.account_id.clone());
             paths.extend(self.calls_people_account_actions(&chat.account_id));
         }
-        if !self.calls_people_search_text.trim().is_empty() {
+        if !self.search.shared_text().trim().is_empty() {
             for hit in &self.calls_people_directory_hits {
                 let Some(email) = hit.email.as_deref() else {
                     continue;
@@ -999,12 +1010,15 @@ impl HubController {
 
     /// Keep the **Neuer Chat** text. Does not write **Personen** or Calls, and does not create a **Person**.
     pub fn set_neuer_chat_text(&mut self, text: &str) {
-        self.neuer_chat_text = text.to_string();
-        self.refresh_neuer_chat_directory();
+        let before = self.search.neuer_chat_text().to_string();
+        self.search.set_neuer_chat_text(text);
+        if self.search.neuer_chat_text() != before {
+            self.refresh_neuer_chat_directory();
+        }
     }
 
     fn refresh_neuer_chat_directory(&mut self) {
-        let trimmed = self.neuer_chat_text.trim().to_string();
+        let trimmed = self.search.neuer_chat_text().trim().to_string();
         if trimmed.is_empty() {
             self.neuer_chat_directory_hits.clear();
             return;
@@ -1038,7 +1052,7 @@ impl HubController {
 
     /// **Person**s and **DirectoryPerson**s for **Neuer Chat** in the active **Context**.
     pub fn neuer_chat_rows(&self) -> Vec<NeuerChatRow> {
-        let needle = self.neuer_chat_text.trim().to_lowercase();
+        let needle = self.search.neuer_chat_text().trim().to_lowercase();
         let persons: Vec<PersonenRow> = self
             .personen_list()
             .into_iter()
@@ -1118,7 +1132,7 @@ impl HubController {
                 directory_person: None,
             });
         }
-        if self.neuer_chat_text.trim().is_empty() {
+        if self.search.neuer_chat_text().trim().is_empty() {
             return paths;
         }
         for hit in &self.neuer_chat_directory_hits {
@@ -1199,12 +1213,15 @@ impl HubController {
 
     /// Keep the **Personen** search text. Does not write the Chats or Calls search.
     pub fn set_personen_search_text(&mut self, text: &str) {
-        self.personen_search_text = text.to_string();
-        self.refresh_personen_directory();
+        let before = self.search.personen_text().to_string();
+        self.search.set_personen_text(text);
+        if self.search.personen_text() != before {
+            self.refresh_personen_directory();
+        }
     }
 
     fn refresh_personen_directory(&mut self) {
-        let trimmed = self.personen_search_text.trim().to_string();
+        let trimmed = self.search.personen_text().trim().to_string();
         if trimmed.is_empty() {
             self.personen_directory_hits.clear();
             self.personen_search_error = None;
@@ -1262,7 +1279,7 @@ impl HubController {
 
     /// **Personen** rows for the current search text.
     pub fn personen_search_rows(&self) -> Vec<PersonenListEntry> {
-        let needle = self.personen_search_text.trim().to_lowercase();
+        let needle = self.search.personen_text().trim().to_lowercase();
         let persons: Vec<PersonenRow> = self
             .personen_list()
             .into_iter()
@@ -3164,6 +3181,29 @@ mod tests {
             })
             .collect();
         assert_eq!(names, vec!["Ada".to_string()]);
+    }
+
+    #[test]
+    fn chats_calls_and_the_cockpit_keep_one_shared_search_text() {
+        let mut hub = boot_hub();
+        hub.set_section(HubSection::Chats);
+        hub.set_calls_people_search_text("Ada");
+        hub.set_personen_search_text("Bea");
+        hub.set_neuer_chat_text("Cam");
+        assert_eq!(hub.people_search().shared_text(), "Ada");
+        assert_eq!(hub.people_search().personen_text(), "Bea");
+        assert_eq!(hub.people_search().neuer_chat_text(), "Cam");
+
+        hub.set_section(HubSection::Calls);
+        assert_eq!(hub.people_search().shared_text(), "Ada");
+        hub.set_active_call_conversation(Some("19:ada".into()));
+        hub.set_section(HubSection::Chats);
+        hub.return_to_active_call();
+        assert_eq!(hub.section(), HubSection::Calls);
+        assert_eq!(hub.people_search().shared_text(), "Ada");
+        assert_eq!(hub.people_search().personen_text(), "Bea");
+        assert_eq!(hub.people_search().neuer_chat_text(), "Cam");
+        assert_eq!(hub.set_calls_people_search_text("Ada"), None);
     }
 
     #[test]

@@ -345,21 +345,16 @@ pub struct HubController {
     /// Compact toolbar **DirectoryPerson** search state (Call toolbar & Chats).
     #[cfg_attr(not(test), allow(dead_code))]
     directory_search_query: String,
-    /// **Personen** search text. Separate from Chats and Calls.
-    personen_search_text: String,
+    /// **Personen**, **Neuer Chat**, and the text Chats, Calls, and the cockpit share.
+    search: search::PeopleSearch,
     /// **DirectoryPerson** hits for the current **Personen** search.
     personen_directory_hits: Vec<xbabel_core::DirectoryPerson>,
     /// Directory failure for the current **Personen** search. The **Person** list stays.
     personen_search_error: Option<String>,
     /// **Neuer Chat** replaces the conversation list until cancel or a started 1:1.
     neuer_chat_open: bool,
-    /// Search text for **Neuer Chat**. Separate from **Personen** and Calls.
-    neuer_chat_text: String,
     /// **DirectoryPerson** hits for the current **Neuer Chat** text.
     neuer_chat_directory_hits: Vec<xbabel_core::DirectoryPerson>,
-    /// Search text for the idle Calls panel and the in-call cockpit.
-    /// Separate from **Personen** and **Neuer Chat**.
-    calls_people_search_text: String,
     /// **DirectoryPerson** hits for the current Calls people search.
     calls_people_directory_hits: Vec<xbabel_core::DirectoryPerson>,
     /// Local **DirectoryPerson** save and kept **Account**s. Chat and a **Call** report here.
@@ -615,13 +610,11 @@ impl HubController {
             library_call_accounts: HashSet::new(),
             directory_hits: Vec::new(),
             directory_search_query: String::new(),
-            personen_search_text: String::new(),
+            search: search::PeopleSearch::new(),
             personen_directory_hits: Vec::new(),
             personen_search_error: None,
             neuer_chat_open: false,
-            neuer_chat_text: String::new(),
             neuer_chat_directory_hits: Vec::new(),
-            calls_people_search_text: String::new(),
             calls_people_directory_hits: Vec::new(),
             address_book: address_book::AddressBook::holding(Vec::new()),
             directory_dropdown_open: false,
