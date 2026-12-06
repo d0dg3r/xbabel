@@ -57,6 +57,33 @@ impl HubController {
         self.phrase("ganztägig", "all day")
     }
 
+    pub fn today_now_badge(&self) -> &'static str {
+        self.phrase("Jetzt", "Now")
+    }
+
+    pub fn today_agenda_heading(&self) -> &'static str {
+        self.phrase("Agenda", "Agenda")
+    }
+
+    pub fn today_agenda_count_label(&self, count: usize) -> String {
+        match self.interface_language {
+            InterfaceLanguage::German => {
+                if count == 1 {
+                    "1 Termin".to_string()
+                } else {
+                    format!("{count} Termine")
+                }
+            }
+            InterfaceLanguage::English => {
+                if count == 1 {
+                    "1 event".to_string()
+                } else {
+                    format!("{count} events")
+                }
+            }
+        }
+    }
+
     pub fn calendar_jump_today(&self) -> &'static str {
         self.phrase("Heute", "Today")
     }
@@ -596,6 +623,24 @@ mod tests {
     fn english_today_all_day_label_is_all_day() {
         let hub = hub_in("en");
         assert_eq!(hub.today_all_day(), "all day");
+    }
+
+    #[test]
+    fn today_now_badge_localizes_jetzt_and_now() {
+        assert_eq!(hub_in("de").today_now_badge(), "Jetzt");
+        assert_eq!(hub_in("en").today_now_badge(), "Now");
+    }
+
+    #[test]
+    fn today_agenda_heading_and_count_localize_for_german_and_english() {
+        let de = hub_in("de");
+        let en = hub_in("en");
+        assert_eq!(de.today_agenda_heading(), "Agenda");
+        assert_eq!(en.today_agenda_heading(), "Agenda");
+        assert_eq!(de.today_agenda_count_label(1), "1 Termin");
+        assert_eq!(de.today_agenda_count_label(3), "3 Termine");
+        assert_eq!(en.today_agenda_count_label(1), "1 event");
+        assert_eq!(en.today_agenda_count_label(3), "3 events");
     }
 
     #[test]

@@ -12,6 +12,14 @@ pub struct TodayHeaderSummary {
     pub new_event_label: &'static str,
 }
 
+/// Temporal status of one **Today** agenda row relative to the reference timestamp.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TodayEventTiming {
+    Past,
+    Now,
+    Upcoming,
+}
+
 /// One row of the **Today** local-day agenda.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct TodayAgendaRow {
@@ -19,6 +27,8 @@ pub struct TodayAgendaRow {
     pub time_label: String,
     pub title: String,
     pub source_color_hex: String,
+    pub timing: TodayEventTiming,
+    pub platform_label: Option<&'static str>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -173,6 +183,7 @@ impl HubController {
                 }
             })
         });
+        let now_secs = now.timestamp();
         events
             .into_iter()
             .map(|ev| TodayAgendaRow {
@@ -180,6 +191,11 @@ impl HubController {
                 time_label: self.agenda_time_label(ev),
                 title: ev.title.clone(),
                 source_color_hex: self.first_source_color(ev),
+                timing: classify_today_event_timing(ev, now_secs),
+                platform_label: ev
+                    .meeting_links
+                    .first()
+                    .map(|link| meeting_platform_label(link.platform)),
             })
             .collect()
     }
@@ -491,6 +507,19 @@ fn today_stage_line(stage: &ActiveStageInfo, running: &str, leave: &str) -> Toda
         running: running.into(),
         leave_label: leave.into(),
         platform_label: meeting_platform_label(stage.link.platform),
+    }
+}
+
+fn classify_today_event_timing(ev: &UnifiedEvent, now_secs: i64) -> TodayEventTiming {
+    if ev.all_day_date.is_some() {
+        return TodayEventTiming::Upcoming;
+    }
+    if ev.end_epoch_secs <= now_secs {
+        TodayEventTiming::Past
+    } else if ev.start_epoch_secs <= now_secs {
+        TodayEventTiming::Now
+    } else {
+        TodayEventTiming::Upcoming
     }
 }
 
@@ -2663,5 +2692,60 @@ mod tests {
             }
             other => panic!("expected stage slot, got {other:?}"),
         }
+    }
+
+    #[test]
+    fn today_agenda_classifies_past_now_and_upcoming_events() {
+        let store = SqliteHubStore::open_in_memory().expect("open store");
+        let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+        let now = Local
+            .with_ymd_and_hms(2026, 6, 15, 10, 30, 0)
+            .single()
+            .expect("now");
+        hub.cached_events
+            .push(timed_event("past", "Retro", 8, 0));
+        hub.cached_events
+            .push(timed_event("running", "Standup", 10, 0));
+        hub.cached_events
+            .push(timed_event("future", "Planning", 14, 0));
+
+        let rows = hub.today_agenda(now);
+        let timings: Vec<(&str, super::TodayEventTiming)> = rows
+            .iter()
+            .map(|row| (row.event_id.as_str(), row.timing))
+            .collect();
+        assert_eq!(
+            timings,
+            vec![
+                ("past", super::TodayEventTiming::Past),
+                ("running", super::TodayEventTiming::Now),
+                ("future", super::TodayEventTiming::Upcoming),
+            ]
+        );
+    }
+
+    #[test]
+    fn today_agenda_carries_meeting_platform_label_for_joinable_events() {
+        let store = SqliteHubStore::open_in_memory().expect("open store");
+        let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+        let now = Local
+            .with_ymd_and_hms(2026, 6, 15, 9, 0, 0)
+            .single()
+            .expect("now");
+        let mut standup = timed_event("standup", "Standup", 10, 0);
+        standup.meeting_links = vec![join_link("https://meet.jit.si/standup")];
+        hub.cached_events.push(standup);
+        hub.cached_events
+            .push(timed_event("lunch", "Lunch", 12, 0));
+
+        let rows = hub.today_agenda(now);
+        let platforms: Vec<(&str, Option<&str>)> = rows
+            .iter()
+            .map(|row| (row.event_id.as_str(), row.platform_label))
+            .collect();
+        assert_eq!(
+            platforms,
+            vec![("standup", Some("Jitsi")), ("lunch", None)]
+        );
     }
 }

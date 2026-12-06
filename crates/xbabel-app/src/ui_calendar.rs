@@ -4538,31 +4538,106 @@ impl XbabelHubView {
         cx: &mut Context<Self>,
     ) -> impl IntoElement + use<> {
         let today_surface = surface::today_obsidian_surface();
+        let agenda_surface = surface::today_agenda_surface();
         let agenda = self.hub.today_agenda(Local::now());
         if self.hub.selected_event().is_some() {
-            self.render_today_inspector(paints, cx).into_any_element()
-        } else if agenda.is_empty() {
-            div()
+            return self.render_today_inspector(paints, cx).into_any_element();
+        }
+        let panel_bg = surface_rgba(agenda_surface.panel_bg);
+        let panel_border = surface_rgba(agenda_surface.panel_border);
+        let row_bg = surface_rgba(agenda_surface.row_bg);
+        let row_hover_bg = surface_rgba(agenda_surface.row_hover_bg);
+        let row_border = surface_rgba(agenda_surface.row_border);
+        let now_bg = surface_rgba(agenda_surface.now_bg);
+        let now_border = surface_rgba(agenda_surface.now_border);
+        let now_badge_bg = surface_rgba(agenda_surface.now_badge_bg);
+        let now_badge_text = surface_rgba(agenda_surface.now_badge_text);
+        let text_primary = surface_rgba(surface::ObsidianText::Primary.color());
+        let text_secondary = surface_rgba(surface::ObsidianText::Secondary.color());
+        let text_muted = surface_rgba(surface::ObsidianText::Muted.color());
+        let past_opacity = f32::from(agenda_surface.past_opacity_percent) / 100.0;
+        let past_hover_opacity = f32::from(agenda_surface.past_hover_opacity_percent) / 100.0;
+        let count_label = self.hub.today_agenda_count_label(agenda.len());
+
+        let header = h_flex()
+            .items_center()
+            .justify_between()
+            .gap_2()
+            .child(
+                h_flex()
+                    .items_center()
+                    .gap_2()
+                    .child(
+                        svg()
+                            .path(surface::LucideIcon::Calendar.asset_path())
+                            .size(px(14.))
+                            .text_color(text_secondary),
+                    )
+                    .child(
+                        div()
+                            .font_family("Inter")
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .text_size(px(13.))
+                            .text_color(text_primary)
+                            .child(self.hub.today_agenda_heading()),
+                    ),
+            )
+            .child(
+                div()
+                    .px(px(8.))
+                    .py(px(2.))
+                    .rounded_full()
+                    .bg(row_bg)
+                    .border_1()
+                    .border_color(row_border)
+                    .text_size(px(11.5))
+                    .text_color(text_secondary)
+                    .child(count_label),
+            );
+
+        let body = if agenda.is_empty() {
+            v_flex()
                 .id("today-agenda-empty")
                 .flex_1()
-                .p_4()
-                .rounded_lg()
-                .bg(surface_rgba(today_surface.card_bg))
-                .border_1()
-                .border_color(surface_rgba(today_surface.card_border))
+                .items_center()
+                .justify_center()
+                .gap_3()
+                .py_8()
+                .child(
+                    div()
+                        .size(px(44.))
+                        .rounded_full()
+                        .bg(row_bg)
+                        .border_1()
+                        .border_color(row_border)
+                        .flex()
+                        .items_center()
+                        .justify_center()
+                        .child(
+                            svg()
+                                .path(surface::LucideIcon::Calendar.asset_path())
+                                .size(px(20.))
+                                .text_color(text_muted),
+                        ),
+                )
                 .child(inter_line(
-                    surface::TypeStep::Body,
-                    self.step_size(surface::ShellStep::Body),
+                    surface::TypeStep::Meta,
+                    self.step_size(surface::ShellStep::Meta),
                     self.hub.today_day_is_free(),
                 ))
                 .into_any_element()
         } else {
+            let now_badge_label = self.hub.today_now_badge();
             v_flex()
                 .id("today-agenda")
                 .flex_1()
                 .gap_2()
                 .children(agenda.into_iter().enumerate().map(|(idx, row)| {
                     let event_id = row.event_id.clone();
+                    let is_past = row.timing == controller::TodayEventTiming::Past;
+                    let is_now = row.timing == controller::TodayEventTiming::Now;
+                    let bg = if is_now { now_bg } else { row_bg };
+                    let border = if is_now { now_border } else { row_border };
                     let bar = (!row.source_color_hex.is_empty()).then(|| {
                         surface::calendar_source_color(parse_hex_color(&row.source_color_hex))
                     });
@@ -4572,10 +4647,19 @@ impl XbabelHubView {
                         .gap_3()
                         .p_3()
                         .rounded_md()
-                        .bg(surface_rgba(today_surface.card_bg))
+                        .bg(bg)
                         .border_1()
-                        .border_color(surface_rgba(today_surface.card_border))
+                        .border_color(border)
                         .cursor_pointer()
+                        .when(is_past, |el| el.opacity(past_opacity))
+                        .hover(move |s| {
+                            let s = s.bg(row_hover_bg);
+                            if is_past {
+                                s.opacity(past_hover_opacity)
+                            } else {
+                                s
+                            }
+                        })
                         .on_click(cx.listener(move |this, _, _, cx| {
                             this.hub.select_event(&event_id);
                             cx.notify();
@@ -4586,12 +4670,14 @@ impl XbabelHubView {
                                     .w(px(f32::from(today_surface.agenda_bar_width_px)))
                                     .h(px(20.))
                                     .rounded_full()
+                                    .flex_none()
                                     .bg(surface_rgba(color)),
                             )
                         })
                         .child(
                             div()
                                 .min_w(px(96.))
+                                .flex_none()
                                 .font_family(today_surface.time_font_family)
                                 .child(inter_line(
                                     surface::TypeStep::Meta,
@@ -4599,14 +4685,79 @@ impl XbabelHubView {
                                     row.time_label,
                                 )),
                         )
-                        .child(inter_line(
-                            surface::TypeStep::Body,
-                            self.step_size(surface::ShellStep::Body),
-                            row.title,
-                        ))
+                        .child(
+                            div().flex_1().min_w_0().child(inter_line(
+                                surface::TypeStep::Body,
+                                self.step_size(surface::ShellStep::Body),
+                                row.title,
+                            )),
+                        )
+                        .when(is_now || row.platform_label.is_some(), |el| {
+                            el.child(
+                                h_flex()
+                                    .items_center()
+                                    .gap_2()
+                                    .flex_none()
+                                    .when(is_now, |pills| {
+                                        pills.child(
+                                            div()
+                                                .px(px(8.))
+                                                .py(px(2.))
+                                                .rounded_full()
+                                                .bg(now_badge_bg)
+                                                .border_1()
+                                                .border_color(now_border)
+                                                .text_size(px(11.))
+                                                .font_weight(FontWeight::SEMIBOLD)
+                                                .text_color(now_badge_text)
+                                                .child(now_badge_label),
+                                        )
+                                    })
+                                    .when_some(row.platform_label, |pills, platform| {
+                                        pills.child(
+                                            h_flex()
+                                                .items_center()
+                                                .gap(px(4.))
+                                                .px(px(8.))
+                                                .py(px(2.))
+                                                .rounded_full()
+                                                .bg(panel_bg)
+                                                .border_1()
+                                                .border_color(row_border)
+                                                .child(
+                                                    svg()
+                                                        .path(
+                                                            surface::LucideIcon::Video.asset_path(),
+                                                        )
+                                                        .size(px(11.))
+                                                        .text_color(text_secondary),
+                                                )
+                                                .child(
+                                                    div()
+                                                        .text_size(px(11.))
+                                                        .text_color(text_secondary)
+                                                        .child(platform),
+                                                ),
+                                        )
+                                    }),
+                            )
+                        })
                 }))
                 .into_any_element()
-        }
+        };
+
+        v_flex()
+            .flex_1()
+            .min_h_0()
+            .p_4()
+            .gap_3()
+            .rounded_lg()
+            .bg(panel_bg)
+            .border_1()
+            .border_color(panel_border)
+            .child(header)
+            .child(body)
+            .into_any_element()
     }
     pub(crate) fn render_agenda_list(
         &self,
@@ -5852,8 +6003,12 @@ impl XbabelHubView {
         paints: &mut TodayPaints,
         cx: &mut Context<Self>,
     ) -> impl IntoElement + use<> {
-        let today_surface = surface::today_obsidian_surface();
+        let agenda_surface = surface::today_agenda_surface();
         let back = paints.take();
+        let back_text = surface_rgba(back.text);
+        let back_bg = surface_rgba(agenda_surface.panel_bg);
+        let back_hover_bg = surface_rgba(agenda_surface.row_hover_bg);
+        let back_border = surface_rgba(surface::ObsidianBorder::Default.color());
         v_flex()
             .id("today-inspector")
             .flex_1()
@@ -5861,16 +6016,40 @@ impl XbabelHubView {
             .gap_3()
             .p_4()
             .rounded_lg()
-            .bg(surface_rgba(today_surface.card_bg))
+            .bg(surface_rgba(agenda_surface.inspector_bg))
             .border_1()
-            .border_color(surface_rgba(today_surface.card_border))
-            .child(self.today_role_button(
-                "today-back-to-agenda",
-                self.hub.today_back_to_agenda(),
-                back,
-                |this, _, _| this.hub.clear_today_selection(),
-                cx,
-            ))
+            .border_color(surface_rgba(agenda_surface.inspector_border))
+            .child(
+                h_flex().child(
+                    h_flex()
+                        .id("today-back-to-agenda")
+                        .items_center()
+                        .gap(px(6.))
+                        .px(px(10.))
+                        .py(px(5.))
+                        .rounded_md()
+                        .bg(back_bg)
+                        .border_1()
+                        .border_color(back_border)
+                        .text_size(px(12.5))
+                        .font_weight(FontWeight::MEDIUM)
+                        .text_color(back_text)
+                        .cursor_pointer()
+                        .hover(move |s| s.bg(back_hover_bg))
+                        .on_click(cx.listener(|this, _, _, cx| {
+                            cx.stop_propagation();
+                            this.hub.clear_today_selection();
+                            cx.notify();
+                        }))
+                        .child(
+                            svg()
+                                .path(surface::LucideIcon::ArrowLeft.asset_path())
+                                .size(px(13.))
+                                .text_color(back_text),
+                        )
+                        .child(div().child(self.hub.today_back_to_agenda())),
+                ),
+            )
             .child(self.inspector_details(Some(paints), cx))
     }
     fn inspector_details(
@@ -5924,7 +6103,13 @@ impl XbabelHubView {
                 v_flex()
                     .gap_3()
                     .child(if on_today {
-                        inter_line(surface::TypeStep::Body, self.step_size(surface::ShellStep::Body), ev.title.clone()).into_any_element()
+                        div()
+                            .font_family("Inter")
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .text_size(px(15.))
+                            .text_color(surface_rgba(surface::ObsidianText::Primary.color()))
+                            .child(ev.title.clone())
+                            .into_any_element()
                     } else {
                         div()
                             .text_base()
@@ -6022,18 +6207,68 @@ impl XbabelHubView {
                                         match join_paint {
                                             Some(paint) => {
                                                 let join_id = join_id.clone();
-                                                self.today_role_button(
-                                                    "insp-join",
-                                                    self.hub.calendar_join_label(platform_label(
-                                                        link.platform,
-                                                    )),
-                                                    paint,
-                                                    move |this, _, cx| {
-                                                        this.join_meeting(&join_id, cx)
-                                                    },
-                                                    cx,
-                                                )
-                                                .into_any_element()
+                                                let join_bg = paint
+                                                    .fill
+                                                    .map(surface_rgba)
+                                                    .unwrap_or_else(|| {
+                                                        surface_rgba(
+                                                            surface::ObsidianAccent::Champagne
+                                                                .color(),
+                                                        )
+                                                    });
+                                                let join_text = if paint.fill.is_some() {
+                                                    surface_rgba(paint.text)
+                                                } else {
+                                                    surface_rgba(
+                                                        surface::ObsidianAccent::OnChampagne
+                                                            .color(),
+                                                    )
+                                                };
+                                                let champagne_hover = surface_rgba(
+                                                    surface::ObsidianAccent::ChampagneHover.color(),
+                                                );
+                                                h_flex()
+                                                    .child(
+                                                        h_flex()
+                                                            .id("insp-join")
+                                                            .items_center()
+                                                            .gap(px(6.))
+                                                            .px(px(14.))
+                                                            .py(px(8.))
+                                                            .rounded_md()
+                                                            .bg(join_bg)
+                                                            .text_color(join_text)
+                                                            .text_size(px(13.))
+                                                            .font_weight(FontWeight::SEMIBOLD)
+                                                            .cursor_pointer()
+                                                            .hover(move |s| s.bg(champagne_hover))
+                                                            .on_click(cx.listener(
+                                                                move |this, _, _, cx| {
+                                                                    cx.stop_propagation();
+                                                                    this.join_meeting(&join_id, cx);
+                                                                    cx.notify();
+                                                                },
+                                                            ))
+                                                            .child(
+                                                                svg()
+                                                                    .path(
+                                                                        surface::LucideIcon::Video
+                                                                            .asset_path(),
+                                                                    )
+                                                                    .size(px(14.))
+                                                                    .text_color(join_text),
+                                                            )
+                                                            .child(
+                                                                div().child(
+                                                                    self.hub.calendar_join_label(
+                                                                        platform_label(
+                                                                            link.platform,
+                                                                        ),
+                                                                    ),
+                                                                ),
+                                                            ),
+                                                    )
+                                                    .into_any_element()
                                             }
                                             None => {
                                                 let join_id = join_id.clone();
@@ -6096,60 +6331,117 @@ impl XbabelHubView {
                     }))
                     .when(!ev.read_only, |el| {
                         el.child(match edit_paints {
-                            Some((yes, maybe, no, edit)) => v_flex()
-                                .gap_1()
-                                .child(inter_line(
-                                    surface::TypeStep::Meta, self.step_size(surface::ShellStep::Meta),
-                                    self.hub.calendar_rsvp(),
-                                ))
-                                .child(
-                                    h_flex()
-                                        .gap_1()
-                                        .child(self.today_role_button(
-                                            "rsvp-yes",
-                                            self.hub.calendar_rsvp_yes(),
-                                            yes,
-                                            |this, _, _| {
-                                                let _ = this
-                                                    .hub
-                                                    .rsvp_selected_event(RsvpStatus::Accepted);
-                                            },
-                                            cx,
-                                        ))
-                                        .child(self.today_role_button(
-                                            "rsvp-maybe",
-                                            self.hub.calendar_rsvp_maybe(),
-                                            maybe,
-                                            |this, _, _| {
-                                                let _ = this
-                                                    .hub
-                                                    .rsvp_selected_event(RsvpStatus::Tentative);
-                                            },
-                                            cx,
-                                        ))
-                                        .child(self.today_role_button(
-                                            "rsvp-no",
-                                            self.hub.calendar_rsvp_no(),
-                                            no,
-                                            |this, _, _| {
-                                                let _ = this
-                                                    .hub
-                                                    .rsvp_selected_event(RsvpStatus::Declined);
-                                            },
-                                            cx,
-                                        )),
-                                )
-                                .child(self.today_role_button(
-                                    "insp-edit",
-                                    self.hub.calendar_editor_edit(),
-                                    edit,
-                                    |this, window, cx| {
-                                        this.open_edit_event_editor(window, cx);
-                                        this.hub.set_section(HubSection::Calendar);
-                                    },
-                                    cx,
-                                ))
-                                .into_any_element(),
+                            Some((_yes, _maybe, _no, edit)) => {
+                                let agenda_surface = surface::today_agenda_surface();
+                                let panel_bg = surface_rgba(agenda_surface.panel_bg);
+                                let hover_bg = surface_rgba(agenda_surface.row_hover_bg);
+                                let border_subtle = surface_rgba(agenda_surface.row_border);
+                                let border_default =
+                                    surface_rgba(surface::ObsidianBorder::Default.color());
+                                let active_bg =
+                                    surface_rgba(surface::ObsidianAccent::Tint.color());
+                                let active_border =
+                                    surface_rgba(surface::ObsidianAccent::Border.color());
+                                let active_text =
+                                    surface_rgba(surface::ObsidianAccent::Champagne.color());
+                                let inactive_text =
+                                    surface_rgba(surface::ObsidianText::Secondary.color());
+                                let edit_text = surface_rgba(edit.text);
+                                let rsvp_pill = |id: &'static str,
+                                                 label: &'static str,
+                                                 status: RsvpStatus,
+                                                 cx: &mut Context<Self>| {
+                                    let active = current_rsvp == Some(status);
+                                    div()
+                                        .id(id)
+                                        .px(px(10.))
+                                        .py(px(5.))
+                                        .rounded_sm()
+                                        .text_size(px(12.))
+                                        .font_weight(if active {
+                                            FontWeight::SEMIBOLD
+                                        } else {
+                                            FontWeight::MEDIUM
+                                        })
+                                        .text_color(if active { active_text } else { inactive_text })
+                                        .when(active, |pill| {
+                                            pill.bg(active_bg)
+                                                .border_1()
+                                                .border_color(active_border)
+                                        })
+                                        .when(!active, |pill| {
+                                            pill.hover(move |s| s.bg(hover_bg))
+                                        })
+                                        .cursor_pointer()
+                                        .on_click(cx.listener(move |this, _, _, cx| {
+                                            cx.stop_propagation();
+                                            let _ = this.hub.rsvp_selected_event(status);
+                                            cx.notify();
+                                        }))
+                                        .child(label)
+                                };
+                                v_flex()
+                                    .gap_2()
+                                    .child(inter_line(
+                                        surface::TypeStep::Meta,
+                                        self.step_size(surface::ShellStep::Meta),
+                                        self.hub.calendar_rsvp(),
+                                    ))
+                                    .child(
+                                        h_flex().child(
+                                            h_flex()
+                                                .p(px(2.))
+                                                .gap(px(2.))
+                                                .rounded_md()
+                                                .bg(panel_bg)
+                                                .border_1()
+                                                .border_color(border_subtle)
+                                                .child(rsvp_pill(
+                                                    "rsvp-yes",
+                                                    self.hub.calendar_rsvp_yes(),
+                                                    RsvpStatus::Accepted,
+                                                    cx,
+                                                ))
+                                                .child(rsvp_pill(
+                                                    "rsvp-maybe",
+                                                    self.hub.calendar_rsvp_maybe(),
+                                                    RsvpStatus::Tentative,
+                                                    cx,
+                                                ))
+                                                .child(rsvp_pill(
+                                                    "rsvp-no",
+                                                    self.hub.calendar_rsvp_no(),
+                                                    RsvpStatus::Declined,
+                                                    cx,
+                                                )),
+                                        ),
+                                    )
+                                    .child(
+                                        h_flex().child(
+                                            div()
+                                                .id("insp-edit")
+                                                .px(px(10.))
+                                                .py(px(5.))
+                                                .rounded_md()
+                                                .bg(panel_bg)
+                                                .border_1()
+                                                .border_color(border_default)
+                                                .text_size(px(12.5))
+                                                .font_weight(FontWeight::MEDIUM)
+                                                .text_color(edit_text)
+                                                .cursor_pointer()
+                                                .hover(move |s| s.bg(hover_bg))
+                                                .on_click(cx.listener(|this, _, window, cx| {
+                                                    cx.stop_propagation();
+                                                    this.open_edit_event_editor(window, cx);
+                                                    this.hub.set_section(HubSection::Calendar);
+                                                    cx.notify();
+                                                }))
+                                                .child(self.hub.calendar_editor_edit()),
+                                        ),
+                                    )
+                                    .into_any_element()
+                            }
                             None => v_flex()
                                 .gap_1()
                                 .child(

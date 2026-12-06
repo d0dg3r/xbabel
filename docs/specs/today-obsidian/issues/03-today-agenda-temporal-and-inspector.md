@@ -11,10 +11,10 @@
 
 **Blocked by:** 01, 02
 
-**Status:** ready-for-agent
+**Status:** done
 
 **Touches:** `crates/xbabel-app/src/controller/today.rs`, `crates/xbabel-app/src/ui_calendar.rs`, `crates/xbabel-app/src/surface.rs`
 
-- [ ] Hub-seam tests verify `TodayAgendaRow` temporal classification (`Past`, `Now`, `Upcoming`) and meeting-platform detection against the reference timestamp.
-- [ ] `crates/xbabel-app/src/ui_calendar.rs` renders the Obsidian agenda panel, temporal row styling, centered icon empty state, and polished inline inspector with `LucideIcon::ArrowLeft`.
-- [ ] `./scripts/check-agent-guardrails.sh` and `./scripts/quality-gate.sh` are green.
+- [x] Hub-seam tests verify `TodayAgendaRow` temporal classification (`Past`, `Now`, `Upcoming`) and meeting-platform detection against the reference timestamp.
+- [x] `crates/xbabel-app/src/ui_calendar.rs` renders the Obsidian agenda panel, temporal row styling, centered icon empty state, and polished inline inspector with `LucideIcon::ArrowLeft`.
+- [x] `./scripts/check-agent-guardrails.sh` and `./scripts/quality-gate.sh` are green.

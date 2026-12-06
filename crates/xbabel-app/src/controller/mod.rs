@@ -441,7 +441,7 @@ pub use settings_catalog::{
     SettingsStudioPaneMode,
 };
 pub use settings_studio::SettingsStudioCard;
-pub use today::{TodaySlot, TodayStageLine, local_day_changed};
+pub use today::{TodayEventTiming, TodaySlot, TodayStageLine, local_day_changed};
 
 use chats::{CallBanner, HubAlert, OpenThread, SessionUse};
 use people::PersonSheet;

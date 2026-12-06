@@ -1139,6 +1139,42 @@ pub fn today_hero_slot_surface() -> TodayHeroSlotSurface {
     }
 }
 
+/// Obsidian Craft **Today** temporal agenda and inline inspector surface tokens (ADR-0025).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct TodayAgendaSurface {
+    pub panel_bg: SurfaceColor,
+    pub panel_border: SurfaceColor,
+    pub row_bg: SurfaceColor,
+    pub row_hover_bg: SurfaceColor,
+    pub row_border: SurfaceColor,
+    pub now_bg: SurfaceColor,
+    pub now_border: SurfaceColor,
+    pub now_badge_bg: SurfaceColor,
+    pub now_badge_text: SurfaceColor,
+    pub inspector_bg: SurfaceColor,
+    pub inspector_border: SurfaceColor,
+    pub past_opacity_percent: u8,
+    pub past_hover_opacity_percent: u8,
+}
+
+pub fn today_agenda_surface() -> TodayAgendaSurface {
+    TodayAgendaSurface {
+        panel_bg: ObsidianElevation::Panel.color(),
+        panel_border: ObsidianBorder::Subtle.color(),
+        row_bg: ObsidianElevation::Elevated.color(),
+        row_hover_bg: ObsidianElevation::Hover.color(),
+        row_border: ObsidianBorder::Subtle.color(),
+        now_bg: ObsidianAccent::SubtleWash.color(),
+        now_border: ObsidianAccent::Border.color(),
+        now_badge_bg: ObsidianAccent::Tint.color(),
+        now_badge_text: ObsidianAccent::Champagne.color(),
+        inspector_bg: ObsidianElevation::Elevated.color(),
+        inspector_border: ObsidianAccent::Border.color(),
+        past_opacity_percent: 55,
+        past_hover_opacity_percent: 85,
+    }
+}
+
 /// An action on Today. Only a commit or enter may take the filled gold role.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum TodayAction {
@@ -4168,6 +4204,22 @@ mod tests {
         assert_eq!(slot.live_dot, PresenceStatusRole::Online.color());
         assert_eq!(slot.danger_bg, topbar_live_pill_surface().danger_bg);
         assert_eq!(slot.danger_text, topbar_live_pill_surface().danger_text);
+    }
+
+    #[test]
+    fn today_agenda_surface_uses_panel_elevated_rows_champagne_now_and_past_opacity() {
+        let agenda = today_agenda_surface();
+        assert_eq!(agenda.panel_bg, SurfaceColor::Opaque(0x14_18_1F));
+        assert_eq!(agenda.row_bg, SurfaceColor::Opaque(0x19_1E_27));
+        assert_eq!(agenda.row_hover_bg, SurfaceColor::Opaque(0x1E_24_30));
+        assert_eq!(agenda.now_bg, ObsidianAccent::SubtleWash.color());
+        assert_eq!(agenda.now_border, ObsidianAccent::Border.color());
+        assert_eq!(agenda.now_badge_bg, ObsidianAccent::Tint.color());
+        assert_eq!(agenda.now_badge_text, ObsidianAccent::Champagne.color());
+        assert_eq!(agenda.inspector_bg, SurfaceColor::Opaque(0x19_1E_27));
+        assert_eq!(agenda.inspector_border, ObsidianAccent::Border.color());
+        assert_eq!(agenda.past_opacity_percent, 55);
+        assert_eq!(agenda.past_hover_opacity_percent, 85);
     }
 
     #[test]
