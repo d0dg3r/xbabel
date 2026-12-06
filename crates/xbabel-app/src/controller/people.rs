@@ -549,16 +549,16 @@ impl HubController {
         {
             return false;
         }
+        self.prepare_address_book();
+        if !self.address_book.save_directory_person(directory_person) {
+            return false;
+        }
         let context = self.account_context(&directory_person.account_id);
-        let person_id = self.person_mail_index.save_local_person(
+        self.person_mail_index.save_local_person(
             &directory_person.display_name,
             email,
             context,
         );
-        let accounts = self.kept_accounts.entry(person_id).or_default();
-        if !accounts.contains(&directory_person.account_id) {
-            accounts.push(directory_person.account_id.clone());
-        }
         self.store
             .upsert_local_person(&LocalPersonRecord {
                 display_name: directory_person.display_name.clone(),
@@ -571,25 +571,36 @@ impl HubController {
 
     pub(crate) fn restore_local_people(&mut self, records: Vec<LocalPersonRecord>) {
         for record in records {
-            let person_id = self.person_mail_index.save_local_person(
+            self.person_mail_index.save_local_person(
                 &record.display_name,
                 &record.email,
                 record.context,
             );
-            let accounts = self.kept_accounts.entry(person_id).or_default();
-            if !accounts.contains(&record.account_id) {
-                accounts.push(record.account_id);
-            }
+            self.prepare_address_book();
+            let _ = self.address_book.record_used_account(&xbabel_core::DirectoryPerson {
+                id: String::new(),
+                account_id: record.account_id,
+                display_name: record.display_name,
+                email: Some(record.email),
+            });
         }
+    }
+
+    fn prepare_address_book(&mut self) {
+        let people = self.person_mail_index.people().to_vec();
+        self.address_book.replace_people(people);
+    }
+
+    /// **Account**s the address-book module kept for this **Person**.
+    #[cfg_attr(not(test), allow(dead_code))]
+    pub fn address_book_kept_accounts(&self, person_id: &PersonId) -> Vec<AccountId> {
+        self.address_book.kept_accounts(person_id)
     }
 
     /// **Account**s recorded on this **Person**. Looking her up does not add one.
     #[cfg_attr(not(test), allow(dead_code))]
     pub fn person_kept_accounts(&self, person_id: &PersonId) -> Vec<AccountId> {
-        self.kept_accounts
-            .get(person_id)
-            .cloned()
-            .unwrap_or_default()
+        self.address_book_kept_accounts(person_id)
     }
 
     /// **Neuer Chat** is showing in place of the conversation list.
@@ -1341,15 +1352,17 @@ impl HubController {
     fn person_in_active_context(&self, person: &Person) -> bool {
         self.person_mail_index
             .in_context(&person.id, self.context_filter)
-            || self.kept_accounts.get(&person.id).is_some_and(|accounts| {
-                accounts.iter().any(|account_id| {
+            || self
+                .address_book
+                .kept_accounts(&person.id)
+                .iter()
+                .any(|account_id| {
                     self.context_filter
                         .matches(self.account_context(account_id))
                 })
-            })
     }
 
-    fn record_directory_account_on_existing_person(
+    pub(crate) fn record_directory_account_on_existing_person(
         &mut self,
         directory_person: &xbabel_core::DirectoryPerson,
     ) {
@@ -1357,16 +1370,9 @@ impl HubController {
             return;
         };
         let normalized = normalize_email(email);
-        let Some(person_id) = self
-            .person_mail_index
-            .resolve_by_email(&normalized)
-            .map(|person| person.id.clone())
-        else {
+        self.prepare_address_book();
+        if !self.address_book.record_used_account(directory_person) {
             return;
-        };
-        let accounts = self.kept_accounts.entry(person_id).or_default();
-        if !accounts.contains(&directory_person.account_id) {
-            accounts.push(directory_person.account_id.clone());
         }
         let Ok(saved) = self.store.list_local_people() else {
             return;
@@ -3562,6 +3568,52 @@ mod tests {
             "the path leaves when the hit leaves the search"
         );
         assert!(hub.person_kept_accounts(&person_id).is_empty());
+    }
+
+    #[test]
+    fn chat_reports_the_used_account_to_the_address_book() {
+        use xbabel_core::DirectoryPerson;
+        use xbabel_teams::org_chat::TeamsOrgLibraryChat;
+
+        let org = AccountId("teams-org".into());
+        let config = HubConfig {
+            accounts: vec![AccountConfig {
+                id: org.clone(),
+                display_name: "Arbeit".into(),
+                provider: ProviderKind::TeamsOrg,
+                context: ContextKind::Work,
+            }],
+            ..HubConfig::default()
+        };
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(config, Box::new(store)).expect("boot");
+        hub.person_mail_index_mut()
+            .ingest_address_book(vec![AddressBookEntry {
+                source_id: "work-book".into(),
+                display_name: "Ada".into(),
+                emails: vec!["ada@work.example".into()],
+                phones: Vec::new(),
+                context: ContextKind::Work,
+            }]);
+        hub.set_context_filter(ContextFilter::Work);
+        hub.open_personen();
+        let person_id = hub.personen_list()[0].person_id.clone();
+        hub.choose_personen_row(&person_id, 1_700_000_200);
+        hub.attach_org_library_chat(
+            TeamsOrgLibraryChat::connected(org.clone(), Vec::new())
+                .with_my_user_id("me-org")
+                .with_directory_hits(vec![DirectoryPerson {
+                    id: "ada-org".into(),
+                    account_id: org.clone(),
+                    display_name: "Ada Lovelace".into(),
+                    email: Some("ada@work.example".into()),
+                }]),
+        );
+        hub.set_personen_search_text("Ada");
+
+        hub.open_person_chat_path(&org).expect("open the 1:1");
+
+        assert_eq!(hub.address_book_kept_accounts(&person_id), vec![org]);
     }
 
     #[test]

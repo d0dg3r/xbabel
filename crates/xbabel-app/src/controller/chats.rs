@@ -2104,6 +2104,7 @@ impl HubController {
         &mut self,
         person: &xbabel_core::DirectoryPerson,
     ) -> Result<(ConversationSummary, xbabel_core::Participant), ProviderError> {
+        self.record_directory_account_on_existing_person(person);
         let Some(provider) = self
             .chat_providers
             .iter_mut()

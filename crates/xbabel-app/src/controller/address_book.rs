@@ -92,6 +92,10 @@ impl AddressBook {
             .unwrap_or_default()
     }
 
+    pub(crate) fn replace_people(&mut self, people: Vec<Person>) {
+        self.people = people;
+    }
+
     pub(crate) fn remember_entry(&mut self, entry: AddressBookEntry) {
         self.entries.push(entry);
     }

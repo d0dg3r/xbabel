@@ -22,7 +22,7 @@ pub(crate) use xbabel_calendar::sync::{
 pub(crate) use xbabel_core::{
     AccountId, AddressBookProvider, CONVERSATION_ARCHIVE_PAGE_CAP, CalendarSourceKind,
     CallProvider, CallState, ChannelSummary, ChatLine, ChatProvider, ContextFilter, ContextKind,
-    ConversationKind, ConversationSummary, MeetingLink, MeetingPlatform, PersonId, PersonMailIndex,
+    ConversationKind, ConversationSummary, MeetingLink, MeetingPlatform, PersonMailIndex,
     PresenceProvider, PresenceStatus, ProviderError, ProviderKind, RsvpStatus, SessionHealth,
     UnifiedEvent, detect_meeting_platform,
 };
@@ -362,8 +362,8 @@ pub struct HubController {
     calls_people_search_text: String,
     /// **DirectoryPerson** hits for the current Calls people search.
     calls_people_directory_hits: Vec<xbabel_core::DirectoryPerson>,
-    /// **Account**s recorded on a **Person**. Search does not write this.
-    kept_accounts: HashMap<PersonId, Vec<AccountId>>,
+    /// Local **DirectoryPerson** save and kept **Account**s. Chat and a **Call** report here.
+    address_book: address_book::AddressBook,
     directory_dropdown_open: bool,
     /// **ScheduledMessage**s remembered from chatsvc (Hub does not run a send clock).
     scheduled_messages: Vec<xbabel_core::ScheduledMessage>,
@@ -622,7 +622,7 @@ impl HubController {
             neuer_chat_directory_hits: Vec::new(),
             calls_people_search_text: String::new(),
             calls_people_directory_hits: Vec::new(),
-            kept_accounts: HashMap::new(),
+            address_book: address_book::AddressBook::holding(Vec::new()),
             directory_dropdown_open: false,
             scheduled_messages: Vec::new(),
             interface_language: InterfaceLanguage::German,
