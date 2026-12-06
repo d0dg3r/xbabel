@@ -508,8 +508,8 @@ impl HubController {
 
     pub fn neuer_chat_placeholder(&self) -> &'static str {
         match self.interface_language {
-            InterfaceLanguage::German => "Person oder DirectoryPerson suchen …",
-            InterfaceLanguage::English => "Search a Person or DirectoryPerson …",
+            InterfaceLanguage::German => "Person suchen …",
+            InterfaceLanguage::English => "Search person …",
         }
     }
 
@@ -591,15 +591,15 @@ impl HubController {
 
     pub fn directory_search_placeholder(&self) -> &'static str {
         match self.interface_language {
-            InterfaceLanguage::German => "DirectoryPerson suchen → Anrufen …",
-            InterfaceLanguage::English => "Search DirectoryPerson → Call …",
+            InterfaceLanguage::German => "Person suchen oder anrufen …",
+            InterfaceLanguage::English => "Search or call a person …",
         }
     }
 
     pub fn directory_search_empty_label(&self) -> &'static str {
         match self.interface_language {
-            InterfaceLanguage::German => "Keine DirectoryPerson gefunden.",
-            InterfaceLanguage::English => "No DirectoryPerson found.",
+            InterfaceLanguage::German => "Keine Person gefunden.",
+            InterfaceLanguage::English => "No person found.",
         }
     }
 
@@ -986,6 +986,27 @@ mod tests {
             hub.calls_session_window_label("Ada"),
             "Session window · Ada"
         );
+    }
+
+    #[test]
+    fn person_search_catalog_copy_omits_raw_directory_person_token() {
+        for lang in ["de", "en"] {
+            let hub = hub_with_language(lang);
+            assert!(
+                !hub.directory_search_placeholder()
+                    .contains("DirectoryPerson"),
+                "directory_search_placeholder ({lang}) leaked raw DirectoryPerson"
+            );
+            assert!(
+                !hub.directory_search_empty_label()
+                    .contains("DirectoryPerson"),
+                "directory_search_empty_label ({lang}) leaked raw DirectoryPerson"
+            );
+            assert!(
+                !hub.neuer_chat_placeholder().contains("DirectoryPerson"),
+                "neuer_chat_placeholder ({lang}) leaked raw DirectoryPerson"
+            );
+        }
     }
 
     #[test]

@@ -2592,6 +2592,7 @@ impl XbabelHubView {
                                     this.camera_picker_open = false;
                                     this.share_picker_open = false;
                                     this.audio_popover_open = false;
+                                    this.call_people_popover_open = false;
                                     this.sync_call_pictures(cx);
                                     cx.notify();
                                 },
@@ -4004,6 +4005,7 @@ impl XbabelHubView {
                             this.camera_picker_open = false;
                             this.share_picker_open = false;
                             this.audio_popover_open = false;
+                            this.call_people_popover_open = false;
                             this.sync_call_pictures(cx);
                             cx.notify();
                         },
