@@ -4459,11 +4459,9 @@ impl HubController {
             noise_heading: self.calls_noise_suppression_heading(),
             noise_options,
             microphone_heading: self.calls_microphone_heading(),
-            inputs: self
-                .audio_device_picker_options(&self.call_audio_devices.inputs, &choice.microphone),
+            inputs: self.audio_device_picker_options(self.call_picker_inputs(), &choice.microphone),
             speaker_heading: self.calls_speaker_heading(),
-            outputs: self
-                .audio_device_picker_options(&self.call_audio_devices.outputs, &choice.speaker),
+            outputs: self.audio_device_picker_options(self.call_picker_outputs(), &choice.speaker),
             refresh_label: self.calls_refresh_devices_label(),
         }
     }
@@ -4557,6 +4555,30 @@ impl HubController {
         &self.selected_camera
     }
 
+    fn call_picker_inputs(&self) -> &[xbabel_core::AudioDevice] {
+        if self.computer_call_devices.is_some() {
+            &self.hub_listed_inputs
+        } else {
+            &self.call_audio_devices.inputs
+        }
+    }
+
+    fn call_picker_outputs(&self) -> &[xbabel_core::AudioDevice] {
+        if self.computer_call_devices.is_some() {
+            &self.hub_listed_outputs
+        } else {
+            &self.call_audio_devices.outputs
+        }
+    }
+
+    fn call_picker_cameras(&self) -> &[xbabel_core::CameraDevice] {
+        if self.computer_call_devices.is_some() {
+            &self.hub_listed_cameras
+        } else {
+            &self.call_cameras
+        }
+    }
+
     /// Camera picker entries for the Call controls (`SystemDefault` plus discovered cameras).
     pub fn call_camera_picker_options(&self) -> Vec<CallCameraOption> {
         let selected = self.in_call_devices().camera;
@@ -4565,7 +4587,7 @@ impl HubController {
             label: self.calls_default_camera_label().to_owned(),
             selected: selected == xbabel_core::DeviceChoice::SystemDefault,
         }];
-        for camera in &self.call_cameras {
+        for camera in self.call_picker_cameras() {
             let choice = xbabel_core::DeviceChoice::Device(camera.key.clone());
             options.push(CallCameraOption {
                 selected: selected == choice,
@@ -5026,6 +5048,10 @@ impl HubController {
             .is_some();
         if !hub_media {
             self.show_teams_client_call_window(&account_id);
+        }
+        self.stop_device_check();
+        if self.computer_call_devices.is_some() {
+            let _ = self.refresh_hub_call_devices();
         }
         self.apply_saved_hub_call_devices_once(&account_id);
     }

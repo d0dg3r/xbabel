@@ -1,6 +1,6 @@
 # Feature Spec: Desktop Call Devices
 
-**Status:** ready-for-agent
+**Status:** done
 
 ## Problem Statement
 

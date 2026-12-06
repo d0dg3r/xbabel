@@ -2,6 +2,7 @@
 
 mod babelfish;
 mod call_pictures;
+mod computer_call_devices;
 mod controller;
 mod linux_dbus;
 mod linux_hotkeys;
@@ -413,6 +414,10 @@ impl XbabelHubView {
         hub.open_hub(HubOpenMode::Interactive);
         linux_tray::install_from_session_environment(&mut hub);
         linux_hotkeys::install_from_session_environment(&mut hub);
+        computer_call_devices::install_at_hub_start(
+            &mut hub,
+            Box::new(computer_call_devices::PipeWireComputerCallDevices::new()),
+        );
         let jitsi_default = hub.config().default_jitsi_base_url.clone();
         let jitsi_base_input = cx.new(|cx| {
             InputState::new(window, cx)
@@ -1016,6 +1021,14 @@ impl XbabelHubView {
         match notice.status {
             Some(status) => self.settings_status_line(notice.message, status),
             None => self.settings_meta_text().child(notice.message),
+        }
+    }
+
+    fn press_device_check(&mut self) {
+        if self.hub.device_check().running {
+            self.hub.stop_device_check();
+        } else {
+            self.hub.start_device_check();
         }
     }
 

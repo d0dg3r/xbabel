@@ -252,12 +252,26 @@ pub struct HubController {
     call_audio_devices: xbabel_core::DeviceLists,
     /// Devices last loaded for the **HubCallDevices** card. Separate from the live in-call selection.
     hub_listed_inputs: Vec<xbabel_core::AudioDevice>,
+    /// Computer microphones, speakers, and cameras. Not an **Account** device list.
+    computer_call_devices: Option<Box<dyn hub_call_devices::ComputerCallDeviceSource>>,
     /// The card cache was filled by a refresh that actually ran.
     hub_listed_devices_refreshed: bool,
     /// The active Call's audio devices were loaded by a refresh that succeeded.
     call_audio_refreshed: bool,
     /// The active Call's cameras were loaded by a refresh that succeeded.
     call_cameras_refreshed: bool,
+    /// **DeviceCheck** is playing the saved devices. It does not occupy the **Call**.
+    device_check_running: bool,
+    /// A running **Call** refused the **DeviceCheck**. The check stays idle.
+    device_check_blocked_by_call: bool,
+    /// The **DeviceCheck** opened a camera. A computer with no camera leaves this closed.
+    device_check_camera_open: bool,
+    /// The **DeviceCheck** is playing a microphone through a speaker.
+    device_check_audio_open: bool,
+    /// A role whose permission the computer refused. The stored key stays.
+    device_check_permission_role: Option<hub_call_devices::HubCallDeviceRole>,
+    /// A role the computer reported busy. The saved device stays on the row.
+    device_check_busy_role: Option<hub_call_devices::HubCallDeviceRole>,
     /// Live self-view mirror for the **Call** that is up. The saved mirror is separate.
     call_self_view_mirrored: bool,
     hub_listed_outputs: Vec<xbabel_core::AudioDevice>,
@@ -384,6 +398,7 @@ pub use chats::{
 };
 #[cfg(test)]
 pub use chats::{CallRemoteTile, CallSharedScreenStage};
+pub use hub_call_devices::{ComputerCallDeviceList, ComputerCallDeviceSource, HubCallDeviceRole};
 pub use hub_text_size::HubTextSize;
 pub use interface_language::InterfaceLanguage;
 pub use session_lifecycle::{CdpGraphProbe, HubOpenMode};
@@ -499,9 +514,16 @@ impl HubController {
             call_mic_settings: xbabel_core::MicSettings::default(),
             call_audio_devices: xbabel_core::DeviceLists::default(),
             hub_listed_inputs: Vec::new(),
+            computer_call_devices: None,
             hub_listed_devices_refreshed: false,
             call_audio_refreshed: false,
             call_cameras_refreshed: false,
+            device_check_running: false,
+            device_check_blocked_by_call: false,
+            device_check_camera_open: false,
+            device_check_audio_open: false,
+            device_check_permission_role: None,
+            device_check_busy_role: None,
             call_self_view_mirrored: true,
             hub_listed_outputs: Vec::new(),
             hub_listed_cameras: Vec::new(),
@@ -587,6 +609,9 @@ impl HubController {
             && (self.section == HubSection::Today || section == HubSection::Today)
         {
             self.selected_event_id = None;
+        }
+        if section != HubSection::Settings {
+            self.stop_device_check();
         }
         self.section = section;
         self.stream.set_icon(section);
