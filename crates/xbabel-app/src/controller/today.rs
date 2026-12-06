@@ -283,14 +283,11 @@ impl HubController {
     }
 
     pub fn open_today_unread(&mut self, conversation_id: &str) -> Result<(), ProviderError> {
-        let section = self
-            .visible_conversations()
-            .into_iter()
+        let visible = self.visible_conversations();
+        let section = visible
+            .iter()
             .find(|chat| chat.id == conversation_id)
-            .map(|chat| match chat.kind {
-                ConversationKind::Group | ConversationKind::MeetingChat => HubSection::Groups,
-                _ => HubSection::Chats,
-            })
+            .map(|chat| super::stream::Stream::icon_for(chat.kind))
             .unwrap_or(HubSection::Chats);
         self.open_conversation(conversation_id)?;
         self.set_section(section);

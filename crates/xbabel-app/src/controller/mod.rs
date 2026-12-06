@@ -2028,6 +2028,16 @@ mod tests {
     }
 
     #[test]
+    fn a_meeting_chat_names_groups() {
+        use xbabel_core::ConversationKind;
+
+        assert_eq!(
+            stream::Stream::icon_for(ConversationKind::MeetingChat),
+            HubSection::Groups
+        );
+    }
+
+    #[test]
     fn a_group_names_groups() {
         use xbabel_core::ConversationKind;
 
