@@ -113,6 +113,47 @@ impl AddressBook {
             })
             .is_ok()
     }
+
+    /// Remove one source's entry. The email comes from the **Person** already on that source.
+    pub(crate) fn remove_person(&mut self, person_id: &PersonId, source_id: &str) -> bool {
+        let Some(person) = self
+            .people
+            .iter()
+            .find(|person| &person.id == person_id)
+            .cloned()
+        else {
+            return false;
+        };
+        let Some(email) = self
+            .entries
+            .iter()
+            .find(|entry| {
+                entry.source_id == source_id
+                    && entry
+                        .emails
+                        .iter()
+                        .any(|email| person.emails.iter().any(|own| own == email))
+            })
+            .and_then(|entry| {
+                entry
+                    .emails
+                    .iter()
+                    .find(|email| person.emails.iter().any(|own| own == *email))
+                    .cloned()
+            })
+        else {
+            return false;
+        };
+        let Some(provider) = self
+            .providers
+            .iter_mut()
+            .find(|(id, _)| id == source_id)
+            .map(|(_, provider)| provider)
+        else {
+            return false;
+        };
+        provider.remove_entry(source_id, &email).is_ok()
+    }
 }
 
 #[cfg(test)]
@@ -147,6 +188,16 @@ mod tests {
 
         fn replace_entry(&mut self, write: AddressBookWrite) -> Result<(), ProviderError> {
             self.writes.lock().expect("writes").push(write);
+            Ok(())
+        }
+
+        fn remove_entry(&mut self, source_id: &str, email: &str) -> Result<(), ProviderError> {
+            self.writes.lock().expect("writes").push(AddressBookWrite {
+                source_id: source_id.to_string(),
+                display_name: String::new(),
+                emails: vec![email.to_string()],
+                phones: Vec::new(),
+            });
             Ok(())
         }
     }
@@ -253,6 +304,44 @@ mod tests {
                 display_name: "Ada Lovelace".into(),
                 emails: vec!["ada@work.example".into()],
                 phones: vec!["+41791234567".into()],
+            }]
+        );
+    }
+
+    #[test]
+    fn removing_one_source_removes_the_email_the_person_already_has() {
+        let person_id = PersonId("person:ada@work.example".into());
+        let mut book = AddressBook::holding(vec![Person {
+            id: person_id.clone(),
+            display_name: "Ada".into(),
+            emails: vec!["ada@work.example".into()],
+            phones: vec!["+41791111111".into()],
+        }]);
+        book.remember_entry(AddressBookEntry {
+            source_id: "work-book".into(),
+            display_name: "Ada Work".into(),
+            emails: vec!["ada@work.example".into()],
+            phones: vec!["+41791111111".into()],
+            context: ContextKind::Work,
+        });
+        let writes = Arc::new(Mutex::new(Vec::new()));
+        book.attach_provider(
+            "work-book",
+            Box::new(RecordingAddressBook {
+                account_id: AccountId("work-account".into()),
+                writes: Arc::clone(&writes),
+            }),
+        );
+
+        assert!(book.remove_person(&person_id, "work-book"));
+
+        assert_eq!(
+            writes.lock().expect("writes").as_slice(),
+            &[AddressBookWrite {
+                source_id: "work-book".into(),
+                display_name: String::new(),
+                emails: vec!["ada@work.example".into()],
+                phones: Vec::new(),
             }]
         );
     }
