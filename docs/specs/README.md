@@ -42,5 +42,6 @@ Current specs:
 - [Personen](people/spec.md)
 - [Chats, Groups, and Channels](chats-groups-channels/spec.md)
 - [Teams-Parität](teams-parity/spec.md)
+- [Call Cockpit Obsidian UI](call-cockpit-obsidian/spec.md) (`ready-for-agent`)
 
 See [docs/agents/issue-tracker.md](../agents/issue-tracker.md) for status conventions.
