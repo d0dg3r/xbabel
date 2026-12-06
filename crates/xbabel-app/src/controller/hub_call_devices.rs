@@ -514,6 +514,64 @@ mod tests {
     use xbabel_store::SqliteHubStore;
 
     #[test]
+    fn a_device_check_reads_the_saved_devices_and_is_not_a_call() {
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+        hub.set_hub_call_microphone(DeviceChoice::Device("mic-usb".into()))
+            .expect("save microphone");
+        hub.set_hub_call_speaker(DeviceChoice::Device("spk-usb".into()))
+            .expect("save speaker");
+        hub.set_hub_call_camera(DeviceChoice::Device("cam-usb".into()))
+            .expect("save camera");
+
+        let card = hub.hub_call_devices_card();
+        let selected = |role: HubCallDeviceRole| {
+            card.rows
+                .iter()
+                .find(|row| row.role == role)
+                .expect("row")
+                .options
+                .iter()
+                .find(|option| option.selected)
+                .expect("saved device")
+                .choice
+                .clone()
+        };
+        assert_eq!(
+            selected(HubCallDeviceRole::Microphone),
+            DeviceChoice::Device("mic-usb".into())
+        );
+        assert_eq!(
+            selected(HubCallDeviceRole::Speaker),
+            DeviceChoice::Device("spk-usb".into())
+        );
+        assert_eq!(
+            selected(HubCallDeviceRole::Camera),
+            DeviceChoice::Device("cam-usb".into())
+        );
+        assert!(hub.call_banner().is_none());
+    }
+
+    #[test]
+    fn the_devices_card_reads_the_saved_microphone_speaker_and_camera() {
+        let settings = include_str!("../ui_settings.rs");
+        let card = settings
+            .split("fn hub_call_devices_settings_card")
+            .nth(1)
+            .expect("Geräte card")
+            .split("\n    fn ")
+            .next()
+            .expect("card body");
+        assert!(card.contains("self.hub.hub_call_devices_card()"));
+        assert!(card.contains("set_hub_call_device"));
+        assert!(card.contains("refresh_hub_call_devices"));
+        assert!(!card.contains("in_call_devices("));
+        assert!(!card.contains("select_call_audio_input"));
+        assert!(!card.contains("select_call_audio_output"));
+        assert!(!card.contains("select_call_camera"));
+    }
+
+    #[test]
     fn fresh_devices_page_defaults_noise_to_auto_music_off_and_mirror_on() {
         let store = SqliteHubStore::open_in_memory().expect("store");
         let hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
