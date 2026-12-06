@@ -413,7 +413,7 @@ impl XbabelHubView {
         linux_hotkeys::install_from_session_environment(&mut hub);
         computer_call_devices::install_at_hub_start(
             &mut hub,
-            Box::new(computer_call_devices::PipeWireComputerCallDevices),
+            Box::new(computer_call_devices::PipeWireComputerCallDevices::new()),
         );
         let jitsi_default = hub.config().default_jitsi_base_url.clone();
         let jitsi_base_input = cx.new(|cx| {

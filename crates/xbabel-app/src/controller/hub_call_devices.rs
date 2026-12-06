@@ -119,6 +119,10 @@ pub trait ComputerCallDeviceSource {
     fn busy(&mut self, _role: HubCallDeviceRole) -> bool {
         false
     }
+
+    /// Opens `role` for a **DeviceCheck** on the saved device key, or the system default.
+    /// The stand-in records this. The real session is outside the test.
+    fn open_role(&mut self, _role: HubCallDeviceRole, _choice: xbabel_core::DeviceChoice) {}
 }
 
 /// A computer list that stays as installed until the test replaces it.
@@ -557,9 +561,6 @@ impl HubController {
         let Some(role) = self.device_check_permission_role else {
             return;
         };
-        if !self.device_check_running {
-            return;
-        }
         let Some(row) = rows.iter_mut().find(|row| row.role == role) else {
             return;
         };
@@ -706,7 +707,7 @@ impl HubController {
                 .to_owned(),
             );
         }
-        if self.device_check_running && self.device_check_permission_role.is_some() {
+        if self.device_check_permission_role.is_some() {
             return Some(
                 match self.interface_language {
                     InterfaceLanguage::German => "Die Freigabe für Mikrofon oder Kamera fehlt",
@@ -715,7 +716,7 @@ impl HubController {
                 .to_owned(),
             );
         }
-        if self.device_check_running && self.device_check_busy_role.is_some() {
+        if self.device_check_busy_role.is_some() {
             return Some(
                 match self.interface_language {
                     InterfaceLanguage::German => "Das Gerät wird bereits verwendet",
@@ -798,10 +799,37 @@ impl HubController {
                 self.device_check_busy_role = Some(HubCallDeviceRole::Microphone);
             }
         }
+        if computer_listed
+            && self.device_check_audio_open
+            && self.role_busy(HubCallDeviceRole::Speaker)
+        {
+            self.device_check_audio_open = false;
+            if self.device_check_busy_role.is_none() {
+                self.device_check_busy_role = Some(HubCallDeviceRole::Speaker);
+            }
+        }
         if computer_listed && !self.device_check_camera_open && !self.device_check_audio_open {
             return;
         }
         self.device_check_running = true;
+        self.open_device_check_roles();
+    }
+
+    /// Asks the computer to open each role the check reports, on the choice the check is using.
+    fn open_device_check_roles(&mut self) {
+        let check = self.device_check();
+        let audio = check.microphone_to_speaker;
+        let camera = check.picture.map(|picture| picture.camera);
+        let Some(source) = self.computer_call_devices.as_mut() else {
+            return;
+        };
+        if let Some(playback) = audio {
+            source.open_role(HubCallDeviceRole::Microphone, playback.microphone);
+            source.open_role(HubCallDeviceRole::Speaker, playback.speaker);
+        }
+        if let Some(camera) = camera {
+            source.open_role(HubCallDeviceRole::Camera, camera);
+        }
     }
 
     /// Ends the **DeviceCheck** and releases the devices. **HubCallDevices** stay as saved.
@@ -812,6 +840,8 @@ impl HubController {
             source.release_check();
         }
         self.device_check_running = false;
+        self.device_check_permission_role = None;
+        self.device_check_busy_role = None;
     }
 }
 
@@ -5009,6 +5039,63 @@ camera = "system"
     }
 
     #[test]
+    fn changing_the_hub_section_ends_the_device_check_and_releases_the_computer() {
+        use std::cell::RefCell;
+        use std::rc::Rc;
+        use xbabel_core::{AudioDevice, CameraDevice};
+
+        struct ReleasingComputer {
+            log: Rc<RefCell<Vec<String>>>,
+        }
+
+        impl ComputerCallDeviceSource for ReleasingComputer {
+            fn list(&mut self) -> ComputerCallDeviceList {
+                ComputerCallDeviceList {
+                    microphones: vec![AudioDevice {
+                        index: 1,
+                        key: "mic-desk".into(),
+                        name: "Desk Mic".into(),
+                    }],
+                    monitors_of_outputs: Vec::new(),
+                    speakers: vec![AudioDevice {
+                        index: 2,
+                        key: "spk-desk".into(),
+                        name: "Desk Speaker".into(),
+                    }],
+                    cameras: vec![CameraDevice {
+                        key: "cam-desk".into(),
+                        name: "Desk Cam".into(),
+                    }],
+                }
+            }
+
+            fn release_check(&mut self) {
+                self.log.borrow_mut().push("released".into());
+            }
+        }
+
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+        let log = Rc::new(RefCell::new(Vec::new()));
+        hub.install_computer_call_devices(Box::new(ReleasingComputer {
+            log: Rc::clone(&log),
+        }));
+        hub.refresh_hub_call_devices().expect("list");
+        hub.set_section(HubSection::Settings);
+        hub.select_settings_area(SettingsArea::Devices);
+        hub.start_device_check();
+        assert!(hub.device_check().running);
+        assert!(log.borrow().is_empty());
+        hub.set_section(HubSection::Chats);
+        assert_eq!(hub.section(), HubSection::Chats);
+        let check = hub.device_check();
+        assert!(!check.running);
+        assert!(check.microphone_to_speaker.is_none());
+        assert!(!check.camera_open);
+        assert_eq!(log.borrow().as_slice(), ["released".to_string()]);
+    }
+
+    #[test]
     fn search_for_the_device_check_button_misses_and_mikrofon_still_opens_gerate() {
         let store = SqliteHubStore::open_in_memory().expect("store");
         let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
@@ -5437,6 +5524,86 @@ camera = "system"
     }
 
     #[test]
+    fn a_refused_camera_on_a_camera_only_computer_stays_idle_with_the_permission_sentence() {
+        use xbabel_core::CameraDevice;
+
+        struct PermissionComputer;
+
+        impl ComputerCallDeviceSource for PermissionComputer {
+            fn list(&mut self) -> ComputerCallDeviceList {
+                ComputerCallDeviceList {
+                    microphones: Vec::new(),
+                    monitors_of_outputs: Vec::new(),
+                    speakers: Vec::new(),
+                    cameras: vec![CameraDevice {
+                        key: "cam-desk".into(),
+                        name: "Desk Cam".into(),
+                    }],
+                }
+            }
+
+            fn permits(&mut self, role: HubCallDeviceRole) -> bool {
+                role != HubCallDeviceRole::Camera
+            }
+        }
+
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+        hub.resolve_interface_language("de");
+        hub.install_computer_call_devices(Box::new(PermissionComputer));
+        hub.refresh_hub_call_devices().expect("list");
+        hub.set_hub_call_device(
+            HubCallDeviceRole::Camera,
+            DeviceChoice::Device("cam-desk".into()),
+        )
+        .expect("save camera");
+        hub.start_device_check();
+        let check = hub.device_check();
+        assert!(!check.running);
+        assert!(!check.camera_open);
+        assert!(check.picture.is_none());
+        assert!(check.microphone_to_speaker.is_none());
+        assert_eq!(check.button_label, "Geräteprüfung");
+        assert_eq!(
+            check.sentence.as_deref(),
+            Some("Die Freigabe für Mikrofon oder Kamera fehlt")
+        );
+        assert_eq!(
+            hub.hub_call_devices().camera,
+            DeviceChoice::Device("cam-desk".into())
+        );
+        let card = hub.hub_call_devices_card();
+        let camera = card
+            .rows
+            .iter()
+            .find(|row| row.label == "Kamera")
+            .expect("camera row");
+        let selected = camera
+            .options
+            .iter()
+            .find(|option| option.selected)
+            .expect("selected camera");
+        assert_eq!(selected.choice, DeviceChoice::SystemDefault);
+        hub.resolve_interface_language("en");
+        assert_eq!(
+            hub.device_check().sentence.as_deref(),
+            Some("Microphone or camera permission is missing")
+        );
+        let english = hub.hub_call_devices_card();
+        let camera = english
+            .rows
+            .iter()
+            .find(|row| row.label == "Camera")
+            .expect("camera row");
+        let selected = camera
+            .options
+            .iter()
+            .find(|option| option.selected)
+            .expect("selected camera");
+        assert_eq!(selected.choice, DeviceChoice::SystemDefault);
+    }
+
+    #[test]
     fn a_busy_camera_keeps_the_saved_row_and_runs_the_other_roles() {
         use xbabel_core::{AudioDevice, CameraDevice};
 
@@ -5529,6 +5696,184 @@ camera = "system"
             hub.device_check().sentence.as_deref(),
             Some("The device is in use")
         );
+    }
+
+    #[test]
+    fn a_busy_camera_on_a_camera_only_computer_stays_idle_with_the_busy_sentence() {
+        use xbabel_core::CameraDevice;
+
+        struct BusyComputer;
+
+        impl ComputerCallDeviceSource for BusyComputer {
+            fn list(&mut self) -> ComputerCallDeviceList {
+                ComputerCallDeviceList {
+                    microphones: Vec::new(),
+                    monitors_of_outputs: Vec::new(),
+                    speakers: Vec::new(),
+                    cameras: vec![CameraDevice {
+                        key: "cam-desk".into(),
+                        name: "Desk Cam".into(),
+                    }],
+                }
+            }
+
+            fn busy(&mut self, role: HubCallDeviceRole) -> bool {
+                role == HubCallDeviceRole::Camera
+            }
+        }
+
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+        hub.resolve_interface_language("de");
+        hub.install_computer_call_devices(Box::new(BusyComputer));
+        hub.refresh_hub_call_devices().expect("list");
+        hub.set_hub_call_device(
+            HubCallDeviceRole::Camera,
+            DeviceChoice::Device("cam-desk".into()),
+        )
+        .expect("save camera");
+        hub.start_device_check();
+        let check = hub.device_check();
+        assert!(!check.running);
+        assert!(!check.camera_open);
+        assert!(check.picture.is_none());
+        assert!(check.microphone_to_speaker.is_none());
+        assert_eq!(check.button_label, "Geräteprüfung");
+        assert_eq!(
+            check.sentence.as_deref(),
+            Some("Das Gerät wird bereits verwendet")
+        );
+        assert_eq!(
+            hub.hub_call_devices().camera,
+            DeviceChoice::Device("cam-desk".into())
+        );
+        let card = hub.hub_call_devices_card();
+        let camera = card
+            .rows
+            .iter()
+            .find(|row| row.label == "Kamera")
+            .expect("camera row");
+        let selected = camera
+            .options
+            .iter()
+            .find(|option| option.selected)
+            .expect("selected camera");
+        assert_eq!(selected.choice, DeviceChoice::Device("cam-desk".into()));
+        hub.resolve_interface_language("en");
+        assert_eq!(
+            hub.device_check().sentence.as_deref(),
+            Some("The device is in use")
+        );
+        let english = hub.hub_call_devices_card();
+        let camera = english
+            .rows
+            .iter()
+            .find(|row| row.label == "Camera")
+            .expect("camera row");
+        let selected = camera
+            .options
+            .iter()
+            .find(|option| option.selected)
+            .expect("selected camera");
+        assert_eq!(selected.choice, DeviceChoice::Device("cam-desk".into()));
+    }
+
+    #[test]
+    fn a_busy_speaker_closes_audio_shows_the_busy_sentence_and_keeps_the_camera() {
+        use xbabel_core::{AudioDevice, CameraDevice};
+
+        struct BusySpeaker {
+            microphones: Vec<AudioDevice>,
+            speakers: Vec<AudioDevice>,
+            cameras: Vec<CameraDevice>,
+        }
+
+        impl ComputerCallDeviceSource for BusySpeaker {
+            fn list(&mut self) -> ComputerCallDeviceList {
+                ComputerCallDeviceList {
+                    microphones: self.microphones.clone(),
+                    monitors_of_outputs: Vec::new(),
+                    speakers: self.speakers.clone(),
+                    cameras: self.cameras.clone(),
+                }
+            }
+
+            fn busy(&mut self, role: HubCallDeviceRole) -> bool {
+                role == HubCallDeviceRole::Speaker
+            }
+        }
+
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+        hub.resolve_interface_language("de");
+        hub.install_computer_call_devices(Box::new(BusySpeaker {
+            microphones: vec![AudioDevice {
+                index: 1,
+                key: "mic-desk".into(),
+                name: "Desk Mic".into(),
+            }],
+            speakers: vec![AudioDevice {
+                index: 2,
+                key: "spk-desk".into(),
+                name: "Desk Speaker".into(),
+            }],
+            cameras: vec![CameraDevice {
+                key: "cam-desk".into(),
+                name: "Desk Cam".into(),
+            }],
+        }));
+        hub.refresh_hub_call_devices().expect("list");
+        hub.set_hub_call_device(
+            HubCallDeviceRole::Microphone,
+            DeviceChoice::Device("mic-desk".into()),
+        )
+        .expect("save microphone");
+        hub.set_hub_call_device(
+            HubCallDeviceRole::Speaker,
+            DeviceChoice::Device("spk-desk".into()),
+        )
+        .expect("save speaker");
+        hub.set_hub_call_device(
+            HubCallDeviceRole::Camera,
+            DeviceChoice::Device("cam-desk".into()),
+        )
+        .expect("save camera");
+        hub.start_device_check();
+        let check = hub.device_check();
+        assert!(check.running);
+        assert!(check.microphone_to_speaker.is_none());
+        assert!(check.feedback.is_none());
+        assert!(check.camera_open);
+        assert_eq!(
+            check.picture,
+            Some(DeviceCheckPicture {
+                camera: DeviceChoice::Device("cam-desk".into()),
+                mirrored: true,
+            })
+        );
+        assert_eq!(
+            check.sentence.as_deref(),
+            Some("Das Gerät wird bereits verwendet")
+        );
+        let card = hub.hub_call_devices_card();
+        let speaker = card
+            .rows
+            .iter()
+            .find(|row| row.label == "Lautsprecher")
+            .expect("speaker row");
+        let selected = speaker
+            .options
+            .iter()
+            .find(|option| option.selected)
+            .expect("selected speaker");
+        assert_eq!(selected.choice, DeviceChoice::Device("spk-desk".into()));
+        hub.resolve_interface_language("en");
+        assert_eq!(
+            hub.device_check().sentence.as_deref(),
+            Some("The device is in use")
+        );
+        assert!(hub.device_check().camera_open);
+        assert!(hub.device_check().microphone_to_speaker.is_none());
     }
 
     #[test]
@@ -5695,6 +6040,108 @@ camera = "system"
                 speaker: DeviceChoice::Device("spk-desk".into()),
             })
         );
+    }
+
+    #[test]
+    fn device_check_opens_saved_roles_on_the_computer_and_stop_releases_them() {
+        use std::cell::RefCell;
+        use std::rc::Rc;
+        use xbabel_core::{AudioDevice, CameraDevice};
+
+        struct OpeningComputer {
+            log: Rc<RefCell<Vec<String>>>,
+        }
+
+        impl ComputerCallDeviceSource for OpeningComputer {
+            fn list(&mut self) -> ComputerCallDeviceList {
+                ComputerCallDeviceList {
+                    microphones: vec![AudioDevice {
+                        index: 1,
+                        key: "mic-desk".into(),
+                        name: "Desk Mic".into(),
+                    }],
+                    monitors_of_outputs: Vec::new(),
+                    speakers: vec![AudioDevice {
+                        index: 2,
+                        key: "spk-desk".into(),
+                        name: "Desk Speaker".into(),
+                    }],
+                    cameras: vec![CameraDevice {
+                        key: "cam-desk".into(),
+                        name: "Desk Cam".into(),
+                    }],
+                }
+            }
+
+            fn open_role(&mut self, role: HubCallDeviceRole, choice: DeviceChoice) {
+                let role = match role {
+                    HubCallDeviceRole::Microphone => "microphone",
+                    HubCallDeviceRole::Speaker => "speaker",
+                    HubCallDeviceRole::Camera => "camera",
+                };
+                let choice = match choice {
+                    DeviceChoice::SystemDefault => "system".to_owned(),
+                    DeviceChoice::Device(key) => key,
+                };
+                self.log.borrow_mut().push(format!("open {role} {choice}"));
+            }
+
+            fn release_check(&mut self) {
+                self.log.borrow_mut().push("released".into());
+            }
+        }
+
+        let work = AccountId("teams-work".into());
+        let config = HubConfig {
+            accounts: vec![AccountConfig {
+                id: work.clone(),
+                display_name: "Arbeit".into(),
+                provider: ProviderKind::TeamsOrg,
+                context: ContextKind::Work,
+            }],
+            ..HubConfig::default()
+        };
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(config, Box::new(store)).expect("boot");
+        let log = Rc::new(RefCell::new(Vec::new()));
+        hub.install_computer_call_devices(Box::new(OpeningComputer {
+            log: Rc::clone(&log),
+        }));
+        hub.refresh_hub_call_devices().expect("list");
+        hub.set_hub_call_device(
+            HubCallDeviceRole::Microphone,
+            DeviceChoice::Device("mic-desk".into()),
+        )
+        .expect("save microphone");
+        hub.set_hub_call_device(
+            HubCallDeviceRole::Camera,
+            DeviceChoice::Device("cam-desk".into()),
+        )
+        .expect("save camera");
+        hub.select_settings_area(SettingsArea::Devices);
+        hub.start_device_check();
+        assert!(hub.device_check().running);
+        assert_eq!(
+            log.borrow().as_slice(),
+            [
+                "open microphone mic-desk".to_string(),
+                "open speaker system".to_string(),
+                "open camera cam-desk".to_string(),
+            ]
+        );
+        hub.stop_device_check();
+        assert!(!hub.device_check().running);
+        assert_eq!(log.borrow().last().map(String::as_str), Some("released"));
+        hub.start_device_check();
+        hub.select_settings_area(SettingsArea::Hub);
+        assert!(!hub.device_check().running);
+        assert_eq!(log.borrow().last().map(String::as_str), Some("released"));
+        hub.select_settings_area(SettingsArea::Devices);
+        hub.start_device_check();
+        assert!(hub.device_check().running);
+        hub.apply_call_event(work, xbabel_core::CallEvent::State(CallState::Connected));
+        assert!(!hub.device_check().running);
+        assert_eq!(log.borrow().last().map(String::as_str), Some("released"));
     }
 
     #[test]

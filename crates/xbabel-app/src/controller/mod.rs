@@ -442,7 +442,7 @@ pub use chats::{
 };
 #[cfg(test)]
 pub use chats::{CallRemoteTile, CallSharedScreenStage};
-pub use hub_call_devices::{ComputerCallDeviceList, ComputerCallDeviceSource};
+pub use hub_call_devices::{ComputerCallDeviceList, ComputerCallDeviceSource, HubCallDeviceRole};
 pub use hub_text_size::HubTextSize;
 pub use interface_language::InterfaceLanguage;
 pub use session_lifecycle::{CdpGraphProbe, HubOpenMode};
@@ -687,6 +687,9 @@ impl HubController {
             && (self.section == HubSection::Today || section == HubSection::Today)
         {
             self.selected_event_id = None;
+        }
+        if section != HubSection::Settings {
+            self.stop_device_check();
         }
         self.section = section;
         let _ = self.set_hub_launch_section(section);
