@@ -151,6 +151,9 @@ impl AddressBook {
         else {
             return false;
         };
+        if !self.switched_on(source_id) {
+            return false;
+        }
         let Some(email) = self
             .entries
             .iter()
@@ -598,6 +601,45 @@ mod tests {
         );
 
         assert!(!book.create_person(&person, "work-book"));
+        assert!(writes.lock().expect("writes").is_empty());
+    }
+
+    #[test]
+    fn a_switched_off_source_refuses_a_remove() {
+        let person_id = PersonId("person:ada@work.example".into());
+        let mut book = AddressBook::holding(vec![Person {
+            id: person_id.clone(),
+            display_name: "Ada".into(),
+            emails: vec!["ada@work.example".into()],
+            phones: vec!["+41791111111".into()],
+        }]);
+        book.remember_entry(AddressBookEntry {
+            source_id: "work-book".into(),
+            display_name: "Ada Work".into(),
+            emails: vec!["ada@work.example".into()],
+            phones: vec!["+41791111111".into()],
+            context: ContextKind::Work,
+        });
+        book.remember_source(AddressBookSourceConfig {
+            id: "work-book".into(),
+            account_id: AccountId("work-account".into()),
+            kind: AddressBookSourceKind::GraphContacts,
+            context: ContextKind::Work,
+            name: "Arbeit".into(),
+            enabled: false,
+            url: String::new(),
+            username: None,
+        });
+        let writes = Arc::new(Mutex::new(Vec::new()));
+        book.attach_provider(
+            "work-book",
+            Box::new(RecordingAddressBook {
+                account_id: AccountId("work-account".into()),
+                writes: Arc::clone(&writes),
+            }),
+        );
+
+        assert!(!book.remove_person(&person_id, "work-book"));
         assert!(writes.lock().expect("writes").is_empty());
     }
 }
