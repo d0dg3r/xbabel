@@ -6950,6 +6950,430 @@ mod tests {
         assert!(hub.active_stage().is_none());
     }
 
+    #[test]
+    fn personal_page_progress_shows_the_hub_banner() {
+        use std::cell::Cell;
+        use std::cell::RefCell;
+        use std::rc::Rc;
+        use xbabel_teams::personal_call::{
+            LivePersonalCallTransport, PersonalPageExchange, TeamsPersonalLibraryCall,
+        };
+
+        struct ProgressPage {
+            given: Cell<bool>,
+        }
+        impl PersonalPageExchange for ProgressPage {
+            fn exchange(
+                &mut self,
+                _method: &str,
+                _url: &str,
+                _body: &serde_json::Value,
+            ) -> Result<serde_json::Value, ProviderError> {
+                Ok(serde_json::json!({}))
+            }
+
+            fn last_progress(&mut self) -> Result<Option<serde_json::Value>, ProviderError> {
+                if self.given.get() {
+                    return Ok(None);
+                }
+                self.given.set(true);
+                Ok(Some(serde_json::json!({
+                    "participants": {
+                        "from": { "id": "8:live:ada", "displayName": "Ada" }
+                    },
+                    "turnPassword": "TURN-PASSWORD-FAKE"
+                })))
+            }
+        }
+
+        let (mut hub, _org, personal) = hub_with_org_and_personal_directory();
+        hub.attach_personal_library_call(TeamsPersonalLibraryCall::with_transport(
+            personal,
+            LivePersonalCallTransport::on_page(Rc::new(RefCell::new(Box::new(ProgressPage {
+                given: Cell::new(false),
+            })))),
+        ));
+
+        hub.poll_calls(9);
+        let banner = hub
+            .incoming_call_banner()
+            .expect("a page progress frame uses the Hub banner");
+        assert_eq!(banner.caller_name, "Ada");
+        assert!(
+            !banner.title.contains("TURN-PASSWORD-FAKE"),
+            "the banner must not show the TURN password, got {}",
+            banner.title
+        );
+        assert!(hub.active_stage().is_none());
+    }
+
+    #[test]
+    fn personal_group_anrufen_does_not_start_a_1to1() {
+        use std::cell::RefCell;
+        use std::rc::Rc;
+        use xbabel_core::{ConversationKind, ConversationSummary};
+        use xbabel_teams::personal_call::{
+            LivePersonalCallTransport, PersonalPageExchange, TeamsPersonalLibraryCall,
+        };
+        use xbabel_teams::personal_chat::TeamsPersonalLibraryChat;
+
+        struct RecordingPage {
+            calls: Rc<RefCell<Vec<String>>>,
+        }
+        impl PersonalPageExchange for RecordingPage {
+            fn exchange(
+                &mut self,
+                method: &str,
+                url: &str,
+                body: &serde_json::Value,
+            ) -> Result<serde_json::Value, ProviderError> {
+                self.calls
+                    .borrow_mut()
+                    .push(format!("{method} {url} {body}"));
+                Ok(serde_json::json!({}))
+            }
+        }
+
+        let (mut hub, _org, personal) = hub_with_org_and_personal_directory();
+        let conversation_id = "19:personal-group@thread.v2";
+        hub.attach_personal_library_chat(
+            TeamsPersonalLibraryChat::connected(
+                personal.clone(),
+                vec![ConversationSummary {
+                    id: conversation_id.into(),
+                    account_id: personal.clone(),
+                    context: ContextKind::Personal,
+                    kind: ConversationKind::Group,
+                    title: "Familie".into(),
+                    unread_count: 0,
+                    latest_line: "hi".into(),
+                    latest_from_self: false,
+                    presence: None,
+                    direct_participant_email: None,
+                    direct_participant_id: Some("8:live:ada".into()),
+                }],
+            )
+            .with_my_user_id("me-personal"),
+        );
+        let calls = Rc::new(RefCell::new(Vec::new()));
+        hub.attach_personal_library_call(TeamsPersonalLibraryCall::with_transport(
+            personal,
+            LivePersonalCallTransport::on_page(Rc::new(RefCell::new(Box::new(RecordingPage {
+                calls: Rc::clone(&calls),
+            })))),
+        ));
+        hub.refresh_live_inbox();
+
+        let placed = hub.place_call(conversation_id);
+        assert!(placed.is_err(), "a Personal group must not start a 1:1");
+        assert!(hub.call_banner().is_none());
+        assert!(
+            !calls.borrow().iter().any(|line| line.contains("cpconv")),
+            "a Personal group must not post a 1:1 invitation, got {:?}",
+            calls.borrow()
+        );
+        assert!(hub.active_stage().is_none());
+    }
+
+    #[test]
+    fn personal_1to1_leaves_the_org_call_up() {
+        use std::cell::RefCell;
+        use std::rc::Rc;
+        use xbabel_core::{CallStartMedia, CallState};
+        use xbabel_teams::org_call::{FakeOrgCallTransport, TeamsOrgLibraryCall};
+        use xbabel_teams::personal_call::{
+            LivePersonalCallTransport, PersonalPageExchange, TeamsPersonalLibraryCall,
+        };
+
+        struct TurnPage;
+        impl PersonalPageExchange for TurnPage {
+            fn exchange(
+                &mut self,
+                _method: &str,
+                url: &str,
+                _body: &serde_json::Value,
+            ) -> Result<serde_json::Value, ProviderError> {
+                if url == "https://edge.skype.com/trap/tokens" {
+                    return Ok(serde_json::json!({
+                        "tokens": [{ "realm": "edge.skype.com", "username": "turn-user" }]
+                    }));
+                }
+                Ok(serde_json::json!({}))
+            }
+        }
+
+        let (mut hub, org, personal) = hub_with_org_and_personal_directory();
+        let org_log = Rc::new(RefCell::new(Vec::new()));
+        hub.attach_org_library_call(TeamsOrgLibraryCall::connected(
+            org.clone(),
+            FakeOrgCallTransport::recording(Rc::clone(&org_log)),
+        ));
+        hub.attach_personal_library_call(TeamsPersonalLibraryCall::with_transport(
+            personal.clone(),
+            LivePersonalCallTransport::on_page(Rc::new(RefCell::new(Box::new(TurnPage)))),
+        ));
+
+        let org_rows = hub
+            .search_directory_in_context("Ada")
+            .expect("Org DirectoryPerson");
+        hub.call_directory_person(&org_rows[0].directory_person, CallStartMedia::Audio)
+            .expect("Org Call connects");
+        assert_eq!(hub.session_use(&org), SessionUse::InCall);
+
+        let personal_rows = hub
+            .search_directory_in_context("Mia")
+            .expect("Personal DirectoryPerson");
+        let mia = personal_rows
+            .iter()
+            .find(|row| row.directory_person.id == "mia-personal")
+            .expect("Mia is the Personal DirectoryPerson")
+            .directory_person
+            .clone();
+        hub.call_directory_person(&mia, CallStartMedia::Audio)
+            .expect("Personal 1:1 dials beside the Org Call");
+
+        assert_eq!(hub.session_use(&org), SessionUse::InCall);
+        assert!(
+            !org_log.borrow().iter().any(|entry| entry == "hangup"),
+            "the Org Call on the other Account stays up, log={:?}",
+            org_log.borrow()
+        );
+        assert_eq!(
+            hub.call_banner()
+                .map(|banner| (banner.account_id.0.as_str(), banner.state)),
+            Some(("teams-personal", CallState::Dialing))
+        );
+        assert!(hub.active_stage().is_none());
+    }
+
+    #[test]
+    fn answering_personal_page_progress_connects_on_the_call_surface() {
+        use std::cell::{Cell, RefCell};
+        use std::rc::Rc;
+        use xbabel_core::CallState;
+        use xbabel_teams::personal_call::{
+            LivePersonalCallTransport, PersonalPageExchange, TeamsPersonalLibraryCall,
+        };
+
+        struct ProgressPage {
+            calls: Rc<RefCell<Vec<String>>>,
+            given: Cell<bool>,
+        }
+        impl PersonalPageExchange for ProgressPage {
+            fn exchange(
+                &mut self,
+                method: &str,
+                url: &str,
+                body: &serde_json::Value,
+            ) -> Result<serde_json::Value, ProviderError> {
+                self.calls
+                    .borrow_mut()
+                    .push(format!("{method} {url} {body}"));
+                if url == "https://edge.skype.com/trap/tokens" {
+                    return Ok(serde_json::json!({
+                        "tokens": [{ "realm": "edge.skype.com", "username": "turn-user" }]
+                    }));
+                }
+                Ok(serde_json::json!({}))
+            }
+
+            fn last_progress(&mut self) -> Result<Option<serde_json::Value>, ProviderError> {
+                if self.given.get() {
+                    return Ok(None);
+                }
+                self.given.set(true);
+                Ok(Some(serde_json::json!({
+                    "participants": {
+                        "from": { "id": "8:live:ada", "displayName": "Ada" }
+                    },
+                    "groupChat": { "threadId": "19:me-personal_ada@unq.gbl.spaces" },
+                    "turnPassword": "TURN-PASSWORD-FAKE"
+                })))
+            }
+        }
+
+        let (mut hub, _org, personal) = hub_with_org_and_personal_directory();
+        let calls = Rc::new(RefCell::new(Vec::new()));
+        hub.attach_personal_library_call(TeamsPersonalLibraryCall::with_transport(
+            personal.clone(),
+            LivePersonalCallTransport::on_page(Rc::new(RefCell::new(Box::new(ProgressPage {
+                calls: Rc::clone(&calls),
+                given: Cell::new(false),
+            })))),
+        ));
+        hub.poll_calls(9);
+        assert_eq!(
+            hub.incoming_call_banner().map(|banner| banner.caller_name),
+            Some("Ada".to_string())
+        );
+
+        hub.answer_call(&personal)
+            .expect("Annehmen connects the Personal Call");
+
+        assert!(hub.incoming_call_banner().is_none());
+        assert_eq!(
+            hub.call_banner().map(|banner| banner.state),
+            Some(CallState::Connected)
+        );
+        let posted = calls.borrow().join("\n");
+        assert!(
+            posted.contains("https://api.flightproxy.skype.com/api/v2/cp/conv.skype.com/conv/19%3Ame-personal_ada%40unq.gbl.spaces/updateEndpointMetadata"),
+            "Annehmen posts the Personal metadata path, got {posted}"
+        );
+        assert!(
+            !posted.contains("epconv") && !posted.contains("TURN-PASSWORD-FAKE"),
+            "Annehmen stays off the Org route and out of the TURN password, got {posted}"
+        );
+        assert!(hub.active_stage().is_none());
+    }
+
+    #[test]
+    fn rejecting_personal_page_progress_stops_the_ring() {
+        use std::cell::{Cell, RefCell};
+        use std::rc::Rc;
+        use xbabel_core::CallState;
+        use xbabel_teams::personal_call::{
+            LivePersonalCallTransport, PersonalPageExchange, TeamsPersonalLibraryCall,
+        };
+
+        struct ProgressPage {
+            calls: Rc<RefCell<Vec<String>>>,
+            given: Cell<bool>,
+        }
+        impl PersonalPageExchange for ProgressPage {
+            fn exchange(
+                &mut self,
+                method: &str,
+                url: &str,
+                body: &serde_json::Value,
+            ) -> Result<serde_json::Value, ProviderError> {
+                self.calls
+                    .borrow_mut()
+                    .push(format!("{method} {url} {body}"));
+                Ok(serde_json::json!({}))
+            }
+
+            fn last_progress(&mut self) -> Result<Option<serde_json::Value>, ProviderError> {
+                if self.given.get() {
+                    return Ok(None);
+                }
+                self.given.set(true);
+                Ok(Some(serde_json::json!({
+                    "participants": {
+                        "from": { "id": "8:live:ada", "displayName": "Ada" }
+                    },
+                    "groupChat": { "threadId": "19:me-personal_ada@unq.gbl.spaces" }
+                })))
+            }
+        }
+
+        let (mut hub, _org, personal) = hub_with_org_and_personal_directory();
+        let calls = Rc::new(RefCell::new(Vec::new()));
+        hub.attach_personal_library_call(TeamsPersonalLibraryCall::with_transport(
+            personal.clone(),
+            LivePersonalCallTransport::on_page(Rc::new(RefCell::new(Box::new(ProgressPage {
+                calls: Rc::clone(&calls),
+                given: Cell::new(false),
+            })))),
+        ));
+        hub.poll_calls(9);
+
+        hub.reject_call(&personal)
+            .expect("Ablehnen stops the Personal ring");
+
+        assert!(hub.incoming_call_banner().is_none());
+        assert_ne!(
+            hub.call_banner().map(|banner| banner.state),
+            Some(CallState::Connected)
+        );
+        let posted = calls.borrow().join("\n");
+        assert!(
+            posted.contains("https://api.flightproxy.skype.com/api/v2/cp/conv.skype.com/conv/19%3Ame-personal_ada%40unq.gbl.spaces/leave"),
+            "Ablehnen posts Personal leave, got {posted}"
+        );
+        assert!(
+            !posted.contains("epconv"),
+            "Ablehnen must not use the Org route, got {posted}"
+        );
+        assert!(hub.active_stage().is_none());
+    }
+
+    #[test]
+    fn hanging_up_a_personal_1to1_clears_the_call_surface() {
+        use std::cell::RefCell;
+        use std::rc::Rc;
+        use xbabel_core::{CallState, ConversationKind, ConversationSummary};
+        use xbabel_teams::personal_call::{
+            LivePersonalCallTransport, PersonalPageExchange, TeamsPersonalLibraryCall,
+        };
+
+        struct RecordingPage {
+            calls: Rc<RefCell<Vec<String>>>,
+        }
+        impl PersonalPageExchange for RecordingPage {
+            fn exchange(
+                &mut self,
+                method: &str,
+                url: &str,
+                body: &serde_json::Value,
+            ) -> Result<serde_json::Value, ProviderError> {
+                self.calls
+                    .borrow_mut()
+                    .push(format!("{method} {url} {body}"));
+                if url == "https://edge.skype.com/trap/tokens" {
+                    return Ok(serde_json::json!({
+                        "tokens": [{ "realm": "edge.skype.com", "username": "turn-user" }]
+                    }));
+                }
+                Ok(serde_json::json!({}))
+            }
+        }
+
+        let (mut hub, _org, personal) = hub_with_org_and_personal_directory();
+        let conversation_id = "19:me-personal_ada@unq.gbl.spaces";
+        hub.cached_conversations = vec![ConversationSummary {
+            id: conversation_id.into(),
+            account_id: personal.clone(),
+            context: ContextKind::Personal,
+            kind: ConversationKind::Direct,
+            title: "Ada".into(),
+            unread_count: 0,
+            latest_line: "hi".into(),
+            latest_from_self: false,
+            presence: None,
+            direct_participant_email: None,
+            direct_participant_id: Some("8:live:ada".into()),
+        }];
+        let calls = Rc::new(RefCell::new(Vec::new()));
+        hub.attach_personal_library_call(TeamsPersonalLibraryCall::with_transport(
+            personal.clone(),
+            LivePersonalCallTransport::on_page(Rc::new(RefCell::new(Box::new(RecordingPage {
+                calls: Rc::clone(&calls),
+            })))),
+        ));
+        hub.place_call(conversation_id)
+            .expect("Anrufen on the Personal 1:1");
+        assert_eq!(
+            hub.call_banner().map(|banner| banner.state),
+            Some(CallState::Dialing)
+        );
+
+        hub.hangup_call(&personal)
+            .expect("Auflegen leaves the Personal Call");
+
+        assert!(hub.call_banner().is_none());
+        let posted = calls.borrow().join("\n");
+        assert!(
+            posted.contains("https://api.flightproxy.skype.com/api/v2/cp/conv.skype.com/conv/19%3Ame-personal_ada%40unq.gbl.spaces/leave"),
+            "Auflegen posts Personal leave, got {posted}"
+        );
+        assert!(
+            !posted.contains("epconv"),
+            "Auflegen must not use the Org route, got {posted}"
+        );
+        assert!(hub.active_stage().is_none());
+    }
+
     use xbabel_core::{CallCommand, CallStartMedia, CallState, CallTarget};
 
     struct RecordingDial {

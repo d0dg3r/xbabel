@@ -93,6 +93,36 @@ fn personal_place_posts_cpconv_audio_invitation() {
 }
 
 #[test]
+fn personal_place_does_not_post_an_empty_conv_or_cc_body() {
+    let calls = Rc::new(RefCell::new(Vec::new()));
+    let page: Rc<RefCell<Box<dyn PersonalPageExchange>>> =
+        Rc::new(RefCell::new(Box::new(RecordingPage {
+            calls: Rc::clone(&calls),
+        })));
+    let mut transport = LivePersonalCallTransport::on_page(page);
+
+    transport
+        .place("19:me-personal_mia-personal@unq.gbl.spaces")
+        .expect("page-fetch place accepts the 1:1 Conversation");
+
+    let lines = calls.borrow().clone();
+    assert!(
+        lines
+            .iter()
+            .any(|line| line.starts_with("POST https://api.flightproxy.skype.com/api/v2/cpconv ")),
+        "place still posts the audio invitation, got {lines:?}"
+    );
+    for line in &lines {
+        let conv_or_cc =
+            line.contains("/conv.skype.com/conv/") || line.contains("/cc.skype.com/cc/");
+        assert!(
+            !(conv_or_cc && line.ends_with(" {}")),
+            "an empty body is not a Personal invitation, got {line}"
+        );
+    }
+}
+
+#[test]
 fn personal_incoming_progress_becomes_an_incoming_call() {
     let calls = Rc::new(RefCell::new(Vec::new()));
     let page: Rc<RefCell<Box<dyn PersonalPageExchange>>> =
@@ -172,12 +202,8 @@ fn personal_place_posts_skype_flightproxy_conv_and_cc() {
 
     let lines = calls.borrow().join("\n");
     assert!(
-        lines.contains("POST https://api.flightproxy.skype.com/api/v2/cp/")
-            && lines.contains("conv.skype.com/conv/")
-            && lines.contains("updateEndpointState")
-            && lines.contains("cc.skype.com/cc/v1/incoming")
-            && lines.contains("cc.skype.com/cc/v1/forked"),
-        "Personal place must post Skype flightproxy conv and cc, got {lines}"
+        lines.contains("POST https://api.flightproxy.skype.com/api/v2/cpconv"),
+        "Personal place posts the flightproxy audio invitation, got {lines}"
     );
     assert!(
         !lines.contains("epconv") && !lines.contains("flightproxy.teams.microsoft.com"),
@@ -424,6 +450,42 @@ async fn personal_calling_trouter_starts_on_go_trouter_without_chat_realtime() {
     );
 }
 
+#[test]
+fn personal_calling_trouter_progress_becomes_an_incoming_call() {
+    let runtime = tokio::runtime::Builder::new_multi_thread()
+        .enable_all()
+        .build()
+        .expect("runtime");
+    let expressions = Arc::new(Mutex::new(Vec::new()));
+    let session = runtime
+        .block_on(Session::with_transport(
+            Arc::new(ProgressFramePage::new(Arc::clone(&expressions))),
+            SessionConfig::for_personal(),
+        ))
+        .expect("personal page session");
+
+    runtime
+        .block_on(xbabel_teams::personal_call::start_personal_calling_trouter(
+            &session,
+        ))
+        .expect("ringable calling Trouter");
+
+    let mut call = TeamsPersonalLibraryCall::with_transport(
+        AccountId("teams:personal:4".into()),
+        LivePersonalCallTransport::from_session(runtime.handle().clone(), session),
+    );
+
+    let offer = call
+        .take_incoming_offer()
+        .expect("the Trouter progress frame is an incoming Call");
+    assert_eq!(offer.caller.id, "8:live:ada");
+    assert_eq!(offer.caller.display_name, "Ada");
+    assert!(
+        !format!("{offer:?}").contains("TURN-PASSWORD-FAKE"),
+        "the incoming Call must not carry the TURN password, got {offer:?}"
+    );
+}
+
 #[tokio::test]
 async fn personal_calling_trouter_keeps_a_progress_frame() {
     let expressions = Arc::new(Mutex::new(Vec::new()));
@@ -569,6 +631,88 @@ async fn personal_page_fetch_reaches_signalling_and_turn_while_chat_stays_on_tea
         !recorded.contains("epconv") && !recorded.contains("evil.example"),
         "refused hosts must not be fetched, got {recorded}"
     );
+}
+
+struct ProgressFramePage {
+    expressions: Arc<Mutex<Vec<String>>>,
+    frames_left: Arc<Mutex<u8>>,
+}
+
+impl ProgressFramePage {
+    fn new(expressions: Arc<Mutex<Vec<String>>>) -> Self {
+        Self {
+            expressions,
+            frames_left: Arc::new(Mutex::new(1)),
+        }
+    }
+}
+
+impl Transport for ProgressFramePage {
+    fn check(&self) -> BoxFuture<'_, session::Result<()>> {
+        Box::pin(async { Ok(()) })
+    }
+
+    fn open(
+        &self,
+        app: App,
+        _with_events: bool,
+    ) -> BoxFuture<'_, session::Result<Option<OpenedTab>>> {
+        let expressions = Arc::clone(&self.expressions);
+        let frames_left = Arc::clone(&self.frames_left);
+        Box::pin(async move {
+            if app != App::Personal {
+                return Ok(None);
+            }
+            let mut channel = TabChannel::new(false);
+            tokio::spawn(async move {
+                while let Some(cmd) = channel.commands.recv().await {
+                    if cmd.method == "Runtime.evaluate" {
+                        if let Some(expression) = cmd.params["expression"].as_str() {
+                            expressions
+                                .lock()
+                                .expect("expressions")
+                                .push(expression.to_owned());
+                        }
+                        let expression = cmd.params["expression"].as_str().unwrap_or("");
+                        let reading_frame = expression.contains("JSON.parse")
+                            && expression.contains("__xbabelPersonalCallingTrouter");
+                        let value = if reading_frame {
+                            let mut left = frames_left.lock().expect("frames");
+                            if *left == 0 {
+                                json!(null)
+                            } else {
+                                *left -= 1;
+                                json!({
+                                    "participants": {
+                                        "from": { "id": "8:live:ada", "displayName": "Ada" }
+                                    },
+                                    "turnPassword": "TURN-PASSWORD-FAKE"
+                                })
+                            }
+                        } else {
+                            json!({
+                                "host": "go.trouter.teams.microsoft.com",
+                                "ringable": true,
+                                "started": true
+                            })
+                        };
+                        cmd.respond(Ok(json!({ "result": { "value": value } })));
+                    } else {
+                        cmd.respond(Ok(json!({})));
+                    }
+                }
+            });
+            Ok(Some((channel.control, channel.events)))
+        })
+    }
+
+    fn wake(&self, _app: App) -> BoxFuture<'_, session::Result<()>> {
+        Box::pin(async { Ok(()) })
+    }
+
+    fn diagnose(&self) -> BoxFuture<'_, session::Result<Diagnosis>> {
+        Box::pin(async { Ok(Diagnosis::default()) })
+    }
 }
 
 struct RecordingPersonalPage {
