@@ -6,7 +6,7 @@
 
 **Touches:** `crates/xbabel-app/src/controller/chats.rs`, `crates/xbabel-app/src/ui_calendar.rs`, `crates/xbabel-app/src/main.rs`, `crates/xbabel-app/src/controller/mod.rs`
 
-**Status:** ready-for-agent
+**Status:** claimed
 
 - [ ] The stream module owns the three remembered opens and the three filters. The **Hub** passes the active rail icon and the active **Context**. Chats, Groups, and Channels stay three icons.
 - [ ] `ui_calendar.rs` paints one prepared stream: title, messages, and **CodeBlock**s already placed. It does not join those pieces itself. Images, reactions, a GIF, a scheduled message, typing, and a read receipt still show.
