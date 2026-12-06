@@ -110,6 +110,172 @@ impl HubController {
         }
     }
 
+    pub fn place_call(&mut self, conversation_id: &str) -> Result<(), ProviderError> {
+        self.place_call_with_media(conversation_id, xbabel_core::CallStartMedia::Audio)
+    }
+
+    /// Dial a 1:1 or group **Conversation** with Audio (camera off) or Video (camera on).
+    pub fn place_call_with_media(
+        &mut self,
+        conversation_id: &str,
+        media: xbabel_core::CallStartMedia,
+    ) -> Result<(), ProviderError> {
+        if let Some(message) = self.personal_wave2_block(conversation_id) {
+            self.chat_error = Some(message.clone());
+            return Err(ProviderError::new(message));
+        }
+        if !self.conversation_place_ready(conversation_id) {
+            return Err(ProviderError::new(
+                self.settings_call_only_teams_org_direct(),
+            ));
+        }
+        let account_id = self
+            .conversation_for(conversation_id)
+            .map(|chat| chat.account_id.clone())
+            .ok_or_else(|| ProviderError::new(self.settings_conversation_missing()))?;
+        let mut participants = self
+            .conversation_participants
+            .get(conversation_id)
+            .cloned()
+            .unwrap_or_default();
+        if participants.is_empty()
+            && let Some(chat) = self.conversation_for(conversation_id)
+            && chat.kind == ConversationKind::Direct
+            && let Some(participant_id) = chat
+                .direct_participant_id
+                .clone()
+                .filter(|id| !id.is_empty())
+        {
+            participants.push(xbabel_core::Participant {
+                id: participant_id,
+                display_name: chat.title.clone(),
+                email: chat.direct_participant_email.clone(),
+            });
+            self.conversation_participants
+                .insert(conversation_id.to_owned(), participants.clone());
+        }
+        let result = if !participants.is_empty() {
+            let command = xbabel_core::CallCommand::Dial {
+                target: xbabel_core::CallTarget::People {
+                    conversation_id: conversation_id.to_owned(),
+                    callees: participants,
+                },
+                media,
+            };
+            let provider = self.call_provider_mut(&account_id)?;
+            match provider.dispatch_call_command(command) {
+                Err(err) if err.kind == xbabel_core::ProviderErrorKind::Unsupported => {
+                    provider.place_call_with_media(conversation_id, media)
+                }
+                other => other,
+            }
+        } else {
+            self.call_provider_mut(&account_id)?
+                .place_call_with_media(conversation_id, media)
+        };
+        if let Err(err) = result {
+            self.chat_error = Some(err.message.clone());
+            return Err(err);
+        }
+        let state = self
+            .call_providers
+            .iter()
+            .find(|provider| provider.account_id() == &account_id)
+            .and_then(|provider| provider.call_state());
+        self.active_call_conversation_id = Some(conversation_id.to_owned());
+        self.call_chat_unread_count = 0;
+        self.cockpit_selected_participant_id = None;
+        self.cockpit_opened_mail_id = None;
+        self.active_call_camera = matches!(media, xbabel_core::CallStartMedia::Video);
+        self.call_muted = false;
+        self.active_call_health = None;
+        self.apply_reported_call(account_id.clone(), state);
+        let counterpart = self
+            .conversation_for(conversation_id)
+            .map(|chat| chat.title.clone())
+            .unwrap_or_else(|| conversation_id.to_owned());
+        self.note_outgoing_call_history(
+            &account_id,
+            &counterpart,
+            matches!(state, Some(CallState::Connected)),
+        );
+        self.chat_error = None;
+        Ok(())
+    }
+
+    pub fn answer_call(&mut self, account_id: &AccountId) -> Result<(), ProviderError> {
+        self.answer_call_with_media(account_id, xbabel_core::CallStartMedia::Audio)
+    }
+
+    pub fn answer_call_with_media(
+        &mut self,
+        account_id: &AccountId,
+        media: xbabel_core::CallStartMedia,
+    ) -> Result<(), ProviderError> {
+        let mut hung_up_active = false;
+        if self.session_use(account_id) == SessionUse::InCall {
+            self.call_provider_mut(account_id)?.hangup()?;
+            self.finish_call_history(account_id);
+            hung_up_active = true;
+        }
+        if let Err(err) = self
+            .call_provider_mut(account_id)
+            .and_then(|provider| provider.answer_with_media(media))
+        {
+            if hung_up_active {
+                // The active Call is gone; keep the offer answerable and show why accept failed.
+                self.session_use
+                    .insert(account_id.clone(), SessionUse::TeamsClient);
+                self.active_call_conversation_id = None;
+                self.call_chat_unread_count = 0;
+                self.active_call_camera = false;
+                self.call_muted = false;
+                self.active_call_health = None;
+                self.call_video_account = None;
+            }
+            self.chat_error = Some(err.message.clone());
+            return Err(err);
+        }
+        let accepted_conversation_id = self
+            .incoming_offer
+            .take()
+            .and_then(|(id, offer)| (&id == account_id).then_some(offer.conversation_id))
+            .flatten();
+        self.active_call_conversation_id = accepted_conversation_id;
+        self.call_chat_unread_count = 0;
+        self.cockpit_selected_participant_id = None;
+        self.cockpit_opened_mail_id = None;
+        self.active_call_camera = matches!(media, xbabel_core::CallStartMedia::Video);
+        self.call_muted = false;
+        self.active_call_health = None;
+        self.incoming_on_stage = false;
+        self.mark_call_history_answered(account_id);
+        self.finish_connected_call(account_id.clone());
+        Ok(())
+    }
+
+    pub fn reject_call(&mut self, account_id: &AccountId) -> Result<(), ProviderError> {
+        self.call_provider_mut(account_id)?.reject()?;
+        self.finish_unanswered_incoming(account_id);
+        self.incoming_offer = None;
+        self.incoming_on_stage = false;
+        if self.session_use(account_id) == SessionUse::InCall {
+            self.set_call_banner(Some(CallBanner {
+                account_id: account_id.clone(),
+                state: CallState::Connected,
+            }));
+            return Ok(());
+        }
+        self.set_call_banner(None);
+        Ok(())
+    }
+
+    pub fn hangup_call(&mut self, account_id: &AccountId) -> Result<(), ProviderError> {
+        self.call_provider_mut(account_id)?.hangup()?;
+        self.end_call(account_id);
+        Ok(())
+    }
+
     fn account_kind(&self, account_id: &AccountId) -> Option<&ProviderKind> {
         self.config
             .accounts
@@ -346,6 +512,208 @@ mod tests {
         }));
 
         assert!(!hub.dial_field_may_place(&account_id));
+    }
+
+    #[test]
+    fn the_dial_field_does_not_place_when_the_session_is_not_the_teams_client() {
+        let account_id = AccountId("work".into());
+        let mut hub = boot_work_hub(account_id.clone());
+        hub.attach_call_provider(Box::new(ClosedAudioCall {
+            account_id: account_id.clone(),
+        }));
+        hub.cached_conversations.push(work_conversation(
+            "ada",
+            &account_id,
+            ConversationKind::Direct,
+        ));
+
+        hub.place_from_dial_field("Ada").expect("dial");
+
+        assert!(hub.active_call_account().is_none());
+    }
+
+    #[test]
+    fn the_cockpit_hangs_up_a_connected_call() {
+        let account_id = AccountId("work".into());
+        let mut hub = boot_work_hub(account_id.clone());
+        hub.attach_call_provider(Box::new(ClosedAudioCall {
+            account_id: account_id.clone(),
+        }));
+        hub.apply_reported_call(account_id.clone(), Some(CallState::Connected));
+
+        hub.hangup_call(&account_id).expect("hangup");
+
+        assert!(hub.call_banner().is_none());
+        assert_eq!(hub.session_use(&account_id), SessionUse::TeamsClient);
+    }
+
+    #[test]
+    fn the_cockpit_rejects_a_ringing_call() {
+        let account_id = AccountId("work".into());
+        let mut hub = boot_work_hub(account_id.clone());
+        hub.mark_session_teams_client(&account_id);
+        hub.attach_call_provider(Box::new(ClosedAudioCall {
+            account_id: account_id.clone(),
+        }));
+        hub.receive_incoming_call_offer(
+            &account_id,
+            xbabel_core::IncomingCallOffer {
+                ring_id: 1,
+                caller: xbabel_core::Participant {
+                    id: "ada".into(),
+                    display_name: "Ada".into(),
+                    email: Some("ada@example.com".into()),
+                },
+                conversation_id: Some("ada".into()),
+                video: false,
+                is_group: false,
+                subject: None,
+            },
+            10,
+        );
+
+        hub.reject_call(&account_id).expect("reject");
+
+        assert!(hub.call_banner().is_none());
+    }
+
+    #[test]
+    fn the_cockpit_answers_a_ringing_call() {
+        let account_id = AccountId("work".into());
+        let mut hub = boot_work_hub(account_id.clone());
+        hub.mark_session_teams_client(&account_id);
+        hub.attach_call_provider(Box::new(ClosedAudioCall {
+            account_id: account_id.clone(),
+        }));
+        hub.receive_incoming_call_offer(
+            &account_id,
+            xbabel_core::IncomingCallOffer {
+                ring_id: 1,
+                caller: xbabel_core::Participant {
+                    id: "ada".into(),
+                    display_name: "Ada".into(),
+                    email: Some("ada@example.com".into()),
+                },
+                conversation_id: Some("ada".into()),
+                video: false,
+                is_group: false,
+                subject: None,
+            },
+            10,
+        );
+
+        hub.answer_call(&account_id).expect("answer");
+
+        assert_eq!(hub.session_use(&account_id), SessionUse::InCall);
+        assert_eq!(
+            hub.call_banner().map(|banner| banner.state),
+            Some(CallState::Connected)
+        );
+    }
+
+    #[test]
+    fn the_person_card_offers_audio_when_the_session_is_down() {
+        let account_id = AccountId("work".into());
+        let mut hub = boot_work_hub(account_id.clone());
+        hub.cached_conversations.push(work_conversation(
+            "ada",
+            &account_id,
+            ConversationKind::Direct,
+        ));
+        hub.open_person_sheet_from_conversation("ada", 1_700_000_200);
+
+        assert!(hub.person_path_buttons().iter().any(|button| {
+            matches!(
+                &button.path,
+                super::people::PersonPath::Audio { account_id: id } if id == &account_id
+            )
+        }));
+    }
+
+    #[test]
+    fn the_people_search_offers_audio_when_the_session_is_down() {
+        let account_id = AccountId("work".into());
+        let mut hub = boot_work_hub(account_id.clone());
+        hub.cached_conversations.push(work_conversation(
+            "ada",
+            &account_id,
+            ConversationKind::Direct,
+        ));
+        hub.open_person_sheet_from_conversation("ada", 1_700_000_200);
+        hub.close_person_sheet();
+        hub.set_calls_people_search_text("Ada");
+
+        assert!(hub.calls_people_rows().iter().any(|row| match row {
+            super::people::CallsPeopleRow::Person { paths, .. } => paths.iter().any(|action| {
+                matches!(
+                    &action.path,
+                    super::people::CallsPeoplePath::Audio { account_id: id } if id == &account_id
+                )
+            }),
+            super::people::CallsPeopleRow::Directory { .. } => false,
+        }));
+    }
+
+    #[test]
+    fn the_person_card_places_a_direct_when_the_session_is_the_teams_client() {
+        let account_id = AccountId("work".into());
+        let mut hub = boot_work_hub(account_id.clone());
+        hub.mark_session_teams_client(&account_id);
+        hub.attach_call_provider(Box::new(ClosedAudioCall {
+            account_id: account_id.clone(),
+        }));
+        hub.cached_conversations.push(work_conversation(
+            "ada",
+            &account_id,
+            ConversationKind::Direct,
+        ));
+        hub.open_person_sheet_from_conversation("ada", 1_700_000_200);
+
+        hub.place_person_call_path(&account_id, xbabel_core::CallStartMedia::Audio)
+            .expect("place");
+
+        assert_eq!(hub.active_call_conversation_id(), Some("ada"));
+    }
+
+    #[test]
+    fn the_people_search_places_audio_when_the_session_is_the_teams_client() {
+        let account_id = AccountId("work".into());
+        let mut hub = boot_work_hub(account_id.clone());
+        hub.mark_session_teams_client(&account_id);
+        hub.attach_call_provider(Box::new(ClosedAudioCall {
+            account_id: account_id.clone(),
+        }));
+        hub.cached_conversations.push(work_conversation(
+            "ada",
+            &account_id,
+            ConversationKind::Direct,
+        ));
+        hub.open_person_sheet_from_conversation("ada", 1_700_000_200);
+        hub.close_person_sheet();
+        hub.set_calls_people_search_text("Ada");
+
+        hub.choose_calls_people_path(0, 1).expect("place");
+
+        assert_eq!(hub.active_call_conversation_id(), Some("ada"));
+    }
+
+    #[test]
+    fn the_dial_field_places_when_the_session_is_the_teams_client() {
+        let account_id = AccountId("work".into());
+        let mut hub = boot_work_hub(account_id.clone());
+        hub.mark_session_teams_client(&account_id);
+        hub.attach_call_provider(Box::new(ClosedAudioCall {
+            account_id: account_id.clone(),
+        }));
+        hub.cached_conversations.push(work_conversation(
+            "ada",
+            &account_id,
+            ConversationKind::Direct,
+        ));
+
+        hub.place_from_dial_field("Ada").expect("dial");
+
+        assert_eq!(hub.active_call_conversation_id(), Some("ada"));
     }
 
     fn boot_personal_hub(account_id: AccountId) -> HubController {

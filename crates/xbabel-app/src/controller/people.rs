@@ -1661,33 +1661,11 @@ impl HubController {
     }
 
     fn account_offers_person_video(&self, account_id: &AccountId) -> bool {
-        let Some(provider) = self
-            .config
-            .accounts
-            .iter()
-            .find(|account| &account.id == account_id)
-            .map(|account| &account.provider)
-        else {
-            return false;
-        };
-        match provider {
-            ProviderKind::TeamsOrg => true,
-            ProviderKind::TeamsPersonal => self
-                .call_providers
-                .iter()
-                .any(|provider| provider.account_id() == account_id && provider.audio_call_ready()),
-            _ => false,
-        }
+        self.person_path_offers_video(account_id)
     }
 
     fn account_offers_person_audio(&self, account_id: &AccountId) -> bool {
-        self.config.accounts.iter().any(|account| {
-            &account.id == account_id
-                && matches!(
-                    account.provider,
-                    ProviderKind::TeamsOrg | ProviderKind::TeamsPersonal
-                )
-        })
+        self.person_path_offers_audio(account_id)
     }
 
     /// Open the person card for the other **Participant** of a 1:1 **Conversation**.

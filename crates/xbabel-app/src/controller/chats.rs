@@ -3077,7 +3077,7 @@ impl HubController {
     }
 
     /// The cached **Conversation** `conversation_id`, from the selected Account when ids repeat.
-    fn conversation_for(&self, conversation_id: &str) -> Option<&ConversationSummary> {
+    pub(crate) fn conversation_for(&self, conversation_id: &str) -> Option<&ConversationSummary> {
         let account = self.selected_conversation_account.as_ref();
         self.cached_conversations
             .iter()
@@ -3777,35 +3777,7 @@ impl HubController {
     /// Whether a **Conversation** can be dialed onto the Calls surface.
     /// Anrufen and Video are offered only for a Direct; a Group can still be placed.
     fn conversation_call_ready(&self, conversation_id: &str) -> bool {
-        let Some(chat) = self.conversation_for(conversation_id) else {
-            return false;
-        };
-        if self.account_call_busy(&chat.account_id) {
-            return false;
-        }
-        if self.session_use(&chat.account_id) != SessionUse::TeamsClient {
-            return false;
-        }
-        let Some(provider) = self
-            .config
-            .accounts
-            .iter()
-            .find(|account| account.id == chat.account_id)
-            .map(|account| &account.provider)
-        else {
-            return false;
-        };
-        match provider {
-            ProviderKind::TeamsOrg => matches!(
-                chat.kind,
-                ConversationKind::Direct | ConversationKind::Group
-            ),
-            ProviderKind::TeamsPersonal => {
-                chat.kind == ConversationKind::Direct
-                    && self.personal_audio_call_ready(&chat.account_id)
-            }
-            _ => false,
-        }
+        self.conversation_place_ready(conversation_id)
     }
 
     fn personal_audio_call_ready(&self, account_id: &AccountId) -> bool {
@@ -3827,7 +3799,7 @@ impl HubController {
         }
     }
 
-    fn personal_wave2_block(&self, conversation_id: &str) -> Option<String> {
+    pub(crate) fn personal_wave2_block(&self, conversation_id: &str) -> Option<String> {
         let chat = self.conversation_for(conversation_id)?;
         let personal = self.config.accounts.iter().any(|account| {
             account.id == chat.account_id && account.provider == ProviderKind::TeamsPersonal
@@ -3840,99 +3812,6 @@ impl HubController {
         } else {
             None
         }
-    }
-
-    pub fn place_call(&mut self, conversation_id: &str) -> Result<(), ProviderError> {
-        self.place_call_with_media(conversation_id, xbabel_core::CallStartMedia::Audio)
-    }
-
-    /// Dial a 1:1 or group **Conversation** with Audio (camera off) or Video (camera on).
-    pub fn place_call_with_media(
-        &mut self,
-        conversation_id: &str,
-        media: xbabel_core::CallStartMedia,
-    ) -> Result<(), ProviderError> {
-        if let Some(message) = self.personal_wave2_block(conversation_id) {
-            self.chat_error = Some(message.clone());
-            return Err(ProviderError::new(message));
-        }
-        if !self.conversation_call_ready(conversation_id) {
-            return Err(ProviderError::new(
-                self.settings_call_only_teams_org_direct(),
-            ));
-        }
-        let account_id = self
-            .conversation_for(conversation_id)
-            .map(|chat| chat.account_id.clone())
-            .ok_or_else(|| ProviderError::new(self.settings_conversation_missing()))?;
-        let mut participants = self
-            .conversation_participants
-            .get(conversation_id)
-            .cloned()
-            .unwrap_or_default();
-        if participants.is_empty()
-            && let Some(chat) = self.conversation_for(conversation_id)
-            && chat.kind == ConversationKind::Direct
-            && let Some(participant_id) = chat
-                .direct_participant_id
-                .clone()
-                .filter(|id| !id.is_empty())
-        {
-            participants.push(xbabel_core::Participant {
-                id: participant_id,
-                display_name: chat.title.clone(),
-                email: chat.direct_participant_email.clone(),
-            });
-            self.conversation_participants
-                .insert(conversation_id.to_owned(), participants.clone());
-        }
-        let result = if !participants.is_empty() {
-            let command = xbabel_core::CallCommand::Dial {
-                target: xbabel_core::CallTarget::People {
-                    conversation_id: conversation_id.to_owned(),
-                    callees: participants,
-                },
-                media,
-            };
-            let provider = self.call_provider_mut(&account_id)?;
-            match provider.dispatch_call_command(command) {
-                Err(err) if err.kind == xbabel_core::ProviderErrorKind::Unsupported => {
-                    provider.place_call_with_media(conversation_id, media)
-                }
-                other => other,
-            }
-        } else {
-            self.call_provider_mut(&account_id)?
-                .place_call_with_media(conversation_id, media)
-        };
-        if let Err(err) = result {
-            self.chat_error = Some(err.message.clone());
-            return Err(err);
-        }
-        let state = self
-            .call_providers
-            .iter()
-            .find(|provider| provider.account_id() == &account_id)
-            .and_then(|provider| provider.call_state());
-        self.active_call_conversation_id = Some(conversation_id.to_owned());
-        self.call_chat_unread_count = 0;
-        self.cockpit_selected_participant_id = None;
-        self.cockpit_opened_mail_id = None;
-        self.active_call_camera = matches!(media, xbabel_core::CallStartMedia::Video);
-        self.call_muted = false;
-        self.active_call_health = None;
-        self.apply_reported_call(account_id.clone(), state);
-        let counterpart = self
-            .conversation_for(conversation_id)
-            .map(|chat| chat.title.clone())
-            .unwrap_or_else(|| conversation_id.to_owned());
-        self.note_outgoing_call_history(
-            &account_id,
-            &counterpart,
-            matches!(state, Some(CallState::Connected)),
-        );
-        self.chat_error = None;
-        Ok(())
     }
 
     /// Resolve a **DirectoryPerson**'s 1:1 **Conversation** and dial immediately (Audio or Video).
@@ -4297,79 +4176,6 @@ impl HubController {
     #[cfg_attr(not(test), allow(dead_code))]
     pub fn queued_call_ringtone(&self) -> Option<CallRingtone> {
         self.queued_ringtone.clone()
-    }
-
-    pub fn answer_call(&mut self, account_id: &AccountId) -> Result<(), ProviderError> {
-        self.answer_call_with_media(account_id, xbabel_core::CallStartMedia::Audio)
-    }
-
-    pub fn answer_call_with_media(
-        &mut self,
-        account_id: &AccountId,
-        media: xbabel_core::CallStartMedia,
-    ) -> Result<(), ProviderError> {
-        let mut hung_up_active = false;
-        if self.session_use(account_id) == SessionUse::InCall {
-            self.call_provider_mut(account_id)?.hangup()?;
-            self.finish_call_history(account_id);
-            hung_up_active = true;
-        }
-        if let Err(err) = self
-            .call_provider_mut(account_id)
-            .and_then(|provider| provider.answer_with_media(media))
-        {
-            if hung_up_active {
-                // The active Call is gone; keep the offer answerable and show why accept failed.
-                self.session_use
-                    .insert(account_id.clone(), SessionUse::TeamsClient);
-                self.active_call_conversation_id = None;
-                self.call_chat_unread_count = 0;
-                self.active_call_camera = false;
-                self.call_muted = false;
-                self.active_call_health = None;
-                self.call_video_account = None;
-            }
-            self.chat_error = Some(err.message.clone());
-            return Err(err);
-        }
-        let accepted_conversation_id = self
-            .incoming_offer
-            .take()
-            .and_then(|(id, offer)| (&id == account_id).then_some(offer.conversation_id))
-            .flatten();
-        self.active_call_conversation_id = accepted_conversation_id;
-        self.call_chat_unread_count = 0;
-        self.cockpit_selected_participant_id = None;
-        self.cockpit_opened_mail_id = None;
-        self.active_call_camera = matches!(media, xbabel_core::CallStartMedia::Video);
-        self.call_muted = false;
-        self.active_call_health = None;
-        self.incoming_on_stage = false;
-        self.mark_call_history_answered(account_id);
-        self.finish_connected_call(account_id.clone());
-        Ok(())
-    }
-
-    pub fn reject_call(&mut self, account_id: &AccountId) -> Result<(), ProviderError> {
-        self.call_provider_mut(account_id)?.reject()?;
-        self.finish_unanswered_incoming(account_id);
-        self.incoming_offer = None;
-        self.incoming_on_stage = false;
-        if self.session_use(account_id) == SessionUse::InCall {
-            self.set_call_banner(Some(CallBanner {
-                account_id: account_id.clone(),
-                state: CallState::Connected,
-            }));
-            return Ok(());
-        }
-        self.set_call_banner(None);
-        Ok(())
-    }
-
-    pub fn hangup_call(&mut self, account_id: &AccountId) -> Result<(), ProviderError> {
-        self.call_provider_mut(account_id)?.hangup()?;
-        self.end_call(account_id);
-        Ok(())
     }
 
     pub fn mute_call(&mut self, account_id: &AccountId, muted: bool) -> Result<(), ProviderError> {
@@ -5097,7 +4903,7 @@ impl HubController {
         }
     }
 
-    fn finish_connected_call(&mut self, account_id: AccountId) {
+    pub(crate) fn finish_connected_call(&mut self, account_id: AccountId) {
         if self.session_use(&account_id) == SessionUse::BorrowedByMeeting {
             return;
         }
