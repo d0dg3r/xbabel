@@ -662,10 +662,7 @@ impl HubController {
                     .as_ref()
                     .and_then(|id| {
                         self.live_participant_presence
-                            .get(&(
-                                chat.account_id.clone(),
-                                Self::presence_participant_key(id),
-                            ))
+                            .get(&(chat.account_id.clone(), Self::presence_participant_key(id)))
                             .copied()
                     })
                     .or(chat.presence);
@@ -2533,10 +2530,7 @@ impl HubController {
                     .as_ref()
                     .and_then(|id| {
                         self.live_participant_presence
-                            .get(&(
-                                chat.account_id.clone(),
-                                Self::presence_participant_key(id),
-                            ))
+                            .get(&(chat.account_id.clone(), Self::presence_participant_key(id)))
                             .copied()
                     })
                     .or_else(|| {
@@ -3405,13 +3399,10 @@ impl HubController {
         account_id: &AccountId,
         participant_id: &str,
     ) -> Option<PresenceStatus> {
-        if let Some(status) = self
-            .live_participant_presence
-            .get(&(
-                account_id.clone(),
-                Self::presence_participant_key(participant_id),
-            ))
-        {
+        if let Some(status) = self.live_participant_presence.get(&(
+            account_id.clone(),
+            Self::presence_participant_key(participant_id),
+        )) {
             return Some(*status);
         }
         self.presence_providers
@@ -3874,11 +3865,27 @@ impl HubController {
             .conversation_for(conversation_id)
             .map(|chat| chat.account_id.clone())
             .ok_or_else(|| ProviderError::new(self.settings_conversation_missing()))?;
-        let participants = self
+        let mut participants = self
             .conversation_participants
             .get(conversation_id)
             .cloned()
             .unwrap_or_default();
+        if participants.is_empty()
+            && let Some(chat) = self.conversation_for(conversation_id)
+            && chat.kind == ConversationKind::Direct
+            && let Some(participant_id) = chat
+                .direct_participant_id
+                .clone()
+                .filter(|id| !id.is_empty())
+        {
+            participants.push(xbabel_core::Participant {
+                id: participant_id,
+                display_name: chat.title.clone(),
+                email: chat.direct_participant_email.clone(),
+            });
+            self.conversation_participants
+                .insert(conversation_id.to_owned(), participants.clone());
+        }
         let result = if !participants.is_empty() {
             let command = xbabel_core::CallCommand::Dial {
                 target: xbabel_core::CallTarget::People {
@@ -5884,9 +5891,7 @@ mod tests {
         chat.stage_background_listing(vec![row(1)]);
         hub.apply_background_inbox_refresh(12);
         assert!(
-            hub.take_message_alerts()
-                .iter()
-                .any(|alert| alert.desktop),
+            hub.take_message_alerts().iter().any(|alert| alert.desktop),
             "a Personal unread increase raises a desktop notice"
         );
     }
@@ -6011,7 +6016,8 @@ mod tests {
         let mut hub = HubController::boot(config, Box::new(store)).expect("boot");
         let flags = vec![("19:ada_me@unq.gbl.spaces".into(), false, true, false)];
         hub.attach_org_library_chat(
-            TeamsOrgLibraryChat::connected(org.clone(), vec![row(0)]).with_list_flags(flags.clone()),
+            TeamsOrgLibraryChat::connected(org.clone(), vec![row(0)])
+                .with_list_flags(flags.clone()),
         );
         hub.refresh_live_inbox();
         let _ = hub.take_message_alerts();
@@ -6721,6 +6727,217 @@ mod tests {
         );
         hub.attach_personal_library_call(TeamsPersonalLibraryCall::new(personal.clone()));
         (hub, org, personal)
+    }
+
+    #[test]
+    fn org_direct_from_the_list_dials_the_participant_not_an_empty_roster() {
+        use std::cell::RefCell;
+        use std::rc::Rc;
+        use xbabel_core::{CallStartMedia, CallState, ConversationKind, ConversationSummary};
+
+        let (mut hub, org, _personal) = hub_with_org_and_personal_directory();
+        let conversation_id = "19:me_ada@unq.gbl.spaces";
+        let participant_id = "8:orgid:ada-guid";
+        hub.cached_conversations = vec![ConversationSummary {
+            id: conversation_id.into(),
+            account_id: org.clone(),
+            context: ContextKind::Work,
+            kind: ConversationKind::Direct,
+            title: "Ada Lovelace".into(),
+            unread_count: 0,
+            latest_line: "hi".into(),
+            latest_from_self: false,
+            presence: None,
+            direct_participant_email: Some("ada@contoso.example".into()),
+            direct_participant_id: Some(participant_id.into()),
+        }];
+        let log = Rc::new(RefCell::new(Vec::new()));
+        hub.attach_call_provider(Box::new(RecordingDial {
+            account_id: org,
+            log: Rc::clone(&log),
+            state: None,
+        }));
+
+        hub.place_call_with_media(conversation_id, CallStartMedia::Audio)
+            .expect("Anrufen from the open 1:1");
+        assert_eq!(
+            hub.call_banner().map(|banner| banner.state),
+            Some(CallState::Dialing)
+        );
+        assert_eq!(log.borrow().as_slice(), [participant_id.to_string()]);
+    }
+
+    #[test]
+    fn personal_direct_anrufen_shows_dialing_and_posts_the_live_callee() {
+        use std::cell::RefCell;
+        use std::rc::Rc;
+        use xbabel_core::{CallState, ConversationKind, ConversationSummary};
+        use xbabel_teams::personal_call::{
+            LivePersonalCallTransport, PersonalPageExchange, TeamsPersonalLibraryCall,
+        };
+
+        struct RecordingPage {
+            calls: Rc<RefCell<Vec<String>>>,
+        }
+        impl PersonalPageExchange for RecordingPage {
+            fn exchange(
+                &mut self,
+                method: &str,
+                url: &str,
+                body: &serde_json::Value,
+            ) -> Result<serde_json::Value, ProviderError> {
+                self.calls
+                    .borrow_mut()
+                    .push(format!("{method} {url} {body}"));
+                if url == "https://edge.skype.com/trap/tokens" {
+                    return Ok(serde_json::json!({
+                        "tokens": [{ "realm": "edge.skype.com", "username": "turn-user" }]
+                    }));
+                }
+                Ok(serde_json::json!({}))
+            }
+        }
+
+        let (mut hub, _org, personal) = hub_with_org_and_personal_directory();
+        let conversation_id = "19:me-personal_ada@unq.gbl.spaces";
+        hub.cached_conversations = vec![ConversationSummary {
+            id: conversation_id.into(),
+            account_id: personal.clone(),
+            context: ContextKind::Personal,
+            kind: ConversationKind::Direct,
+            title: "Ada".into(),
+            unread_count: 0,
+            latest_line: "hi".into(),
+            latest_from_self: false,
+            presence: None,
+            direct_participant_email: None,
+            direct_participant_id: Some("8:live:ada".into()),
+        }];
+        let calls = Rc::new(RefCell::new(Vec::new()));
+        hub.attach_personal_library_call(TeamsPersonalLibraryCall::with_transport(
+            personal,
+            LivePersonalCallTransport::on_page(Rc::new(RefCell::new(Box::new(RecordingPage {
+                calls: Rc::clone(&calls),
+            })))),
+        ));
+
+        hub.place_call(conversation_id)
+            .expect("Anrufen on the Personal 1:1");
+        assert_eq!(
+            hub.call_banner().map(|banner| banner.state),
+            Some(CallState::Dialing)
+        );
+        let posted = calls.borrow().join("\n");
+        assert!(
+            posted.contains("POST https://api.flightproxy.skype.com/api/v2/cpconv")
+                && posted.contains("8:live:ada"),
+            "Hub Anrufen posts the live callee, got {posted}"
+        );
+        assert!(hub.active_stage().is_none());
+    }
+
+    #[test]
+    fn personal_incoming_progress_shows_the_hub_banner() {
+        use std::cell::RefCell;
+        use std::rc::Rc;
+        use xbabel_teams::personal_call::{
+            LivePersonalCallTransport, PersonalPageExchange, TeamsPersonalLibraryCall,
+        };
+
+        struct QuietPage;
+        impl PersonalPageExchange for QuietPage {
+            fn exchange(
+                &mut self,
+                _method: &str,
+                _url: &str,
+                _body: &serde_json::Value,
+            ) -> Result<serde_json::Value, ProviderError> {
+                Ok(serde_json::json!({}))
+            }
+        }
+
+        let (mut hub, _org, personal) = hub_with_org_and_personal_directory();
+        let mut call = TeamsPersonalLibraryCall::with_transport(
+            personal,
+            LivePersonalCallTransport::on_page(Rc::new(RefCell::new(Box::new(QuietPage)))),
+        );
+        call.ingest_incoming_progress(&serde_json::json!({
+            "participants": {
+                "from": { "id": "8:live:ada", "displayName": "Ada" }
+            }
+        }))
+        .expect("progress rings");
+        hub.attach_personal_library_call(call);
+        hub.poll_calls(9);
+        let banner = hub
+            .incoming_call_banner()
+            .expect("incoming progress uses the Hub banner");
+        assert_eq!(banner.caller_name, "Ada");
+        assert!(hub.active_stage().is_none());
+    }
+
+    use xbabel_core::{CallCommand, CallStartMedia, CallState, CallTarget};
+
+    struct RecordingDial {
+        account_id: AccountId,
+        log: std::rc::Rc<std::cell::RefCell<Vec<String>>>,
+        state: Option<CallState>,
+    }
+
+    impl CallProvider for RecordingDial {
+        fn account_id(&self) -> &AccountId {
+            &self.account_id
+        }
+
+        fn call_state(&self) -> Option<CallState> {
+            self.state
+        }
+
+        fn place_call(&mut self, _conversation_id: &str) -> Result<(), ProviderError> {
+            self.log.borrow_mut().push("place-without-callee".into());
+            self.state = Some(CallState::Dialing);
+            Ok(())
+        }
+
+        fn place_call_with_media(
+            &mut self,
+            conversation_id: &str,
+            media: CallStartMedia,
+        ) -> Result<(), ProviderError> {
+            let _ = media;
+            self.place_call(conversation_id)
+        }
+
+        fn dispatch_call_command(&mut self, command: CallCommand) -> Result<(), ProviderError> {
+            if let CallCommand::Dial {
+                target: CallTarget::People { callees, .. },
+                ..
+            } = command
+            {
+                self.log
+                    .borrow_mut()
+                    .extend(callees.into_iter().map(|callee| callee.id));
+                self.state = Some(CallState::Dialing);
+                return Ok(());
+            }
+            Err(ProviderError::unsupported("dispatch_call_command"))
+        }
+
+        fn answer(&mut self) -> Result<(), ProviderError> {
+            Ok(())
+        }
+
+        fn reject(&mut self) -> Result<(), ProviderError> {
+            Ok(())
+        }
+
+        fn hangup(&mut self) -> Result<(), ProviderError> {
+            Ok(())
+        }
+
+        fn set_muted(&mut self, _muted: bool) -> Result<(), ProviderError> {
+            Ok(())
+        }
     }
 
     #[test]
@@ -10745,7 +10962,11 @@ mod tests {
                 ],
             )
             .with_conversation_messages("ada", vec![ChatLine::plain("m-ada", "hi")], 1)
-            .with_conversation_messages("ops", vec![ChatLine::plain("m-ops", "notes")], 2),
+            .with_conversation_messages(
+                "ops",
+                vec![ChatLine::plain("m-ops", "notes")],
+                2,
+            ),
         );
         hub.refresh_live_inbox();
         hub.set_section(HubSection::Chats);

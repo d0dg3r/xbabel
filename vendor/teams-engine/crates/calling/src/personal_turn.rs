@@ -30,6 +30,8 @@ fn contains_secret_field(value: &Value) -> bool {
 }
 
 /// Read realm and username. A body that still carries a password or SkypeToken is refused.
+/// Personal `edge.skype.com/trap/tokens` answers with the grant at the top level.
+/// The wrapped `{ "tokens": [ ... ] }` shape is accepted too.
 pub fn grant_from_page(body: &Value) -> Result<PersonalTurnGrant, String> {
     if contains_secret_field(body) {
         return Err("trap/tokens body still contains a secret field".to_owned());
@@ -38,7 +40,7 @@ pub fn grant_from_page(body: &Value) -> Result<PersonalTurnGrant, String> {
         .get("tokens")
         .and_then(Value::as_array)
         .and_then(|tokens| tokens.first())
-        .ok_or_else(|| "trap/tokens returned no relay token".to_owned())?;
+        .unwrap_or(body);
     let realm = token
         .get("realm")
         .and_then(Value::as_str)
@@ -47,7 +49,8 @@ pub fn grant_from_page(body: &Value) -> Result<PersonalTurnGrant, String> {
     let username = token
         .get("username")
         .and_then(Value::as_str)
-        .ok_or_else(|| "trap/tokens missing username".to_owned())?
+        .filter(|username| !username.is_empty())
+        .ok_or_else(|| "trap/tokens returned no relay token".to_owned())?
         .to_owned();
     Ok(PersonalTurnGrant { realm, username })
 }

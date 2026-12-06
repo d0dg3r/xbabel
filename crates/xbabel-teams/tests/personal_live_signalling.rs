@@ -10,7 +10,9 @@ use serde_json::json;
 use session::{
     App, BoxFuture, Diagnosis, OpenedTab, Request, Session, SessionConfig, TabChannel, Transport,
 };
-use xbabel_core::{AccountId, CallProvider, ProviderError};
+use xbabel_core::{
+    AccountId, CallCommand, CallProvider, CallStartMedia, CallTarget, Participant, ProviderError,
+};
 use xbabel_teams::personal_call::{
     LivePersonalCallTransport, PersonalCallTransport, PersonalPageExchange,
     TeamsPersonalLibraryCall, request_personal_turn_grant,
@@ -47,6 +49,111 @@ impl PersonalPageExchange for RecordingPage {
         }
         Ok(serde_json::json!({}))
     }
+}
+
+#[test]
+fn personal_place_posts_cpconv_audio_invitation() {
+    let calls = Rc::new(RefCell::new(Vec::new()));
+    let page: Rc<RefCell<Box<dyn PersonalPageExchange>>> =
+        Rc::new(RefCell::new(Box::new(RecordingPage {
+            calls: Rc::clone(&calls),
+        })));
+    let mut transport = LivePersonalCallTransport::on_page(page);
+
+    transport
+        .place("19:me-personal_mia-personal@unq.gbl.spaces")
+        .expect("page-fetch place accepts the 1:1 Conversation");
+
+    let invitation = calls.borrow().iter().find_map(|line| {
+        let rest = line.strip_prefix("POST https://api.flightproxy.skype.com/api/v2/cpconv ")?;
+        serde_json::from_str::<serde_json::Value>(rest).ok()
+    });
+    let body = invitation.expect("place posts one cpconv invitation");
+    assert_eq!(
+        body["callInvitation"]["callModalities"][0].as_str(),
+        Some("Audio")
+    );
+    assert_eq!(
+        body["callInvitation"]["mediaContent"]["contentType"].as_str(),
+        Some("application/sdp-ngc-1.0")
+    );
+    assert_eq!(
+        body["conversationRequest"]["applicationType"].as_str(),
+        Some("TFL")
+    );
+    assert_eq!(
+        body["conversationRequest"]["suppressDialout"].as_bool(),
+        Some(false)
+    );
+    assert!(
+        body["callInvitation"]["mediaContent"].get("blob").is_none(),
+        "SDP stays in the page, got {}",
+        body["callInvitation"]["mediaContent"]
+    );
+}
+
+#[test]
+fn personal_incoming_progress_becomes_an_incoming_call() {
+    let calls = Rc::new(RefCell::new(Vec::new()));
+    let page: Rc<RefCell<Box<dyn PersonalPageExchange>>> =
+        Rc::new(RefCell::new(Box::new(RecordingPage {
+            calls: Rc::clone(&calls),
+        })));
+    let mut call = TeamsPersonalLibraryCall::with_transport(
+        AccountId("teams:personal:4".into()),
+        LivePersonalCallTransport::on_page(page),
+    );
+
+    call.ingest_incoming_progress(&json!({
+        "participants": {
+            "from": { "id": "8:live:ada", "displayName": "Ada" }
+        }
+    }))
+    .expect("incoming progress is a ring");
+
+    let offer = call
+        .take_incoming_offer()
+        .expect("progress becomes an incoming Call");
+    assert_eq!(offer.caller.id, "8:live:ada");
+    assert_eq!(offer.caller.display_name, "Ada");
+    assert!(!offer.video);
+    assert!(!offer.is_group);
+}
+
+#[test]
+fn personal_dial_puts_the_live_callee_on_cpconv() {
+    let calls = Rc::new(RefCell::new(Vec::new()));
+    let page: Rc<RefCell<Box<dyn PersonalPageExchange>>> =
+        Rc::new(RefCell::new(Box::new(RecordingPage {
+            calls: Rc::clone(&calls),
+        })));
+    let mut call = TeamsPersonalLibraryCall::with_transport(
+        AccountId("teams:personal:4".into()),
+        LivePersonalCallTransport::on_page(page),
+    );
+
+    call.dispatch_call_command(CallCommand::Dial {
+        target: CallTarget::People {
+            conversation_id: "19:me-personal_mia-personal@unq.gbl.spaces".into(),
+            callees: vec![Participant {
+                id: "8:live:ada".into(),
+                display_name: "Ada".into(),
+                email: None,
+            }],
+        },
+        media: CallStartMedia::Audio,
+    })
+    .expect("dial the Personal 1:1");
+
+    let invitation = calls.borrow().iter().find_map(|line| {
+        let rest = line.strip_prefix("POST https://api.flightproxy.skype.com/api/v2/cpconv ")?;
+        serde_json::from_str::<serde_json::Value>(rest).ok()
+    });
+    let body = invitation.expect("dial posts cpconv");
+    assert_eq!(
+        body["participants"]["to"][0]["id"].as_str(),
+        Some("8:live:ada")
+    );
 }
 
 #[test]
@@ -235,6 +342,19 @@ fn personal_turn_body_that_still_has_a_password_is_rejected() {
 }
 
 #[test]
+fn personal_turn_flat_grant_without_password_is_a_relay_token() {
+    let body = serde_json::json!({
+        "expires": 604800,
+        "realm": "edge.skype.com",
+        "username": "turn-user"
+    });
+    let grant = xbabel_teams::teams_engine::calling::personal_turn::grant_from_page(&body)
+        .expect("a stripped flat trap grant is a relay token");
+    assert_eq!(grant.realm, "edge.skype.com");
+    assert_eq!(grant.username, "turn-user");
+}
+
+#[test]
 fn personal_page_signalling_reports_audio_ready() {
     let page: Rc<RefCell<Box<dyn PersonalPageExchange>>> =
         Rc::new(RefCell::new(Box::new(RecordingPage {
@@ -301,6 +421,27 @@ async fn personal_calling_trouter_starts_on_go_trouter_without_chat_realtime() {
             && !recorded.contains("typing")
             && !recorded.contains("/api/chatsvc/"),
         "calling Trouter must not start Presence, typing, or chat realtime, got {recorded}"
+    );
+}
+
+#[tokio::test]
+async fn personal_calling_trouter_keeps_a_progress_frame() {
+    let expressions = Arc::new(Mutex::new(Vec::new()));
+    let session = Session::with_transport(
+        Arc::new(RecordingPersonalPage::new(Arc::clone(&expressions))),
+        SessionConfig::for_personal(),
+    )
+    .await
+    .expect("personal page session");
+
+    xbabel_teams::personal_call::start_personal_calling_trouter(&session)
+        .await
+        .expect("ringable calling Trouter");
+
+    let recorded = expressions.lock().expect("expressions").join("\n");
+    assert!(
+        recorded.contains(".last") && !recorded.contains("onmessage = function () {}"),
+        "calling Trouter must keep a progress frame, got {recorded}"
     );
 }
 

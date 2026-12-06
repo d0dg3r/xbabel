@@ -7,7 +7,8 @@ use chatsvc::messages::MessageTransport;
 use chatsvc::personal::{PersonalCookieTransport, PersonalOperation};
 use session::Request;
 use xbabel_core::{
-    AccountId, CallEvent, CallProgress, CallProvider, CallStartMedia, CallState, ProviderError,
+    AccountId, CallCommand, CallEvent, CallProgress, CallProvider, CallStartMedia, CallState,
+    CallTarget, IncomingCallOffer, Participant, ProviderError,
 };
 
 pub use calling::personal_turn::PersonalTurnGrant;
@@ -70,8 +71,11 @@ pub trait PersonalCallTransport {
         Err(call_signalling_gate())
     }
 
+    /// Callee MRIs for the next `place`. Default keeps the invitation without participants.
+    fn note_callees(&mut self, _callees: &[String]) {}
+
     /// Report an inbound ring. The log is the ring id only.
-    fn ring(&mut self, _offer: &xbabel_core::IncomingCallOffer) -> Result<(), ProviderError> {
+    fn ring(&mut self, _offer: &IncomingCallOffer) -> Result<(), ProviderError> {
         Err(call_signalling_gate())
     }
 
@@ -99,6 +103,7 @@ pub struct LivePersonalCallTransport {
     page: Option<Rc<RefCell<Box<dyn PersonalPageExchange>>>>,
     conversation_id: Option<String>,
     turn_ready: bool,
+    callees: Vec<String>,
 }
 
 impl LivePersonalCallTransport {
@@ -108,6 +113,7 @@ impl LivePersonalCallTransport {
             page: None,
             conversation_id: None,
             turn_ready: false,
+            callees: Vec::new(),
         }
     }
 
@@ -118,6 +124,7 @@ impl LivePersonalCallTransport {
             page: Some(page),
             conversation_id: None,
             turn_ready: false,
+            callees: Vec::new(),
         }
     }
 
@@ -172,11 +179,35 @@ impl std::fmt::Debug for LivePersonalCallTransport {
 }
 
 impl PersonalCallTransport for LivePersonalCallTransport {
+    fn note_callees(&mut self, callees: &[String]) {
+        self.callees = callees.to_vec();
+    }
+
+    fn ring(&mut self, offer: &IncomingCallOffer) -> Result<(), ProviderError> {
+        self.log
+            .borrow_mut()
+            .push(format!("ring:{}", offer.caller.id));
+        Ok(())
+    }
+
     fn place(&mut self, conversation_id: &str) -> Result<(), ProviderError> {
         if self.page.is_none() {
             return Err(call_signalling_gate());
         }
         self.fetch_turn()?;
+        let mut invitation = calling::personal_signalling::audio_invitation();
+        if !self.callees.is_empty() {
+            let to = self
+                .callees
+                .iter()
+                .map(|id| serde_json::json!({ "id": id }))
+                .collect::<Vec<_>>();
+            invitation["participants"] = serde_json::json!({ "to": to });
+        }
+        self.post_body(
+            calling::personal_signalling::PERSONAL_CPCONV_URL,
+            &invitation,
+        )?;
         for url in calling::personal_signalling::outbound_signalling_urls(conversation_id) {
             self.post(&url)?;
         }
@@ -347,6 +378,46 @@ impl<T> TeamsPersonalLibraryCall<T> {
 }
 
 impl<T: PersonalCallTransport> TeamsPersonalLibraryCall<T> {
+    /// A call-control `progress` with an `8:live` caller becomes an incoming Call.
+    pub fn ingest_incoming_progress(
+        &mut self,
+        body: &serde_json::Value,
+    ) -> Result<(), ProviderError> {
+        let from = body
+            .get("participants")
+            .and_then(|participants| participants.get("from"))
+            .ok_or_else(|| ProviderError::new("incoming progress has no caller"))?;
+        let id = from
+            .get("id")
+            .and_then(|value| value.as_str())
+            .unwrap_or("")
+            .to_owned();
+        if !id.starts_with("8:live:") {
+            return Err(ProviderError::new("incoming progress caller is not 8:live"));
+        }
+        let display_name = from
+            .get("displayName")
+            .and_then(|value| value.as_str())
+            .unwrap_or("")
+            .to_owned();
+        self.ring_incoming(IncomingCallOffer {
+            ring_id: 1,
+            caller: Participant {
+                id,
+                display_name,
+                email: None,
+            },
+            conversation_id: None,
+            video: false,
+            is_group: false,
+            subject: None,
+        });
+        if self.state != Some(CallState::RingingIncoming) {
+            return Err(ProviderError::new("incoming progress did not ring"));
+        }
+        Ok(())
+    }
+
     /// Queue an inbound Personal Call so the Hub banner can show the caller.
     pub fn ring_incoming(&mut self, offer: xbabel_core::IncomingCallOffer) {
         if self.require_live_commands().is_err() || self.transport.ring(&offer).is_err() {
@@ -386,6 +457,27 @@ impl<T: PersonalCallTransport> CallProvider for TeamsPersonalLibraryCall<T> {
 
     fn audio_call_ready(&self) -> bool {
         self.transport.live_commands_ready()
+    }
+
+    fn dispatch_call_command(&mut self, command: CallCommand) -> Result<(), ProviderError> {
+        match command {
+            CallCommand::Dial {
+                target:
+                    CallTarget::People {
+                        conversation_id,
+                        callees,
+                    },
+                media,
+            } => {
+                let ids = callees
+                    .into_iter()
+                    .map(|person| person.id)
+                    .collect::<Vec<_>>();
+                self.transport.note_callees(&ids);
+                self.place_call_with_media(&conversation_id, media)
+            }
+            _ => Err(ProviderError::unsupported("dispatch_call_command")),
+        }
     }
 
     fn place_call(&mut self, conversation_id: &str) -> Result<(), ProviderError> {
@@ -514,7 +606,9 @@ const url = "wss://go.trouter.teams.microsoft.com/v4/c";
 if (!window.__xbabelPersonalCallingTrouter) {
   window.__xbabelPersonalCallingTrouter = { host: host, ringable: ringable };
   const socket = new WebSocket(url);
-  socket.onmessage = function () {};
+  socket.onmessage = function (event) {
+    window.__xbabelPersonalCallingTrouter.last = String(event.data || "");
+  };
 }
 return { host: host, ringable: ringable, started: true };
 "#;

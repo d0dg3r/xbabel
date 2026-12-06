@@ -23,6 +23,19 @@ Research: [docs/research/teams-personal-1to1-calling-capture.md](../../docs/rese
 
 Native attach is not killed. Personal signalling is the Skype flightproxy conv/cc family, with consumer TURN on `edge.skype.com`, not a drop-in of the Org IC3 `epconv` URLs. Hub Wave-2 gate stays until a CallEngine probe uses these hosts without storing secrets.
 
+### 2026-12-06 — ring while the Hub still shows Offline
+
+Caller: Firefox on `teams.live.com` (joe@example.net), chat with the other Personal account. Callee capture: xbabel's headless Personal Chromium (`teams.live.com`, joe@example.org). The Firefox roster showed that account as Offline. The call still reached it.
+
+| Step | Seen? |
+| --- | --- |
+| Create | `POST api.flightproxy.skype.com/api/v2/cpconv` → 201. Body keys: `callInvitation` (`callModalities: ["Audio"]`, `mediaContent.contentType: application/sdp-ngc-1.0`, SDP blob), `conversationRequest.applicationType: TFL`, `suppressDialout: false`, `participants.from` / `to` both `8:live`. Response `state.isMultiParty: false`, link keys include `leave`, `mute`, `updateEndpointState`. Caller UI: «Calling...». |
+| Callee ring | This capture's own log: `cc/v1/forked/…/attach` (200) and `cc/v1/incoming/…/progress` (202), MRI class `8:live`. Tally: 176 interesting events, flag `epconv-or-flightproxy`. |
+| Hang-up | Leave in Firefox. The call screen closed. |
+| TURN | Not in this run's flags. The 2026-12-03 row still has `GET edge.skype.com/trap/tokens` (200). |
+
+The Hub call button is still not this flow. An empty post is not `cpconv`, and the headless page's incoming `progress` never reaches the Hub UI.
+
 ## Run
 
 Needs two consenting Personal accounts. Place the call in the browser that owns the debug port (xbabel's Personal Chromium, or a Chromium you start). This script never sends a call.

@@ -4,6 +4,25 @@
 /// Skype flightproxy prefix captured for Personal call setup.
 pub const PERSONAL_FLIGHTPROXY_CP: &str = "https://api.flightproxy.skype.com/api/v2/cp";
 
+/// Personal audio invitation. SDP stays in the page; this body has no blob.
+pub const PERSONAL_CPCONV_URL: &str = "https://api.flightproxy.skype.com/api/v2/cpconv";
+
+/// Non-secret keys from the 2026-12-06 `teams.live.com` audio capture.
+pub fn audio_invitation() -> serde_json::Value {
+    serde_json::json!({
+        "callInvitation": {
+            "callModalities": ["Audio"],
+            "mediaContent": {
+                "contentType": "application/sdp-ngc-1.0"
+            }
+        },
+        "conversationRequest": {
+            "applicationType": "TFL",
+            "suppressDialout": false
+        }
+    })
+}
+
 /// Endpoint state for one Personal conversation, including mute.
 pub fn update_endpoint_state_url(conversation_id: &str) -> String {
     let conversation = encode_path_segment(conversation_id);
