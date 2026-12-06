@@ -6,7 +6,7 @@
 
 **Touches:** `crates/xbabel-app/src/controller/chats.rs`, `crates/xbabel-app/src/main.rs`, `crates/xbabel-app/src/ui_calendar.rs`
 
-**Status:** ready-for-agent
+**Status:** claimed
 
 - [ ] The **Hub** moves the active icon's list with J and K, including **Channel** rows, and ignores those keys while a text input is focused or the list is empty.
 - [ ] `Ctrl+.`, send, refresh, summarise, translate, and the person card are available on Chats, Groups, and Channels while a **Conversation** or **Channel** is open.
