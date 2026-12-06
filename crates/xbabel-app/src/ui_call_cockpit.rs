@@ -97,6 +97,120 @@ fn audio_button_caption(state: &controller::CallAudioPopoverState) -> String {
     format!("{} · {tag}", state.button_label)
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct CallDockButtonIcons {
+    pub mic: surface::LucideIcon,
+    pub mic_muted_tint: bool,
+    pub audio_chevron: surface::LucideIcon,
+    pub camera: surface::LucideIcon,
+    pub camera_chevron: surface::LucideIcon,
+    pub share: surface::LucideIcon,
+    pub share_live_dot: bool,
+    pub hangup: surface::LucideIcon,
+}
+
+pub(crate) fn call_dock_button_icons(
+    muted: bool,
+    camera_on: bool,
+    sharing: bool,
+) -> CallDockButtonIcons {
+    CallDockButtonIcons {
+        mic: if muted {
+            surface::LucideIcon::MicOff
+        } else {
+            surface::LucideIcon::Mic
+        },
+        mic_muted_tint: muted,
+        audio_chevron: surface::LucideIcon::ChevronUp,
+        camera: if camera_on {
+            surface::LucideIcon::Video
+        } else {
+            surface::LucideIcon::VideoOff
+        },
+        camera_chevron: surface::LucideIcon::ChevronUp,
+        share: surface::LucideIcon::MonitorUp,
+        share_live_dot: sharing,
+        hangup: surface::LucideIcon::PhoneOff,
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub(crate) struct CallDockPopoverState {
+    pub audio_open: bool,
+    pub camera_open: bool,
+    pub share_open: bool,
+    pub people_open: bool,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum CallDockAction {
+    ToggleMute,
+    ToggleAudioPopover,
+    ToggleCamera,
+    ToggleCameraPicker,
+    ToggleScreenShare,
+    HangUp,
+}
+
+pub(crate) fn dispatch_call_dock_action(
+    hub: &mut controller::HubController,
+    account_id: &AccountId,
+    popovers: &mut CallDockPopoverState,
+    action: CallDockAction,
+) -> bool {
+    match action {
+        CallDockAction::ToggleMute => {
+            let _ = hub.toggle_mute(account_id);
+            false
+        }
+        CallDockAction::ToggleAudioPopover => {
+            popovers.audio_open = !popovers.audio_open;
+            if popovers.audio_open {
+                popovers.camera_open = false;
+                popovers.share_open = false;
+                popovers.people_open = false;
+                let _ = hub.open_call_audio_menu(account_id);
+            }
+            false
+        }
+        CallDockAction::ToggleCamera => {
+            let _ = hub.toggle_camera(account_id);
+            true
+        }
+        CallDockAction::ToggleCameraPicker => {
+            popovers.camera_open = !popovers.camera_open;
+            if popovers.camera_open {
+                popovers.share_open = false;
+                popovers.audio_open = false;
+                popovers.people_open = false;
+                let _ = hub.refresh_call_cameras(account_id);
+            }
+            false
+        }
+        CallDockAction::ToggleScreenShare => {
+            if hub.call_share_toolbar_state().sharing {
+                let _ = hub.stop_screen_share(account_id);
+                popovers.share_open = false;
+                true
+            } else {
+                popovers.share_open = !popovers.share_open;
+                if popovers.share_open {
+                    popovers.camera_open = false;
+                    popovers.audio_open = false;
+                    popovers.people_open = false;
+                    let _ = hub.refresh_call_share_sources(account_id);
+                }
+                false
+            }
+        }
+        CallDockAction::HangUp => {
+            let _ = hub.hangup_call(account_id);
+            *popovers = CallDockPopoverState::default();
+            true
+        }
+    }
+}
+
 impl XbabelHubView {
     pub(crate) fn render_dial_and_speed_dials(
         &self,
@@ -605,6 +719,30 @@ impl XbabelHubView {
             })
     }
 
+    fn apply_call_dock_action(
+        &mut self,
+        account_id: &AccountId,
+        action: CallDockAction,
+        cx: &mut Context<Self>,
+    ) {
+        let mut popovers = CallDockPopoverState {
+            audio_open: self.audio_popover_open,
+            camera_open: self.camera_picker_open,
+            share_open: self.share_picker_open,
+            people_open: self.call_people_popover_open,
+        };
+        let sync_pictures =
+            dispatch_call_dock_action(&mut self.hub, account_id, &mut popovers, action);
+        self.audio_popover_open = popovers.audio_open;
+        self.camera_picker_open = popovers.camera_open;
+        self.share_picker_open = popovers.share_open;
+        self.call_people_popover_open = popovers.people_open;
+        if sync_pictures {
+            self.sync_call_pictures(cx);
+        }
+        cx.notify();
+    }
+
     fn render_call_media_stage(
         &self,
         account_id: &AccountId,
@@ -613,6 +751,7 @@ impl XbabelHubView {
     ) -> impl IntoElement {
         let now = std::time::Instant::now();
         let stage_vm = self.hub.call_stage_view_model();
+        let mute_id = account_id.clone();
         let toggle_cam_id = account_id.clone();
         let picker_id = account_id.clone();
         let select_cam_id = account_id.clone();
@@ -625,9 +764,14 @@ impl XbabelHubView {
         let audio_input_id = account_id.clone();
         let audio_output_id = account_id.clone();
         let audio_refresh_id = account_id.clone();
+        let hangup_id = account_id.clone();
         let body = self.shell_face(surface::ShellPage::Calls, surface::ShellStep::Body);
         let meta = self.shell_face(surface::ShellPage::Calls, surface::ShellStep::Meta);
+        let is_muted = self.hub.is_call_muted();
+        let camera_on = self.hub.active_call_camera();
+        let mute_label = self.hub.call_mute_toggle_label();
         let camera_toggle_label = self.hub.call_camera_toggle_label();
+        let hangup_label = self.hub.calls_hangup_label();
         let camera_options = self.hub.call_camera_picker_options();
         let audio_popover_state = self.hub.call_audio_popover_state();
         let audio_btn_label = audio_button_caption(&audio_popover_state);
@@ -646,88 +790,293 @@ impl XbabelHubView {
             .unwrap_or_else(|| self.hub.calls_default_camera_label().to_owned());
 
         let calls_surface = surface::calls_obsidian_surface();
-        let controls = h_flex()
+        let dock_surface = surface::call_control_dock_surface();
+        let icons = call_dock_button_icons(is_muted, camera_on, is_sharing);
+        let dock_bg = surface_rgba(dock_surface.dock_bg);
+        let dock_hover_bg = surface_rgba(dock_surface.dock_hover_bg);
+        let dock_border = surface_rgba(dock_surface.dock_border);
+        let dock_hover_border = surface_rgba(dock_surface.dock_hover_border);
+        let border_subtle = surface_rgba(calls_surface.border_subtle);
+        let button_hover_bg = surface_rgba(dock_surface.button_hover_bg);
+        let muted_bg = surface_rgba(dock_surface.muted_bg);
+        let muted_border = surface_rgba(dock_surface.muted_border);
+        let muted_icon = surface_rgba(dock_surface.muted_icon);
+        let share_active_bg = surface_rgba(dock_surface.share_active_bg);
+        let share_active_border = surface_rgba(dock_surface.share_active_border);
+        let share_live_dot = surface_rgba(dock_surface.share_live_dot);
+        let hangup_bg = surface_rgba(dock_surface.hangup_bg);
+        let hangup_hover_bg = surface_rgba(dock_surface.hangup_hover_bg);
+        let hangup_icon = surface_rgba(dock_surface.hangup_icon);
+        let divider_color = surface_rgba(dock_surface.divider);
+        let icon_primary = surface_rgba(surface::ObsidianText::Primary.color());
+        let icon_secondary = surface_rgba(surface::ObsidianText::Secondary.color());
+        let champagne = surface_rgba(surface::ObsidianAccent::Champagne.color());
+        let audio_open = self.audio_popover_open;
+        let camera_open = self.camera_picker_open;
+        let share_open = self.share_picker_open;
+
+        let floating_dock = h_flex()
+            .id("call-floating-control-dock")
+            .occlude()
             .items_center()
-            .justify_center()
-            .gap_2()
-            .p_2()
-            .rounded_md()
-            .bg(surface_rgba(calls_surface.floating_dock_bg))
+            .gap_1p5()
+            .px_2()
+            .py_1p5()
+            .rounded_full()
+            .bg(dock_bg)
             .border_1()
-            .border_color(surface_rgba(calls_surface.border_default))
-            .child(Self::shell_action(
-                "call-audio-popover-toggle",
-                audio_btn_label,
-                surface::ShellAction::Refresh,
-                paints,
-                move |this, _, cx| {
-                    this.audio_popover_open = !this.audio_popover_open;
-                    if this.audio_popover_open {
-                        this.camera_picker_open = false;
-                        this.share_picker_open = false;
-                        this.call_people_popover_open = false;
-                        let _ = this.hub.open_call_audio_menu(&audio_menu_id);
-                    }
-                    cx.notify();
-                },
-                cx,
-            ))
-            .child(Self::shell_action(
-                "call-camera-toggle",
-                camera_toggle_label,
-                surface::ShellAction::PlaceCall,
-                paints,
-                move |this, _, cx| {
-                    let _ = this.hub.toggle_camera(&toggle_cam_id);
-                    this.sync_call_pictures(cx);
-                    cx.notify();
-                },
-                cx,
-            ))
-            .child(Self::shell_action(
-                "call-camera-picker",
-                selected_camera_label,
-                surface::ShellAction::Refresh,
-                paints,
-                move |this, _, cx| {
-                    this.camera_picker_open = !this.camera_picker_open;
-                    if this.camera_picker_open {
-                        this.share_picker_open = false;
-                        this.audio_popover_open = false;
-                        this.call_people_popover_open = false;
-                        let _ = this.hub.refresh_call_cameras(&picker_id);
-                    }
-                    cx.notify();
-                },
-                cx,
-            ))
-            .child(Self::shell_action(
-                "call-share-toggle",
-                share_toggle_label,
-                if is_sharing {
-                    surface::ShellAction::Hangup
-                } else {
-                    surface::ShellAction::PlaceCall
-                },
-                paints,
-                move |this, _, cx| {
-                    if is_sharing {
-                        let _ = this.hub.stop_screen_share(&share_toggle_id);
-                        this.share_picker_open = false;
-                        this.sync_call_pictures(cx);
-                    } else {
-                        this.share_picker_open = !this.share_picker_open;
-                        if this.share_picker_open {
-                            this.camera_picker_open = false;
-                            this.audio_popover_open = false;
-                            this.call_people_popover_open = false;
-                            let _ = this.hub.refresh_call_share_sources(&share_toggle_id);
-                        }
-                    }
-                    cx.notify();
-                },
-                cx,
-            ));
+            .border_color(dock_border)
+            .opacity(dock_surface.idle_opacity)
+            .hover(move |s| {
+                s.opacity(1.0)
+                    .bg(dock_hover_bg)
+                    .border_color(dock_hover_border)
+            })
+            .child(
+                h_flex()
+                    .id("call-dock-mic-group")
+                    .items_center()
+                    .rounded_full()
+                    .border_1()
+                    .when(icons.mic_muted_tint, |group| {
+                        group.bg(muted_bg).border_color(muted_border)
+                    })
+                    .when(!icons.mic_muted_tint, |group| {
+                        group.border_color(border_subtle)
+                    })
+                    .child(
+                        div()
+                            .id("call-dock-mute-toggle")
+                            .flex()
+                            .items_center()
+                            .justify_center()
+                            .h(px(32.))
+                            .pl_2p5()
+                            .pr_2()
+                            .rounded_l_full()
+                            .cursor_pointer()
+                            .hover(move |s| s.bg(button_hover_bg))
+                            .tooltip(move |window, cx| {
+                                gpui_kit::component::tooltip::Tooltip::new(mute_label)
+                                    .build(window, cx)
+                            })
+                            .on_click(cx.listener(move |this, _, _, cx| {
+                                this.apply_call_dock_action(
+                                    &mute_id,
+                                    CallDockAction::ToggleMute,
+                                    cx,
+                                );
+                            }))
+                            .child(svg().path(icons.mic.asset_path()).size(px(16.)).text_color(
+                                if icons.mic_muted_tint {
+                                    muted_icon
+                                } else {
+                                    icon_primary
+                                },
+                            )),
+                    )
+                    .child(
+                        div()
+                            .id("call-audio-popover-toggle")
+                            .flex()
+                            .items_center()
+                            .justify_center()
+                            .h(px(32.))
+                            .pl_1()
+                            .pr_2()
+                            .rounded_r_full()
+                            .cursor_pointer()
+                            .border_l_1()
+                            .border_color(border_subtle)
+                            .hover(move |s| s.bg(button_hover_bg))
+                            .tooltip(move |window, cx| {
+                                gpui_kit::component::tooltip::Tooltip::new(audio_btn_label.clone())
+                                    .build(window, cx)
+                            })
+                            .on_click(cx.listener(move |this, _, _, cx| {
+                                this.apply_call_dock_action(
+                                    &audio_menu_id,
+                                    CallDockAction::ToggleAudioPopover,
+                                    cx,
+                                );
+                            }))
+                            .child(
+                                svg()
+                                    .path(icons.audio_chevron.asset_path())
+                                    .size(px(12.))
+                                    .text_color(if audio_open {
+                                        champagne
+                                    } else {
+                                        icon_secondary
+                                    }),
+                            ),
+                    ),
+            )
+            .child(
+                h_flex()
+                    .id("call-dock-camera-group")
+                    .items_center()
+                    .rounded_full()
+                    .border_1()
+                    .border_color(border_subtle)
+                    .child(
+                        div()
+                            .id("call-camera-toggle")
+                            .flex()
+                            .items_center()
+                            .justify_center()
+                            .h(px(32.))
+                            .pl_2p5()
+                            .pr_2()
+                            .rounded_l_full()
+                            .cursor_pointer()
+                            .hover(move |s| s.bg(button_hover_bg))
+                            .tooltip(move |window, cx| {
+                                gpui_kit::component::tooltip::Tooltip::new(camera_toggle_label)
+                                    .build(window, cx)
+                            })
+                            .on_click(cx.listener(move |this, _, _, cx| {
+                                this.apply_call_dock_action(
+                                    &toggle_cam_id,
+                                    CallDockAction::ToggleCamera,
+                                    cx,
+                                );
+                            }))
+                            .child(
+                                svg()
+                                    .path(icons.camera.asset_path())
+                                    .size(px(16.))
+                                    .text_color(if camera_on {
+                                        icon_primary
+                                    } else {
+                                        icon_secondary
+                                    }),
+                            ),
+                    )
+                    .child(
+                        div()
+                            .id("call-camera-picker")
+                            .flex()
+                            .items_center()
+                            .justify_center()
+                            .h(px(32.))
+                            .pl_1()
+                            .pr_2()
+                            .rounded_r_full()
+                            .cursor_pointer()
+                            .border_l_1()
+                            .border_color(border_subtle)
+                            .hover(move |s| s.bg(button_hover_bg))
+                            .tooltip(move |window, cx| {
+                                gpui_kit::component::tooltip::Tooltip::new(
+                                    selected_camera_label.clone(),
+                                )
+                                .build(window, cx)
+                            })
+                            .on_click(cx.listener(move |this, _, _, cx| {
+                                this.apply_call_dock_action(
+                                    &picker_id,
+                                    CallDockAction::ToggleCameraPicker,
+                                    cx,
+                                );
+                            }))
+                            .child(
+                                svg()
+                                    .path(icons.camera_chevron.asset_path())
+                                    .size(px(12.))
+                                    .text_color(if camera_open {
+                                        champagne
+                                    } else {
+                                        icon_secondary
+                                    }),
+                            ),
+                    ),
+            )
+            .child(
+                div()
+                    .id("call-share-toggle")
+                    .relative()
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .size(px(32.))
+                    .rounded_full()
+                    .cursor_pointer()
+                    .border_1()
+                    .when(is_sharing || share_open, |el| {
+                        el.bg(share_active_bg).border_color(share_active_border)
+                    })
+                    .when(!(is_sharing || share_open), |el| {
+                        el.border_color(border_subtle)
+                            .hover(move |s| s.bg(button_hover_bg))
+                    })
+                    .tooltip(move |window, cx| {
+                        gpui_kit::component::tooltip::Tooltip::new(share_toggle_label.clone())
+                            .build(window, cx)
+                    })
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        this.apply_call_dock_action(
+                            &share_toggle_id,
+                            CallDockAction::ToggleScreenShare,
+                            cx,
+                        );
+                    }))
+                    .child(
+                        svg()
+                            .path(icons.share.asset_path())
+                            .size(px(16.))
+                            .text_color(if is_sharing || share_open {
+                                champagne
+                            } else {
+                                icon_primary
+                            }),
+                    )
+                    .when(icons.share_live_dot, |el| {
+                        el.child(
+                            div()
+                                .id("call-share-live-dot")
+                                .absolute()
+                                .top(px(5.))
+                                .right(px(5.))
+                                .size(px(6.))
+                                .rounded_full()
+                                .bg(share_live_dot),
+                        )
+                    }),
+            )
+            .child(
+                div()
+                    .id("call-dock-divider")
+                    .w(px(1.))
+                    .h(px(20.))
+                    .mx_0p5()
+                    .bg(divider_color),
+            )
+            .child(
+                div()
+                    .id("call-dock-hangup")
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .h(px(32.))
+                    .px_3()
+                    .rounded_full()
+                    .cursor_pointer()
+                    .bg(hangup_bg)
+                    .hover(move |s| s.bg(hangup_hover_bg))
+                    .tooltip(move |window, cx| {
+                        gpui_kit::component::tooltip::Tooltip::new(hangup_label).build(window, cx)
+                    })
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        this.apply_call_dock_action(&hangup_id, CallDockAction::HangUp, cx);
+                    }))
+                    .child(
+                        svg()
+                            .path(icons.hangup.asset_path())
+                            .size(px(16.))
+                            .text_color(hangup_icon),
+                    ),
+            );
 
         let audio_popover_menu = self.audio_popover_open.then(|| {
             let noise_row = h_flex().items_center().flex_wrap().gap_1().children(
@@ -810,6 +1159,9 @@ impl XbabelHubView {
                     ));
             v_flex()
                 .id("call-audio-popover-menu")
+                .occlude()
+                .min_w(px(280.))
+                .max_w(px(360.))
                 .gap_2()
                 .p_3()
                 .rounded_md()
@@ -840,6 +1192,9 @@ impl XbabelHubView {
 
         let picker_menu = self.camera_picker_open.then(|| {
             v_flex()
+                .id("call-camera-picker-menu")
+                .occlude()
+                .min_w(px(220.))
                 .gap_1()
                 .p_2()
                 .rounded_md()
@@ -875,6 +1230,8 @@ impl XbabelHubView {
         let share_picker_menu = (self.share_picker_open && !is_sharing).then(|| {
             let mut menu = v_flex()
                 .id("call-share-picker-menu")
+                .occlude()
+                .min_w(px(220.))
                 .gap_1()
                 .p_2()
                 .rounded_md()
@@ -1131,16 +1488,22 @@ impl XbabelHubView {
             }
         }
 
-        v_flex()
-            .flex_1()
-            .min_h_0()
-            .min_w_0()
-            .gap_2()
-            .child(stage)
-            .when_some(audio_popover_menu, |col, menu| col.child(menu))
-            .when_some(picker_menu, |col, menu| col.child(menu))
-            .when_some(share_picker_menu, |col, menu| col.child(menu))
-            .child(controls)
+        stage.child(
+            div()
+                .id("call-floating-control-dock-anchor")
+                .absolute()
+                .bottom_4()
+                .left_0()
+                .right_0()
+                .flex()
+                .flex_col()
+                .items_center()
+                .gap_2()
+                .when_some(audio_popover_menu, |col, menu| col.child(menu))
+                .when_some(picker_menu, |col, menu| col.child(menu))
+                .when_some(share_picker_menu, |col, menu| col.child(menu))
+                .child(floating_dock),
+        )
     }
 
     fn render_cockpit_widget_panel(
@@ -1744,5 +2107,237 @@ mod tests {
             audio_button_caption(&popover(NoiseSuppression::Off)),
             "Audio · Off"
         );
+    }
+
+    #[test]
+    fn call_dock_button_icons_reflect_mute_camera_and_share_states() {
+        use super::call_dock_button_icons;
+        use crate::surface::LucideIcon;
+
+        let unmuted_cam_on_idle = call_dock_button_icons(false, true, false);
+        assert_eq!(unmuted_cam_on_idle.mic, LucideIcon::Mic);
+        assert!(!unmuted_cam_on_idle.mic_muted_tint);
+        assert_eq!(unmuted_cam_on_idle.audio_chevron, LucideIcon::ChevronUp);
+        assert_eq!(unmuted_cam_on_idle.camera, LucideIcon::Video);
+        assert_eq!(unmuted_cam_on_idle.camera_chevron, LucideIcon::ChevronUp);
+        assert_eq!(unmuted_cam_on_idle.share, LucideIcon::MonitorUp);
+        assert!(!unmuted_cam_on_idle.share_live_dot);
+        assert_eq!(unmuted_cam_on_idle.hangup, LucideIcon::PhoneOff);
+
+        let muted_cam_off_sharing = call_dock_button_icons(true, false, true);
+        assert_eq!(muted_cam_off_sharing.mic, LucideIcon::MicOff);
+        assert!(muted_cam_off_sharing.mic_muted_tint);
+        assert_eq!(muted_cam_off_sharing.camera, LucideIcon::VideoOff);
+        assert!(muted_cam_off_sharing.share_live_dot);
+    }
+
+    fn active_org_call_hub() -> (controller::HubController, AccountId) {
+        use std::cell::RefCell;
+        use std::rc::Rc;
+        use xbabel_core::{
+            ContextKind, ConversationKind, ConversationSummary, ProviderKind, SharePicker,
+        };
+        use xbabel_store::{AccountConfig, HubConfig, SqliteHubStore};
+        use xbabel_teams::org_call::{FakeOrgCallTransport, TeamsOrgLibraryCall};
+        use xbabel_teams::org_chat::TeamsOrgLibraryChat;
+
+        let org = AccountId("teams-org".into());
+        let config = HubConfig {
+            accounts: vec![AccountConfig {
+                id: org.clone(),
+                display_name: "Arbeit".into(),
+                provider: ProviderKind::TeamsOrg,
+                context: ContextKind::Work,
+            }],
+            ..HubConfig::default()
+        };
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = controller::HubController::boot(config, Box::new(store)).expect("boot");
+        hub.attach_org_library_chat(TeamsOrgLibraryChat::connected(
+            org.clone(),
+            vec![ConversationSummary {
+                id: "19:ada_me@unq.gbl.spaces".into(),
+                account_id: org.clone(),
+                context: ContextKind::Work,
+                kind: ConversationKind::Direct,
+                title: "Ada".into(),
+                unread_count: 0,
+                latest_line: "hi".into(),
+                latest_from_self: false,
+                presence: None,
+                direct_participant_email: None,
+                direct_participant_id: None,
+            }],
+        ));
+        let log = Rc::new(RefCell::new(Vec::new()));
+        hub.attach_org_library_call(
+            TeamsOrgLibraryCall::connected(org.clone(), FakeOrgCallTransport::recording(log))
+                .with_share_picker(SharePicker::Portal),
+        );
+        hub.refresh_live_inbox();
+        hub.place_call("19:ada_me@unq.gbl.spaces").expect("call");
+        (hub, org)
+    }
+
+    #[test]
+    fn call_dock_toggle_mute_flips_hub_call_mute_state() {
+        use super::{CallDockAction, CallDockPopoverState, dispatch_call_dock_action};
+
+        let (mut hub, org) = active_org_call_hub();
+        let mut popovers = CallDockPopoverState::default();
+        assert!(!hub.is_call_muted());
+
+        dispatch_call_dock_action(&mut hub, &org, &mut popovers, CallDockAction::ToggleMute);
+        assert!(hub.is_call_muted());
+
+        dispatch_call_dock_action(&mut hub, &org, &mut popovers, CallDockAction::ToggleMute);
+        assert!(!hub.is_call_muted());
+    }
+
+    #[test]
+    fn call_dock_audio_popover_opens_audio_menu_and_closes_sibling_popovers() {
+        use super::{CallDockAction, CallDockPopoverState, dispatch_call_dock_action};
+
+        let (mut hub, org) = active_org_call_hub();
+        let mut popovers = CallDockPopoverState {
+            audio_open: false,
+            camera_open: true,
+            share_open: true,
+            people_open: true,
+        };
+
+        dispatch_call_dock_action(
+            &mut hub,
+            &org,
+            &mut popovers,
+            CallDockAction::ToggleAudioPopover,
+        );
+        assert!(popovers.audio_open);
+        assert!(!popovers.camera_open);
+        assert!(!popovers.share_open);
+        assert!(!popovers.people_open);
+        assert!(!hub.call_audio_popover_state().noise_options.is_empty());
+
+        dispatch_call_dock_action(
+            &mut hub,
+            &org,
+            &mut popovers,
+            CallDockAction::ToggleAudioPopover,
+        );
+        assert!(!popovers.audio_open);
+    }
+
+    #[test]
+    fn call_dock_camera_toggle_updates_hub_camera_state() {
+        use super::{CallDockAction, CallDockPopoverState, dispatch_call_dock_action};
+
+        let (mut hub, org) = active_org_call_hub();
+        let mut popovers = CallDockPopoverState::default();
+        assert!(!hub.active_call_camera());
+
+        let sync =
+            dispatch_call_dock_action(&mut hub, &org, &mut popovers, CallDockAction::ToggleCamera);
+        assert!(sync);
+        assert!(hub.active_call_camera());
+
+        let sync =
+            dispatch_call_dock_action(&mut hub, &org, &mut popovers, CallDockAction::ToggleCamera);
+        assert!(sync);
+        assert!(!hub.active_call_camera());
+    }
+
+    #[test]
+    fn call_dock_camera_picker_opens_and_closes_sibling_popovers() {
+        use super::{CallDockAction, CallDockPopoverState, dispatch_call_dock_action};
+
+        let (mut hub, org) = active_org_call_hub();
+        let mut popovers = CallDockPopoverState {
+            audio_open: true,
+            camera_open: false,
+            share_open: true,
+            people_open: true,
+        };
+
+        dispatch_call_dock_action(
+            &mut hub,
+            &org,
+            &mut popovers,
+            CallDockAction::ToggleCameraPicker,
+        );
+        assert!(popovers.camera_open);
+        assert!(!popovers.audio_open);
+        assert!(!popovers.share_open);
+        assert!(!popovers.people_open);
+        assert!(!hub.call_camera_picker_options().is_empty());
+
+        dispatch_call_dock_action(
+            &mut hub,
+            &org,
+            &mut popovers,
+            CallDockAction::ToggleCameraPicker,
+        );
+        assert!(!popovers.camera_open);
+    }
+
+    #[test]
+    fn call_dock_screen_share_toggles_picker_when_idle_and_stops_when_sharing() {
+        use super::{CallDockAction, CallDockPopoverState, dispatch_call_dock_action};
+        use xbabel_core::ShareKind;
+
+        let (mut hub, org) = active_org_call_hub();
+        let mut popovers = CallDockPopoverState {
+            audio_open: true,
+            camera_open: true,
+            share_open: false,
+            people_open: true,
+        };
+
+        let sync = dispatch_call_dock_action(
+            &mut hub,
+            &org,
+            &mut popovers,
+            CallDockAction::ToggleScreenShare,
+        );
+        assert!(!sync);
+        assert!(popovers.share_open);
+        assert!(!popovers.audio_open);
+        assert!(!popovers.camera_open);
+        assert!(!popovers.people_open);
+
+        hub.start_portal_screen_share(&org, ShareKind::Screen)
+            .expect("start portal share");
+        assert!(hub.call_share_toolbar_state().sharing);
+
+        let sync = dispatch_call_dock_action(
+            &mut hub,
+            &org,
+            &mut popovers,
+            CallDockAction::ToggleScreenShare,
+        );
+        assert!(sync);
+        assert!(!popovers.share_open);
+        assert!(!hub.call_share_toolbar_state().sharing);
+    }
+
+    #[test]
+    fn call_dock_hangup_ends_active_call_and_closes_popovers() {
+        use super::{CallDockAction, CallDockPopoverState, dispatch_call_dock_action};
+
+        let (mut hub, org) = active_org_call_hub();
+        let mut popovers = CallDockPopoverState {
+            audio_open: true,
+            camera_open: true,
+            share_open: true,
+            people_open: true,
+        };
+        assert!(hub.call_banner().is_some());
+
+        let sync = dispatch_call_dock_action(&mut hub, &org, &mut popovers, CallDockAction::HangUp);
+        assert!(sync);
+        assert!(!popovers.audio_open);
+        assert!(!popovers.camera_open);
+        assert!(!popovers.share_open);
+        assert!(!popovers.people_open);
+        assert!(hub.call_banner().is_none());
     }
 }

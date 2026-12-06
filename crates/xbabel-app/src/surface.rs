@@ -1976,6 +1976,48 @@ pub fn call_cockpit_widget_icon(widget: xbabel_core::CompanionWidget) -> LucideI
     }
 }
 
+/// Obsidian-glass Floating Control Dock surface tokens anchored bottom-center inside `#call-media-stage`.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct CallControlDockSurface {
+    pub dock_bg: SurfaceColor,
+    pub dock_hover_bg: SurfaceColor,
+    pub dock_border: SurfaceColor,
+    pub dock_hover_border: SurfaceColor,
+    pub divider: SurfaceColor,
+    pub button_hover_bg: SurfaceColor,
+    pub muted_bg: SurfaceColor,
+    pub muted_border: SurfaceColor,
+    pub muted_icon: SurfaceColor,
+    pub share_active_bg: SurfaceColor,
+    pub share_active_border: SurfaceColor,
+    pub share_live_dot: SurfaceColor,
+    pub hangup_bg: SurfaceColor,
+    pub hangup_hover_bg: SurfaceColor,
+    pub hangup_icon: SurfaceColor,
+    pub idle_opacity: f32,
+}
+
+pub fn call_control_dock_surface() -> CallControlDockSurface {
+    CallControlDockSurface {
+        dock_bg: SurfaceColor::Wash(0x191E_27D9),
+        dock_hover_bg: ObsidianElevation::Elevated.color(),
+        dock_border: ObsidianBorder::Default.color(),
+        dock_hover_border: ObsidianBorder::Strong.color(),
+        divider: ObsidianBorder::Default.color(),
+        button_hover_bg: ObsidianElevation::SubtleHover.color(),
+        muted_bg: SurfaceColor::Wash(0xE05D_5D24),
+        muted_border: SurfaceColor::Wash(0xE05D_5D4D),
+        muted_icon: SurfaceColor::Opaque(0xF5_7C_7C),
+        share_active_bg: ObsidianAccent::Tint.color(),
+        share_active_border: ObsidianAccent::Border.color(),
+        share_live_dot: ObsidianAccent::Champagne.color(),
+        hangup_bg: PresenceStatusRole::Busy.color(),
+        hangup_hover_bg: SurfaceColor::Opaque(0xEB_6B_6B),
+        hangup_icon: ObsidianText::Primary.color(),
+        idle_opacity: 0.85,
+    }
+}
+
 /// Hard minimum Hub window size (v1; no icon-rail collapse).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct MinWindowSize {
@@ -4187,5 +4229,22 @@ mod tests {
             call_cockpit_widget_icon(xbabel_core::CompanionWidget::Mails),
             LucideIcon::Mail
         );
+    }
+
+    #[test]
+    fn call_control_dock_surface_uses_obsidian_glass_rose_mute_champagne_share_and_red_hangup() {
+        let dock = call_control_dock_surface();
+        assert_eq!(dock.dock_bg, SurfaceColor::Wash(0x191E_27D9));
+        assert_eq!(dock.dock_hover_bg, ObsidianElevation::Elevated.color());
+        assert_eq!(dock.dock_border, ObsidianBorder::Default.color());
+        assert_eq!(dock.dock_hover_border, ObsidianBorder::Strong.color());
+        assert_eq!(dock.divider, ObsidianBorder::Default.color());
+        assert_eq!(dock.muted_bg, SurfaceColor::Wash(0xE05D_5D24));
+        assert_eq!(dock.muted_icon, SurfaceColor::Opaque(0xF5_7C_7C));
+        assert_eq!(dock.share_active_bg, ObsidianAccent::Tint.color());
+        assert_eq!(dock.share_live_dot, ObsidianAccent::Champagne.color());
+        assert_eq!(dock.hangup_bg, PresenceStatusRole::Busy.color());
+        assert_eq!(dock.hangup_icon, ObsidianText::Primary.color());
+        assert!(dock.idle_opacity > 0.7 && dock.idle_opacity < 1.0);
     }
 }

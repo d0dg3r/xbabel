@@ -9,10 +9,10 @@
 
 **Blocked by:** 01, 02
 
-**Status:** ready-for-agent
+**Status:** done
 
 **Touches:** `crates/xbabel-app/src/ui_call_cockpit.rs`, `crates/xbabel-app/src/surface.rs`
 
-- [ ] `crates/xbabel-app/src/ui_call_cockpit.rs` renders the floating control dock bottom-center inside `#call-media-stage` and removes the legacy text-only session toolbar controls.
-- [ ] Hub-seam tests verify mute, audio-popover, camera toggle, camera-picker, screen-share toggle, and hang-up wiring remain connected to `HubController` through the dock actions and popovers.
-- [ ] `./scripts/check-agent-guardrails.sh` and `./scripts/quality-gate.sh` are green.
+- [x] `crates/xbabel-app/src/ui_call_cockpit.rs` renders the floating control dock bottom-center inside `#call-media-stage` and removes the legacy text-only session toolbar controls.
+- [x] Hub-seam tests verify mute, audio-popover, camera toggle, camera-picker, screen-share toggle, and hang-up wiring remain connected to `HubController` through the dock actions and popovers.
+- [x] `./scripts/check-agent-guardrails.sh` and `./scripts/quality-gate.sh` are green.
