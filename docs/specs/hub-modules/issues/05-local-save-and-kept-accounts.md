@@ -6,8 +6,8 @@
 
 **Touches:** `crates/xbabel-app/src/controller/people.rs`, `crates/xbabel-app/src/controller/chats.rs`, `crates/xbabel-app/src/controller/mod.rs`
 
-**Status:** claimed
+**Status:** done
 
-- [ ] The **Hub** local save of a **DirectoryPerson** does not write an **AddressBookSource**. Search, opening a **Conversation**, and placing a **Call** do not write one either.
-- [ ] Chat or a **Call** reports a used **Account** to the address-book module when the **Person** already exists. The callers do not hold the kept-**Account** map. Search does not report one.
-- [ ] Headless test on the address-book module for the save and the kept **Account**, and on `HubController` for the chat and **Call** report. No browser. No token on disk.
+- [x] The **Hub** local save of a **DirectoryPerson** does not write an **AddressBookSource**. Search, opening a **Conversation**, and placing a **Call** do not write one either.
+- [x] Chat or a **Call** reports a used **Account** to the address-book module when the **Person** already exists. The callers do not hold the kept-**Account** map. Search does not report one.
+- [x] Headless test on the address-book module for the save and the kept **Account**, and on `HubController` for the chat and **Call** report. No browser. No token on disk.
