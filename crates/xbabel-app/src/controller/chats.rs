@@ -1680,7 +1680,10 @@ impl HubController {
                         .chat_providers
                         .iter()
                         .find(|provider| provider.account_id() == &account_id)
-                        .is_some_and(|provider| provider.has_conversation_page(next + 1));
+                        .is_some_and(|provider| {
+                            provider.has_older_conversations()
+                                || provider.has_conversation_page(next + 1)
+                        });
                     if !more {
                         let _ = self
                             .store

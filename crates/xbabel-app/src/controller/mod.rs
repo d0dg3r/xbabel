@@ -10503,6 +10503,94 @@ while True:
     }
 
     #[test]
+    fn hub_keeps_loading_older_chats_while_older_conversations_remain() {
+        use std::sync::atomic::{AtomicU32, Ordering};
+
+        struct WalkingChat {
+            account_id: AccountId,
+            released: AtomicU32,
+        }
+
+        impl ChatProvider for WalkingChat {
+            fn account_id(&self) -> &AccountId {
+                &self.account_id
+            }
+
+            fn session_health(&self) -> SessionHealth {
+                SessionHealth::Connected
+            }
+
+            fn list_conversations(&self) -> Result<Vec<ConversationSummary>, ProviderError> {
+                Ok(vec![archive_summary(
+                    "teams-org",
+                    ContextKind::Work,
+                    "19:archive-1@unq.gbl.spaces",
+                    "Archive 1",
+                    ConversationKind::Direct,
+                )])
+            }
+
+            fn conversation_list(&self) -> Result<Vec<ConversationSummary>, ProviderError> {
+                self.list_conversations()
+            }
+
+            fn syncs_older_conversation_pages(&self) -> bool {
+                true
+            }
+
+            fn has_older_conversations(&self) -> bool {
+                self.released.load(Ordering::Acquire) < 2
+            }
+
+            fn load_more_conversations(&self) -> Result<Vec<ConversationSummary>, ProviderError> {
+                let step = self.released.fetch_add(1, Ordering::AcqRel);
+                let (id, title) = if step == 0 {
+                    ("19:archive-2@unq.gbl.spaces", "Archive 2")
+                } else {
+                    ("19:archive-3@unq.gbl.spaces", "Archive 3")
+                };
+                Ok(vec![archive_summary(
+                    "teams-org",
+                    ContextKind::Work,
+                    id,
+                    title,
+                    ConversationKind::Direct,
+                )])
+            }
+
+            fn latest_messages(&self, _: &str) -> Result<Vec<ChatLine>, ProviderError> {
+                Ok(Vec::new())
+            }
+
+            fn send_text(&mut self, _: &str, _: &str) -> Result<(), ProviderError> {
+                Ok(())
+            }
+
+            fn mark_read(&mut self, _: &str) -> Result<(), ProviderError> {
+                Ok(())
+            }
+        }
+
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(dual_teams_hub_config(), Box::new(store)).expect("boot");
+        hub.attach_chat_provider(Box::new(WalkingChat {
+            account_id: AccountId("teams-org".into()),
+            released: AtomicU32::new(0),
+        }));
+        hub.refresh_live_inbox();
+        hub.ask_conversation_list();
+
+        assert_eq!(
+            visible_titles(&hub),
+            vec!["Archive 1".to_string(), "Archive 2".to_string()]
+        );
+        assert_eq!(
+            hub.older_chats_label(),
+            Some("Ältere Chats werden geladen…")
+        );
+    }
+
+    #[test]
     fn hub_open_shows_the_stream_without_a_page_number() {
         struct StreamChat {
             account_id: AccountId,
