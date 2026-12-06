@@ -6,7 +6,7 @@
 
 **Touches:** `crates/xbabel-core/src/contracts.rs`, `crates/xbabel-teams/src/org_chat.rs`
 
-**Status:** ready-for-agent
+**Status:** claimed
 
 - [ ] **ChatProvider** no longer takes a page number from the **Hub**. The **Hub** asks for the conversation list, the open stream, and load-more.
 - [ ] The Teams Org **ChatProvider** still walks `backwardLink` inside the adapter. The two archive lines from 08 stay. Slack, Matrix, Talk, and IPC stay one-shot when they have no older pages.
