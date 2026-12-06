@@ -1949,6 +1949,14 @@ impl HubController {
             .find(|chat| chat.id == conversation_id)
             .cloned()
         else {
+            if let Some(channel) = self
+                .cached_channels
+                .iter()
+                .find(|channel| channel.id == conversation_id)
+                .cloned()
+            {
+                self.open_person_sheet_for_participant(&channel.title, None, now_epoch_secs);
+            }
             return;
         };
         if chat.kind == ConversationKind::Group {

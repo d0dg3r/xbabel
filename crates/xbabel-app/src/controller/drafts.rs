@@ -26,15 +26,28 @@ impl HubController {
             .map(|line| line.body.as_str())
             .collect::<Vec<_>>()
             .join("\n");
-        let chat = self
+        let (context_id, account_id) = if let Some(chat) = self
             .cached_conversations
             .iter()
             .find(|c| c.id == conversation_id)
-            .ok_or_else(|| BabelfishError::new(self.settings_conversation_missing()))?;
+        {
+            (chat.context, chat.account_id.clone())
+        } else if let Some(channel) = self
+            .cached_channels
+            .iter()
+            .find(|channel| channel.id == conversation_id)
+        {
+            (
+                self.context_of_account(&channel.account_id),
+                channel.account_id.clone(),
+            )
+        } else {
+            return Err(BabelfishError::new(self.settings_conversation_missing()));
+        };
         let target = DraftTarget {
             id: format!("{id_prefix}-{}", Utc::now().timestamp_millis()),
-            context_id: chat.context,
-            account_id: chat.account_id.clone(),
+            context_id,
+            account_id,
             conversation_id: Some(conversation_id),
         };
         Ok((target, whitelist_text))
@@ -685,6 +698,57 @@ mod tests {
         let listed = hub.list_drafts_for_active_context().expect("list");
         assert_eq!(listed.len(), 1);
         assert_eq!(listed[0].body, "[fake-summary] Alice: ship Friday");
+    }
+
+    #[test]
+    fn summarise_open_channel_writes_a_draft() {
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub =
+            HubController::boot(babelfish_enabled_config(), Box::new(store)).expect("boot");
+        hub.cached_channels.push(xbabel_core::ChannelSummary {
+            id: "ops".into(),
+            account_id: AccountId("teams:org:1".into()),
+            title: "Ops".into(),
+            unread_count: 0,
+            latest_line: "Deploy landed".into(),
+        });
+        hub.open_thread = Some(super::super::chats::OpenThread {
+            conversation_id: "ops".into(),
+            lines: vec![ChatLine::plain("m1", "Deploy landed")],
+        });
+        hub.set_section(HubSection::Channels);
+        hub.set_context_filter(ContextFilter::Work);
+
+        let draft = hub.summarize_open_thread().expect("summarise");
+
+        assert_eq!(draft.body, "[fake-summary] Deploy landed");
+        assert_eq!(draft.conversation_id.as_deref(), Some("ops"));
+        assert_eq!(draft.context_id, ContextKind::Work);
+    }
+
+    #[test]
+    fn translate_open_channel_writes_a_draft() {
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub =
+            HubController::boot(babelfish_enabled_config(), Box::new(store)).expect("boot");
+        hub.cached_channels.push(xbabel_core::ChannelSummary {
+            id: "ops".into(),
+            account_id: AccountId("teams:org:1".into()),
+            title: "Ops".into(),
+            unread_count: 0,
+            latest_line: "Deploy landed".into(),
+        });
+        hub.open_thread = Some(super::super::chats::OpenThread {
+            conversation_id: "ops".into(),
+            lines: vec![ChatLine::plain("m1", "Deploy landed")],
+        });
+        hub.set_section(HubSection::Channels);
+        hub.set_context_filter(ContextFilter::Work);
+
+        let draft = hub.translate_open_thread(None).expect("translate");
+
+        assert_eq!(draft.body, "[fake-translate:de-CH] Deploy landed");
+        assert_eq!(draft.conversation_id.as_deref(), Some("ops"));
     }
 
     #[test]

@@ -1017,7 +1017,10 @@ impl XbabelHubView {
                                         .py(px(8.))
                                         .rounded(px(7.))
                                         .cursor_pointer()
-                                        .hover(move |style| style.bg(hover_bg))
+                                        .when(row.selected, |el| el.bg(selected_bg))
+                                        .when(!row.selected, |el| {
+                                            el.hover(move |style| style.bg(hover_bg))
+                                        })
                                         .on_click(cx.listener(move |this, _, _, cx| {
                                             let _ = this.hub.open_channel(&channel_id);
                                             cx.notify();
@@ -1133,12 +1136,6 @@ impl XbabelHubView {
                     })
                     .unwrap_or_else(|| self.hub.chats_untitled_label().into());
                 let conversation_id = thread.conversation_id.clone();
-                let person_conversation_id = conversation_id.clone();
-                let is_group = conversations
-                    .iter()
-                    .copied()
-                    .find(|chat| chat.id == conversation_id)
-                    .is_some_and(|chat| chat.kind == xbabel_core::ConversationKind::Group);
                 let header_call_actions = self.hub.conversation_header_call_actions(&conversation_id);
                 let peer = self.hub.open_chat_peer();
                 let peer_line = peer.as_ref().and_then(|peer| {
@@ -1298,17 +1295,10 @@ impl XbabelHubView {
                                 self.hub.chats_mails_label(),
                                 surface::ShellAction::OpenPerson,
                                 &paints,
-                                move |this, _, cx| {
-                                    if is_group {
-                                        this.hub.open_person_sheet_for_open_conversation(
-                                            Utc::now().timestamp(),
-                                        );
-                                    } else {
-                                        this.hub.open_person_sheet_from_conversation(
-                                            &person_conversation_id,
-                                            Utc::now().timestamp(),
-                                        );
-                                    }
+                                |this, _, cx| {
+                                    this.hub.open_person_sheet_for_open_conversation(
+                                        Utc::now().timestamp(),
+                                    );
                                     cx.notify();
                                 },
                                 cx,

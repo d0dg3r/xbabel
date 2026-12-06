@@ -806,7 +806,11 @@ impl XbabelHubView {
         if calls.answer {
             actions.push(surface::ShellAction::Answer);
         }
-        if (self.hub.section() == HubSection::Chats && self.hub.open_thread().is_some())
+        let message_list = matches!(
+            self.hub.section(),
+            HubSection::Chats | HubSection::Groups | HubSection::Channels
+        );
+        if (message_list && self.hub.open_thread().is_some())
             || (self.hub.section() == HubSection::Calls
                 && self.hub.active_call_conversation_id().is_some()
                 && self.hub.is_call_chat_open())
@@ -828,10 +832,12 @@ impl XbabelHubView {
         if self.hub.compact_active_call_bar().is_some() {
             actions.push(surface::ShellAction::Back);
         }
-        if self.hub.section() == HubSection::Chats {
+        if message_list {
+            actions.push(surface::ShellAction::Refresh);
+            if self.hub.section() == HubSection::Chats {
+                actions.push(surface::ShellAction::PlaceCall);
+            }
             actions.extend([
-                surface::ShellAction::Refresh,
-                surface::ShellAction::PlaceCall,
                 surface::ShellAction::Summarize,
                 surface::ShellAction::Translate,
                 surface::ShellAction::OpenPerson,
