@@ -46,6 +46,10 @@ impl AddressBook {
         self.providers.push((source_id.to_string(), provider));
     }
 
+    pub(crate) fn take_providers(&mut self) -> Vec<(String, Box<dyn AddressBookProvider>)> {
+        std::mem::take(&mut self.providers)
+    }
+
     /// Add an existing **Person** to one **AddressBookSource**. Her name, emails, and phones come from her.
     pub(crate) fn add_person(&mut self, person_id: &PersonId, source_id: &str) -> bool {
         let Some(person) = self

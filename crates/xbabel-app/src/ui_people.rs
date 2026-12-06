@@ -224,7 +224,6 @@ impl XbabelHubView {
             let editing = self.personen_edit_source.clone();
             let switched_on = self.hub.switched_on_address_book_sources();
             let reconcile_selected = self.personen_reconcile_selected.clone();
-            let merged = self.hub.person_mail_index().person(&person_id).cloned();
             for (index, source) in fields.into_iter().enumerate() {
                 let detail = format!(
                     "{}  {}  {}",
@@ -332,7 +331,6 @@ impl XbabelHubView {
                 }
                 let source_id = source.id.clone();
                 let add_person = person_id.clone();
-                let added = merged.clone();
                 list = list.child(Self::shell_action(
                     format!("person-source-add-{index}"),
                     format!(
@@ -343,16 +341,9 @@ impl XbabelHubView {
                     surface::ShellAction::OpenPerson,
                     &paints,
                     move |this, _, cx| {
-                        let Some(person) = added.clone() else {
-                            return;
-                        };
-                        let _ = this.hub.add_person_to_address_book_source(
-                            &add_person,
-                            &person.display_name,
-                            &person.emails,
-                            &person.phones,
-                            &source_id,
-                        );
+                        let _ = this
+                            .hub
+                            .add_person_to_address_book_source(&add_person, &source_id);
                         cx.notify();
                     },
                     cx,

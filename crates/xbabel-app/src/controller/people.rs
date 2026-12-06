@@ -410,12 +410,30 @@ impl HubController {
     pub fn add_person_to_address_book_source(
         &mut self,
         person_id: &PersonId,
-        display_name: &str,
-        emails: &[String],
-        phones: &[String],
         source_id: &str,
     ) -> bool {
-        if self.person_mail_index.person(person_id).is_none() {
+        let Some(person) = self.person_mail_index().person(person_id).cloned() else {
+            return false;
+        };
+        if person
+            .emails
+            .iter()
+            .all(|email| normalize_email(email).is_empty())
+        {
+            return false;
+        }
+        let already_on_source =
+            self.person_mail_index()
+                .address_book_entries()
+                .iter()
+                .any(|entry| {
+                    entry.source_id == source_id
+                        && entry
+                            .emails
+                            .iter()
+                            .any(|email| person.emails.iter().any(|own| own == email))
+                });
+        if already_on_source {
             return false;
         }
         let Some(source) = self
@@ -427,57 +445,40 @@ impl HubController {
         else {
             return false;
         };
-        if !source.enabled {
-            return false;
-        }
-        let emails: Vec<String> = emails
-            .iter()
-            .map(|email| normalize_email(email))
-            .filter(|email| !email.is_empty())
-            .collect();
-        if emails.is_empty() {
-            return false;
-        }
-        let already_on_source = self
-            .person_mail_index
-            .address_book_entries()
-            .iter()
-            .any(|entry| {
-                entry.source_id == source_id
-                    && entry
-                        .emails
-                        .iter()
-                        .any(|email| emails.iter().any(|next| next == email))
-            });
-        if already_on_source {
-            return false;
-        }
-        let Some(provider) = self
-            .address_book_providers
-            .iter_mut()
-            .find(|(id, _)| id == source_id)
-            .map(|(_, provider)| provider)
-        else {
-            return false;
-        };
-        let write = AddressBookWrite {
-            source_id: source_id.to_string(),
-            display_name: display_name.to_string(),
-            emails: emails.clone(),
-            phones: phones.to_vec(),
-        };
-        if provider.create_entry(write.clone()).is_err() {
+        let mut book = self.address_book_session();
+        let wrote = book.add_person(person_id, source_id);
+        self.restore_address_book_session(&mut book);
+        if !wrote {
             return false;
         }
         self.person_mail_index
             .insert_address_book_entry(AddressBookEntry {
                 source_id: source.id,
-                display_name: write.display_name,
-                emails: write.emails,
-                phones: write.phones,
+                display_name: person.display_name,
+                emails: person.emails,
+                phones: person.phones,
                 context: source.context,
             });
         true
+    }
+
+    fn address_book_session(&mut self) -> super::address_book::AddressBook {
+        let mut book =
+            super::address_book::AddressBook::holding(self.person_mail_index.people().to_vec());
+        for entry in self.person_mail_index.address_book_entries().to_vec() {
+            book.remember_entry(entry);
+        }
+        for source in self.config.address_book_sources.clone() {
+            book.remember_source(source);
+        }
+        for (id, provider) in std::mem::take(&mut self.address_book_providers) {
+            book.attach_provider(&id, provider);
+        }
+        book
+    }
+
+    fn restore_address_book_session(&mut self, book: &mut super::address_book::AddressBook) {
+        self.address_book_providers = book.take_providers();
     }
 
     /// Remove one source's entry for an existing **Person**. Other sources are not written.
@@ -6064,21 +6065,15 @@ mod tests {
             }),
         );
 
-        assert!(hub.add_person_to_address_book_source(
-            &person_id,
-            "Ada Home",
-            &["ada@work.example".to_string()],
-            &["+41792222222".to_string()],
-            "home-book",
-        ));
+        assert!(hub.add_person_to_address_book_source(&person_id, "home-book"));
 
         assert_eq!(
             writes.lock().expect("writes").as_slice(),
             &[AddressBookWrite {
                 source_id: "home-book".into(),
-                display_name: "Ada Home".into(),
+                display_name: "Ada".into(),
                 emails: vec!["ada@work.example".into()],
-                phones: vec!["+41792222222".into()],
+                phones: vec!["+41791111111".into()],
             }]
         );
         let work_entry = hub
@@ -6095,9 +6090,9 @@ mod tests {
             .iter()
             .find(|entry| entry.source_id == "home-book")
             .expect("home entry");
-        assert_eq!(home_entry.display_name, "Ada Home");
+        assert_eq!(home_entry.display_name, "Ada");
         assert_eq!(home_entry.emails, vec!["ada@work.example".to_string()]);
-        assert_eq!(home_entry.phones, vec!["+41792222222".to_string()]);
+        assert_eq!(home_entry.phones, vec!["+41791111111".to_string()]);
         assert_eq!(hub.person_mail_index().people().len(), 1);
     }
 
