@@ -1,6 +1,8 @@
 use xbabel_core::{AccountId, DirectoryPerson, PersonId, normalize_email};
 
-use super::people::{CallsPeopleAction, CallsPeoplePath, CallsPeopleRow};
+use super::people::{
+    CallsPeopleAction, CallsPeoplePath, CallsPeopleRow, PersonenListEntry, PersonenRow,
+};
 
 /// **Personen**, **Neuer Chat**, and the field Chats, Calls, and the cockpit share.
 #[cfg_attr(not(test), allow(dead_code))]
@@ -9,6 +11,8 @@ pub(crate) struct PeopleSearch {
     neuer_chat_text: String,
     shared_text: String,
     shared_hits: Vec<DirectoryPerson>,
+    personen_hits: Vec<DirectoryPerson>,
+    personen_error: Option<String>,
 }
 
 /// People, accounts, and direct chats the search may list.
@@ -66,7 +70,76 @@ impl PeopleSearch {
             neuer_chat_text: String::new(),
             shared_text: String::new(),
             shared_hits: Vec::new(),
+            personen_hits: Vec::new(),
+            personen_error: None,
         }
+    }
+
+    pub(crate) fn store_personen(&mut self, hits: Vec<DirectoryPerson>, error: Option<String>) {
+        self.personen_hits = hits;
+        self.personen_error = error;
+    }
+
+    /// **Personen** rows. «Hinzufügen» only when the email is not already a **Person**.
+    pub(crate) fn personen_rows(&self, roster: &SearchRoster) -> Vec<PersonenListEntry> {
+        let needle = self.personen_text.trim().to_lowercase();
+        let people: Vec<&SearchPerson> = roster
+            .people
+            .iter()
+            .filter(|person| person.visible && person_matches(person, &needle))
+            .collect();
+        let visible_emails: std::collections::HashSet<String> = people
+            .iter()
+            .flat_map(|person| person.emails.iter().map(|email| normalize_email(email)))
+            .collect();
+        let known_emails: std::collections::HashSet<String> = roster
+            .people
+            .iter()
+            .flat_map(|person| person.emails.iter().map(|email| normalize_email(email)))
+            .collect();
+        let mut rows: Vec<PersonenListEntry> = people
+            .iter()
+            .map(|person| {
+                PersonenListEntry::Person(PersonenRow {
+                    person_id: person.person_id.clone(),
+                    display_name: person.display_name.clone(),
+                    emails_or_phones: if person.emails.is_empty() {
+                        person.phones.clone()
+                    } else {
+                        person.emails.clone()
+                    },
+                })
+            })
+            .collect();
+        if needle.is_empty() {
+            return rows;
+        }
+        for hit in &self.personen_hits {
+            let Some(account) = roster
+                .accounts
+                .iter()
+                .find(|account| account.account_id == hit.account_id && account.in_context)
+            else {
+                continue;
+            };
+            if hit
+                .email
+                .as_deref()
+                .is_some_and(|email| visible_emails.contains(&normalize_email(email)))
+            {
+                continue;
+            }
+            let offers_add = hit.email.as_deref().is_some_and(|email| {
+                let normalized = normalize_email(email);
+                !normalized.is_empty() && !known_emails.contains(&normalized)
+            });
+            rows.push(PersonenListEntry::Directory {
+                directory_person: hit.clone(),
+                account_label: account.label.clone(),
+                offers_add,
+            });
+        }
+        rows
     }
 
     pub(crate) fn store_shared(&mut self, hits: Vec<DirectoryPerson>) {
@@ -523,6 +596,79 @@ mod tests {
                     phone: "+41791234567".into(),
                 },
             })
+        );
+    }
+
+    #[test]
+    fn personen_offers_add_when_the_email_is_not_already_a_person() {
+        use xbabel_core::{AccountId, DirectoryPerson, PersonId};
+
+        use super::super::people::PersonenListEntry;
+
+        let org = AccountId("teams-org".into());
+        let mut search = PeopleSearch::new();
+        assert_eq!(search.set_personen_text("a"), Some("a".to_string()));
+        search.store_personen(
+            vec![
+                DirectoryPerson {
+                    id: "nia-org".into(),
+                    account_id: org.clone(),
+                    display_name: "Nia".into(),
+                    email: Some("nia@org.example".into()),
+                },
+                DirectoryPerson {
+                    id: "bea-org".into(),
+                    account_id: org.clone(),
+                    display_name: "Bea Hidden".into(),
+                    email: Some("bea@work.example".into()),
+                },
+            ],
+            None,
+        );
+        let offers: Vec<(String, bool)> = search
+            .personen_rows(&SearchRoster {
+                people: vec![
+                    SearchPerson {
+                        person_id: PersonId("person:ada@work.example".into()),
+                        display_name: "Ada".into(),
+                        emails: vec!["ada@work.example".into()],
+                        phones: Vec::new(),
+                        visible: true,
+                    },
+                    SearchPerson {
+                        person_id: PersonId("person:bea@work.example".into()),
+                        display_name: "Bea".into(),
+                        emails: vec!["bea@work.example".into()],
+                        phones: Vec::new(),
+                        visible: false,
+                    },
+                ],
+                accounts: vec![SearchAccount {
+                    account_id: org,
+                    label: "Arbeit".into(),
+                    offers_audio: true,
+                    offers_video: false,
+                    in_context: true,
+                }],
+                directs: Vec::new(),
+                sip_audio: false,
+                audio_label: "Anrufen".into(),
+                video_label: "Video".into(),
+            })
+            .into_iter()
+            .filter_map(|row| match row {
+                PersonenListEntry::Directory {
+                    directory_person,
+                    offers_add,
+                    ..
+                } => Some((directory_person.display_name, offers_add)),
+                PersonenListEntry::Person(_) => None,
+            })
+            .collect();
+
+        assert_eq!(
+            offers,
+            vec![("Nia".to_string(), true), ("Bea Hidden".to_string(), false)]
         );
     }
 }
