@@ -1791,9 +1791,14 @@ camera = "banana"
             hub.hub_call_devices().speaker,
             DeviceChoice::Device("spk-usb".into())
         );
+        let after_call = std::fs::read_to_string(&path).expect("read config after the call");
         assert_eq!(
-            std::fs::read_to_string(&path).expect("read config after the call"),
-            stored
+            after_call,
+            stored.replacen(
+                "launch_section = \"today\"",
+                "launch_section = \"calls\"",
+                1
+            )
         );
     }
 

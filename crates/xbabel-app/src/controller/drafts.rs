@@ -26,15 +26,28 @@ impl HubController {
             .map(|line| line.body.as_str())
             .collect::<Vec<_>>()
             .join("\n");
-        let chat = self
+        let (context_id, account_id) = if let Some(chat) = self
             .cached_conversations
             .iter()
             .find(|c| c.id == conversation_id)
-            .ok_or_else(|| BabelfishError::new(self.settings_conversation_missing()))?;
+        {
+            (chat.context, chat.account_id.clone())
+        } else if let Some(channel) = self
+            .cached_channels
+            .iter()
+            .find(|channel| channel.id == conversation_id)
+        {
+            (
+                self.context_of_account(&channel.account_id),
+                channel.account_id.clone(),
+            )
+        } else {
+            return Err(BabelfishError::new(self.settings_conversation_missing()));
+        };
         let target = DraftTarget {
             id: format!("{id_prefix}-{}", Utc::now().timestamp_millis()),
-            context_id: chat.context,
-            account_id: chat.account_id.clone(),
+            context_id,
+            account_id,
             conversation_id: Some(conversation_id),
         };
         Ok((target, whitelist_text))
@@ -200,7 +213,19 @@ impl HubController {
                     body: draft.body.clone(),
                 });
                 self.event_editor_prefill = None;
-                self.set_section(HubSection::Chats);
+                let owner = draft
+                    .conversation_id
+                    .as_deref()
+                    .and_then(|id| self.open_row_owner(id));
+                if let Some(conversation_id) = draft.conversation_id.as_deref()
+                    && owner.is_some()
+                {
+                    let _ = self.open_conversation(conversation_id);
+                }
+                self.set_section(match owner {
+                    Some(HubSection::Groups) => HubSection::Groups,
+                    _ => HubSection::Chats,
+                });
             }
             DraftProposalKind::CalendarCreate | DraftProposalKind::CalendarUpdate => {
                 let start = draft
@@ -676,6 +701,57 @@ mod tests {
     }
 
     #[test]
+    fn summarise_open_channel_writes_a_draft() {
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub =
+            HubController::boot(babelfish_enabled_config(), Box::new(store)).expect("boot");
+        hub.cached_channels.push(xbabel_core::ChannelSummary {
+            id: "ops".into(),
+            account_id: AccountId("teams:org:1".into()),
+            title: "Ops".into(),
+            unread_count: 0,
+            latest_line: "Deploy landed".into(),
+        });
+        hub.open_thread = Some(super::super::chats::OpenThread {
+            conversation_id: "ops".into(),
+            lines: vec![ChatLine::plain("m1", "Deploy landed")],
+        });
+        hub.set_section(HubSection::Channels);
+        hub.set_context_filter(ContextFilter::Work);
+
+        let draft = hub.summarize_open_thread().expect("summarise");
+
+        assert_eq!(draft.body, "[fake-summary] Deploy landed");
+        assert_eq!(draft.conversation_id.as_deref(), Some("ops"));
+        assert_eq!(draft.context_id, ContextKind::Work);
+    }
+
+    #[test]
+    fn translate_open_channel_writes_a_draft() {
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub =
+            HubController::boot(babelfish_enabled_config(), Box::new(store)).expect("boot");
+        hub.cached_channels.push(xbabel_core::ChannelSummary {
+            id: "ops".into(),
+            account_id: AccountId("teams:org:1".into()),
+            title: "Ops".into(),
+            unread_count: 0,
+            latest_line: "Deploy landed".into(),
+        });
+        hub.open_thread = Some(super::super::chats::OpenThread {
+            conversation_id: "ops".into(),
+            lines: vec![ChatLine::plain("m1", "Deploy landed")],
+        });
+        hub.set_section(HubSection::Channels);
+        hub.set_context_filter(ContextFilter::Work);
+
+        let draft = hub.translate_open_thread(None).expect("translate");
+
+        assert_eq!(draft.body, "[fake-translate:de-CH] Deploy landed");
+        assert_eq!(draft.conversation_id.as_deref(), Some("ops"));
+    }
+
+    #[test]
     fn translate_open_thread_writes_draft_using_translate_default() {
         let mut hub = hub_with_open_thread("Ship on Friday");
 
@@ -915,5 +991,121 @@ mod tests {
         assert_eq!(prefill.title, "Standup");
         assert!(hub.take_composer_prefill().is_none());
         assert_eq!(hub.section(), HubSection::Calendar);
+    }
+
+    #[test]
+    fn accepting_a_group_chat_draft_opens_that_conversation_on_groups() {
+        let draft = DraftProposal {
+            id: "draft-group".into(),
+            kind: DraftProposalKind::ChatReply,
+            context_id: ContextKind::Work,
+            account_id: AccountId("teams:org:1".into()),
+            conversation_id: Some("group-1".into()),
+            body: "See you there".into(),
+            event_id: None,
+            title: None,
+            start_epoch_secs: None,
+            end_epoch_secs: None,
+            description: None,
+            location: None,
+        };
+        let mut store = SqliteHubStore::open_in_memory().expect("store");
+        store.create_draft(&draft).expect("seed draft");
+        let mut hub =
+            HubController::boot(babelfish_enabled_config(), Box::new(store)).expect("boot");
+        hub.attach_chat_provider(Box::new(FakeChat {
+            account_id: AccountId("teams:org:1".into()),
+            conversations: vec![ConversationSummary {
+                id: "group-1".into(),
+                account_id: AccountId("teams:org:1".into()),
+                context: ContextKind::Work,
+                kind: ConversationKind::Group,
+                title: "Launch".into(),
+                unread_count: 0,
+                latest_line: "agenda".into(),
+                presence: None,
+                direct_participant_email: None,
+                direct_participant_id: None,
+            }],
+            messages: vec![ChatLine {
+                id: "m1".into(),
+                body: "agenda".into(),
+                parts: Vec::new(),
+                edited: false,
+                deleted: false,
+                from_self: false,
+            }],
+        }));
+        hub.refresh_live_inbox();
+        hub.set_context_filter(ContextFilter::Work);
+        hub.set_section(HubSection::Drafts);
+
+        hub.accept_draft("draft-group").expect("accept");
+
+        assert_eq!(hub.section(), HubSection::Groups);
+        assert_eq!(
+            hub.open_thread().map(|open| open.conversation_id.as_str()),
+            Some("group-1")
+        );
+        assert!(hub.take_event_editor_prefill().is_none());
+    }
+
+    #[test]
+    fn accepting_a_direct_chat_draft_opens_that_conversation_on_chats() {
+        let draft = DraftProposal {
+            id: "draft-direct".into(),
+            kind: DraftProposalKind::ChatReply,
+            context_id: ContextKind::Work,
+            account_id: AccountId("teams:org:1".into()),
+            conversation_id: Some("ada".into()),
+            body: "On my way".into(),
+            event_id: None,
+            title: None,
+            start_epoch_secs: None,
+            end_epoch_secs: None,
+            description: None,
+            location: None,
+        };
+        let mut store = SqliteHubStore::open_in_memory().expect("store");
+        store.create_draft(&draft).expect("seed draft");
+        let mut hub =
+            HubController::boot(babelfish_enabled_config(), Box::new(store)).expect("boot");
+        hub.attach_chat_provider(Box::new(FakeChat {
+            account_id: AccountId("teams:org:1".into()),
+            conversations: vec![ConversationSummary {
+                id: "ada".into(),
+                account_id: AccountId("teams:org:1".into()),
+                context: ContextKind::Work,
+                kind: ConversationKind::Direct,
+                title: "Ada".into(),
+                unread_count: 0,
+                latest_line: "hi".into(),
+                presence: None,
+                direct_participant_email: None,
+                direct_participant_id: None,
+            }],
+            messages: vec![ChatLine {
+                id: "m1".into(),
+                body: "hi".into(),
+                parts: Vec::new(),
+                edited: false,
+                deleted: false,
+                from_self: false,
+            }],
+        }));
+        hub.refresh_live_inbox();
+        hub.set_context_filter(ContextFilter::Work);
+        hub.set_section(HubSection::Drafts);
+
+        hub.accept_draft("draft-direct").expect("accept");
+
+        assert_eq!(hub.section(), HubSection::Chats);
+        assert_eq!(
+            hub.open_thread().map(|open| open.conversation_id.as_str()),
+            Some("ada")
+        );
+        let prefill = hub.take_composer_prefill().expect("composer prefill");
+        assert_eq!(prefill.body, "On my way");
+        assert!(hub.take_event_editor_prefill().is_none());
     }
 }

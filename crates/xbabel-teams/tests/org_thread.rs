@@ -348,6 +348,7 @@ async fn org_live_send_posts_the_message() {
                         "lastMessage": { "content": "hi", "imdisplayname": "Ada" }
                     }]
                 }),
+                json!({"value": []}),
                 json!({ "OriginalArrivalTime": "3000" }),
             ]
             .into(),

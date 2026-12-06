@@ -154,6 +154,7 @@ struct XbabelHubView {
     ed_custom_link_input: Entity<InputState>,
     chat_draft: Entity<TextareaState>,
     chat_filter_input: Entity<InputState>,
+    list_filter_bound: Option<HubSection>,
     chat_list: ListState,
     chat_list_revealed: Option<usize>,
     _chat_filter_sub: Subscription,
@@ -300,6 +301,11 @@ impl XbabelHubView {
             |this: &mut Self, input, event: &InputEvent, cx| match event {
                 InputEvent::Focus => {
                     this.hub.open_directory_dropdown();
+                    if this.hub.directory_search_pending() {
+                        let query = this.hub.directory_search_query().to_owned();
+                        this.hub.note_directory_query(&query);
+                        this.schedule_directory_search(cx, true);
+                    }
                     cx.notify();
                 }
                 InputEvent::Change | InputEvent::PressEnter { .. } => {
@@ -516,6 +522,7 @@ impl XbabelHubView {
             ed_custom_link_input,
             chat_draft,
             chat_filter_input,
+            list_filter_bound: None,
             chat_list: ListState::new(0, ListAlignment::Top, px(80.)).measure_all(),
             chat_list_revealed: None,
             _chat_filter_sub,
@@ -799,7 +806,11 @@ impl XbabelHubView {
         if calls.answer {
             actions.push(surface::ShellAction::Answer);
         }
-        if (self.hub.section() == HubSection::Chats && self.hub.open_thread().is_some())
+        let message_list = matches!(
+            self.hub.section(),
+            HubSection::Chats | HubSection::Groups | HubSection::Channels
+        );
+        if (message_list && self.hub.open_thread().is_some())
             || (self.hub.section() == HubSection::Calls
                 && self.hub.active_call_conversation_id().is_some()
                 && self.hub.is_call_chat_open())
@@ -821,10 +832,12 @@ impl XbabelHubView {
         if self.hub.compact_active_call_bar().is_some() {
             actions.push(surface::ShellAction::Back);
         }
-        if self.hub.section() == HubSection::Chats {
+        if message_list {
+            actions.push(surface::ShellAction::Refresh);
+            if self.hub.section() == HubSection::Chats {
+                actions.push(surface::ShellAction::PlaceCall);
+            }
             actions.extend([
-                surface::ShellAction::Refresh,
-                surface::ShellAction::PlaceCall,
                 surface::ShellAction::Summarize,
                 surface::ShellAction::Translate,
                 surface::ShellAction::OpenPerson,
@@ -1938,6 +1951,8 @@ fn rail_lucide_icon(icon: RailIcon) -> surface::LucideIcon {
         RailIcon::Today => surface::LucideIcon::Sun,
         RailIcon::Calendar => surface::LucideIcon::Calendar,
         RailIcon::Chats => surface::LucideIcon::MessageSquare,
+        RailIcon::Groups => surface::LucideIcon::Users,
+        RailIcon::Channels => surface::LucideIcon::Hash,
         RailIcon::Personen => surface::LucideIcon::Users,
         RailIcon::Calls => surface::LucideIcon::Phone,
         RailIcon::Drafts => surface::LucideIcon::FileText,
@@ -1984,6 +1999,7 @@ fn hub_assets() -> HubAssets {
 impl Render for XbabelHubView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         self.schedule_account_label_sync(window, cx);
+        self.schedule_list_filter_sync(window, cx);
         v_flex()
             .id("xbabel-root")
             .relative()

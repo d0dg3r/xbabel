@@ -405,6 +405,45 @@ impl XbabelHubView {
         list
     }
 
+    pub(super) fn schedule_list_filter_sync(
+        &mut self,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let section = self.hub.section();
+        if !matches!(
+            section,
+            HubSection::Chats | HubSection::Groups | HubSection::Channels
+        ) || self.list_filter_bound == Some(section)
+        {
+            return;
+        }
+        cx.on_next_frame(window, |this, window, cx| {
+            this.sync_list_filter_input(window, cx);
+            cx.notify();
+        });
+    }
+
+    fn sync_list_filter_input(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let section = self.hub.section();
+        if !matches!(
+            section,
+            HubSection::Chats | HubSection::Groups | HubSection::Channels
+        ) {
+            return;
+        }
+        if self.list_filter_bound == Some(section) {
+            return;
+        }
+        self.list_filter_bound = Some(section);
+        let placeholder = self.hub.list_filter_placeholder().to_string();
+        let query = self.hub.chat_filter_query().to_string();
+        self.chat_filter_input.update(cx, |input, cx| {
+            input.set_placeholder(placeholder, window, cx);
+            input.set_value(query, window, cx);
+        });
+    }
+
     pub(crate) fn render_chats(&mut self, cx: &mut Context<Self>) -> impl IntoElement {
         let paints = self.chats_and_calls_paints();
         let pane = surface::chat_list_pane_geometry();
@@ -432,7 +471,27 @@ impl XbabelHubView {
             .person_sheet()
             .is_some()
             .then(|| self.render_person_sheet(cx).into_any_element());
-        let list_rows = self.hub.chat_list_rows();
+        let on_channels = self.hub.section() == HubSection::Channels;
+        let neuer_chat = self.hub.conversation_list_shows_neuer_chat()
+            && self.hub.neuer_chat_replaces_conversation_list();
+        let list_rows = if on_channels {
+            Vec::new()
+        } else if self.hub.section() == HubSection::Groups {
+            self.hub.group_list_rows()
+        } else {
+            self.hub.chat_list_rows()
+        };
+        let channel_rows = if on_channels {
+            self.hub.channel_list_rows()
+        } else {
+            Vec::new()
+        };
+        let pane_heading = self.hub.list_pane_heading();
+        let list_empty = if on_channels {
+            channel_rows.is_empty()
+        } else {
+            list_rows.is_empty()
+        };
         let count_changed = self.chat_list.item_count() != list_rows.len();
         if count_changed {
             self.chat_list.reset(list_rows.len());
@@ -496,7 +555,7 @@ impl XbabelHubView {
                             .text_size(px(14.))
                             .font_weight(FontWeight::SEMIBOLD)
                             .text_color(text_primary)
-                            .child(self.hub.chats_heading()),
+                            .child(pane_heading),
                     )
                     .child(
                         h_flex()
@@ -514,7 +573,7 @@ impl XbabelHubView {
                                 cx,
                             ))
                             .when(
-                                !self.hub.neuer_chat_replaces_conversation_list(),
+                                self.hub.conversation_list_shows_neuer_chat() && !neuer_chat,
                                 |actions| {
                                     actions.child(Self::shell_action(
                                         "neuer-chat",
@@ -529,9 +588,7 @@ impl XbabelHubView {
                                     ))
                                 },
                             )
-                            .when(
-                                self.hub.neuer_chat_replaces_conversation_list(),
-                                |actions| {
+                            .when(neuer_chat, |actions| {
                                     actions.child(Self::shell_action(
                                         "neuer-chat-cancel",
                                         self.hub.neuer_chat_cancel_label(),
@@ -570,9 +627,7 @@ impl XbabelHubView {
                         .child(label.to_string()),
                 )
             })
-            .when(
-                !self.hub.neuer_chat_replaces_conversation_list(),
-                |column| {
+            .when(!neuer_chat, |column| {
                     column.child(
                         v_flex()
                             .px(px(10.))
@@ -601,7 +656,8 @@ impl XbabelHubView {
                                         Input::new(&self.chat_filter_input).appearance(false),
                                     )),
                             )
-                            .child(h_flex().gap(px(4.)).children(triage_tabs.into_iter().map(
+                            .when(self.hub.list_shows_triage(), |filters| {
+                                filters.child(h_flex().gap(px(4.)).children(triage_tabs.into_iter().map(
                                 |(tab, count, id)| {
                                     let is_active = active_tab == tab;
                                     let label = self.hub.chats_triage_tab_label(tab);
@@ -632,7 +688,8 @@ impl XbabelHubView {
                                             ),
                                         )
                                 },
-                            ))),
+                            )))
+                            }),
                     )
                 },
             )
@@ -662,9 +719,7 @@ impl XbabelHubView {
                         ))
                     })
                     .when(
-                        !self.hub.neuer_chat_replaces_conversation_list()
-                            && list_rows.is_empty()
-                            && channels.is_empty(),
+                        !neuer_chat && list_empty,
                         |el| {
                             let empty_label = if filter_active {
                                 self.hub.chats_empty_filtered_label()
@@ -681,11 +736,11 @@ impl XbabelHubView {
                             )
                         },
                     )
-                    .when(self.hub.neuer_chat_replaces_conversation_list(), |scroll| {
+                    .when(neuer_chat, |scroll| {
                         scroll.child(self.render_neuer_chat_hits(meta, &paints, cx))
                     })
                     .when(
-                        !self.hub.neuer_chat_replaces_conversation_list(),
+                        !neuer_chat && !on_channels,
                         |scroll| {
                             scroll.child({
                                 let rows = list_rows;
@@ -948,29 +1003,22 @@ impl XbabelHubView {
                         },
                     )
                     .when(
-                        !self.hub.neuer_chat_replaces_conversation_list() && !channels.is_empty(),
+                        on_channels && !neuer_chat,
                         |list| {
-                            list.child(
-                                div()
-                                    .px(px(10.))
-                                    .pt(px(10.))
-                                    .pb(px(4.))
-                                    .text_size(px(11.))
-                                    .font_weight(FontWeight::MEDIUM)
-                                    .text_color(text_muted)
-                                    .child(self.hub.chats_channels_heading()),
-                            )
-                            .children(
-                                channels.iter().copied().enumerate().map(|(idx, channel)| {
-                                    let badge = self.hub.account_display_name(&channel.account_id);
-                                    let channel_id = channel.id.clone();
+                            list.children(channel_rows.into_iter().enumerate().map(
+                                |(idx, row)| {
+                                    let channel_id = row.channel_id.clone();
+                                    let unread = row.unread_count;
                                     div()
                                         .id(("channel-row", idx))
                                         .px(px(10.))
                                         .py(px(8.))
                                         .rounded(px(7.))
                                         .cursor_pointer()
-                                        .hover(move |style| style.bg(hover_bg))
+                                        .when(row.selected, |el| el.bg(selected_bg))
+                                        .when(!row.selected, |el| {
+                                            el.hover(move |style| style.bg(hover_bg))
+                                        })
                                         .on_click(cx.listener(move |this, _, _, cx| {
                                             let _ = this.hub.open_channel(&channel_id);
                                             cx.notify();
@@ -988,25 +1036,34 @@ impl XbabelHubView {
                                                         .text_size(px(12.5))
                                                         .font_weight(FontWeight::MEDIUM)
                                                         .text_color(text_primary)
-                                                        .child(channel.title.clone()),
+                                                        .child(row.title),
                                                 )
                                                 .child(
                                                     div()
                                                         .flex_none()
                                                         .text_size(px(10.5))
                                                         .text_color(text_muted)
-                                                        .child(badge),
-                                                ),
+                                                        .child(row.account_badge),
+                                                )
+                                                .when(unread > 0, |line| {
+                                                    line.child(
+                                                        div()
+                                                            .flex_none()
+                                                            .text_size(px(10.5))
+                                                            .text_color(text_primary)
+                                                            .child(unread.to_string()),
+                                                    )
+                                                }),
                                         )
                                         .child(
                                             div()
                                                 .truncate()
                                                 .text_size(px(11.5))
                                                 .text_color(text_secondary)
-                                                .child(channel.latest_line.clone()),
+                                                .child(row.latest_line),
                                         )
-                                }),
-                            )
+                                },
+                            ))
                         },
                     ),
             )
@@ -1077,13 +1134,6 @@ impl XbabelHubView {
                     })
                     .unwrap_or_else(|| self.hub.chats_untitled_label().into());
                 let conversation_id = thread.conversation_id.clone();
-                let peer_title = title.clone();
-                let person_conversation_id = conversation_id.clone();
-                let is_group = conversations
-                    .iter()
-                    .copied()
-                    .find(|chat| chat.id == conversation_id)
-                    .is_some_and(|chat| chat.kind == xbabel_core::ConversationKind::Group);
                 let header_call_actions = self.hub.conversation_header_call_actions(&conversation_id);
                 let peer = self.hub.open_chat_peer();
                 let peer_line = peer.as_ref().and_then(|peer| {
@@ -1243,22 +1293,10 @@ impl XbabelHubView {
                                 self.hub.chats_mails_label(),
                                 surface::ShellAction::OpenPerson,
                                 &paints,
-                                move |this, _, cx| {
-                                    if is_group {
-                                        let _ = this
-                                            .hub
-                                            .open_person_sheet_from_group_requires_pick();
-                                        this.hub.open_person_sheet_for_participant(
-                                            &peer_title,
-                                            None,
-                                            Utc::now().timestamp(),
-                                        );
-                                    } else {
-                                        this.hub.open_person_sheet_from_conversation(
-                                            &person_conversation_id,
-                                            Utc::now().timestamp(),
-                                        );
-                                    }
+                                |this, _, cx| {
+                                    this.hub.open_person_sheet_for_open_conversation(
+                                        Utc::now().timestamp(),
+                                    );
                                     cx.notify();
                                 },
                                 cx,
@@ -1837,9 +1875,9 @@ impl XbabelHubView {
         let text_secondary = surface_rgba(surface::ObsidianText::Secondary.color());
         let text_muted = surface_rgba(surface::ObsidianText::Muted.color());
         let hover_bg = surface_rgba(surface::ObsidianElevation::Hover.color());
-        let presence_color = inspector.presence.map(|status| {
-            surface_rgba(surface::presence_status_color(status))
-        });
+        let presence_color = inspector
+            .presence
+            .map(|status| surface_rgba(surface::presence_status_color(status)));
 
         let heading = self.hub.chats_inspector_heading();
         let call_label = self.hub.chats_inspector_call_label();
@@ -1984,14 +2022,16 @@ impl XbabelHubView {
             .child(
                 h_flex()
                     .gap(px(6.))
-                    .child(quick_action_btn(
-                        "chat-inspector-action-call",
-                        surface::LucideIcon::Phone,
-                        call_label,
-                        crate::controller::InspectorQuickAction::Call,
-                        inspector.can_call,
-                        cx,
-                    ))
+                    .when(inspector.can_call, |actions| {
+                        actions.child(quick_action_btn(
+                            "chat-inspector-action-call",
+                            surface::LucideIcon::Phone,
+                            call_label,
+                            crate::controller::InspectorQuickAction::Call,
+                            true,
+                            cx,
+                        ))
+                    })
                     .child(quick_action_btn(
                         "chat-inspector-action-calendar",
                         surface::LucideIcon::Calendar,
@@ -4759,6 +4799,8 @@ impl XbabelHubView {
             }
             HubSection::Settings => self.render_settings(cx).into_any_element(),
             HubSection::Chats => self.render_chats(cx).into_any_element(),
+            HubSection::Groups => self.render_chats(cx).into_any_element(),
+            HubSection::Channels => self.render_chats(cx).into_any_element(),
             HubSection::Personen => self.render_personen(cx).into_any_element(),
             HubSection::Calls => self.render_calls(cx).into_any_element(),
             HubSection::Drafts => self.render_drafts(cx).into_any_element(),
@@ -4776,6 +4818,8 @@ impl XbabelHubView {
         let flush_section = matches!(
             self.hub.section(),
             HubSection::Chats
+                | HubSection::Groups
+                | HubSection::Channels
                 | HubSection::Personen
                 | HubSection::Calls
                 | HubSection::Settings
@@ -4959,6 +5003,8 @@ impl XbabelHubView {
                     HubSection::Today
                     | HubSection::Calendar
                     | HubSection::Chats
+                    | HubSection::Groups
+                    | HubSection::Channels
                     | HubSection::Personen
                     | HubSection::Calls
                     | HubSection::Drafts

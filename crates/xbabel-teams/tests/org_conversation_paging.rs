@@ -11,6 +11,11 @@ use xbabel_core::{AccountId, ChatProvider};
 use xbabel_teams::org_chat::TeamsOrgLibraryChat;
 
 const FIRST_PAGE_URL: &str = "https://teams.cloud.microsoft/api/chatsvc/emea/v1/users/ME/conversations?view=msnp24Equivalent&pageSize=50";
+const SHORT_PROFILE_URL: &str = "https://teams.cloud.microsoft/api/mt/emea/beta/users/fetchShortProfile?isMailAddress=false&enableGuest=true&includeIBBarredUsers=true&skypeTeamsInfo=true";
+
+fn empty_short_profile() -> (u16, Value) {
+    (200, json!({"value": []}))
+}
 
 struct Script {
     answers: Mutex<VecDeque<(u16, Value)>>,
@@ -96,7 +101,8 @@ async fn org_sync_offers_an_older_page_without_fetching_it() {
             "conversations": [direct("19:ada_me@unq.gbl.spaces", "Ada Lovelace")],
             "_metadata": { "backwardLink": "https://chatsvc.test/older" }
         }),
-    )]);
+    ),
+    empty_short_profile()]);
 
     let provider = TeamsOrgLibraryChat::fetch_with_transport(
         transport.clone(),
@@ -111,7 +117,7 @@ async fn org_sync_offers_an_older_page_without_fetching_it() {
     assert_eq!(listed.len(), 1);
     assert_eq!(listed[0].title, "Ada Lovelace");
     assert!(provider.has_conversation_page(2));
-    assert_eq!(transport.urls(), vec![FIRST_PAGE_URL]);
+    assert_eq!(transport.urls(), vec![FIRST_PAGE_URL, SHORT_PROFILE_URL]);
 }
 
 #[tokio::test]
@@ -156,6 +162,7 @@ fn org_load_more_follows_the_backward_link() {
                 "_metadata": { "backwardLink": "https://chatsvc.test/older" }
             }),
         ),
+        empty_short_profile(),
         (
             200,
             json!({
@@ -163,6 +170,7 @@ fn org_load_more_follows_the_backward_link() {
                 "_metadata": {}
             }),
         ),
+        empty_short_profile(),
     ]);
 
     let provider = runtime
@@ -182,7 +190,12 @@ fn org_load_more_follows_the_backward_link() {
     assert_eq!(listed[0].title, "Ada Lovelace");
     assert_eq!(
         transport.urls(),
-        vec![FIRST_PAGE_URL, "https://chatsvc.test/older"]
+        vec![
+            FIRST_PAGE_URL,
+            SHORT_PROFILE_URL,
+            "https://chatsvc.test/older",
+            SHORT_PROFILE_URL,
+        ]
     );
 }
 
@@ -209,27 +222,33 @@ fn org_paging_follows_a_page_past_the_old_five_page_cap() {
             "Page One",
             Some("https://chatsvc.test/page-2"),
         ),
+        empty_short_profile(),
         linked_page(
             "19:p2_me@unq.gbl.spaces",
             "Page Two",
             Some("https://chatsvc.test/page-3"),
         ),
+        empty_short_profile(),
         linked_page(
             "19:p3_me@unq.gbl.spaces",
             "Page Three",
             Some("https://chatsvc.test/page-4"),
         ),
+        empty_short_profile(),
         linked_page(
             "19:p4_me@unq.gbl.spaces",
             "Page Four",
             Some("https://chatsvc.test/page-5"),
         ),
+        empty_short_profile(),
         linked_page(
             "19:p5_me@unq.gbl.spaces",
             "Page Five",
             Some("https://chatsvc.test/page-6"),
         ),
+        empty_short_profile(),
         linked_page("19:p6_me@unq.gbl.spaces", "Page Six", None),
+        empty_short_profile(),
     ]);
     let provider = runtime
         .block_on(TeamsOrgLibraryChat::fetch_with_transport(
@@ -270,7 +289,8 @@ fn org_paging_stops_when_there_is_no_older_link() {
             "conversations": [direct("19:ada_me@unq.gbl.spaces", "Ada Lovelace")],
             "_metadata": {}
         }),
-    )]);
+    ),
+    empty_short_profile()]);
     let provider = runtime
         .block_on(TeamsOrgLibraryChat::fetch_with_transport(
             transport.clone(),
@@ -284,7 +304,7 @@ fn org_paging_stops_when_there_is_no_older_link() {
     assert!(provider.list_conversation_page(2).is_err());
     let listed = provider.list_conversations().expect("page 1 stays");
     assert_eq!(listed[0].title, "Ada Lovelace");
-    assert_eq!(transport.urls(), vec![FIRST_PAGE_URL]);
+    assert_eq!(transport.urls(), vec![FIRST_PAGE_URL, SHORT_PROFILE_URL]);
 }
 
 fn direct_with_member(id: &str, title: &str, member_id: &str) -> Value {
@@ -565,6 +585,7 @@ fn org_older_page_sets_the_direct_participant_email() {
                 "_metadata": { "backwardLink": "https://chatsvc.test/older" }
             }),
         ),
+        empty_short_profile(),
         (
             200,
             json!({
@@ -617,6 +638,7 @@ fn org_older_page_keeps_a_meeting_chat_in_the_conversation_list() {
             "Ada Lovelace",
             Some("https://chatsvc.test/older"),
         ),
+        empty_short_profile(),
         (
             200,
             json!({
@@ -635,6 +657,7 @@ fn org_older_page_keeps_a_meeting_chat_in_the_conversation_list() {
                 "_metadata": {}
             }),
         ),
+        empty_short_profile(),
     ]);
     let provider = runtime
         .block_on(TeamsOrgLibraryChat::fetch_with_transport(
@@ -664,6 +687,7 @@ fn org_older_page_keeps_channels_on_their_own_list() {
             "Ada Lovelace",
             Some("https://chatsvc.test/older"),
         ),
+        empty_short_profile(),
         (
             200,
             json!({
@@ -679,6 +703,7 @@ fn org_older_page_keeps_channels_on_their_own_list() {
                 "_metadata": {}
             }),
         ),
+        empty_short_profile(),
     ]);
     let provider = runtime
         .block_on(TeamsOrgLibraryChat::fetch_with_transport(
@@ -813,6 +838,7 @@ fn org_refresh_page_one_replaces_the_list_and_drops_a_stale_older_page() {
                 "_metadata": { "backwardLink": "https://chatsvc.test/older" }
             }),
         ),
+        empty_short_profile(),
         (
             200,
             json!({
@@ -820,6 +846,7 @@ fn org_refresh_page_one_replaces_the_list_and_drops_a_stale_older_page() {
                 "_metadata": {}
             }),
         ),
+        empty_short_profile(),
         (
             200,
             json!({
@@ -850,7 +877,13 @@ fn org_refresh_page_one_replaces_the_list_and_drops_a_stale_older_page() {
     assert!(!provider.has_conversation_page(2));
     assert_eq!(
         transport.urls(),
-        vec![FIRST_PAGE_URL, "https://chatsvc.test/older", FIRST_PAGE_URL,]
+        vec![
+            FIRST_PAGE_URL,
+            SHORT_PROFILE_URL,
+            "https://chatsvc.test/older",
+            SHORT_PROFILE_URL,
+            FIRST_PAGE_URL,
+        ]
     );
 }
 
@@ -868,6 +901,7 @@ fn org_opening_a_listed_chat_fetches_its_messages() {
                 "_metadata": {}
             }),
         ),
+        empty_short_profile(),
         (
             200,
             json!({
@@ -982,6 +1016,7 @@ async fn org_untitled_direct_takes_the_other_members_profile_name() {
     row["lastMessage"] = json!({});
     let transport = SharedScript::new(vec![
         (200, json!({ "conversations": [row], "_metadata": {} })),
+        empty_short_profile(),
         (
             200,
             json!({
@@ -1064,6 +1099,7 @@ async fn org_untitled_direct_names_a_personal_member_by_its_live_mri() {
     row["lastMessage"] = json!({});
     let transport = SharedScript::new(vec![
         (200, json!({ "conversations": [row], "_metadata": {} })),
+        empty_short_profile(),
         (
             200,
             json!({
@@ -1114,6 +1150,7 @@ async fn org_untitled_direct_keeps_its_name_when_another_profile_lookup_fails() 
             200,
             json!({ "conversations": [ada, other], "_metadata": {} }),
         ),
+        empty_short_profile(),
         (
             200,
             json!({"members": [

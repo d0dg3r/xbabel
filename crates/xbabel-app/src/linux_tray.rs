@@ -115,6 +115,14 @@ pub fn install_at_linux_hub_start(hub: &mut HubController, session: StatusNotifi
     }
 }
 
+/// Tests that clear `DBUS_SESSION_BUS_ADDRESS` share this lock so one restore
+/// cannot land inside another test's empty-address window.
+#[cfg(test)]
+pub(crate) fn lock_session_bus_address() -> std::sync::MutexGuard<'static, ()> {
+    static LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    LOCK.lock().unwrap_or_else(|poison| poison.into_inner())
+}
+
 /// Linux Hub start from the process environment.
 ///
 /// No `DBUS_SESSION_BUS_ADDRESS` means no socket. A refused watcher leaves the tray unset,
@@ -1004,6 +1012,7 @@ mod tests {
 
     #[test]
     fn headless_hub_reports_the_missing_bus_tray_sentence_without_opening_a_session_bus() {
+        let _session_bus = super::lock_session_bus_address();
         let _bus = SessionBusAddressGuard::clear();
         let store = SqliteHubStore::open_in_memory().expect("store");
         let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");

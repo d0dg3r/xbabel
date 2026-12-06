@@ -39,6 +39,8 @@ pub enum HubLaunchSection {
     Today,
     Calendar,
     Chats,
+    Groups,
+    Channels,
     Personen,
     Calls,
     Drafts,
@@ -54,6 +56,8 @@ impl<'de> Deserialize<'de> for HubLaunchSection {
         Ok(match raw.as_str() {
             "calendar" => Self::Calendar,
             "chats" => Self::Chats,
+            "groups" => Self::Groups,
+            "channels" => Self::Channels,
             "personen" => Self::Personen,
             "calls" => Self::Calls,
             "drafts" => Self::Drafts,

@@ -709,8 +709,17 @@ impl HubController {
         self.neuer_chat_directory_hits.clear();
     }
 
+    /// **Neuer Chat** stays on Chats and on Calls. Groups and Channels do not gain it.
+    pub fn conversation_list_shows_neuer_chat(&self) -> bool {
+        matches!(self.section, HubSection::Chats | HubSection::Calls)
+    }
+
     /// Replace the conversation list with **Neuer Chat**. Does not write a **Person**.
+    /// Groups and Channels do not open it. The button is painted only on Chats and Calls.
     pub fn begin_neuer_chat(&mut self) {
+        if matches!(self.section, HubSection::Groups | HubSection::Channels) {
+            return;
+        }
         self.neuer_chat_open = true;
         self.person_sheet = None;
     }
@@ -1055,10 +1064,15 @@ impl HubController {
     ) -> Result<(), ProviderError> {
         match path {
             CallsPeoplePath::Chat { .. } => {
-                self.open_directory_person(directory_person)?;
+                let (conversation, _) = self.open_directory_person(directory_person)?;
                 self.person_sheet = None;
                 self.directory_dropdown_open = false;
-                self.set_section(HubSection::Chats);
+                if self.active_call_conversation_id.as_deref() == Some(conversation.id.as_str()) {
+                    self.set_section(HubSection::Calls);
+                    self.expand_call_chat();
+                } else {
+                    self.set_section(HubSection::Chats);
+                }
                 Ok(())
             }
             CallsPeoplePath::Audio { .. } => {
@@ -1944,6 +1958,14 @@ impl HubController {
             .find(|chat| chat.id == conversation_id)
             .cloned()
         else {
+            if let Some(channel) = self
+                .cached_channels
+                .iter()
+                .find(|channel| channel.id == conversation_id)
+                .cloned()
+            {
+                self.open_person_sheet_for_participant(&channel.title, None, now_epoch_secs);
+            }
             return;
         };
         if chat.kind == ConversationKind::Group {
@@ -2416,53 +2438,135 @@ mod tests {
     }
 
     #[test]
-    fn rail_offers_personen_after_chats_with_language_hover_and_moved_shortcuts() {
+    fn rail_offers_groups_after_chats_with_language_hover_and_shortcuts() {
         let mut hub = boot_hub();
         hub.resolve_interface_language("de");
-        let german: Vec<(HubSection, char, String)> = hub
+        let german: Vec<(HubSection, char, String, RailIcon)> = hub
             .area_rail()
             .into_iter()
-            .map(|entry| (entry.section, entry.shortcut_digit, entry.hover_name))
+            .map(|entry| {
+                (
+                    entry.section,
+                    entry.shortcut_digit,
+                    entry.hover_name,
+                    entry.icon,
+                )
+            })
             .collect();
         hub.set_interface_language(InterfaceLanguage::English)
             .expect("english");
-        let english: Vec<(HubSection, char, String)> = hub
+        let english: Vec<(HubSection, char, String, RailIcon)> = hub
             .area_rail()
             .into_iter()
-            .map(|entry| (entry.section, entry.shortcut_digit, entry.hover_name))
+            .map(|entry| {
+                (
+                    entry.section,
+                    entry.shortcut_digit,
+                    entry.hover_name,
+                    entry.icon,
+                )
+            })
             .collect();
 
         assert_eq!(
             german,
             vec![
-                (HubSection::Today, '1', "Heute".to_string()),
-                (HubSection::Calendar, '2', "Kalender".to_string()),
-                (HubSection::Chats, '3', "Chats".to_string()),
-                (HubSection::Personen, '4', "Personen".to_string()),
-                (HubSection::Calls, '5', "Calls".to_string()),
-                (HubSection::Drafts, '6', "Entwürfe".to_string()),
-                (HubSection::Settings, '7', "Einstellungen".to_string()),
+                (HubSection::Today, '1', "Heute".to_string(), RailIcon::Today),
+                (
+                    HubSection::Calendar,
+                    '2',
+                    "Kalender".to_string(),
+                    RailIcon::Calendar,
+                ),
+                (HubSection::Chats, '3', "Chats".to_string(), RailIcon::Chats),
+                (
+                    HubSection::Groups,
+                    '4',
+                    "Gruppen".to_string(),
+                    RailIcon::Groups,
+                ),
+                (
+                    HubSection::Channels,
+                    '5',
+                    "Kanäle".to_string(),
+                    RailIcon::Channels,
+                ),
+                (
+                    HubSection::Personen,
+                    '6',
+                    "Personen".to_string(),
+                    RailIcon::Personen,
+                ),
+                (HubSection::Calls, '7', "Calls".to_string(), RailIcon::Calls),
+                (
+                    HubSection::Drafts,
+                    '8',
+                    "Entwürfe".to_string(),
+                    RailIcon::Drafts,
+                ),
+                (
+                    HubSection::Settings,
+                    '9',
+                    "Einstellungen".to_string(),
+                    RailIcon::Settings,
+                ),
             ]
         );
         assert_eq!(
             english,
             vec![
-                (HubSection::Today, '1', "Today".to_string()),
-                (HubSection::Calendar, '2', "Calendar".to_string()),
-                (HubSection::Chats, '3', "Chats".to_string()),
-                (HubSection::Personen, '4', "People".to_string()),
-                (HubSection::Calls, '5', "Calls".to_string()),
-                (HubSection::Drafts, '6', "Drafts".to_string()),
-                (HubSection::Settings, '7', "Settings".to_string()),
+                (HubSection::Today, '1', "Today".to_string(), RailIcon::Today),
+                (
+                    HubSection::Calendar,
+                    '2',
+                    "Calendar".to_string(),
+                    RailIcon::Calendar,
+                ),
+                (HubSection::Chats, '3', "Chats".to_string(), RailIcon::Chats),
+                (
+                    HubSection::Groups,
+                    '4',
+                    "Groups".to_string(),
+                    RailIcon::Groups,
+                ),
+                (
+                    HubSection::Channels,
+                    '5',
+                    "Channels".to_string(),
+                    RailIcon::Channels,
+                ),
+                (
+                    HubSection::Personen,
+                    '6',
+                    "People".to_string(),
+                    RailIcon::Personen,
+                ),
+                (HubSection::Calls, '7', "Calls".to_string(), RailIcon::Calls),
+                (
+                    HubSection::Drafts,
+                    '8',
+                    "Drafts".to_string(),
+                    RailIcon::Drafts,
+                ),
+                (
+                    HubSection::Settings,
+                    '9',
+                    "Settings".to_string(),
+                    RailIcon::Settings,
+                ),
             ]
         );
         assert!(hub.switch_section_by_shortcut("4", false));
-        assert_eq!(hub.section(), HubSection::Personen);
+        assert_eq!(hub.section(), HubSection::Groups);
         assert!(hub.switch_section_by_shortcut("5", false));
-        assert_eq!(hub.section(), HubSection::Calls);
+        assert_eq!(hub.section(), HubSection::Channels);
         assert!(hub.switch_section_by_shortcut("6", false));
-        assert_eq!(hub.section(), HubSection::Drafts);
+        assert_eq!(hub.section(), HubSection::Personen);
         assert!(hub.switch_section_by_shortcut("7", false));
+        assert_eq!(hub.section(), HubSection::Calls);
+        assert!(hub.switch_section_by_shortcut("8", false));
+        assert_eq!(hub.section(), HubSection::Drafts);
+        assert!(hub.switch_section_by_shortcut("9", false));
         assert_eq!(hub.section(), HubSection::Settings);
     }
 
@@ -2702,6 +2806,7 @@ mod tests {
             latest_line: String::new(),
             presence: None,
             direct_participant_email: Some("ada@work.example".into()),
+            direct_participant_id: None,
         });
         let person_id = hub.personen_list()[0].person_id.clone();
         (hub, person_id)
@@ -3002,6 +3107,7 @@ mod tests {
             latest_line: String::new(),
             presence: None,
             direct_participant_email: Some("ada@live.example".into()),
+            direct_participant_id: None,
         });
         hub.attach_call_provider(Box::new(ReadyCall {
             account_id: AccountId("teams-personal".into()),
@@ -3072,6 +3178,7 @@ mod tests {
             latest_line: String::new(),
             presence: None,
             direct_participant_email: Some("ada@work.example".into()),
+            direct_participant_id: None,
         });
         hub.cached_conversations.push(ConversationSummary {
             id: "19:ada-personal".into(),
@@ -3083,6 +3190,7 @@ mod tests {
             latest_line: String::new(),
             presence: None,
             direct_participant_email: Some("ada@work.example".into()),
+            direct_participant_id: None,
         });
         hub.open_personen();
         let person_id = hub.personen_list()[0].person_id.clone();
@@ -3861,6 +3969,7 @@ mod tests {
                     latest_line: "Ship the hub".into(),
                     presence: None,
                     direct_participant_email: None,
+                    direct_participant_id: None,
                 }],
             )
             .with_directory_hits(vec![DirectoryPerson {
@@ -3881,6 +3990,215 @@ mod tests {
         assert!(hub.directory_dropdown_open());
         assert!(!hub.conversation_list_shows_people_search());
         assert_eq!(hub.visible_conversations()[0].title, "Existing");
+    }
+
+    #[test]
+    fn neuer_chat_stays_on_chats_and_calls_and_is_absent_on_groups_and_channels() {
+        let mut hub = boot_hub();
+
+        hub.set_section(HubSection::Chats);
+        hub.begin_neuer_chat();
+        assert!(hub.neuer_chat_replaces_conversation_list());
+        hub.cancel_neuer_chat();
+
+        hub.set_section(HubSection::Calls);
+        hub.begin_neuer_chat();
+        assert!(hub.neuer_chat_replaces_conversation_list());
+        hub.cancel_neuer_chat();
+
+        hub.set_section(HubSection::Groups);
+        hub.begin_neuer_chat();
+        assert!(!hub.neuer_chat_replaces_conversation_list());
+
+        hub.set_section(HubSection::Channels);
+        hub.begin_neuer_chat();
+        assert!(!hub.neuer_chat_replaces_conversation_list());
+    }
+
+    #[test]
+    fn people_search_is_offered_on_chats_and_calls_and_absent_on_groups_and_channels() {
+        let mut hub = boot_hub();
+
+        hub.set_section(HubSection::Chats);
+        assert!(hub.conversation_list_shows_people_search());
+        hub.set_section(HubSection::Calls);
+        assert!(hub.conversation_list_shows_people_search());
+        hub.set_section(HubSection::Groups);
+        assert!(!hub.conversation_list_shows_people_search());
+        hub.set_section(HubSection::Channels);
+        assert!(!hub.conversation_list_shows_people_search());
+    }
+
+    #[test]
+    fn opening_a_directory_person_on_the_active_call_stays_on_calls_and_opens_in_call_chat() {
+        use xbabel_core::DirectoryPerson;
+        use xbabel_teams::org_chat::TeamsOrgLibraryChat;
+
+        let org = AccountId("teams-org".into());
+        let config = HubConfig {
+            accounts: vec![AccountConfig {
+                id: org.clone(),
+                display_name: "Arbeit".into(),
+                provider: ProviderKind::TeamsOrg,
+                context: ContextKind::Work,
+            }],
+            ..HubConfig::default()
+        };
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(config, Box::new(store)).expect("boot");
+        hub.attach_org_library_chat(
+            TeamsOrgLibraryChat::connected(org.clone(), Vec::new())
+                .with_my_user_id("me-org")
+                .with_directory_hits(vec![DirectoryPerson {
+                    id: "ada-org".into(),
+                    account_id: org,
+                    display_name: "Ada Lovelace".into(),
+                    email: Some("ada@contoso.example".into()),
+                }]),
+        );
+        let conversation_id = "19:ada-org_me-org@unq.gbl.spaces";
+        hub.set_active_call_conversation(Some(conversation_id.into()));
+        hub.collapse_call_chat();
+        hub.set_section(HubSection::Calls);
+        hub.set_calls_people_search_text("Ada");
+        let chat_index = match &hub.calls_people_rows()[0] {
+            CallsPeopleRow::Directory { paths, .. } => paths
+                .iter()
+                .position(|action| matches!(action.path, CallsPeoplePath::Chat { .. }))
+                .expect("chat path"),
+            CallsPeopleRow::Person { .. } => panic!("Ada was listed as a Person"),
+        };
+
+        hub.choose_calls_people_path(0, chat_index)
+            .expect("open the Direct");
+
+        assert_eq!(hub.section(), HubSection::Calls);
+        assert!(hub.is_call_chat_open());
+        assert_eq!(
+            hub.open_thread().map(|open| open.conversation_id.as_str()),
+            Some(conversation_id)
+        );
+        assert_eq!(hub.active_call_conversation_id(), Some(conversation_id));
+    }
+
+    #[test]
+    fn opening_a_directory_person_activates_chats_and_that_direct() {
+        use xbabel_core::{ConversationKind, DirectoryPerson};
+        use xbabel_teams::org_chat::TeamsOrgLibraryChat;
+
+        let org = AccountId("teams-org".into());
+        let config = HubConfig {
+            accounts: vec![AccountConfig {
+                id: org.clone(),
+                display_name: "Arbeit".into(),
+                provider: ProviderKind::TeamsOrg,
+                context: ContextKind::Work,
+            }],
+            ..HubConfig::default()
+        };
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(config, Box::new(store)).expect("boot");
+        hub.attach_org_library_chat(
+            TeamsOrgLibraryChat::connected(org.clone(), Vec::new())
+                .with_my_user_id("me-org")
+                .with_directory_hits(vec![DirectoryPerson {
+                    id: "ada-org".into(),
+                    account_id: org,
+                    display_name: "Ada Lovelace".into(),
+                    email: Some("ada@contoso.example".into()),
+                }]),
+        );
+        hub.set_section(HubSection::Calls);
+        hub.set_calls_people_search_text("Ada");
+        let chat_index = match &hub.calls_people_rows()[0] {
+            CallsPeopleRow::Directory { paths, .. } => paths
+                .iter()
+                .position(|action| matches!(action.path, CallsPeoplePath::Chat { .. }))
+                .expect("chat path"),
+            CallsPeopleRow::Person { .. } => panic!("Ada was listed as a Person"),
+        };
+
+        hub.choose_calls_people_path(0, chat_index)
+            .expect("open the Direct");
+
+        let conversation_id = "19:ada-org_me-org@unq.gbl.spaces";
+        assert_eq!(hub.section(), HubSection::Chats);
+        assert_eq!(
+            hub.open_thread().map(|open| open.conversation_id.as_str()),
+            Some(conversation_id)
+        );
+        let opened = hub
+            .visible_conversations()
+            .into_iter()
+            .find(|chat| chat.id == conversation_id)
+            .expect("Direct row");
+        assert_eq!(opened.kind, ConversationKind::Direct);
+    }
+
+    #[test]
+    fn opening_a_directory_person_replaces_the_direct_chats_remembers() {
+        use xbabel_core::{ChatLine, ConversationKind, ConversationSummary, DirectoryPerson};
+        use xbabel_teams::org_chat::TeamsOrgLibraryChat;
+
+        let org = AccountId("teams-org".into());
+        let config = HubConfig {
+            accounts: vec![AccountConfig {
+                id: org.clone(),
+                display_name: "Arbeit".into(),
+                provider: ProviderKind::TeamsOrg,
+                context: ContextKind::Work,
+            }],
+            ..HubConfig::default()
+        };
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(config, Box::new(store)).expect("boot");
+        let remembered = "19:cam_me@unq.gbl.spaces";
+        hub.attach_org_library_chat(
+            TeamsOrgLibraryChat::connected(
+                org.clone(),
+                vec![ConversationSummary {
+                    id: remembered.into(),
+                    account_id: org.clone(),
+                    context: ContextKind::Work,
+                    kind: ConversationKind::Direct,
+                    title: "Cam".into(),
+                    unread_count: 0,
+                    latest_line: "earlier".into(),
+                    presence: None,
+                    direct_participant_email: Some("cam@contoso.example".into()),
+                    direct_participant_id: Some("cam-org".into()),
+                }],
+            )
+            .with_my_user_id("me-org")
+            .with_conversation_messages(remembered, vec![ChatLine::plain("m-cam", "earlier")], 1)
+            .with_directory_hits(vec![DirectoryPerson {
+                id: "ada-org".into(),
+                account_id: org,
+                display_name: "Ada Lovelace".into(),
+                email: Some("ada@contoso.example".into()),
+            }]),
+        );
+        hub.refresh_live_inbox();
+        hub.set_section(HubSection::Chats);
+        hub.open_conversation(remembered).expect("remember Cam");
+        hub.set_section(HubSection::Calls);
+        hub.set_calls_people_search_text("Ada");
+        let chat_index = match &hub.calls_people_rows()[0] {
+            CallsPeopleRow::Directory { paths, .. } => paths
+                .iter()
+                .position(|action| matches!(action.path, CallsPeoplePath::Chat { .. }))
+                .expect("chat path"),
+            CallsPeopleRow::Person { .. } => panic!("Ada was listed as a Person"),
+        };
+
+        hub.choose_calls_people_path(0, chat_index)
+            .expect("open the Direct");
+
+        assert_eq!(hub.section(), HubSection::Chats);
+        assert_eq!(
+            hub.open_thread().map(|open| open.conversation_id.as_str()),
+            Some("19:ada-org_me-org@unq.gbl.spaces")
+        );
     }
 
     #[test]
@@ -3959,6 +4277,7 @@ mod tests {
                     latest_line: String::new(),
                     presence: None,
                     direct_participant_email: Some("ada@work.example".into()),
+                    direct_participant_id: None,
                 }],
             )
             .with_directory_hits(vec![DirectoryPerson {
@@ -4115,6 +4434,7 @@ mod tests {
             latest_line: String::new(),
             presence: None,
             direct_participant_email: Some("ada@work.example".into()),
+            direct_participant_id: None,
         });
         hub.cached_conversations.push(ConversationSummary {
             id: "19:ada-personal".into(),
@@ -4126,6 +4446,7 @@ mod tests {
             latest_line: String::new(),
             presence: None,
             direct_participant_email: Some("ada@work.example".into()),
+            direct_participant_id: None,
         });
         hub.note_live_session(org.clone(), 9222);
         hub.note_live_session(personal.clone(), 9223);
@@ -4219,6 +4540,7 @@ mod tests {
                     latest_line: "Ship the hub".into(),
                     presence: None,
                     direct_participant_email: None,
+                    direct_participant_id: None,
                 }],
             )
             .with_directory_hits(vec![DirectoryPerson {
@@ -5077,6 +5399,7 @@ mod tests {
             latest_line: String::new(),
             presence: None,
             direct_participant_email: Some("ada@work.example".into()),
+            direct_participant_id: None,
         });
         let people_before = hub.person_mail_index().people().len();
         let sources_before = hub.config.address_book_sources.len();
@@ -5252,6 +5575,7 @@ mod tests {
             latest_line: String::new(),
             presence: None,
             direct_participant_email: Some("ada@work.example".into()),
+            direct_participant_id: None,
         });
         hub.note_live_session(org.clone(), 9222);
         hub.note_live_session(sip.clone(), 9223);
@@ -6714,6 +7038,7 @@ mod tests {
             latest_line: String::new(),
             presence: None,
             direct_participant_email: Some("ada@work.example".into()),
+            direct_participant_id: None,
         });
         let writes = Arc::new(Mutex::new(Vec::new()));
         hub.attach_address_book_provider(
