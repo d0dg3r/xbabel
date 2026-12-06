@@ -269,6 +269,8 @@ pub struct HubController {
     call_audio_devices: xbabel_core::DeviceLists,
     /// Devices last loaded for the **HubCallDevices** card. Separate from the live in-call selection.
     hub_listed_inputs: Vec<xbabel_core::AudioDevice>,
+    /// Computer microphones, speakers, and cameras. Not an **Account** device list.
+    computer_call_devices: Option<Box<dyn hub_call_devices::ComputerCallDeviceSource>>,
     /// The card cache was filled by a refresh that actually ran.
     hub_listed_devices_refreshed: bool,
     /// The active Call's audio devices were loaded by a refresh that succeeded.
@@ -428,6 +430,7 @@ pub use chats::{
 };
 #[cfg(test)]
 pub use chats::{CallRemoteTile, CallSharedScreenStage};
+pub use hub_call_devices::{ComputerCallDeviceList, ComputerCallDeviceSource};
 pub use hub_text_size::HubTextSize;
 pub use interface_language::InterfaceLanguage;
 pub use session_lifecycle::{CdpGraphProbe, HubOpenMode};
@@ -557,6 +560,7 @@ impl HubController {
             call_mic_settings: xbabel_core::MicSettings::default(),
             call_audio_devices: xbabel_core::DeviceLists::default(),
             hub_listed_inputs: Vec::new(),
+            computer_call_devices: None,
             hub_listed_devices_refreshed: false,
             call_audio_refreshed: false,
             call_cameras_refreshed: false,

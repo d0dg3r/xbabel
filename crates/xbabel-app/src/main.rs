@@ -2,6 +2,7 @@
 
 mod babelfish;
 mod call_pictures;
+mod computer_call_devices;
 mod controller;
 mod linux_dbus;
 mod linux_hotkeys;
@@ -410,6 +411,10 @@ impl XbabelHubView {
         hub.open_hub(HubOpenMode::Interactive);
         linux_tray::install_from_session_environment(&mut hub);
         linux_hotkeys::install_from_session_environment(&mut hub);
+        computer_call_devices::install_at_hub_start(
+            &mut hub,
+            Box::new(computer_call_devices::PipeWireComputerCallDevices),
+        );
         let jitsi_default = hub.config().default_jitsi_base_url.clone();
         let jitsi_base_input = cx.new(|cx| {
             InputState::new(window, cx)

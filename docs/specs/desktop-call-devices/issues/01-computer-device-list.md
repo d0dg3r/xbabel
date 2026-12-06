@@ -6,15 +6,15 @@
 
 **Touches:** `crates/xbabel-app/src/controller/hub_call_devices.rs`, `crates/xbabel-app/src/ui_settings.rs`, `crates/xbabel-app/src/main.rs`
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] The **Hub** reports the computer stand-in's microphones, speakers, and cameras with no **Account** connected. The system default is the first option on each row.
-- [ ] A monitor of an output is absent from the microphones. A virtual device the stand-in offers is present.
-- [ ] `ui_settings.rs` calls the **Hub** to load the list when Geräte opens. `main.rs` installs the computer list at start. The headless test drives that install with the stand-in and does not open PipeWire.
-- [ ] «Geräte aktualisieren» / "Refresh devices" replaces the list and leaves the saved keys.
-- [ ] An empty stand-in leaves all three rows on the system default and reports «Keine Geräte gefunden» / "No devices found". The account hint is absent.
-- [ ] Noise suppression, music mode, and mirror on Geräte stay as they are.
-- [ ] A missing saved device keeps its name, shows «Nicht verbunden» / "Not connected", and keeps its key. The other roles stay.
-- [ ] Search for «Mikrofon» while German is active opens Geräte and marks that row. "Microphone" does not hit while German is active.
-- [ ] A **HubBackup** of a saved microphone restores that microphone and keeps the backup's **InterfaceLanguage**.
-- [ ] Headless test on `HubController` for each checkbox above.
+- [x] The **Hub** reports the computer stand-in's microphones, speakers, and cameras with no **Account** connected. The system default is the first option on each row.
+- [x] A monitor of an output is absent from the microphones. A virtual device the stand-in offers is present.
+- [x] `ui_settings.rs` calls the **Hub** to load the list when Geräte opens. `main.rs` installs the computer list at start. The headless test drives that install with the stand-in and does not open PipeWire.
+- [x] «Geräte aktualisieren» / "Refresh devices" replaces the list and leaves the saved keys.
+- [x] An empty stand-in leaves all three rows on the system default and reports «Keine Geräte gefunden» / "No devices found". The account hint is absent.
+- [x] Noise suppression, music mode, and mirror on Geräte stay as they are.
+- [x] A missing saved device keeps its name, shows «Nicht verbunden» / "Not connected", and keeps its key. The other roles stay.
+- [x] Search for «Mikrofon» while German is active opens Geräte and marks that row. "Microphone" does not hit while German is active.
+- [x] A **HubBackup** of a saved microphone restores that microphone and keeps the backup's **InterfaceLanguage**.
+- [x] Headless test on `HubController` for each checkbox above.

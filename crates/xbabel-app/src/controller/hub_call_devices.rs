@@ -62,6 +62,43 @@ pub struct HubCallDevicesCard {
 
 const SYSTEM_ALIAS_PREFIXES: [&str; 3] = ["default", "communication", "sysdefault"];
 
+/// Microphones, speakers, and cameras the computer offers.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct ComputerCallDeviceList {
+    pub microphones: Vec<xbabel_core::AudioDevice>,
+    /// A monitor of an output. The **Hub** does not offer it as a microphone.
+    pub monitors_of_outputs: Vec<xbabel_core::AudioDevice>,
+    pub speakers: Vec<xbabel_core::AudioDevice>,
+    pub cameras: Vec<xbabel_core::CameraDevice>,
+}
+
+/// The computer the **Hub** reads. Tests supply a stand-in. It is not an **Account**.
+pub trait ComputerCallDeviceSource {
+    fn list(&mut self) -> ComputerCallDeviceList;
+}
+
+/// A computer list that stays as installed until the test replaces it.
+#[cfg(test)]
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FixedComputerCallDevices {
+    pub microphones: Vec<xbabel_core::AudioDevice>,
+    pub monitors_of_outputs: Vec<xbabel_core::AudioDevice>,
+    pub speakers: Vec<xbabel_core::AudioDevice>,
+    pub cameras: Vec<xbabel_core::CameraDevice>,
+}
+
+#[cfg(test)]
+impl ComputerCallDeviceSource for FixedComputerCallDevices {
+    fn list(&mut self) -> ComputerCallDeviceList {
+        ComputerCallDeviceList {
+            microphones: self.microphones.clone(),
+            monitors_of_outputs: self.monitors_of_outputs.clone(),
+            speakers: self.speakers.clone(),
+            cameras: self.cameras.clone(),
+        }
+    }
+}
+
 fn listed_audio_options(
     devices: &[xbabel_core::AudioDevice],
     system_label: &str,
@@ -302,19 +339,32 @@ impl HubController {
         })
     }
 
-    /// Reloads the card list and leaves the saved keys.
+    /// Installs the computer that lists microphones, speakers, and cameras.
+    pub fn install_computer_call_devices(&mut self, source: Box<dyn ComputerCallDeviceSource>) {
+        self.computer_call_devices = Some(source);
+    }
+
+    /// Opens Geräte and loads the computer list.
+    pub fn open_devices_page(&mut self) -> Result<(), ProviderError> {
+        self.select_settings_area(SettingsArea::Devices);
+        self.refresh_hub_call_devices()
+    }
+
+    /// Reloads the card list from the computer and leaves the saved keys.
     pub fn refresh_hub_call_devices(&mut self) -> Result<(), ProviderError> {
-        let Some(account_id) = self.hub_call_devices_account() else {
-            self.hub_listed_inputs.clear();
-            self.hub_listed_outputs.clear();
-            self.hub_listed_cameras.clear();
-            self.hub_listed_devices_refreshed = true;
-            return Ok(());
-        };
-        let lists = self.refresh_call_audio_devices(&account_id)?;
-        let cameras = self.refresh_call_cameras(&account_id)?;
-        self.hub_listed_inputs = lists.inputs;
-        self.hub_listed_outputs = lists.outputs;
+        let list = self
+            .computer_call_devices
+            .as_mut()
+            .map(|source| source.list())
+            .unwrap_or_default();
+        let ComputerCallDeviceList {
+            microphones,
+            monitors_of_outputs: _,
+            speakers,
+            cameras,
+        } = list;
+        self.hub_listed_inputs = microphones;
+        self.hub_listed_outputs = speakers;
         self.hub_listed_cameras = cameras;
         self.hub_listed_devices_refreshed = true;
         Ok(())
@@ -326,43 +376,33 @@ impl HubController {
         let audio_default = self.calls_default_audio_device_label();
         let camera_default = self.calls_default_camera_label();
         let call_up = self.active_hub_call_account().is_some();
-        let listed = self.hub_call_devices_account().is_some();
         let inputs: &[xbabel_core::AudioDevice] = if call_up {
             &self.call_audio_devices.inputs
-        } else if listed {
-            &self.hub_listed_inputs
         } else {
-            &[]
+            &self.hub_listed_inputs
         };
         let outputs: &[xbabel_core::AudioDevice] = if call_up {
             &self.call_audio_devices.outputs
-        } else if listed {
-            &self.hub_listed_outputs
         } else {
-            &[]
+            &self.hub_listed_outputs
         };
         let cameras: &[xbabel_core::CameraDevice] = if call_up {
             &self.call_cameras
-        } else if listed {
+        } else {
             &self.hub_listed_cameras
-        } else {
-            &[]
         };
-        let empty_hint = if listed {
-            None
-        } else {
-            Some(
-                match self.interface_language {
-                    InterfaceLanguage::German => {
-                        "Geräte erscheinen mit einem verbundenen anrufsfähigen Account"
+        let empty_hint =
+            if !call_up && inputs.is_empty() && outputs.is_empty() && cameras.is_empty() {
+                Some(
+                    match self.interface_language {
+                        InterfaceLanguage::German => "Keine Geräte gefunden",
+                        InterfaceLanguage::English => "No devices found",
                     }
-                    InterfaceLanguage::English => {
-                        "Devices appear once a call-capable account is connected"
-                    }
-                }
-                .to_owned(),
-            )
-        };
+                    .to_owned(),
+                )
+            } else {
+                None
+            };
         let mut camera_options = vec![HubCallDeviceOption {
             choice: xbabel_core::DeviceChoice::SystemDefault,
             label: camera_default.to_owned(),
@@ -512,6 +552,443 @@ mod tests {
     use super::*;
     use xbabel_core::DeviceChoice;
     use xbabel_store::SqliteHubStore;
+
+    #[test]
+    fn hub_reports_the_computer_stand_in_with_no_account_and_system_default_first() {
+        use xbabel_core::{AudioDevice, CameraDevice};
+
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+        hub.resolve_interface_language("de");
+        assert!(hub.config().accounts.is_empty());
+        hub.install_computer_call_devices(Box::new(FixedComputerCallDevices {
+            microphones: vec![AudioDevice {
+                index: 1,
+                key: "mic-desk".into(),
+                name: "Desk Mic".into(),
+            }],
+            monitors_of_outputs: Vec::new(),
+            speakers: vec![AudioDevice {
+                index: 1,
+                key: "spk-desk".into(),
+                name: "Desk Speaker".into(),
+            }],
+            cameras: vec![CameraDevice {
+                key: "cam-desk".into(),
+                name: "Desk Camera".into(),
+            }],
+        }));
+        hub.refresh_hub_call_devices().expect("load the computer");
+        let card = hub.hub_call_devices_card();
+        let labels = |name: &str| -> Vec<String> {
+            card.rows
+                .iter()
+                .find(|row| row.label == name)
+                .unwrap_or_else(|| panic!("missing {name}"))
+                .options
+                .iter()
+                .map(|option| option.label.clone())
+                .collect()
+        };
+        assert_eq!(
+            labels("Mikrofon"),
+            vec!["Systemstandard".to_string(), "Desk Mic".to_string()]
+        );
+        assert_eq!(
+            labels("Lautsprecher"),
+            vec!["Systemstandard".to_string(), "Desk Speaker".to_string()]
+        );
+        assert_eq!(
+            labels("Kamera"),
+            vec![
+                "Systemstandard-Kamera".to_string(),
+                "Desk Camera".to_string()
+            ]
+        );
+        for row in &card.rows {
+            assert_eq!(row.options[0].choice, DeviceChoice::SystemDefault);
+        }
+    }
+
+    #[test]
+    fn a_monitor_of_an_output_is_absent_and_a_virtual_device_stays() {
+        use xbabel_core::AudioDevice;
+
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+        hub.resolve_interface_language("de");
+        hub.install_computer_call_devices(Box::new(FixedComputerCallDevices {
+            microphones: vec![AudioDevice {
+                index: 1,
+                key: "mic-virtual".into(),
+                name: "Virtual Mic".into(),
+            }],
+            monitors_of_outputs: vec![AudioDevice {
+                index: 2,
+                key: "mon-desk".into(),
+                name: "Monitor of Desk Speaker".into(),
+            }],
+            speakers: Vec::new(),
+            cameras: Vec::new(),
+        }));
+        hub.refresh_hub_call_devices().expect("load the computer");
+        let card = hub.hub_call_devices_card();
+        let microphone = card
+            .rows
+            .iter()
+            .find(|row| row.label == "Mikrofon")
+            .expect("microphone row");
+        let labels: Vec<&str> = microphone
+            .options
+            .iter()
+            .map(|option| option.label.as_str())
+            .collect();
+        assert_eq!(labels, vec!["Systemstandard", "Virtual Mic"]);
+    }
+
+    #[test]
+    fn opening_gerate_loads_the_computer_list_installed_at_start() {
+        use xbabel_core::AudioDevice;
+
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+        hub.resolve_interface_language("de");
+        hub.select_settings_area(SettingsArea::Accounts);
+        crate::computer_call_devices::install_at_hub_start(
+            &mut hub,
+            Box::new(FixedComputerCallDevices {
+                microphones: vec![AudioDevice {
+                    index: 1,
+                    key: "mic-desk".into(),
+                    name: "Desk Mic".into(),
+                }],
+                monitors_of_outputs: Vec::new(),
+                speakers: Vec::new(),
+                cameras: Vec::new(),
+            }),
+        );
+        let before = hub.hub_call_devices_card();
+        let before_labels: Vec<&str> = before
+            .rows
+            .iter()
+            .find(|row| row.label == "Mikrofon")
+            .expect("microphone row")
+            .options
+            .iter()
+            .map(|option| option.label.as_str())
+            .collect();
+        assert_eq!(before_labels, vec!["Systemstandard"]);
+        hub.open_devices_page().expect("Geräte opens");
+        assert_eq!(hub.selected_settings_area(), SettingsArea::Devices);
+        let card = hub.hub_call_devices_card();
+        let labels: Vec<&str> = card
+            .rows
+            .iter()
+            .find(|row| row.label == "Mikrofon")
+            .expect("microphone row")
+            .options
+            .iter()
+            .map(|option| option.label.as_str())
+            .collect();
+        assert_eq!(labels, vec!["Systemstandard", "Desk Mic"]);
+        let ui_settings = include_str!("../ui_settings.rs");
+        let main = include_str!("../main.rs");
+        assert!(
+            ui_settings.contains("open_devices_page"),
+            "ui_settings.rs does not load the list when Geräte opens"
+        );
+        assert!(
+            main.contains("install_at_hub_start"),
+            "main.rs does not install the computer list at start"
+        );
+    }
+
+    #[test]
+    fn refresh_replaces_the_computer_list_and_leaves_the_saved_key() {
+        use xbabel_core::AudioDevice;
+
+        let dir = tempfile::tempdir().expect("tempdir");
+        let path = dir.path().join("config.toml");
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot_with_secrets(
+            HubConfig::default(),
+            Some(path.clone()),
+            Box::new(store),
+            Box::new(xbabel_store::InMemorySecretStore::default()),
+        )
+        .expect("boot");
+        hub.resolve_interface_language("de");
+        let listed = |mics: Vec<AudioDevice>| FixedComputerCallDevices {
+            microphones: mics,
+            monitors_of_outputs: Vec::new(),
+            speakers: Vec::new(),
+            cameras: Vec::new(),
+        };
+        hub.install_computer_call_devices(Box::new(listed(vec![AudioDevice {
+            index: 1,
+            key: "mic-usb".into(),
+            name: "Shure MV7".into(),
+        }])));
+        hub.refresh_hub_call_devices().expect("first refresh");
+        hub.set_hub_call_microphone(DeviceChoice::Device("mic-usb".into()))
+            .expect("save microphone");
+        hub.install_computer_call_devices(Box::new(listed(vec![
+            AudioDevice {
+                index: 1,
+                key: "mic-usb".into(),
+                name: "Shure MV7".into(),
+            },
+            AudioDevice {
+                index: 2,
+                key: "mic-new".into(),
+                name: "New Mic".into(),
+            },
+        ])));
+        hub.refresh_hub_call_devices().expect("second refresh");
+        let card = hub.hub_call_devices_card();
+        let microphone = card
+            .rows
+            .iter()
+            .find(|row| row.label == "Mikrofon")
+            .expect("microphone row");
+        let labels: Vec<&str> = microphone
+            .options
+            .iter()
+            .map(|option| option.label.as_str())
+            .collect();
+        assert_eq!(labels, vec!["Systemstandard", "Shure MV7", "New Mic"]);
+        assert_eq!(
+            hub.hub_call_devices().microphone,
+            DeviceChoice::Device("mic-usb".into())
+        );
+        let raw = std::fs::read_to_string(&path).expect("read config");
+        assert!(raw.contains("mic-usb"), "{raw}");
+        assert!(!raw.contains("mic-new"), "{raw}");
+    }
+
+    #[test]
+    fn an_empty_computer_reports_no_devices_and_not_the_account_hint() {
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+        hub.resolve_interface_language("de");
+        hub.install_computer_call_devices(Box::new(FixedComputerCallDevices {
+            microphones: Vec::new(),
+            monitors_of_outputs: Vec::new(),
+            speakers: Vec::new(),
+            cameras: Vec::new(),
+        }));
+        hub.refresh_hub_call_devices().expect("empty computer");
+        let card = hub.hub_call_devices_card();
+        assert_eq!(card.empty_hint.as_deref(), Some("Keine Geräte gefunden"));
+        assert_ne!(
+            card.empty_hint.as_deref(),
+            Some("Geräte erscheinen mit einem verbundenen anrufsfähigen Account")
+        );
+        for row in &card.rows {
+            assert_eq!(row.options.len(), 1);
+            assert_eq!(row.options[0].choice, DeviceChoice::SystemDefault);
+            assert!(row.options[0].selected);
+        }
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut english = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+        english.resolve_interface_language("en");
+        english.install_computer_call_devices(Box::new(FixedComputerCallDevices {
+            microphones: Vec::new(),
+            monitors_of_outputs: Vec::new(),
+            speakers: Vec::new(),
+            cameras: Vec::new(),
+        }));
+        english.refresh_hub_call_devices().expect("empty computer");
+        assert_eq!(
+            english.hub_call_devices_card().empty_hint.as_deref(),
+            Some("No devices found")
+        );
+    }
+
+    #[test]
+    fn loading_the_computer_list_leaves_noise_music_and_mirror() {
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+        hub.set_hub_noise_suppression(xbabel_core::NoiseSuppression::Low)
+            .expect("noise");
+        hub.set_hub_music_mode(true).expect("music");
+        hub.set_hub_mirror_self_view(false).expect("mirror");
+        hub.install_computer_call_devices(Box::new(FixedComputerCallDevices {
+            microphones: vec![xbabel_core::AudioDevice {
+                index: 1,
+                key: "mic-desk".into(),
+                name: "Desk Mic".into(),
+            }],
+            monitors_of_outputs: Vec::new(),
+            speakers: Vec::new(),
+            cameras: Vec::new(),
+        }));
+        hub.refresh_hub_call_devices().expect("load");
+        assert_eq!(
+            hub.hub_noise_suppression(),
+            xbabel_core::NoiseSuppression::Low
+        );
+        assert!(hub.hub_music_mode());
+        assert!(!hub.hub_mirror_self_view());
+    }
+
+    #[test]
+    fn a_missing_saved_device_keeps_its_name_mark_and_key() {
+        use xbabel_core::{AudioDevice, CameraDevice};
+
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+        hub.resolve_interface_language("de");
+        hub.install_computer_call_devices(Box::new(FixedComputerCallDevices {
+            microphones: vec![AudioDevice {
+                index: 1,
+                key: "mic-usb".into(),
+                name: "Shure MV7".into(),
+            }],
+            monitors_of_outputs: Vec::new(),
+            speakers: vec![AudioDevice {
+                index: 1,
+                key: "spk-usb".into(),
+                name: "Jabra Speaker".into(),
+            }],
+            cameras: vec![CameraDevice {
+                key: "cam-usb".into(),
+                name: "Logi C920".into(),
+            }],
+        }));
+        hub.refresh_hub_call_devices().expect("list devices");
+        hub.set_hub_call_microphone(DeviceChoice::Device("mic-usb".into()))
+            .expect("save microphone");
+        hub.set_hub_call_speaker(DeviceChoice::Device("spk-usb".into()))
+            .expect("save speaker");
+        hub.set_hub_call_camera(DeviceChoice::Device("cam-usb".into()))
+            .expect("save camera");
+        hub.install_computer_call_devices(Box::new(FixedComputerCallDevices {
+            microphones: Vec::new(),
+            monitors_of_outputs: Vec::new(),
+            speakers: vec![AudioDevice {
+                index: 1,
+                key: "spk-usb".into(),
+                name: "Jabra Speaker".into(),
+            }],
+            cameras: vec![CameraDevice {
+                key: "cam-usb".into(),
+                name: "Logi C920".into(),
+            }],
+        }));
+        hub.refresh_hub_call_devices()
+            .expect("microphone left the computer");
+        let card = hub.hub_call_devices_card();
+        let row = |label: &str| {
+            card.rows
+                .iter()
+                .find(|row| row.label == label)
+                .unwrap_or_else(|| panic!("missing {label}"))
+        };
+        let microphone = row("Mikrofon");
+        assert_eq!(microphone.missing_mark.as_deref(), Some("Nicht verbunden"));
+        let selected = microphone
+            .options
+            .iter()
+            .find(|option| option.selected)
+            .expect("saved microphone");
+        assert_eq!(selected.label, "Shure MV7");
+        assert_eq!(
+            hub.hub_call_devices().microphone,
+            DeviceChoice::Device("mic-usb".into())
+        );
+        let speaker = row("Lautsprecher");
+        assert_eq!(speaker.missing_mark, None);
+        assert!(
+            speaker
+                .options
+                .iter()
+                .any(|option| option.label == "Jabra Speaker" && option.selected)
+        );
+        assert_eq!(
+            hub.hub_call_devices().speaker,
+            DeviceChoice::Device("spk-usb".into())
+        );
+        let camera = row("Kamera");
+        assert_eq!(camera.missing_mark, None);
+        assert!(
+            camera
+                .options
+                .iter()
+                .any(|option| option.label == "Logi C920" && option.selected)
+        );
+        hub.resolve_interface_language("en");
+        let english = hub.hub_call_devices_card();
+        let microphone = english
+            .rows
+            .iter()
+            .find(|row| row.label == "Microphone")
+            .expect("microphone row");
+        assert_eq!(microphone.missing_mark.as_deref(), Some("Not connected"));
+        assert_eq!(
+            hub.hub_call_devices().camera,
+            DeviceChoice::Device("cam-usb".into())
+        );
+    }
+
+    #[test]
+    fn german_search_for_mikrofon_opens_gerate_and_microphone_misses() {
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+        hub.resolve_interface_language("de");
+        hub.select_settings_area(SettingsArea::Accounts);
+        hub.set_settings_search_query("Microphone");
+        assert!(hub.settings_search_hits().is_empty());
+        hub.set_settings_search_query("Mikrofon");
+        let hits = hub.settings_search_hits();
+        assert_eq!(hits.len(), 1);
+        assert_eq!(hits[0].area, SettingsArea::Devices);
+        assert_eq!(hits[0].field, Some(SettingsField::HubCallMicrophone));
+        hub.choose_settings_search_hit(
+            SettingsArea::Devices,
+            Some(SettingsField::HubCallMicrophone),
+        );
+        assert_eq!(hub.selected_settings_area(), SettingsArea::Devices);
+        assert_eq!(
+            hub.selected_settings_field(),
+            Some(SettingsField::HubCallMicrophone)
+        );
+    }
+
+    #[test]
+    fn a_hub_backup_restores_the_saved_microphone_and_keeps_its_language() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let mut hub = boot_backup_hub(dir.path());
+        hub.set_interface_language(InterfaceLanguage::English)
+            .expect("backup language");
+        hub.set_hub_call_microphone(DeviceChoice::Device("mic-usb".into()))
+            .expect("backup microphone");
+        hub.create_hub_backup("Koffer", "correct horse", "correct horse")
+            .expect("create");
+        hub.set_hub_call_microphone(DeviceChoice::SystemDefault)
+            .expect("live microphone");
+        hub.set_interface_language(InterfaceLanguage::German)
+            .expect("live german");
+        hub.begin_hub_backup_import_from_list("Koffer", "correct horse")
+            .expect("unseal");
+        hub.confirm_hub_backup_import().expect("confirm");
+        assert_eq!(
+            hub.hub_call_devices().microphone,
+            DeviceChoice::Device("mic-usb".into())
+        );
+        assert_eq!(hub.interface_language(), InterfaceLanguage::English);
+    }
+
+    fn boot_backup_hub(dir: &std::path::Path) -> HubController {
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        HubController::boot_with_secrets(
+            HubConfig::default(),
+            Some(dir.join("config.toml")),
+            Box::new(store),
+            Box::new(xbabel_store::InMemorySecretStore::default()),
+        )
+        .expect("boot")
+    }
 
     #[test]
     fn fresh_devices_page_defaults_noise_to_auto_music_off_and_mirror_on() {
@@ -932,7 +1409,7 @@ camera = "banana"
     }
 
     #[test]
-    fn device_list_without_a_call_comes_from_the_first_connected_call_capable_account() {
+    fn device_list_without_a_call_comes_from_the_computer_not_the_account() {
         use std::cell::RefCell;
         use std::rc::Rc;
         use xbabel_core::{AudioDevice, DeviceLists};
@@ -993,6 +1470,16 @@ camera = "banana"
                 outputs: Vec::new(),
             }),
         );
+        hub.install_computer_call_devices(Box::new(FixedComputerCallDevices {
+            microphones: vec![AudioDevice {
+                index: 1,
+                key: "mic-desk".into(),
+                name: "Desk Mic".into(),
+            }],
+            monitors_of_outputs: Vec::new(),
+            speakers: Vec::new(),
+            cameras: Vec::new(),
+        }));
         assert!(hub.call_banner().is_none());
         hub.refresh_hub_call_devices()
             .expect("refresh without a call");
@@ -1007,7 +1494,7 @@ camera = "banana"
             .iter()
             .map(|option| option.label.as_str())
             .collect();
-        assert_eq!(labels, vec!["Systemstandard", "Work Mic"]);
+        assert_eq!(labels, vec!["Systemstandard", "Desk Mic"]);
         assert!(
             !personal_log
                 .borrow()
@@ -1024,10 +1511,7 @@ camera = "banana"
         hub.refresh_hub_call_devices()
             .expect("refresh with nobody connected");
         let card = hub.hub_call_devices_card();
-        assert_eq!(
-            card.empty_hint.as_deref(),
-            Some("Geräte erscheinen mit einem verbundenen anrufsfähigen Account")
-        );
+        assert_eq!(card.empty_hint.as_deref(), Some("Keine Geräte gefunden"));
         for row in &card.rows {
             let labels: Vec<&str> = row
                 .options
@@ -1045,11 +1529,7 @@ camera = "banana"
 
     #[test]
     fn refresh_reloads_the_list_and_leaves_the_saved_key() {
-        use std::cell::RefCell;
-        use std::rc::Rc;
-        use xbabel_core::{AudioDevice, DeviceLists};
-        use xbabel_teams::org_call::{FakeOrgCallTransport, TeamsOrgLibraryCall};
-        use xbabel_teams::org_chat::TeamsOrgLibraryChat;
+        use xbabel_core::AudioDevice;
 
         let work = AccountId("teams-work".into());
         let config = HubConfig {
@@ -1072,45 +1552,36 @@ camera = "banana"
         )
         .expect("boot");
         hub.resolve_interface_language("de");
-        hub.attach_org_library_chat(TeamsOrgLibraryChat::connected(work.clone(), Vec::new()));
-        hub.attach_org_library_call(
-            TeamsOrgLibraryCall::connected(
-                work.clone(),
-                FakeOrgCallTransport::recording(Rc::new(RefCell::new(Vec::new()))),
-            )
-            .with_devices_fixture(DeviceLists {
-                inputs: vec![AudioDevice {
-                    index: 1,
-                    key: "mic-usb".into(),
-                    name: "Shure MV7".into(),
-                }],
-                outputs: Vec::new(),
-            }),
-        );
+        hub.install_computer_call_devices(Box::new(FixedComputerCallDevices {
+            microphones: vec![AudioDevice {
+                index: 1,
+                key: "mic-usb".into(),
+                name: "Shure MV7".into(),
+            }],
+            monitors_of_outputs: Vec::new(),
+            speakers: Vec::new(),
+            cameras: Vec::new(),
+        }));
         hub.refresh_hub_call_devices().expect("first refresh");
         hub.set_hub_call_microphone(DeviceChoice::Device("mic-usb".into()))
             .expect("save microphone");
-        hub.attach_org_library_call(
-            TeamsOrgLibraryCall::connected(
-                work.clone(),
-                FakeOrgCallTransport::recording(Rc::new(RefCell::new(Vec::new()))),
-            )
-            .with_devices_fixture(DeviceLists {
-                inputs: vec![
-                    AudioDevice {
-                        index: 1,
-                        key: "mic-usb".into(),
-                        name: "Shure MV7".into(),
-                    },
-                    AudioDevice {
-                        index: 2,
-                        key: "mic-new".into(),
-                        name: "New Mic".into(),
-                    },
-                ],
-                outputs: Vec::new(),
-            }),
-        );
+        hub.install_computer_call_devices(Box::new(FixedComputerCallDevices {
+            microphones: vec![
+                AudioDevice {
+                    index: 1,
+                    key: "mic-usb".into(),
+                    name: "Shure MV7".into(),
+                },
+                AudioDevice {
+                    index: 2,
+                    key: "mic-new".into(),
+                    name: "New Mic".into(),
+                },
+            ],
+            monitors_of_outputs: Vec::new(),
+            speakers: Vec::new(),
+            cameras: Vec::new(),
+        }));
         hub.refresh_hub_call_devices().expect("second refresh");
         let card = hub.hub_call_devices_card();
         let microphone = card
@@ -1135,11 +1606,7 @@ camera = "banana"
 
     #[test]
     fn missing_saved_microphone_keeps_its_name_and_is_marked_not_connected() {
-        use std::cell::RefCell;
-        use std::rc::Rc;
-        use xbabel_core::{AudioDevice, DeviceLists};
-        use xbabel_teams::org_call::{FakeOrgCallTransport, TeamsOrgLibraryCall};
-        use xbabel_teams::org_chat::TeamsOrgLibraryChat;
+        use xbabel_core::AudioDevice;
 
         let work = AccountId("teams-work".into());
         let config = HubConfig {
@@ -1154,31 +1621,25 @@ camera = "banana"
         let store = SqliteHubStore::open_in_memory().expect("store");
         let mut hub = HubController::boot(config, Box::new(store)).expect("boot");
         hub.resolve_interface_language("de");
-        hub.attach_org_library_chat(TeamsOrgLibraryChat::connected(work.clone(), Vec::new()));
-        hub.attach_org_library_call(
-            TeamsOrgLibraryCall::connected(
-                work.clone(),
-                FakeOrgCallTransport::recording(Rc::new(RefCell::new(Vec::new()))),
-            )
-            .with_devices_fixture(DeviceLists {
-                inputs: vec![AudioDevice {
-                    index: 1,
-                    key: "mic-usb".into(),
-                    name: "Shure MV7".into(),
-                }],
-                outputs: Vec::new(),
-            }),
-        );
+        hub.install_computer_call_devices(Box::new(FixedComputerCallDevices {
+            microphones: vec![AudioDevice {
+                index: 1,
+                key: "mic-usb".into(),
+                name: "Shure MV7".into(),
+            }],
+            monitors_of_outputs: Vec::new(),
+            speakers: Vec::new(),
+            cameras: Vec::new(),
+        }));
         hub.refresh_hub_call_devices().expect("refresh");
         hub.set_hub_call_microphone(DeviceChoice::Device("mic-usb".into()))
             .expect("save microphone");
-        hub.attach_org_library_call(
-            TeamsOrgLibraryCall::connected(
-                work,
-                FakeOrgCallTransport::recording(Rc::new(RefCell::new(Vec::new()))),
-            )
-            .with_devices_fixture(DeviceLists::default()),
-        );
+        hub.install_computer_call_devices(Box::new(FixedComputerCallDevices {
+            microphones: Vec::new(),
+            monitors_of_outputs: Vec::new(),
+            speakers: Vec::new(),
+            cameras: Vec::new(),
+        }));
         hub.refresh_hub_call_devices()
             .expect("refresh after the microphone left");
         let card = hub.hub_call_devices_card();
@@ -1323,10 +1784,7 @@ camera = "banana"
         let card = hub.hub_call_devices_card();
         assert_eq!(card.title, "Anrufgeräte");
         assert_eq!(card.refresh_label, "Geräte aktualisieren");
-        assert_eq!(
-            card.empty_hint.as_deref(),
-            Some("Geräte erscheinen mit einem verbundenen anrufsfähigen Account")
-        );
+        assert_eq!(card.empty_hint.as_deref(), Some("Keine Geräte gefunden"));
         assert_eq!(
             card.rows
                 .iter()
@@ -1347,10 +1805,7 @@ camera = "banana"
         let card = hub.hub_call_devices_card();
         assert_eq!(card.title, "Call devices");
         assert_eq!(card.refresh_label, "Refresh devices");
-        assert_eq!(
-            card.empty_hint.as_deref(),
-            Some("Devices appear once a call-capable account is connected")
-        );
+        assert_eq!(card.empty_hint.as_deref(), Some("No devices found"));
         assert_eq!(
             card.rows
                 .iter()
@@ -2252,6 +2707,16 @@ camera = "banana"
             events: Vec::new(),
         }));
         hub.refresh_live_inbox();
+        hub.install_computer_call_devices(Box::new(FixedComputerCallDevices {
+            microphones: vec![AudioDevice {
+                index: 1,
+                key: "mic-work".into(),
+                name: "Work Mic".into(),
+            }],
+            monitors_of_outputs: Vec::new(),
+            speakers: Vec::new(),
+            cameras: Vec::new(),
+        }));
         hub.refresh_hub_call_devices()
             .expect("card refresh before the call");
         let before = hub.hub_call_devices_card();
@@ -2315,10 +2780,7 @@ camera = { device = { key = "cam-usb", name = "USB Camera" } }
         let mut hub = HubController::boot(config, Box::new(store)).expect("boot");
         hub.resolve_interface_language("de");
         let card = hub.hub_call_devices_card();
-        assert_eq!(
-            card.empty_hint.as_deref(),
-            Some("Geräte erscheinen mit einem verbundenen anrufsfähigen Account")
-        );
+        assert_eq!(card.empty_hint.as_deref(), Some("Keine Geräte gefunden"));
         let row = |label: &str| {
             card.rows
                 .iter()
@@ -2586,6 +3048,16 @@ camera = "system"
         .expect("boot");
         hub.attach_org_library_chat(TeamsOrgLibraryChat::connected(work.clone(), Vec::new()));
         let attach = |hub: &mut HubController, name: &str| {
+            hub.install_computer_call_devices(Box::new(FixedComputerCallDevices {
+                microphones: vec![AudioDevice {
+                    index: 1,
+                    key: "mic-usb".into(),
+                    name: name.into(),
+                }],
+                monitors_of_outputs: Vec::new(),
+                speakers: Vec::new(),
+                cameras: Vec::new(),
+            }));
             hub.attach_org_library_call(
                 TeamsOrgLibraryCall::connected(
                     work.clone(),

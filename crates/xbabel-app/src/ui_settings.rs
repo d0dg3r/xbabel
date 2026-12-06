@@ -2283,6 +2283,9 @@ impl XbabelHubView {
                 &filled_gold,
                 move |this, _, _| {
                     this.hub.choose_settings_search_hit(area, field);
+                    if area == SettingsArea::Devices {
+                        let _ = this.hub.open_devices_page();
+                    }
                 },
                 cx,
             ));
@@ -2292,7 +2295,13 @@ impl XbabelHubView {
             areas = areas.child(self.render_settings_area_entry(
                 entry,
                 area == selected,
-                move |this, _, _| this.hub.select_settings_area(area),
+                move |this, _, _| {
+                    if area == SettingsArea::Devices {
+                        let _ = this.hub.open_devices_page();
+                    } else {
+                        this.hub.select_settings_area(area);
+                    }
+                },
                 cx,
             ));
         }
