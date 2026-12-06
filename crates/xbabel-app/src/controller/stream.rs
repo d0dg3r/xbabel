@@ -1,4 +1,6 @@
-use xbabel_core::{ChatLine, ContextFilter, ContextKind, MessagePart};
+use xbabel_core::{
+    ChatLine, ContextFilter, ContextKind, ConversationKind, ConversationSummary, MessagePart,
+};
 
 use super::HubSection;
 
@@ -122,6 +124,21 @@ impl Stream {
 
     pub(crate) fn context(&self) -> ContextFilter {
         self.context
+    }
+
+    /// Unread **Conversation**s in the active **Context**. A **Channel** stays off.
+    pub(crate) fn unread_conversations<'a>(
+        &self,
+        conversations: impl IntoIterator<Item = &'a ConversationSummary>,
+    ) -> Vec<&'a ConversationSummary> {
+        conversations
+            .into_iter()
+            .filter(|chat| {
+                self.context.matches(chat.context)
+                    && chat.unread_count > 0
+                    && chat.kind != ConversationKind::Channel
+            })
+            .collect()
     }
 
     pub(crate) fn remember_on(

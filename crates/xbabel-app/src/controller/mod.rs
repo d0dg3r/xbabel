@@ -1599,6 +1599,36 @@ mod tests {
     }
 
     #[test]
+    fn today_omits_a_channel_from_the_unread_list() {
+        use xbabel_core::ConversationKind;
+
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+        hub.cached_conversations.push(chat_summary(
+            "ada",
+            "teams:org:1",
+            ContextKind::Work,
+            ConversationKind::Direct,
+            "Ada",
+            1,
+            "hi",
+        ));
+        hub.cached_conversations.push(chat_summary(
+            "general",
+            "teams:org:1",
+            ContextKind::Work,
+            ConversationKind::Channel,
+            "General",
+            4,
+            "stand-up",
+        ));
+
+        let column = hub.today_unread_column();
+        let titles: Vec<_> = column.rows.iter().map(|row| row.title.as_str()).collect();
+        assert_eq!(titles, vec!["Ada"]);
+    }
+
+    #[test]
     fn today_unread_row_exposes_title_account_badge_count_and_latest_line() {
         use xbabel_core::ConversationKind;
 

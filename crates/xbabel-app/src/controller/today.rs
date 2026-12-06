@@ -220,11 +220,8 @@ impl HubController {
     }
 
     pub fn today_unread_column(&self) -> TodayUnreadColumn {
-        let unread: Vec<&ConversationSummary> = self
-            .visible_conversations()
-            .into_iter()
-            .filter(|chat| chat.unread_count > 0)
-            .collect();
+        let visible = self.visible_conversations();
+        let unread = self.stream.unread_conversations(visible);
         let rows = unread
             .into_iter()
             .take(5)
