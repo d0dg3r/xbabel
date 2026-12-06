@@ -320,11 +320,28 @@ pub enum LucideIcon {
     Paperclip,
     Sparkles,
     Close,
+    MicOff,
+    VideoOff,
+    MonitorUp,
+    PhoneOff,
+    ChevronUp,
+    ChevronDown,
+    Signal,
+    UserPlus,
+    Mail,
+    RotateCcw,
+    GripVertical,
+    Clock,
+    CalendarPlus,
+    Send,
+    DockBottom,
+    DockRightTop,
+    DockRightBottom,
 }
 
 #[allow(dead_code)]
 impl LucideIcon {
-    pub fn all() -> [Self; 16] {
+    pub fn all() -> [Self; 33] {
         [
             Self::Sun,
             Self::Calendar,
@@ -342,6 +359,23 @@ impl LucideIcon {
             Self::Paperclip,
             Self::Sparkles,
             Self::Close,
+            Self::MicOff,
+            Self::VideoOff,
+            Self::MonitorUp,
+            Self::PhoneOff,
+            Self::ChevronUp,
+            Self::ChevronDown,
+            Self::Signal,
+            Self::UserPlus,
+            Self::Mail,
+            Self::RotateCcw,
+            Self::GripVertical,
+            Self::Clock,
+            Self::CalendarPlus,
+            Self::Send,
+            Self::DockBottom,
+            Self::DockRightTop,
+            Self::DockRightBottom,
         ]
     }
 
@@ -363,6 +397,23 @@ impl LucideIcon {
             Self::Paperclip => "icons/lucide/paperclip.svg",
             Self::Sparkles => "icons/lucide/sparkles.svg",
             Self::Close => "icons/lucide/x.svg",
+            Self::MicOff => "icons/lucide/mic-off.svg",
+            Self::VideoOff => "icons/lucide/video-off.svg",
+            Self::MonitorUp => "icons/lucide/monitor-up.svg",
+            Self::PhoneOff => "icons/lucide/phone-off.svg",
+            Self::ChevronUp => "icons/lucide/chevron-up.svg",
+            Self::ChevronDown => "icons/lucide/chevron-down.svg",
+            Self::Signal => "icons/lucide/signal.svg",
+            Self::UserPlus => "icons/lucide/user-plus.svg",
+            Self::Mail => "icons/lucide/mail.svg",
+            Self::RotateCcw => "icons/lucide/rotate-ccw.svg",
+            Self::GripVertical => "icons/lucide/grip-vertical.svg",
+            Self::Clock => "icons/lucide/clock.svg",
+            Self::CalendarPlus => "icons/lucide/calendar-plus.svg",
+            Self::Send => "icons/lucide/send.svg",
+            Self::DockBottom => "icons/lucide/dock-bottom.svg",
+            Self::DockRightTop => "icons/lucide/dock-right-top.svg",
+            Self::DockRightBottom => "icons/lucide/dock-right-bottom.svg",
         }
     }
 
@@ -384,6 +435,25 @@ impl LucideIcon {
             Self::Paperclip => include_str!("../../../assets/icons/lucide/paperclip.svg"),
             Self::Sparkles => include_str!("../../../assets/icons/lucide/sparkles.svg"),
             Self::Close => include_str!("../../../assets/icons/lucide/x.svg"),
+            Self::MicOff => include_str!("../../../assets/icons/lucide/mic-off.svg"),
+            Self::VideoOff => include_str!("../../../assets/icons/lucide/video-off.svg"),
+            Self::MonitorUp => include_str!("../../../assets/icons/lucide/monitor-up.svg"),
+            Self::PhoneOff => include_str!("../../../assets/icons/lucide/phone-off.svg"),
+            Self::ChevronUp => include_str!("../../../assets/icons/lucide/chevron-up.svg"),
+            Self::ChevronDown => include_str!("../../../assets/icons/lucide/chevron-down.svg"),
+            Self::Signal => include_str!("../../../assets/icons/lucide/signal.svg"),
+            Self::UserPlus => include_str!("../../../assets/icons/lucide/user-plus.svg"),
+            Self::Mail => include_str!("../../../assets/icons/lucide/mail.svg"),
+            Self::RotateCcw => include_str!("../../../assets/icons/lucide/rotate-ccw.svg"),
+            Self::GripVertical => include_str!("../../../assets/icons/lucide/grip-vertical.svg"),
+            Self::Clock => include_str!("../../../assets/icons/lucide/clock.svg"),
+            Self::CalendarPlus => include_str!("../../../assets/icons/lucide/calendar-plus.svg"),
+            Self::Send => include_str!("../../../assets/icons/lucide/send.svg"),
+            Self::DockBottom => include_str!("../../../assets/icons/lucide/dock-bottom.svg"),
+            Self::DockRightTop => include_str!("../../../assets/icons/lucide/dock-right-top.svg"),
+            Self::DockRightBottom => {
+                include_str!("../../../assets/icons/lucide/dock-right-bottom.svg")
+            }
         }
     }
 
@@ -3639,8 +3709,9 @@ mod tests {
             LucideIcon::Sparkles,
             LucideIcon::Close,
         ];
-        assert_eq!(LucideIcon::all(), required);
+        let all = LucideIcon::all();
         for icon in required {
+            assert!(all.contains(&icon), "{icon:?} missing from LucideIcon::all()");
             let svg = icon.svg_str();
             assert!(svg.contains("<svg"), "{icon:?} missing <svg>");
             assert!(
@@ -3654,6 +3725,70 @@ mod tests {
             );
         }
         assert!(lucide_license().contains("ISC License"));
+    }
+
+    #[test]
+    fn call_cockpit_lucide_icons_expose_valid_svgs_and_paths() {
+        let call_lucide = [
+            (LucideIcon::MicOff, "icons/lucide/mic-off.svg"),
+            (LucideIcon::VideoOff, "icons/lucide/video-off.svg"),
+            (LucideIcon::MonitorUp, "icons/lucide/monitor-up.svg"),
+            (LucideIcon::PhoneOff, "icons/lucide/phone-off.svg"),
+            (LucideIcon::ChevronUp, "icons/lucide/chevron-up.svg"),
+            (LucideIcon::ChevronDown, "icons/lucide/chevron-down.svg"),
+            (LucideIcon::Signal, "icons/lucide/signal.svg"),
+            (LucideIcon::UserPlus, "icons/lucide/user-plus.svg"),
+            (LucideIcon::Mail, "icons/lucide/mail.svg"),
+            (LucideIcon::RotateCcw, "icons/lucide/rotate-ccw.svg"),
+            (LucideIcon::GripVertical, "icons/lucide/grip-vertical.svg"),
+            (LucideIcon::Clock, "icons/lucide/clock.svg"),
+            (LucideIcon::CalendarPlus, "icons/lucide/calendar-plus.svg"),
+            (LucideIcon::Send, "icons/lucide/send.svg"),
+        ];
+        let all = LucideIcon::all();
+        for (icon, expected_path) in call_lucide {
+            assert!(all.contains(&icon), "{icon:?} missing from LucideIcon::all()");
+            assert_eq!(icon.asset_path(), expected_path);
+            let svg = icon.svg_str();
+            assert!(!svg.trim().is_empty(), "{icon:?} svg must be non-empty");
+            assert!(svg.contains("<svg"), "{icon:?} missing <svg>");
+            assert!(
+                svg.contains("viewBox=\"0 0 24 24\""),
+                "{icon:?} must use 24x24 viewBox"
+            );
+            assert!(
+                svg.contains("stroke=\"currentColor\""),
+                "{icon:?} must use currentColor stroke"
+            );
+            assert!(
+                svg.contains("stroke-width=\"1.5\""),
+                "{icon:?} must use 1.5px stroke"
+            );
+        }
+
+        let mini_dock = [
+            (LucideIcon::DockBottom, "icons/lucide/dock-bottom.svg"),
+            (LucideIcon::DockRightTop, "icons/lucide/dock-right-top.svg"),
+            (
+                LucideIcon::DockRightBottom,
+                "icons/lucide/dock-right-bottom.svg",
+            ),
+        ];
+        for (icon, expected_path) in mini_dock {
+            assert!(all.contains(&icon), "{icon:?} missing from LucideIcon::all()");
+            assert_eq!(icon.asset_path(), expected_path);
+            let svg = icon.svg_str();
+            assert!(!svg.trim().is_empty(), "{icon:?} svg must be non-empty");
+            assert!(svg.contains("<svg"), "{icon:?} missing <svg>");
+            assert!(
+                svg.contains("viewBox=\"0 0 16 16\""),
+                "{icon:?} must use 16x16 viewBox"
+            );
+            assert!(
+                svg.contains("currentColor"),
+                "{icon:?} must use currentColor"
+            );
+        }
     }
 
     #[test]

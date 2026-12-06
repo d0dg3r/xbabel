@@ -7,10 +7,10 @@
 
 **Blocked by:** none
 
-**Status:** ready-for-agent
+**Status:** done
 
 **Touches:** `assets/icons/lucide/`, `crates/xbabel-app/src/surface.rs`
 
-- [ ] All listed SVG files exist under `assets/icons/lucide/` with valid `viewBox` and `stroke="currentColor"` / `fill="currentColor"` styling compatible with GPUI `svg()`.
-- [ ] Every new icon is registered in `crates/xbabel-app/src/surface.rs` (both path and embedded `include_str!`) and covered by a unit test asserting non-empty SVG markup for each variant.
-- [ ] `./scripts/check-agent-guardrails.sh` and `./scripts/quality-gate.sh` are green.
+- [x] All listed SVG files exist under `assets/icons/lucide/` with valid `viewBox` and `stroke="currentColor"` / `fill="currentColor"` styling compatible with GPUI `svg()`.
+- [x] Every new icon is registered in `crates/xbabel-app/src/surface.rs` (both path and embedded `include_str!`) and covered by a unit test asserting non-empty SVG markup for each variant.
+- [x] `./scripts/check-agent-guardrails.sh` and `./scripts/quality-gate.sh` are green.
