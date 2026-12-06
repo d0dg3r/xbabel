@@ -969,6 +969,7 @@ impl HubController {
         match status {
             TeamsProbeStatus::NeedsSignIn => self.open_sign_in_window(account_id),
             TeamsProbeStatus::Connected => {
+                self.forget_browser_gap(account_id);
                 if !self.teams_msal_persisted.contains(account_id)
                     && let Some(bridge) = self.live_teams_bridge.as_mut()
                 {
@@ -983,6 +984,25 @@ impl HubController {
                 }
             }
             TeamsProbeStatus::Loading => {}
+        }
+    }
+
+    /// A missing-tab failure from before the page was up is stale once the probe sees it open.
+    fn forget_browser_gap(&mut self, account_id: &AccountId) {
+        let gap = self
+            .teams_start_errors
+            .get(account_id)
+            .is_some_and(|message| teams_browser_gap_needs_sign_in(message));
+        if !gap {
+            return;
+        }
+        self.teams_start_errors.remove(account_id);
+        if self
+            .chat_error
+            .as_deref()
+            .is_some_and(teams_browser_gap_needs_sign_in)
+        {
+            self.chat_error = self.teams_start_errors.values().next().cloned();
         }
     }
 
@@ -2203,6 +2223,52 @@ mod tests {
         );
         assert!(commands[1].args.iter().all(|arg| arg != "--headless=new"));
         assert_eq!(hub.session_use(&account_id), SessionUse::TeamsClient);
+    }
+
+    #[test]
+    fn an_open_teams_page_drops_the_missing_tab_line_from_the_group_list() {
+        let spawn = RecordingProcessSpawner::with_binary("chromium-test");
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+        hub.add_teams_account("Arbeit", TeamsAccountKind::Org, ContextKind::Work)
+            .expect("org");
+        let _profiles = attach_recording_runtime(&mut hub, spawn);
+        let status = Arc::new(Mutex::new(TeamsProbeStatus::Connected));
+        hub.set_teams_session_probe(Box::new(SettableSessionProbe {
+            status: Arc::clone(&status),
+        }));
+        hub.open_hub(HubOpenMode::Interactive);
+        let account_id = hub.teams_session_specs()[0].account_id.clone();
+        hub.apply_teams_session_probe(&account_id);
+        hub.cached_conversations.push(ConversationSummary {
+            id: "jour-fix".into(),
+            account_id: account_id.clone(),
+            context: ContextKind::Work,
+            kind: ConversationKind::MeetingChat,
+            title: "IT Jour Fix".into(),
+            unread_count: 0,
+            latest_line: String::new(),
+            latest_from_self: false,
+            presence: None,
+            direct_participant_email: None,
+            direct_participant_id: None,
+        });
+        hub.set_section(HubSection::Groups);
+
+        hub.apply_live_teams_event(LiveTeamsEvent::SessionFailed {
+            account_id: account_id.clone(),
+            message: "no open Teams or Outlook tab in the browser".into(),
+        });
+        hub.apply_teams_session_probe(&account_id);
+
+        let titles: Vec<String> = hub
+            .group_list_rows()
+            .into_iter()
+            .map(|row| row.title)
+            .collect();
+        assert_eq!(titles, vec!["IT Jour Fix".to_string()]);
+        assert_eq!(hub.shown_status_error(), None);
+        assert_eq!(hub.teams_start_status(&account_id), None);
     }
 
     struct SettableSessionProbe {

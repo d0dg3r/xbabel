@@ -304,14 +304,8 @@ pub(crate) async fn fetch_session_media_bytes(
         .run_page_script(app, SCRIPT, &json!({ "url": url }))
         .await
         .map_err(|err| ProviderError::new(err.to_string()))?;
-    let status = answer
-        .get("status")
-        .and_then(Value::as_u64)
-        .unwrap_or(0);
-    let b64 = answer
-        .get("b64")
-        .and_then(Value::as_str)
-        .unwrap_or("");
+    let status = answer.get("status").and_then(Value::as_u64).unwrap_or(0);
+    let b64 = answer.get("b64").and_then(Value::as_str).unwrap_or("");
     if !(200..300).contains(&status) || b64.is_empty() {
         return Err(ProviderError::new(format!(
             "Medienabruf fehlgeschlagen (HTTP {status})"
@@ -695,7 +689,11 @@ impl TeamsOrgLibraryChat {
     }
 
     /// Force `send_text` to fail while leaving the Conversation cache alone.
-    pub fn with_older_page(mut self, conversation_id: impl Into<String>, lines: Vec<ChatLine>) -> Self {
+    pub fn with_older_page(
+        mut self,
+        conversation_id: impl Into<String>,
+        lines: Vec<ChatLine>,
+    ) -> Self {
         self.older_pages.insert(conversation_id.into(), lines);
         self
     }
@@ -817,13 +815,12 @@ impl TeamsOrgLibraryChat {
             .page(&listing.first_page_url(50))
             .await
             .map_err(|err| ProviderError::new(err.to_string()))?;
-        let mut conversations =
-            summaries_from_conversations(
-                &page.conversations,
-                &account_id,
-                ContextKind::Work,
-                signed_in_mri,
-            );
+        let mut conversations = summaries_from_conversations(
+            &page.conversations,
+            &account_id,
+            ContextKind::Work,
+            signed_in_mri,
+        );
         let profile_error = enrich_direct_emails(
             transport.clone(),
             region,
@@ -1024,13 +1021,12 @@ async fn load_org_first_page(
         .page(&url)
         .await
         .map_err(|err| ProviderError::new(err.to_string()))?;
-    let mut summaries =
-        summaries_from_conversations(
-            &page.conversations,
-            &account_id,
-            ContextKind::Work,
-            &my_user_id,
-        );
+    let mut summaries = summaries_from_conversations(
+        &page.conversations,
+        &account_id,
+        ContextKind::Work,
+        &my_user_id,
+    );
     enrich_direct_emails(
         transport.clone(),
         &region,
@@ -1201,11 +1197,7 @@ impl ChatProvider for TeamsOrgLibraryChat {
         let Some(paging) = &self.paging else {
             return false;
         };
-        if self
-            .background_inbox
-            .running
-            .swap(true, Ordering::AcqRel)
-        {
+        if self.background_inbox.running.swap(true, Ordering::AcqRel) {
             return true;
         }
         let transport = paging.transport.clone();
@@ -1217,14 +1209,10 @@ impl ChatProvider for TeamsOrgLibraryChat {
         let runtime = paging.runtime.clone();
         std::thread::spawn(move || {
             let loaded = runtime.block_on(load_org_first_page(
-                transport,
-                region,
-                account_id,
-                my_user_id,
+                transport, region, account_id, my_user_id,
             ));
             let stored = loaded.map(|page| store_org_first_page(&paging, page));
-            *background.result.lock().expect("Org-Inbox") =
-                Some(stored.map_err(|err| err.message));
+            *background.result.lock().expect("Org-Inbox") = Some(stored.map_err(|err| err.message));
             background.running.store(false, Ordering::Release);
         });
         true
@@ -1326,14 +1314,7 @@ impl ChatProvider for TeamsOrgLibraryChat {
             let posted_id = conversation_id.clone();
             let posted_text = text.clone();
             run_on_runtime(&paging.runtime, move || async move {
-                send_org_text(
-                    transport,
-                    &posted_id,
-                    &posted_text,
-                    &display_name,
-                    &region,
-                )
-                .await
+                send_org_text(transport, &posted_id, &posted_text, &display_name, &region).await
             })?;
             self.sent_texts.push((conversation_id, text));
             return Ok(());
@@ -1463,14 +1444,7 @@ impl ChatProvider for TeamsOrgLibraryChat {
             let message_id = message_id.to_owned();
             let reaction = reaction.to_owned();
             run_on_runtime(&paging.runtime, move || async move {
-                add_org_reaction(
-                    transport,
-                    &conversation_id,
-                    &message_id,
-                    &reaction,
-                    &region,
-                )
-                .await
+                add_org_reaction(transport, &conversation_id, &message_id, &reaction, &region).await
             })?;
             return Ok(());
         }
@@ -2092,7 +2066,11 @@ fn directory_people_from_suggestions(
             if id.is_empty() {
                 return None;
             }
-            let email = email_matching_query(&person.email_addresses, person.user_principal_name.as_deref(), query);
+            let email = email_matching_query(
+                &person.email_addresses,
+                person.user_principal_name.as_deref(),
+                query,
+            );
             if query_has_domain(query) && email.is_none() {
                 return None;
             }
@@ -2638,10 +2616,7 @@ pub(crate) fn decode_base64(input: &str) -> Option<Vec<u8>> {
             _ => None,
         }
     }
-    let cleaned: Vec<u8> = input
-        .bytes()
-        .filter(|b| !b.is_ascii_whitespace())
-        .collect();
+    let cleaned: Vec<u8> = input.bytes().filter(|b| !b.is_ascii_whitespace()).collect();
     let mut out = Vec::with_capacity(cleaned.len() * 3 / 4);
     let mut i = 0;
     while i < cleaned.len() {
@@ -2737,9 +2712,7 @@ pub async fn fetch_org_profile_photo<T: MessageTransport>(
     transport: T,
     user_id: &str,
 ) -> Result<String, ProviderError> {
-    let url = format!(
-        "https://graph.microsoft.com/v1.0/users/{user_id}/photos/240x240/$value"
-    );
+    let url = format!("https://graph.microsoft.com/v1.0/users/{user_id}/photos/240x240/$value");
     let answer = transport
         .send(Request::get(url))
         .await
@@ -2860,9 +2833,7 @@ pub async fn send_org_reply<T: MessageTransport>(
         )));
     }
     if answer.body.get("OriginalArrivalTime").is_none() {
-        return Err(ProviderError::new(
-            "Org-Antwort ohne OriginalArrivalTime",
-        ));
+        return Err(ProviderError::new("Org-Antwort ohne OriginalArrivalTime"));
     }
     Ok(())
 }
@@ -3123,11 +3094,12 @@ pub(crate) fn format_outgoing_chat_html(text: &str) -> String {
     }
     for block in split.code_blocks {
         if let MessagePart::CodeBlock { source, language } = block {
-            if let Some(lang) = language
-                .as_deref()
-                .map(str::trim)
-                .filter(|lang| !lang.is_empty() && lang.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_'))
-            {
+            if let Some(lang) = language.as_deref().map(str::trim).filter(|lang| {
+                !lang.is_empty()
+                    && lang
+                        .chars()
+                        .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')
+            }) {
                 out.push_str(&format!(
                     "<pre class=\"language-{lang}\"><code>{}</code></pre>",
                     escape_plain_text(&source)
@@ -3336,10 +3308,7 @@ where
         if let Some(email) = profile.email.filter(|email| email.contains('@')) {
             emails.insert(profile.user_id.clone(), email);
         }
-        if let Some(name) = profile
-            .display_name
-            .filter(|name| !name.trim().is_empty())
-        {
+        if let Some(name) = profile.display_name.filter(|name| !name.trim().is_empty()) {
             names.insert(profile.user_id, name);
         }
     }
@@ -3447,10 +3416,7 @@ where
         if let Some(email) = profile.email.filter(|email| email.contains('@')) {
             emails.insert(profile.user_id.clone(), email);
         }
-        if let Some(name) = profile
-            .display_name
-            .filter(|name| !name.trim().is_empty())
-        {
+        if let Some(name) = profile.display_name.filter(|name| !name.trim().is_empty()) {
             names.insert(profile.user_id, name);
         }
     }
@@ -3574,10 +3540,7 @@ async fn fetch_profiles_by_mri<T: MessageTransport + Sync>(
 }
 
 fn peer_id_from_roster(conversation_id: &str, my_user_id: &str) -> Option<String> {
-    let roster = conversation_id
-        .strip_prefix("19:")?
-        .split('@')
-        .next()?;
+    let roster = conversation_id.strip_prefix("19:")?.split('@').next()?;
     let (left, right) = roster.split_once('_')?;
     if right.contains('_') {
         return None;
@@ -3625,7 +3588,8 @@ fn list_flags_from_rows(rows: &[Value]) -> HashMap<String, ConversationListFlags
     rows.iter()
         .filter_map(|row| {
             let id = row["id"].as_str()?.to_owned();
-            let pinned = row.pointer("/properties/favorite").and_then(Value::as_str) == Some("true");
+            let pinned =
+                row.pointer("/properties/favorite").and_then(Value::as_str) == Some("true");
             let muted = row.pointer("/properties/alerts").and_then(Value::as_str) == Some("off");
             let hidden = row.get("isHidden").and_then(Value::as_bool) == Some(true);
             Some((

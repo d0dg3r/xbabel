@@ -312,8 +312,7 @@ fn org_email_search_resolves_another_organization_by_the_full_address() {
     assert_eq!(hits[0].email.as_deref(), Some("joe@example.net"));
     let urls = requests.lock().unwrap();
     assert!(
-        urls.iter()
-            .any(|req| req.url.contains("externalsearchv3")),
+        urls.iter().any(|req| req.url.contains("externalsearchv3")),
         "full address must use external directory search, got {urls:?}"
     );
 }
@@ -514,13 +513,11 @@ fn org_email_search_uses_the_local_part_and_waits_for_a_finished_domain() {
     assert!(
         asked.iter().any(|req| {
             req.body.as_ref().is_some_and(|body| {
-                body["EntityRequests"]
-                    .as_array()
-                    .is_some_and(|entities| {
-                        entities.iter().any(|entity| {
-                            entity["Query"]["QueryString"].as_str() == Some("joe@")
-                        })
-                    })
+                body["EntityRequests"].as_array().is_some_and(|entities| {
+                    entities
+                        .iter()
+                        .any(|entity| entity["Query"]["QueryString"].as_str() == Some("joe@"))
+                })
             })
         }),
         "suggestions must ask for the local part, got {asked:?}"

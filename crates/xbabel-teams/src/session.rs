@@ -579,9 +579,7 @@ fn ensure_third_party_cookies_allowed(profile_dir: &Path) {
     let Some(root_obj) = root.as_object_mut() else {
         return;
     };
-    let profile = root_obj
-        .entry("profile")
-        .or_insert_with(|| json!({}));
+    let profile = root_obj.entry("profile").or_insert_with(|| json!({}));
     let Some(profile_obj) = profile.as_object_mut() else {
         return;
     };
