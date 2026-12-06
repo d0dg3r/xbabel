@@ -42,6 +42,6 @@ Current specs:
 - [Personen](people/spec.md)
 - [Chats, Groups, and Channels](chats-groups-channels/spec.md)
 - [Teams-Parität](teams-parity/spec.md)
-- [Desktop Call Devices](desktop-call-devices/spec.md) (`ready-for-agent`)
+- [Desktop Call Devices](desktop-call-devices/spec.md)
 
 See [docs/agents/issue-tracker.md](../agents/issue-tracker.md) for status conventions.
