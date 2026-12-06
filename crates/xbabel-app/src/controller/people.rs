@@ -554,11 +554,8 @@ impl HubController {
             return false;
         }
         let context = self.account_context(&directory_person.account_id);
-        self.person_mail_index.save_local_person(
-            &directory_person.display_name,
-            email,
-            context,
-        );
+        self.person_mail_index
+            .save_local_person(&directory_person.display_name, email, context);
         self.store
             .upsert_local_person(&LocalPersonRecord {
                 display_name: directory_person.display_name.clone(),
@@ -577,12 +574,14 @@ impl HubController {
                 record.context,
             );
             self.prepare_address_book();
-            let _ = self.address_book.record_used_account(&xbabel_core::DirectoryPerson {
-                id: String::new(),
-                account_id: record.account_id,
-                display_name: record.display_name,
-                email: Some(record.email),
-            });
+            let _ = self
+                .address_book
+                .record_used_account(&xbabel_core::DirectoryPerson {
+                    id: String::new(),
+                    account_id: record.account_id,
+                    display_name: record.display_name,
+                    email: Some(record.email),
+                });
         }
     }
 
@@ -591,16 +590,10 @@ impl HubController {
         self.address_book.replace_people(people);
     }
 
-    /// **Account**s the address-book module kept for this **Person**.
-    #[cfg_attr(not(test), allow(dead_code))]
-    pub fn address_book_kept_accounts(&self, person_id: &PersonId) -> Vec<AccountId> {
-        self.address_book.kept_accounts(person_id)
-    }
-
     /// **Account**s recorded on this **Person**. Looking her up does not add one.
     #[cfg_attr(not(test), allow(dead_code))]
     pub fn person_kept_accounts(&self, person_id: &PersonId) -> Vec<AccountId> {
-        self.address_book_kept_accounts(person_id)
+        self.address_book.kept_accounts(person_id)
     }
 
     /// **Neuer Chat** is showing in place of the conversation list.
@@ -3874,7 +3867,7 @@ mod tests {
 
         hub.open_person_chat_path(&org).expect("open the 1:1");
 
-        assert_eq!(hub.address_book_kept_accounts(&person_id), vec![org]);
+        assert_eq!(hub.address_book.kept_accounts(&person_id), vec![org]);
     }
 
     #[test]
@@ -3926,7 +3919,7 @@ mod tests {
         hub.place_person_call_path(&org, CallStartMedia::Audio)
             .expect("place the call");
 
-        assert_eq!(hub.address_book_kept_accounts(&person_id), vec![org]);
+        assert_eq!(hub.address_book.kept_accounts(&person_id), vec![org]);
     }
 
     #[test]

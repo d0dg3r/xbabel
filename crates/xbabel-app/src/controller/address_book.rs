@@ -26,7 +26,6 @@ impl AddressBook {
     }
 
     /// Keep the **Account** of a saved **DirectoryPerson**.
-    #[cfg_attr(not(test), allow(dead_code))]
     pub(crate) fn save_directory_person(
         &mut self,
         directory_person: &xbabel_core::DirectoryPerson,
@@ -53,7 +52,6 @@ impl AddressBook {
     }
 
     /// Keep the **Account** a chat or a **Call** used for a **Person** who already exists.
-    #[cfg_attr(not(test), allow(dead_code))]
     pub(crate) fn record_used_account(
         &mut self,
         directory_person: &xbabel_core::DirectoryPerson,
@@ -74,17 +72,11 @@ impl AddressBook {
     fn person_id_for_email(&self, normalized_email: &str) -> Option<PersonId> {
         self.people
             .iter()
-            .find(|person| {
-                person
-                    .emails
-                    .iter()
-                    .any(|email| email == normalized_email)
-            })
+            .find(|person| person.emails.iter().any(|email| email == normalized_email))
             .map(|person| person.id.clone())
     }
 
     /// **Account**s kept for this **Person**.
-    #[cfg_attr(not(test), allow(dead_code))]
     pub(crate) fn kept_accounts(&self, person_id: &PersonId) -> Vec<AccountId> {
         self.kept_accounts
             .get(person_id)
