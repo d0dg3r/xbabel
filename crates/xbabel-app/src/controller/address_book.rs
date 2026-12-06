@@ -179,9 +179,6 @@ impl AddressBook {
                         .iter()
                         .any(|email| person.emails.iter().any(|own| own == email))
             });
-            if !on_source {
-                continue;
-            }
             let Some(provider) = self
                 .providers
                 .iter_mut()
@@ -190,15 +187,18 @@ impl AddressBook {
             else {
                 return Err(ProviderError::new("AddressBookSource fehlt"));
             };
-            if provider
-                .replace_entry(AddressBookWrite {
-                    source_id: source_id.clone(),
-                    display_name: person.display_name.clone(),
-                    emails: person.emails.clone(),
-                    phones: person.phones.clone(),
-                })
-                .is_err()
-            {
+            let write = AddressBookWrite {
+                source_id: source_id.clone(),
+                display_name: person.display_name.clone(),
+                emails: person.emails.clone(),
+                phones: person.phones.clone(),
+            };
+            let wrote = if on_source {
+                provider.replace_entry(write)
+            } else {
+                provider.create_entry(write)
+            };
+            if wrote.is_err() {
                 return Err(ProviderError::new(source_id.clone()));
             }
         }
@@ -437,6 +437,38 @@ mod tests {
                     "ada@work.example".into(),
                 ],
                 phones: vec!["+41791111111".into(), "+41792222222".into()],
+            }]
+        );
+    }
+
+    #[test]
+    fn reconciling_a_selected_source_where_she_is_new_writes_the_person() {
+        let person_id = PersonId("person:ada@work.example".into());
+        let mut book = AddressBook::holding(vec![Person {
+            id: person_id.clone(),
+            display_name: "Ada".into(),
+            emails: vec!["ada@work.example".into()],
+            phones: vec!["+41791111111".into()],
+        }]);
+        let writes = Arc::new(Mutex::new(Vec::new()));
+        book.attach_provider(
+            "home-book",
+            Box::new(RecordingAddressBook {
+                account_id: AccountId("home-account".into()),
+                writes: Arc::clone(&writes),
+            }),
+        );
+
+        book.reconcile_person(&person_id, &["home-book".to_string()])
+            .expect("new source");
+
+        assert_eq!(
+            writes.lock().expect("writes").as_slice(),
+            &[AddressBookWrite {
+                source_id: "home-book".into(),
+                display_name: "Ada".into(),
+                emails: vec!["ada@work.example".into()],
+                phones: vec!["+41791111111".into()],
             }]
         );
     }
