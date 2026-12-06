@@ -6,7 +6,6 @@ use super::people::{
 };
 
 /// **Personen**, **Neuer Chat**, and the field Chats, Calls, and the cockpit share.
-#[cfg_attr(not(test), allow(dead_code))]
 pub(crate) struct PeopleSearch {
     personen_text: String,
     neuer_chat_text: String,
@@ -18,7 +17,6 @@ pub(crate) struct PeopleSearch {
 }
 
 /// People, accounts, and direct chats the search may list.
-#[cfg_attr(not(test), allow(dead_code))]
 pub(crate) struct SearchRoster {
     pub people: Vec<SearchPerson>,
     pub accounts: Vec<SearchAccount>,
@@ -28,7 +26,6 @@ pub(crate) struct SearchRoster {
     pub video_label: String,
 }
 
-#[cfg_attr(not(test), allow(dead_code))]
 pub(crate) struct SearchPerson {
     pub person_id: PersonId,
     pub display_name: String,
@@ -37,7 +34,6 @@ pub(crate) struct SearchPerson {
     pub visible: bool,
 }
 
-#[cfg_attr(not(test), allow(dead_code))]
 pub(crate) struct SearchAccount {
     pub account_id: AccountId,
     pub label: String,
@@ -48,15 +44,17 @@ pub(crate) struct SearchAccount {
 
 /// One path from a shared-field row. Never opens a person card and never adds a **Person**.
 #[derive(Debug, Clone, PartialEq, Eq)]
-#[cfg_attr(not(test), allow(dead_code))]
 pub(crate) enum SharedChoice {
     Person {
         person_id: PersonId,
         path: CallsPeoplePath,
     },
+    Directory {
+        directory_person: DirectoryPerson,
+        path: CallsPeoplePath,
+    },
 }
 
-#[cfg_attr(not(test), allow(dead_code))]
 pub(crate) struct SearchDirect {
     pub account_id: AccountId,
     pub conversation_id: String,
@@ -64,7 +62,6 @@ pub(crate) struct SearchDirect {
     pub in_context: bool,
 }
 
-#[cfg_attr(not(test), allow(dead_code))]
 impl PeopleSearch {
     pub(crate) fn new() -> Self {
         Self {
@@ -92,7 +89,7 @@ impl PeopleSearch {
             .collect();
         let visible_emails: std::collections::HashSet<String> = people
             .iter()
-            .flat_map(|person| person.emails.iter().map(|email| normalize_email(email)))
+            .flat_map(|person| person.emails.iter().cloned())
             .collect();
         let mut rows: Vec<NeuerChatRow> = people
             .iter()
@@ -147,7 +144,7 @@ impl PeopleSearch {
             .collect();
         let visible_emails: std::collections::HashSet<String> = people
             .iter()
-            .flat_map(|person| person.emails.iter().map(|email| normalize_email(email)))
+            .flat_map(|person| person.emails.iter().cloned())
             .collect();
         let known_emails: std::collections::HashSet<String> = roster
             .people
@@ -213,7 +210,7 @@ impl PeopleSearch {
             .collect();
         let visible_emails: std::collections::HashSet<String> = people
             .iter()
-            .flat_map(|person| person.emails.iter().map(|email| normalize_email(email)))
+            .flat_map(|person| person.emails.iter().cloned())
             .collect();
         let mut rows: Vec<CallsPeopleRow> = people
             .iter()
@@ -261,6 +258,14 @@ impl PeopleSearch {
                 person_id, paths, ..
             }) if paths.len() == 1 => Some(SharedChoice::Person {
                 person_id: person_id.clone(),
+                path: paths[0].path.clone(),
+            }),
+            Some(CallsPeopleRow::Directory {
+                directory_person,
+                paths,
+                ..
+            }) if paths.len() == 1 => Some(SharedChoice::Directory {
+                directory_person: directory_person.clone(),
                 path: paths[0].path.clone(),
             }),
             _ => None,
@@ -327,7 +332,7 @@ impl PeopleSearch {
         let emails: std::collections::HashSet<String> = person
             .emails
             .iter()
-            .map(|email| normalize_email(email))
+            .cloned()
             .collect();
         let mut directs: Vec<&SearchDirect> = roster
             .directs
@@ -387,7 +392,7 @@ impl PeopleSearch {
         let emails: std::collections::HashSet<String> = person
             .emails
             .iter()
-            .map(|email| normalize_email(email))
+            .cloned()
             .collect();
         let mut directs: Vec<&SearchDirect> = roster
             .directs
@@ -409,7 +414,7 @@ impl PeopleSearch {
             if let Some(account) = roster
                 .accounts
                 .iter()
-                .find(|account| account.account_id == direct.account_id && account.in_context)
+                .find(|account| account.account_id == direct.account_id)
             {
                 paths.extend(account_paths(account, roster));
             }

@@ -515,8 +515,6 @@ impl HubController {
         self.set_section(HubSection::Personen);
     }
 
-    #[cfg_attr(not(test), allow(dead_code))]
-    #[cfg_attr(not(test), allow(dead_code))]
     pub(crate) fn people_search(&self) -> &super::search::PeopleSearch {
         &self.search
     }
@@ -526,7 +524,7 @@ impl HubController {
         self.search.personen_text()
     }
 
-    #[cfg_attr(not(test), allow(dead_code))]
+    #[cfg(test)]
     pub fn personen_search_error(&self) -> Option<&str> {
         self.personen_search_error.as_deref()
     }
@@ -663,6 +661,7 @@ impl HubController {
         let trimmed = self.search.shared_text().trim().to_string();
         if trimmed.is_empty() {
             self.calls_people_directory_hits.clear();
+            self.search.store_shared(Vec::new());
             return;
         }
         let account_ids: Vec<AccountId> = self
@@ -689,162 +688,95 @@ impl HubController {
                 hits.extend(people);
             }
         }
+        self.search.store_shared(hits.clone());
         self.calls_people_directory_hits = hits;
+    }
+
+    fn search_roster(&self) -> super::search::SearchRoster {
+        let mut people: Vec<super::search::SearchPerson> = self
+            .personen_list()
+            .into_iter()
+            .filter_map(|row| {
+                let person = self.person_mail_index.person(&row.person_id)?;
+                Some(super::search::SearchPerson {
+                    person_id: row.person_id,
+                    display_name: row.display_name,
+                    emails: person.emails.clone(),
+                    phones: person.phones.clone(),
+                    visible: true,
+                })
+            })
+            .collect();
+        for person in self.person_mail_index.people() {
+            if self.person_in_active_context(person) {
+                continue;
+            }
+            people.push(super::search::SearchPerson {
+                person_id: person.id.clone(),
+                display_name: person.display_name.clone(),
+                emails: person.emails.clone(),
+                phones: person.phones.clone(),
+                visible: false,
+            });
+        }
+        let accounts = self
+            .chat_providers
+            .iter()
+            .map(|provider| {
+                let account_id = provider.account_id().clone();
+                super::search::SearchAccount {
+                    label: self.account_display_name(&account_id),
+                    offers_audio: self.account_offers_person_audio(&account_id),
+                    offers_video: self.account_offers_person_video(&account_id),
+                    in_context: self
+                        .context_filter
+                        .matches(self.account_context(&account_id)),
+                    account_id,
+                }
+            })
+            .collect();
+        let directs = self
+            .cached_conversations
+            .iter()
+            .filter(|chat| chat.kind == ConversationKind::Direct)
+            .filter_map(|chat| {
+                let email = chat.direct_participant_email.clone()?;
+                Some(super::search::SearchDirect {
+                    account_id: chat.account_id.clone(),
+                    conversation_id: chat.id.clone(),
+                    in_context: self.context_filter.matches(chat.context),
+                    email,
+                })
+            })
+            .collect();
+        super::search::SearchRoster {
+            people,
+            accounts,
+            directs,
+            sip_audio: self.sip_audio_in_context(),
+            audio_label: self.chats_place_call_label().to_string(),
+            video_label: self.calls_video_label().to_string(),
+        }
     }
 
     /// **Person**s and **DirectoryPerson**s for Calls in the active **Context**.
     pub fn calls_people_rows(&self) -> Vec<CallsPeopleRow> {
-        let needle = self.search.shared_text().trim().to_lowercase();
-        let persons: Vec<PersonenRow> = self
-            .personen_list()
-            .into_iter()
-            .filter(|person| {
-                needle.is_empty() || self.person_matches_personen_search(&person.person_id, &needle)
-            })
-            .collect();
-        let visible_emails: HashSet<String> = persons
-            .iter()
-            .filter_map(|row| self.person_mail_index.person(&row.person_id))
-            .flat_map(|person| person.emails.iter().cloned())
-            .collect();
-        let mut rows: Vec<CallsPeopleRow> = persons
-            .into_iter()
-            .map(|person| CallsPeopleRow::Person {
-                paths: self.calls_people_paths_for_person(&person.person_id),
-                person_id: person.person_id,
-                display_name: person.display_name,
-            })
-            .collect();
-        if needle.is_empty() {
-            return rows;
-        }
-        for hit in &self.calls_people_directory_hits {
-            if !self
-                .context_filter
-                .matches(self.account_context(&hit.account_id))
-            {
-                continue;
-            }
-            if hit
-                .email
-                .as_deref()
-                .is_some_and(|email| visible_emails.contains(&normalize_email(email)))
-            {
-                continue;
-            }
-            let account_label = self.account_display_name(&hit.account_id);
-            rows.push(CallsPeopleRow::Directory {
-                paths: self.calls_people_paths_for_directory(hit),
-                directory_person: hit.clone(),
-                account_label,
-            });
-        }
-        rows
-    }
-
-    fn calls_people_paths_for_person(&self, person_id: &PersonId) -> Vec<CallsPeopleAction> {
-        let Some(person) = self.person_mail_index.person(person_id) else {
-            return Vec::new();
-        };
-        let emails: HashSet<String> = person.emails.iter().cloned().collect();
-        let mut chats: Vec<&ConversationSummary> = self
-            .cached_conversations
-            .iter()
-            .filter(|chat| {
-                chat.kind == ConversationKind::Direct
-                    && self.context_filter.matches(chat.context)
-                    && chat
-                        .direct_participant_email
-                        .as_ref()
-                        .is_some_and(|email| emails.contains(&normalize_email(email)))
-            })
-            .collect();
-        chats.sort_by(|left, right| {
-            self.account_display_name(&left.account_id)
-                .cmp(&self.account_display_name(&right.account_id))
-                .then_with(|| left.account_id.0.cmp(&right.account_id.0))
-                .then_with(|| left.id.cmp(&right.id))
-        });
-        let mut paths = Vec::new();
-        let mut reached = HashSet::new();
-        for chat in chats {
-            reached.insert(chat.account_id.clone());
-            paths.extend(self.calls_people_account_actions(&chat.account_id));
-        }
-        if !self.search.shared_text().trim().is_empty() {
-            for hit in &self.calls_people_directory_hits {
-                let Some(email) = hit.email.as_deref() else {
-                    continue;
-                };
-                if !emails.contains(&normalize_email(email))
-                    || !self
-                        .context_filter
-                        .matches(self.account_context(&hit.account_id))
-                    || !reached.insert(hit.account_id.clone())
-                {
-                    continue;
-                }
-                paths.extend(self.calls_people_account_actions(&hit.account_id));
-            }
-        }
-        if self.sip_audio_in_context() {
-            for phone in &person.phones {
-                paths.push(CallsPeopleAction {
-                    label: phone.clone(),
-                    path: CallsPeoplePath::SipAudio {
-                        phone: phone.clone(),
-                    },
-                });
-            }
-        }
-        paths
-    }
-
-    fn calls_people_paths_for_directory(
-        &self,
-        hit: &xbabel_core::DirectoryPerson,
-    ) -> Vec<CallsPeopleAction> {
-        self.calls_people_account_actions(&hit.account_id)
-    }
-
-    fn calls_people_account_actions(&self, account_id: &AccountId) -> Vec<CallsPeopleAction> {
-        let label = self.account_display_name(account_id);
-        let mut paths = vec![CallsPeopleAction {
-            label: label.clone(),
-            path: CallsPeoplePath::Chat {
-                account_id: account_id.clone(),
-            },
-        }];
-        if self.account_offers_person_audio(account_id) {
-            paths.push(CallsPeopleAction {
-                label: self.chats_place_call_label().to_string(),
-                path: CallsPeoplePath::Audio {
-                    account_id: account_id.clone(),
-                },
-            });
-        }
-        if self.account_offers_person_video(account_id) {
-            paths.push(CallsPeopleAction {
-                label: self.calls_video_label().to_string(),
-                path: CallsPeoplePath::Video {
-                    account_id: account_id.clone(),
-                },
-            });
-        }
-        paths
+        self.search.shared_rows(&self.search_roster())
     }
 
     /// One path runs from the row. Chat plus audio plus video does nothing until a button.
     pub fn choose_calls_people_row(&mut self, index: usize) -> Result<(), ProviderError> {
-        let paths_len = match self.calls_people_rows().get(index) {
-            Some(CallsPeopleRow::Person { paths, .. }) => paths.len(),
-            Some(CallsPeopleRow::Directory { paths, .. }) => paths.len(),
-            None => return Err(ProviderError::new("Kein Calls-Treffer")),
-        };
-        if paths_len != 1 {
-            return Ok(());
+        let roster = self.search_roster();
+        match self.search.choose_shared_row(&roster, index) {
+            Some(super::search::SharedChoice::Person { .. })
+            | Some(super::search::SharedChoice::Directory { .. }) => {
+                self.choose_calls_people_path(index, 0)
+            }
+            None if self.search.shared_rows(&roster).get(index).is_none() => {
+                Err(ProviderError::new("Kein Calls-Treffer"))
+            }
+            None => Ok(()),
         }
-        self.choose_calls_people_path(index, 0)
     }
 
     /// Run one chat or call path. Does not open the person card and does not add a **Person**.
@@ -1027,6 +959,7 @@ impl HubController {
         let trimmed = self.search.neuer_chat_text().trim().to_string();
         if trimmed.is_empty() {
             self.neuer_chat_directory_hits.clear();
+            self.search.store_neuer_chat(Vec::new());
             return;
         }
         let account_ids: Vec<AccountId> = self
@@ -1053,114 +986,13 @@ impl HubController {
                 hits.extend(people);
             }
         }
+        self.search.store_neuer_chat(hits.clone());
         self.neuer_chat_directory_hits = hits;
     }
 
     /// **Person**s and **DirectoryPerson**s for **Neuer Chat** in the active **Context**.
     pub fn neuer_chat_rows(&self) -> Vec<NeuerChatRow> {
-        let needle = self.search.neuer_chat_text().trim().to_lowercase();
-        let persons: Vec<PersonenRow> = self
-            .personen_list()
-            .into_iter()
-            .filter(|person| {
-                needle.is_empty() || self.person_matches_personen_search(&person.person_id, &needle)
-            })
-            .collect();
-        let visible_emails: HashSet<String> = persons
-            .iter()
-            .filter_map(|row| self.person_mail_index.person(&row.person_id))
-            .flat_map(|person| person.emails.iter().cloned())
-            .collect();
-        let mut rows: Vec<NeuerChatRow> = persons
-            .into_iter()
-            .map(|person| NeuerChatRow::Person {
-                paths: self.neuer_chat_paths_for_person(&person.person_id),
-                person_id: person.person_id,
-                display_name: person.display_name,
-            })
-            .collect();
-        if needle.is_empty() {
-            return rows;
-        }
-        for hit in &self.neuer_chat_directory_hits {
-            if !self
-                .context_filter
-                .matches(self.account_context(&hit.account_id))
-            {
-                continue;
-            }
-            if hit
-                .email
-                .as_deref()
-                .is_some_and(|email| visible_emails.contains(&normalize_email(email)))
-            {
-                continue;
-            }
-            rows.push(NeuerChatRow::Directory {
-                directory_person: hit.clone(),
-                account_label: self.account_display_name(&hit.account_id),
-            });
-        }
-        rows
-    }
-
-    fn neuer_chat_paths_for_person(&self, person_id: &PersonId) -> Vec<NeuerChatPath> {
-        let Some(person) = self.person_mail_index.person(person_id) else {
-            return Vec::new();
-        };
-        let emails: HashSet<String> = person.emails.iter().cloned().collect();
-        let mut chats: Vec<&ConversationSummary> = self
-            .cached_conversations
-            .iter()
-            .filter(|chat| {
-                chat.kind == ConversationKind::Direct
-                    && self.context_filter.matches(chat.context)
-                    && chat
-                        .direct_participant_email
-                        .as_ref()
-                        .is_some_and(|email| emails.contains(&normalize_email(email)))
-            })
-            .collect();
-        chats.sort_by(|left, right| {
-            self.account_display_name(&left.account_id)
-                .cmp(&self.account_display_name(&right.account_id))
-                .then_with(|| left.account_id.0.cmp(&right.account_id.0))
-                .then_with(|| left.id.cmp(&right.id))
-        });
-        let mut paths = Vec::new();
-        let mut reached = HashSet::new();
-        for chat in chats {
-            reached.insert(chat.account_id.clone());
-            paths.push(NeuerChatPath {
-                label: self.account_display_name(&chat.account_id),
-                account_id: chat.account_id.clone(),
-                conversation_id: Some(chat.id.clone()),
-                directory_person: None,
-            });
-        }
-        if self.search.neuer_chat_text().trim().is_empty() {
-            return paths;
-        }
-        for hit in &self.neuer_chat_directory_hits {
-            let Some(email) = hit.email.as_deref() else {
-                continue;
-            };
-            if !emails.contains(&normalize_email(email))
-                || !self
-                    .context_filter
-                    .matches(self.account_context(&hit.account_id))
-                || !reached.insert(hit.account_id.clone())
-            {
-                continue;
-            }
-            paths.push(NeuerChatPath {
-                label: self.account_display_name(&hit.account_id),
-                account_id: hit.account_id.clone(),
-                conversation_id: None,
-                directory_person: Some(hit.clone()),
-            });
-        }
-        paths
+        self.search.neuer_chat_rows(&self.search_roster())
     }
 
     /// Open the chosen chat path and end **Neuer Chat**.
@@ -1271,70 +1103,9 @@ impl HubController {
         self.personen_search_error = first_error;
     }
 
-    fn person_matches_personen_search(&self, person_id: &PersonId, needle: &str) -> bool {
-        let Some(person) = self.person_mail_index.person(person_id) else {
-            return false;
-        };
-        person.display_name.to_lowercase().contains(needle)
-            || person
-                .emails
-                .iter()
-                .any(|email| email.to_lowercase().contains(needle))
-            || person
-                .phones
-                .iter()
-                .any(|phone| phone.to_lowercase().contains(needle))
-    }
-
     /// **Personen** rows for the current search text.
     pub fn personen_search_rows(&self) -> Vec<PersonenListEntry> {
-        let needle = self.search.personen_text().trim().to_lowercase();
-        let persons: Vec<PersonenRow> = self
-            .personen_list()
-            .into_iter()
-            .filter(|person| {
-                needle.is_empty() || self.person_matches_personen_search(&person.person_id, &needle)
-            })
-            .collect();
-        let visible_emails: HashSet<String> = persons
-            .iter()
-            .filter_map(|row| self.person_mail_index.person(&row.person_id))
-            .flat_map(|person| person.emails.iter().cloned())
-            .collect();
-        let mut rows: Vec<PersonenListEntry> =
-            persons.into_iter().map(PersonenListEntry::Person).collect();
-        if needle.is_empty() {
-            return rows;
-        }
-        for hit in &self.personen_directory_hits {
-            if !self
-                .context_filter
-                .matches(self.account_context(&hit.account_id))
-            {
-                continue;
-            }
-            if hit
-                .email
-                .as_deref()
-                .is_some_and(|email| visible_emails.contains(&normalize_email(email)))
-            {
-                continue;
-            }
-            let email_is_new = hit.email.as_deref().is_some_and(|email| {
-                let normalized = normalize_email(email);
-                !normalized.is_empty()
-                    && self
-                        .person_mail_index
-                        .resolve_by_email(&normalized)
-                        .is_none()
-            });
-            rows.push(PersonenListEntry::Directory {
-                directory_person: hit.clone(),
-                account_label: self.account_display_name(&hit.account_id),
-                offers_add: email_is_new,
-            });
-        }
-        rows
+        self.search.personen_rows(&self.search_roster())
     }
 
     /// Cached **Person**s of the active **Context**, sorted by display name then email.

@@ -1855,7 +1855,7 @@ impl HubController {
     }
 
     /// Remember the typed query and open the dropdown. An empty query clears hits and does not search.
-    #[cfg_attr(not(test), allow(dead_code))]
+    #[cfg(test)]
     pub fn note_directory_query(&mut self, query: &str) {
         self.search.set_shared_text(query);
         self.directory_dropdown_open = true;
@@ -1866,7 +1866,7 @@ impl HubController {
     }
 
     /// Start people search on providers that can run it off the caller. `false` means none did.
-    #[cfg_attr(not(test), allow(dead_code))]
+    #[cfg(test)]
     pub fn begin_background_directory_search(&mut self) -> bool {
         let trimmed = self.search.shared_text().trim().to_owned();
         if trimmed.is_empty() {
