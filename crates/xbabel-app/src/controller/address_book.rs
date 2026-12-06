@@ -993,4 +993,37 @@ mod tests {
         }));
         assert_eq!(book.kept_accounts(&person_id), vec![account]);
     }
+
+    #[test]
+    fn saving_a_directory_person_writes_no_address_book_source() {
+        let mut book = AddressBook::holding(Vec::new());
+        book.remember_source(AddressBookSourceConfig {
+            id: "work-book".into(),
+            account_id: AccountId("teams-org".into()),
+            kind: AddressBookSourceKind::GraphContacts,
+            context: ContextKind::Work,
+            name: "Arbeit".into(),
+            enabled: true,
+            url: String::new(),
+            username: None,
+        });
+        let writes = Arc::new(Mutex::new(Vec::new()));
+        book.attach_provider(
+            "work-book",
+            Box::new(RecordingAddressBook {
+                account_id: AccountId("teams-org".into()),
+                writes: Arc::clone(&writes),
+            }),
+        );
+
+        assert!(book.save_directory_person(&xbabel_core::DirectoryPerson {
+            id: "nia-org".into(),
+            account_id: AccountId("teams-org".into()),
+            display_name: "Nia Keller".into(),
+            email: Some("nia@org.example".into()),
+        }));
+
+        assert!(book.entries().is_empty());
+        assert!(writes.lock().expect("writes").is_empty());
+    }
 }
