@@ -323,3 +323,39 @@ fn a_leftover_chromium_on_the_profile_is_stopped_before_the_new_session() {
         .expect("try_wait");
     assert!(status.is_some());
 }
+
+#[test]
+fn teams_session_enables_third_party_cookies_for_msal_silent_renewal() {
+    let profiles = std::env::temp_dir().join(format!("xbabel-3pc-prefs-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&profiles);
+    std::fs::create_dir_all(&profiles).expect("profiles");
+    let spawn = RecordingProcessSpawner::with_binary("chromium-test");
+    let mut manager = TeamsSessionManager::with_runtime(
+        profiles.clone(),
+        Arc::new(Mutex::new(ChromiumProfileLock::default())),
+        Box::new(spawn),
+        Duration::from_millis(0),
+    );
+    let account = AccountId("teams:org:4".into());
+    let spec = TeamsSessionSpec {
+        account_id: account.clone(),
+        context: ContextKind::Work,
+        kind: TeamsAccountKind::Org,
+        partition_name: stage_partition_name(&account, ContextKind::Work),
+    };
+    let prefs_path = manager.profile_dir(&spec).join("Default/Preferences");
+    std::fs::create_dir_all(prefs_path.parent().expect("default dir")).expect("default dir");
+    std::fs::write(&prefs_path, r#"{"profile":{"name":"Work"},"custom":1}"#).expect("seed prefs");
+
+    let _ = manager.start_session(&spec, TeamsLaunchMode::Headless);
+
+    let saved: serde_json::Value =
+        serde_json::from_str(&std::fs::read_to_string(&prefs_path).expect("read prefs"))
+            .expect("valid json");
+    assert_eq!(saved["profile"]["cookie_controls_mode"], 0);
+    assert_eq!(saved["profile"]["block_third_party_cookies"], false);
+    assert_eq!(saved["profile"]["name"], "Work");
+    assert_eq!(saved["custom"], 1);
+    let _ = std::fs::remove_dir_all(&profiles);
+}
+

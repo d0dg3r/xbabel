@@ -46,6 +46,15 @@ pub trait OrgLiveDirectoryTransport: Send + Sync {
     ) -> Result<xbabel_core::PresenceStatus, ProviderError> {
         Err(ProviderError::unsupported("lookup_participant_presence"))
     }
+
+    /// Fetch authenticated or public inline media bytes (image/GIF) for a message part.
+    fn fetch_media_bytes(
+        &self,
+        _runtime: &tokio::runtime::Handle,
+        _url: &str,
+    ) -> Result<Vec<u8>, ProviderError> {
+        Err(ProviderError::unsupported("fetch_media_bytes"))
+    }
 }
 
 #[derive(Clone, Default)]
@@ -238,6 +247,77 @@ impl OrgLiveDirectoryTransport for OrgSessionDirectoryTransport {
                 .await
         })
     }
+
+    fn fetch_media_bytes(
+        &self,
+        runtime: &tokio::runtime::Handle,
+        url: &str,
+    ) -> Result<Vec<u8>, ProviderError> {
+        let session = self.session.clone();
+        let url = url.to_owned();
+        run_on_runtime(runtime, move || async move {
+            fetch_session_media_bytes(&session, session::App::Teams, &url).await
+        })
+    }
+}
+
+/// Fetch authenticated or public inline media bytes through the isolated Chromium session page
+/// so cookies stay inside Chromium (ADR-0004). Capped at 8 MiB.
+pub(crate) async fn fetch_session_media_bytes(
+    session: &session::Session,
+    app: session::App,
+    url: &str,
+) -> Result<Vec<u8>, ProviderError> {
+    if !url.starts_with("https://") {
+        return Err(ProviderError::new("Medien-URL muss HTTPS verwenden"));
+    }
+    const SCRIPT: &str = r#"
+        const url = args.url;
+        let resp = null;
+        try {
+          resp = await fetch(url, { credentials: 'include' });
+        } catch (e) {
+          resp = null;
+        }
+        if (!resp || !resp.ok) {
+          try {
+            const pub = await fetch(url, { credentials: 'omit' });
+            if (pub && pub.ok) resp = pub;
+          } catch (e) {}
+        }
+        if (!resp || !resp.ok) {
+          return { status: resp ? resp.status : 0, b64: '' };
+        }
+        const buf = await resp.arrayBuffer();
+        if (buf.byteLength === 0 || buf.byteLength > 8 * 1024 * 1024) {
+          return { status: 413, b64: '' };
+        }
+        const bytes = new Uint8Array(buf);
+        let binary = '';
+        const chunk = 0x8000;
+        for (let i = 0; i < bytes.length; i += chunk) {
+          binary += String.fromCharCode.apply(null, bytes.subarray(i, i + chunk));
+        }
+        return { status: resp.status, b64: btoa(binary) };
+    "#;
+    let answer = session
+        .run_page_script(app, SCRIPT, &json!({ "url": url }))
+        .await
+        .map_err(|err| ProviderError::new(err.to_string()))?;
+    let status = answer
+        .get("status")
+        .and_then(Value::as_u64)
+        .unwrap_or(0);
+    let b64 = answer
+        .get("b64")
+        .and_then(Value::as_str)
+        .unwrap_or("");
+    if !(200..300).contains(&status) || b64.is_empty() {
+        return Err(ProviderError::new(format!(
+            "Medienabruf fehlgeschlagen (HTTP {status})"
+        )));
+    }
+    decode_base64(b64).ok_or_else(|| ProviderError::new("Ungültige Base64-Medienantwort"))
 }
 
 #[derive(Clone)]
@@ -319,6 +399,14 @@ struct OrgBackgroundInbox {
 struct OrgBackgroundPresence {
     result: Mutex<Vec<FinishedDirectPresence>>,
     inflight: Mutex<HashSet<String>>,
+}
+
+type FetchedMediaEntry = (String, Result<Vec<u8>, String>);
+
+#[derive(Debug, Default)]
+struct OrgBackgroundMedia {
+    result: Mutex<Vec<FetchedMediaEntry>>,
+    started: Mutex<HashSet<String>>,
 }
 
 #[derive(Debug)]
@@ -412,6 +500,7 @@ pub struct TeamsOrgLibraryChat {
     background_inbox: Arc<OrgBackgroundInbox>,
     background_directory: Arc<OrgBackgroundDirectory>,
     background_presence: Arc<OrgBackgroundPresence>,
+    background_media: Arc<OrgBackgroundMedia>,
     canned_direct_presence: Arc<Mutex<HashMap<String, xbabel_core::PresenceStatus>>>,
     conversation_images: HashMap<String, (String, SystemTime)>,
     list_flags_override: HashMap<String, ConversationListFlags>,
@@ -454,6 +543,7 @@ impl TeamsOrgLibraryChat {
             background_inbox: Arc::new(OrgBackgroundInbox::default()),
             background_directory: Arc::new(OrgBackgroundDirectory::default()),
             background_presence: Arc::new(OrgBackgroundPresence::default()),
+            background_media: Arc::new(OrgBackgroundMedia::default()),
             canned_direct_presence: Arc::new(Mutex::new(HashMap::new())),
             conversation_images: HashMap::new(),
             list_flags_override: HashMap::new(),
@@ -944,6 +1034,40 @@ impl ChatProvider for TeamsOrgLibraryChat {
         self.conversation_images
             .get(conversation_id)
             .map(|(image, _)| image.clone())
+    }
+
+    fn begin_media_fetch(&self, url: &str) -> bool {
+        if !url.starts_with("https://") {
+            return false;
+        }
+        let Some(live) = &self.live_directory else {
+            return false;
+        };
+        {
+            let mut started = self.background_media.started.lock().expect("Org-Media");
+            if !started.insert(url.to_owned()) {
+                return false;
+            }
+        }
+        let transport = Arc::clone(&live.transport);
+        let runtime = live.runtime.clone();
+        let url = url.to_owned();
+        let background = Arc::clone(&self.background_media);
+        std::thread::spawn(move || {
+            let fetched = transport
+                .fetch_media_bytes(&runtime, &url)
+                .map_err(|err| err.message);
+            background
+                .result
+                .lock()
+                .expect("Org-Media")
+                .push((url, fetched));
+        });
+        true
+    }
+
+    fn take_fetched_media(&self) -> Vec<(String, Result<Vec<u8>, String>)> {
+        std::mem::take(&mut *self.background_media.result.lock().expect("Org-Media"))
     }
 
     fn list_conversations(&self) -> Result<Vec<ConversationSummary>, ProviderError> {
@@ -2198,21 +2322,47 @@ pub(crate) fn chat_line_from_message(message: &Value, my_user_id: &str) -> Optio
         })
     })?;
     let raw = message.get("content").and_then(Value::as_str).unwrap_or("");
-    if raw.trim_start().starts_with("<addmember") {
+    if message_type == "Event/Call" {
+        return Some(ChatLine {
+            id,
+            body: summarize_call_event_xml(raw),
+            parts: Vec::new(),
+            edited: false,
+            deleted: false,
+            from_self: message_from_self(message, my_user_id),
+        });
+    }
+    if message_type.starts_with("Event/") {
+        return None;
+    }
+    let trimmed = raw.trim_start();
+    if trimmed.starts_with("<addmember")
+        || trimmed.starts_with("<deletemember")
+        || trimmed.starts_with("<topicupdate")
+        || trimmed.starts_with("<roleupdate")
+    {
         return None;
     }
     let split = split_message_code_blocks(raw);
     let mut parts = file_parts(message);
+    let swift_cards = swift_card_parts(raw);
+    let has_swift_card = !swift_cards.is_empty();
     parts.extend(card_parts(message));
+    parts.extend(swift_cards);
     parts.extend(reaction_parts(message));
     parts.extend(gif_parts(raw));
     parts.extend(image_parts(raw));
     parts.extend(split.code_blocks);
     let edited = property_timestamp_set(message, "edittime");
     let deleted = property_timestamp_set(message, "deletetime");
+    let body = if has_swift_card && raw.contains("cards.unsupported") {
+        String::new()
+    } else {
+        plain_chat_body(&split.text)
+    };
     Some(ChatLine {
         id,
-        body: plain_chat_body(&split.text),
+        body,
         parts,
         edited,
         deleted,
@@ -2220,12 +2370,89 @@ pub(crate) fn chat_line_from_message(message: &Value, my_user_id: &str) -> Optio
     })
 }
 
+fn summarize_call_event_xml(raw: &str) -> String {
+    let is_ended = raw.contains("<ended") || raw.contains("callEnded");
+    let is_meeting = raw.contains("<meetingDetails");
+    let kind = if is_meeting { "Besprechung" } else { "Anruf" };
+    if !is_ended {
+        return format!("{kind} gestartet");
+    }
+    let max_secs = xml_tag_values(raw, "duration")
+        .into_iter()
+        .filter_map(|v| v.trim().parse::<u64>().ok())
+        .max();
+    match max_secs {
+        Some(secs) if secs >= 3600 => {
+            let h = secs / 3600;
+            let m = (secs % 3600) / 60;
+            format!("{kind} beendet ({h} Std. {m} Min.)")
+        }
+        Some(secs) if secs >= 60 => {
+            let m = secs / 60;
+            let s = secs % 60;
+            if s > 0 {
+                format!("{kind} beendet ({m} Min. {s} Sek.)")
+            } else {
+                format!("{kind} beendet ({m} Min.)")
+            }
+        }
+        Some(secs) if secs > 0 => format!("{kind} beendet ({secs} Sek.)"),
+        _ => format!("{kind} beendet"),
+    }
+}
+
+fn xml_tag_values<'a>(xml: &'a str, tag: &str) -> Vec<&'a str> {
+    let open = format!("<{tag}>");
+    let close = format!("</{tag}>");
+    let mut out = Vec::new();
+    let mut rest = xml;
+    while let Some(start) = rest.find(&open) {
+        let after = &rest[start + open.len()..];
+        let Some(end) = after.find(&close) else {
+            break;
+        };
+        out.push(&after[..end]);
+        rest = &after[end + close.len()..];
+    }
+    out
+}
+
 fn plain_chat_body(text: &str) -> String {
     if text.contains('<') {
-        chatsvc::strip_html(text)
+        let with_emojis = inline_emoji_img_alts(text);
+        chatsvc::strip_html(&with_emojis)
     } else {
         text.to_owned()
     }
+}
+
+fn inline_emoji_img_alts(html: &str) -> String {
+    const EMOJI_MARKER: &str = "http://schema.skype.com/Emoji";
+    if !html.contains(EMOJI_MARKER) {
+        return html.to_owned();
+    }
+    let mut out = String::with_capacity(html.len());
+    let mut rest = html;
+    while let Some(at) = rest.find("<img") {
+        out.push_str(&rest[..at]);
+        let after = &rest[at..];
+        let Some(end) = after.find('>') else {
+            out.push_str(after);
+            rest = "";
+            break;
+        };
+        let tag = &after[..=end];
+        rest = &after[end + 1..];
+        if tag.contains(EMOJI_MARKER) {
+            if let Some(alt) = html_attr(tag, "alt") {
+                out.push_str(&alt);
+            }
+        } else {
+            out.push_str(tag);
+        }
+    }
+    out.push_str(rest);
+    out
 }
 
 fn message_from_self(message: &Value, my_user_id: &str) -> bool {
@@ -2250,11 +2477,16 @@ fn property_timestamp_set(message: &Value, name: &str) -> bool {
         .unwrap_or(false)
 }
 
+fn property_json_array(message: &Value, name: &str) -> Vec<Value> {
+    match message.pointer(&format!("/properties/{name}")) {
+        Some(Value::Array(items)) => items.clone(),
+        Some(Value::String(text)) => serde_json::from_str::<Vec<Value>>(text).unwrap_or_default(),
+        _ => Vec::new(),
+    }
+}
+
 fn file_parts(message: &Value) -> Vec<MessagePart> {
-    let files = match message.pointer("/properties/files") {
-        Some(Value::Array(items)) => items.as_slice(),
-        _ => return Vec::new(),
-    };
+    let files = property_json_array(message, "files");
     files
         .iter()
         .filter_map(|file| {
@@ -2276,10 +2508,7 @@ fn file_parts(message: &Value) -> Vec<MessagePart> {
 }
 
 fn card_parts(message: &Value) -> Vec<MessagePart> {
-    let cards = match message.pointer("/properties/cards") {
-        Some(Value::Array(items)) => items.as_slice(),
-        _ => return Vec::new(),
-    };
+    let cards = property_json_array(message, "cards");
     cards
         .iter()
         .filter_map(|card| {
@@ -2301,6 +2530,92 @@ fn card_parts(message: &Value) -> Vec<MessagePart> {
         .collect()
 }
 
+fn swift_card_parts(raw: &str) -> Vec<MessagePart> {
+    let Some(at) = raw.find("<Swift") else {
+        return Vec::new();
+    };
+    let after = &raw[at..];
+    let Some(end) = after.find('>') else {
+        return Vec::new();
+    };
+    let tag = &after[..=end];
+    let Some(b64) = html_attr(tag, "b64") else {
+        return Vec::new();
+    };
+    let Some(bytes) = decode_base64(&b64) else {
+        return Vec::new();
+    };
+    let Ok(payload) = serde_json::from_slice::<Value>(&bytes) else {
+        return Vec::new();
+    };
+    let attachments = payload
+        .get("attachments")
+        .and_then(Value::as_array)
+        .map(Vec::as_slice)
+        .unwrap_or(&[]);
+    attachments
+        .iter()
+        .enumerate()
+        .filter_map(|(idx, att)| {
+            let content = att.get("content")?;
+            if content.is_null() {
+                return None;
+            }
+            let card_id = att
+                .get("id")
+                .and_then(Value::as_str)
+                .map(str::to_owned)
+                .unwrap_or_else(|| format!("swift-{idx}"));
+            let content_json = match content {
+                Value::String(text) => text.clone(),
+                other => other.to_string(),
+            };
+            Some(MessagePart::AdaptiveCard {
+                card_id,
+                content_json,
+            })
+        })
+        .collect()
+}
+
+pub(crate) fn decode_base64(input: &str) -> Option<Vec<u8>> {
+    fn val(byte: u8) -> Option<u8> {
+        match byte {
+            b'A'..=b'Z' => Some(byte - b'A'),
+            b'a'..=b'z' => Some(byte - b'a' + 26),
+            b'0'..=b'9' => Some(byte - b'0' + 52),
+            b'+' | b'-' => Some(62),
+            b'/' | b'_' => Some(63),
+            _ => None,
+        }
+    }
+    let cleaned: Vec<u8> = input
+        .bytes()
+        .filter(|b| !b.is_ascii_whitespace())
+        .collect();
+    let mut out = Vec::with_capacity(cleaned.len() * 3 / 4);
+    let mut i = 0;
+    while i < cleaned.len() {
+        let a = val(*cleaned.get(i)?)?;
+        let b = val(*cleaned.get(i + 1)?)?;
+        out.push((a << 2) | (b >> 4));
+        if let Some(&c_byte) = cleaned.get(i + 2)
+            && c_byte != b'='
+        {
+            let c = val(c_byte)?;
+            out.push((b << 4) | (c >> 2));
+            if let Some(&d_byte) = cleaned.get(i + 3)
+                && d_byte != b'='
+            {
+                let d = val(d_byte)?;
+                out.push((c << 6) | d);
+            }
+        }
+        i += 4;
+    }
+    Some(out)
+}
+
 fn reaction_parts(message: &Value) -> Vec<MessagePart> {
     chatsvc::parse_message_emotions(&json!({ "messages": [message] }))
         .into_iter()
@@ -2313,7 +2628,8 @@ fn reaction_parts(message: &Value) -> Vec<MessagePart> {
 }
 
 fn image_parts(body: &str) -> Vec<MessagePart> {
-    const MARKER: &str = "itemtype=\"http://schema.skype.com/Giphy\"";
+    const GIPHY_MARKER: &str = "itemtype=\"http://schema.skype.com/Giphy\"";
+    const EMOJI_MARKER: &str = "http://schema.skype.com/Emoji";
     let mut parts = Vec::new();
     let mut rest = body;
     while let Some(at) = rest.find("<img") {
@@ -2323,7 +2639,7 @@ fn image_parts(body: &str) -> Vec<MessagePart> {
         };
         let tag = &after[..=end];
         rest = &after[end + 1..];
-        if tag.contains(MARKER) {
+        if tag.contains(GIPHY_MARKER) || tag.contains(EMOJI_MARKER) {
             continue;
         }
         let url = html_attr(tag, "src").unwrap_or_default();
@@ -2403,7 +2719,7 @@ pub async fn send_org_text<T: MessageTransport>(
     region: &str,
 ) -> Result<(), ProviderError> {
     let messages = Messages::with_transport(transport, region);
-    let html = escape_plain_text(text);
+    let html = format_outgoing_chat_html(text);
     messages
         .post_message(
             &ConversationRef::chat(conversation_id),
@@ -2744,6 +3060,40 @@ pub async fn send_org_channel_text<T: MessageTransport>(
         .map_err(|err| ProviderError::new(err.to_string()))
 }
 
+pub(crate) fn format_outgoing_chat_html(text: &str) -> String {
+    let split = split_message_code_blocks(text);
+    if split.code_blocks.is_empty() {
+        return escape_plain_text(text);
+    }
+    let mut out = String::new();
+    let trimmed = split.text.trim();
+    if !trimmed.is_empty() {
+        out.push_str("<p>");
+        out.push_str(&escape_plain_text(trimmed).replace('\n', "<br>"));
+        out.push_str("</p>");
+    }
+    for block in split.code_blocks {
+        if let MessagePart::CodeBlock { source, language } = block {
+            if let Some(lang) = language
+                .as_deref()
+                .map(str::trim)
+                .filter(|lang| !lang.is_empty() && lang.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_'))
+            {
+                out.push_str(&format!(
+                    "<pre class=\"language-{lang}\"><code>{}</code></pre>",
+                    escape_plain_text(&source)
+                ));
+            } else {
+                out.push_str(&format!(
+                    "<pre><code>{}</code></pre>",
+                    escape_plain_text(&source)
+                ));
+            }
+        }
+    }
+    out
+}
+
 fn escape_plain_text(text: &str) -> String {
     text.replace('&', "&amp;")
         .replace('<', "&lt;")
@@ -2879,32 +3229,88 @@ where
         profile_ids.into_iter().partition(|id| !id.contains(':'));
     let mut profiles = Vec::new();
     if !org_ids.is_empty() {
-        profiles.extend(
-            UserProfiles::with_transport(AsCsa(transport.clone()), region)
-                .fetch(&org_ids)
-                .await
-                .map_err(|err| ProviderError::new(err.to_string()))?,
-        );
-    }
-    if !full_mris.is_empty() {
-        profiles.extend(fetch_profiles_by_mri(transport, region, &full_mris).await?);
-    }
-    let names: HashMap<String, String> = profiles
-        .into_iter()
-        .filter_map(|profile| {
-            let name = profile
-                .display_name
-                .filter(|name| !name.trim().is_empty())?;
-            Some((profile.user_id, name))
-        })
-        .collect();
-    for summary in summaries.iter_mut() {
-        if !summary.title.trim().is_empty() {
-            continue;
+        let user_profiles = UserProfiles::with_transport(AsCsa(transport.clone()), region);
+        let found = user_profiles
+            .fetch(&org_ids)
+            .await
+            .map_err(|err| ProviderError::new(err.to_string()))?;
+        let found_ids: HashSet<String> = found.iter().map(|p| p.user_id.clone()).collect();
+        profiles.extend(found);
+        let missing_org_ids: Vec<String> = org_ids
+            .iter()
+            .filter(|id| !found_ids.contains(*id))
+            .cloned()
+            .collect();
+        if !missing_org_ids.is_empty() {
+            match user_profiles.fetch_federated(&missing_org_ids).await {
+                Ok(federated) => profiles.extend(federated),
+                Err(_) if missing_org_ids.len() > 1 => {
+                    for org_id in &missing_org_ids {
+                        if let Ok(federated) = user_profiles
+                            .fetch_federated(std::slice::from_ref(org_id))
+                            .await
+                        {
+                            profiles.extend(federated);
+                        }
+                    }
+                }
+                Err(_) => {}
+            }
         }
+    }
+    let mut live_mris = Vec::new();
+    let mut bot_ids = Vec::new();
+    for id in full_mris {
+        if id.starts_with("8:live:") {
+            live_mris.push(id);
+        } else if let Some(bot_id) = id.strip_prefix("28:").filter(|s| !s.is_empty()) {
+            bot_ids.push(bot_id.to_owned());
+        }
+    }
+    if !live_mris.is_empty() {
+        profiles.extend(fetch_profiles_by_mri(transport.clone(), region, &live_mris).await?);
+    }
+    let mut names: HashMap<String, String> = HashMap::new();
+    let mut emails: HashMap<String, String> = HashMap::new();
+    if !bot_ids.is_empty()
+        && let Ok(bots) = chatsvc::BotProfiles::with_transport(AsCsa(transport), region)
+            .fetch(&bot_ids)
+            .await
+    {
+        for bot in bots {
+            if !bot.display_name.trim().is_empty() {
+                names.insert(format!("28:{}", bot.bot_id), bot.display_name);
+            }
+        }
+    }
+    for profile in profiles {
+        if let Some(email) = profile.email.filter(|email| email.contains('@')) {
+            emails.insert(profile.user_id.clone(), email);
+        }
+        if let Some(name) = profile
+            .display_name
+            .filter(|name| !name.trim().is_empty())
+        {
+            names.insert(profile.user_id, name);
+        }
+    }
+    for summary in summaries.iter_mut() {
         let Some(peers) = peers_by_chat.get(&summary.id) else {
             continue;
         };
+        if summary.kind == ConversationKind::Direct
+            && let Some(peer) = peers.first()
+        {
+            if summary.direct_participant_id.is_none() {
+                summary.direct_participant_id = Some(participant_presence_key(peer));
+            }
+            if summary.direct_participant_email.is_none() {
+                summary.direct_participant_email = emails.get(peer).cloned();
+            }
+        }
+        if !summary.title.trim().is_empty() {
+            continue;
+        }
         let title = peers
             .iter()
             .filter_map(|peer| names.get(peer))
@@ -2953,7 +3359,11 @@ where
     let mut org_ids = Vec::new();
     let mut live_mris = Vec::new();
     for row in rows {
-        let Some(mri) = direct_peer_mri(row, my_user_id) else {
+        let Some(mri) = direct_peer_mri(row, my_user_id).or_else(|| {
+            row.get("id")
+                .and_then(Value::as_str)
+                .and_then(|id| peer_id_from_roster(id, my_user_id))
+        }) else {
             continue;
         };
         if mri.starts_with("8:live:") {
@@ -2982,13 +3392,19 @@ where
     if !live_mris.is_empty() {
         profiles.extend(fetch_profiles_by_mri(transport, region, &live_mris).await?);
     }
-    let emails: HashMap<String, String> = profiles
-        .into_iter()
-        .filter_map(|profile| {
-            let email = profile.email.filter(|email| !email.starts_with("8:"));
-            email.map(|email| (profile.user_id, email))
-        })
-        .collect();
+    let mut emails: HashMap<String, String> = HashMap::new();
+    let mut names: HashMap<String, String> = HashMap::new();
+    for profile in profiles {
+        if let Some(email) = profile.email.filter(|email| email.contains('@')) {
+            emails.insert(profile.user_id.clone(), email);
+        }
+        if let Some(name) = profile
+            .display_name
+            .filter(|name| !name.trim().is_empty())
+        {
+            names.insert(profile.user_id, name);
+        }
+    }
     for summary in summaries.iter_mut() {
         if summary.kind != ConversationKind::Direct {
             continue;
@@ -2999,17 +3415,29 @@ where
         else {
             continue;
         };
-        summary.direct_participant_id = direct_peer_mri(row, my_user_id)
-            .map(|mri| participant_presence_key(&mri))
-            .or_else(|| peer_id_from_roster(&summary.id, my_user_id));
-        summary.direct_participant_email = direct_peer_mri(row, my_user_id).and_then(|mri| {
-            let key = if mri.starts_with("8:live:") {
-                mri
-            } else {
-                object_id_from_mri(&mri)
-            };
-            emails.get(&key).cloned()
-        });
+        let peer_mri = direct_peer_mri(row, my_user_id);
+        let roster_id = peer_id_from_roster(&summary.id, my_user_id);
+        summary.direct_participant_id = peer_mri
+            .as_deref()
+            .map(participant_presence_key)
+            .or_else(|| roster_id.clone());
+        let lookup_key = peer_mri
+            .map(|mri| {
+                if mri.starts_with("8:live:") {
+                    mri
+                } else {
+                    object_id_from_mri(&mri)
+                }
+            })
+            .or(roster_id);
+        if let Some(key) = lookup_key {
+            summary.direct_participant_email = emails.get(&key).cloned();
+            if summary.title.trim().is_empty()
+                && let Some(name) = names.get(&key)
+            {
+                summary.title = name.clone();
+            }
+        }
     }
     Ok(())
 }
@@ -3050,18 +3478,48 @@ async fn fetch_profiles_by_mri<T: MessageTransport + Sync>(
     mris: &[String],
 ) -> Result<Vec<chatsvc::UserProfile>, ProviderError> {
     let url = format!(
-        "https://teams.cloud.microsoft/api/mt/{region}/beta/users/fetchShortProfile?isMailAddress=false&enableGuest=true&includeIBBarredUsers=true&skypeTeamsInfo=true"
+        "https://teams.cloud.microsoft/api/mt/{region}/beta/users/fetchTflConsumers?edEnabled=true&includeDisabledAccounts=false"
     );
     let mut profiles = Vec::new();
-    for mri in mris {
+    for chunk in mris.chunks(100) {
+        let mut request = Request::with_body(Method::Post, url.clone(), json!(chunk));
+        request.headers = vec![
+            ("x-ms-client-type".to_owned(), "web".to_owned()),
+            (
+                "x-ms-client-version".to_owned(),
+                "1415/26010100000".to_owned(),
+            ),
+            ("Accept".to_owned(), "application/json".to_owned()),
+        ];
         let answer = transport
-            .send(Request::with_body(Method::Post, url.clone(), json!([mri])))
+            .send(request)
             .await
             .map_err(|err| ProviderError::new(err.to_string()))?;
-        if !answer.is_success() {
-            continue;
+        if answer.is_success() {
+            let body = answer.body.get("resolvedUsers").unwrap_or(&answer.body);
+            profiles.extend(chatsvc::user_profiles::parse_user_profiles(body));
+        } else if chunk.len() > 1 {
+            for mri in chunk {
+                let mut single = Request::with_body(Method::Post, url.clone(), json!([mri]));
+                single.headers = vec![
+                    ("x-ms-client-type".to_owned(), "web".to_owned()),
+                    (
+                        "x-ms-client-version".to_owned(),
+                        "1415/26010100000".to_owned(),
+                    ),
+                    ("Accept".to_owned(), "application/json".to_owned()),
+                ];
+                if let Ok(single_answer) = transport.send(single).await
+                    && single_answer.is_success()
+                {
+                    let body = single_answer
+                        .body
+                        .get("resolvedUsers")
+                        .unwrap_or(&single_answer.body);
+                    profiles.extend(chatsvc::user_profiles::parse_user_profiles(body));
+                }
+            }
         }
-        profiles.extend(chatsvc::user_profiles::parse_user_profiles(&answer.body));
     }
     Ok(profiles)
 }
@@ -3105,7 +3563,10 @@ fn object_id_from_mri(mri: &str) -> String {
 pub(crate) fn last_message_epochs(rows: &[Value]) -> impl Iterator<Item = (String, i64)> + '_ {
     rows.iter().filter_map(|row| {
         let id = row.get("id")?.as_str()?;
-        let arrived = row.pointer("/lastMessage/originalarrivaltime")?.as_str()?;
+        let arrived = row
+            .pointer("/lastMessage/originalarrivaltime")
+            .or_else(|| row.pointer("/lastMessage/originalArrivalTime"))?
+            .as_str()?;
         let arrived = DateTime::parse_from_rfc3339(arrived).ok()?;
         Some((id.to_owned(), arrived.timestamp()))
     })
@@ -3154,7 +3615,7 @@ fn summary_from_conversation(
     }
     let title = topic_title(row);
     let latest_line = latest_line(row);
-    let unread_count = unread_count(row);
+    let unread_count = unread_count(row, my_user_id);
     Some(ConversationSummary {
         id,
         account_id: account_id.clone(),
@@ -3192,7 +3653,7 @@ fn channel_summary_from_conversation(
         id,
         account_id: account_id.clone(),
         title: topic_title(row),
-        unread_count: unread_count(row),
+        unread_count: unread_count(row, ""),
         latest_line: latest_line(row),
     })
 }
@@ -3231,12 +3692,20 @@ fn latest_line(row: &Value) -> String {
     plain_chat_body(row["lastMessage"]["content"].as_str().unwrap_or(""))
 }
 
-fn unread_count(row: &Value) -> u32 {
-    row["properties"]["alerts"]
+fn unread_count(row: &Value, my_user_id: &str) -> u32 {
+    if let Some(count) = row["properties"]["alerts"]
         .as_str()
         .and_then(|raw| raw.parse().ok())
         .or_else(|| row["properties"]["alerts"].as_u64().map(|n| n as u32))
-        .unwrap_or(0)
+    {
+        return count;
+    }
+    let props = &row["properties"];
+    if props["consumptionhorizon"].is_string() || props["consumptionHorizonBookmark"].is_string() {
+        let mine = object_id_from_mri(my_user_id);
+        return u32::from(chatsvc::ReadHorizon::from_conversation(row).is_unread(&mine));
+    }
+    0
 }
 
 fn conversation_kind(row: &Value) -> Option<ConversationKind> {

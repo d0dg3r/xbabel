@@ -1384,31 +1384,6 @@ impl XbabelHubView {
                     } else {
                         line.body.clone()
                     };
-                    let parts = line
-                        .parts
-                        .iter()
-                        .filter_map(|part| match part {
-                            xbabel_core::MessagePart::File { name, .. } => {
-                                Some(format!("Datei: {name}"))
-                            }
-                            xbabel_core::MessagePart::AdaptiveCard { card_id, .. } => {
-                                Some(format!("Karte: {card_id}"))
-                            }
-                            xbabel_core::MessagePart::Reaction { key, .. } => Some(key.clone()),
-                            xbabel_core::MessagePart::Gif { title, .. } => {
-                                Some(format!("GIF: {title}"))
-                            }
-                            xbabel_core::MessagePart::Image { alt, .. } => {
-                                Some(if alt.is_empty() {
-                                    "Bild".to_string()
-                                } else {
-                                    format!("Bild: {alt}")
-                                })
-                            }
-                            xbabel_core::MessagePart::CodeBlock { .. } => None,
-                        })
-                        .collect::<Vec<_>>()
-                        .join(" · ");
                     let side = if item.from_self {
                         surface::MessageSide::Own
                     } else {
@@ -1466,36 +1441,218 @@ impl XbabelHubView {
                                 .child(body_text),
                         );
                     }
+                    let mut reactions: Vec<(String, usize)> = Vec::new();
                     for part in &line.parts {
-                        if let xbabel_core::MessagePart::CodeBlock { .. } = part {
-                            let shown = open_blocks.get(block_at);
-                            block_at += 1;
-                            let source = shown
-                                .map(|block| block.copy_source.as_str())
-                                .unwrap_or("");
-                            let language = shown.and_then(|block| block.language.as_deref());
-                            let clipboard_text = shown
-                                .map(|block| self.hub.code_block_clipboard_text(block).to_string())
-                                .unwrap_or_default();
-                            let copy_key = format!("code-block-copy-{conversation_id}-{block_at}");
-                            let is_copied = copied_block_id.as_deref() == Some(copy_key.as_str());
-                            body_col = body_col.child(code_block_card_el(
-                                CodeBlockCardProps {
-                                    source,
-                                    language,
-                                    fallback_language: code_fallback_lang,
-                                    copy_label: code_copy_label,
-                                    copied_label: code_copied_label,
-                                    copied: is_copied,
-                                    copy_key,
-                                    clipboard_text,
-                                },
-                                cx,
-                            ));
+                        match part {
+                            xbabel_core::MessagePart::CodeBlock { .. } => {
+                                let shown = open_blocks.get(block_at);
+                                block_at += 1;
+                                let source = shown
+                                    .map(|block| block.copy_source.as_str())
+                                    .unwrap_or("");
+                                let language = shown.and_then(|block| block.language.as_deref());
+                                let clipboard_text = shown
+                                    .map(|block| {
+                                        self.hub.code_block_clipboard_text(block).to_string()
+                                    })
+                                    .unwrap_or_default();
+                                let copy_key =
+                                    format!("code-block-copy-{conversation_id}-{block_at}");
+                                let is_copied =
+                                    copied_block_id.as_deref() == Some(copy_key.as_str());
+                                body_col = body_col.child(code_block_card_el(
+                                    CodeBlockCardProps {
+                                        source,
+                                        language,
+                                        fallback_language: code_fallback_lang,
+                                        copy_label: code_copy_label,
+                                        copied_label: code_copied_label,
+                                        copied: is_copied,
+                                        copy_key,
+                                        clipboard_text,
+                                    },
+                                    cx,
+                                ));
+                            }
+                            xbabel_core::MessagePart::Image { url, alt } => {
+                                match self.chat_media.get(url) {
+                                    Some(ChatMediaItem::Ready(image)) => {
+                                        body_col = body_col.child(
+                                            div()
+                                                .pt(px(2.))
+                                                .child(
+                                                    img(ImageSource::Image(image.clone()))
+                                                        .max_w(px(360.))
+                                                        .max_h(px(260.))
+                                                        .object_fit(ObjectFit::Contain)
+                                                        .rounded(px(8.)),
+                                                ),
+                                        );
+                                    }
+                                    Some(ChatMediaItem::Failed) => {
+                                        let fallback = if alt.is_empty() {
+                                            format!("🖼 {}", url)
+                                        } else {
+                                            format!("🖼 {alt}")
+                                        };
+                                        body_col = body_col.child(Self::shell_text(meta, fallback));
+                                    }
+                                    None => {
+                                        let loading = if alt.is_empty() {
+                                            "🖼 …".to_string()
+                                        } else {
+                                            format!("🖼 {alt} …")
+                                        };
+                                        body_col = body_col.child(
+                                            div()
+                                                .px(px(10.))
+                                                .py(px(6.))
+                                                .rounded(px(8.))
+                                                .bg(elevated_bg)
+                                                .border_1()
+                                                .border_color(border_default)
+                                                .child(Self::shell_text(meta, loading)),
+                                        );
+                                    }
+                                }
+                            }
+                            xbabel_core::MessagePart::Gif { url, title } => {
+                                match self.chat_media.get(url) {
+                                    Some(ChatMediaItem::Ready(image)) => {
+                                        body_col = body_col.child(
+                                            div()
+                                                .pt(px(2.))
+                                                .child(
+                                                    img(ImageSource::Image(image.clone()))
+                                                        .max_w(px(320.))
+                                                        .max_h(px(240.))
+                                                        .object_fit(ObjectFit::Contain)
+                                                        .rounded(px(8.)),
+                                                ),
+                                        );
+                                    }
+                                    Some(ChatMediaItem::Failed) | None => {
+                                        let label = if title.is_empty() {
+                                            "GIF …".to_string()
+                                        } else {
+                                            format!("GIF · {title}")
+                                        };
+                                        body_col = body_col.child(
+                                            div()
+                                                .px(px(10.))
+                                                .py(px(6.))
+                                                .rounded(px(8.))
+                                                .bg(elevated_bg)
+                                                .border_1()
+                                                .border_color(border_default)
+                                                .child(Self::shell_text(meta, label)),
+                                        );
+                                    }
+                                }
+                            }
+                            xbabel_core::MessagePart::File { name, url } => {
+                                if is_image_filename(name)
+                                    && let Some(ChatMediaItem::Ready(image)) =
+                                        self.chat_media.get(url)
+                                {
+                                    body_col = body_col.child(
+                                        div().pt(px(2.)).child(
+                                            img(ImageSource::Image(image.clone()))
+                                                .max_w(px(360.))
+                                                .max_h(px(260.))
+                                                .object_fit(ObjectFit::Contain)
+                                                .rounded(px(8.)),
+                                        ),
+                                    );
+                                }
+                                let chip_label = format!("📎 {name}");
+                                body_col = body_col.child(
+                                    h_flex()
+                                        .items_center()
+                                        .gap(px(6.))
+                                        .px(px(8.))
+                                        .py(px(4.))
+                                        .rounded(px(6.))
+                                        .bg(elevated_bg)
+                                        .border_1()
+                                        .border_color(border_default)
+                                        .child(Self::shell_text(meta, chip_label)),
+                                );
+                            }
+                            xbabel_core::MessagePart::AdaptiveCard {
+                                card_id,
+                                content_json,
+                            } => {
+                                let lines = summarize_adaptive_card(content_json);
+                                let mut card_box = v_flex()
+                                    .gap(px(4.))
+                                    .px(px(12.))
+                                    .py(px(8.))
+                                    .max_w(px(520.))
+                                    .rounded(px(8.))
+                                    .bg(elevated_bg)
+                                    .border_1()
+                                    .border_color(border_default);
+                                if lines.is_empty() {
+                                    card_box = card_box.child(Self::shell_text(
+                                        meta,
+                                        format!("Card · {card_id}"),
+                                    ));
+                                } else {
+                                    for (idx, text) in lines.into_iter().enumerate() {
+                                        card_box = card_box.child(
+                                            div()
+                                                .text_size(px(if idx == 0 { 13. } else { 12.5 }))
+                                                .font_weight(if idx == 0 {
+                                                    FontWeight::SEMIBOLD
+                                                } else {
+                                                    FontWeight::NORMAL
+                                                })
+                                                .text_color(if idx == 0 {
+                                                    text_primary
+                                                } else {
+                                                    text_secondary
+                                                })
+                                                .child(text),
+                                        );
+                                    }
+                                }
+                                body_col = body_col.child(card_box);
+                            }
+                            xbabel_core::MessagePart::Reaction { key, .. } => {
+                                let emoji = format_reaction_emoji(key);
+                                if let Some((_, count)) =
+                                    reactions.iter_mut().find(|(existing, _)| *existing == emoji)
+                                {
+                                    *count += 1;
+                                } else {
+                                    reactions.push((emoji, 1));
+                                }
+                            }
                         }
                     }
-                    if !parts.is_empty() {
-                        body_col = body_col.child(Self::shell_text(meta, parts));
+                    if !reactions.is_empty() {
+                        let mut strip = h_flex().flex_wrap().gap(px(6.)).pt(px(2.));
+                        for (emoji, count) in reactions {
+                            let pill = if count > 1 {
+                                format!("{emoji} {count}")
+                            } else {
+                                emoji
+                            };
+                            strip = strip.child(
+                                div()
+                                    .px(px(8.))
+                                    .py(px(2.))
+                                    .rounded_full()
+                                    .bg(elevated_bg)
+                                    .border_1()
+                                    .border_color(border_default)
+                                    .text_size(px(12.))
+                                    .text_color(text_primary)
+                                    .child(pill),
+                            );
+                        }
+                        body_col = body_col.child(strip);
                     }
                     let mut row = h_flex()
                         .w_full()
@@ -1722,12 +1879,14 @@ impl XbabelHubView {
                                             .on_click(cx.listener(|this, _, window, cx| {
                                                 this.chat_draft.update(cx, |input, cx| {
                                                     let cur = input.value().to_string();
-                                                    let next = if cur.is_empty() {
-                                                        "```\n\n```".to_string()
-                                                    } else {
-                                                        format!("{cur}\n```\n\n```")
-                                                    };
+                                                    let (next, cursor_line) =
+                                                        insert_code_fence(&cur);
                                                     input.set_value(next, window, cx);
+                                                    input.set_cursor_position(
+                                                        Position::new(cursor_line, 0),
+                                                        window,
+                                                        cx,
+                                                    );
                                                 });
                                                 cx.notify();
                                             }))

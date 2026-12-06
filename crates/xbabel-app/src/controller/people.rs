@@ -4170,6 +4170,7 @@ mod tests {
                     title: "Cam".into(),
                     unread_count: 0,
                     latest_line: "earlier".into(),
+                    latest_from_self: false,
                     presence: None,
                     direct_participant_email: Some("cam@contoso.example".into()),
                     direct_participant_id: Some("cam-org".into()),

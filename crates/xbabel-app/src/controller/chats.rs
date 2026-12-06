@@ -2330,6 +2330,56 @@ impl HubController {
         block.copy_source.as_str()
     }
 
+    /// Trigger non-blocking fetches for any inline images or GIFs on the open thread.
+    pub fn request_open_thread_media(&self) {
+        let Some(thread) = &self.open_thread else {
+            return;
+        };
+        let account_id = self
+            .conversation_for(&thread.conversation_id)
+            .map(|c| &c.account_id)
+            .or_else(|| {
+                self.cached_channels
+                    .iter()
+                    .find(|c| c.id == thread.conversation_id)
+                    .map(|c| &c.account_id)
+            })
+            .or(self.selected_conversation_account.as_ref());
+        let Some(account_id) = account_id else {
+            return;
+        };
+        let Some(provider) = self
+            .chat_providers
+            .iter()
+            .find(|provider| provider.account_id() == account_id)
+        else {
+            return;
+        };
+        for line in &thread.lines {
+            for part in &line.parts {
+                match part {
+                    xbabel_core::MessagePart::Image { url, .. }
+                    | xbabel_core::MessagePart::Gif { url, .. } => {
+                        let _ = provider.begin_media_fetch(url);
+                    }
+                    xbabel_core::MessagePart::File { name, url } if is_image_filename(name) => {
+                        let _ = provider.begin_media_fetch(url);
+                    }
+                    _ => {}
+                }
+            }
+        }
+    }
+
+    /// Drain finished background media fetches from all connected chat providers.
+    pub fn take_loaded_chat_media(&self) -> Vec<(String, Result<Vec<u8>, String>)> {
+        let mut out = Vec::new();
+        for provider in &self.chat_providers {
+            out.extend(provider.take_fetched_media());
+        }
+        out
+    }
+
     pub fn open_thread(&self) -> Option<&OpenThread> {
         self.open_thread.as_ref()
     }
@@ -3100,6 +3150,7 @@ impl HubController {
             let _ = provider.begin_direct_presence(&participant_id);
         }
         self.remember_open_row();
+        self.request_open_thread_media();
         Ok(())
     }
 
@@ -3159,6 +3210,7 @@ impl HubController {
             lines,
         });
         self.remember_open_row();
+        self.request_open_thread_media();
         self.chat_error = None;
         Ok(())
     }
@@ -3201,6 +3253,7 @@ impl HubController {
             self.chat_error = Some(err.message.clone());
             return Err(err);
         }
+        let split = xbabel_core::split_message_code_blocks(text);
         let sent_line = ChatLine {
             id: format!(
                 "local-{}",
@@ -3214,8 +3267,8 @@ impl HubController {
                             .map_or(0, Vec::len)
                     })
             ),
-            body: text.to_string(),
-            parts: Vec::new(),
+            body: split.text.trim().to_string(),
+            parts: split.code_blocks,
             edited: false,
             deleted: false,
             from_self: true,
@@ -5528,6 +5581,139 @@ pub fn composer_text_on_enter(shift: bool, value: &str) -> Option<String> {
         None
     } else {
         Some(trimmed.to_owned())
+    }
+}
+
+/// Insert a fenced code block template and return `(updated_text, cursor_line_0_based)`
+/// pointing to the empty line inside the fences.
+pub fn insert_code_fence(current: &str) -> (String, u32) {
+    if current.is_empty() {
+        ("```\n\n```".to_string(), 1)
+    } else {
+        let prefix = if current.ends_with('\n') {
+            current.to_string()
+        } else {
+            format!("{current}\n")
+        };
+        let cursor_line = prefix.bytes().filter(|&b| b == b'\n').count() as u32 + 1;
+        (format!("{prefix}```\n\n```"), cursor_line)
+    }
+}
+
+/// True when a file attachment name has a raster image extension that GPUI can render inline.
+pub fn is_image_filename(name: &str) -> bool {
+    let lower = name.to_ascii_lowercase();
+    lower.ends_with(".png")
+        || lower.ends_with(".jpg")
+        || lower.ends_with(".jpeg")
+        || lower.ends_with(".gif")
+        || lower.ends_with(".webp")
+}
+
+/// Map Teams/chat reaction keys (`heart`, `like`, …) to unicode emojis.
+pub fn format_reaction_emoji(key: &str) -> String {
+    match key.trim().to_ascii_lowercase().as_str() {
+        "like" | "thumbsup" | "+1" => "👍".into(),
+        "heart" | "love" => "❤️".into(),
+        "laugh" | "joy" => "😂".into(),
+        "surprised" | "wow" => "😮".into(),
+        "sad" | "cry" => "😢".into(),
+        "angry" => "😡".into(),
+        "yes" | "check" => "✅".into(),
+        "no" => "❌".into(),
+        "eyes" => "👀".into(),
+        "tada" | "party" => "🎉".into(),
+        "fire" => "🔥".into(),
+        other => other.to_string(),
+    }
+}
+
+/// Extract concise human-readable lines from an Adaptive Card JSON payload.
+pub fn summarize_adaptive_card(content_json: &str) -> Vec<String> {
+    let Ok(val) = serde_json::from_str::<serde_json::Value>(content_json) else {
+        return Vec::new();
+    };
+    let mut lines = Vec::new();
+    collect_card_text(&val, &mut lines);
+    lines
+}
+
+fn strip_inline_html_tags(raw: &str) -> String {
+    let mut out = String::with_capacity(raw.len());
+    let mut in_tag = false;
+    for ch in raw.chars() {
+        match ch {
+            '<' => in_tag = true,
+            '>' if in_tag => in_tag = false,
+            _ if !in_tag => out.push(ch),
+            _ => {}
+        }
+    }
+    out.trim().to_string()
+}
+
+fn collect_card_text(node: &serde_json::Value, out: &mut Vec<String>) {
+    if out.len() >= 10 {
+        return;
+    }
+    match node {
+        serde_json::Value::Object(map) => {
+            if let Some(title) = map.get("title").and_then(serde_json::Value::as_str) {
+                let t = strip_inline_html_tags(title);
+                if !t.is_empty() && !out.iter().any(|existing| existing == &t) {
+                    out.push(t);
+                }
+            }
+            if let Some(text) = map.get("text").and_then(serde_json::Value::as_str) {
+                let t = strip_inline_html_tags(text);
+                if !t.is_empty() && !out.iter().any(|existing| existing == &t) {
+                    out.push(t);
+                }
+            }
+            if let Some(inlines) = map.get("inlines").and_then(serde_json::Value::as_array) {
+                let mut combined = String::new();
+                for run in inlines {
+                    if let Some(s) = run
+                        .as_str()
+                        .or_else(|| run.get("text").and_then(serde_json::Value::as_str))
+                    {
+                        combined.push_str(s);
+                    }
+                }
+                let cleaned = strip_inline_html_tags(&combined);
+                if !cleaned.is_empty() && !out.iter().any(|existing| existing == &cleaned) {
+                    out.push(cleaned);
+                }
+            }
+            if let Some(facts) = map.get("facts").and_then(serde_json::Value::as_array) {
+                for fact in facts {
+                    let k = fact
+                        .get("title")
+                        .and_then(serde_json::Value::as_str)
+                        .unwrap_or("")
+                        .trim();
+                    let v = fact
+                        .get("value")
+                        .and_then(serde_json::Value::as_str)
+                        .unwrap_or("")
+                        .trim();
+                    if !k.is_empty() && !v.is_empty() {
+                        out.push(format!("{k}: {v}"));
+                    }
+                }
+            }
+            for key in ["body", "items", "columns", "card"] {
+                if let Some(child) = map.get(key) {
+                    collect_card_text(child, out);
+                }
+            }
+        }
+        serde_json::Value::Array(items) => {
+            for item in items {
+                collect_card_text(item, out);
+            }
+        }
+        _ => {}
     }
 }
 
@@ -9128,6 +9314,7 @@ mod tests {
             title: title.into(),
             unread_count: 0,
             latest_line: String::new(),
+            latest_from_self: false,
             presence: None,
             direct_participant_email: None,
             direct_participant_id: None,
@@ -9162,6 +9349,7 @@ mod tests {
             title: title.into(),
             unread_count: 0,
             latest_line: String::new(),
+            latest_from_self: false,
             presence: None,
             direct_participant_email: None,
             direct_participant_id: None,
@@ -9267,6 +9455,7 @@ mod tests {
             title: title.into(),
             unread_count: 0,
             latest_line: String::new(),
+            latest_from_self: false,
             presence: None,
             direct_participant_email: None,
             direct_participant_id: None,
@@ -9319,6 +9508,7 @@ mod tests {
             title: title.into(),
             unread_count: 0,
             latest_line: String::new(),
+            latest_from_self: false,
             presence: None,
             direct_participant_email: None,
             direct_participant_id: None,
@@ -9403,6 +9593,7 @@ mod tests {
                 title: title.into(),
                 unread_count: unread,
                 latest_line: latest.into(),
+                latest_from_self: false,
                 presence: None,
                 direct_participant_email: None,
                 direct_participant_id: None,
@@ -9576,6 +9767,7 @@ mod tests {
                     title: "Ada".into(),
                     unread_count: 1,
                     latest_line: "from ada".into(),
+                    latest_from_self: false,
                     presence: None,
                     direct_participant_email: None,
                     direct_participant_id: None,
@@ -10427,6 +10619,7 @@ mod tests {
             title: title.into(),
             unread_count: 0,
             latest_line: String::new(),
+            latest_from_self: false,
             presence: None,
             direct_participant_email: None,
             direct_participant_id: None,
@@ -10471,6 +10664,7 @@ mod tests {
             title: "Ada".into(),
             unread_count: 0,
             latest_line: String::new(),
+            latest_from_self: false,
             presence: None,
             direct_participant_email: None,
             direct_participant_id: None,
@@ -10539,6 +10733,7 @@ mod tests {
                     title: "Ada".into(),
                     unread_count: 0,
                     latest_line: String::new(),
+                    latest_from_self: false,
                     presence: None,
                     direct_participant_email: None,
                     direct_participant_id: None,
@@ -11048,6 +11243,7 @@ mod tests {
             title: "Family".into(),
             unread_count: 0,
             latest_line: String::new(),
+            latest_from_self: false,
             presence: None,
             direct_participant_email: None,
             direct_participant_id: None,
@@ -11083,6 +11279,7 @@ mod tests {
             title: id.into(),
             unread_count: 0,
             latest_line: String::new(),
+            latest_from_self: false,
             presence: None,
             direct_participant_email: None,
             direct_participant_id: None,
@@ -11162,6 +11359,7 @@ mod tests {
             title: id.into(),
             unread_count: 0,
             latest_line: String::new(),
+            latest_from_self: false,
             presence: None,
             direct_participant_email: None,
             direct_participant_id: None,
@@ -12957,5 +13155,76 @@ mod tests {
             unread_count,
             latest_line: String::new(),
         }
+    }
+
+    #[test]
+    fn sending_fenced_code_exposes_code_block_immediately_on_open_thread() {
+        let (mut hub, org) = hub_with_org_call_and_chats();
+        hub.attach_org_library_chat(
+            TeamsOrgLibraryChat::connected(
+                org.clone(),
+                vec![ConversationSummary {
+                    id: "c1".into(),
+                    account_id: org,
+                    context: ContextKind::Work,
+                    kind: ConversationKind::Direct,
+                    title: "Ada".into(),
+                    unread_count: 0,
+                    latest_line: String::new(),
+                    latest_from_self: false,
+                    presence: None,
+                    direct_participant_email: None,
+                    direct_participant_id: None,
+                }],
+            )
+            .with_conversation_messages("c1", Vec::new(), 1_000),
+        );
+        hub.refresh_live_inbox();
+        hub.open_conversation("c1").expect("open");
+
+        hub.send_conversation_text("c1", "Check\n```rust\nlet x = 1;\n```")
+            .expect("send");
+
+        let blocks = hub.open_code_blocks();
+        assert_eq!(blocks.len(), 1);
+        assert_eq!(blocks[0].language.as_deref(), Some("rust"));
+        assert_eq!(blocks[0].copy_source, "let x = 1;");
+    }
+
+    #[test]
+    fn insert_code_fence_targets_empty_line_inside_fence() {
+        assert_eq!(insert_code_fence(""), ("```\n\n```".to_string(), 1));
+        assert_eq!(
+            insert_code_fence("Look"),
+            ("Look\n```\n\n```".to_string(), 2)
+        );
+    }
+
+    #[test]
+    fn reaction_emoji_maps_teams_keys_to_unicode() {
+        assert_eq!(format_reaction_emoji("heart"), "❤️");
+        assert_eq!(format_reaction_emoji("like"), "👍");
+        assert_eq!(format_reaction_emoji("laugh"), "😂");
+    }
+
+    #[test]
+    fn adaptive_card_summary_extracts_text_blocks_and_facts() {
+        let card = r#"{"type":"AdaptiveCard","body":[{"type":"TextBlock","text":"Install GitHub"},{"type":"FactSet","facts":[{"title":"Repo","value":"xbabel"}]}]}"#;
+        assert_eq!(
+            summarize_adaptive_card(card),
+            vec!["Install GitHub".to_string(), "Repo: xbabel".to_string()]
+        );
+    }
+
+    #[test]
+    fn adaptive_card_summary_strips_mention_html_and_joins_rich_text_inlines() {
+        let card = r#"{"type":"AdaptiveCard","body":[{"type":"TextBlock","text":"Hi <span itemtype=\"http://schema.skype.com/Mention\">Jo Example</span> 👋"},{"type":"RichTextBlock","inlines":[{"type":"TextRun","text":"Run "},{"type":"TextRun","text":"@GitHub subscribe"}]}]}"#;
+        assert_eq!(
+            summarize_adaptive_card(card),
+            vec![
+                "Hi Jo Example 👋".to_string(),
+                "Run @GitHub subscribe".to_string()
+            ]
+        );
     }
 }

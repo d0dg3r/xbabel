@@ -24,11 +24,12 @@ use controller::{
     InterfaceLanguage, MeetingLinkChoice, OnboardingProviderKind, PaletteItem, PaletteOutcome,
     RailIcon, SettingsAccountAction, SettingsAccountStatus, SettingsArea, SettingsAreaEntry,
     SettingsField, SettingsPageShape, SettingsStudioCard, SettingsStudioPaneMode, TopbarLivePill,
-    composer_text_on_enter, local_day_changed,
+    composer_text_on_enter, format_reaction_emoji, insert_code_fence, is_image_filename,
+    local_day_changed, summarize_adaptive_card,
 };
 use gpui_kit::component::{
     StyledExt as _, h_flex,
-    input::{Input, InputEvent, InputState, Textarea, TextareaState},
+    input::{Input, InputEvent, InputState, Position, Textarea, TextareaState},
     v_flex,
 };
 use gpui_kit::prelude::FluentBuilder as _;
@@ -187,6 +188,29 @@ struct XbabelHubView {
     audio_popover_open: bool,
     copied_code_block_id: Option<String>,
     directory_search_generation: u64,
+    chat_media: std::collections::HashMap<String, ChatMediaItem>,
+}
+
+#[derive(Clone)]
+pub(crate) enum ChatMediaItem {
+    Ready(std::sync::Arc<Image>),
+    Failed,
+}
+
+fn detect_image_format(bytes: &[u8]) -> Option<ImageFormat> {
+    if bytes.starts_with(b"\x89PNG\r\n\x1a\n") {
+        Some(ImageFormat::Png)
+    } else if bytes.starts_with(&[0xFF, 0xD8, 0xFF]) {
+        Some(ImageFormat::Jpeg)
+    } else if bytes.starts_with(b"GIF87a") || bytes.starts_with(b"GIF89a") {
+        Some(ImageFormat::Gif)
+    } else if bytes.len() >= 12 && &bytes[0..4] == b"RIFF" && &bytes[8..12] == b"WEBP" {
+        Some(ImageFormat::Webp)
+    } else if bytes.starts_with(b"BM") {
+        Some(ImageFormat::Bmp)
+    } else {
+        None
+    }
 }
 
 impl XbabelHubView {
@@ -228,6 +252,7 @@ impl XbabelHubView {
             cx.new(|cx| InputState::new(window, cx).placeholder("https://zoom.us/j/..."));
         let chat_draft = cx.new(|cx| {
             TextareaState::new(window, cx)
+                .auto_grow(1, 8)
                 .submit_on_enter(true)
                 .placeholder(hub.chats_draft_placeholder())
         });
@@ -245,6 +270,7 @@ impl XbabelHubView {
         );
         let call_chat_draft = cx.new(|cx| {
             TextareaState::new(window, cx)
+                .auto_grow(1, 8)
                 .submit_on_enter(true)
                 .placeholder(hub.chats_draft_placeholder())
         });
@@ -555,6 +581,7 @@ impl XbabelHubView {
             audio_popover_open: false,
             copied_code_block_id: None,
             directory_search_generation: 0,
+            chat_media: std::collections::HashMap::new(),
         };
 
         if view.hub.sync_clock_has_calendar_or_mail() {
@@ -631,7 +658,9 @@ impl XbabelHubView {
                         }
                         view.hub.request_missing_direct_presence();
                         let presence_changed = view.hub.apply_background_direct_presence();
-                        if inbox_changed || directory_changed || presence_changed {
+                        view.hub.request_open_thread_media();
+                        let media_changed = view.apply_background_chat_media();
+                        if inbox_changed || directory_changed || presence_changed || media_changed {
                             cx.notify();
                         }
                         if view.hub.active_stage().is_some()
@@ -705,6 +734,28 @@ impl XbabelHubView {
         .detach();
 
         view
+    }
+
+    fn apply_background_chat_media(&mut self) -> bool {
+        let fetched = self.hub.take_loaded_chat_media();
+        if fetched.is_empty() {
+            return false;
+        }
+        let mut changed = false;
+        for (url, result) in fetched {
+            let item = match result {
+                Ok(bytes) => match detect_image_format(&bytes) {
+                    Some(format) => ChatMediaItem::Ready(std::sync::Arc::new(
+                        Image::from_bytes(format, bytes),
+                    )),
+                    None => ChatMediaItem::Failed,
+                },
+                Err(_) => ChatMediaItem::Failed,
+            };
+            self.chat_media.insert(url, item);
+            changed = true;
+        }
+        changed
     }
 
     fn schedule_directory_search(&mut self, cx: &mut Context<Self>, immediate: bool) {

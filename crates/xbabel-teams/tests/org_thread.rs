@@ -545,6 +545,7 @@ async fn org_live_send_with_mention_posts_the_mention_property() {
                         "lastMessage": { "content": "hi", "imdisplayname": "Ada" }
                     }]
                 }),
+                json!({ "value": [] }),
                 json!({ "OriginalArrivalTime": "1000" }),
             ]
             .into(),
@@ -616,6 +617,7 @@ async fn org_live_send_gif_posts_the_gif_body() {
                         "lastMessage": { "content": "hi", "imdisplayname": "Ada" }
                     }]
                 }),
+                json!({ "value": [] }),
                 json!({ "OriginalArrivalTime": "1000" }),
             ]
             .into(),
@@ -682,6 +684,7 @@ async fn org_profile_photo_fetch_is_the_conversation_image() {
                         "lastMessage": { "content": "hi", "imdisplayname": "Ada" }
                     }]
                 }),
+                json!({ "value": [] }),
                 json!({ "contentBase64": "abc" }),
             ]
             .into(),
@@ -811,6 +814,7 @@ async fn org_live_read_receipts_read_the_horizons() {
                         "lastMessage": { "content": "hi", "imdisplayname": "Ada" }
                     }]
                 }),
+                json!({ "value": [] }),
                 json!({
                     "consumptionhorizons": [{
                         "id": "8:orgid:ada",
@@ -881,6 +885,7 @@ async fn org_live_reply_posts_the_message_reference() {
                         "lastMessage": { "content": "hi", "imdisplayname": "Ada" }
                     }]
                 }),
+                json!({ "value": [] }),
                 json!({ "OriginalArrivalTime": "1000" }),
             ]
             .into(),
@@ -950,6 +955,7 @@ async fn org_live_link_preview_reads_the_title() {
                         "lastMessage": { "content": "hi", "imdisplayname": "Ada" }
                     }]
                 }),
+                json!({ "value": [] }),
                 json!({
                     "target_url": "https://example.test/a",
                     "title": "Example"
@@ -982,5 +988,38 @@ async fn org_live_link_preview_reads_the_title() {
     assert!(
         urls.iter().any(|url| url.contains("/urlp/v1/url/info")),
         "link preview must call urlp, got {urls:?}"
+    );
+}
+
+#[tokio::test]
+async fn org_send_fenced_code_posts_pre_code_html() {
+    let transport = Canned {
+        answers: Mutex::new(vec![json!({ "OriginalArrivalTime": "3000" })].into()),
+        requests: Mutex::new(Vec::new()),
+    };
+
+    send_org_text(
+        &transport,
+        "19:ada_me@unq.gbl.spaces",
+        "Look\n```python\nprint(1 < 2)\n```",
+        "Arbeit",
+        "emea",
+    )
+    .await
+    .expect("fenced code send");
+
+    let requests = transport.requests.lock().unwrap().clone();
+    let content = requests[0]
+        .body
+        .as_ref()
+        .and_then(|b| b["content"].as_str())
+        .unwrap_or("");
+    assert!(
+        content.contains("<pre class=\"language-python\"><code>print(1 &lt; 2)</code></pre>"),
+        "expected native Teams pre/code HTML, got {content:?}"
+    );
+    assert!(
+        content.contains("Look") && !content.contains("```"),
+        "surrounding text should remain without raw fences, got {content:?}"
     );
 }

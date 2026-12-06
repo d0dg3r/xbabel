@@ -1089,3 +1089,134 @@ fn personal_library_chat_knows_when_the_last_message_arrived() {
         Some(1_796_119_200)
     );
 }
+
+#[tokio::test]
+async fn personal_conversation_with_is_read_false_counts_as_unread() {
+    let transport = Canned {
+        answers: Mutex::new(
+            vec![json!({
+                "chats": [
+                    {
+                        "id": "19:unread@thread.v2",
+                        "isOneOnOne": true,
+                        "title": "Jo Example",
+                        "isRead": false,
+                        "lastMessage": { "content": "Hoi" }
+                    },
+                    {
+                        "id": "19:read@thread.v2",
+                        "isOneOnOne": true,
+                        "title": "Mia Keller",
+                        "isRead": true,
+                        "lastMessage": { "content": "Ok" }
+                    }
+                ],
+                "metadata": { "syncToken": "x" }
+            })]
+            .into(),
+        ),
+        requests: Mutex::new(Vec::new()),
+    };
+
+    let summaries = list_personal_conversations(
+        &transport,
+        &AccountId("teams-personal".into()),
+        "8:live:me",
+    )
+    .await
+    .expect("Personal list");
+
+    assert_eq!(summaries[0].unread_count, 1);
+    assert_eq!(summaries[1].unread_count, 0);
+}
+
+#[test]
+fn personal_library_chat_reads_camel_case_original_arrival_time() {
+    let runtime = tokio::runtime::Builder::new_multi_thread()
+        .enable_all()
+        .build()
+        .expect("tokio runtime");
+    let transport = SharedCanned::ok(vec![json!({
+        "chats": [{
+            "id": "19:uni01_camel@thread.v2",
+            "isOneOnOne": true,
+            "title": "Jo Example",
+            "lastMessage": {
+                "content": "Hoi!",
+                "originalArrivalTime": "2026-12-06T01:40:08.0520000Z"
+            }
+        }],
+        "metadata": { "syncToken": "tok-1" }
+    })]);
+    let live = PersonalChatsvcPageFetchTransport::new(transport);
+    let provider =
+        TeamsPersonalLibraryChat::connected(AccountId("teams-personal".into()), Vec::new())
+            .with_live_page_fetch(runtime.handle().clone(), Arc::new(live));
+
+    provider.list_conversations().expect("live list");
+
+    assert_eq!(
+        provider.latest_message_epoch_secs("19:uni01_camel@thread.v2"),
+        Some(1_796_521_208)
+    );
+}
+
+#[tokio::test]
+async fn personal_untitled_direct_resolves_name_from_short_profile_when_i_sent_last() {
+    let transport = SharedCanned::ok(vec![
+        json!({
+            "chats": [{
+                "id": "19:uni01_other@thread.v2",
+                "isOneOnOne": true,
+                "title": "",
+                "isLastMessageFromMe": true,
+                "lastMessage": {
+                    "content": "hi",
+                    "imdisplayname": "Me Myself",
+                    "from": "https://teams.live.com/api/chatsvc/consumer/v1/users/ME/contacts/8:live:me"
+                },
+                "members": [
+                    { "mri": "8:live:me", "objectId": "me" },
+                    { "mri": "8:live:.cid.other", "objectId": "other" }
+                ]
+            }],
+            "metadata": { "syncToken": "x" }
+        }),
+        json!({
+            "value": [{
+                "mri": "8:live:.cid.other",
+                "displayName": "Ada Personal",
+                "userPrincipalName": "ada@example.net"
+            }]
+        }),
+    ]);
+
+    let summaries = list_personal_conversations(
+        transport.clone(),
+        &AccountId("teams-personal".into()),
+        "8:live:me",
+    )
+    .await
+    .expect("Personal list");
+
+    assert_eq!(summaries[0].title, "Ada Personal");
+    assert_eq!(
+        summaries[0].direct_participant_email.as_deref(),
+        Some("ada@example.net")
+    );
+    let requests = transport.requests.lock().unwrap();
+    let profile_req = requests
+        .iter()
+        .find(|req| req.url.contains("/api/mt/beta/users/fetchShortProfile"))
+        .expect("untitled Personal Direct must query fetchShortProfile");
+    assert!(
+        profile_req.url.contains("ggEnabled=true"),
+        "Personal fetchShortProfile requires ggEnabled=true to resolve TFL consumers, got {}",
+        profile_req.url
+    );
+    assert_eq!(
+        profile_req.body,
+        Some(json!(["8:live:.cid.other"])),
+        "Personal fetchShortProfile with ggEnabled=true requires full 8: MRIs"
+    );
+}

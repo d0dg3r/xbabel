@@ -331,6 +331,9 @@ pub struct HubController {
     /// Accounts whose SPA refresh token expired (`AADSTS700084`). The sign-in window stays up
     /// until a chat list succeeds, because the Teams URL still looks connected.
     teams_spa_reauth: HashSet<AccountId>,
+    /// The sign-in window was opened because the browser was missing. A connected page must
+    /// not close it, or the next gap starts the browser again.
+    teams_browser_hold: HashSet<AccountId>,
     /// One window mode per Account. Absent means windowless.
     teams_window: HashMap<AccountId, session_lifecycle::TeamsWindow>,
     /// Accounts whose Chat / Presence / Call come from the library Provider (not page bridge).
@@ -420,7 +423,8 @@ pub use chats::CallNoiseOption;
 pub use chats::MessagePlacement;
 pub use chats::{
     CallActions, CallAudioPopoverState, CallStageLayout, CallStageViewModel, ChatTriageTab,
-    InspectorQuickAction, composer_text_on_enter,
+    InspectorQuickAction, composer_text_on_enter, format_reaction_emoji, insert_code_fence,
+    is_image_filename, summarize_adaptive_card,
 };
 #[cfg(test)]
 pub use chats::{CallRemoteTile, CallSharedScreenStage};
@@ -601,6 +605,7 @@ impl HubController {
             live_teams_rx: None,
             teams_msal_persisted: HashSet::new(),
             teams_spa_reauth: HashSet::new(),
+            teams_browser_hold: HashSet::new(),
             teams_window: HashMap::new(),
             library_chat_accounts: HashSet::new(),
             library_presence_accounts: HashSet::new(),
@@ -971,6 +976,7 @@ mod tests {
             title: id.into(),
             unread_count: unread,
             latest_line: String::new(),
+            latest_from_self: false,
             presence: None,
             direct_participant_email: None,
             direct_participant_id: None,
@@ -1016,6 +1022,7 @@ mod tests {
             title: id.into(),
             unread_count: unread,
             latest_line: String::new(),
+            latest_from_self: false,
             presence: None,
             direct_participant_email: None,
             direct_participant_id: None,
@@ -1173,6 +1180,7 @@ mod tests {
             title: "Family".into(),
             unread_count: 0,
             latest_line: String::new(),
+            latest_from_self: false,
             presence: None,
             direct_participant_email: None,
             direct_participant_id: None,

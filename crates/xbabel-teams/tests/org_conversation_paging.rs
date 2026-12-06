@@ -1059,6 +1059,7 @@ async fn org_direct_keeps_the_other_name_when_i_sent_last() {
     });
     let transport = SharedScript::new(vec![
         (200, json!({ "conversations": [row], "_metadata": {} })),
+        empty_short_profile(),
         (
             200,
             json!({
@@ -1233,4 +1234,261 @@ async fn org_untitled_direct_keeps_its_name_when_another_profile_lookup_fails() 
         .expect("ada")
         .title;
     assert_eq!(ada_title, "Ada Lovelace");
+}
+
+#[tokio::test]
+async fn org_direct_without_members_gets_email_and_title_from_roster_profile() {
+    let mut row = direct("19:ada_me@unq.gbl.spaces", "");
+    row["lastMessage"] = json!({
+        "content": "hi",
+        "from": "https://teams.cloud.microsoft/api/chatsvc/emea/v1/users/ME/contacts/8:orgid:me"
+    });
+    let transport = SharedScript::new(vec![
+        (200, json!({ "conversations": [row], "_metadata": {} })),
+        (
+            200,
+            json!({"value": [{
+                "mri": "8:orgid:ada",
+                "objectId": "ada",
+                "displayName": "Ada Lovelace",
+                "email": "ada@example.com"
+            }]}),
+        ),
+    ]);
+
+    let provider = TeamsOrgLibraryChat::fetch_with_transport(
+        transport,
+        AccountId("teams-org".into()),
+        "emea",
+        "8:orgid:me",
+    )
+    .await
+    .expect("first Org page");
+
+    let listed = provider.list_conversations().expect("page 1");
+    assert_eq!(listed[0].title, "Ada Lovelace");
+    assert_eq!(listed[0].direct_participant_id.as_deref(), Some("ada"));
+    assert_eq!(
+        listed[0].direct_participant_email.as_deref(),
+        Some("ada@example.com")
+    );
+}
+
+#[tokio::test]
+async fn org_untitled_federated_direct_falls_back_to_fetch_federated() {
+    let mut row = direct("19:fed_me@unq.gbl.spaces", "");
+    row["lastMessage"] = json!({});
+    let transport = SharedScript::new(vec![
+        (200, json!({ "conversations": [row], "_metadata": {} })),
+        empty_short_profile(),
+        (
+            200,
+            json!({
+                "members": [
+                    {"id": "8:orgid:me", "role": "Admin"},
+                    {"id": "8:orgid:fed", "role": "Admin"}
+                ]
+            }),
+        ),
+        empty_short_profile(),
+        (
+            200,
+            json!({"value": [{
+                "mri": "8:orgid:fed",
+                "objectId": "fed",
+                "displayName": "Daniel Partner",
+                "email": "daniel@partner.example"
+            }]}),
+        ),
+    ]);
+    let seen = transport.clone();
+
+    let provider = TeamsOrgLibraryChat::fetch_with_transport(
+        transport,
+        AccountId("teams-org".into()),
+        "emea",
+        "8:orgid:me",
+    )
+    .await
+    .expect("first Org page");
+
+    let listed = provider.list_conversations().expect("page 1");
+    assert_eq!(listed[0].title, "Daniel Partner");
+    assert_eq!(listed[0].direct_participant_id.as_deref(), Some("fed"));
+    assert_eq!(
+        listed[0].direct_participant_email.as_deref(),
+        Some("daniel@partner.example")
+    );
+    assert!(
+        seen.urls().iter().any(|url| url.contains("/users/fetchFederated")),
+        "missing org profiles must fall back to fetchFederated, urls={:?}",
+        seen.urls()
+    );
+}
+
+#[tokio::test]
+async fn org_untitled_consumer_direct_uses_fetch_tfl_consumers_resolved_users() {
+    let mut row = direct("19:uni01_external@thread.v2", "");
+    row["lastMessage"] = json!({});
+    let transport = SharedScript::new(vec![
+        (200, json!({ "conversations": [row], "_metadata": {} })),
+        (
+            200,
+            json!({
+                "members": [
+                    {"id": "8:orgid:me", "role": "Admin"},
+                    {"id": "8:live:.cid.abc123", "role": "Admin"}
+                ]
+            }),
+        ),
+        (
+            200,
+            json!({
+                "resolvedUsers": [{
+                    "mri": "8:live:.cid.abc123",
+                    "displayName": "Joe External",
+                    "userPrincipalName": "live.cid",
+                    "emailsInfo": [{"address": "joe@example.net", "isPrimary": true}],
+                    "type": "TflConsumer"
+                }],
+                "unresolvedMris": []
+            }),
+        ),
+    ]);
+    let seen = transport.clone();
+
+    let provider = TeamsOrgLibraryChat::fetch_with_transport(
+        transport,
+        AccountId("teams-org".into()),
+        "emea",
+        "8:orgid:me",
+    )
+    .await
+    .expect("first Org page");
+
+    let listed = provider.list_conversations().expect("page 1");
+    assert_eq!(listed[0].title, "Joe External");
+    assert_eq!(
+        listed[0].direct_participant_id.as_deref(),
+        Some("8:live:.cid.abc123")
+    );
+    assert_eq!(
+        listed[0].direct_participant_email.as_deref(),
+        Some("joe@example.net")
+    );
+    assert!(
+        seen.urls()
+            .iter()
+            .any(|url| url.contains("/users/fetchTflConsumers")),
+        "live consumer MRI must use fetchTflConsumers, urls={:?}",
+        seen.urls()
+    );
+}
+
+#[tokio::test]
+async fn org_tfl_consumer_lookup_ignores_non_live_mris_in_same_page() {
+    let mut live_row = direct("19:uni01_external@thread.v2", "");
+    live_row["lastMessage"] = json!({});
+    let mut bot_row = direct("19:uni01_bot@thread.v2", "");
+    bot_row["lastMessage"] = json!({});
+    let transport = SharedScript::new(vec![
+        (
+            200,
+            json!({ "conversations": [live_row, bot_row], "_metadata": {} }),
+        ),
+        (
+            200,
+            json!({
+                "members": [
+                    {"id": "8:orgid:me", "role": "Admin"},
+                    {"id": "8:live:.cid.abc123", "role": "Admin"}
+                ]
+            }),
+        ),
+        (
+            200,
+            json!({
+                "members": [
+                    {"id": "8:orgid:me", "role": "Admin"},
+                    {"id": "28:bot-guid", "role": "Admin"}
+                ]
+            }),
+        ),
+        (
+            200,
+            json!({
+                "resolvedUsers": [{
+                    "mri": "8:live:.cid.abc123",
+                    "displayName": "Joe External",
+                    "type": "TflConsumer"
+                }],
+                "unresolvedMris": []
+            }),
+        ),
+    ]);
+    let seen = transport.clone();
+
+    let provider = TeamsOrgLibraryChat::fetch_with_transport(
+        transport,
+        AccountId("teams-org".into()),
+        "emea",
+        "8:orgid:me",
+    )
+    .await
+    .expect("first Org page");
+
+    let listed = provider.list_conversations().expect("page 1");
+    assert_eq!(listed[0].title, "Joe External");
+    assert!(
+        seen.bodies()
+            .iter()
+            .any(|body| body == &json!(["8:live:.cid.abc123"])),
+        "fetchTflConsumers must only send 8:live: MRIs, bodies={:?}",
+        seen.bodies()
+    );
+}
+
+#[tokio::test]
+async fn org_untitled_bot_chat_takes_name_from_bot_profiles() {
+    let mut row = direct("19:botguid_me@unq.gbl.spaces", "");
+    row["lastMessage"] = json!({});
+    let transport = SharedScript::new(vec![
+        (200, json!({ "conversations": [row], "_metadata": {} })),
+        empty_short_profile(),
+        (
+            200,
+            json!({
+                "members": [
+                    {"id": "8:orgid:me", "role": "Admin"},
+                    {"id": "28:botguid", "role": "Admin"}
+                ]
+            }),
+        ),
+        (
+            200,
+            json!({"value": [{
+                "mri": "28:botguid",
+                "displayName": "Jira Cloud",
+                "type": "BOT"
+            }]}),
+        ),
+    ]);
+    let seen = transport.clone();
+
+    let provider = TeamsOrgLibraryChat::fetch_with_transport(
+        transport,
+        AccountId("teams-org".into()),
+        "emea",
+        "8:orgid:me",
+    )
+    .await
+    .expect("first Org page");
+
+    let listed = provider.list_conversations().expect("page 1");
+    assert_eq!(listed[0].title, "Jira Cloud");
+    assert!(
+        seen.urls().iter().any(|url| url.contains("includeBots=true")),
+        "bot MRI must query BotProfiles with includeBots=true, urls={:?}",
+        seen.urls()
+    );
 }

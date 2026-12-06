@@ -54,6 +54,11 @@ pub(crate) fn teams_no_fresh_token_needs_sign_in(message: &str) -> bool {
     !message.contains("invalid_grant") && !message.contains("interaction_required")
 }
 
+/// The Teams page is gone, so the sign-in window has to come back.
+pub(crate) fn teams_browser_gap_needs_sign_in(message: &str) -> bool {
+    message.contains("no open Teams or Outlook tab") || message.contains("no browser on ")
+}
+
 #[cfg_attr(not(test), allow(dead_code))]
 pub(crate) trait TeamsSessionStatusProbe: Send {
     fn status(&mut self, account_id: &AccountId, port: u16) -> TeamsProbeStatus;
@@ -760,8 +765,9 @@ impl HubController {
             } => {
                 self.observed_health
                     .insert(account_id.clone(), SessionHealth::Offline);
-                self.teams_start_errors.insert(account_id, message.clone());
-                self.chat_error = Some(message);
+                self.teams_start_errors.insert(account_id.clone(), message.clone());
+                self.chat_error = Some(message.clone());
+                self.note_teams_chat_token_failure(&account_id, &message);
             }
             LiveTeamsEvent::OrgRealtimeMessage {
                 account_id,
@@ -970,6 +976,7 @@ impl HubController {
                 if self.teams_window_mode(account_id)
                     == TeamsWindow::Steady(SteadyTeamsWindow::SignIn)
                     && !self.teams_spa_reauth.contains(account_id)
+                    && !self.teams_browser_hold.contains(account_id)
                 {
                     self.restart_windowless_after_sign_in(account_id);
                 }
@@ -1005,8 +1012,18 @@ impl HubController {
         if message.contains("AADSTS700084") {
             self.teams_spa_reauth.insert(account_id.clone());
         }
-        if !teams_no_fresh_token_needs_sign_in(message) {
+        if teams_browser_gap_needs_sign_in(message)
+            && self.teams_probe_status.get(account_id) == Some(&TeamsProbeStatus::Connected)
+        {
             return;
+        }
+        if !teams_no_fresh_token_needs_sign_in(message)
+            && !teams_browser_gap_needs_sign_in(message)
+        {
+            return;
+        }
+        if teams_browser_gap_needs_sign_in(message) {
+            self.teams_browser_hold.insert(account_id.clone());
         }
         self.open_sign_in_window(account_id);
     }
@@ -1112,6 +1129,7 @@ impl HubController {
         }
         self.teams_msal_persisted.remove(account_id);
         self.teams_spa_reauth.remove(account_id);
+        self.teams_browser_hold.remove(account_id);
         self.live_ports.remove(account_id);
         self.teams_window.remove(account_id);
         self.teams_probe_status.remove(account_id);
@@ -1871,6 +1889,186 @@ mod tests {
                 .iter()
                 .any(|arg| arg.starts_with("--app=https://teams.cloud.microsoft/")),
             "AADSTS700084 opens the sign-in window"
+        );
+        assert!(commands[1].args.iter().all(|arg| arg != "--headless=new"));
+    }
+
+    #[test]
+    fn session_failure_for_an_expired_spa_token_opens_the_sign_in_window() {
+        let spawn = RecordingProcessSpawner::with_binary("chromium-test");
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+        hub.add_teams_account("Arbeit", TeamsAccountKind::Org, ContextKind::Work)
+            .expect("org");
+        let _profiles = attach_recording_runtime(&mut hub, spawn.clone());
+        hub.open_hub(HubOpenMode::Interactive);
+        let account_id = hub.teams_session_specs()[0].account_id.clone();
+
+        hub.apply_live_teams_event(LiveTeamsEvent::SessionFailed {
+            account_id,
+            message: "no fresh token for https://ic3.teams.office.com/Teams.AccessAsUser.All (token refresh failed in teams: invalid_grant: AADSTS700084: The refresh token was issued to a single page app (SPA), and therefore has a fixed, limited lifetime of 1.00:00:00, and cannot be extended. It is now expired and a new sign in request must be sent by the SPA to the sign in page.) [teams: page visible, 19 plain / 0 sealed cache entries (0 opened)]".to_string(),
+        });
+
+        let commands = spawn.commands();
+        assert_eq!(
+            commands.len(),
+            2,
+            "a session failure for an expired SPA refresh token opens the sign-in window"
+        );
+        assert!(
+            commands[1]
+                .args
+                .iter()
+                .any(|arg| arg.starts_with("--app=https://teams.cloud.microsoft/")),
+            "AADSTS700084 from a session failure opens the sign-in window"
+        );
+        assert!(commands[1].args.iter().all(|arg| arg != "--headless=new"));
+    }
+
+    #[test]
+    fn session_failure_with_no_teams_tab_opens_the_sign_in_window() {
+        let spawn = RecordingProcessSpawner::with_binary("chromium-test");
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+        hub.add_teams_account("Arbeit", TeamsAccountKind::Org, ContextKind::Work)
+            .expect("org");
+        let _profiles = attach_recording_runtime(&mut hub, spawn.clone());
+        hub.open_hub(HubOpenMode::Interactive);
+        let account_id = hub.teams_session_specs()[0].account_id.clone();
+
+        hub.apply_live_teams_event(LiveTeamsEvent::SessionFailed {
+            account_id,
+            message: "no open Teams or Outlook tab in the browser".to_string(),
+        });
+
+        let commands = spawn.commands();
+        assert_eq!(
+            commands.len(),
+            2,
+            "a missing Teams tab opens the sign-in window"
+        );
+        assert!(
+            commands[1]
+                .args
+                .iter()
+                .any(|arg| arg.starts_with("--app=https://teams.cloud.microsoft/")),
+            "NoAppTab opens the sign-in window"
+        );
+        assert!(commands[1].args.iter().all(|arg| arg != "--headless=new"));
+    }
+
+    #[test]
+    fn session_failure_when_the_browser_port_refuses_opens_the_sign_in_window() {
+        let spawn = RecordingProcessSpawner::with_binary("chromium-test");
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+        hub.add_teams_account("Arbeit", TeamsAccountKind::Org, ContextKind::Work)
+            .expect("org");
+        let _profiles = attach_recording_runtime(&mut hub, spawn.clone());
+        hub.open_hub(HubOpenMode::Interactive);
+        let account_id = hub.teams_session_specs()[0].account_id.clone();
+
+        hub.apply_live_teams_event(LiveTeamsEvent::SessionFailed {
+            account_id,
+            message: "no browser on http://127.0.0.1:37825: Connection refused (os error 111)"
+                .to_string(),
+        });
+
+        let commands = spawn.commands();
+        assert_eq!(
+            commands.len(),
+            2,
+            "a refused browser port opens the sign-in window"
+        );
+        assert!(
+            commands[1]
+                .args
+                .iter()
+                .any(|arg| arg.starts_with("--app=https://teams.cloud.microsoft/")),
+            "connection refused opens the sign-in window"
+        );
+        assert!(commands[1].args.iter().all(|arg| arg != "--headless=new"));
+    }
+
+    #[test]
+    fn a_connected_account_does_not_restart_the_browser_in_a_circle() {
+        let spawn = RecordingProcessSpawner::with_binary("chromium-test");
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+        hub.add_teams_account("Arbeit", TeamsAccountKind::Org, ContextKind::Work)
+            .expect("org");
+        let _profiles = attach_recording_runtime(&mut hub, spawn.clone());
+        hub.open_hub(HubOpenMode::Interactive);
+        let status = Arc::new(Mutex::new(TeamsProbeStatus::Connected));
+        hub.set_teams_session_probe(Box::new(SettableSessionProbe {
+            status: Arc::clone(&status),
+        }));
+        let account_id = hub.teams_session_specs()[0].account_id.clone();
+        hub.apply_teams_session_probe(&account_id);
+
+        hub.apply_live_teams_event(LiveTeamsEvent::SessionFailed {
+            account_id: account_id.clone(),
+            message: "no browser on http://127.0.0.1:37825: Connection refused (os error 111)"
+                .to_string(),
+        });
+        hub.apply_teams_session_probe(&account_id);
+        hub.apply_live_teams_event(LiveTeamsEvent::SessionFailed {
+            account_id,
+            message: "no open Teams or Outlook tab in the browser".to_string(),
+        });
+
+        assert_eq!(
+            spawn.commands().len(),
+            1,
+            "a connected account stays on the running browser"
+        );
+        assert!(
+            spawn.commands()[0].args.iter().any(|arg| arg == "--headless=new"),
+            "the connected session stays windowless"
+        );
+    }
+
+    #[test]
+    fn a_connected_sign_in_window_is_not_closed_and_reopened() {
+        let spawn = RecordingProcessSpawner::with_binary("chromium-test");
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+        hub.add_teams_account("Arbeit", TeamsAccountKind::Org, ContextKind::Work)
+            .expect("org");
+        let _profiles = attach_recording_runtime(&mut hub, spawn.clone());
+        let status = Arc::new(Mutex::new(TeamsProbeStatus::Loading));
+        hub.set_teams_session_probe(Box::new(SettableSessionProbe {
+            status: Arc::clone(&status),
+        }));
+        hub.open_hub(HubOpenMode::Interactive);
+        let account_id = hub.teams_session_specs()[0].account_id.clone();
+
+        hub.apply_live_teams_event(LiveTeamsEvent::SessionFailed {
+            account_id: account_id.clone(),
+            message: "no open Teams or Outlook tab in the browser".to_string(),
+        });
+        *status.lock().expect("probe") = TeamsProbeStatus::Connected;
+        hub.apply_teams_session_probe(&account_id);
+        *status.lock().expect("probe") = TeamsProbeStatus::Loading;
+        hub.apply_teams_session_probe(&account_id);
+        hub.apply_live_teams_event(LiveTeamsEvent::SessionFailed {
+            account_id,
+            message: "no browser on http://127.0.0.1:37825: Connection refused (os error 111)"
+                .to_string(),
+        });
+
+        let commands = spawn.commands();
+        assert_eq!(
+            commands.len(),
+            2,
+            "a connected sign-in window stays up instead of closing and opening again"
+        );
+        assert!(
+            commands[1]
+                .args
+                .iter()
+                .any(|arg| arg.starts_with("--app=https://teams.cloud.microsoft/")),
+            "the sign-in window stays visible"
         );
         assert!(commands[1].args.iter().all(|arg| arg != "--headless=new"));
     }

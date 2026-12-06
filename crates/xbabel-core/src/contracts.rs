@@ -184,6 +184,16 @@ pub trait ChatProvider {
         Err(ProviderError::unsupported("preview_link"))
     }
 
+    /// Start a non-blocking media fetch for an inline image or GIF URL.
+    fn begin_media_fetch(&self, _url: &str) -> bool {
+        false
+    }
+
+    /// Drain finished background media fetches `(url, Ok(bytes) | Err(reason))`.
+    fn take_fetched_media(&self) -> Vec<(String, Result<Vec<u8>, String>)> {
+        Vec::new()
+    }
+
     fn mark_read(&mut self, conversation_id: &str) -> Result<(), ProviderError>;
 
     /// Org **Channel** list beside **Conversation**s. Defaults to Unsupported.

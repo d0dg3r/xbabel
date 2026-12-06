@@ -846,7 +846,25 @@ pub fn split_message_code_blocks(body: &str) -> SplitMessage {
 
 fn take_fenced_block(input: &str) -> Option<(usize, MessagePart)> {
     let rest = input.strip_prefix("```")?;
-    let info_end = rest.find('\n')?;
+    let next_nl = rest.find('\n');
+    let next_close = rest.find("```");
+    if let Some(close) = next_close
+        && next_nl.is_none_or(|nl| close < nl)
+    {
+        let inner = rest[..close].trim();
+        if inner.is_empty() {
+            return None;
+        }
+        let (language, source) = split_inline_fence_language(inner);
+        return Some((
+            3 + close + 3,
+            MessagePart::CodeBlock {
+                source: decode_html(source),
+                language,
+            },
+        ));
+    }
+    let info_end = next_nl?;
     let info = rest[..info_end].trim();
     if info.contains('`') {
         return None;
@@ -888,6 +906,51 @@ fn take_fenced_block(input: &str) -> Option<(usize, MessagePart)> {
         3 + info_end + 1 + consumed_in_source,
         MessagePart::CodeBlock { source, language },
     ))
+}
+
+fn split_inline_fence_language(inner: &str) -> (Option<String>, &str) {
+    let Some(ws) = inner.find(char::is_whitespace) else {
+        return (None, inner);
+    };
+    let head = &inner[..ws];
+    let tail = inner[ws..].trim_start();
+    let is_known_lang = matches!(
+        head.to_ascii_lowercase().as_str(),
+        "rust"
+            | "rs"
+            | "python"
+            | "py"
+            | "js"
+            | "javascript"
+            | "ts"
+            | "typescript"
+            | "bash"
+            | "sh"
+            | "zsh"
+            | "shell"
+            | "sql"
+            | "json"
+            | "yaml"
+            | "yml"
+            | "toml"
+            | "go"
+            | "c"
+            | "cpp"
+            | "java"
+            | "csharp"
+            | "cs"
+            | "html"
+            | "css"
+            | "xml"
+            | "dockerfile"
+            | "hcl"
+            | "terraform"
+    );
+    if is_known_lang && !tail.is_empty() {
+        (Some(head.to_string()), tail)
+    } else {
+        (None, inner)
+    }
 }
 
 fn find_html_tag(input: &str, name: &str) -> Option<usize> {
@@ -1336,6 +1399,19 @@ mod tests {
             vec![MessagePart::CodeBlock {
                 source: "a < b && c".into(),
                 language: None,
+            }]
+        );
+    }
+
+    #[test]
+    fn single_line_fenced_block_with_language_becomes_code_block() {
+        let split = split_message_code_blocks("<p>```python print(1)```</p>");
+        assert_eq!(split.text, "<p></p>");
+        assert_eq!(
+            split.code_blocks,
+            vec![MessagePart::CodeBlock {
+                source: "print(1)".into(),
+                language: Some("python".into()),
             }]
         );
     }

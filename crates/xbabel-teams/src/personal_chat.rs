@@ -57,6 +57,14 @@ pub trait PersonalLivePageFetchTransport: Send + Sync {
     ) -> Result<PresenceStatus, ProviderError> {
         Err(personal_not_researched(PersonalOperation::Presence))
     }
+
+    fn fetch_media_bytes(
+        &self,
+        _runtime: &tokio::runtime::Handle,
+        _url: &str,
+    ) -> Result<Vec<u8>, ProviderError> {
+        Err(ProviderError::unsupported("fetch_media_bytes"))
+    }
 }
 
 /// Live Personal page-fetch transport wrapping any `chatsvc::messages::MessageTransport`.
@@ -234,6 +242,18 @@ impl PersonalLivePageFetchTransport for PersonalSessionPageFetchTransport {
                 status.activity.as_deref(),
             )
             .ok_or_else(|| ProviderError::new("unbekannte Presence-Antwort"))
+        })
+    }
+
+    fn fetch_media_bytes(
+        &self,
+        runtime: &tokio::runtime::Handle,
+        url: &str,
+    ) -> Result<Vec<u8>, ProviderError> {
+        let session = self.session.clone();
+        let url = url.to_owned();
+        run_on_runtime(runtime, move || async move {
+            crate::org_chat::fetch_session_media_bytes(&session, session::App::Personal, &url).await
         })
     }
 }
@@ -426,10 +446,110 @@ async fn list_personal_conversation_listing<T: MessageTransport>(
         .and_then(Value::as_array)
         .map(|rows| rows.as_slice())
         .unwrap_or(&[]);
+    let mut conversations = summaries_from_csa_chats(rows, account_id, signed_in_mri);
+    enrich_personal_missing_titles(&transport, &mut conversations).await;
     Ok(PersonalConversationListing {
-        conversations: summaries_from_csa_chats(rows, account_id, signed_in_mri),
+        conversations,
         last_message_epochs: last_message_epochs(rows).collect(),
     })
+}
+
+async fn enrich_personal_missing_titles<T: MessageTransport>(
+    transport: &T,
+    summaries: &mut [ConversationSummary],
+) {
+    let mut lookup_keys: Vec<String> = Vec::new();
+    for summary in summaries.iter() {
+        if summary.kind != ConversationKind::Direct || !summary.title.trim().is_empty() {
+            continue;
+        }
+        let Some(pid) = summary.direct_participant_id.as_deref() else {
+            continue;
+        };
+        let key = personal_short_profile_key(pid);
+        if !key.is_empty() && !lookup_keys.contains(&key) {
+            lookup_keys.push(key);
+        }
+    }
+    if lookup_keys.is_empty() {
+        return;
+    }
+    let url = "https://teams.live.com/api/mt/beta/users/fetchShortProfile?isMailAddress=false&enableGuest=true&skypeTeamsInfo=true&canBeSmtpAddress=false&includeIBBarredUsers=false&includeDisabledAccounts=false&ggEnabled=true";
+    let mut names: HashMap<String, String> = HashMap::new();
+    let mut emails: HashMap<String, String> = HashMap::new();
+    for chunk in lookup_keys.chunks(100) {
+        let Ok(answer) = transport
+            .send(Request::with_body(Method::Post, url, json!(chunk)))
+            .await
+        else {
+            continue;
+        };
+        if !answer.is_success() {
+            continue;
+        }
+        let Some(items) = answer.body.get("value").and_then(Value::as_array) else {
+            continue;
+        };
+        for item in items {
+            let Some(raw_mri) = item.get("mri").and_then(Value::as_str) else {
+                continue;
+            };
+            let key = personal_short_profile_key(raw_mri);
+            if key.is_empty() {
+                continue;
+            }
+            if let Some(name) = item
+                .get("displayName")
+                .and_then(Value::as_str)
+                .map(str::trim)
+                .filter(|name| !name.is_empty())
+            {
+                names.insert(key.clone(), name.to_owned());
+            }
+            if let Some(email) = item
+                .get("email")
+                .or_else(|| item.get("mail"))
+                .or_else(|| item.get("userPrincipalName"))
+                .and_then(Value::as_str)
+                .map(str::trim)
+                .filter(|email| email.contains('@'))
+            {
+                emails.insert(key, email.to_owned());
+            }
+        }
+    }
+    for summary in summaries.iter_mut() {
+        if summary.kind != ConversationKind::Direct {
+            continue;
+        }
+        let Some(pid) = summary.direct_participant_id.as_deref() else {
+            continue;
+        };
+        let key = personal_short_profile_key(pid);
+        if summary.title.trim().is_empty()
+            && let Some(name) = names.get(&key)
+        {
+            summary.title = name.clone();
+        }
+        if summary.direct_participant_email.is_none()
+            && let Some(email) = emails.get(&key)
+        {
+            summary.direct_participant_email = Some(email.clone());
+        }
+    }
+}
+
+fn personal_short_profile_key(id_or_mri: &str) -> String {
+    let trimmed = id_or_mri.trim();
+    if trimmed.is_empty() {
+        String::new()
+    } else if trimmed.starts_with("8:") {
+        trimmed.to_owned()
+    } else if trimmed.starts_with("live:") || trimmed.starts_with("orgid:") {
+        format!("8:{trimmed}")
+    } else {
+        format!("8:orgid:{trimmed}")
+    }
 }
 
 fn summaries_from_csa_chats(
@@ -494,6 +614,7 @@ fn summary_from_csa_chat(
     let unread_count = row["unreadCount"]
         .as_u64()
         .or_else(|| row["unread"].as_bool().map(u64::from))
+        .or_else(|| row["isRead"].as_bool().map(|read| u64::from(!read)))
         .unwrap_or(0) as u32;
     Some(ConversationSummary {
         id,
@@ -648,7 +769,11 @@ pub async fn send_personal_text<T: MessageTransport>(
         .ensure_researched(PersonalOperation::SendMessage)
         .map_err(|err| ProviderError::new(err.to_string()))?;
     let messages = Messages::for_personal(transport);
-    let html = format!("<p>{}</p>", html_escape(text));
+    let html = if text.contains("```") {
+        crate::org_chat::format_outgoing_chat_html(text)
+    } else {
+        format!("<p>{}</p>", html_escape(text))
+    };
     messages
         .post_message(
             &ConversationRef::chat(conversation_id),
@@ -710,6 +835,7 @@ pub struct TeamsPersonalLibraryChat {
     background_inbox: Arc<PersonalBackgroundInbox>,
     background_directory: Arc<PersonalBackgroundDirectory>,
     background_presence: Arc<PersonalBackgroundPresence>,
+    background_media: Arc<PersonalBackgroundMedia>,
 }
 
 #[derive(Debug)]
@@ -747,6 +873,14 @@ struct PersonalBackgroundPresence {
     inflight: Mutex<HashSet<String>>,
 }
 
+type FetchedMediaEntry = (String, Result<Vec<u8>, String>);
+
+#[derive(Debug, Default)]
+struct PersonalBackgroundMedia {
+    result: Mutex<Vec<FetchedMediaEntry>>,
+    started: Mutex<HashSet<String>>,
+}
+
 impl Default for PersonalBackgroundInbox {
     fn default() -> Self {
         Self {
@@ -781,6 +915,7 @@ impl TeamsPersonalLibraryChat {
             background_inbox: Arc::new(PersonalBackgroundInbox::default()),
             background_directory: Arc::new(PersonalBackgroundDirectory::default()),
             background_presence: Arc::new(PersonalBackgroundPresence::default()),
+            background_media: Arc::new(PersonalBackgroundMedia::default()),
         }
     }
 
@@ -864,6 +999,40 @@ impl ChatProvider for TeamsPersonalLibraryChat {
 
     fn session_health(&self) -> SessionHealth {
         self.health
+    }
+
+    fn begin_media_fetch(&self, url: &str) -> bool {
+        if !url.starts_with("https://") {
+            return false;
+        }
+        let Some(live) = &self.live_page_fetch else {
+            return false;
+        };
+        {
+            let mut started = self.background_media.started.lock().expect("Personal-Media");
+            if !started.insert(url.to_owned()) {
+                return false;
+            }
+        }
+        let transport = Arc::clone(&live.transport);
+        let runtime = live.runtime.clone();
+        let url = url.to_owned();
+        let background = Arc::clone(&self.background_media);
+        std::thread::spawn(move || {
+            let fetched = transport
+                .fetch_media_bytes(&runtime, &url)
+                .map_err(|err| err.message);
+            background
+                .result
+                .lock()
+                .expect("Personal-Media")
+                .push((url, fetched));
+        });
+        true
+    }
+
+    fn take_fetched_media(&self) -> Vec<(String, Result<Vec<u8>, String>)> {
+        std::mem::take(&mut *self.background_media.result.lock().expect("Personal-Media"))
     }
 
     fn begin_direct_presence(&self, participant_id: &str) -> bool {

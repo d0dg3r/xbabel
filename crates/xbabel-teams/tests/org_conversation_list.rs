@@ -170,3 +170,68 @@ fn awaiting_listings_is_offline_until_library_fetch_fills() {
     assert_eq!(chat.session_health(), SessionHealth::Offline);
     assert!(chat.list_conversations().unwrap().is_empty());
 }
+
+#[tokio::test]
+async fn org_conversation_unread_uses_consumption_horizon_when_alerts_is_not_a_count() {
+    use xbabel_core::ChatProvider;
+    use xbabel_teams::org_chat::TeamsOrgLibraryChat;
+
+    let transport = Canned {
+        answers: Mutex::new(
+            vec![
+                json!({
+                    "conversations": [
+                        {
+                            "id": "19:ada_me@unq.gbl.spaces",
+                            "threadProperties": {
+                                "productThreadType": "OneToOneChat",
+                                "topic": "Ada Lovelace"
+                            },
+                            "properties": {
+                                "alerts": "on",
+                                "consumptionhorizon": "1700000000000;1700000000000;0"
+                            },
+                            "lastMessage": {
+                                "content": "new message",
+                                "originalarrivaltime": "2026-12-06T01:40:08.052Z",
+                                "from": "https://teams.cloud.microsoft/api/chatsvc/emea/v1/users/ME/contacts/8:orgid:ada"
+                            }
+                        },
+                        {
+                            "id": "19:bob_me@unq.gbl.spaces",
+                            "threadProperties": {
+                                "productThreadType": "OneToOneChat",
+                                "topic": "Bob Example"
+                            },
+                            "properties": {
+                                "alerts": "on",
+                                "consumptionhorizon": "1700000000000;1700000000000;0"
+                            },
+                            "lastMessage": {
+                                "content": "my reply",
+                                "originalarrivaltime": "2026-12-06T01:40:08.052Z",
+                                "from": "https://teams.cloud.microsoft/api/chatsvc/emea/v1/users/ME/contacts/8:orgid:me"
+                            }
+                        }
+                    ],
+                    "_metadata": {}
+                }),
+                json!({"value": []}),
+            ]
+            .into(),
+        ),
+    };
+
+    let provider = TeamsOrgLibraryChat::fetch_with_transport(
+        SharedCanned(Arc::new(transport)),
+        AccountId("teams-org".into()),
+        "emea",
+        "8:orgid:me",
+    )
+    .await
+    .expect("fetch Org library chat");
+
+    let listed = provider.list_conversations().expect("list");
+    assert_eq!(listed[0].unread_count, 1);
+    assert_eq!(listed[1].unread_count, 0);
+}

@@ -750,3 +750,232 @@ async fn org_line_keeps_file_card_reaction_and_gif_beside_a_code_block() {
         lines[0].parts
     );
 }
+
+#[tokio::test]
+async fn org_event_call_renders_concise_summary_without_xml_dump() {
+    let transport = Canned {
+        answers: Mutex::new(
+            vec![json!({
+                "messages": [
+                    {
+                        "id": "call-end",
+                        "messagetype": "Event/Call",
+                        "content": "<ended/><partlist alt=\"\" count=\"2\"><part identity=\"8:orgid:aa\"><name>8:orgid:aa</name><displayName>Ada</displayName><duration>1384</duration></part></partlist><meetingDetails><meetingDetails><organizerUpn>zf@de.example.com</organizerUpn><iCalUid>040000008200E000</iCalUid></meetingDetails></meetingDetails><callEventType>callEnded</callEventType>"
+                    },
+                    {
+                        "id": "call-start",
+                        "messagetype": "Event/Call",
+                        "content": "<partlist alt=\"\"></partlist><meetingDetails><meetingDetails><organizerUpn>zf@de.example.com</organizerUpn><meetingType>Recurring</meetingType><iCalUid>040000008200E000</iCalUid><subject>Daily Standup</subject></meetingDetails></meetingDetails><callEventType>callStarted</callEventType>"
+                    }
+                ],
+                "_metadata": {}
+            })]
+            .into(),
+        ),
+        requests: Mutex::new(Vec::new()),
+    };
+
+    let lines = latest_org_messages(&transport, "19:meeting_abc@thread.v2", "emea")
+        .await
+        .expect("latest Org messages");
+
+    assert_eq!(lines.len(), 2);
+    assert!(
+        !lines[0].body.contains("040000008200E000") && !lines[0].body.contains("zf@de.example.com"),
+        "call start must not leak XML details: {:?}",
+        lines[0].body
+    );
+    assert!(
+        lines[0].body.contains("gestartet"),
+        "expected started summary, got {:?}",
+        lines[0].body
+    );
+    assert!(
+        !lines[1].body.contains("8:orgid:") && !lines[1].body.contains("040000008200E000"),
+        "call end must not leak XML details: {:?}",
+        lines[1].body
+    );
+    assert!(
+        lines[1].body.contains("beendet") && lines[1].body.contains("23 Min."),
+        "expected ended summary with duration, got {:?}",
+        lines[1].body
+    );
+}
+
+#[tokio::test]
+async fn org_inline_emoji_stays_in_body_and_is_not_an_image_part() {
+    let transport = Canned {
+        answers: Mutex::new(
+            vec![json!({
+                "messages": [{
+                    "id": "m-emoji",
+                    "messagetype": "RichText/Html",
+                    "content": "<p>Hallo zusammen, kein Daily <span title=\"Grinsen\" class=\"animated-emoticon-20-smile\"><img itemscope=\"\" itemtype=\"http://schema.skype.com/Emoji\" itemid=\"smile\" src=\"https://statics.teams.cdn.office.net/smile/20_f.png\" alt=\"🙂\"></span></p>"
+                }],
+                "_metadata": {}
+            })]
+            .into(),
+        ),
+        requests: Mutex::new(Vec::new()),
+    };
+
+    let lines = latest_org_messages(&transport, "19:ada_me@unq.gbl.spaces", "emea")
+        .await
+        .expect("latest Org messages");
+
+    assert_eq!(lines[0].body, "Hallo zusammen, kein Daily 🙂");
+    assert!(
+        lines[0].parts.is_empty(),
+        "inline emoji must not emit an Image part, got {:?}",
+        lines[0].parts
+    );
+}
+
+#[tokio::test]
+async fn org_json_string_files_and_cards_parse_into_parts() {
+    let files_str = json!([{
+        "fileName": "Screenshot_2026-01-22.png",
+        "fileInfo": { "fileUrl": "https://tenant.sharepoint.com/Screenshot_2026-01-22.png" }
+    }])
+    .to_string();
+    let cards_str = json!([{
+        "cardClientId": "card-str-1",
+        "content": { "type": "AdaptiveCard", "body": [{ "type": "TextBlock", "text": "Deploy OK" }] }
+    }])
+    .to_string();
+    let transport = Canned {
+        answers: Mutex::new(
+            vec![json!({
+                "messages": [{
+                    "id": "m-json-str",
+                    "messagetype": "RichText/Html",
+                    "content": "<p>WikiJS</p>",
+                    "properties": {
+                        "files": files_str,
+                        "cards": cards_str
+                    }
+                }],
+                "_metadata": {}
+            })]
+            .into(),
+        ),
+        requests: Mutex::new(Vec::new()),
+    };
+
+    let lines = latest_org_messages(&transport, "19:ada_me@unq.gbl.spaces", "emea")
+        .await
+        .expect("latest Org messages");
+
+    assert!(
+        lines[0].parts.iter().any(|p| matches!(
+            p,
+            MessagePart::File { name, .. } if name == "Screenshot_2026-01-22.png"
+        )),
+        "JSON-string properties.files must parse, got {:?}",
+        lines[0].parts
+    );
+    assert!(
+        lines[0].parts.iter().any(|p| matches!(
+            p,
+            MessagePart::AdaptiveCard { card_id, content_json }
+                if card_id == "card-str-1" && content_json.contains("Deploy OK")
+        )),
+        "JSON-string properties.cards must parse, got {:?}",
+        lines[0].parts
+    );
+}
+
+#[tokio::test]
+async fn org_swift_media_card_decodes_adaptive_card_and_hides_unsupported_fallback() {
+    // Base64 of {"attachments":[{"content":{"type":"AdaptiveCard","body":[{"text":"Install GitHub"}]}}]}
+    let b64 = "eyJhdHRhY2htZW50cyI6W3siY29udGVudCI6eyJ0eXBlIjoiQWRhcHRpdmVDYXJkIiwiYm9keSI6W3sidGV4dCI6Ikluc3RhbGwgR2l0SHViIn1dfX1dfQ==";
+    let transport = Canned {
+        answers: Mutex::new(
+            vec![json!({
+                "messages": [{
+                    "id": "m-swift",
+                    "messagetype": "RichText/Media_Card",
+                    "content": format!(
+                        "<URIObject type=\"SWIFT.1\">Card - access it on <a href=\"https://go.skype.com/cards.unsupported\">https://go.skype.com/cards.unsupported</a>. <Title>Card</Title><Swift b64=\"{b64}\"/></URIObject>"
+                    )
+                }],
+                "_metadata": {}
+            })]
+            .into(),
+        ),
+        requests: Mutex::new(Vec::new()),
+    };
+
+    let lines = latest_org_messages(&transport, "19:bot@unq.gbl.spaces", "emea")
+        .await
+        .expect("latest Org messages");
+
+    assert!(
+        !lines[0].body.contains("cards.unsupported"),
+        "unsupported card fallback must not pollute body: {:?}",
+        lines[0].body
+    );
+    assert!(
+        lines[0].parts.iter().any(|p| matches!(
+            p,
+            MessagePart::AdaptiveCard { content_json, .. }
+                if content_json.contains("Install GitHub")
+        )),
+        "SWIFT.1 b64 card must decode into AdaptiveCard part, got {:?}",
+        lines[0].parts
+    );
+}
+
+#[test]
+fn org_provider_fetches_inline_media_bytes_in_background() {
+    use xbabel_core::{AccountId, ChatProvider, ConversationSummary};
+    use xbabel_teams::org_chat::TeamsOrgLibraryChat;
+
+    struct FakeMediaTransport;
+    impl xbabel_teams::org_chat::OrgLiveDirectoryTransport for FakeMediaTransport {
+        fn search_directory_people(
+            &self,
+            _runtime: &tokio::runtime::Handle,
+            _account_id: &AccountId,
+            _query: &str,
+        ) -> Result<Vec<xbabel_core::DirectoryPerson>, xbabel_core::ProviderError> {
+            Ok(Vec::new())
+        }
+        fn open_directory_person(
+            &self,
+            _runtime: &tokio::runtime::Handle,
+            _person: &xbabel_core::DirectoryPerson,
+        ) -> Result<(ConversationSummary, xbabel_core::Participant), xbabel_core::ProviderError> {
+            Err(xbabel_core::ProviderError::unsupported("open"))
+        }
+        fn fetch_media_bytes(
+            &self,
+            _runtime: &tokio::runtime::Handle,
+            url: &str,
+        ) -> Result<Vec<u8>, xbabel_core::ProviderError> {
+            assert_eq!(url, "https://de-prod.asyncgw.teams.microsoft.com/v1/objects/img/views/imgpsh_fullsize");
+            Ok(vec![0x89, b'P', b'N', b'G'])
+        }
+    }
+
+    let runtime = tokio::runtime::Builder::new_multi_thread()
+        .enable_all()
+        .build()
+        .expect("runtime");
+    let provider = TeamsOrgLibraryChat::connected(AccountId("teams-org".into()), Vec::new())
+        .with_live_directory(runtime.handle().clone(), std::sync::Arc::new(FakeMediaTransport));
+
+    let url = "https://de-prod.asyncgw.teams.microsoft.com/v1/objects/img/views/imgpsh_fullsize";
+    assert!(provider.begin_media_fetch(url));
+    assert!(!provider.begin_media_fetch(url), "duplicate inflight fetch must be ignored");
+
+    let mut got = Vec::new();
+    for _ in 0..40 {
+        got = provider.take_fetched_media();
+        if !got.is_empty() {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+    assert_eq!(got, vec![(url.to_string(), Ok(vec![0x89, b'P', b'N', b'G']))]);
+}

@@ -416,6 +416,7 @@ impl HubController {
         self.teams_start_errors.clear();
         self.teams_msal_persisted.clear();
         self.teams_spa_reauth.clear();
+        self.teams_browser_hold.clear();
         self.open_hub(HubOpenMode::Interactive);
     }
 
