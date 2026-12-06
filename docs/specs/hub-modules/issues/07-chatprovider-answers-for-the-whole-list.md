@@ -6,7 +6,7 @@
 
 **Touches:** `crates/xbabel-core/src/contracts.rs`, `crates/xbabel-teams/src/org_chat.rs`
 
-**Status:** ready-for-agent
+**Status:** claimed
 
 - [ ] **ChatProvider** answers for the conversation list, the open stream, and load-more without a page number. The existing page methods still answer.
 - [ ] The Teams Org **ChatProvider** can serve those answers. The Org walk stays inside that adapter. Slack, Matrix, Talk, and IPC stay one-shot when they have no older pages.
