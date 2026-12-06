@@ -101,9 +101,8 @@ impl TeamsOrgLibraryPresence {
             "subscriptionsToAdd": additions,
             "subscriptionsToRemove": [],
         });
-        let url = format!(
-            "https://presence.teams.microsoft.com/v1/pubsub/subscriptions/{endpoint_id}"
-        );
+        let url =
+            format!("https://presence.teams.microsoft.com/v1/pubsub/subscriptions/{endpoint_id}");
         let request = session::Request {
             method: session::Method::Post,
             headers: Vec::new(),
@@ -111,7 +110,10 @@ impl TeamsOrgLibraryPresence {
             ..session::Request::get(url)
         };
         let answer = transport
-            .send(request, session::Scope::new(session::PRESENCE, "user_impersonation"))
+            .send(
+                request,
+                session::Scope::new(session::PRESENCE, "user_impersonation"),
+            )
             .await
             .map_err(|err| ProviderError::new(err.to_string()))?;
         if !(200..300).contains(&answer.status) {

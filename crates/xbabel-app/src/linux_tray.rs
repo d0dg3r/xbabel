@@ -919,10 +919,7 @@ mod tests {
             .filter(|pixel| pixel[0] > 200 && pixel[1] > 180 && pixel[2] > 140 && pixel[3] < 90)
             .count();
         let area = usize::try_from(*width * *height).unwrap_or(1);
-        assert!(
-            gold * 100 / area >= 35,
-            "gold covers {gold} of {area}"
-        );
+        assert!(gold * 100 / area >= 35, "gold covers {gold} of {area}");
         let icon_name = props
             .iter()
             .find(|(name, _)| *name == "IconName")

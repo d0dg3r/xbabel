@@ -945,7 +945,8 @@ fn org_provider_fetches_inline_media_bytes_in_background() {
             &self,
             _runtime: &tokio::runtime::Handle,
             _person: &xbabel_core::DirectoryPerson,
-        ) -> Result<(ConversationSummary, xbabel_core::Participant), xbabel_core::ProviderError> {
+        ) -> Result<(ConversationSummary, xbabel_core::Participant), xbabel_core::ProviderError>
+        {
             Err(xbabel_core::ProviderError::unsupported("open"))
         }
         fn fetch_media_bytes(
@@ -953,7 +954,10 @@ fn org_provider_fetches_inline_media_bytes_in_background() {
             _runtime: &tokio::runtime::Handle,
             url: &str,
         ) -> Result<Vec<u8>, xbabel_core::ProviderError> {
-            assert_eq!(url, "https://de-prod.asyncgw.teams.microsoft.com/v1/objects/img/views/imgpsh_fullsize");
+            assert_eq!(
+                url,
+                "https://de-prod.asyncgw.teams.microsoft.com/v1/objects/img/views/imgpsh_fullsize"
+            );
             Ok(vec![0x89, b'P', b'N', b'G'])
         }
     }
@@ -963,11 +967,17 @@ fn org_provider_fetches_inline_media_bytes_in_background() {
         .build()
         .expect("runtime");
     let provider = TeamsOrgLibraryChat::connected(AccountId("teams-org".into()), Vec::new())
-        .with_live_directory(runtime.handle().clone(), std::sync::Arc::new(FakeMediaTransport));
+        .with_live_directory(
+            runtime.handle().clone(),
+            std::sync::Arc::new(FakeMediaTransport),
+        );
 
     let url = "https://de-prod.asyncgw.teams.microsoft.com/v1/objects/img/views/imgpsh_fullsize";
     assert!(provider.begin_media_fetch(url));
-    assert!(!provider.begin_media_fetch(url), "duplicate inflight fetch must be ignored");
+    assert!(
+        !provider.begin_media_fetch(url),
+        "duplicate inflight fetch must be ignored"
+    );
 
     let mut got = Vec::new();
     for _ in 0..40 {
@@ -977,5 +987,8 @@ fn org_provider_fetches_inline_media_bytes_in_background() {
         }
         std::thread::sleep(std::time::Duration::from_millis(10));
     }
-    assert_eq!(got, vec![(url.to_string(), Ok(vec![0x89, b'P', b'N', b'G']))]);
+    assert_eq!(
+        got,
+        vec![(url.to_string(), Ok(vec![0x89, b'P', b'N', b'G']))]
+    );
 }

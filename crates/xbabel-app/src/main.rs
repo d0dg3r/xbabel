@@ -745,9 +745,9 @@ impl XbabelHubView {
         for (url, result) in fetched {
             let item = match result {
                 Ok(bytes) => match detect_image_format(&bytes) {
-                    Some(format) => ChatMediaItem::Ready(std::sync::Arc::new(
-                        Image::from_bytes(format, bytes),
-                    )),
+                    Some(format) => {
+                        ChatMediaItem::Ready(std::sync::Arc::new(Image::from_bytes(format, bytes)))
+                    }
                     None => ChatMediaItem::Failed,
                 },
                 Err(_) => ChatMediaItem::Failed,
@@ -1391,11 +1391,7 @@ impl XbabelHubView {
         ]
         .into_iter()
         .any(|input| input.read(cx).focus_handle(cx).is_focused(window))
-            || self
-                .chat_draft
-                .read(cx)
-                .focus_handle(cx)
-                .is_focused(window)
+            || self.chat_draft.read(cx).focus_handle(cx).is_focused(window)
             || self
                 .call_chat_draft
                 .read(cx)

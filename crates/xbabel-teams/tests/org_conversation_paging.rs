@@ -95,14 +95,16 @@ fn direct(id: &str, title: &str) -> Value {
 
 #[tokio::test]
 async fn org_sync_offers_an_older_page_without_fetching_it() {
-    let transport = SharedScript::new(vec![(
-        200,
-        json!({
-            "conversations": [direct("19:ada_me@unq.gbl.spaces", "Ada Lovelace")],
-            "_metadata": { "backwardLink": "https://chatsvc.test/older" }
-        }),
-    ),
-    empty_short_profile()]);
+    let transport = SharedScript::new(vec![
+        (
+            200,
+            json!({
+                "conversations": [direct("19:ada_me@unq.gbl.spaces", "Ada Lovelace")],
+                "_metadata": { "backwardLink": "https://chatsvc.test/older" }
+            }),
+        ),
+        empty_short_profile(),
+    ]);
 
     let provider = TeamsOrgLibraryChat::fetch_with_transport(
         transport.clone(),
@@ -142,10 +144,7 @@ async fn org_direct_without_members_keeps_the_other_id_from_the_thread() {
     .expect("first Org page");
 
     let listed = provider.list_conversations().expect("page 1");
-    assert_eq!(
-        listed[0].direct_participant_id.as_deref(),
-        Some("ada-guid")
-    );
+    assert_eq!(listed[0].direct_participant_id.as_deref(), Some("ada-guid"));
 }
 
 #[test]
@@ -283,14 +282,16 @@ fn org_paging_stops_when_there_is_no_older_link() {
         .enable_all()
         .build()
         .expect("tokio runtime");
-    let transport = SharedScript::new(vec![(
-        200,
-        json!({
-            "conversations": [direct("19:ada_me@unq.gbl.spaces", "Ada Lovelace")],
-            "_metadata": {}
-        }),
-    ),
-    empty_short_profile()]);
+    let transport = SharedScript::new(vec![
+        (
+            200,
+            json!({
+                "conversations": [direct("19:ada_me@unq.gbl.spaces", "Ada Lovelace")],
+                "_metadata": {}
+            }),
+        ),
+        empty_short_profile(),
+    ]);
     let provider = runtime
         .block_on(TeamsOrgLibraryChat::fetch_with_transport(
             transport.clone(),
@@ -1320,7 +1321,9 @@ async fn org_untitled_federated_direct_falls_back_to_fetch_federated() {
         Some("daniel@partner.example")
     );
     assert!(
-        seen.urls().iter().any(|url| url.contains("/users/fetchFederated")),
+        seen.urls()
+            .iter()
+            .any(|url| url.contains("/users/fetchFederated")),
         "missing org profiles must fall back to fetchFederated, urls={:?}",
         seen.urls()
     );
@@ -1487,7 +1490,9 @@ async fn org_untitled_bot_chat_takes_name_from_bot_profiles() {
     let listed = provider.list_conversations().expect("page 1");
     assert_eq!(listed[0].title, "Jira Cloud");
     assert!(
-        seen.urls().iter().any(|url| url.contains("includeBots=true")),
+        seen.urls()
+            .iter()
+            .any(|url| url.contains("includeBots=true")),
         "bot MRI must query BotProfiles with includeBots=true, urls={:?}",
         seen.urls()
     );
