@@ -896,6 +896,75 @@ mod tests {
         assert_eq!(choice.camera, DeviceChoice::Device("cam-usb".into()));
     }
 
+    #[test]
+    fn a_microphone_choice_during_the_call_leaves_the_saved_hub_call_devices() {
+        use xbabel_core::{AudioDevice, CameraDevice, DeviceChoice, DeviceLists};
+
+        let account_id = AccountId("work".into());
+        let mut hub = boot_work_hub(account_id.clone());
+        hub.mark_session_teams_client(&account_id);
+        hub.cached_conversations.push(work_conversation(
+            "ada",
+            &account_id,
+            ConversationKind::Direct,
+        ));
+        hub.attach_call_provider(Box::new(RecordingDevices {
+            account_id: account_id.clone(),
+            state: None,
+            events: Vec::new(),
+            lists: DeviceLists {
+                inputs: vec![
+                    AudioDevice {
+                        index: 1,
+                        key: "mic-usb".into(),
+                        name: "Shure MV7".into(),
+                    },
+                    AudioDevice {
+                        index: 2,
+                        key: "mic-headset".into(),
+                        name: "Headset".into(),
+                    },
+                ],
+                outputs: vec![AudioDevice {
+                    index: 1,
+                    key: "spk-usb".into(),
+                    name: "Jabra Speaker".into(),
+                }],
+            },
+            cameras: vec![CameraDevice {
+                key: "cam-usb".into(),
+                name: "USB Camera".into(),
+            }],
+        }));
+        hub.set_hub_call_microphone(DeviceChoice::Device("mic-usb".into()))
+            .expect("save microphone");
+        hub.place_call("ada").expect("call");
+
+        hub.select_call_audio_input(&account_id, DeviceChoice::Device("mic-headset".into()))
+            .expect("microphone for this call");
+
+        assert_eq!(
+            hub.in_call_devices().microphone,
+            DeviceChoice::Device("mic-headset".into())
+        );
+        assert_eq!(
+            hub.hub_call_devices().microphone,
+            DeviceChoice::Device("mic-usb".into())
+        );
+        let saved = hub
+            .hub_call_devices_card()
+            .rows
+            .into_iter()
+            .find(|row| row.role == super::super::hub_call_devices::HubCallDeviceRole::Microphone)
+            .expect("microphone row");
+        let selected = saved
+            .options
+            .iter()
+            .find(|option| option.selected)
+            .expect("saved microphone");
+        assert_eq!(selected.choice, DeviceChoice::Device("mic-usb".into()));
+    }
+
     struct RecordingDevices {
         account_id: AccountId,
         state: Option<CallState>,
