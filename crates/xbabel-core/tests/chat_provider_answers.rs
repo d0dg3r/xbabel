@@ -62,17 +62,6 @@ impl ChatProvider for PagedChat {
         Ok(self.pages.get(1).cloned().unwrap_or_default())
     }
 
-    fn has_conversation_page(&self, page: u32) -> bool {
-        page >= 1 && (page as usize) <= self.pages.len()
-    }
-
-    fn list_conversation_page(&self, page: u32) -> Result<Vec<ConversationSummary>, ProviderError> {
-        self.pages
-            .get((page as usize).saturating_sub(1))
-            .cloned()
-            .ok_or_else(|| ProviderError::new("keine weitere Conversation-Seite"))
-    }
-
     fn latest_messages(&self, _conversation_id: &str) -> Result<Vec<ChatLine>, ProviderError> {
         Ok(Vec::new())
     }
@@ -252,17 +241,6 @@ impl ChatProvider for PagedDefault {
         Ok(self.pages.first().cloned().unwrap_or_default())
     }
 
-    fn has_conversation_page(&self, page: u32) -> bool {
-        page >= 1 && (page as usize) <= self.pages.len()
-    }
-
-    fn list_conversation_page(&self, page: u32) -> Result<Vec<ConversationSummary>, ProviderError> {
-        self.pages
-            .get((page as usize).saturating_sub(1))
-            .cloned()
-            .ok_or_else(|| ProviderError::new("keine weitere Conversation-Seite"))
-    }
-
     fn latest_messages(&self, _conversation_id: &str) -> Result<Vec<ChatLine>, ProviderError> {
         Ok(Vec::new())
     }
@@ -302,18 +280,4 @@ fn chat_provider_load_more_does_not_read_a_page_number() {
         .expect("load-more without reading a page number");
 
     assert!(more.is_empty());
-}
-
-#[test]
-fn chat_provider_page_methods_still_answer_one_older_page() {
-    let chat = PagedChat::two_pages();
-
-    let newest = chat.list_conversations().expect("page 1");
-    assert_eq!(newest.len(), 1);
-    assert_eq!(newest[0].title, "Ada Lovelace");
-
-    let older = chat.list_conversation_page(2).expect("page 2");
-    assert_eq!(older.len(), 1);
-    assert_eq!(older[0].id, "19:grace_me@unq.gbl.spaces");
-    assert_eq!(older[0].title, "Grace Hopper");
 }

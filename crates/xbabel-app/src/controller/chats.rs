@@ -1625,8 +1625,7 @@ impl HubController {
             return;
         }
         let pending = self.chat_providers.iter().any(|provider| {
-            provider.account_id() == account_id
-                && (provider.has_older_conversations() || provider.has_conversation_page(2))
+            provider.account_id() == account_id && provider.has_older_conversations()
         });
         if pending {
             self.older_pages_pending.insert(account_id.clone());
@@ -1680,10 +1679,7 @@ impl HubController {
                         .chat_providers
                         .iter()
                         .find(|provider| provider.account_id() == &account_id)
-                        .is_some_and(|provider| {
-                            provider.has_older_conversations()
-                                || provider.has_conversation_page(next + 1)
-                        });
+                        .is_some_and(|provider| provider.has_older_conversations());
                     if !more {
                         let _ = self
                             .store
@@ -1750,7 +1746,7 @@ impl HubController {
             .get(account_id)
             .copied()
             .unwrap_or(0);
-        if !provider.has_older_conversations() && !provider.has_conversation_page(listed + 1) {
+        if !provider.has_older_conversations() {
             return false;
         }
         provider.syncs_older_conversation_pages()
@@ -2911,8 +2907,8 @@ impl HubController {
                     .get(&account_id)
                     .copied()
                     .unwrap_or_else(|| provider.session_health());
-                let from_page_one = health == SessionHealth::Connected
-                    && (provider.has_conversation_list() || provider.has_conversation_page(1));
+                let from_page_one =
+                    health == SessionHealth::Connected && provider.has_conversation_list();
                 let finished = provider.take_background_inbox_refresh();
                 let from_background = finished.is_some();
                 let walk_pending = self.older_pages_pending.contains(&account_id);

@@ -44,7 +44,7 @@ fn main() {
         println!(
             "[DEBUG-census] page 1 conversations: {}, page 2 exists: {}",
             rows.len(),
-            chat.has_conversation_page(2),
+            chat.has_older_conversations(),
         );
         println!(
             "[DEBUG-census] page 1 with activity time: {}",

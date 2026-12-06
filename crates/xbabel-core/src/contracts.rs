@@ -94,20 +94,6 @@ pub trait ChatProvider {
         false
     }
 
-    /// Whether this Account has archive page `page` (1-based).
-    /// Page 1 is `list_conversations`. Older pages are 2 and up.
-    /// Default false so a Provider without paging never offers «Weitere laden…».
-    fn has_conversation_page(&self, page: u32) -> bool {
-        let _ = page;
-        false
-    }
-
-    /// Summaries for archive page `page` (1-based). The Hub asks for pages after the first.
-    fn list_conversation_page(&self, page: u32) -> Result<Vec<ConversationSummary>, ProviderError> {
-        let _ = page;
-        Err(ProviderError::unsupported("list_conversation_page"))
-    }
-
     /// Conversation list without a page number.
     /// A provider that already holds older conversations overrides this.
     fn conversation_list(&self) -> Result<Vec<ConversationSummary>, ProviderError> {

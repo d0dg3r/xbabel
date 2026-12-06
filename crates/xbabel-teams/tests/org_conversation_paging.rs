@@ -343,7 +343,7 @@ async fn org_sync_offers_an_older_page_without_fetching_it() {
     let listed = provider.list_conversations().expect("page 1");
     assert_eq!(listed.len(), 1);
     assert_eq!(listed[0].title, "Ada Lovelace");
-    assert!(provider.has_conversation_page(2));
+    assert!(provider.has_older_conversations());
     assert_eq!(transport.urls(), vec![FIRST_PAGE_URL, SHORT_PROFILE_URL]);
 }
 
@@ -435,7 +435,7 @@ fn org_load_more_follows_the_backward_link() {
         ))
         .expect("first Org page");
 
-    let older = provider.list_conversation_page(2).expect("older Org page");
+    let older = provider.load_more_conversations().expect("older Org page");
     assert_eq!(older.len(), 1);
     assert_eq!(older[0].id, "19:grace_me@unq.gbl.spaces");
     assert_eq!(older[0].title, "Grace Hopper");
@@ -512,15 +512,15 @@ fn org_paging_follows_a_page_past_the_old_five_page_cap() {
         ))
         .expect("first Org page");
 
-    for page in 2..=5 {
+    for step in 2..=5 {
         provider
-            .list_conversation_page(page)
-            .unwrap_or_else(|_| panic!("Org page {page}"));
+            .load_more_conversations()
+            .unwrap_or_else(|_| panic!("Org older conversations {step}"));
     }
 
     let sixth = provider
-        .list_conversation_page(6)
-        .expect("Org page past the old cap");
+        .load_more_conversations()
+        .expect("Org conversations past the old cap");
     assert_eq!(sixth[0].title, "Page Six");
     assert!(
         transport
@@ -553,8 +553,13 @@ fn org_paging_stops_when_there_is_no_older_link() {
         ))
         .expect("first Org page");
 
-    assert!(!provider.has_conversation_page(2));
-    assert!(provider.list_conversation_page(2).is_err());
+    assert!(!provider.has_older_conversations());
+    assert!(
+        provider
+            .load_more_conversations()
+            .expect("one-shot load-more")
+            .is_empty()
+    );
     let listed = provider.list_conversations().expect("page 1 stays");
     assert_eq!(listed[0].title, "Ada Lovelace");
     assert_eq!(transport.urls(), vec![FIRST_PAGE_URL, SHORT_PROFILE_URL]);
@@ -818,7 +823,7 @@ fn org_older_page_failure_keeps_the_first_page() {
         ))
         .expect("first Org page");
 
-    assert!(provider.list_conversation_page(2).is_err());
+    assert!(provider.load_more_conversations().is_err());
     let listed = provider.list_conversations().expect("page 1 stays");
     assert_eq!(listed.len(), 1);
     assert_eq!(listed[0].title, "Ada Lovelace");
@@ -868,7 +873,7 @@ fn org_older_page_sets_the_direct_participant_email() {
         ))
         .expect("first Org page");
 
-    let older = provider.list_conversation_page(2).expect("older Org page");
+    let older = provider.load_more_conversations().expect("older Org page");
     assert_eq!(
         older[0].direct_participant_email.as_deref(),
         Some("grace@example.com")
@@ -920,7 +925,7 @@ fn org_older_page_keeps_a_meeting_chat_in_the_conversation_list() {
             "account-mri",
         ))
         .expect("first Org page");
-    let older = provider.list_conversation_page(2).expect("older Org page");
+    let older = provider.load_more_conversations().expect("older Org page");
     assert_eq!(older.len(), 2);
     assert_eq!(older[0].id, "19:meet@thread.v2");
     assert_eq!(older[0].kind, xbabel_core::ConversationKind::MeetingChat);
@@ -966,7 +971,7 @@ fn org_older_page_keeps_channels_on_their_own_list() {
             "account-mri",
         ))
         .expect("first Org page");
-    let older = provider.list_conversation_page(2).expect("older Org page");
+    let older = provider.load_more_conversations().expect("older Org page");
     assert!(
         older
             .iter()
@@ -1066,7 +1071,7 @@ fn org_profile_batch_excludes_the_directory_identity_mri_on_every_page() {
         listed[0].direct_participant_email.as_deref(),
         Some("literal-me@example.com")
     );
-    let older = provider.list_conversation_page(2).expect("older Org page");
+    let older = provider.load_more_conversations().expect("older Org page");
     assert_eq!(
         older[0].direct_participant_email.as_deref(),
         Some("grace@example.com")
@@ -1117,9 +1122,11 @@ fn org_refresh_page_one_replaces_the_list_and_drops_a_stale_older_page() {
             "account-mri",
         ))
         .expect("first Org page");
-    provider.list_conversation_page(2).expect("older Org page");
+    provider.load_more_conversations().expect("older Org page");
 
-    let refreshed = provider.list_conversation_page(1).expect("refresh page 1");
+    let refreshed = provider
+        .refresh_newest_conversations()
+        .expect("refresh the newest conversations");
     assert!(refreshed.is_empty());
     assert!(
         provider
@@ -1127,7 +1134,7 @@ fn org_refresh_page_one_replaces_the_list_and_drops_a_stale_older_page() {
             .expect("cached page 1")
             .is_empty()
     );
-    assert!(!provider.has_conversation_page(2));
+    assert!(!provider.has_older_conversations());
     assert_eq!(
         transport.urls(),
         vec![

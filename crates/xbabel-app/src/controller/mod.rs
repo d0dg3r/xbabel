@@ -10074,29 +10074,23 @@ while True:
             Ok(self.channels.clone())
         }
 
-        fn has_conversation_page(&self, page: u32) -> bool {
-            let index = usize::try_from(page).unwrap_or(0);
-            index >= 1 && index <= self.pages.len()
-        }
-
         fn syncs_older_conversation_pages(&self) -> bool {
             self.sync_older_pages
         }
 
-        fn list_conversation_page(
-            &self,
-            page: u32,
-        ) -> Result<Vec<ConversationSummary>, ProviderError> {
-            if page > 1
-                && let Some(message) = &self.older_error
-            {
-                return Err(ProviderError::new(message.clone()));
+        fn has_conversation_list(&self) -> bool {
+            !self.pages.is_empty()
+        }
+
+        fn has_older_conversations(&self) -> bool {
+            let released = self
+                .released
+                .load(std::sync::atomic::Ordering::Acquire);
+            let next = released.saturating_add(1);
+            if !self.sync_older_pages && next > CONVERSATION_ARCHIVE_PAGE_CAP {
+                return false;
             }
-            let index = usize::try_from(page).unwrap_or(0);
-            self.pages
-                .get(index.wrapping_sub(1))
-                .cloned()
-                .ok_or_else(|| ProviderError::new("keine weitere Conversation-Seite"))
+            usize::try_from(next).is_ok_and(|index| index >= 1 && index <= self.pages.len())
         }
     }
 
@@ -10205,21 +10199,8 @@ while True:
                 )])
             }
 
-            fn has_conversation_page(&self, _page: u32) -> bool {
+            fn has_conversation_list(&self) -> bool {
                 true
-            }
-
-            fn list_conversation_page(
-                &self,
-                _page: u32,
-            ) -> Result<Vec<ConversationSummary>, ProviderError> {
-                Ok(vec![archive_summary(
-                    "teams-org",
-                    ContextKind::Work,
-                    "19:grace@unq.gbl.spaces",
-                    "Grace Hopper",
-                    ConversationKind::Direct,
-                )])
             }
 
             fn latest_messages(&self, _: &str) -> Result<Vec<ChatLine>, ProviderError> {
@@ -10284,26 +10265,12 @@ while True:
                 )])
             }
 
-            fn has_conversation_page(&self, page: u32) -> bool {
-                page == 1 || page == 2
+            fn has_older_conversations(&self) -> bool {
+                true
             }
 
-            fn list_conversation_page(
-                &self,
-                page: u32,
-            ) -> Result<Vec<ConversationSummary>, ProviderError> {
-                let title = if page == 1 {
-                    "Ada Lovelace"
-                } else {
-                    "From Page"
-                };
-                Ok(vec![archive_summary(
-                    "teams-org",
-                    ContextKind::Work,
-                    "19:paged@unq.gbl.spaces",
-                    title,
-                    ConversationKind::Direct,
-                )])
+            fn has_conversation_list(&self) -> bool {
+                true
             }
 
             fn latest_messages(&self, _: &str) -> Result<Vec<ChatLine>, ProviderError> {
@@ -10790,6 +10757,7 @@ while True:
     fn hub_walk_asks_for_older_conversations_without_a_page_number() {
         struct WalkingChat {
             account_id: AccountId,
+            walked: std::sync::atomic::AtomicBool,
         }
 
         impl ChatProvider for WalkingChat {
@@ -10820,6 +10788,8 @@ while True:
             }
 
             fn load_more_conversations(&self) -> Result<Vec<ConversationSummary>, ProviderError> {
+                self.walked
+                    .store(true, std::sync::atomic::Ordering::Release);
                 Ok(vec![archive_summary(
                     "teams-org",
                     ContextKind::Work,
@@ -10829,21 +10799,12 @@ while True:
                 )])
             }
 
-            fn has_conversation_page(&self, page: u32) -> bool {
-                page == 1 || page == 2
+            fn has_older_conversations(&self) -> bool {
+                !self.walked.load(std::sync::atomic::Ordering::Acquire)
             }
 
-            fn list_conversation_page(
-                &self,
-                _page: u32,
-            ) -> Result<Vec<ConversationSummary>, ProviderError> {
-                Ok(vec![archive_summary(
-                    "teams-org",
-                    ContextKind::Work,
-                    "19:paged@unq.gbl.spaces",
-                    "From Page",
-                    ConversationKind::Direct,
-                )])
+            fn has_conversation_list(&self) -> bool {
+                true
             }
 
             fn latest_messages(&self, _: &str) -> Result<Vec<ChatLine>, ProviderError> {
@@ -10863,6 +10824,7 @@ while True:
         let mut hub = HubController::boot(dual_teams_hub_config(), Box::new(store)).expect("boot");
         hub.attach_chat_provider(Box::new(WalkingChat {
             account_id: AccountId("teams-org".into()),
+            walked: std::sync::atomic::AtomicBool::new(false),
         }));
         hub.refresh_live_inbox();
         assert_eq!(
@@ -10882,6 +10844,7 @@ while True:
     fn hub_tick_asks_for_older_conversations_without_a_page_number() {
         struct WalkingChat {
             account_id: AccountId,
+            walked: std::sync::atomic::AtomicBool,
         }
 
         impl ChatProvider for WalkingChat {
@@ -10912,6 +10875,8 @@ while True:
             }
 
             fn load_more_conversations(&self) -> Result<Vec<ConversationSummary>, ProviderError> {
+                self.walked
+                    .store(true, std::sync::atomic::Ordering::Release);
                 Ok(vec![archive_summary(
                     "teams-org",
                     ContextKind::Work,
@@ -10921,21 +10886,12 @@ while True:
                 )])
             }
 
-            fn has_conversation_page(&self, page: u32) -> bool {
-                page == 1 || page == 2
+            fn has_older_conversations(&self) -> bool {
+                !self.walked.load(std::sync::atomic::Ordering::Acquire)
             }
 
-            fn list_conversation_page(
-                &self,
-                _page: u32,
-            ) -> Result<Vec<ConversationSummary>, ProviderError> {
-                Ok(vec![archive_summary(
-                    "teams-org",
-                    ContextKind::Work,
-                    "19:paged@unq.gbl.spaces",
-                    "From Page",
-                    ConversationKind::Direct,
-                )])
+            fn has_conversation_list(&self) -> bool {
+                true
             }
 
             fn latest_messages(&self, _: &str) -> Result<Vec<ChatLine>, ProviderError> {
@@ -10955,6 +10911,7 @@ while True:
         let mut hub = HubController::boot(dual_teams_hub_config(), Box::new(store)).expect("boot");
         hub.attach_chat_provider(Box::new(WalkingChat {
             account_id: AccountId("teams-org".into()),
+            walked: std::sync::atomic::AtomicBool::new(false),
         }));
         hub.refresh_live_inbox();
         hub.ask_conversation_list();
@@ -11265,16 +11222,6 @@ while True:
             ready: Arc<Mutex<Option<Vec<ConversationSummary>>>>,
         }
 
-        impl SlowPage {
-            fn wait(&self) {
-                let (lock, cv) = &*self.gate;
-                let mut open = lock.lock().expect("gate");
-                while !*open {
-                    open = cv.wait(open).expect("gate");
-                }
-            }
-        }
-
         impl ChatProvider for SlowPage {
             fn account_id(&self) -> &AccountId {
                 &self.account_id
@@ -11300,25 +11247,8 @@ while True:
                 Ok(())
             }
 
-            fn has_conversation_page(&self, page: u32) -> bool {
-                page == 1
-            }
-
-            fn list_conversation_page(
-                &self,
-                page: u32,
-            ) -> Result<Vec<ConversationSummary>, ProviderError> {
-                if page != 1 {
-                    return Err(ProviderError::new("keine weitere Conversation-Seite"));
-                }
-                self.wait();
-                Ok(vec![archive_summary(
-                    "teams-org",
-                    ContextKind::Work,
-                    "19:neu@unq.gbl.spaces",
-                    "Neu",
-                    ConversationKind::Direct,
-                )])
+            fn has_conversation_list(&self) -> bool {
+                true
             }
 
             fn begin_background_inbox_refresh(&self) -> bool {
@@ -11416,6 +11346,21 @@ while True:
             released: std::sync::atomic::AtomicU32,
         }
 
+        impl LateFail {
+            fn row(&self, index: u32) -> Result<Vec<ConversationSummary>, ProviderError> {
+                if index >= 6 {
+                    return Err(ProviderError::new("Archivseite nicht geladen"));
+                }
+                Ok(vec![archive_summary(
+                    "teams-org",
+                    ContextKind::Work,
+                    &format!("19:archive-{index}@unq.gbl.spaces"),
+                    &format!("Archive {index}"),
+                    ConversationKind::Direct,
+                )])
+            }
+        }
+
         impl ChatProvider for LateFail {
             fn account_id(&self) -> &AccountId {
                 &self.account_id
@@ -11426,7 +11371,7 @@ while True:
             }
 
             fn list_conversations(&self) -> Result<Vec<ConversationSummary>, ProviderError> {
-                self.list_conversation_page(1)
+                self.row(1)
             }
 
             fn conversation_list(&self) -> Result<Vec<ConversationSummary>, ProviderError> {
@@ -11437,7 +11382,7 @@ while True:
 
             fn load_more_conversations(&self) -> Result<Vec<ConversationSummary>, ProviderError> {
                 let next = self.released.load(std::sync::atomic::Ordering::Acquire) + 1;
-                let rows = self.list_conversation_page(next)?;
+                let rows = self.row(next)?;
                 self.released
                     .store(next, std::sync::atomic::Ordering::Release);
                 Ok(rows)
@@ -11459,24 +11404,12 @@ while True:
                 true
             }
 
-            fn has_conversation_page(&self, page: u32) -> bool {
-                (1..=6).contains(&page)
+            fn has_conversation_list(&self) -> bool {
+                true
             }
 
-            fn list_conversation_page(
-                &self,
-                page: u32,
-            ) -> Result<Vec<ConversationSummary>, ProviderError> {
-                if page >= 6 {
-                    return Err(ProviderError::new("Archivseite nicht geladen"));
-                }
-                Ok(vec![archive_summary(
-                    "teams-org",
-                    ContextKind::Work,
-                    &format!("19:archive-{page}@unq.gbl.spaces"),
-                    &format!("Archive {page}"),
-                    ConversationKind::Direct,
-                )])
+            fn has_older_conversations(&self) -> bool {
+                self.released.load(std::sync::atomic::Ordering::Acquire) < 6
             }
         }
 
@@ -11914,7 +11847,37 @@ while True:
             }
 
             fn conversation_list(&self) -> Result<Vec<ConversationSummary>, ProviderError> {
-                self.list_conversation_page(1)
+                let fetch = self.page_one_fetches.fetch_add(1, Ordering::SeqCst);
+                if fetch == 0 {
+                    self.offers_older_page.store(true, Ordering::SeqCst);
+                    return Ok(vec![archive_summary(
+                        "teams-org",
+                        ContextKind::Work,
+                        "19:ada@unq.gbl.spaces",
+                        "Ada Lovelace",
+                        ConversationKind::Direct,
+                    )]);
+                }
+                self.offers_older_page.store(false, Ordering::SeqCst);
+                Ok(Vec::new())
+            }
+
+            fn load_more_conversations(&self) -> Result<Vec<ConversationSummary>, ProviderError> {
+                Ok(vec![archive_summary(
+                    "teams-org",
+                    ContextKind::Work,
+                    "19:grace@unq.gbl.spaces",
+                    "Grace Hopper",
+                    ConversationKind::Direct,
+                )])
+            }
+
+            fn has_conversation_list(&self) -> bool {
+                true
+            }
+
+            fn has_older_conversations(&self) -> bool {
+                self.offers_older_page.load(Ordering::SeqCst)
             }
 
             fn latest_messages(
@@ -11940,37 +11903,6 @@ while True:
                 Ok(Vec::new())
             }
 
-            fn has_conversation_page(&self, page: u32) -> bool {
-                page == 1 || (page == 2 && self.offers_older_page.load(Ordering::SeqCst))
-            }
-
-            fn list_conversation_page(
-                &self,
-                page: u32,
-            ) -> Result<Vec<ConversationSummary>, ProviderError> {
-                if page == 1 {
-                    let fetch = self.page_one_fetches.fetch_add(1, Ordering::SeqCst);
-                    if fetch == 0 {
-                        self.offers_older_page.store(true, Ordering::SeqCst);
-                        return Ok(vec![archive_summary(
-                            "teams-org",
-                            ContextKind::Work,
-                            "19:ada@unq.gbl.spaces",
-                            "Ada Lovelace",
-                            ConversationKind::Direct,
-                        )]);
-                    }
-                    self.offers_older_page.store(false, Ordering::SeqCst);
-                    return Ok(Vec::new());
-                }
-                Ok(vec![archive_summary(
-                    "teams-org",
-                    ContextKind::Work,
-                    "19:grace@unq.gbl.spaces",
-                    "Grace Hopper",
-                    ConversationKind::Direct,
-                )])
-            }
         }
 
         let store = SqliteHubStore::open_in_memory().expect("store");
