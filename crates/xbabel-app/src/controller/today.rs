@@ -225,7 +225,6 @@ impl HubController {
             .into_iter()
             .filter(|chat| chat.unread_count > 0)
             .collect();
-        let show_all_chats = unread.len() > 5;
         let rows = unread
             .into_iter()
             .take(5)
@@ -240,7 +239,7 @@ impl HubController {
             .collect();
         TodayUnreadColumn {
             rows,
-            show_all_chats,
+            show_all_chats: false,
         }
     }
 
@@ -287,8 +286,17 @@ impl HubController {
     }
 
     pub fn open_today_unread(&mut self, conversation_id: &str) -> Result<(), ProviderError> {
+        let section = self
+            .visible_conversations()
+            .into_iter()
+            .find(|chat| chat.id == conversation_id)
+            .map(|chat| match chat.kind {
+                ConversationKind::Group | ConversationKind::MeetingChat => HubSection::Groups,
+                _ => HubSection::Chats,
+            })
+            .unwrap_or(HubSection::Chats);
         self.open_conversation(conversation_id)?;
-        self.set_section(HubSection::Chats);
+        self.set_section(section);
         Ok(())
     }
 
