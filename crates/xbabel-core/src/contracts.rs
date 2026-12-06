@@ -135,6 +135,12 @@ pub trait ChatProvider {
         false
     }
 
+    /// A conversation list snapshot exists, including an empty one.
+    /// The Hub does not pass a page number.
+    fn has_conversation_list(&self) -> bool {
+        false
+    }
+
     /// Start an inbox refresh that returns before the network finishes.
     /// `false` means the Hub fetches on the caller.
     fn begin_background_inbox_refresh(&self) -> bool {

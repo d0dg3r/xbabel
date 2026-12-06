@@ -10591,6 +10591,71 @@ while True:
     }
 
     #[test]
+    fn hub_replaces_the_conversation_list_when_the_snapshot_is_empty() {
+        use std::sync::atomic::{AtomicU32, Ordering};
+
+        struct RefreshingChat {
+            account_id: AccountId,
+            fetches: AtomicU32,
+        }
+
+        impl ChatProvider for RefreshingChat {
+            fn account_id(&self) -> &AccountId {
+                &self.account_id
+            }
+
+            fn session_health(&self) -> SessionHealth {
+                SessionHealth::Connected
+            }
+
+            fn list_conversations(&self) -> Result<Vec<ConversationSummary>, ProviderError> {
+                Ok(Vec::new())
+            }
+
+            fn conversation_list(&self) -> Result<Vec<ConversationSummary>, ProviderError> {
+                let fetch = self.fetches.fetch_add(1, Ordering::AcqRel);
+                if fetch == 0 {
+                    return Ok(vec![archive_summary(
+                        "teams-org",
+                        ContextKind::Work,
+                        "19:ada@unq.gbl.spaces",
+                        "Ada Lovelace",
+                        ConversationKind::Direct,
+                    )]);
+                }
+                Ok(Vec::new())
+            }
+
+            fn has_conversation_list(&self) -> bool {
+                true
+            }
+
+            fn latest_messages(&self, _: &str) -> Result<Vec<ChatLine>, ProviderError> {
+                Ok(Vec::new())
+            }
+
+            fn send_text(&mut self, _: &str, _: &str) -> Result<(), ProviderError> {
+                Ok(())
+            }
+
+            fn mark_read(&mut self, _: &str) -> Result<(), ProviderError> {
+                Ok(())
+            }
+        }
+
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(dual_teams_hub_config(), Box::new(store)).expect("boot");
+        hub.attach_chat_provider(Box::new(RefreshingChat {
+            account_id: AccountId("teams-org".into()),
+            fetches: AtomicU32::new(0),
+        }));
+        hub.refresh_live_inbox();
+        assert_eq!(visible_titles(&hub), vec!["Ada Lovelace".to_string()]);
+        hub.refresh_live_inbox();
+        assert_eq!(visible_titles(&hub), Vec::<String>::new());
+    }
+
+    #[test]
     fn hub_open_shows_the_stream_without_a_page_number() {
         struct StreamChat {
             account_id: AccountId,

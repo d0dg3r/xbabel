@@ -2911,8 +2911,8 @@ impl HubController {
                     .get(&account_id)
                     .copied()
                     .unwrap_or_else(|| provider.session_health());
-                let from_page_one =
-                    health == SessionHealth::Connected && provider.has_conversation_page(1);
+                let from_page_one = health == SessionHealth::Connected
+                    && (provider.has_conversation_list() || provider.has_conversation_page(1));
                 let finished = provider.take_background_inbox_refresh();
                 let from_background = finished.is_some();
                 let walk_pending = self.older_pages_pending.contains(&account_id);
