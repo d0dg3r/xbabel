@@ -233,29 +233,19 @@ pub struct HubController {
     /// When a participant status was stored, and whether a live update set it.
     presence_seen: HashMap<(AccountId, String), (i64, bool)>,
     presence_clock: i64,
-    call_banner: Option<CallBanner>,
     /// Agreement of publishing Accounts immediately before the current Call.
     /// Lives only in the running Hub.
     presence_before_call: chats::PresenceBeforeCall,
     /// The user's Presence pick after at least one Account accepted it.
     /// Absent when the mark follows what the publishing Accounts report.
     presence_choice: Option<PresenceStatus>,
-    call_started_epoch_secs: Option<i64>,
     /// Local hour captured when the current Call started ringing.
     ringing_local_hour: Option<u8>,
-    /// Outgoing dialing progress (Calling vs Ringing) while the banner is `Dialing`.
-    outgoing_call_progress: Option<xbabel_core::CallProgress>,
-    call_chat_unread_count: u32,
     incoming_offer: Option<(AccountId, xbabel_core::IncomingCallOffer)>,
-    incoming_on_stage: bool,
-    session_use: HashMap<AccountId, SessionUse>,
     live_ports: HashMap<AccountId, u16>,
     observed_health: HashMap<AccountId, SessionHealth>,
     presence_by_account: HashMap<AccountId, PresenceStatus>,
     message_alerts: Vec<HubAlert>,
-    call_video_account: Option<AccountId>,
-    active_call_conversation_id: Option<String>,
-    active_call_camera: bool,
     call_cameras: Vec<xbabel_core::CameraDevice>,
     selected_camera: xbabel_core::DeviceChoice,
     call_mic_settings: xbabel_core::MicSettings,
@@ -268,30 +258,18 @@ pub struct HubController {
     call_audio_refreshed: bool,
     /// The active Call's cameras were loaded by a refresh that succeeded.
     call_cameras_refreshed: bool,
-    /// Saved **HubCallDevices** were already applied for the **Call** that is up.
-    hub_call_devices_applied: bool,
     /// Live self-view mirror for the **Call** that is up. The saved mirror is separate.
     call_self_view_mirrored: bool,
     hub_listed_outputs: Vec<xbabel_core::AudioDevice>,
     hub_listed_cameras: Vec<xbabel_core::CameraDevice>,
     selected_audio_input: xbabel_core::DeviceChoice,
     selected_audio_output: xbabel_core::DeviceChoice,
-    active_call_health: Option<xbabel_core::CallHealth>,
     call_share_picker: xbabel_core::SharePicker,
-    call_share_sources: Vec<xbabel_core::ShareSource>,
-    active_call_local_share: Option<String>,
-    active_call_remote_share: Option<String>,
-    active_video_keys: HashSet<xbabel_core::VideoKey>,
-    pending_video_frames: HashMap<xbabel_core::VideoKey, xbabel_core::VideoPicture>,
-    pending_stopped_video_keys: Vec<xbabel_core::VideoKey>,
-    pending_clear_video_pictures: bool,
-    call_media_override: Option<xbabel_core::CallMediaSurface>,
-    call_muted: bool,
     /// Tone the start/poll path queued for the saved speaker. No sound card.
     queued_ringtone: Option<chats::CallRingtone>,
     conversation_participants: HashMap<String, Vec<xbabel_core::Participant>>,
-    cockpit_selected_participant_id: Option<String>,
-    cockpit_opened_mail_id: Option<String>,
+    /// Live **Call**. Saved **HubCallDevices** and history stay outside.
+    call: call::Call,
     selected_event_id: Option<String>,
     selected_draft_id: Option<String>,
     composer_prefill: Option<ComposerPrefill>,
@@ -300,9 +278,6 @@ pub struct HubController {
     last_mail_sync_epoch_secs: Option<i64>,
     last_sync_errors: Vec<SourceSyncError>,
     person_mail_index: PersonMailIndex,
-    /// Fakes and later live providers, keyed by **AddressBookSource** id.
-    #[cfg_attr(not(test), allow(dead_code))]
-    address_book_providers: Vec<(String, Box<dyn AddressBookProvider>)>,
     /// Staged «Neu» form. Cancel drops it before any **AddressBookSource** write.
     #[cfg_attr(not(test), allow(dead_code))]
     new_person_draft: Option<people::NewPersonDraft>,
@@ -337,16 +312,8 @@ pub struct HubController {
     directory_hits: Vec<chats::DirectorySearchHit>,
     /// **Personen**, **Neuer Chat**, and the text Chats, Calls, and the cockpit share.
     search: search::PeopleSearch,
-    /// **DirectoryPerson** hits for the current **Personen** search.
-    personen_directory_hits: Vec<xbabel_core::DirectoryPerson>,
-    /// Directory failure for the current **Personen** search. The **Person** list stays.
-    personen_search_error: Option<String>,
     /// **Neuer Chat** replaces the conversation list until cancel or a started 1:1.
     neuer_chat_open: bool,
-    /// **DirectoryPerson** hits for the current **Neuer Chat** text.
-    neuer_chat_directory_hits: Vec<xbabel_core::DirectoryPerson>,
-    /// **DirectoryPerson** hits for the current Calls people search.
-    calls_people_directory_hits: Vec<xbabel_core::DirectoryPerson>,
     /// Local **DirectoryPerson** save and kept **Account**s. Chat and a **Call** report here.
     address_book: address_book::AddressBook,
     directory_dropdown_open: bool,
@@ -519,23 +486,14 @@ impl HubController {
             live_participant_presence: HashMap::new(),
             presence_seen: HashMap::new(),
             presence_clock: 0,
-            call_banner: None,
             presence_before_call: chats::PresenceBeforeCall::NoCall,
             presence_choice: None,
-            call_started_epoch_secs: None,
             ringing_local_hour: None,
-            outgoing_call_progress: None,
-            call_chat_unread_count: 0,
             incoming_offer: None,
-            incoming_on_stage: false,
-            session_use: HashMap::new(),
             live_ports: HashMap::new(),
             observed_health: HashMap::new(),
             presence_by_account: HashMap::new(),
             message_alerts: Vec::new(),
-            call_video_account: None,
-            active_call_conversation_id: None,
-            active_call_camera: false,
             call_cameras: Vec::new(),
             selected_camera: xbabel_core::DeviceChoice::SystemDefault,
             call_mic_settings: xbabel_core::MicSettings::default(),
@@ -544,27 +502,15 @@ impl HubController {
             hub_listed_devices_refreshed: false,
             call_audio_refreshed: false,
             call_cameras_refreshed: false,
-            hub_call_devices_applied: false,
             call_self_view_mirrored: true,
             hub_listed_outputs: Vec::new(),
             hub_listed_cameras: Vec::new(),
             selected_audio_input: xbabel_core::DeviceChoice::SystemDefault,
             selected_audio_output: xbabel_core::DeviceChoice::SystemDefault,
-            active_call_health: None,
             call_share_picker: xbabel_core::SharePicker::List,
-            call_share_sources: Vec::new(),
-            active_call_local_share: None,
-            active_call_remote_share: None,
-            active_video_keys: HashSet::new(),
-            pending_video_frames: HashMap::new(),
-            pending_stopped_video_keys: Vec::new(),
-            pending_clear_video_pictures: false,
-            call_media_override: None,
-            call_muted: false,
             queued_ringtone: None,
             conversation_participants: HashMap::new(),
-            cockpit_selected_participant_id: None,
-            cockpit_opened_mail_id: None,
+            call: call::Call::new(),
             selected_event_id: None,
             selected_draft_id: None,
             composer_prefill: None,
@@ -573,7 +519,6 @@ impl HubController {
             last_mail_sync_epoch_secs: None,
             last_sync_errors: Vec::new(),
             person_mail_index: PersonMailIndex::default(),
-            address_book_providers: Vec::new(),
             new_person_draft: None,
             person_sheet: None,
             sip_registrar: Box::new(FakeSipRegistrar::default()),
@@ -596,11 +541,7 @@ impl HubController {
             library_call_accounts: HashSet::new(),
             directory_hits: Vec::new(),
             search: search::PeopleSearch::new(),
-            personen_directory_hits: Vec::new(),
-            personen_search_error: None,
             neuer_chat_open: false,
-            neuer_chat_directory_hits: Vec::new(),
-            calls_people_directory_hits: Vec::new(),
             address_book: address_book::AddressBook::holding(Vec::new()),
             directory_dropdown_open: false,
             scheduled_messages: Vec::new(),
@@ -674,16 +615,12 @@ impl HubController {
     }
 
     pub fn area_rail(&self) -> Vec<RailEntry> {
-        let chats_unread = self.stream.unread_sum(
-            HubSection::Chats,
-            self.visible_conversations(),
-            &[],
-        );
-        let groups_unread = self.stream.unread_sum(
-            HubSection::Groups,
-            self.visible_conversations(),
-            &[],
-        );
+        let chats_unread =
+            self.stream
+                .unread_sum(HubSection::Chats, self.visible_conversations(), &[]);
+        let groups_unread =
+            self.stream
+                .unread_sum(HubSection::Groups, self.visible_conversations(), &[]);
         let channel_unreads: Vec<(ContextKind, u32)> = self
             .cached_channels
             .iter()
@@ -1157,8 +1094,11 @@ mod tests {
         ];
 
         assert_eq!(
-            hub.stream
-                .unread_sum(HubSection::Channels, &[] as &[ConversationSummary], &channels),
+            hub.stream.unread_sum(
+                HubSection::Channels,
+                &[] as &[ConversationSummary],
+                &channels
+            ),
             5
         );
     }
@@ -3608,6 +3548,48 @@ mod tests {
         assert!(hub.apply_background_directory_search());
         assert_eq!(hub.directory_hits().len(), 1);
         assert_eq!(hub.directory_hits()[0].directory_person.id, "bea");
+    }
+
+    #[test]
+    fn the_tick_search_shows_the_person_on_the_shared_field() {
+        use xbabel_core::DirectoryPerson;
+
+        let config = HubConfig {
+            accounts: vec![AccountConfig {
+                id: AccountId("teams-org".into()),
+                display_name: "Arbeit".into(),
+                provider: ProviderKind::TeamsOrg,
+                context: ContextKind::Work,
+            }],
+            ..HubConfig::default()
+        };
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(config, Box::new(store)).expect("boot");
+        let search = HeldDirectorySearch::new(AccountId("teams-org".into()));
+        let handle = search.clone();
+        hub.attach_chat_provider(Box::new(search));
+
+        hub.note_directory_query("bea");
+        assert!(hub.begin_background_directory_search());
+        handle.finish_oldest(vec![DirectoryPerson {
+            id: "bea".into(),
+            account_id: AccountId("teams-org".into()),
+            display_name: "Bea".into(),
+            email: Some("bea@contoso.example".into()),
+        }]);
+        assert!(hub.apply_background_directory_search());
+
+        let shown = hub.calls_people_rows().iter().any(|row| {
+            matches!(
+                row,
+                CallsPeopleRow::Directory { directory_person, .. }
+                    if directory_person.id == "bea"
+            )
+        });
+        assert!(
+            shown,
+            "the shared field must show the person the tick search finished"
+        );
     }
 
     struct HeldDirectorySearch {
@@ -8401,7 +8383,9 @@ while True:
         }];
         hub.attach_chat_provider(Box::new(connected));
         hub.refresh_live_inbox();
-        hub.session_use.insert(matrix_account, SessionUse::Down);
+        hub.call
+            .session_use
+            .insert(matrix_account, SessionUse::Down);
         assert!(hub.open_conversation("!plain:example.test").is_err());
         assert_eq!(hub.visible_conversations().len(), 1);
     }
@@ -9304,7 +9288,7 @@ while True:
         }];
         hub.attach_chat_provider(Box::new(talk));
         hub.refresh_live_inbox();
-        hub.session_use.insert(talk_account, SessionUse::Down);
+        hub.call.session_use.insert(talk_account, SessionUse::Down);
         assert!(hub.open_conversation("room-token-ada").is_err());
         assert_eq!(hub.visible_conversations().len(), 1);
     }
@@ -10270,16 +10254,12 @@ while True:
         }
 
         fn conversation_list(&self) -> Result<Vec<ConversationSummary>, ProviderError> {
-            self.released
-                .store(1, std::sync::atomic::Ordering::Release);
+            self.released.store(1, std::sync::atomic::Ordering::Release);
             self.list_conversations()
         }
 
         fn load_more_conversations(&self) -> Result<Vec<ConversationSummary>, ProviderError> {
-            let next = self
-                .released
-                .load(std::sync::atomic::Ordering::Acquire)
-                + 1;
+            let next = self.released.load(std::sync::atomic::Ordering::Acquire) + 1;
             if !self.sync_older_pages && next > CONVERSATION_ARCHIVE_PAGE_CAP {
                 return Ok(Vec::new());
             }
@@ -10322,9 +10302,7 @@ while True:
         }
 
         fn has_older_conversations(&self) -> bool {
-            let released = self
-                .released
-                .load(std::sync::atomic::Ordering::Acquire);
+            let released = self.released.load(std::sync::atomic::Ordering::Acquire);
             let next = released.saturating_add(1);
             if !self.sync_older_pages && next > CONVERSATION_ARCHIVE_PAGE_CAP {
                 return false;
@@ -10978,7 +10956,9 @@ while True:
             unread_count: 0,
             latest_line: String::new(),
         });
-        hub.attach_chat_provider(Box::new(ChannelChat { account_id: account.clone() }));
+        hub.attach_chat_provider(Box::new(ChannelChat {
+            account_id: account.clone(),
+        }));
         hub.mark_session_teams_client(&account);
         hub.open_channel("ops").expect("open Channel");
 
@@ -11173,6 +11153,23 @@ while True:
             .expect("tick body");
         assert!(tick.contains("ask_conversation_list()"));
         assert!(!tick.contains("continue_older_conversations"));
+    }
+
+    #[test]
+    fn the_one_second_tick_refreshes_the_stream_and_the_search() {
+        let main = include_str!("../main.rs");
+        let tick = main
+            .split("timer(StdDuration::from_secs(1))")
+            .nth(1)
+            .expect("one-second tick")
+            .split("personal_listing_poll_due")
+            .next()
+            .expect("tick body");
+        assert!(tick.contains("refresh_stream("));
+        assert!(tick.contains("refresh_search("));
+        assert!(tick.contains("ask_conversation_list()"));
+        assert!(!tick.contains("older_chats_label()"));
+        assert!(!tick.contains("conversation_pages_listed"));
     }
 
     #[test]
@@ -11414,7 +11411,7 @@ while True:
                 channels: Vec::new(),
                 older_error: None,
                 sync_older_pages: true,
-            released: std::sync::atomic::AtomicU32::new(1),
+                released: std::sync::atomic::AtomicU32::new(1),
             }));
             hub.refresh_live_inbox();
             hub.continue_older_conversations();
@@ -11614,8 +11611,7 @@ while True:
             }
 
             fn conversation_list(&self) -> Result<Vec<ConversationSummary>, ProviderError> {
-                self.released
-                    .store(1, std::sync::atomic::Ordering::Release);
+                self.released.store(1, std::sync::atomic::Ordering::Release);
                 self.list_conversations()
             }
 
@@ -12141,7 +12137,6 @@ while True:
             fn list_channels(&self) -> Result<Vec<ChannelSummary>, ProviderError> {
                 Ok(Vec::new())
             }
-
         }
 
         let store = SqliteHubStore::open_in_memory().expect("store");

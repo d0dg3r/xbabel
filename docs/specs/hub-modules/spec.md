@@ -1,6 +1,6 @@
 # Feature Spec: Five Hub Modules
 
-**Status:** ready-for-agent
+**Status:** done
 
 ## Problem Statement
 

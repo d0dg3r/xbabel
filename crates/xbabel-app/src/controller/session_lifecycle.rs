@@ -765,7 +765,8 @@ impl HubController {
             } => {
                 self.observed_health
                     .insert(account_id.clone(), SessionHealth::Offline);
-                self.teams_start_errors.insert(account_id.clone(), message.clone());
+                self.teams_start_errors
+                    .insert(account_id.clone(), message.clone());
                 self.chat_error = Some(message.clone());
                 self.note_teams_chat_token_failure(&account_id, &message);
             }
@@ -1017,8 +1018,7 @@ impl HubController {
         {
             return;
         }
-        if !teams_no_fresh_token_needs_sign_in(message)
-            && !teams_browser_gap_needs_sign_in(message)
+        if !teams_no_fresh_token_needs_sign_in(message) && !teams_browser_gap_needs_sign_in(message)
         {
             return;
         }
@@ -1142,7 +1142,8 @@ impl HubController {
             .retain(|provider| provider.account_id() != account_id);
         self.presence_providers
             .retain(|provider| provider.account_id() != account_id);
-        self.session_use
+        self.call
+            .session_use
             .insert(account_id.clone(), SessionUse::Down);
     }
 
@@ -2023,7 +2024,10 @@ mod tests {
             "a connected account stays on the running browser"
         );
         assert!(
-            spawn.commands()[0].args.iter().any(|arg| arg == "--headless=new"),
+            spawn.commands()[0]
+                .args
+                .iter()
+                .any(|arg| arg == "--headless=new"),
             "the connected session stays windowless"
         );
     }

@@ -1,16 +1,64 @@
 use super::*;
 
-impl HubController {
-    /// Hangup and `CallEvent::State(Ended)` leave the **Call** the same way.
-    ///
-    /// The banner move saves and returns **Presence**. **Session** use and the
-    /// window after the **Call** stay on this sequence. A borrowed **MeetingStage**
-    /// keeps the **Session**. History records one finished row and does not clear
-    /// these fields.
-    pub(crate) fn end_call(&mut self, account_id: &AccountId) {
-        self.finish_call_history(account_id);
+/// Live **Call**. History, **MeetingStage**, and saved **HubCallDevices** stay outside.
+pub(crate) struct Call {
+    pub(crate) outgoing_call_progress: Option<xbabel_core::CallProgress>,
+    pub(crate) call_banner: Option<CallBanner>,
+    pub(crate) call_started_epoch_secs: Option<i64>,
+    pub(crate) call_video_account: Option<AccountId>,
+    pub(crate) active_call_conversation_id: Option<String>,
+    pub(crate) call_chat_unread_count: u32,
+    pub(crate) cockpit_selected_participant_id: Option<String>,
+    pub(crate) cockpit_opened_mail_id: Option<String>,
+    pub(crate) active_call_camera: bool,
+    pub(crate) active_call_local_share: Option<String>,
+    pub(crate) active_call_remote_share: Option<String>,
+    pub(crate) call_share_sources: Vec<xbabel_core::ShareSource>,
+    pub(crate) call_muted: bool,
+    pub(crate) active_call_health: Option<xbabel_core::CallHealth>,
+    pub(crate) active_video_keys: HashSet<xbabel_core::VideoKey>,
+    pub(crate) pending_video_frames: HashMap<xbabel_core::VideoKey, xbabel_core::VideoPicture>,
+    pub(crate) pending_stopped_video_keys: Vec<xbabel_core::VideoKey>,
+    pub(crate) pending_clear_video_pictures: bool,
+    pub(crate) call_media_override: Option<xbabel_core::CallMediaSurface>,
+    pub(crate) incoming_on_stage: bool,
+    pub(crate) hub_call_devices_applied: bool,
+    pub(crate) session_use: HashMap<AccountId, SessionUse>,
+}
+
+impl Call {
+    pub(crate) fn new() -> Self {
+        Self {
+            outgoing_call_progress: None,
+            call_banner: None,
+            call_started_epoch_secs: None,
+            call_video_account: None,
+            active_call_conversation_id: None,
+            call_chat_unread_count: 0,
+            cockpit_selected_participant_id: None,
+            cockpit_opened_mail_id: None,
+            active_call_camera: false,
+            active_call_local_share: None,
+            active_call_remote_share: None,
+            call_share_sources: Vec::new(),
+            call_muted: false,
+            active_call_health: None,
+            active_video_keys: HashSet::new(),
+            pending_video_frames: HashMap::new(),
+            pending_stopped_video_keys: Vec::new(),
+            pending_clear_video_pictures: false,
+            call_media_override: None,
+            incoming_on_stage: false,
+            hub_call_devices_applied: false,
+            session_use: HashMap::new(),
+        }
+    }
+
+    /// Hangup and `CallEvent::State(Ended)` clear the same fields.
+    /// A borrowed **MeetingStage** keeps the **Session**. Returns whether the window comes back.
+    pub(crate) fn end(&mut self, account_id: &AccountId) -> bool {
         self.outgoing_call_progress = None;
-        self.set_call_banner(None);
+        self.call_banner = None;
         self.call_started_epoch_secs = None;
         self.call_video_account = None;
         self.active_call_conversation_id = None;
@@ -30,12 +78,30 @@ impl HubController {
         self.call_media_override = None;
         self.incoming_on_stage = false;
         self.hub_call_devices_applied = false;
-        if self.session_use(account_id) == SessionUse::BorrowedByMeeting {
-            return;
+        if self.session_use.get(account_id).copied() == Some(SessionUse::BorrowedByMeeting) {
+            return false;
         }
         self.session_use
             .insert(account_id.clone(), SessionUse::TeamsClient);
-        self.restore_window_after_call(account_id);
+        true
+    }
+}
+
+impl HubController {
+    /// Hangup and `CallEvent::State(Ended)` leave the **Call** the same way.
+    ///
+    /// The banner move saves and returns **Presence**. **Session** use and the
+    /// window after the **Call** stay on this sequence. A borrowed **MeetingStage**
+    /// keeps the **Session**. History records one finished row and does not clear
+    /// these fields.
+    pub(crate) fn end_call(&mut self, account_id: &AccountId) {
+        self.finish_call_history(account_id);
+        let was_locked = self.call_locks_presence();
+        let restore_window = self.call.end(account_id);
+        self.release_presence_if_unlocked(was_locked);
+        if restore_window {
+            self.restore_window_after_call(account_id);
+        }
     }
 
     /// Applies the saved **HubCallDevices** once for this **Call**.
@@ -43,11 +109,11 @@ impl HubController {
     /// A failed refresh leaves the Call unapplied so a later Connected event can try again.
     /// A SIP **Call** reads the saved speaker and microphone and does not open the camera.
     pub(crate) fn apply_saved_hub_call_devices_once(&mut self, account_id: &AccountId) {
-        if self.hub_call_devices_applied {
+        if self.call.hub_call_devices_applied {
             return;
         }
         if self.account_is_sip(account_id) {
-            self.hub_call_devices_applied = true;
+            self.call.hub_call_devices_applied = true;
             let saved = self.hub_call_devices();
             let catalog_loaded = self.hub_listed_devices_refreshed;
             self.selected_audio_input = Self::sip_device_or_system(
@@ -61,9 +127,9 @@ impl HubController {
         }
         // Held for the attempt so a Connected event drained mid-refresh cannot start a second apply.
         // Cleared again when refresh or select fails, so a later Connected event can retry.
-        self.hub_call_devices_applied = true;
+        self.call.hub_call_devices_applied = true;
         if !self.apply_saved_hub_call_devices(account_id) {
-            self.hub_call_devices_applied = false;
+            self.call.hub_call_devices_applied = false;
         }
     }
 
@@ -301,13 +367,13 @@ impl HubController {
             .iter()
             .find(|provider| provider.account_id() == &account_id)
             .and_then(|provider| provider.call_state());
-        self.active_call_conversation_id = Some(conversation_id.to_owned());
-        self.call_chat_unread_count = 0;
-        self.cockpit_selected_participant_id = None;
-        self.cockpit_opened_mail_id = None;
-        self.active_call_camera = matches!(media, xbabel_core::CallStartMedia::Video);
-        self.call_muted = false;
-        self.active_call_health = None;
+        self.call.active_call_conversation_id = Some(conversation_id.to_owned());
+        self.call.call_chat_unread_count = 0;
+        self.call.cockpit_selected_participant_id = None;
+        self.call.cockpit_opened_mail_id = None;
+        self.call.active_call_camera = matches!(media, xbabel_core::CallStartMedia::Video);
+        self.call.call_muted = false;
+        self.call.active_call_health = None;
         self.apply_reported_call(account_id.clone(), state);
         let counterpart = self
             .conversation_for(conversation_id)
@@ -343,14 +409,15 @@ impl HubController {
         {
             if hung_up_active {
                 // The active Call is gone; keep the offer answerable and show why accept failed.
-                self.session_use
+                self.call
+                    .session_use
                     .insert(account_id.clone(), SessionUse::TeamsClient);
-                self.active_call_conversation_id = None;
-                self.call_chat_unread_count = 0;
-                self.active_call_camera = false;
-                self.call_muted = false;
-                self.active_call_health = None;
-                self.call_video_account = None;
+                self.call.active_call_conversation_id = None;
+                self.call.call_chat_unread_count = 0;
+                self.call.active_call_camera = false;
+                self.call.call_muted = false;
+                self.call.active_call_health = None;
+                self.call.call_video_account = None;
             }
             self.chat_error = Some(err.message.clone());
             return Err(err);
@@ -360,14 +427,14 @@ impl HubController {
             .take()
             .and_then(|(id, offer)| (&id == account_id).then_some(offer.conversation_id))
             .flatten();
-        self.active_call_conversation_id = accepted_conversation_id;
-        self.call_chat_unread_count = 0;
-        self.cockpit_selected_participant_id = None;
-        self.cockpit_opened_mail_id = None;
-        self.active_call_camera = matches!(media, xbabel_core::CallStartMedia::Video);
-        self.call_muted = false;
-        self.active_call_health = None;
-        self.incoming_on_stage = false;
+        self.call.active_call_conversation_id = accepted_conversation_id;
+        self.call.call_chat_unread_count = 0;
+        self.call.cockpit_selected_participant_id = None;
+        self.call.cockpit_opened_mail_id = None;
+        self.call.active_call_camera = matches!(media, xbabel_core::CallStartMedia::Video);
+        self.call.call_muted = false;
+        self.call.active_call_health = None;
+        self.call.incoming_on_stage = false;
         self.mark_call_history_answered(account_id);
         self.finish_connected_call(account_id.clone());
         Ok(())
@@ -377,7 +444,7 @@ impl HubController {
         self.call_provider_mut(account_id)?.reject()?;
         self.finish_unanswered_incoming(account_id);
         self.incoming_offer = None;
-        self.incoming_on_stage = false;
+        self.call.incoming_on_stage = false;
         if self.session_use(account_id) == SessionUse::InCall {
             self.set_call_banner(Some(CallBanner {
                 account_id: account_id.clone(),
@@ -415,6 +482,70 @@ mod tests {
     use xbabel_store::SqliteHubStore;
 
     use super::*;
+
+    #[test]
+    fn ending_the_call_clears_the_live_fields_without_booting_the_hub() {
+        let account_id = AccountId("work".into());
+        let mut call = Call::new();
+        call.incoming_on_stage = true;
+        call.hub_call_devices_applied = true;
+        call.call_muted = true;
+        call.active_call_camera = true;
+        call.pending_clear_video_pictures = false;
+        call.call_chat_unread_count = 4;
+        call.call_started_epoch_secs = Some(1_700_000_000);
+        call.call_video_account = Some(account_id.clone());
+        call.active_call_conversation_id = Some("ada".into());
+        call.outgoing_call_progress = Some(xbabel_core::CallProgress::Ringing);
+        call.call_banner = Some(CallBanner {
+            account_id: account_id.clone(),
+            state: CallState::Connected,
+        });
+        call.cockpit_selected_participant_id = Some("ada".into());
+        call.cockpit_opened_mail_id = Some("mail-1".into());
+        call.active_call_local_share = Some("screen".into());
+        call.active_call_remote_share = Some("remote".into());
+        call.call_share_sources.push(xbabel_core::ShareSource {
+            id: 1,
+            kind: xbabel_core::ShareKind::Screen,
+            title: "Screen".into(),
+        });
+        call.active_call_health = Some(xbabel_core::CallHealth::default());
+        call.call_media_override = Some(xbabel_core::CallMediaSurface {
+            tiles: Vec::new(),
+            shared_screen: None,
+        });
+        call.session_use
+            .insert(account_id.clone(), SessionUse::InCall);
+
+        assert!(call.end(&account_id));
+
+        assert!(!call.incoming_on_stage);
+        assert!(!call.hub_call_devices_applied);
+        assert!(!call.call_muted);
+        assert!(!call.active_call_camera);
+        assert!(call.pending_clear_video_pictures);
+        assert_eq!(call.call_chat_unread_count, 0);
+        assert!(call.call_started_epoch_secs.is_none());
+        assert!(call.call_video_account.is_none());
+        assert!(call.active_call_conversation_id.is_none());
+        assert!(call.outgoing_call_progress.is_none());
+        assert!(call.call_banner.is_none());
+        assert!(call.cockpit_selected_participant_id.is_none());
+        assert!(call.cockpit_opened_mail_id.is_none());
+        assert!(call.active_call_local_share.is_none());
+        assert!(call.active_call_remote_share.is_none());
+        assert!(call.call_share_sources.is_empty());
+        assert!(call.active_call_health.is_none());
+        assert!(call.call_media_override.is_none());
+        assert!(call.active_video_keys.is_empty());
+        assert!(call.pending_video_frames.is_empty());
+        assert!(call.pending_stopped_video_keys.is_empty());
+        assert_eq!(
+            call.session_use.get(&account_id).copied(),
+            Some(SessionUse::TeamsClient)
+        );
+    }
 
     #[test]
     fn ending_a_call_returns_the_session_to_the_teams_client() {

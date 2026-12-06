@@ -278,7 +278,7 @@ impl HubController {
     }
 
     fn active_hub_call_account(&self) -> Option<AccountId> {
-        let banner = self.call_banner.as_ref()?;
+        let banner = self.call.call_banner.as_ref()?;
         match banner.state {
             CallState::Connected | CallState::Dialing => Some(banner.account_id.clone()),
             _ => None,

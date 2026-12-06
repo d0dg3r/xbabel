@@ -1,7 +1,7 @@
 use super::*;
 use xbabel_core::{
-    AddressBookEntry, MailAttachmentMeta, MailMessage, Person, PersonId, PersonMailCache,
-    PersonMailIndex, ProviderError, normalize_email, normalize_phone,
+    MailAttachmentMeta, MailMessage, Person, PersonId, PersonMailCache, PersonMailIndex,
+    ProviderError, normalize_email, normalize_phone,
 };
 use xbabel_mail::sync::{MailSyncReport, sync_address_book_sources, sync_mail_sources};
 
@@ -172,16 +172,7 @@ impl HubController {
         source_id: &str,
         provider: Box<dyn AddressBookProvider>,
     ) {
-        if let Some((_, existing)) = self
-            .address_book_providers
-            .iter_mut()
-            .find(|(id, _)| id == source_id)
-        {
-            *existing = provider;
-            return;
-        }
-        self.address_book_providers
-            .push((source_id.to_string(), provider));
+        self.address_book.attach_provider(source_id, provider);
     }
 
     /// «Neu»: create one entry on a switched-on **AddressBookSource** from a **Person**.
@@ -199,35 +190,26 @@ impl HubController {
         if emails.is_empty() {
             return false;
         }
-        let Some(source) = self
+        if !self
             .config
             .address_book_sources
             .iter()
-            .find(|source| source.id == source_id)
-            .cloned()
-        else {
+            .any(|source| source.id == source_id)
+        {
             return false;
-        };
+        }
         let person = Person {
             id: PersonId(format!("person:{}", emails[0])),
             display_name: person.display_name.clone(),
             emails,
             phones: person.phones.clone(),
         };
-        let mut book = self.address_book_session();
-        let wrote = book.create_person(&person, source_id);
-        self.restore_address_book_session(&mut book);
-        if !wrote {
+        self.prepare_address_book_write();
+        if !self.address_book.create_person(&person, source_id) {
             return false;
         }
         self.person_mail_index
-            .insert_address_book_entry(AddressBookEntry {
-                source_id: source.id,
-                display_name: person.display_name,
-                emails: person.emails,
-                phones: person.phones,
-                context: source.context,
-            });
+            .ingest_address_book(self.address_book.entries().to_vec());
         true
     }
 
@@ -292,32 +274,20 @@ impl HubController {
         if person.emails.is_empty() {
             return false;
         }
-        let Some(source) = self
+        if !self
             .config
             .address_book_sources
             .iter()
-            .find(|source| source.id == source_id)
-            .cloned()
-        else {
-            return false;
-        };
-        let mut book = self.address_book_session();
-        let wrote = book.replace_person(person_id, source_id);
-        self.restore_address_book_session(&mut book);
-        if !wrote {
+            .any(|source| source.id == source_id)
+        {
             return false;
         }
-        self.person_mail_index.replace_address_book_entry(
-            source_id,
-            &person.emails,
-            AddressBookEntry {
-                source_id: source.id,
-                display_name: person.display_name,
-                emails: person.emails.clone(),
-                phones: person.phones,
-                context: source.context,
-            },
-        );
+        self.prepare_address_book_write();
+        if !self.address_book.replace_person(person_id, source_id) {
+            return false;
+        }
+        self.person_mail_index
+            .ingest_address_book(self.address_book.entries().to_vec());
         true
     }
 
@@ -399,49 +369,29 @@ impl HubController {
         if already_on_source {
             return false;
         }
-        let Some(source) = self
+        if !self
             .config
             .address_book_sources
             .iter()
-            .find(|source| source.id == source_id)
-            .cloned()
-        else {
+            .any(|source| source.id == source_id)
+        {
             return false;
-        };
-        let mut book = self.address_book_session();
-        let wrote = book.add_person(person_id, source_id);
-        self.restore_address_book_session(&mut book);
-        if !wrote {
+        }
+        self.prepare_address_book_write();
+        if !self.address_book.add_person(person_id, source_id) {
             return false;
         }
         self.person_mail_index
-            .insert_address_book_entry(AddressBookEntry {
-                source_id: source.id,
-                display_name: person.display_name,
-                emails: person.emails,
-                phones: person.phones,
-                context: source.context,
-            });
+            .ingest_address_book(self.address_book.entries().to_vec());
         true
     }
 
-    fn address_book_session(&mut self) -> super::address_book::AddressBook {
-        let mut book =
-            super::address_book::AddressBook::holding(self.person_mail_index.people().to_vec());
-        for entry in self.person_mail_index.address_book_entries().to_vec() {
-            book.remember_entry(entry);
-        }
-        for source in self.config.address_book_sources.clone() {
-            book.remember_source(source);
-        }
-        for (id, provider) in std::mem::take(&mut self.address_book_providers) {
-            book.attach_provider(&id, provider);
-        }
-        book
-    }
-
-    fn restore_address_book_session(&mut self, book: &mut super::address_book::AddressBook) {
-        self.address_book_providers = book.take_providers();
+    fn prepare_address_book_write(&mut self) {
+        self.prepare_address_book();
+        self.address_book
+            .replace_entries(self.person_mail_index.address_book_entries().to_vec());
+        self.address_book
+            .replace_sources(self.config.address_book_sources.clone());
     }
 
     /// Remove one source's entry for an existing **Person**. Other sources are not written.
@@ -482,10 +432,8 @@ impl HubController {
         else {
             return false;
         };
-        let mut book = self.address_book_session();
-        let wrote = book.remove_person(person_id, source_id);
-        self.restore_address_book_session(&mut book);
-        if !wrote {
+        self.prepare_address_book_write();
+        if !self.address_book.remove_person(person_id, source_id) {
             return false;
         }
         self.person_mail_index
@@ -502,11 +450,10 @@ impl HubController {
         if self.person_mail_index().person(person_id).is_none() {
             return Err(ProviderError::new("Person nicht gefunden"));
         }
-        let mut book = self.address_book_session();
-        let result = book.reconcile_person(person_id, source_ids);
-        let entries = book.entries().to_vec();
-        self.restore_address_book_session(&mut book);
-        self.person_mail_index.ingest_address_book(entries);
+        self.prepare_address_book_write();
+        let result = self.address_book.reconcile_person(person_id, source_ids);
+        self.person_mail_index
+            .ingest_address_book(self.address_book.entries().to_vec());
         result
     }
 
@@ -526,13 +473,13 @@ impl HubController {
 
     #[cfg(test)]
     pub fn personen_search_error(&self) -> Option<&str> {
-        self.personen_search_error.as_deref()
+        self.search.personen_error()
     }
 
     /// Directory hits from the current **Personen** search. A local save leaves them as **DirectoryPerson**s.
     #[cfg_attr(not(test), allow(dead_code))]
     pub fn personen_directory_hits(&self) -> &[xbabel_core::DirectoryPerson] {
-        &self.personen_directory_hits
+        self.search.personen_hits()
     }
 
     /// Save a **DirectoryPerson** who has an email and is not yet a **Person**.
@@ -615,7 +562,7 @@ impl HubController {
     pub fn cancel_neuer_chat(&mut self) {
         self.neuer_chat_open = false;
         self.search.set_neuer_chat_text("");
-        self.neuer_chat_directory_hits.clear();
+        self.search.store_neuer_chat(Vec::new());
     }
 
     /// **Neuer Chat** stays on Chats and on Calls. Groups and Channels do not gain it.
@@ -660,7 +607,6 @@ impl HubController {
     fn refresh_calls_people_directory(&mut self) {
         let trimmed = self.search.shared_text().trim().to_string();
         if trimmed.is_empty() {
-            self.calls_people_directory_hits.clear();
             self.search.store_shared(Vec::new());
             return;
         }
@@ -688,8 +634,7 @@ impl HubController {
                 hits.extend(people);
             }
         }
-        self.search.store_shared(hits.clone());
-        self.calls_people_directory_hits = hits;
+        self.search.store_shared(hits);
     }
 
     fn search_roster(&self) -> super::search::SearchRoster {
@@ -939,7 +884,9 @@ impl HubController {
                 let (conversation, _) = self.open_directory_person(directory_person)?;
                 self.person_sheet = None;
                 self.directory_dropdown_open = false;
-                if self.active_call_conversation_id.as_deref() == Some(conversation.id.as_str()) {
+                if self.call.active_call_conversation_id.as_deref()
+                    == Some(conversation.id.as_str())
+                {
                     self.set_section(HubSection::Calls);
                     self.expand_call_chat();
                 } else {
@@ -977,7 +924,6 @@ impl HubController {
     fn refresh_neuer_chat_directory(&mut self) {
         let trimmed = self.search.neuer_chat_text().trim().to_string();
         if trimmed.is_empty() {
-            self.neuer_chat_directory_hits.clear();
             self.search.store_neuer_chat(Vec::new());
             return;
         }
@@ -1005,8 +951,7 @@ impl HubController {
                 hits.extend(people);
             }
         }
-        self.search.store_neuer_chat(hits.clone());
-        self.neuer_chat_directory_hits = hits;
+        self.search.store_neuer_chat(hits);
     }
 
     /// **Person**s and **DirectoryPerson**s for **Neuer Chat** in the active **Context**.
@@ -1080,8 +1025,6 @@ impl HubController {
     fn refresh_personen_directory(&mut self) {
         let trimmed = self.search.personen_text().trim().to_string();
         if trimmed.is_empty() {
-            self.personen_directory_hits.clear();
-            self.personen_search_error = None;
             self.search.store_personen(Vec::new(), None);
             return;
         }
@@ -1116,10 +1059,7 @@ impl HubController {
                 }
             }
         }
-        self.search
-            .store_personen(hits.clone(), first_error.clone());
-        self.personen_directory_hits = hits;
-        self.personen_search_error = first_error;
+        self.search.store_personen(hits, first_error);
     }
 
     /// **Personen** rows for the current search text.
@@ -1319,7 +1259,7 @@ impl HubController {
                 PersonPath::SipAudio { .. } => None,
             })
             .collect();
-        for hit in &self.personen_directory_hits {
+        for hit in self.search.personen_hits() {
             let Some(email) = hit.email.as_deref() else {
                 continue;
             };
@@ -1407,10 +1347,10 @@ impl HubController {
     /// Open the person card for the **Participant** of the active **Call**.
     #[cfg_attr(not(test), allow(dead_code))]
     pub fn open_person_sheet_from_call(&mut self, now_epoch_secs: i64) {
-        if self.call_banner.is_none() {
+        if self.call.call_banner.is_none() {
             return;
         }
-        let Some(conversation_id) = self.active_call_conversation_id.clone() else {
+        let Some(conversation_id) = self.call.active_call_conversation_id.clone() else {
             return;
         };
         self.open_person_sheet_from_conversation(&conversation_id, now_epoch_secs);
@@ -1454,7 +1394,7 @@ impl HubController {
         account_id: &AccountId,
     ) -> Option<xbabel_core::DirectoryPerson> {
         let person_id = self.person_sheet.as_ref()?.person_id.as_ref()?;
-        self.directory_person_matching(&self.personen_directory_hits, person_id, account_id)
+        self.directory_person_matching(self.search.personen_hits(), person_id, account_id)
     }
 
     fn directory_person_for_calls(
@@ -1462,7 +1402,7 @@ impl HubController {
         person_id: &PersonId,
         account_id: &AccountId,
     ) -> Option<xbabel_core::DirectoryPerson> {
-        self.directory_person_matching(&self.calls_people_directory_hits, person_id, account_id)
+        self.directory_person_matching(self.search.shared_hits(), person_id, account_id)
     }
 
     fn directory_person_matching(
@@ -1844,6 +1784,41 @@ mod tests {
         let mut hub = boot_hub();
         hub.resolve_interface_language("en");
         assert_eq!(hub.person_sheet_title("Ada"), "Person · Ada");
+    }
+
+    #[test]
+    fn the_person_card_reads_the_directory_hit_the_search_keeps() {
+        use xbabel_core::DirectoryPerson;
+        use xbabel_teams::org_chat::TeamsOrgLibraryChat;
+
+        let org = AccountId("teams-org".into());
+        let config = HubConfig {
+            accounts: vec![AccountConfig {
+                id: org.clone(),
+                display_name: "Arbeit".into(),
+                provider: ProviderKind::TeamsOrg,
+                context: ContextKind::Work,
+            }],
+            ..HubConfig::default()
+        };
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(config, Box::new(store)).expect("boot");
+        hub.attach_org_library_chat(
+            TeamsOrgLibraryChat::connected(org.clone(), Vec::new()).with_directory_hits(vec![
+                DirectoryPerson {
+                    id: "nia-org".into(),
+                    account_id: org,
+                    display_name: "Nia".into(),
+                    email: Some("nia@org.example".into()),
+                },
+            ]),
+        );
+        hub.set_personen_search_text("nia");
+
+        assert!(std::ptr::eq(
+            hub.personen_directory_hits(),
+            hub.people_search().personen_hits(),
+        ));
     }
 
     #[test]
@@ -2537,8 +2512,8 @@ mod tests {
         assert_eq!(from_conversation, from_personen);
 
         hub.close_person_sheet();
-        hub.active_call_conversation_id = Some("19:ada".into());
-        hub.call_banner = Some(super::chats::CallBanner {
+        hub.call.active_call_conversation_id = Some("19:ada".into());
+        hub.call.call_banner = Some(super::chats::CallBanner {
             account_id: AccountId("teams-org".into()),
             state: CallState::Connected,
         });
@@ -2547,8 +2522,8 @@ mod tests {
         assert_eq!(from_call, from_personen);
 
         hub.close_person_sheet();
-        hub.call_banner = None;
-        hub.active_call_conversation_id = None;
+        hub.call.call_banner = None;
+        hub.call.active_call_conversation_id = None;
         hub.cached_events.push(UnifiedEvent {
             id: "ev-ada".into(),
             title: "Sync".into(),
@@ -5290,7 +5265,7 @@ mod tests {
         assert_eq!(hub.personen_search_text(), "Personen needle");
         assert_eq!(hub.neuer_chat_text(), "Neuer Chat needle");
 
-        hub.call_banner = Some(super::chats::CallBanner {
+        hub.call.call_banner = Some(super::chats::CallBanner {
             account_id: org,
             state: CallState::Connected,
         });

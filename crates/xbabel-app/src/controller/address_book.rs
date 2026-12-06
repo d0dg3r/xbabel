@@ -96,6 +96,20 @@ impl AddressBook {
         self.sources.push(source);
     }
 
+    pub(crate) fn replace_entries(&mut self, entries: Vec<AddressBookEntry>) {
+        self.entries.clear();
+        for entry in entries {
+            self.remember_entry(entry);
+        }
+    }
+
+    pub(crate) fn replace_sources(&mut self, sources: Vec<AddressBookSourceConfig>) {
+        self.sources.clear();
+        for source in sources {
+            self.remember_source(source);
+        }
+    }
+
     fn switched_on(&self, source_id: &str) -> bool {
         if self.sources.is_empty() {
             return true;
@@ -110,11 +124,11 @@ impl AddressBook {
         source_id: &str,
         provider: Box<dyn AddressBookProvider>,
     ) {
+        if let Some((_, existing)) = self.providers.iter_mut().find(|(id, _)| id == source_id) {
+            *existing = provider;
+            return;
+        }
         self.providers.push((source_id.to_string(), provider));
-    }
-
-    pub(crate) fn take_providers(&mut self) -> Vec<(String, Box<dyn AddressBookProvider>)> {
-        std::mem::take(&mut self.providers)
     }
 
     pub(crate) fn entries(&self) -> &[AddressBookEntry] {
@@ -134,22 +148,28 @@ impl AddressBook {
         if !self.switched_on(source_id) {
             return false;
         }
-        let Some(provider) = self
-            .providers
-            .iter_mut()
-            .find(|(id, _)| id == source_id)
-            .map(|(_, provider)| provider)
-        else {
-            return false;
+        let wrote = {
+            let Some(provider) = self
+                .providers
+                .iter_mut()
+                .find(|(id, _)| id == source_id)
+                .map(|(_, provider)| provider)
+            else {
+                return false;
+            };
+            provider
+                .create_entry(AddressBookWrite {
+                    source_id: source_id.to_string(),
+                    display_name: person.display_name.clone(),
+                    emails: person.emails.clone(),
+                    phones: person.phones.clone(),
+                })
+                .is_ok()
         };
-        provider
-            .create_entry(AddressBookWrite {
-                source_id: source_id.to_string(),
-                display_name: person.display_name,
-                emails: person.emails,
-                phones: person.phones,
-            })
-            .is_ok()
+        if wrote {
+            self.record_person_on_source(source_id, &person, false);
+        }
+        wrote
     }
 
     /// Replace one source's entry with the **Person** the module already holds.
@@ -175,22 +195,28 @@ impl AddressBook {
         if !on_source {
             return false;
         }
-        let Some(provider) = self
-            .providers
-            .iter_mut()
-            .find(|(id, _)| id == source_id)
-            .map(|(_, provider)| provider)
-        else {
-            return false;
+        let wrote = {
+            let Some(provider) = self
+                .providers
+                .iter_mut()
+                .find(|(id, _)| id == source_id)
+                .map(|(_, provider)| provider)
+            else {
+                return false;
+            };
+            provider
+                .replace_entry(AddressBookWrite {
+                    source_id: source_id.to_string(),
+                    display_name: person.display_name.clone(),
+                    emails: person.emails.clone(),
+                    phones: person.phones.clone(),
+                })
+                .is_ok()
         };
-        provider
-            .replace_entry(AddressBookWrite {
-                source_id: source_id.to_string(),
-                display_name: person.display_name,
-                emails: person.emails,
-                phones: person.phones,
-            })
-            .is_ok()
+        if wrote {
+            self.record_person_on_source(source_id, &person, true);
+        }
+        wrote
     }
 
     /// Create one entry from a **Person**. Her name, emails, and phones come from her.
@@ -198,22 +224,28 @@ impl AddressBook {
         if !self.switched_on(source_id) {
             return false;
         }
-        let Some(provider) = self
-            .providers
-            .iter_mut()
-            .find(|(id, _)| id == source_id)
-            .map(|(_, provider)| provider)
-        else {
-            return false;
+        let wrote = {
+            let Some(provider) = self
+                .providers
+                .iter_mut()
+                .find(|(id, _)| id == source_id)
+                .map(|(_, provider)| provider)
+            else {
+                return false;
+            };
+            provider
+                .create_entry(AddressBookWrite {
+                    source_id: source_id.to_string(),
+                    display_name: person.display_name.clone(),
+                    emails: person.emails.clone(),
+                    phones: person.phones.clone(),
+                })
+                .is_ok()
         };
-        provider
-            .create_entry(AddressBookWrite {
-                source_id: source_id.to_string(),
-                display_name: person.display_name.clone(),
-                emails: person.emails.clone(),
-                phones: person.phones.clone(),
-            })
-            .is_ok()
+        if wrote {
+            self.record_person_on_source(source_id, person, false);
+        }
+        wrote
     }
 
     /// Remove one source's entry. The email comes from the **Person** already on that source.
@@ -504,6 +536,47 @@ mod tests {
                 display_name: "Ada Lovelace".into(),
                 emails: vec!["ada@work.example".into()],
                 phones: vec!["+41791234567".into()],
+            }]
+        );
+    }
+
+    #[test]
+    fn creating_a_person_keeps_her_name_emails_and_phones() {
+        let person = Person {
+            id: PersonId("person:ada@work.example".into()),
+            display_name: "Ada Lovelace".into(),
+            emails: vec!["ada@work.example".into()],
+            phones: vec!["+41791234567".into()],
+        };
+        let mut book = AddressBook::holding(vec![person.clone()]);
+        book.remember_source(AddressBookSourceConfig {
+            id: "work-book".into(),
+            account_id: AccountId("work-account".into()),
+            kind: AddressBookSourceKind::GraphContacts,
+            context: ContextKind::Work,
+            name: "Arbeit".into(),
+            enabled: true,
+            url: String::new(),
+            username: None,
+        });
+        book.attach_provider(
+            "work-book",
+            Box::new(RecordingAddressBook {
+                account_id: AccountId("work-account".into()),
+                writes: Arc::new(Mutex::new(Vec::new())),
+            }),
+        );
+
+        assert!(book.create_person(&person, "work-book"));
+
+        assert_eq!(
+            book.entries(),
+            &[AddressBookEntry {
+                source_id: "work-book".into(),
+                display_name: "Ada Lovelace".into(),
+                emails: vec!["ada@work.example".into()],
+                phones: vec!["+41791234567".into()],
+                context: ContextKind::Work,
             }]
         );
     }

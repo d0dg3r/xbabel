@@ -108,7 +108,7 @@ impl HubController {
     /// Live **Call** or **MeetingStage** ahead of the next joinable **UnifiedEvent**.
     /// A **Call** keeps a **MeetingStage** as `stage_line`. Neither is filtered by **Context**.
     pub fn today_slot(&self, now: DateTime<Local>) -> TodaySlot {
-        if let Some(banner) = self.call_banner.as_ref().filter(|banner| {
+        if let Some(banner) = self.call.call_banner.as_ref().filter(|banner| {
             matches!(
                 banner.state,
                 CallState::RingingIncoming | CallState::Dialing | CallState::Connected
@@ -193,7 +193,7 @@ impl HubController {
         if self.section == HubSection::Today {
             None
         } else {
-            self.call_banner.as_ref()
+            self.call.call_banner.as_ref()
         }
     }
 

@@ -131,7 +131,7 @@ impl HubController {
             .iter()
             .find(|provider| provider.account_id() == account_id)
             .and_then(|provider| provider.call_state());
-        self.active_call_health = None;
+        self.call.active_call_health = None;
         self.apply_reported_call(account_id.clone(), state);
         self.chat_error = None;
         Ok(())
@@ -208,7 +208,7 @@ impl HubController {
             self.mark_session_teams_client(&account_id);
         }
         self.active_stage = None;
-        self.incoming_on_stage = false;
+        self.call.incoming_on_stage = false;
         Ok(())
     }
     pub fn poll_reminders(&mut self, now_epoch_secs: i64, local_hour: u8) -> Vec<DueReminder> {

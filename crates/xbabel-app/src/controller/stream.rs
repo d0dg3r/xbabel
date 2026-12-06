@@ -154,7 +154,10 @@ impl Stream {
         let counts_kind = |kind: ConversationKind| match icon {
             HubSection::Chats => matches!(kind, ConversationKind::Direct | ConversationKind::Bot),
             HubSection::Groups => {
-                matches!(kind, ConversationKind::Group | ConversationKind::MeetingChat)
+                matches!(
+                    kind,
+                    ConversationKind::Group | ConversationKind::MeetingChat
+                )
             }
             _ => false,
         };
@@ -243,6 +246,53 @@ impl Stream {
             })
             .map(|open| open.title.clone())
     }
+
+    /// One send on the open **Conversation** or **Channel**. Absent when that row is hidden.
+    pub(crate) fn send(&mut self, text: &str) -> Option<String> {
+        let open = self.visible_mut()?;
+        let split = xbabel_core::split_message_code_blocks(text);
+        let id = open.id.clone();
+        open.lines.push(ChatLine {
+            id: format!("local-{}", open.lines.len()),
+            body: split.text.trim().to_string(),
+            parts: split.code_blocks,
+            edited: false,
+            deleted: false,
+            from_self: true,
+        });
+        Some(id)
+    }
+
+    #[cfg(test)]
+    fn visible(&self) -> Option<&RememberedOpen> {
+        let open = self.open_slot()?.as_ref()?;
+        self.context.matches(open.context).then_some(open)
+    }
+
+    fn visible_mut(&mut self) -> Option<&mut RememberedOpen> {
+        let context = self.context;
+        let open = self.open_slot_mut()?.as_mut()?;
+        context.matches(open.context).then_some(open)
+    }
+
+    #[cfg(test)]
+    fn open_slot(&self) -> Option<&Option<RememberedOpen>> {
+        match self.icon {
+            HubSection::Chats => Some(&self.chats_open),
+            HubSection::Groups => Some(&self.groups_open),
+            HubSection::Channels => Some(&self.channels_open),
+            _ => None,
+        }
+    }
+
+    fn open_slot_mut(&mut self) -> Option<&mut Option<RememberedOpen>> {
+        match self.icon {
+            HubSection::Chats => Some(&mut self.chats_open),
+            HubSection::Groups => Some(&mut self.groups_open),
+            HubSection::Channels => Some(&mut self.channels_open),
+            _ => None,
+        }
+    }
 }
 
 #[cfg(test)]
@@ -292,53 +342,8 @@ impl Stream {
         ))
     }
 
-    /// One send on the open **Conversation** or **Channel**. Absent when that row is hidden.
-    pub(crate) fn send(&mut self, text: &str) -> Option<String> {
-        let open = self.visible_mut()?;
-        let split = xbabel_core::split_message_code_blocks(text);
-        let id = open.id.clone();
-        open.lines.push(ChatLine {
-            id: format!("local-{}", open.lines.len()),
-            body: split.text.trim().to_string(),
-            parts: split.code_blocks,
-            edited: false,
-            deleted: false,
-            from_self: true,
-        });
-        Some(id)
-    }
-
     pub(crate) fn open_id(&self) -> Option<&str> {
         self.visible().map(|open| open.id.as_str())
-    }
-
-    fn visible(&self) -> Option<&RememberedOpen> {
-        let open = self.open_slot()?.as_ref()?;
-        self.context.matches(open.context).then_some(open)
-    }
-
-    fn visible_mut(&mut self) -> Option<&mut RememberedOpen> {
-        let context = self.context;
-        let open = self.open_slot_mut()?.as_mut()?;
-        context.matches(open.context).then_some(open)
-    }
-
-    fn open_slot(&self) -> Option<&Option<RememberedOpen>> {
-        match self.icon {
-            HubSection::Chats => Some(&self.chats_open),
-            HubSection::Groups => Some(&self.groups_open),
-            HubSection::Channels => Some(&self.channels_open),
-            _ => None,
-        }
-    }
-
-    fn open_slot_mut(&mut self) -> Option<&mut Option<RememberedOpen>> {
-        match self.icon {
-            HubSection::Chats => Some(&mut self.chats_open),
-            HubSection::Groups => Some(&mut self.groups_open),
-            HubSection::Channels => Some(&mut self.channels_open),
-            _ => None,
-        }
     }
 }
 

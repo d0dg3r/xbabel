@@ -691,7 +691,7 @@ impl HubController {
 
     pub fn call_banner_label(&self, state: CallState, name: &str) -> String {
         let outgoing_ringing = state == CallState::Dialing
-            && self.outgoing_call_progress == Some(xbabel_core::CallProgress::Ringing);
+            && self.call.outgoing_call_progress == Some(xbabel_core::CallProgress::Ringing);
         let state_label = match (self.interface_language, state) {
             (InterfaceLanguage::German, CallState::Dialing) if outgoing_ringing => "klingelt",
             (InterfaceLanguage::English, CallState::Dialing) if outgoing_ringing => "ringing",
@@ -710,7 +710,7 @@ impl HubController {
     /// Banner text for the current outgoing **Call** (dialing vs ringing).
     #[cfg_attr(not(test), allow(dead_code))]
     pub fn outgoing_call_progress_label(&self) -> String {
-        match self.call_banner.as_ref() {
+        match self.call.call_banner.as_ref() {
             Some(banner) => {
                 self.call_banner_label(banner.state, &self.account_display_name(&banner.account_id))
             }

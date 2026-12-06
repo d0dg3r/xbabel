@@ -637,13 +637,11 @@ impl XbabelHubView {
                             view.noted_local_day = now.date_naive();
                         }
                         let mut repaint_hub_window = false;
-                        if view.hub.older_chats_label().is_some() {
-                            view.hub.ask_conversation_list();
+                        if view.hub.ask_conversation_list() {
                             repaint_hub_window = true;
                         }
-                        let inbox_changed =
-                            view.hub.apply_background_inbox_refresh(now.hour() as u8);
-                        let directory_changed = view.hub.apply_background_directory_search();
+                        let inbox_changed = view.hub.refresh_stream(now.hour() as u8);
+                        let directory_changed = view.hub.refresh_search();
                         if HubController::personal_listing_poll_due(ticks) {
                             view.hub.refresh_personal_conversations();
                         }

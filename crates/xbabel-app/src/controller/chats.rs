@@ -866,7 +866,8 @@ impl HubController {
 
     pub fn note_live_session(&mut self, account_id: AccountId, port: u16) {
         if self.session_use(&account_id) == SessionUse::Down {
-            self.session_use
+            self.call
+                .session_use
                 .insert(account_id.clone(), SessionUse::TeamsClient);
         }
         self.live_ports.insert(account_id.clone(), port);
@@ -1233,7 +1234,7 @@ impl HubController {
     /// Ringing asks for attention and carries no call emblem.
     #[cfg_attr(not(test), allow(dead_code))]
     pub fn tray_snapshot(&self) -> xbabel_core::TraySnapshot {
-        let state = self.call_banner.as_ref().map(|banner| banner.state);
+        let state = self.call.call_banner.as_ref().map(|banner| banner.state);
         let attention = state == Some(CallState::RingingIncoming);
         let call_emblem = matches!(state, Some(CallState::Dialing | CallState::Connected));
         let unread_rows = self
@@ -1362,7 +1363,11 @@ impl HubController {
 
     pub(super) fn set_call_banner(&mut self, banner: Option<CallBanner>) {
         let was_locked = self.call_locks_presence();
-        self.call_banner = banner;
+        self.call.call_banner = banner;
+        self.release_presence_if_unlocked(was_locked);
+    }
+
+    pub(super) fn release_presence_if_unlocked(&mut self, was_locked: bool) {
         let now_locked = self.call_locks_presence();
         if !was_locked && now_locked {
             self.presence_before_call = match self.agreed_publishing_presence() {
@@ -1379,8 +1384,8 @@ impl HubController {
         }
     }
 
-    fn call_locks_presence(&self) -> bool {
-        self.call_banner.as_ref().is_some_and(|banner| {
+    pub(super) fn call_locks_presence(&self) -> bool {
+        self.call.call_banner.as_ref().is_some_and(|banner| {
             matches!(
                 banner.state,
                 CallState::RingingIncoming | CallState::Dialing | CallState::Connected
@@ -1495,11 +1500,13 @@ impl HubController {
             tray.note_action(action);
         }
         let account_id = self
+            .call
             .call_banner
             .as_ref()
             .map(|b| b.account_id.clone())
             .or_else(|| {
-                self.session_use
+                self.call
+                    .session_use
                     .iter()
                     .find(|(_, use_state)| **use_state == SessionUse::InCall)
                     .map(|(id, _)| id.clone())
@@ -1627,9 +1634,30 @@ impl HubController {
         }
     }
 
+    #[cfg(test)]
+    pub fn listed_conversation_pages(&self, account_id: &AccountId) -> u32 {
+        self.conversation_pages_listed
+            .get(account_id)
+            .copied()
+            .unwrap_or(0)
+    }
+
     /// The one-second tick asks for the list. The provider walks; no page number is passed.
-    pub fn ask_conversation_list(&mut self) {
+    /// `true` when that ask appended conversations, so the shell can repaint.
+    pub fn ask_conversation_list(&mut self) -> bool {
+        let before = self.cached_conversations.len();
         self.continue_older_conversations();
+        self.cached_conversations.len() != before
+    }
+
+    /// The one-second tick refreshes the stream. It does not see a page number.
+    pub fn refresh_stream(&mut self, local_hour: u8) -> bool {
+        self.apply_background_inbox_refresh(local_hour)
+    }
+
+    /// The one-second tick refreshes the active search the shared field reads.
+    pub fn refresh_search(&mut self) -> bool {
+        self.apply_background_directory_search()
     }
 
     /// Load one older page for each Account that is still walking.
@@ -1658,14 +1686,6 @@ impl HubController {
                 }
                 Ok(rows) => {
                     self.append_account_conversations(&account_id, rows);
-                    let next = self
-                        .conversation_pages_listed
-                        .get(&account_id)
-                        .copied()
-                        .unwrap_or(1)
-                        + 1;
-                    self.conversation_pages_listed
-                        .insert(account_id.clone(), next);
                     let more = self
                         .chat_providers
                         .iter()
@@ -1947,6 +1967,14 @@ impl HubController {
             }
             changed = true;
         }
+        if changed {
+            self.search.store_shared(
+                self.directory_hits
+                    .iter()
+                    .map(|hit| hit.directory_person.clone())
+                    .collect(),
+            );
+        }
         changed
     }
 
@@ -2080,7 +2108,7 @@ impl HubController {
     ) -> Result<(ConversationSummary, xbabel_core::Participant), ProviderError> {
         let (conversation, participant) = self.open_directory_person(person)?;
         self.directory_dropdown_open = false;
-        if self.active_call_conversation_id.as_deref() == Some(conversation.id.as_str()) {
+        if self.call.active_call_conversation_id.as_deref() == Some(conversation.id.as_str()) {
             self.set_section(HubSection::Calls);
             self.expand_call_chat();
         } else {
@@ -2404,6 +2432,11 @@ impl HubController {
     }
 
     pub(super) fn open_row_owner(&self, id: &str) -> Option<HubSection> {
+        if self.section == HubSection::Channels
+            && self.cached_channels.iter().any(|channel| channel.id == id)
+        {
+            return Some(HubSection::Channels);
+        }
         if let Some(chat) = self.cached_conversations.iter().find(|chat| chat.id == id) {
             return Some(match chat.kind {
                 ConversationKind::Direct | ConversationKind::Bot => HubSection::Chats,
@@ -2712,12 +2745,12 @@ impl HubController {
     }
 
     pub fn call_banner(&self) -> Option<&CallBanner> {
-        self.call_banner.as_ref()
+        self.call.call_banner.as_ref()
     }
 
     /// Compact active-**Call** top bar on `Today`, `Kalender`, `Chats`, `Groups`, `Channels`, or `Settings`.
     pub fn compact_active_call_bar(&self) -> Option<ActiveCallTopBar> {
-        let banner = self.call_banner.as_ref()?;
+        let banner = self.call.call_banner.as_ref()?;
         if !matches!(banner.state, CallState::Dialing | CallState::Connected) {
             return None;
         }
@@ -2737,7 +2770,7 @@ impl HubController {
             account_id: banner.account_id.clone(),
             state: banner.state,
             label: self.call_banner_label(banner.state, &name),
-            muted: self.call_muted,
+            muted: self.call.call_muted,
             back_to_call_label: self.calls_back_to_call_label(),
             mute_toggle_label: self.call_mute_toggle_label(),
             hangup_label: self.calls_hangup_label(),
@@ -2750,7 +2783,7 @@ impl HubController {
     }
 
     pub fn call_actions(&self) -> CallActions {
-        match self.call_banner.as_ref().map(|banner| banner.state) {
+        match self.call.call_banner.as_ref().map(|banner| banner.state) {
             Some(CallState::RingingIncoming) => CallActions {
                 answer: true,
                 reject: true,
@@ -2779,18 +2812,18 @@ impl HubController {
     }
 
     pub fn incoming_call_on_meeting_stage(&self) -> bool {
-        self.incoming_on_stage
+        self.call.incoming_on_stage
     }
 
     #[cfg_attr(not(test), allow(dead_code))]
     pub fn call_video_account(&self) -> Option<&AccountId> {
-        self.call_video_account.as_ref()
+        self.call.call_video_account.as_ref()
     }
 
     /// Tiles and shared screen on the Hub **Call** surface (no real media hardware).
     pub fn call_media_surface(&self) -> Option<xbabel_core::CallMediaSurface> {
-        let account_id = self.call_video_account.as_ref()?;
-        self.call_media_override.clone().or_else(|| {
+        let account_id = self.call.call_video_account.as_ref()?;
+        self.call.call_media_override.clone().or_else(|| {
             self.call_providers
                 .iter()
                 .find(|provider| provider.account_id() == account_id)
@@ -3014,7 +3047,9 @@ impl HubController {
                 }
             }
             if self.session_use(&account_id) == SessionUse::Down {
-                self.session_use.insert(account_id, SessionUse::TeamsClient);
+                self.call
+                    .session_use
+                    .insert(account_id, SessionUse::TeamsClient);
             }
         }
         if saw_listed {
@@ -3225,6 +3260,7 @@ impl HubController {
     }
 
     /// Send plain text in an open **Channel**.
+    #[cfg(test)]
     pub fn send_channel_text(&mut self, channel_id: &str, text: &str) -> Result<(), ProviderError> {
         let Some(channel) = self
             .cached_channels
@@ -3237,13 +3273,30 @@ impl HubController {
         self.send_text_on_account(&channel.account_id, channel_id, text)
     }
 
-    /// One send on the open **Conversation** or **Channel**.
-    pub fn send_open_text(&mut self, id: &str, text: &str) -> Result<(), ProviderError> {
-        if self.conversation_for(id).is_some() {
-            self.send_conversation_text(id, text)
-        } else {
-            self.send_channel_text(id, text)
+    /// One send on the open **Conversation** or **Channel**. `stream.send` names the row.
+    pub fn send_open_text(&mut self, _id: &str, text: &str) -> Result<(), ProviderError> {
+        let Some(target) = self.stream.send(text) else {
+            return Err(ProviderError::new(self.settings_conversation_missing()));
+        };
+        let Some(account_id) = self.account_on_open_icon(&target) else {
+            self.remember_open_row();
+            return Err(ProviderError::new(self.settings_conversation_missing()));
+        };
+        let sent = self.send_text_on_account(&account_id, &target, text);
+        self.remember_open_row();
+        sent
+    }
+
+    fn account_on_open_icon(&self, id: &str) -> Option<AccountId> {
+        if self.section == HubSection::Channels {
+            return self
+                .cached_channels
+                .iter()
+                .find(|channel| channel.id == id)
+                .map(|channel| channel.account_id.clone());
         }
+        self.conversation_for(id)
+            .map(|chat| chat.account_id.clone())
     }
 
     fn send_text_on_account(
@@ -3345,10 +3398,11 @@ impl HubController {
         }
         if event.kind == EventKind::NewMessage && is_new_message {
             let is_active_call_chat =
-                self.active_call_conversation_id.as_deref() == Some(conversation_id);
+                self.call.active_call_conversation_id.as_deref() == Some(conversation_id);
             if is_active_call_chat {
                 if !self.config.call_cockpit.chat.open {
-                    self.call_chat_unread_count = self.call_chat_unread_count.saturating_add(1);
+                    self.call.call_chat_unread_count =
+                        self.call.call_chat_unread_count.saturating_add(1);
                     if let Some(chat) = self
                         .cached_conversations
                         .iter_mut()
@@ -3442,18 +3496,18 @@ impl HubController {
 
     #[cfg_attr(not(test), allow(dead_code))]
     pub fn call_chat_unread_count(&self) -> u32 {
-        self.call_chat_unread_count
+        self.call.call_chat_unread_count
     }
 
     #[allow(dead_code)]
     pub fn active_call_conversation_id(&self) -> Option<&str> {
-        self.active_call_conversation_id.as_deref()
+        self.call.active_call_conversation_id.as_deref()
     }
 
     #[allow(dead_code)]
     pub fn set_active_call_conversation(&mut self, conversation_id: Option<String>) {
-        self.active_call_conversation_id = conversation_id;
-        self.call_chat_unread_count = 0;
+        self.call.active_call_conversation_id = conversation_id;
+        self.call.call_chat_unread_count = 0;
     }
 
     pub fn collapse_call_chat(&mut self) {
@@ -3477,8 +3531,8 @@ impl HubController {
     }
 
     pub(crate) fn clear_active_call_chat_unread(&mut self) {
-        self.call_chat_unread_count = 0;
-        if let Some(conversation_id) = self.active_call_conversation_id.as_deref()
+        self.call.call_chat_unread_count = 0;
+        if let Some(conversation_id) = self.call.active_call_conversation_id.as_deref()
             && let Some(chat) = self
                 .cached_conversations
                 .iter_mut()
@@ -3492,7 +3546,7 @@ impl HubController {
 
     #[cfg_attr(not(test), allow(dead_code))]
     pub fn call_chat_lines(&self) -> Vec<ChatLine> {
-        let Some(conversation_id) = self.active_call_conversation_id.as_deref() else {
+        let Some(conversation_id) = self.call.active_call_conversation_id.as_deref() else {
             return Vec::new();
         };
         let mut lines = self
@@ -3861,7 +3915,7 @@ impl HubController {
 
     #[cfg_attr(not(test), allow(dead_code))]
     pub fn active_call_camera(&self) -> bool {
-        self.active_call_camera
+        self.call.active_call_camera
     }
 
     /// Direct **Anrufen** (Audio) and **Video** actions for a **DirectoryPerson** hit.
@@ -4009,7 +4063,7 @@ impl HubController {
         matches!(
             self.session_use(account_id),
             SessionUse::InCall | SessionUse::BorrowedByMeeting
-        ) || self.call_banner.as_ref().is_some_and(|banner| {
+        ) || self.call.call_banner.as_ref().is_some_and(|banner| {
             &banner.account_id == account_id
                 && matches!(
                     banner.state,
@@ -4020,10 +4074,11 @@ impl HubController {
 
     /// True when a Hub **Call** owns audio (blocks new calls and MeetingStage joins).
     pub fn active_call_media(&self) -> bool {
-        self.session_use
+        self.call
+            .session_use
             .values()
             .any(|use_state| matches!(use_state, SessionUse::InCall))
-            || self.call_banner.as_ref().is_some_and(|banner| {
+            || self.call.call_banner.as_ref().is_some_and(|banner| {
                 matches!(
                     banner.state,
                     CallState::Dialing | CallState::Connected | CallState::RingingIncoming
@@ -4043,7 +4098,7 @@ impl HubController {
             .filter(|provider| provider.call_state() == Some(CallState::Connected))
             .map(|provider| provider.account_id().clone())
             .filter(|account_id| {
-                self.call_banner.as_ref().is_some_and(|banner| {
+                self.call.call_banner.as_ref().is_some_and(|banner| {
                     banner.account_id == *account_id && banner.state == CallState::Dialing
                 })
             })
@@ -4075,7 +4130,7 @@ impl HubController {
             .map(|provider| provider.account_id().clone())
             .collect();
         for account_id in ringing {
-            let already = self.call_banner.as_ref().is_some_and(|banner| {
+            let already = self.call.call_banner.as_ref().is_some_and(|banner| {
                 banner.account_id == account_id && banner.state == CallState::RingingIncoming
             });
             if already {
@@ -4099,6 +4154,7 @@ impl HubController {
 
     pub fn incoming_call_banner(&self) -> Option<IncomingCallBanner> {
         let banner = self
+            .call
             .call_banner
             .as_ref()
             .filter(|b| b.state == CallState::RingingIncoming)?;
@@ -4131,7 +4187,7 @@ impl HubController {
 
     pub fn receive_incoming_call(&mut self, account_id: &AccountId, local_hour: u8) -> HubAlert {
         if self.session_use(account_id) == SessionUse::BorrowedByMeeting {
-            self.incoming_on_stage = true;
+            self.call.incoming_on_stage = true;
             return HubAlert {
                 badge: false,
                 sound: false,
@@ -4144,7 +4200,7 @@ impl HubController {
             state: CallState::RingingIncoming,
         }));
         self.ringing_local_hour = Some(local_hour);
-        self.incoming_on_stage = false;
+        self.call.incoming_on_stage = false;
         let context = self
             .config
             .accounts
@@ -4172,13 +4228,14 @@ impl HubController {
     #[cfg_attr(not(test), allow(dead_code))]
     pub fn call_ringtone(&self) -> Option<CallRingtone> {
         let ringing = self
+            .call
             .call_banner
             .as_ref()
             .is_some_and(|banner| banner.state == CallState::RingingIncoming);
         if !ringing || !self.hub_notification_sound() {
             return None;
         }
-        let account_id = self.call_banner.as_ref()?.account_id.clone();
+        let account_id = self.call.call_banner.as_ref()?.account_id.clone();
         let hour = self.ringing_local_hour?;
         let context = self
             .config
@@ -4204,12 +4261,12 @@ impl HubController {
 
     pub fn mute_call(&mut self, account_id: &AccountId, muted: bool) -> Result<(), ProviderError> {
         self.call_provider_mut(account_id)?.set_muted(muted)?;
-        self.call_muted = muted;
+        self.call.call_muted = muted;
         Ok(())
     }
 
     pub fn is_call_muted(&self) -> bool {
-        self.call_muted
+        self.call.call_muted
     }
 
     /// Live self-view mirror for the **Call** that is up.
@@ -4225,7 +4282,7 @@ impl HubController {
 
     /// Toggle microphone mute in both directions based on current local/server-synced state.
     pub fn toggle_mute(&mut self, account_id: &AccountId) -> Result<bool, ProviderError> {
-        let next = !self.call_muted;
+        let next = !self.call.call_muted;
         self.mute_call(account_id, next)?;
         Ok(next)
     }
@@ -4413,7 +4470,7 @@ impl HubController {
 
     /// Live `CallHealth` badge for the Call bar (quality level, RTT ms, packet loss %).
     pub fn call_health_indicator(&self) -> Option<CallHealthIndicator> {
-        let health = self.active_call_health.as_ref()?;
+        let health = self.call.active_call_health.as_ref()?;
         Some(CallHealthIndicator {
             level: health.level,
             level_label: self.calls_health_level_label(health.level),
@@ -4436,7 +4493,7 @@ impl HubController {
             provider.dispatch_call_command(xbabel_core::CallCommand::SetCamera(enabled))?;
             provider.drain_call_events()
         };
-        self.active_call_camera = enabled;
+        self.call.active_call_camera = enabled;
         for event in events {
             self.apply_call_event(account_id.clone(), event);
         }
@@ -4445,7 +4502,7 @@ impl HubController {
 
     /// Toggle the local camera on or off for the active Call.
     pub fn toggle_camera(&mut self, account_id: &AccountId) -> Result<bool, ProviderError> {
-        let next = !self.active_call_camera;
+        let next = !self.call.active_call_camera;
         self.set_call_camera(account_id, next)?;
         Ok(next)
     }
@@ -4521,8 +4578,9 @@ impl HubController {
 
     /// Toolbar state for mid-call screen sharing (Wayland portal vs X11 list).
     pub fn call_share_toolbar_state(&self) -> CallShareToolbarState {
-        let sharing = self.active_call_local_share.is_some()
+        let sharing = self.call.active_call_local_share.is_some()
             || self
+                .call
                 .active_video_keys
                 .contains(&xbabel_core::VideoKey::LocalScreen);
         let toggle_label = if sharing {
@@ -4536,8 +4594,8 @@ impl HubController {
             toggle_label,
             portal_screen_label: self.calls_share_entire_screen_label(),
             portal_window_label: self.calls_share_window_label(),
-            sources: self.call_share_sources.clone(),
-            local_share_label: self.active_call_local_share.clone(),
+            sources: self.call.call_share_sources.clone(),
+            local_share_label: self.call.active_call_local_share.clone(),
             computer_audio_disabled: cfg!(target_os = "linux"),
         }
     }
@@ -4599,12 +4657,15 @@ impl HubController {
             provider.dispatch_call_command(xbabel_core::CallCommand::StopShare)?;
             provider.drain_call_events()
         };
-        self.active_call_local_share = None;
-        self.active_video_keys
+        self.call.active_call_local_share = None;
+        self.call
+            .active_video_keys
             .remove(&xbabel_core::VideoKey::LocalScreen);
-        self.pending_video_frames
+        self.call
+            .pending_video_frames
             .remove(&xbabel_core::VideoKey::LocalScreen);
-        self.pending_stopped_video_keys
+        self.call
+            .pending_stopped_video_keys
             .push(xbabel_core::VideoKey::LocalScreen);
         for event in events {
             self.apply_call_event(account_id.clone(), event);
@@ -4637,8 +4698,9 @@ impl HubController {
 
     /// View model for the active **Call** media stage (remote HD Participant tiles, shared screen, mirrored self-view PiP).
     pub fn call_stage_view_model(&self) -> Option<CallStageViewModel> {
-        let account_id = self.call_video_account.clone().or_else(|| {
-            self.call_banner
+        let account_id = self.call.call_video_account.clone().or_else(|| {
+            self.call
+                .call_banner
                 .as_ref()
                 .filter(|b| matches!(b.state, CallState::Connected | CallState::Dialing))
                 .map(|b| b.account_id.clone())
@@ -4649,7 +4711,7 @@ impl HubController {
         if let Some(surface) = &media {
             for tile in &surface.tiles {
                 let key = xbabel_core::VideoKey::Participant(tile.participant.id.clone());
-                let has_video = self.active_video_keys.contains(&key);
+                let has_video = self.call.active_video_keys.contains(&key);
                 seen_ids.insert(tile.participant.id.clone());
                 remote_tiles.push(CallRemoteTile {
                     participant_id: tile.participant.id.clone(),
@@ -4659,7 +4721,7 @@ impl HubController {
                 });
             }
         }
-        for key in &self.active_video_keys {
+        for key in &self.call.active_video_keys {
             if let xbabel_core::VideoKey::Participant(id) = key
                 && seen_ids.insert(id.clone())
             {
@@ -4671,12 +4733,13 @@ impl HubController {
                 });
             }
         }
-        let local_shared_screen = if self.active_call_local_share.is_some()
+        let local_shared_screen = if self.call.active_call_local_share.is_some()
             || self
+                .call
                 .active_video_keys
                 .contains(&xbabel_core::VideoKey::LocalScreen)
         {
-            let sharer_name = match self.active_call_local_share.as_deref() {
+            let sharer_name = match self.call.active_call_local_share.as_deref() {
                 Some(label) if !label.trim().is_empty() => {
                     format!("{} ({})", self.calls_local_share_label(), label)
                 }
@@ -4702,7 +4765,7 @@ impl HubController {
                     })
             })
             .or_else(|| {
-                self.active_call_remote_share.as_ref().map(|sharer| {
+                self.call.active_call_remote_share.as_ref().map(|sharer| {
                     let display = remote_tiles
                         .iter()
                         .find(|tile| tile.participant_id == *sharer)
@@ -4716,7 +4779,8 @@ impl HubController {
                 })
             })
             .or_else(|| {
-                self.active_video_keys
+                self.call
+                    .active_video_keys
                     .contains(&xbabel_core::VideoKey::Screen)
                     .then(|| CallSharedScreenStage {
                         video_key: xbabel_core::VideoKey::Screen,
@@ -4729,7 +4793,7 @@ impl HubController {
         } else {
             CallStageLayout::TileGrid
         };
-        let self_view_pip = self.active_call_camera.then(|| CallSelfViewPip {
+        let self_view_pip = self.call.active_call_camera.then(|| CallSelfViewPip {
             video_key: xbabel_core::VideoKey::LocalCamera,
             label: self.calls_self_view_label().to_owned(),
             mirrored: self.call_self_view_mirrored(),
@@ -4750,13 +4814,13 @@ impl HubController {
         now: std::time::Instant,
         drop_hook: &mut impl crate::call_pictures::ImageDropHook,
     ) {
-        if std::mem::take(&mut self.pending_clear_video_pictures) {
+        if std::mem::take(&mut self.call.pending_clear_video_pictures) {
             pictures.clear(drop_hook);
         }
-        for key in std::mem::take(&mut self.pending_stopped_video_keys) {
+        for key in std::mem::take(&mut self.call.pending_stopped_video_keys) {
             pictures.forget(&key, drop_hook);
         }
-        let frames = std::mem::take(&mut self.pending_video_frames);
+        let frames = std::mem::take(&mut self.call.pending_video_frames);
         if !frames.is_empty() {
             pictures.apply_frames(frames, now, drop_hook);
         }
@@ -4770,7 +4834,7 @@ impl HubController {
                 other => self.apply_reported_call(account_id, Some(other)),
             },
             xbabel_core::CallEvent::Muted(muted) => {
-                self.call_muted = muted;
+                self.call.call_muted = muted;
             }
             xbabel_core::CallEvent::MicSettings(settings) => {
                 self.call_mic_settings = settings;
@@ -4783,16 +4847,19 @@ impl HubController {
                 self.selected_audio_output = output;
             }
             xbabel_core::CallEvent::Health(health) => {
-                self.active_call_health = Some(health);
+                self.call.active_call_health = Some(health);
             }
             xbabel_core::CallEvent::Camera(camera) => {
-                self.active_call_camera = camera;
+                self.call.active_call_camera = camera;
                 if !camera {
-                    self.active_video_keys
+                    self.call
+                        .active_video_keys
                         .remove(&xbabel_core::VideoKey::LocalCamera);
-                    self.pending_video_frames
+                    self.call
+                        .pending_video_frames
                         .remove(&xbabel_core::VideoKey::LocalCamera);
-                    self.pending_stopped_video_keys
+                    self.call
+                        .pending_stopped_video_keys
                         .push(xbabel_core::VideoKey::LocalCamera);
                 }
             }
@@ -4803,42 +4870,48 @@ impl HubController {
                 self.call_share_picker = picker;
             }
             xbabel_core::CallEvent::ShareSources(sources) => {
-                self.call_share_sources = sources;
+                self.call.call_share_sources = sources;
             }
             xbabel_core::CallEvent::LocalShare(label) => {
                 let stopped = label.is_none();
-                self.active_call_local_share = label;
+                self.call.active_call_local_share = label;
                 if stopped {
-                    self.active_video_keys
+                    self.call
+                        .active_video_keys
                         .remove(&xbabel_core::VideoKey::LocalScreen);
-                    self.pending_video_frames
+                    self.call
+                        .pending_video_frames
                         .remove(&xbabel_core::VideoKey::LocalScreen);
-                    self.pending_stopped_video_keys
+                    self.call
+                        .pending_stopped_video_keys
                         .push(xbabel_core::VideoKey::LocalScreen);
                 }
             }
             xbabel_core::CallEvent::ScreenShare(sharer) => {
                 let stopped = sharer.is_none();
-                self.active_call_remote_share = sharer;
+                self.call.active_call_remote_share = sharer;
                 if stopped {
-                    self.active_video_keys
+                    self.call
+                        .active_video_keys
                         .remove(&xbabel_core::VideoKey::Screen);
-                    self.pending_video_frames
+                    self.call
+                        .pending_video_frames
                         .remove(&xbabel_core::VideoKey::Screen);
-                    self.pending_stopped_video_keys
+                    self.call
+                        .pending_stopped_video_keys
                         .push(xbabel_core::VideoKey::Screen);
                 }
             }
             xbabel_core::CallEvent::VideoReady(frames) => {
                 for (key, picture) in frames {
-                    self.active_video_keys.insert(key.clone());
-                    self.pending_video_frames.insert(key, picture);
+                    self.call.active_video_keys.insert(key.clone());
+                    self.call.pending_video_frames.insert(key, picture);
                 }
             }
             xbabel_core::CallEvent::VideoStopped(key) => {
-                self.active_video_keys.remove(&key);
-                self.pending_video_frames.remove(&key);
-                self.pending_stopped_video_keys.push(key);
+                self.call.active_video_keys.remove(&key);
+                self.call.pending_video_frames.remove(&key);
+                self.call.pending_stopped_video_keys.push(key);
             }
             xbabel_core::CallEvent::Failed(message) => {
                 self.chat_error = Some(message);
@@ -4856,32 +4929,33 @@ impl HubController {
                 if matches {
                     self.finish_unanswered_incoming(&account_id);
                     self.incoming_offer = None;
-                    self.incoming_on_stage = false;
+                    self.call.incoming_on_stage = false;
                     if self.session_use(&account_id) == SessionUse::InCall {
                         self.set_call_banner(Some(CallBanner {
                             account_id,
                             state: CallState::Connected,
                         }));
-                    } else if self.call_banner.as_ref().is_some_and(|b| {
+                    } else if self.call.call_banner.as_ref().is_some_and(|b| {
                         b.account_id == account_id && b.state == CallState::RingingIncoming
                     }) {
                         self.set_call_banner(None);
-                        self.call_started_epoch_secs = None;
+                        self.call.call_started_epoch_secs = None;
                     }
                 }
             }
             xbabel_core::CallEvent::Media(surface) => {
-                self.call_media_override = Some(surface);
+                self.call.call_media_override = Some(surface);
             }
             xbabel_core::CallEvent::Progress(progress) => {
-                self.outgoing_call_progress = Some(progress);
+                self.call.outgoing_call_progress = Some(progress);
             }
             xbabel_core::CallEvent::Renegotiating { .. } | xbabel_core::CallEvent::Notice(_) => {}
         }
     }
 
     pub(crate) fn session_use(&self, account_id: &AccountId) -> SessionUse {
-        self.session_use
+        self.call
+            .session_use
             .get(account_id)
             .copied()
             .unwrap_or(SessionUse::Down)
@@ -4892,28 +4966,30 @@ impl HubController {
     }
 
     pub(crate) fn mark_session_borrowed(&mut self, account_id: &AccountId) {
-        self.session_use
+        self.call
+            .session_use
             .insert(account_id.clone(), SessionUse::BorrowedByMeeting);
     }
 
     pub(crate) fn mark_session_teams_client(&mut self, account_id: &AccountId) {
-        self.session_use
+        self.call
+            .session_use
             .insert(account_id.clone(), SessionUse::TeamsClient);
     }
 
     pub(crate) fn restore_session_use(&mut self, account_id: &AccountId, previous: SessionUse) {
-        self.session_use.insert(account_id.clone(), previous);
+        self.call.session_use.insert(account_id.clone(), previous);
     }
 
     pub(crate) fn apply_reported_call(&mut self, account_id: AccountId, state: Option<CallState>) {
         match state {
             Some(CallState::Connected) => {
-                self.outgoing_call_progress = None;
+                self.call.outgoing_call_progress = None;
                 self.finish_connected_call(account_id)
             }
             Some(CallState::Dialing) => {
-                self.call_video_account = None;
-                self.call_started_epoch_secs = None;
+                self.call.call_video_account = None;
+                self.call.call_started_epoch_secs = None;
                 self.call_audio_refreshed = false;
                 self.call_cameras_refreshed = false;
                 self.set_call_banner(Some(CallBanner {
@@ -4929,16 +5005,17 @@ impl HubController {
         if self.session_use(&account_id) == SessionUse::BorrowedByMeeting {
             return;
         }
-        self.session_use
+        self.call
+            .session_use
             .insert(account_id.clone(), SessionUse::InCall);
         self.set_call_banner(Some(CallBanner {
             account_id: account_id.clone(),
             state: CallState::Connected,
         }));
-        if self.call_started_epoch_secs.is_none() {
-            self.call_started_epoch_secs = Some(Utc::now().timestamp());
+        if self.call.call_started_epoch_secs.is_none() {
+            self.call.call_started_epoch_secs = Some(Utc::now().timestamp());
         }
-        self.call_video_account = Some(account_id.clone());
+        self.call.call_video_account = Some(account_id.clone());
         self.set_section(HubSection::Calls);
         // Hub-owned Call media (tiles / shared screen) stays in-window — no second Teams window.
         let hub_media = self
@@ -4955,7 +5032,7 @@ impl HubController {
 
     fn sip_call_is_up(&self, account_id: &AccountId) -> bool {
         self.account_is_sip(account_id)
-            && self.call_banner.as_ref().is_some_and(|banner| {
+            && self.call.call_banner.as_ref().is_some_and(|banner| {
                 &banner.account_id == account_id
                     && matches!(banner.state, CallState::Dialing | CallState::Connected)
             })
@@ -5389,8 +5466,8 @@ mod tests {
     use std::rc::Rc;
 
     use xbabel_core::{
-        AccountId, ChannelSummary, ChatLine, ContextKind, ConversationKind, ConversationSummary,
-        ProviderKind,
+        AccountId, ChannelSummary, ChatLine, ChatProvider, ContextKind, ConversationKind,
+        ConversationSummary, ProviderKind,
     };
     use xbabel_store::{AccountConfig, HubConfig, SqliteHubStore};
     use xbabel_teams::org_call::{FakeOrgCallTransport, TeamsOrgLibraryCall};
@@ -5414,6 +5491,236 @@ mod tests {
         assert_eq!(hub.conversation_stream().filter(), "fam");
         hub.set_section(HubSection::Channels);
         assert_eq!(hub.conversation_stream().filter(), "ops");
+    }
+
+    struct RecordingChat {
+        account_id: AccountId,
+        conversations: Vec<ConversationSummary>,
+        channels: Vec<ChannelSummary>,
+        sent: Rc<RefCell<Vec<(String, String)>>>,
+    }
+
+    impl ChatProvider for RecordingChat {
+        fn account_id(&self) -> &AccountId {
+            &self.account_id
+        }
+
+        fn session_health(&self) -> xbabel_core::SessionHealth {
+            xbabel_core::SessionHealth::Connected
+        }
+
+        fn list_conversations(
+            &self,
+        ) -> Result<Vec<ConversationSummary>, xbabel_core::ProviderError> {
+            Ok(self.conversations.clone())
+        }
+
+        fn has_conversation_list(&self) -> bool {
+            true
+        }
+
+        fn list_channels(&self) -> Result<Vec<ChannelSummary>, xbabel_core::ProviderError> {
+            Ok(self.channels.clone())
+        }
+
+        fn latest_messages(&self, _: &str) -> Result<Vec<ChatLine>, xbabel_core::ProviderError> {
+            Ok(Vec::new())
+        }
+
+        fn send_text(
+            &mut self,
+            conversation_id: &str,
+            text: &str,
+        ) -> Result<(), xbabel_core::ProviderError> {
+            self.sent
+                .borrow_mut()
+                .push((conversation_id.to_string(), text.to_string()));
+            Ok(())
+        }
+
+        fn mark_read(&mut self, _: &str) -> Result<(), xbabel_core::ProviderError> {
+            Ok(())
+        }
+    }
+
+    #[test]
+    fn the_open_channel_send_stays_on_that_channel() {
+        let channel_account = AccountId("teams-org".into());
+        let conversation_account = AccountId("teams-personal".into());
+        let config = HubConfig {
+            accounts: vec![
+                AccountConfig {
+                    id: channel_account.clone(),
+                    display_name: "Arbeit".into(),
+                    provider: ProviderKind::TeamsOrg,
+                    context: ContextKind::Work,
+                },
+                AccountConfig {
+                    id: conversation_account.clone(),
+                    display_name: "Privat".into(),
+                    provider: ProviderKind::TeamsPersonal,
+                    context: ContextKind::Personal,
+                },
+            ],
+            ..HubConfig::default()
+        };
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(config, Box::new(store)).expect("boot");
+        let channel_sent = Rc::new(RefCell::new(Vec::new()));
+        let conversation_sent = Rc::new(RefCell::new(Vec::new()));
+        hub.attach_chat_provider(Box::new(RecordingChat {
+            account_id: conversation_account.clone(),
+            conversations: vec![ConversationSummary {
+                id: "ops".into(),
+                account_id: conversation_account.clone(),
+                context: ContextKind::Personal,
+                kind: ConversationKind::Direct,
+                title: "Ops chat".into(),
+                unread_count: 0,
+                latest_line: String::new(),
+                latest_from_self: false,
+                presence: None,
+                direct_participant_email: None,
+                direct_participant_id: None,
+            }],
+            channels: Vec::new(),
+            sent: Rc::clone(&conversation_sent),
+        }));
+        hub.attach_chat_provider(Box::new(RecordingChat {
+            account_id: channel_account.clone(),
+            conversations: Vec::new(),
+            channels: vec![ChannelSummary {
+                id: "ops".into(),
+                account_id: channel_account.clone(),
+                title: "Ops".into(),
+                unread_count: 0,
+                latest_line: String::new(),
+            }],
+            sent: Rc::clone(&channel_sent),
+        }));
+        hub.refresh_live_inbox();
+        hub.set_section(HubSection::Channels);
+        hub.open_channel("ops").expect("open channel");
+
+        hub.send_open_text("ops", "hello").expect("send");
+
+        assert_eq!(
+            channel_sent.borrow().as_slice(),
+            [("ops".to_string(), "hello".to_string())]
+        );
+        assert!(conversation_sent.borrow().is_empty());
+    }
+
+    #[test]
+    fn an_org_walk_does_not_count_a_page_on_the_hub() {
+        struct WalkingChat {
+            account_id: AccountId,
+            walked: std::sync::atomic::AtomicBool,
+        }
+
+        impl ChatProvider for WalkingChat {
+            fn account_id(&self) -> &AccountId {
+                &self.account_id
+            }
+
+            fn session_health(&self) -> xbabel_core::SessionHealth {
+                xbabel_core::SessionHealth::Connected
+            }
+
+            fn list_conversations(
+                &self,
+            ) -> Result<Vec<ConversationSummary>, xbabel_core::ProviderError> {
+                Ok(vec![ConversationSummary {
+                    id: "newest".into(),
+                    account_id: self.account_id.clone(),
+                    context: ContextKind::Work,
+                    kind: ConversationKind::Direct,
+                    title: "Newest".into(),
+                    unread_count: 0,
+                    latest_line: String::new(),
+                    latest_from_self: false,
+                    presence: None,
+                    direct_participant_email: None,
+                    direct_participant_id: None,
+                }])
+            }
+
+            fn has_conversation_list(&self) -> bool {
+                true
+            }
+
+            fn syncs_older_conversation_pages(&self) -> bool {
+                true
+            }
+
+            fn has_older_conversations(&self) -> bool {
+                !self.walked.load(std::sync::atomic::Ordering::Acquire)
+            }
+
+            fn load_more_conversations(
+                &self,
+            ) -> Result<Vec<ConversationSummary>, xbabel_core::ProviderError> {
+                self.walked
+                    .store(true, std::sync::atomic::Ordering::Release);
+                Ok(vec![ConversationSummary {
+                    id: "older".into(),
+                    account_id: self.account_id.clone(),
+                    context: ContextKind::Work,
+                    kind: ConversationKind::Direct,
+                    title: "Older".into(),
+                    unread_count: 0,
+                    latest_line: String::new(),
+                    latest_from_self: false,
+                    presence: None,
+                    direct_participant_email: None,
+                    direct_participant_id: None,
+                }])
+            }
+
+            fn latest_messages(
+                &self,
+                _: &str,
+            ) -> Result<Vec<ChatLine>, xbabel_core::ProviderError> {
+                Ok(Vec::new())
+            }
+
+            fn send_text(&mut self, _: &str, _: &str) -> Result<(), xbabel_core::ProviderError> {
+                Ok(())
+            }
+
+            fn mark_read(&mut self, _: &str) -> Result<(), xbabel_core::ProviderError> {
+                Ok(())
+            }
+        }
+
+        let account_id = AccountId("teams-org".into());
+        let config = HubConfig {
+            accounts: vec![AccountConfig {
+                id: account_id.clone(),
+                display_name: "Arbeit".into(),
+                provider: ProviderKind::TeamsOrg,
+                context: ContextKind::Work,
+            }],
+            ..HubConfig::default()
+        };
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(config, Box::new(store)).expect("boot");
+        hub.attach_chat_provider(Box::new(WalkingChat {
+            account_id: account_id.clone(),
+            walked: std::sync::atomic::AtomicBool::new(false),
+        }));
+        hub.refresh_live_inbox();
+        assert_eq!(hub.listed_conversation_pages(&account_id), 1);
+
+        hub.ask_conversation_list();
+
+        let titles: Vec<_> = hub
+            .visible_conversations()
+            .iter()
+            .map(|chat| chat.title.clone())
+            .collect();
+        assert_eq!(titles, vec!["Newest".to_string(), "Older".to_string()]);
+        assert_eq!(hub.listed_conversation_pages(&account_id), 1);
     }
 
     #[test]
@@ -11258,7 +11565,7 @@ mod tests {
         };
         let store = SqliteHubStore::open_in_memory().expect("store");
         let mut hub = HubController::boot(config, Box::new(store)).expect("boot");
-        hub.call_banner = Some(CallBanner {
+        hub.call.call_banner = Some(CallBanner {
             account_id: work,
             state: xbabel_core::CallState::Dialing,
         });
@@ -11282,7 +11589,7 @@ mod tests {
         };
         let store = SqliteHubStore::open_in_memory().expect("store");
         let mut hub = HubController::boot(config, Box::new(store)).expect("boot");
-        hub.call_banner = Some(CallBanner {
+        hub.call.call_banner = Some(CallBanner {
             account_id: work,
             state: xbabel_core::CallState::Connected,
         });

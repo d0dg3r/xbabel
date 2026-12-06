@@ -42,6 +42,6 @@ Current specs:
 - [Personen](people/spec.md)
 - [Chats, Groups, and Channels](chats-groups-channels/spec.md)
 - [Teams-Parität](teams-parity/spec.md)
-- [Five Hub Modules](hub-modules/spec.md) (`ready-for-agent`)
+- [Five Hub Modules](hub-modules/spec.md)
 
 See [docs/agents/issue-tracker.md](../agents/issue-tracker.md) for status conventions.

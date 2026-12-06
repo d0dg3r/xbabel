@@ -130,6 +130,14 @@ impl PeopleSearch {
         self.personen_error = error;
     }
 
+    pub(crate) fn personen_hits(&self) -> &[DirectoryPerson] {
+        &self.personen_hits
+    }
+
+    pub(crate) fn shared_hits(&self) -> &[DirectoryPerson] {
+        &self.shared_hits
+    }
+
     pub(crate) fn personen_error(&self) -> Option<&str> {
         self.personen_error.as_deref()
     }
@@ -329,11 +337,7 @@ fn account_paths(account: &SearchAccount, roster: &SearchRoster) -> Vec<CallsPeo
 
 impl PeopleSearch {
     fn neuer_chat_paths(&self, person: &SearchPerson, roster: &SearchRoster) -> Vec<NeuerChatPath> {
-        let emails: std::collections::HashSet<String> = person
-            .emails
-            .iter()
-            .cloned()
-            .collect();
+        let emails: std::collections::HashSet<String> = person.emails.iter().cloned().collect();
         let mut directs: Vec<&SearchDirect> = roster
             .directs
             .iter()
@@ -389,11 +393,7 @@ impl PeopleSearch {
         person: &SearchPerson,
         roster: &SearchRoster,
     ) -> Vec<CallsPeopleAction> {
-        let emails: std::collections::HashSet<String> = person
-            .emails
-            .iter()
-            .cloned()
-            .collect();
+        let emails: std::collections::HashSet<String> = person.emails.iter().cloned().collect();
         let mut directs: Vec<&SearchDirect> = roster
             .directs
             .iter()
