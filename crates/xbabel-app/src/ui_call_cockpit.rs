@@ -246,6 +246,45 @@ pub(crate) fn dispatch_call_dock_action(
     }
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum CockpitWidgetHeaderAction {
+    MoveToSlot(CockpitSlot),
+    Close,
+}
+
+pub(crate) fn dispatch_cockpit_widget_header_action(
+    hub: &mut controller::HubController,
+    widget: CompanionWidget,
+    action: CockpitWidgetHeaderAction,
+) {
+    match action {
+        CockpitWidgetHeaderAction::MoveToSlot(target_slot) => {
+            let _ = hub.move_cockpit_widget(widget, target_slot);
+        }
+        CockpitWidgetHeaderAction::Close => {
+            let _ = hub.set_cockpit_widget_open(widget, false);
+        }
+    }
+}
+
+pub(crate) fn is_call_chat_system_event(line: &xbabel_core::ChatLine) -> bool {
+    if line.deleted || !line.parts.is_empty() {
+        return false;
+    }
+    let body = line.body.trim();
+    const PREFIXES: [&str; 8] = [
+        "Besprechung gestartet",
+        "Besprechung beendet",
+        "Anruf gestartet",
+        "Anruf beendet",
+        "Meeting started",
+        "Meeting ended",
+        "Call started",
+        "Call ended",
+    ];
+    PREFIXES.iter().any(|prefix| body.starts_with(prefix))
+}
+
 impl XbabelHubView {
     pub(crate) fn render_dial_and_speed_dials(
         &self,
@@ -471,7 +510,7 @@ impl XbabelHubView {
                             .when_some(view.bottom, |col, panel| {
                                 col.child(
                                     div().h(px(260.)).min_h_0().flex().flex_col().child(
-                                        self.render_cockpit_widget_panel(panel, &paints, cx),
+                                        self.render_cockpit_widget_panel(panel, cx),
                                     ),
                                 )
                             }),
@@ -506,7 +545,7 @@ impl XbabelHubView {
                                                     .flex()
                                                     .flex_col()
                                                     .child(self.render_cockpit_widget_panel(
-                                                        panel, &paints, cx,
+                                                        panel, cx,
                                                     )),
                                             )
                                         })
@@ -518,7 +557,7 @@ impl XbabelHubView {
                                                     .flex()
                                                     .flex_col()
                                                     .child(self.render_cockpit_widget_panel(
-                                                        panel, &paints, cx,
+                                                        panel, cx,
                                                     )),
                                             )
                                         }),
@@ -1855,7 +1894,6 @@ impl XbabelHubView {
     fn render_cockpit_widget_panel(
         &mut self,
         panel: CockpitWidgetPanel,
-        paints: &[surface::ShellActionPaint],
         cx: &mut Context<Self>,
     ) -> impl IntoElement {
         let card = surface_rgba(surface::page_shell(surface::ShellPage::Calls).card);
@@ -1865,10 +1903,11 @@ impl XbabelHubView {
         let slot = panel.slot;
         let tag = widget_element_tag(widget);
         let slot_tag = slot_element_tag(slot);
+        let widget_icon = surface::call_cockpit_widget_icon(widget);
 
         let body_el = match widget {
             CompanionWidget::Chat => self
-                .render_cockpit_chat_body(meta_face, paints, cx)
+                .render_cockpit_chat_body(meta_face, cx)
                 .into_any_element(),
             CompanionWidget::Mails => self
                 .render_cockpit_mails_body(body_face, meta_face, cx)
@@ -1879,6 +1918,18 @@ impl XbabelHubView {
         };
 
         let calls_surface = surface::calls_obsidian_surface();
+        let recessed_bg = surface_rgba(surface::ObsidianElevation::Input.color());
+        let border_subtle = surface_rgba(calls_surface.border_subtle);
+        let champagne = surface_rgba(surface::ObsidianAccent::Champagne.color());
+        let champagne_tint = surface_rgba(surface::ObsidianAccent::Tint.color());
+        let champagne_border = surface_rgba(surface::ObsidianAccent::Border.color());
+        let icon_primary = surface_rgba(surface::ObsidianText::Primary.color());
+        let icon_secondary = surface_rgba(surface::ObsidianText::Secondary.color());
+        let icon_muted = surface_rgba(surface::ObsidianText::Muted.color());
+        let hover_bg = surface_rgba(surface::ObsidianElevation::SubtleHover.color());
+        let close_tooltip = panel.collapse_label;
+        let header_group: SharedString = format!("cockpit-head-group-{tag}").into();
+
         v_flex()
             .id(format!("cockpit-slot-{slot_tag}"))
             .flex_1()
@@ -1897,19 +1948,24 @@ impl XbabelHubView {
             })
             .on_drop(
                 cx.listener(move |this, dragged: &DraggedCockpitWidget, _, cx| {
-                    let _ = this.hub.move_cockpit_widget(dragged.widget, slot);
+                    dispatch_cockpit_widget_header_action(
+                        &mut this.hub,
+                        dragged.widget,
+                        CockpitWidgetHeaderAction::MoveToSlot(slot),
+                    );
                     cx.notify();
                 }),
             )
             .child(
                 h_flex()
                     .id(format!("cockpit-head-{tag}"))
+                    .group(header_group.clone())
                     .items_center()
                     .justify_between()
                     .gap_2()
                     .pb_2()
                     .border_b_1()
-                    .border_color(surface_rgba(calls_surface.border_subtle))
+                    .border_color(border_subtle)
                     .cursor_grab()
                     .on_drag(DraggedCockpitWidget { widget }, move |dragged, _, _, cx| {
                         let label = match dragged.widget {
@@ -1921,38 +1977,140 @@ impl XbabelHubView {
                             label: label.into(),
                         })
                     })
-                    .child(Self::shell_text(body_face, format!("⋮⋮ {}", panel.title)))
                     .child(
                         h_flex()
                             .items_center()
-                            .gap_1()
-                            .children(panel.slot_buttons.into_iter().map(|btn| {
-                                let target_slot = btn.slot;
-                                Self::pill_button(
-                                    format!(
-                                        "cockpit-move-{}-{}",
-                                        tag,
-                                        slot_element_tag(target_slot)
+                            .gap_1p5()
+                            .min_w_0()
+                            .child(
+                                div()
+                                    .flex()
+                                    .flex_none()
+                                    .items_center()
+                                    .justify_center()
+                                    .opacity(0.25)
+                                    .group_hover(header_group, |s| s.opacity(0.85))
+                                    .child(
+                                        svg()
+                                            .path(surface::LucideIcon::GripVertical.asset_path())
+                                            .size(px(13.))
+                                            .text_color(icon_muted),
                                     ),
-                                    btn.label,
-                                    btn.active,
-                                    move |this, _, cx| {
-                                        let _ = this.hub.move_cockpit_widget(widget, target_slot);
+                            )
+                            .child(
+                                svg()
+                                    .path(widget_icon.asset_path())
+                                    .size(px(14.))
+                                    .flex_none()
+                                    .text_color(icon_secondary),
+                            )
+                            .child(
+                                div()
+                                    .text_size(px(12.5))
+                                    .font_weight(FontWeight::SEMIBOLD)
+                                    .text_color(icon_primary)
+                                    .truncate()
+                                    .child(panel.title),
+                            ),
+                    )
+                    .child(
+                        h_flex()
+                            .items_center()
+                            .flex_none()
+                            .gap_1()
+                            .child(
+                                h_flex()
+                                    .id(format!("cockpit-slot-segment-{tag}"))
+                                    .items_center()
+                                    .gap(px(2.))
+                                    .p(px(2.))
+                                    .rounded(px(6.))
+                                    .bg(recessed_bg)
+                                    .border_1()
+                                    .border_color(border_subtle)
+                                    .children(panel.slot_buttons.into_iter().map(|btn| {
+                                        let target_slot = btn.slot;
+                                        let active = btn.active;
+                                        let tooltip_label = btn.label;
+                                        let slot_icon = surface::call_cockpit_slot_icon(target_slot);
+                                        div()
+                                            .id(SharedString::from(format!(
+                                                "cockpit-move-{}-{}",
+                                                tag,
+                                                slot_element_tag(target_slot)
+                                            )))
+                                            .flex()
+                                            .items_center()
+                                            .justify_center()
+                                            .size(px(20.))
+                                            .rounded(px(4.))
+                                            .cursor_pointer()
+                                            .border_1()
+                                            .when(active, |el| {
+                                                el.bg(champagne_tint)
+                                                    .border_color(champagne_border)
+                                            })
+                                            .when(!active, |el| {
+                                                el.border_color(gpui::transparent_black())
+                                                    .hover(move |s| s.bg(hover_bg))
+                                            })
+                                            .tooltip(move |window, cx| {
+                                                gpui_kit::component::tooltip::Tooltip::new(
+                                                    tooltip_label,
+                                                )
+                                                .build(window, cx)
+                                            })
+                                            .on_click(cx.listener(move |this, _, _, cx| {
+                                                dispatch_cockpit_widget_header_action(
+                                                    &mut this.hub,
+                                                    widget,
+                                                    CockpitWidgetHeaderAction::MoveToSlot(
+                                                        target_slot,
+                                                    ),
+                                                );
+                                                cx.notify();
+                                            }))
+                                            .child(
+                                                svg()
+                                                    .path(slot_icon.asset_path())
+                                                    .size(px(13.))
+                                                    .text_color(if active {
+                                                        champagne
+                                                    } else {
+                                                        icon_muted
+                                                    }),
+                                            )
+                                    })),
+                            )
+                            .child(
+                                div()
+                                    .id(SharedString::from(format!("cockpit-collapse-{tag}")))
+                                    .flex()
+                                    .items_center()
+                                    .justify_center()
+                                    .size(px(22.))
+                                    .rounded(px(5.))
+                                    .cursor_pointer()
+                                    .hover(move |s| s.bg(hover_bg))
+                                    .tooltip(move |window, cx| {
+                                        gpui_kit::component::tooltip::Tooltip::new(close_tooltip)
+                                            .build(window, cx)
+                                    })
+                                    .on_click(cx.listener(move |this, _, _, cx| {
+                                        dispatch_cockpit_widget_header_action(
+                                            &mut this.hub,
+                                            widget,
+                                            CockpitWidgetHeaderAction::Close,
+                                        );
                                         cx.notify();
-                                    },
-                                    cx,
-                                )
-                            }))
-                            .child(Self::pill_button(
-                                format!("cockpit-collapse-{tag}"),
-                                panel.collapse_label,
-                                false,
-                                move |this, _, cx| {
-                                    let _ = this.hub.set_cockpit_widget_open(widget, false);
-                                    cx.notify();
-                                },
-                                cx,
-                            )),
+                                    }))
+                                    .child(
+                                        svg()
+                                            .path(surface::LucideIcon::Close.asset_path())
+                                            .size(px(13.))
+                                            .text_color(icon_secondary),
+                                    ),
+                            ),
                     ),
             )
             .child(
@@ -1968,7 +2126,6 @@ impl XbabelHubView {
     fn render_cockpit_chat_body(
         &mut self,
         meta: surface::TypeFace,
-        paints: &[surface::ShellActionPaint],
         cx: &mut Context<Self>,
     ) -> impl IntoElement {
         let conv_id = self
@@ -1981,10 +2138,17 @@ impl XbabelHubView {
             .and_then(|id| self.hub.open_typing_hints(id).ok())
             .unwrap_or_default();
         let error = surface::status(surface::StatusRole::Error);
-        let transcript = surface::conversation_transcript();
         let companion_scroll = surface::content_pane_scroll_ownership(
             surface::ContentPaneScrollRegion::CallsCompanion,
         );
+        let border_subtle = surface_rgba(surface::ObsidianBorder::Subtle.color());
+        let border_default = surface_rgba(surface::ObsidianBorder::Default.color());
+        let muted_text = surface_rgba(surface::ObsidianText::Muted.color());
+        let input_bg = surface_rgba(surface::ObsidianElevation::Input.color());
+        let champagne = surface_rgba(surface::ObsidianAccent::Champagne.color());
+        let champagne_hover = surface_rgba(surface::ObsidianAccent::ChampagneHover.color());
+        let on_champagne = surface_rgba(surface::ObsidianAccent::OnChampagne.color());
+        let send_tooltip = self.hub.chats_send_label();
 
         v_flex()
             .flex_1()
@@ -2017,6 +2181,28 @@ impl XbabelHubView {
                         col.overflow_y_scroll()
                     })
                     .children(lines.into_iter().map(|line| {
+                        if is_call_chat_system_event(&line) {
+                            return h_flex()
+                                .items_center()
+                                .gap_2()
+                                .py_1()
+                                .child(div().flex_1().h(px(1.)).bg(border_subtle))
+                                .child(
+                                    div()
+                                        .text_size(px(11.))
+                                        .text_color(muted_text)
+                                        .child(line.body),
+                                )
+                                .child(div().flex_1().h(px(1.)).bg(border_subtle))
+                                .into_any_element();
+                        }
+
+                        let side = if line.from_self {
+                            surface::MessageSide::Own
+                        } else {
+                            surface::MessageSide::Other
+                        };
+                        let row_paint = surface::pro_stream_message(side);
                         let body = if line.deleted {
                             format!("(gelöscht) {}", line.body)
                         } else if line.edited {
@@ -2024,50 +2210,82 @@ impl XbabelHubView {
                         } else {
                             line.body
                         };
-                        let mut row = if transcript.stacked_lines {
-                            div().text_sm()
-                        } else {
-                            div()
-                        };
-                        row = row
-                            .when_some(transcript.line_background, |el, bg| el.bg(surface_rgba(bg)))
-                            .text_color(surface_rgba(surface::ObsidianText::Primary.color()))
-                            .child(body);
-                        row
+
+                        div()
+                            .px_2()
+                            .py_1()
+                            .rounded_sm()
+                            .text_sm()
+                            .when_some(row_paint.background, |el, bg| el.bg(surface_rgba(bg)))
+                            .when_some(row_paint.accent_bar_color, |el, bar| {
+                                el.border_l(px(f32::from(row_paint.accent_bar_width_px)))
+                                    .border_color(surface_rgba(bar))
+                            })
+                            .text_color(if line.deleted {
+                                muted_text
+                            } else {
+                                surface_rgba(row_paint.body_color)
+                            })
+                            .when(line.deleted, |el| el.italic())
+                            .child(body)
+                            .into_any_element()
                     })),
             )
             .child(if let Some(conv_id) = conv_id {
                 h_flex()
+                    .id("cockpit-chat-composer")
                     .items_center()
-                    .gap_2()
+                    .gap_1p5()
+                    .px_2()
+                    .py_1()
+                    .rounded_md()
+                    .bg(input_bg)
+                    .border_1()
+                    .border_color(border_default)
                     .child(
                         div()
                             .flex_1()
                             .min_w_0()
                             .child(Textarea::new(&self.call_chat_draft).appearance(false)),
                     )
-                    .child(Self::shell_action(
-                        "cockpit-chat-send",
-                        self.hub.chats_send_label(),
-                        surface::ShellAction::Send,
-                        paints,
-                        move |this, window, cx| {
-                            let Some(text) = composer_text_on_enter(
-                                false,
-                                &this.call_chat_draft.read(cx).value(),
-                            ) else {
-                                return;
-                            };
-                            if this.hub.send_call_chat_text(&text).is_ok() {
-                                this.call_chat_draft.update(cx, |input, cx| {
-                                    input.set_value("", window, cx);
-                                });
-                            }
-                            let _ = this.hub.set_open_typing(&conv_id, false);
-                            cx.notify();
-                        },
-                        cx,
-                    ))
+                    .child(
+                        div()
+                            .id("cockpit-chat-send")
+                            .flex()
+                            .flex_none()
+                            .items_center()
+                            .justify_center()
+                            .size(px(26.))
+                            .rounded(px(6.))
+                            .bg(champagne)
+                            .cursor_pointer()
+                            .hover(move |s| s.bg(champagne_hover))
+                            .tooltip(move |window, cx| {
+                                gpui_kit::component::tooltip::Tooltip::new(send_tooltip)
+                                    .build(window, cx)
+                            })
+                            .on_click(cx.listener(move |this, _, window, cx| {
+                                let Some(text) = composer_text_on_enter(
+                                    false,
+                                    &this.call_chat_draft.read(cx).value(),
+                                ) else {
+                                    return;
+                                };
+                                if this.hub.send_call_chat_text(&text).is_ok() {
+                                    this.call_chat_draft.update(cx, |input, cx| {
+                                        input.set_value("", window, cx);
+                                    });
+                                }
+                                let _ = this.hub.set_open_typing(&conv_id, false);
+                                cx.notify();
+                            }))
+                            .child(
+                                svg()
+                                    .path(surface::LucideIcon::Send.asset_path())
+                                    .size(px(13.))
+                                    .text_color(on_champagne),
+                            ),
+                    )
                     .into_any_element()
             } else {
                 Self::shell_text(
@@ -2114,11 +2332,16 @@ impl XbabelHubView {
         cx: &mut Context<Self>,
     ) -> impl IntoElement {
         let vm = self.hub.call_cockpit_mails(Local::now().timestamp());
-        let warning = surface::status(surface::StatusRole::Warning);
         let attachments_label = self.hub.call_cockpit_attachments_label();
         let companion_scroll = surface::content_pane_scroll_ownership(
             surface::ContentPaneScrollRegion::CallsCompanion,
         );
+        let calls_surface = surface::calls_obsidian_surface();
+        let show_switcher = vm.participant_chips.len() > 1;
+        let muted_text = surface_rgba(surface::ObsidianText::Muted.color());
+        let badge_bg = surface_rgba(surface::ObsidianElevation::Elevated.color());
+        let border_subtle = surface_rgba(calls_surface.border_subtle);
+        let border_default = surface_rgba(calls_surface.border_default);
 
         v_flex()
             .id("cockpit-mails-body")
@@ -2128,7 +2351,7 @@ impl XbabelHubView {
             .when(surface::vertical_scrollbar_owned(companion_scroll), |col| {
                 col.overflow_y_scroll()
             })
-            .when(!vm.participant_chips.is_empty(), |col| {
+            .when(show_switcher, |col| {
                 col.child(self.render_cockpit_participant_chips(
                     "cockpit-mails-participant",
                     meta,
@@ -2136,22 +2359,54 @@ impl XbabelHubView {
                     cx,
                 ))
             })
-            .when_some(vm.active_participant.as_ref(), |col, participant| {
-                let label = match vm.email.as_deref() {
-                    Some(email) => format!("Person · {} ({email})", participant.display_name),
-                    None => format!("Person · {}", participant.display_name),
+            .when_some(vm.email.as_deref(), |col, email| {
+                let label = if show_switcher {
+                    match vm.active_participant.as_ref() {
+                        Some(participant) => format!("{} ({email})", participant.display_name),
+                        None => email.to_string(),
+                    }
+                } else {
+                    email.to_string()
                 };
                 col.child(Self::shell_text(meta, label))
             })
             .when_some(vm.missing_identity_notice, |col, notice| {
                 col.child(
-                    div()
-                        .p_2()
+                    v_flex()
+                        .id("cockpit-mails-empty-identity")
+                        .flex_1()
+                        .items_center()
+                        .justify_center()
+                        .gap_2()
+                        .p_4()
                         .rounded_md()
-                        .text_xs()
-                        .text_color(surface_rgba(warning.color))
-                        .when_some(warning.button_background, |el, bg| el.bg(surface_rgba(bg)))
-                        .child(notice),
+                        .bg(surface_rgba(calls_surface.side_panel_bg))
+                        .border_1()
+                        .border_color(border_subtle)
+                        .child(
+                            div()
+                                .size(px(36.))
+                                .rounded_full()
+                                .bg(badge_bg)
+                                .border_1()
+                                .border_color(border_default)
+                                .flex()
+                                .items_center()
+                                .justify_center()
+                                .child(
+                                    svg()
+                                        .path(surface::LucideIcon::Mail.asset_path())
+                                        .size(px(16.))
+                                        .text_color(muted_text),
+                                ),
+                        )
+                        .child(
+                            div()
+                                .text_xs()
+                                .text_color(muted_text)
+                                .text_center()
+                                .child(notice),
+                        ),
                 )
             })
             .when_some(vm.empty_notice, |col, notice| {
@@ -2176,7 +2431,6 @@ impl XbabelHubView {
                             .join(", "),
                     )
                 };
-                let calls_surface = surface::calls_obsidian_surface();
                 v_flex()
                     .id(SharedString::from(format!("cockpit-mail-{message_id}")))
                     .p_2()
@@ -2239,6 +2493,16 @@ impl XbabelHubView {
         let companion_scroll = surface::content_pane_scroll_ownership(
             surface::ContentPaneScrollRegion::CallsCompanion,
         );
+        let calls_surface = surface::calls_obsidian_surface();
+        let show_switcher = vm.participant_chips.len() > 1;
+        let champagne = surface_rgba(surface::ObsidianAccent::Champagne.color());
+        let champagne_tint = surface_rgba(surface::ObsidianAccent::Tint.color());
+        let champagne_border = surface_rgba(surface::ObsidianAccent::Border.color());
+        let primary_text = surface_rgba(surface::ObsidianText::Primary.color());
+        let muted_text = surface_rgba(surface::ObsidianText::Muted.color());
+        let elevated_bg = surface_rgba(surface::ObsidianElevation::Elevated.color());
+        let hover_bg = surface_rgba(surface::ObsidianElevation::Hover.color());
+        let border_subtle = surface_rgba(calls_surface.border_subtle);
 
         v_flex()
             .id("cockpit-kalender-body")
@@ -2248,7 +2512,7 @@ impl XbabelHubView {
             .when(surface::vertical_scrollbar_owned(companion_scroll), |col| {
                 col.overflow_y_scroll()
             })
-            .when(!vm.participant_chips.is_empty(), |col| {
+            .when(show_switcher, |col| {
                 col.child(self.render_cockpit_participant_chips(
                     "cockpit-kalender-participant",
                     meta,
@@ -2261,30 +2525,54 @@ impl XbabelHubView {
                     .items_center()
                     .justify_between()
                     .gap_2()
-                    .child(Self::shell_text(
-                        meta,
-                        vm.active_participant
-                            .as_ref()
-                            .map(|p| p.display_name.clone())
-                            .unwrap_or_default(),
-                    ))
-                    .child(Self::pill_button(
-                        "cockpit-kalender-create",
-                        create_label,
-                        false,
-                        |this, window, cx| {
-                            if this
-                                .hub
-                                .schedule_event_with_cockpit_participant(None, Local::now())
-                                .is_ok()
-                                && let Some(prefill) = this.hub.take_event_editor_prefill()
-                            {
-                                this.open_prefilled_event_editor(prefill, window, cx);
-                            }
-                            cx.notify();
-                        },
-                        cx,
-                    )),
+                    .when(show_switcher, |row| {
+                        row.child(Self::shell_text(
+                            meta,
+                            vm.active_participant
+                                .as_ref()
+                                .map(|p| p.display_name.clone())
+                                .unwrap_or_default(),
+                        ))
+                    })
+                    .child(
+                        h_flex()
+                            .id("cockpit-kalender-create")
+                            .items_center()
+                            .gap_1p5()
+                            .px_2p5()
+                            .py_1()
+                            .rounded_md()
+                            .bg(champagne_tint)
+                            .border_1()
+                            .border_color(champagne_border)
+                            .cursor_pointer()
+                            .hover(move |s| s.bg(hover_bg))
+                            .on_click(cx.listener(|this, _, window, cx| {
+                                if this
+                                    .hub
+                                    .schedule_event_with_cockpit_participant(None, Local::now())
+                                    .is_ok()
+                                    && let Some(prefill) = this.hub.take_event_editor_prefill()
+                                {
+                                    this.open_prefilled_event_editor(prefill, window, cx);
+                                }
+                                cx.notify();
+                            }))
+                            .child(
+                                svg()
+                                    .path(surface::LucideIcon::CalendarPlus.asset_path())
+                                    .size(px(13.))
+                                    .flex_none()
+                                    .text_color(champagne),
+                            )
+                            .child(
+                                div()
+                                    .text_xs()
+                                    .font_weight(FontWeight::MEDIUM)
+                                    .text_color(primary_text)
+                                    .child(create_label),
+                            ),
+                    ),
             )
             .when(vm.shared_events.is_empty(), |col| {
                 col.child(Self::shell_text(
@@ -2300,14 +2588,13 @@ impl XbabelHubView {
                             .to_string()
                     })
                     .unwrap_or_default();
-                let calls_surface = surface::calls_obsidian_surface();
                 v_flex()
                     .p_2()
                     .gap_0p5()
                     .rounded_md()
                     .bg(surface_rgba(calls_surface.side_panel_bg))
                     .border_1()
-                    .border_color(surface_rgba(calls_surface.border_subtle))
+                    .border_color(border_subtle)
                     .child(Self::shell_text(body, ev.title))
                     .child(
                         div()
@@ -2317,38 +2604,75 @@ impl XbabelHubView {
             }))
             .child(Self::shell_text(meta, free_heading))
             .children(vm.free_slots.into_iter().enumerate().map(|(idx, slot)| {
-                let calls_surface = surface::calls_obsidian_surface();
                 let label = slot.label.clone();
                 h_flex()
                     .items_center()
                     .justify_between()
                     .gap_2()
-                    .p_2()
+                    .px_2()
+                    .py_1p5()
                     .rounded_md()
                     .bg(surface_rgba(calls_surface.side_panel_bg))
                     .border_1()
-                    .border_color(surface_rgba(calls_surface.border_subtle))
-                    .child(Self::shell_text(meta, label))
-                    .child(Self::pill_button(
-                        format!("cockpit-pick-slot-{idx}"),
-                        pick_label,
-                        false,
-                        move |this, window, cx| {
-                            if this
-                                .hub
-                                .schedule_event_with_cockpit_participant(
-                                    Some(slot.clone()),
-                                    Local::now(),
-                                )
-                                .is_ok()
-                                && let Some(prefill) = this.hub.take_event_editor_prefill()
-                            {
-                                this.open_prefilled_event_editor(prefill, window, cx);
-                            }
-                            cx.notify();
-                        },
-                        cx,
-                    ))
+                    .border_color(border_subtle)
+                    .child(
+                        h_flex()
+                            .items_center()
+                            .gap_1p5()
+                            .min_w_0()
+                            .child(
+                                svg()
+                                    .path(surface::LucideIcon::Clock.asset_path())
+                                    .size(px(13.))
+                                    .flex_none()
+                                    .text_color(muted_text),
+                            )
+                            .child(
+                                div()
+                                    .font_family(calls_surface.timer_font_family)
+                                    .truncate()
+                                    .child(Self::shell_text(meta, label)),
+                            ),
+                    )
+                    .child(
+                        div()
+                            .id(SharedString::from(format!("cockpit-pick-slot-{idx}")))
+                            .flex()
+                            .flex_none()
+                            .items_center()
+                            .justify_center()
+                            .size(px(24.))
+                            .rounded(px(5.))
+                            .bg(elevated_bg)
+                            .border_1()
+                            .border_color(border_subtle)
+                            .cursor_pointer()
+                            .hover(move |s| s.bg(champagne_tint).border_color(champagne_border))
+                            .tooltip(move |window, cx| {
+                                gpui_kit::component::tooltip::Tooltip::new(pick_label)
+                                    .build(window, cx)
+                            })
+                            .on_click(cx.listener(move |this, _, window, cx| {
+                                if this
+                                    .hub
+                                    .schedule_event_with_cockpit_participant(
+                                        Some(slot.clone()),
+                                        Local::now(),
+                                    )
+                                    .is_ok()
+                                    && let Some(prefill) = this.hub.take_event_editor_prefill()
+                                {
+                                    this.open_prefilled_event_editor(prefill, window, cx);
+                                }
+                                cx.notify();
+                            }))
+                            .child(
+                                svg()
+                                    .path(surface::LucideIcon::CalendarPlus.asset_path())
+                                    .size(px(13.))
+                                    .text_color(champagne),
+                            ),
+                    )
             }))
     }
 }
@@ -2710,5 +3034,65 @@ mod tests {
         );
         assert_eq!(camera_strip_mode(true, true), CameraStripMode::Collapsed);
         assert_eq!(camera_strip_mode(false, true), CameraStripMode::Collapsed);
+    }
+
+    #[test]
+    fn cockpit_widget_header_slot_icon_and_close_actions_move_swap_and_close_widgets() {
+        use super::{CockpitWidgetHeaderAction, dispatch_cockpit_widget_header_action};
+        use xbabel_core::{CockpitSlot, CompanionWidget};
+
+        let (mut hub, _org) = active_org_call_hub();
+        dispatch_cockpit_widget_header_action(
+            &mut hub,
+            CompanionWidget::Chat,
+            CockpitWidgetHeaderAction::MoveToSlot(CockpitSlot::RightTop),
+        );
+        let swapped = hub.call_cockpit_view();
+        assert_eq!(
+            swapped.right_top.as_ref().map(|p| p.widget),
+            Some(CompanionWidget::Chat)
+        );
+        assert_eq!(
+            swapped.bottom.as_ref().map(|p| p.widget),
+            Some(CompanionWidget::Mails)
+        );
+
+        dispatch_cockpit_widget_header_action(
+            &mut hub,
+            CompanionWidget::Chat,
+            CockpitWidgetHeaderAction::Close,
+        );
+        let closed = hub.call_cockpit_view();
+        assert!(closed.right_top.is_none());
+    }
+
+    #[test]
+    fn call_chat_system_event_classifier_detects_lifecycle_lines_only() {
+        use super::is_call_chat_system_event;
+        use xbabel_core::ChatLine;
+
+        for body in [
+            "Besprechung gestartet",
+            "Besprechung beendet (5 Min. 12 Sek.)",
+            "Anruf gestartet",
+            "Anruf beendet",
+            "Meeting started",
+            "Meeting ended (10m)",
+            "Call started",
+            "Call ended",
+        ] {
+            assert!(
+                is_call_chat_system_event(&ChatLine::plain("sys", body)),
+                "expected system event for `{body}`"
+            );
+        }
+
+        assert!(!is_call_chat_system_event(&ChatLine::plain(
+            "msg",
+            "Kannst du meinen Bildschirm sehen?"
+        )));
+        let mut deleted = ChatLine::plain("del", "Besprechung gestartet");
+        deleted.deleted = true;
+        assert!(!is_call_chat_system_event(&deleted));
     }
 }

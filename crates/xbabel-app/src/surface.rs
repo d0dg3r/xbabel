@@ -822,6 +822,7 @@ pub fn paint_actions(actions: &[ShellAction]) -> Vec<ShellActionPaint> {
 }
 
 /// The chat thread stays a stack of lines. This pass does not put it on a card.
+#[cfg_attr(not(test), allow(dead_code))]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct TranscriptLayout {
     pub stacked_lines: bool,
@@ -830,6 +831,7 @@ pub struct TranscriptLayout {
     pub content_max_measure_px: u16,
 }
 
+#[cfg_attr(not(test), allow(dead_code))]
 pub fn conversation_transcript() -> TranscriptLayout {
     TranscriptLayout {
         stacked_lines: true,
@@ -1973,6 +1975,15 @@ pub fn call_cockpit_widget_icon(widget: xbabel_core::CompanionWidget) -> LucideI
         xbabel_core::CompanionWidget::Chat => LucideIcon::MessageSquare,
         xbabel_core::CompanionWidget::Kalender => LucideIcon::Calendar,
         xbabel_core::CompanionWidget::Mails => LucideIcon::Mail,
+    }
+}
+
+/// Map a **CockpitSlot** to its schematic mini-dock Lucide icon in widget panel headers.
+pub fn call_cockpit_slot_icon(slot: xbabel_core::CockpitSlot) -> LucideIcon {
+    match slot {
+        xbabel_core::CockpitSlot::Bottom => LucideIcon::DockBottom,
+        xbabel_core::CockpitSlot::RightTop => LucideIcon::DockRightTop,
+        xbabel_core::CockpitSlot::RightBottom => LucideIcon::DockRightBottom,
     }
 }
 
@@ -4246,5 +4257,21 @@ mod tests {
         assert_eq!(dock.hangup_bg, PresenceStatusRole::Busy.color());
         assert_eq!(dock.hangup_icon, ObsidianText::Primary.color());
         assert!(dock.idle_opacity > 0.7 && dock.idle_opacity < 1.0);
+    }
+
+    #[test]
+    fn call_cockpit_slot_icon_maps_each_slot_to_schematic_dock_icon() {
+        assert_eq!(
+            call_cockpit_slot_icon(xbabel_core::CockpitSlot::Bottom),
+            LucideIcon::DockBottom
+        );
+        assert_eq!(
+            call_cockpit_slot_icon(xbabel_core::CockpitSlot::RightTop),
+            LucideIcon::DockRightTop
+        );
+        assert_eq!(
+            call_cockpit_slot_icon(xbabel_core::CockpitSlot::RightBottom),
+            LucideIcon::DockRightBottom
+        );
     }
 }

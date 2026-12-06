@@ -7,10 +7,10 @@
 
 **Blocked by:** 01, 02
 
-**Status:** ready-for-agent
+**Status:** done
 
 **Touches:** `crates/xbabel-app/src/ui_call_cockpit.rs`, `crates/xbabel-app/src/controller/call_cockpit.rs`, `crates/xbabel-app/src/surface.rs`
 
-- [ ] Hub-seam tests verify that 1:1 calls suppress the participant-chip switcher row in `Kalender` and `Mails` while 2+ participant calls keep it, and that slot-icon clicks move/swap widgets identically to the previous `CockpitSlot` actions.
-- [ ] `crates/xbabel-app/src/ui_call_cockpit.rs` renders the Lucide widget icons, 3-icon schematic mini-dock segment, `×` close button, Pro-Stream chat with framed `send`-icon composer, icon-polished calendar slots, and calm mail empty state.
-- [ ] `./scripts/check-agent-guardrails.sh` and `./scripts/quality-gate.sh` are green.
+- [x] Hub-seam tests verify that 1:1 calls suppress the participant-chip switcher row in `Kalender` and `Mails` while 2+ participant calls keep it, and that slot-icon clicks move/swap widgets identically to the previous `CockpitSlot` actions.
+- [x] `crates/xbabel-app/src/ui_call_cockpit.rs` renders the Lucide widget icons, 3-icon schematic mini-dock segment, `×` close button, Pro-Stream chat with framed `send`-icon composer, icon-polished calendar slots, and calm mail empty state.
+- [x] `./scripts/check-agent-guardrails.sh` and `./scripts/quality-gate.sh` are green.
