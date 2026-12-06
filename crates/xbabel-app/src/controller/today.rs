@@ -1,5 +1,25 @@
 use super::*;
 
+/// Localized Executive Day Header view data for the **Today** section (ADR-0025).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TodayHeaderSummary {
+    pub title: &'static str,
+    pub date_label: String,
+    pub agenda_count: usize,
+    pub unread_total: u32,
+    pub agenda_summary: String,
+    pub unread_summary: String,
+    pub new_event_label: &'static str,
+}
+
+/// Temporal status of one **Today** agenda row relative to the reference timestamp.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TodayEventTiming {
+    Past,
+    Now,
+    Upcoming,
+}
+
 /// One row of the **Today** local-day agenda.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct TodayAgendaRow {
@@ -7,20 +27,24 @@ pub struct TodayAgendaRow {
     pub time_label: String,
     pub title: String,
     pub source_color_hex: String,
+    pub timing: TodayEventTiming,
+    pub platform_label: Option<&'static str>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct TodayUnreadColumn {
     pub rows: Vec<TodayUnreadRow>,
+    pub total_unread: u32,
     pub show_all_chats: bool,
 }
 
-/// A **MeetingStage** line: title, that it is running, and Leave.
+/// A **MeetingStage** line: title, that it is running, platform, and Leave.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct TodayStageLine {
     pub title: String,
     pub running: String,
     pub leave_label: String,
+    pub platform_label: &'static str,
 }
 
 /// The next-event slot above the **Today** agenda.
@@ -31,6 +55,9 @@ pub enum TodaySlot {
         event_id: String,
         title: String,
         time_label: String,
+        relative_time_label: String,
+        is_running: bool,
+        platform_label: Option<&'static str>,
     },
     /// An active **Call**, with the same actions as the call banner.
     /// `stage_line` is set when a **MeetingStage** stays beside the **Call**.
@@ -49,6 +76,9 @@ pub enum TodaySlot {
 pub struct TodayUnreadRow {
     pub conversation_id: String,
     pub title: String,
+    pub initials: String,
+    pub provider_badge: &'static str,
+    pub provider_micro_icon: crate::surface::ProviderMicroIcon,
     pub account_badge: String,
     pub unread_count: u32,
     pub latest_line: String,
@@ -72,7 +102,80 @@ pub struct TodayDraftsPreview {
     pub items: Vec<TodayDraftPreviewRow>,
 }
 
+/// One persisted web bookmark row shown in the **Today** Quick Links panel.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TodayQuickLinkRow {
+    pub id: String,
+    pub label: String,
+    pub url: String,
+    pub host: String,
+    pub initials: String,
+}
+
 impl HubController {
+    /// Localized Executive Day Header summary for the local day of `now` in the active **Context**.
+    pub fn today_header(&self, now: DateTime<Local>) -> TodayHeaderSummary {
+        let day = now.date_naive();
+        let agenda_count = self.today_agenda(now).len();
+        let unread_total: u32 = self
+            .visible_conversations()
+            .into_iter()
+            .map(|chat| chat.unread_count)
+            .sum();
+        let weekday_index = day.weekday().num_days_from_monday() as usize;
+        let month = self.calendar_month_name(day.month());
+        let (date_label, agenda_summary, unread_summary, new_event_label) =
+            match self.interface_language {
+                InterfaceLanguage::German => {
+                    let weekday = [
+                        "Montag",
+                        "Dienstag",
+                        "Mittwoch",
+                        "Donnerstag",
+                        "Freitag",
+                        "Samstag",
+                        "Sonntag",
+                    ][weekday_index];
+                    let date_label = format!("{weekday}, {}. {month}", day.day());
+                    let agenda_summary = if agenda_count == 1 {
+                        "1 Termin".to_string()
+                    } else {
+                        format!("{agenda_count} Termine")
+                    };
+                    let unread_summary = format!("{unread_total} ungelesen");
+                    (date_label, agenda_summary, unread_summary, "+ Termin")
+                }
+                InterfaceLanguage::English => {
+                    let weekday = [
+                        "Monday",
+                        "Tuesday",
+                        "Wednesday",
+                        "Thursday",
+                        "Friday",
+                        "Saturday",
+                        "Sunday",
+                    ][weekday_index];
+                    let date_label = format!("{weekday}, {month} {}", day.day());
+                    let agenda_summary = if agenda_count == 1 {
+                        "1 event".to_string()
+                    } else {
+                        format!("{agenda_count} events")
+                    };
+                    let unread_summary = format!("{unread_total} unread");
+                    (date_label, agenda_summary, unread_summary, "+ Event")
+                }
+            };
+        TodayHeaderSummary {
+            title: self.today_heading(),
+            date_label,
+            agenda_count,
+            unread_total,
+            agenda_summary,
+            unread_summary,
+            new_event_label,
+        }
+    }
+
     /// UnifiedEvents on the local calendar day of `now`, in the active Context.
     pub fn today_agenda(&self, now: DateTime<Local>) -> Vec<TodayAgendaRow> {
         let day = now.date_naive();
@@ -94,6 +197,7 @@ impl HubController {
                 }
             })
         });
+        let now_secs = now.timestamp();
         events
             .into_iter()
             .map(|ev| TodayAgendaRow {
@@ -101,6 +205,11 @@ impl HubController {
                 time_label: self.agenda_time_label(ev),
                 title: ev.title.clone(),
                 source_color_hex: self.first_source_color(ev),
+                timing: classify_today_event_timing(ev, now_secs),
+                platform_label: ev
+                    .meeting_links
+                    .first()
+                    .map(|link| meeting_platform_label(link.platform)),
             })
             .collect()
     }
@@ -154,10 +263,19 @@ impl HubController {
         let Some(ev) = events.into_iter().next() else {
             return TodaySlot::Empty;
         };
+        let is_running = now_secs >= ev.start_epoch_secs;
+        let relative_time_label = self.today_slot_relative_time(ev, now_secs);
+        let platform_label = ev
+            .meeting_links
+            .first()
+            .map(|link| meeting_platform_label(link.platform));
         TodaySlot::Event {
             event_id: ev.id.clone(),
             title: ev.title.clone(),
             time_label: self.agenda_time_label(ev),
+            relative_time_label,
+            is_running,
+            platform_label,
         }
     }
 
@@ -233,20 +351,29 @@ impl HubController {
             .into_iter()
             .filter(|chat| chat.unread_count > 0)
             .collect();
+        let total_unread = unread.iter().map(|chat| chat.unread_count).sum();
         let rows = unread
             .into_iter()
             .take(5)
-            .map(|chat| TodayUnreadRow {
-                conversation_id: chat.id.clone(),
-                title: chat.title.clone(),
-                account_badge: self.account_display_name(&chat.account_id),
-                unread_count: chat.unread_count,
-                latest_line: chat.latest_line.clone(),
-                direct_participant_email: Self::direct_participant_email_line(chat),
+            .map(|chat| {
+                let provider = self.provider_of_account(&chat.account_id);
+                let provider_micro_icon = crate::surface::provider_micro_icon(&provider);
+                TodayUnreadRow {
+                    conversation_id: chat.id.clone(),
+                    title: chat.title.clone(),
+                    initials: super::frame::initials_from_name(&chat.title),
+                    provider_badge: provider_micro_icon.code,
+                    provider_micro_icon,
+                    account_badge: self.account_display_name(&chat.account_id),
+                    unread_count: chat.unread_count,
+                    latest_line: chat.latest_line.clone(),
+                    direct_participant_email: Self::direct_participant_email_line(chat),
+                }
             })
             .collect();
         TodayUnreadColumn {
             rows,
+            total_unread,
             show_all_chats: false,
         }
     }
@@ -293,6 +420,132 @@ impl HubController {
         self.set_section(HubSection::Drafts);
     }
 
+    /// Persisted Quick Links for the **Today** panel, filtered by the active **Context**.
+    pub fn today_quick_links(&self) -> Vec<TodayQuickLinkRow> {
+        self.config
+            .quick_links
+            .iter()
+            .filter(|entry| {
+                matches!(
+                    (self.context_filter, entry.context),
+                    (ContextFilter::All, _)
+                        | (_, None)
+                        | (ContextFilter::Work, Some(ContextKind::Work))
+                        | (ContextFilter::Personal, Some(ContextKind::Personal))
+                )
+            })
+            .map(quick_link_row)
+            .collect()
+    }
+
+    /// Adds a Quick Link to `HubConfig` and persists it.
+    pub fn add_today_quick_link(
+        &mut self,
+        label: &str,
+        url: &str,
+    ) -> Result<TodayQuickLinkRow, ProviderError> {
+        let (normalized_url, host) = normalize_quick_link_url(url).map_err(ProviderError::new)?;
+        let trimmed_label = label.trim();
+        let final_label = if trimmed_label.is_empty() {
+            host.clone()
+        } else {
+            trimmed_label.to_string()
+        };
+        let mut next_num = self.config.quick_links.len() + 1;
+        while self
+            .config
+            .quick_links
+            .iter()
+            .any(|item| item.id == format!("ql-{next_num}"))
+        {
+            next_num += 1;
+        }
+        let context = match self.context_filter {
+            ContextFilter::All => None,
+            ContextFilter::Work => Some(ContextKind::Work),
+            ContextFilter::Personal => Some(ContextKind::Personal),
+        };
+        let entry = xbabel_store::QuickLinkConfig {
+            id: format!("ql-{next_num}"),
+            label: final_label,
+            url: normalized_url,
+            context,
+        };
+        let row = quick_link_row(&entry);
+        self.config.quick_links.push(entry);
+        self.persist_config()
+            .map_err(|err| ProviderError::new(err.to_string()))?;
+        Ok(row)
+    }
+
+    /// Removes a persisted Quick Link by `id` and saves `HubConfig`.
+    pub fn remove_today_quick_link(&mut self, id: &str) -> Result<bool, ProviderError> {
+        let before = self.config.quick_links.len();
+        self.config.quick_links.retain(|entry| entry.id != id);
+        if self.config.quick_links.len() == before {
+            return Ok(false);
+        }
+        self.persist_config()
+            .map_err(|err| ProviderError::new(err.to_string()))?;
+        Ok(true)
+    }
+
+    /// Resolves a saved Quick Link URL by `id` for opening in the browser.
+    pub fn today_quick_link_url(&self, id: &str) -> Option<String> {
+        self.config
+            .quick_links
+            .iter()
+            .find(|entry| entry.id == id)
+            .map(|entry| entry.url.clone())
+    }
+
+    pub fn today_quick_links_heading(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German | InterfaceLanguage::English => "Quick Links",
+        }
+    }
+
+    pub fn today_quick_links_add_label(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => "Link hinzufügen",
+            InterfaceLanguage::English => "Add link",
+        }
+    }
+
+    pub fn today_quick_links_label_placeholder(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => "Name (optional)",
+            InterfaceLanguage::English => "Label (optional)",
+        }
+    }
+
+    pub fn today_quick_links_url_placeholder(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German | InterfaceLanguage::English => "https://…",
+        }
+    }
+
+    pub fn today_quick_links_save_label(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => "Speichern",
+            InterfaceLanguage::English => "Save",
+        }
+    }
+
+    pub fn today_quick_links_remove_label(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => "Link entfernen",
+            InterfaceLanguage::English => "Remove link",
+        }
+    }
+
+    pub fn today_quick_links_empty(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => "Noch keine Quick Links gespeichert",
+            InterfaceLanguage::English => "No quick links saved yet",
+        }
+    }
+
     pub fn open_today_unread(&mut self, conversation_id: &str) -> Result<(), ProviderError> {
         let section = self
             .visible_conversations()
@@ -336,6 +589,53 @@ impl HubController {
         })
     }
 
+    fn today_slot_relative_time(&self, ev: &UnifiedEvent, now_secs: i64) -> String {
+        let is_running = now_secs >= ev.start_epoch_secs;
+        let secs = if is_running {
+            (ev.end_epoch_secs - now_secs).max(0)
+        } else {
+            (ev.start_epoch_secs - now_secs).max(0)
+        };
+        let duration = match self.interface_language {
+            InterfaceLanguage::German => {
+                if secs < 60 {
+                    "< 1 Min.".to_string()
+                } else if secs < 3600 {
+                    format!("{} Min.", secs / 60)
+                } else {
+                    let hours = secs / 3600;
+                    let mins = (secs % 3600) / 60;
+                    if mins == 0 {
+                        format!("{hours} Std.")
+                    } else {
+                        format!("{hours} Std. {mins} Min.")
+                    }
+                }
+            }
+            InterfaceLanguage::English => {
+                if secs < 60 {
+                    "< 1 min".to_string()
+                } else if secs < 3600 {
+                    format!("{} min", secs / 60)
+                } else {
+                    let hours = secs / 3600;
+                    let mins = (secs % 3600) / 60;
+                    if mins == 0 {
+                        format!("{hours} h")
+                    } else {
+                        format!("{hours} h {mins} min")
+                    }
+                }
+            }
+        };
+        match (self.interface_language, is_running) {
+            (InterfaceLanguage::German, true) => format!("Läuft · noch {duration}"),
+            (InterfaceLanguage::German, false) => format!("in {duration}"),
+            (InterfaceLanguage::English, true) => format!("Running · {duration} left"),
+            (InterfaceLanguage::English, false) => format!("in {duration}"),
+        }
+    }
+
     fn agenda_time_label(&self, ev: &UnifiedEvent) -> String {
         if let Some(day) = &ev.all_day_date {
             return format!("{} {}", self.today_all_day(), self.visible_iso_date(day));
@@ -355,6 +655,115 @@ fn today_stage_line(stage: &ActiveStageInfo, running: &str, leave: &str) -> Toda
         title: stage.title.clone(),
         running: running.into(),
         leave_label: leave.into(),
+        platform_label: meeting_platform_label(stage.link.platform),
+    }
+}
+
+fn quick_link_row(entry: &xbabel_store::QuickLinkConfig) -> TodayQuickLinkRow {
+    let host = extract_quick_link_host(&entry.url).unwrap_or_else(|| entry.url.clone());
+    let initials = quick_link_host_initials(&host);
+    TodayQuickLinkRow {
+        id: entry.id.clone(),
+        label: entry.label.clone(),
+        url: entry.url.clone(),
+        host,
+        initials,
+    }
+}
+
+fn normalize_quick_link_url(raw: &str) -> Result<(String, String), String> {
+    let trimmed = raw.trim();
+    if trimmed.is_empty() {
+        return Err("Quick Link URL is empty.".into());
+    }
+    if trimmed.chars().any(char::is_whitespace) {
+        return Err("Quick Link URL must not contain whitespace.".into());
+    }
+    let normalized = if let Some((scheme, rest)) = trimmed.split_once("://") {
+        if scheme.eq_ignore_ascii_case("http") {
+            format!("http://{rest}")
+        } else if scheme.eq_ignore_ascii_case("https") {
+            format!("https://{rest}")
+        } else {
+            return Err("Only http:// and https:// URLs are supported.".into());
+        }
+    } else {
+        let authority_end = trimmed.find(['/', '?', '#']).unwrap_or(trimmed.len());
+        let head = &trimmed[..authority_end];
+        if let Some((before_colon, after_colon)) = head.split_once(':') {
+            let is_port = !before_colon.is_empty()
+                && !after_colon.is_empty()
+                && after_colon.chars().all(|c| c.is_ascii_digit());
+            if !is_port {
+                return Err("Only http:// and https:// URLs are supported.".into());
+            }
+        }
+        format!("https://{trimmed}")
+    };
+    let host = extract_quick_link_host(&normalized)
+        .ok_or_else(|| "Quick Link URL is missing a valid host.".to_string())?;
+    Ok((normalized, host))
+}
+
+fn extract_quick_link_host(url: &str) -> Option<String> {
+    let rest = url
+        .strip_prefix("https://")
+        .or_else(|| url.strip_prefix("http://"))?;
+    let authority_end = rest.find(['/', '?', '#']).unwrap_or(rest.len());
+    let authority = &rest[..authority_end];
+    if authority.is_empty() {
+        return None;
+    }
+    let host_port = authority
+        .rsplit_once('@')
+        .map(|(_, hp)| hp)
+        .unwrap_or(authority);
+    let host = if host_port.starts_with('[') {
+        let end = host_port.find(']')?;
+        &host_port[..=end]
+    } else {
+        host_port.split(':').next().unwrap_or("")
+    };
+    if host.is_empty() {
+        None
+    } else {
+        Some(host.to_ascii_lowercase())
+    }
+}
+
+fn quick_link_host_initials(host: &str) -> String {
+    let stripped = host.strip_prefix("www.").unwrap_or(host);
+    let primary = stripped.split('.').next().unwrap_or(stripped);
+    primary
+        .chars()
+        .filter(|ch| ch.is_alphanumeric())
+        .take(2)
+        .flat_map(char::to_uppercase)
+        .collect()
+}
+
+fn classify_today_event_timing(ev: &UnifiedEvent, now_secs: i64) -> TodayEventTiming {
+    if ev.all_day_date.is_some() {
+        return TodayEventTiming::Upcoming;
+    }
+    if ev.end_epoch_secs <= now_secs {
+        TodayEventTiming::Past
+    } else if ev.start_epoch_secs <= now_secs {
+        TodayEventTiming::Now
+    } else {
+        TodayEventTiming::Upcoming
+    }
+}
+
+pub(crate) fn meeting_platform_label(platform: MeetingPlatform) -> &'static str {
+    match platform {
+        MeetingPlatform::Teams => "Teams",
+        MeetingPlatform::Jitsi => "Jitsi",
+        MeetingPlatform::GoogleMeet => "Google Meet",
+        MeetingPlatform::Zoom => "Zoom",
+        MeetingPlatform::NextcloudTalk => "Nextcloud Talk",
+        MeetingPlatform::BigBlueButton => "BigBlueButton",
+        MeetingPlatform::Sip => "SIP",
     }
 }
 
@@ -1163,6 +1572,9 @@ mod tests {
                 event_id: "standup".into(),
                 title: "Standup".into(),
                 time_label: "09:00–11:00".into(),
+                relative_time_label: "Läuft · noch 1 Std.".into(),
+                is_running: true,
+                platform_label: Some("Jitsi"),
             }
         );
     }
@@ -1191,6 +1603,9 @@ mod tests {
                 event_id: "planung".into(),
                 title: "Planung".into(),
                 time_label: "14:00–15:00".into(),
+                relative_time_label: "in 2 Std.".into(),
+                is_running: false,
+                platform_label: Some("Jitsi"),
             }
         );
     }
@@ -1216,6 +1631,9 @@ mod tests {
                 event_id: "call".into(),
                 title: "Call".into(),
                 time_label: "14:00–15:00".into(),
+                relative_time_label: "in 4 Std.".into(),
+                is_running: false,
+                platform_label: Some("Jitsi"),
             }
         );
     }
@@ -1252,6 +1670,9 @@ mod tests {
                 event_id: "sync".into(),
                 title: "Sync".into(),
                 time_label: "15:00–16:00".into(),
+                relative_time_label: "in 3 Std.".into(),
+                is_running: false,
+                platform_label: Some("Jitsi"),
             }
         );
     }
@@ -1297,6 +1718,9 @@ mod tests {
                 event_id: "arbeit".into(),
                 title: "Arbeit".into(),
                 time_label: "15:00–16:00".into(),
+                relative_time_label: "in 5 Std.".into(),
+                is_running: false,
+                platform_label: Some("Jitsi"),
             }
         );
     }
@@ -1527,6 +1951,7 @@ mod tests {
                 title: "Zahnarzt".into(),
                 running: "läuft".into(),
                 leave_label: "Verlassen".into(),
+                platform_label: "Jitsi",
             })
         );
     }
@@ -1585,6 +2010,7 @@ mod tests {
                     title: "Zahnarzt".into(),
                     running: "läuft".into(),
                     leave_label: "Verlassen".into(),
+                    platform_label: "Jitsi",
                 }),
             }
         );
@@ -1640,6 +2066,7 @@ mod tests {
                 title: "Zahnarzt".into(),
                 running: "läuft".into(),
                 leave_label: "Verlassen".into(),
+                platform_label: "Jitsi",
             })
         );
     }
@@ -1679,6 +2106,9 @@ mod tests {
                 event_id: "spaeter".into(),
                 title: "Später".into(),
                 time_label: "15:00–16:00".into(),
+                relative_time_label: "in 5 Std.".into(),
+                is_running: false,
+                platform_label: Some("Jitsi"),
             }
         );
     }
@@ -2282,5 +2712,581 @@ mod tests {
         hub.set_context_filter(ContextFilter::Work);
         hub.open_today_drafts();
         assert_eq!(hub.section(), HubSection::Drafts);
+    }
+
+    #[test]
+    fn german_today_header_formats_date_counts_and_quick_action() {
+        let store = SqliteHubStore::open_in_memory().expect("open store");
+        let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+        let now = Local
+            .with_ymd_and_hms(2026, 12, 6, 9, 0, 0)
+            .single()
+            .expect("now");
+        hub.cached_events
+            .push(timed_on("standup", "Standup", 2026, 12, 6, 9, 30));
+        hub.cached_events
+            .push(timed_on("review", "Review", 2026, 12, 6, 14, 0));
+        hub.cached_events
+            .push(timed_on("tomorrow", "Morgen", 2026, 12, 7, 10, 0));
+        hub.cached_conversations.push(ConversationSummary {
+            id: "chat-1".into(),
+            account_id: AccountId("work".into()),
+            context: ContextKind::Work,
+            kind: ConversationKind::Direct,
+            title: "Mara".into(),
+            unread_count: 2,
+            latest_line: "Hallo".into(),
+            latest_from_self: false,
+            presence: None,
+            direct_participant_email: None,
+            direct_participant_id: None,
+        });
+        hub.cached_conversations.push(ConversationSummary {
+            id: "chat-2".into(),
+            account_id: AccountId("work".into()),
+            context: ContextKind::Work,
+            kind: ConversationKind::Group,
+            title: "Team".into(),
+            unread_count: 3,
+            latest_line: "Update".into(),
+            latest_from_self: false,
+            presence: None,
+            direct_participant_email: None,
+            direct_participant_id: None,
+        });
+
+        let header = hub.today_header(now);
+        assert_eq!(header.title, "Heute");
+        assert_eq!(header.date_label, "Sonntag, 6. Dezember");
+        assert_eq!(header.agenda_count, 2);
+        assert_eq!(header.unread_total, 5);
+        assert_eq!(header.agenda_summary, "2 Termine");
+        assert_eq!(header.unread_summary, "5 ungelesen");
+        assert_eq!(header.new_event_label, "+ Termin");
+    }
+
+    #[test]
+    fn english_today_header_formats_date_counts_and_quick_action() {
+        let store = SqliteHubStore::open_in_memory().expect("open store");
+        let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+        hub.resolve_interface_language("en");
+        let now = Local
+            .with_ymd_and_hms(2026, 12, 6, 9, 0, 0)
+            .single()
+            .expect("now");
+        hub.cached_events
+            .push(timed_on("standup", "Standup", 2026, 12, 6, 9, 30));
+        hub.cached_conversations.push(ConversationSummary {
+            id: "chat-1".into(),
+            account_id: AccountId("work".into()),
+            context: ContextKind::Work,
+            kind: ConversationKind::Direct,
+            title: "Mara".into(),
+            unread_count: 1,
+            latest_line: "Hello".into(),
+            latest_from_self: false,
+            presence: None,
+            direct_participant_email: None,
+            direct_participant_id: None,
+        });
+
+        let header = hub.today_header(now);
+        assert_eq!(header.title, "Today");
+        assert_eq!(header.date_label, "Sunday, December 6");
+        assert_eq!(header.agenda_count, 1);
+        assert_eq!(header.unread_total, 1);
+        assert_eq!(header.agenda_summary, "1 event");
+        assert_eq!(header.unread_summary, "1 unread");
+        assert_eq!(header.new_event_label, "+ Event");
+    }
+
+    #[test]
+    fn today_slot_formats_upcoming_event_countdown_in_german() {
+        let store = SqliteHubStore::open_in_memory().expect("open store");
+        let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+        let now = Local
+            .with_ymd_and_hms(2026, 6, 15, 10, 5, 0)
+            .single()
+            .expect("now");
+        let mut standup = timed_event("standup", "Standup", 10, 30);
+        standup.meeting_links = vec![join_link("https://meet.jit.si/standup")];
+        hub.cached_events.push(standup);
+
+        match hub.today_slot(now) {
+            super::TodaySlot::Event {
+                relative_time_label,
+                is_running,
+                platform_label,
+                ..
+            } => {
+                assert_eq!(relative_time_label, "in 25 Min.");
+                assert!(!is_running);
+                assert_eq!(platform_label, Some("Jitsi"));
+            }
+            other => panic!("expected event slot, got {other:?}"),
+        }
+    }
+
+    #[test]
+    fn today_slot_formats_running_event_remaining_time_in_german() {
+        let store = SqliteHubStore::open_in_memory().expect("open store");
+        let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+        let now = Local
+            .with_ymd_and_hms(2026, 6, 15, 10, 15, 0)
+            .single()
+            .expect("now");
+        let mut standup = timed_event("standup", "Standup", 10, 0);
+        standup.meeting_links = vec![join_link("https://meet.jit.si/standup")];
+        hub.cached_events.push(standup);
+
+        match hub.today_slot(now) {
+            super::TodaySlot::Event {
+                relative_time_label,
+                is_running,
+                ..
+            } => {
+                assert_eq!(relative_time_label, "Läuft · noch 45 Min.");
+                assert!(is_running);
+            }
+            other => panic!("expected running event slot, got {other:?}"),
+        }
+    }
+
+    #[test]
+    fn today_slot_formats_upcoming_event_in_hours_and_minutes_in_english() {
+        let store = SqliteHubStore::open_in_memory().expect("open store");
+        let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+        hub.resolve_interface_language("en");
+        let now = Local
+            .with_ymd_and_hms(2026, 6, 15, 9, 10, 0)
+            .single()
+            .expect("now");
+        let mut review = timed_event("review", "Review", 10, 30);
+        review.meeting_links = vec![join_link("https://meet.jit.si/review")];
+        hub.cached_events.push(review);
+
+        match hub.today_slot(now) {
+            super::TodaySlot::Event {
+                relative_time_label,
+                is_running,
+                ..
+            } => {
+                assert_eq!(relative_time_label, "in 1 h 20 min");
+                assert!(!is_running);
+            }
+            other => panic!("expected upcoming event slot, got {other:?}"),
+        }
+    }
+
+    #[test]
+    fn today_slot_formats_running_event_under_one_minute_in_english() {
+        let store = SqliteHubStore::open_in_memory().expect("open store");
+        let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+        hub.resolve_interface_language("en");
+        let now = Local
+            .with_ymd_and_hms(2026, 6, 15, 10, 59, 30)
+            .single()
+            .expect("now");
+        let mut standup = timed_event("standup", "Standup", 10, 0);
+        standup.meeting_links = vec![join_link("https://meet.jit.si/standup")];
+        hub.cached_events.push(standup);
+
+        match hub.today_slot(now) {
+            super::TodaySlot::Event {
+                relative_time_label,
+                is_running,
+                ..
+            } => {
+                assert_eq!(relative_time_label, "Running · < 1 min left");
+                assert!(is_running);
+            }
+            other => panic!("expected running event slot, got {other:?}"),
+        }
+    }
+
+    #[test]
+    fn today_slot_stage_carries_meeting_platform_label() {
+        let store = SqliteHubStore::open_in_memory().expect("open store");
+        let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+        let now = Local
+            .with_ymd_and_hms(2026, 6, 15, 10, 0, 0)
+            .single()
+            .expect("now");
+        let mut event = timed_event("meet", "Standup", 9, 0);
+        event.meeting_links = vec![join_link("https://meet.jit.si/standup")];
+        hub.cached_events.push(event);
+        hub.join_event_meeting("meet", now.timestamp())
+            .expect("join stage");
+
+        match hub.today_slot(now) {
+            super::TodaySlot::Stage(line) => {
+                assert_eq!(line.platform_label, "Jitsi");
+            }
+            other => panic!("expected stage slot, got {other:?}"),
+        }
+    }
+
+    #[test]
+    fn today_agenda_classifies_past_now_and_upcoming_events() {
+        let store = SqliteHubStore::open_in_memory().expect("open store");
+        let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+        let now = Local
+            .with_ymd_and_hms(2026, 6, 15, 10, 30, 0)
+            .single()
+            .expect("now");
+        hub.cached_events.push(timed_event("past", "Retro", 8, 0));
+        hub.cached_events
+            .push(timed_event("running", "Standup", 10, 0));
+        hub.cached_events
+            .push(timed_event("future", "Planning", 14, 0));
+
+        let rows = hub.today_agenda(now);
+        let timings: Vec<(&str, super::TodayEventTiming)> = rows
+            .iter()
+            .map(|row| (row.event_id.as_str(), row.timing))
+            .collect();
+        assert_eq!(
+            timings,
+            vec![
+                ("past", super::TodayEventTiming::Past),
+                ("running", super::TodayEventTiming::Now),
+                ("future", super::TodayEventTiming::Upcoming),
+            ]
+        );
+    }
+
+    #[test]
+    fn today_agenda_carries_meeting_platform_label_for_joinable_events() {
+        let store = SqliteHubStore::open_in_memory().expect("open store");
+        let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+        let now = Local
+            .with_ymd_and_hms(2026, 6, 15, 9, 0, 0)
+            .single()
+            .expect("now");
+        let mut standup = timed_event("standup", "Standup", 10, 0);
+        standup.meeting_links = vec![join_link("https://meet.jit.si/standup")];
+        hub.cached_events.push(standup);
+        hub.cached_events.push(timed_event("lunch", "Lunch", 12, 0));
+
+        let rows = hub.today_agenda(now);
+        let platforms: Vec<(&str, Option<&str>)> = rows
+            .iter()
+            .map(|row| (row.event_id.as_str(), row.platform_label))
+            .collect();
+        assert_eq!(platforms, vec![("standup", Some("Jitsi")), ("lunch", None)]);
+    }
+
+    #[test]
+    fn today_unread_column_sums_total_unread_across_all_visible_conversations() {
+        let store = SqliteHubStore::open_in_memory().expect("open store");
+        let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+        assert_eq!(hub.today_unread_column().total_unread, 0);
+
+        for (idx, count) in [2u32, 3, 1, 4, 2, 5].into_iter().enumerate() {
+            hub.cached_conversations.push(ConversationSummary {
+                id: format!("chat-{idx}"),
+                account_id: AccountId("work".into()),
+                context: ContextKind::Work,
+                kind: ConversationKind::Direct,
+                title: format!("Person {idx}"),
+                unread_count: count,
+                latest_line: "hi".into(),
+                latest_from_self: false,
+                presence: None,
+                direct_participant_email: None,
+                direct_participant_id: None,
+            });
+        }
+
+        let column = hub.today_unread_column();
+        assert_eq!(column.rows.len(), 5);
+        assert_eq!(column.total_unread, 17);
+    }
+
+    #[test]
+    fn today_unread_row_derives_monogram_initials_from_title() {
+        let store = SqliteHubStore::open_in_memory().expect("open store");
+        let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+        hub.cached_conversations.push(ConversationSummary {
+            id: "chat-ada".into(),
+            account_id: AccountId("work".into()),
+            context: ContextKind::Work,
+            kind: ConversationKind::Direct,
+            title: "Ada Lovelace".into(),
+            unread_count: 1,
+            latest_line: "Ready".into(),
+            latest_from_self: false,
+            presence: None,
+            direct_participant_email: None,
+            direct_participant_id: None,
+        });
+        hub.cached_conversations.push(ConversationSummary {
+            id: "chat-design".into(),
+            account_id: AccountId("work".into()),
+            context: ContextKind::Work,
+            kind: ConversationKind::Group,
+            title: "Design".into(),
+            unread_count: 2,
+            latest_line: "Mockup".into(),
+            latest_from_self: false,
+            presence: None,
+            direct_participant_email: None,
+            direct_participant_id: None,
+        });
+
+        let rows = hub.today_unread_column().rows;
+        let initials: Vec<(&str, &str)> = rows
+            .iter()
+            .map(|row| (row.title.as_str(), row.initials.as_str()))
+            .collect();
+        assert_eq!(initials, vec![("Ada Lovelace", "AL"), ("Design", "DE")]);
+    }
+
+    #[test]
+    fn today_unread_row_exposes_provider_badge_and_micro_icon_from_account() {
+        let store = SqliteHubStore::open_in_memory().expect("open store");
+        let config = HubConfig {
+            accounts: vec![
+                AccountConfig {
+                    id: AccountId("teams".into()),
+                    display_name: "Teams".into(),
+                    provider: ProviderKind::TeamsOrg,
+                    context: ContextKind::Work,
+                },
+                AccountConfig {
+                    id: AccountId("slack".into()),
+                    display_name: "Slack".into(),
+                    provider: ProviderKind::Slack,
+                    context: ContextKind::Work,
+                },
+            ],
+            ..HubConfig::default()
+        };
+        let mut hub = HubController::boot(config, Box::new(store)).expect("boot");
+        hub.cached_conversations.push(ConversationSummary {
+            id: "chat-ada".into(),
+            account_id: AccountId("teams".into()),
+            context: ContextKind::Work,
+            kind: ConversationKind::Direct,
+            title: "Ada Lovelace".into(),
+            unread_count: 1,
+            latest_line: "Ping".into(),
+            latest_from_self: false,
+            presence: None,
+            direct_participant_email: None,
+            direct_participant_id: None,
+        });
+        hub.cached_conversations.push(ConversationSummary {
+            id: "chat-ops".into(),
+            account_id: AccountId("slack".into()),
+            context: ContextKind::Work,
+            kind: ConversationKind::Group,
+            title: "Ops".into(),
+            unread_count: 3,
+            latest_line: "Deploy".into(),
+            latest_from_self: false,
+            presence: None,
+            direct_participant_email: None,
+            direct_participant_id: None,
+        });
+
+        let rows = hub.today_unread_column().rows;
+        let badges: Vec<(&str, &str, crate::surface::SurfaceColor)> = rows
+            .iter()
+            .map(|row| {
+                (
+                    row.title.as_str(),
+                    row.provider_badge,
+                    row.provider_micro_icon.accent,
+                )
+            })
+            .collect();
+        assert_eq!(
+            badges,
+            vec![
+                (
+                    "Ada Lovelace",
+                    "T",
+                    crate::surface::SurfaceColor::Opaque(0x8C_9B_F0),
+                ),
+                ("Ops", "S", crate::surface::SurfaceColor::Opaque(0xD9_8A_A8),),
+            ]
+        );
+    }
+
+    #[test]
+    fn adding_a_today_quick_link_persists_and_lists_it() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let config_path = dir.path().join("config.toml");
+        let store = SqliteHubStore::open_in_memory().expect("open store");
+        let mut hub = HubController::boot_with_secrets(
+            HubConfig::default(),
+            Some(config_path.clone()),
+            Box::new(store),
+            Box::new(InMemorySecretStore::default()),
+        )
+        .expect("boot");
+
+        let added = hub
+            .add_today_quick_link("  Forgejo  ", "  https://git.example.lan/repos  ")
+            .expect("add quick link");
+
+        assert_eq!(added.label, "Forgejo");
+        assert_eq!(added.url, "https://git.example.lan/repos");
+        assert_eq!(added.host, "git.example.lan");
+        assert_eq!(added.initials, "GI");
+        assert_eq!(hub.today_quick_links(), vec![added.clone()]);
+
+        let reloaded = xbabel_store::load_config(&config_path).expect("reload config");
+        assert_eq!(reloaded.quick_links.len(), 1);
+        assert_eq!(reloaded.quick_links[0].id, added.id);
+        assert_eq!(reloaded.quick_links[0].label, "Forgejo");
+        assert_eq!(reloaded.quick_links[0].url, "https://git.example.lan/repos");
+    }
+
+    #[test]
+    fn today_quick_links_filters_by_active_context() {
+        let store = SqliteHubStore::open_in_memory().expect("open store");
+        let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+
+        hub.set_context_filter(ContextFilter::All);
+        hub.add_today_quick_link("Docs", "https://docs.rs")
+            .expect("add shared");
+
+        hub.set_context_filter(ContextFilter::Work);
+        hub.add_today_quick_link("Jira", "https://jira.example.com")
+            .expect("add work");
+
+        hub.set_context_filter(ContextFilter::Personal);
+        hub.add_today_quick_link("News", "https://srf.ch")
+            .expect("add personal");
+
+        let personal_labels: Vec<String> = hub
+            .today_quick_links()
+            .into_iter()
+            .map(|r| r.label)
+            .collect();
+        assert_eq!(personal_labels, vec!["Docs", "News"]);
+
+        hub.set_context_filter(ContextFilter::Work);
+        let work_labels: Vec<String> = hub
+            .today_quick_links()
+            .into_iter()
+            .map(|r| r.label)
+            .collect();
+        assert_eq!(work_labels, vec!["Docs", "Jira"]);
+
+        hub.set_context_filter(ContextFilter::All);
+        let all_labels: Vec<String> = hub
+            .today_quick_links()
+            .into_iter()
+            .map(|r| r.label)
+            .collect();
+        assert_eq!(all_labels, vec!["Docs", "Jira", "News"]);
+    }
+
+    #[test]
+    fn adding_a_quick_link_normalizes_bare_host_and_falls_back_label() {
+        let store = SqliteHubStore::open_in_memory().expect("open store");
+        let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+
+        let row = hub
+            .add_today_quick_link("   ", "docs.rs/gpui")
+            .expect("add bare host");
+        assert_eq!(row.url, "https://docs.rs/gpui");
+        assert_eq!(row.host, "docs.rs");
+        assert_eq!(row.label, "docs.rs");
+        assert_eq!(row.initials, "DO");
+    }
+
+    #[test]
+    fn adding_a_quick_link_rejects_empty_and_non_http_schemes() {
+        let store = SqliteHubStore::open_in_memory().expect("open store");
+        let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+
+        assert!(hub.add_today_quick_link("Empty", "   ").is_err());
+        assert!(
+            hub.add_today_quick_link("XSS", "javascript:alert(1)")
+                .is_err()
+        );
+        assert!(
+            hub.add_today_quick_link("File", "file:///etc/passwd")
+                .is_err()
+        );
+        assert!(
+            hub.add_today_quick_link("FTP", "ftp://files.example.com")
+                .is_err()
+        );
+        assert!(hub.today_quick_links().is_empty());
+    }
+
+    #[test]
+    fn removing_a_today_quick_link_deletes_and_persists() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let config_path = dir.path().join("config.toml");
+        let store = SqliteHubStore::open_in_memory().expect("open store");
+        let mut hub = HubController::boot_with_secrets(
+            HubConfig::default(),
+            Some(config_path.clone()),
+            Box::new(store),
+            Box::new(InMemorySecretStore::default()),
+        )
+        .expect("boot");
+
+        let first = hub
+            .add_today_quick_link("Docs", "https://docs.rs")
+            .expect("add first");
+        let second = hub
+            .add_today_quick_link("Git", "https://git.example.lan")
+            .expect("add second");
+
+        assert!(hub.remove_today_quick_link(&first.id).expect("remove"));
+        assert!(!hub.remove_today_quick_link("missing-id").expect("missing"));
+        assert_eq!(hub.today_quick_links(), vec![second.clone()]);
+
+        let reloaded = xbabel_store::load_config(&config_path).expect("reload config");
+        assert_eq!(reloaded.quick_links.len(), 1);
+        assert_eq!(reloaded.quick_links[0].id, second.id);
+    }
+
+    #[test]
+    fn today_quick_link_url_resolves_saved_link_for_opening() {
+        let store = SqliteHubStore::open_in_memory().expect("open store");
+        let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+
+        let added = hub
+            .add_today_quick_link("Docs", "docs.rs")
+            .expect("add link");
+        assert_eq!(
+            hub.today_quick_link_url(&added.id).as_deref(),
+            Some("https://docs.rs")
+        );
+        assert_eq!(hub.today_quick_link_url("unknown-id"), None);
+    }
+
+    #[test]
+    fn today_quick_links_labels_are_localized_without_eszett() {
+        let store = SqliteHubStore::open_in_memory().expect("open store");
+        let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+
+        hub.resolve_interface_language("de-CH");
+        let de = [
+            hub.today_quick_links_heading(),
+            hub.today_quick_links_add_label(),
+            hub.today_quick_links_label_placeholder(),
+            hub.today_quick_links_url_placeholder(),
+            hub.today_quick_links_save_label(),
+            hub.today_quick_links_remove_label(),
+            hub.today_quick_links_empty(),
+        ];
+        assert_eq!(de[1], "Link hinzufügen");
+        assert_eq!(de[4], "Speichern");
+        assert!(de.iter().all(|s| !s.contains('ß')));
+
+        hub.resolve_interface_language("en");
+        assert_eq!(hub.today_quick_links_heading(), "Quick Links");
+        assert_eq!(hub.today_quick_links_add_label(), "Add link");
+        assert_eq!(hub.today_quick_links_save_label(), "Save");
+        assert_eq!(hub.today_quick_links_remove_label(), "Remove link");
     }
 }
