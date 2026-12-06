@@ -3887,6 +3887,8 @@ impl XbabelHubView {
         let muted_bg = surface_rgba(hero_surface.muted_bg);
         let danger_bg = surface_rgba(hero_surface.danger_bg);
         let danger_text = surface_rgba(hero_surface.danger_text);
+        let body_size = px(f32::from(self.step_size(surface::ShellStep::Body)));
+        let meta_size = px(f32::from(self.step_size(surface::ShellStep::Meta)));
 
         match self.hub.today_slot(Local::now()) {
             controller::TodaySlot::Empty => h_flex()
@@ -3909,7 +3911,7 @@ impl XbabelHubView {
                 .child(
                     div()
                         .font_family("Inter")
-                        .text_size(px(13.))
+                        .text_size(body_size)
                         .text_color(text_secondary)
                         .child(self.hub.today_nothing_to_join()),
                 )
@@ -3961,7 +3963,7 @@ impl XbabelHubView {
                             .rounded_md()
                             .bg(fill)
                             .text_color(ink)
-                            .text_size(px(12.5))
+                            .text_size(meta_size)
                             .font_weight(FontWeight::MEDIUM)
                             .cursor_pointer()
                             .on_click(cx.listener(move |this, _, _, cx| {
@@ -3994,7 +3996,7 @@ impl XbabelHubView {
                             .border_1()
                             .border_color(border_default)
                             .text_color(text_primary)
-                            .text_size(px(12.5))
+                            .text_size(meta_size)
                             .font_weight(FontWeight::MEDIUM)
                             .cursor_pointer()
                             .hover(move |s| s.bg(hover_bg))
@@ -4028,7 +4030,7 @@ impl XbabelHubView {
                             .rounded_md()
                             .bg(danger_bg)
                             .text_color(danger_text)
-                            .text_size(px(12.5))
+                            .text_size(meta_size)
                             .font_weight(FontWeight::MEDIUM)
                             .cursor_pointer()
                             .on_click(cx.listener(move |this, _, _, cx| {
@@ -4067,7 +4069,7 @@ impl XbabelHubView {
                             .border_1()
                             .border_color(border_default)
                             .text_color(mute_btn_text)
-                            .text_size(px(12.5))
+                            .text_size(meta_size)
                             .font_weight(FontWeight::MEDIUM)
                             .cursor_pointer()
                             .hover(move |s| s.bg(hover_bg))
@@ -4099,7 +4101,7 @@ impl XbabelHubView {
                             .border_1()
                             .border_color(border_default)
                             .text_color(text_primary)
-                            .text_size(px(12.5))
+                            .text_size(meta_size)
                             .font_weight(FontWeight::MEDIUM)
                             .cursor_pointer()
                             .hover(move |s| s.bg(hover_bg))
@@ -4130,7 +4132,7 @@ impl XbabelHubView {
                             .rounded_md()
                             .bg(danger_bg)
                             .text_color(danger_text)
-                            .text_size(px(12.5))
+                            .text_size(meta_size)
                             .font_weight(FontWeight::MEDIUM)
                             .cursor_pointer()
                             .on_click(cx.listener(move |this, _, _, cx| {
@@ -4171,17 +4173,27 @@ impl XbabelHubView {
                             .child(
                                 h_flex()
                                     .items_center()
-                                    .gap(px(8.))
+                                    .gap(px(5.))
+                                    .px(px(8.))
+                                    .py(px(2.))
+                                    .rounded_full()
+                                    .bg(live_bg)
+                                    .border_1()
+                                    .border_color(live_border)
                                     .min_w_0()
                                     .child(
-                                        div().size(px(8.)).rounded_full().bg(live_dot).flex_none(),
+                                        div()
+                                            .size(px(6.))
+                                            .rounded_full()
+                                            .bg(live_dot)
+                                            .flex_none(),
                                     )
                                     .child(
                                         div()
                                             .font_family("Inter")
                                             .font_weight(FontWeight::SEMIBOLD)
-                                            .text_size(px(14.))
-                                            .text_color(text_primary)
+                                            .text_size(body_size)
+                                            .text_color(live_dot)
                                             .child(slot_label),
                                     ),
                             )
@@ -4221,7 +4233,7 @@ impl XbabelHubView {
                                                 )
                                                 .child(
                                                     div()
-                                                        .text_size(px(11.5))
+                                                        .text_size(meta_size)
                                                         .text_color(text_secondary)
                                                         .child(line.platform_label),
                                                 ),
@@ -4242,7 +4254,7 @@ impl XbabelHubView {
                                         .rounded_md()
                                         .bg(danger_bg)
                                         .text_color(danger_text)
-                                        .text_size(px(12.))
+                                        .text_size(meta_size)
                                         .font_weight(FontWeight::MEDIUM)
                                         .cursor_pointer()
                                         .on_click(cx.listener(|this, _, _, cx| {
@@ -4303,7 +4315,7 @@ impl XbabelHubView {
                                             )
                                             .child(
                                                 div()
-                                                    .text_size(px(11.5))
+                                                    .text_size(meta_size)
                                                     .font_weight(FontWeight::MEDIUM)
                                                     .text_color(live_dot)
                                                     .child(line.running),
@@ -4327,7 +4339,7 @@ impl XbabelHubView {
                                             )
                                             .child(
                                                 div()
-                                                    .text_size(px(11.5))
+                                                    .text_size(meta_size)
                                                     .text_color(text_secondary)
                                                     .child(line.platform_label),
                                             ),
@@ -4337,7 +4349,7 @@ impl XbabelHubView {
                                 div()
                                     .font_family("Inter")
                                     .font_weight(FontWeight::SEMIBOLD)
-                                    .text_size(px(15.))
+                                    .text_size(body_size)
                                     .text_color(text_primary)
                                     .child(line.title),
                             ),
@@ -4352,7 +4364,7 @@ impl XbabelHubView {
                             .rounded_md()
                             .bg(danger_bg)
                             .text_color(danger_text)
-                            .text_size(px(12.5))
+                            .text_size(meta_size)
                             .font_weight(FontWeight::MEDIUM)
                             .cursor_pointer()
                             .on_click(cx.listener(|this, _, _, cx| {
@@ -4445,7 +4457,7 @@ impl XbabelHubView {
                                             )
                                             .child(
                                                 div()
-                                                    .text_size(px(11.5))
+                                                    .text_size(meta_size)
                                                     .font_weight(FontWeight::MEDIUM)
                                                     .text_color(badge_text)
                                                     .child(relative_time_label),
@@ -4454,7 +4466,7 @@ impl XbabelHubView {
                                     .child(
                                         div()
                                             .font_family(today_surface.time_font_family)
-                                            .text_size(px(12.))
+                                            .text_size(meta_size)
                                             .text_color(text_secondary)
                                             .child(time_label),
                                     )
@@ -4479,7 +4491,7 @@ impl XbabelHubView {
                                                 )
                                                 .child(
                                                     div()
-                                                        .text_size(px(11.5))
+                                                        .text_size(meta_size)
                                                         .text_color(text_secondary)
                                                         .child(platform),
                                                 ),
@@ -4490,7 +4502,7 @@ impl XbabelHubView {
                                 div()
                                     .font_family("Inter")
                                     .font_weight(FontWeight::SEMIBOLD)
-                                    .text_size(px(15.))
+                                    .text_size(body_size)
                                     .text_color(text_primary)
                                     .child(title),
                             ),
@@ -4505,7 +4517,7 @@ impl XbabelHubView {
                             .rounded_md()
                             .bg(join_bg)
                             .text_color(join_text)
-                            .text_size(px(13.))
+                            .text_size(body_size)
                             .font_weight(FontWeight::SEMIBOLD)
                             .cursor_pointer()
                             .when(join_is_filled, |btn| {
@@ -4561,6 +4573,8 @@ impl XbabelHubView {
         let past_opacity = f32::from(agenda_surface.past_opacity_percent) / 100.0;
         let past_hover_opacity = f32::from(agenda_surface.past_hover_opacity_percent) / 100.0;
         let count_label = self.hub.today_agenda_count_label(agenda.len());
+        let body_size = px(f32::from(self.step_size(surface::ShellStep::Body)));
+        let meta_size = px(f32::from(self.step_size(surface::ShellStep::Meta)));
 
         let header = h_flex()
             .items_center()
@@ -4580,7 +4594,7 @@ impl XbabelHubView {
                         div()
                             .font_family("Inter")
                             .font_weight(FontWeight::SEMIBOLD)
-                            .text_size(px(13.))
+                            .text_size(body_size)
                             .text_color(text_primary)
                             .child(self.hub.today_agenda_heading()),
                     ),
@@ -4593,7 +4607,7 @@ impl XbabelHubView {
                     .bg(row_bg)
                     .border_1()
                     .border_color(row_border)
-                    .text_size(px(11.5))
+                    .text_size(meta_size)
                     .text_color(text_secondary)
                     .child(count_label),
             );
@@ -4708,7 +4722,7 @@ impl XbabelHubView {
                                                 .bg(now_badge_bg)
                                                 .border_1()
                                                 .border_color(now_border)
-                                                .text_size(px(11.))
+                                                .text_size(meta_size)
                                                 .font_weight(FontWeight::SEMIBOLD)
                                                 .text_color(now_badge_text)
                                                 .child(now_badge_label),
@@ -4735,7 +4749,7 @@ impl XbabelHubView {
                                                 )
                                                 .child(
                                                     div()
-                                                        .text_size(px(11.))
+                                                        .text_size(meta_size)
                                                         .text_color(text_secondary)
                                                         .child(platform),
                                                 ),
@@ -4884,6 +4898,8 @@ impl XbabelHubView {
         let text_primary = surface_rgba(surface::ObsidianText::Primary.color());
         let text_secondary = surface_rgba(surface::ObsidianText::Secondary.color());
         let text_muted = surface_rgba(surface::ObsidianText::Muted.color());
+        let body_size = px(f32::from(self.step_size(surface::ShellStep::Body)));
+        let meta_size = px(f32::from(self.step_size(surface::ShellStep::Meta)));
 
         let has_unread = column.total_unread > 0;
         let header_icon_color = if has_unread {
@@ -4916,7 +4932,7 @@ impl XbabelHubView {
                         div()
                             .font_family("Inter")
                             .font_weight(FontWeight::SEMIBOLD)
-                            .text_size(px(13.))
+                            .text_size(body_size)
                             .text_color(text_primary)
                             .child(self.hub.today_unread_heading()),
                     ),
@@ -4930,7 +4946,7 @@ impl XbabelHubView {
                     .border_1()
                     .border_color(total_border)
                     .font_family(today_surface.time_font_family)
-                    .text_size(px(11.))
+                    .text_size(meta_size)
                     .font_weight(FontWeight::SEMIBOLD)
                     .text_color(total_text)
                     .child(column.total_unread.to_string()),
@@ -4963,7 +4979,7 @@ impl XbabelHubView {
                 .child(
                     div()
                         .font_family("Inter")
-                        .text_size(px(12.5))
+                        .text_size(meta_size)
                         .text_color(text_secondary)
                         .child(self.hub.today_nothing_unread()),
                 )
@@ -4993,7 +5009,7 @@ impl XbabelHubView {
                                 .border_1()
                                 .border_color(avatar_border)
                                 .font_family("Inter")
-                                .text_size(px(11.5))
+                                .text_size(meta_size)
                                 .font_weight(FontWeight::SEMIBOLD)
                                 .text_color(text_primary)
                                 .child(row.initials.clone()),
@@ -5049,7 +5065,7 @@ impl XbabelHubView {
                                                 .flex_1()
                                                 .min_w_0()
                                                 .font_family("Inter")
-                                                .text_size(px(13.))
+                                                .text_size(body_size)
                                                 .font_weight(FontWeight::MEDIUM)
                                                 .text_color(text_primary)
                                                 .truncate()
@@ -5065,7 +5081,7 @@ impl XbabelHubView {
                                                 .border_1()
                                                 .border_color(count_pill_border)
                                                 .font_family(today_surface.time_font_family)
-                                                .text_size(px(11.))
+                                                .text_size(meta_size)
                                                 .font_weight(FontWeight::SEMIBOLD)
                                                 .text_color(count_pill_text)
                                                 .child(row.unread_count.to_string()),
@@ -5075,7 +5091,7 @@ impl XbabelHubView {
                                     body.child(
                                         div()
                                             .font_family("Inter")
-                                            .text_size(px(11.))
+                                            .text_size(meta_size)
                                             .text_color(text_muted)
                                             .truncate()
                                             .child(email),
@@ -5084,7 +5100,7 @@ impl XbabelHubView {
                                 .child(
                                     div()
                                         .font_family("Inter")
-                                        .text_size(px(12.))
+                                        .text_size(meta_size)
                                         .text_color(text_secondary)
                                         .truncate()
                                         .child(row.latest_line.clone()),
@@ -5130,6 +5146,8 @@ impl XbabelHubView {
         let on_accent = surface_rgba(surface::ObsidianAccent::OnChampagne.color());
         let text_primary = surface_rgba(surface::ObsidianText::Primary.color());
         let text_secondary = surface_rgba(surface::ObsidianText::Secondary.color());
+        let body_size = px(f32::from(self.step_size(surface::ShellStep::Body)));
+        let meta_size = px(f32::from(self.step_size(surface::ShellStep::Meta)));
 
         Some(
             v_flex()
@@ -5159,7 +5177,7 @@ impl XbabelHubView {
                                 .child(
                                     div()
                                         .font_family("Inter")
-                                        .text_size(px(13.))
+                                        .text_size(body_size)
                                         .font_weight(FontWeight::SEMIBOLD)
                                         .text_color(text_primary)
                                         .child(preview.heading),
@@ -5174,7 +5192,7 @@ impl XbabelHubView {
                                 .border_1()
                                 .border_color(accent_border)
                                 .font_family(today_surface.time_font_family)
-                                .text_size(px(11.))
+                                .text_size(meta_size)
                                 .font_weight(FontWeight::SEMIBOLD)
                                 .text_color(accent)
                                 .child(preview.total_count.to_string()),
@@ -5199,7 +5217,7 @@ impl XbabelHubView {
                                     cx.notify();
                                 }))
                                 .font_family("Inter")
-                                .text_size(px(12.))
+                                .text_size(meta_size)
                                 .text_color(text_secondary)
                                 .truncate()
                                 .child(item.summary)
@@ -5216,7 +5234,7 @@ impl XbabelHubView {
                         .border_1()
                         .border_color(accent_border)
                         .font_family("Inter")
-                        .text_size(px(11.5))
+                        .text_size(meta_size)
                         .font_weight(FontWeight::MEDIUM)
                         .text_color(accent)
                         .hover(move |s| s.bg(accent).text_color(on_accent))
@@ -5248,6 +5266,8 @@ impl XbabelHubView {
         let text_primary = surface_rgba(surface::ObsidianText::Primary.color());
         let text_secondary = surface_rgba(surface::ObsidianText::Secondary.color());
         let text_muted = surface_rgba(surface::ObsidianText::Muted.color());
+        let body_size = px(f32::from(self.step_size(surface::ShellStep::Body)));
+        let meta_size = px(f32::from(self.step_size(surface::ShellStep::Meta)));
 
         let links = self.hub.today_quick_links();
         let form_open = self.quick_link_form_open;
@@ -5277,7 +5297,7 @@ impl XbabelHubView {
                         div()
                             .font_family("Inter")
                             .font_weight(FontWeight::SEMIBOLD)
-                            .text_size(px(13.))
+                            .text_size(body_size)
                             .text_color(text_primary)
                             .child(self.hub.today_quick_links_heading()),
                     ),
@@ -5330,7 +5350,7 @@ impl XbabelHubView {
                             .rounded(px(6.))
                             .bg(accent)
                             .font_family("Inter")
-                            .text_size(px(12.))
+                            .text_size(meta_size)
                             .font_weight(FontWeight::MEDIUM)
                             .text_color(on_accent)
                             .cursor_pointer()
@@ -5381,7 +5401,7 @@ impl XbabelHubView {
                 .child(
                     div()
                         .font_family("Inter")
-                        .text_size(px(12.5))
+                        .text_size(meta_size)
                         .text_color(text_secondary)
                         .child(self.hub.today_quick_links_empty()),
                 )
@@ -5435,7 +5455,7 @@ impl XbabelHubView {
                                 .child(
                                     div()
                                         .font_family("Inter")
-                                        .text_size(px(12.5))
+                                        .text_size(body_size)
                                         .font_weight(FontWeight::MEDIUM)
                                         .text_color(text_primary)
                                         .truncate()
@@ -5444,7 +5464,7 @@ impl XbabelHubView {
                                 .child(
                                     div()
                                         .font_family("Inter")
-                                        .text_size(px(11.))
+                                        .text_size(meta_size)
                                         .text_color(text_muted)
                                         .truncate()
                                         .child(row.host),
@@ -5514,6 +5534,8 @@ impl XbabelHubView {
         let header = self.hub.today_header(Local::now());
         let mut page_header = surface::today_page_header();
         page_header.size_px = self.step_size(surface::ShellStep::Title);
+        let body_size = px(f32::from(self.step_size(surface::ShellStep::Body)));
+        let meta_size = px(f32::from(self.step_size(surface::ShellStep::Meta)));
         let panel_bg = surface_rgba(surface::ObsidianElevation::Panel.color());
         let border_subtle = surface_rgba(surface::ObsidianBorder::Subtle.color());
         let text_primary = surface_rgba(surface::ObsidianText::Primary.color());
@@ -5560,7 +5582,7 @@ impl XbabelHubView {
                     .child(
                         div()
                             .font_family(page_header.family)
-                            .text_size(px(13.))
+                            .text_size(body_size)
                             .text_color(text_secondary)
                             .child(header.date_label),
                     ),
@@ -5587,7 +5609,7 @@ impl XbabelHubView {
                             )
                             .child(
                                 div()
-                                    .text_size(px(12.))
+                                    .text_size(meta_size)
                                     .text_color(text_secondary)
                                     .child(header.agenda_summary),
                             ),
@@ -5610,7 +5632,7 @@ impl XbabelHubView {
                             )
                             .child(
                                 div()
-                                    .text_size(px(12.))
+                                    .text_size(meta_size)
                                     .text_color(unread_text_color)
                                     .child(header.unread_summary),
                             ),
@@ -5628,7 +5650,7 @@ impl XbabelHubView {
                             .border_1()
                             .border_color(accent_border)
                             .text_color(accent)
-                            .text_size(px(12.5))
+                            .text_size(meta_size)
                             .font_weight(FontWeight::MEDIUM)
                             .cursor_pointer()
                             .hover(move |s| s.bg(accent_border))
@@ -6456,6 +6478,7 @@ impl XbabelHubView {
         let back_bg = surface_rgba(agenda_surface.panel_bg);
         let back_hover_bg = surface_rgba(agenda_surface.row_hover_bg);
         let back_border = surface_rgba(surface::ObsidianBorder::Default.color());
+        let meta_size = px(f32::from(self.step_size(surface::ShellStep::Meta)));
         v_flex()
             .id("today-inspector")
             .flex_1()
@@ -6478,7 +6501,7 @@ impl XbabelHubView {
                         .bg(back_bg)
                         .border_1()
                         .border_color(back_border)
-                        .text_size(px(12.5))
+                        .text_size(meta_size)
                         .font_weight(FontWeight::MEDIUM)
                         .text_color(back_text)
                         .cursor_pointer()
@@ -6539,6 +6562,8 @@ impl XbabelHubView {
                 let first_link = ev.meeting_links.first().cloned();
                 let show_babelfish = self.hub.event_babelfish_actions_visible();
                 let on_today = paints.is_some();
+                let body_size = px(f32::from(self.step_size(surface::ShellStep::Body)));
+                let meta_size = px(f32::from(self.step_size(surface::ShellStep::Meta)));
                 let join_paint = paints.as_mut().and_then(|paints| {
                     (first_link.is_some() && offers_join).then(|| paints.take())
                 });
@@ -6553,7 +6578,7 @@ impl XbabelHubView {
                         div()
                             .font_family("Inter")
                             .font_weight(FontWeight::SEMIBOLD)
-                            .text_size(px(15.))
+                            .text_size(body_size)
                             .text_color(surface_rgba(surface::ObsidianText::Primary.color()))
                             .child(ev.title.clone())
                             .into_any_element()
@@ -6685,7 +6710,7 @@ impl XbabelHubView {
                                                             .rounded_md()
                                                             .bg(join_bg)
                                                             .text_color(join_text)
-                                                            .text_size(px(13.))
+                                                            .text_size(body_size)
                                                             .font_weight(FontWeight::SEMIBOLD)
                                                             .cursor_pointer()
                                                             .hover(move |s| s.bg(champagne_hover))
@@ -6804,7 +6829,7 @@ impl XbabelHubView {
                                         .px(px(10.))
                                         .py(px(5.))
                                         .rounded_sm()
-                                        .text_size(px(12.))
+                                        .text_size(meta_size)
                                         .font_weight(if active {
                                             FontWeight::SEMIBOLD
                                         } else {
@@ -6873,7 +6898,7 @@ impl XbabelHubView {
                                                 .bg(panel_bg)
                                                 .border_1()
                                                 .border_color(border_default)
-                                                .text_size(px(12.5))
+                                                .text_size(meta_size)
                                                 .font_weight(FontWeight::MEDIUM)
                                                 .text_color(edit_text)
                                                 .cursor_pointer()
