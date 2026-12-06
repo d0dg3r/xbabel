@@ -39,6 +39,12 @@ impl AddressBook {
             return false;
         }
         let person_id = PersonId(format!("person:{normalized}"));
+        self.people.push(Person {
+            id: person_id.clone(),
+            display_name: directory_person.display_name.clone(),
+            emails: vec![normalized],
+            phones: Vec::new(),
+        });
         self.kept_accounts
             .entry(person_id)
             .or_default()
@@ -924,5 +930,24 @@ mod tests {
             email: Some("Ada@Work.Example".into()),
         }));
         assert!(book.kept_accounts(&person_id).is_empty());
+    }
+
+    #[test]
+    fn saving_the_same_directory_person_again_keeps_one_account() {
+        let mut book = AddressBook::holding(Vec::new());
+        let account = AccountId("teams-org".into());
+        let directory_person = xbabel_core::DirectoryPerson {
+            id: "nia-org".into(),
+            account_id: account.clone(),
+            display_name: "Nia Keller".into(),
+            email: Some("Nia@Org.Example".into()),
+        };
+
+        assert!(book.save_directory_person(&directory_person));
+        assert!(!book.save_directory_person(&directory_person));
+        assert_eq!(
+            book.kept_accounts(&PersonId("person:nia@org.example".into())),
+            vec![account]
+        );
     }
 }
