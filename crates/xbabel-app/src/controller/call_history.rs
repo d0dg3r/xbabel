@@ -513,6 +513,51 @@ mod tests {
     }
 
     #[test]
+    fn a_remote_end_records_one_finished_row() {
+        let mut hub = boot_work_hub();
+        hub.set_call_clock(CALL_START_EPOCH);
+        hub.place_call("ada").expect("place");
+        hub.set_call_clock(CALL_START_EPOCH + 45);
+        hub.apply_call_event(
+            AccountId("work".into()),
+            xbabel_core::CallEvent::State(CallState::Ended),
+        );
+
+        assert_eq!(
+            hub.call_history(),
+            vec![CallHistoryRow {
+                direction: CallHistoryDirection::Outgoing,
+                direction_label: "Ausgehend".into(),
+                counterpart: "Ada".into(),
+                time: "09.10.2026 14:00".into(),
+                duration: "0:45".into(),
+                account_badge: "Arbeit".into(),
+            }]
+        );
+    }
+
+    #[test]
+    fn an_open_call_stays_out_of_history() {
+        let mut hub = boot_work_hub();
+        hub.place_call("ada").expect("place");
+
+        assert!(hub.call_history().is_empty());
+    }
+
+    #[test]
+    fn finishing_history_leaves_the_live_call() {
+        let mut hub = boot_work_hub();
+        hub.place_call("ada").expect("place");
+
+        hub.finish_call_history(&AccountId("work".into()));
+
+        assert_eq!(
+            hub.call_banner().map(|banner| banner.state),
+            Some(CallState::Connected)
+        );
+    }
+
+    #[test]
     fn missed_filter_lists_only_an_unanswered_incoming_call() {
         let (mut hub, state) = boot_scripted_hub();
         hub.receive_incoming_call_offer(&AccountId("work".into()), offer(1, "Mia"), 10);

@@ -4368,34 +4368,7 @@ impl HubController {
 
     pub fn hangup_call(&mut self, account_id: &AccountId) -> Result<(), ProviderError> {
         self.call_provider_mut(account_id)?.hangup()?;
-        self.finish_call_history(account_id);
-        self.outgoing_call_progress = None;
-        self.set_call_banner(None);
-        self.call_started_epoch_secs = None;
-        self.call_video_account = None;
-        self.active_call_conversation_id = None;
-        self.call_chat_unread_count = 0;
-        self.cockpit_selected_participant_id = None;
-        self.cockpit_opened_mail_id = None;
-        self.active_call_camera = false;
-        self.active_call_local_share = None;
-        self.active_call_remote_share = None;
-        self.call_share_sources.clear();
-        self.call_muted = false;
-        self.active_call_health = None;
-        self.active_video_keys.clear();
-        self.pending_video_frames.clear();
-        self.pending_stopped_video_keys.clear();
-        self.pending_clear_video_pictures = true;
-        self.call_media_override = None;
-        self.incoming_on_stage = false;
-        self.hub_call_devices_applied = false;
-        if self.session_use(account_id) == SessionUse::BorrowedByMeeting {
-            return Ok(());
-        }
-        self.session_use
-            .insert(account_id.clone(), SessionUse::TeamsClient);
-        self.restore_window_after_call(account_id);
+        self.end_call(account_id);
         Ok(())
     }
 
@@ -4965,40 +4938,7 @@ impl HubController {
     pub fn apply_call_event(&mut self, account_id: AccountId, event: xbabel_core::CallEvent) {
         match event {
             xbabel_core::CallEvent::State(state) => match state {
-                CallState::Ended => {
-                    self.finish_call_history(&account_id);
-                    self.outgoing_call_progress = None;
-                    if self
-                        .call_banner
-                        .as_ref()
-                        .is_some_and(|banner| banner.account_id == account_id)
-                    {
-                        self.set_call_banner(None);
-                        self.call_started_epoch_secs = None;
-                        self.call_video_account = None;
-                        self.active_call_conversation_id = None;
-                        self.call_chat_unread_count = 0;
-                        self.cockpit_selected_participant_id = None;
-                        self.cockpit_opened_mail_id = None;
-                        self.active_call_camera = false;
-                        self.active_call_local_share = None;
-                        self.active_call_remote_share = None;
-                        self.call_share_sources.clear();
-                        self.call_muted = false;
-                        self.active_call_health = None;
-                        self.active_video_keys.clear();
-                        self.pending_video_frames.clear();
-                        self.pending_stopped_video_keys.clear();
-                        self.pending_clear_video_pictures = true;
-                        self.call_media_override = None;
-                        self.hub_call_devices_applied = false;
-                    }
-                    if self.session_use(&account_id) == SessionUse::InCall {
-                        self.session_use
-                            .insert(account_id.clone(), SessionUse::TeamsClient);
-                        self.restore_window_after_call(&account_id);
-                    }
-                }
+                CallState::Ended => self.end_call(&account_id),
                 other => self.apply_reported_call(account_id, Some(other)),
             },
             xbabel_core::CallEvent::Muted(muted) => {
@@ -5738,6 +5678,70 @@ mod tests {
     use xbabel_teams::org_chat::TeamsOrgLibraryChat;
 
     use super::*;
+
+    #[test]
+    fn hangup_and_a_remote_end_clear_the_incoming_call_a_meeting_stage_reads() {
+        let (mut hung_up, account_id) = quiet_incoming_on_a_borrowed_session();
+        hung_up.hangup_call(&account_id).expect("hangup");
+        assert!(!hung_up.incoming_call_on_meeting_stage());
+
+        let (mut ended, account_id) = quiet_incoming_on_a_borrowed_session();
+        ended.apply_call_event(account_id, xbabel_core::CallEvent::State(CallState::Ended));
+        assert!(!ended.incoming_call_on_meeting_stage());
+    }
+
+    fn quiet_incoming_on_a_borrowed_session() -> (HubController, AccountId) {
+        let account_id = AccountId("work".into());
+        let config = HubConfig {
+            accounts: vec![AccountConfig {
+                id: account_id.clone(),
+                display_name: "Arbeit".into(),
+                provider: ProviderKind::TeamsOrg,
+                context: ContextKind::Work,
+            }],
+            ..HubConfig::default()
+        };
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(config, Box::new(store)).expect("boot");
+        hub.attach_call_provider(Box::new(HangupOnlyCall {
+            account_id: account_id.clone(),
+        }));
+        hub.mark_session_borrowed(&account_id);
+        hub.receive_incoming_call(&account_id, 12);
+        assert!(
+            hub.incoming_call_on_meeting_stage(),
+            "a borrowed Session keeps the incoming Call on the MeetingStage"
+        );
+        (hub, account_id)
+    }
+
+    struct HangupOnlyCall {
+        account_id: AccountId,
+    }
+
+    impl CallProvider for HangupOnlyCall {
+        fn account_id(&self) -> &AccountId {
+            &self.account_id
+        }
+        fn call_state(&self) -> Option<CallState> {
+            None
+        }
+        fn place_call(&mut self, _conversation_id: &str) -> Result<(), ProviderError> {
+            Ok(())
+        }
+        fn answer(&mut self) -> Result<(), ProviderError> {
+            Ok(())
+        }
+        fn reject(&mut self) -> Result<(), ProviderError> {
+            Ok(())
+        }
+        fn hangup(&mut self) -> Result<(), ProviderError> {
+            Ok(())
+        }
+        fn set_muted(&mut self, _muted: bool) -> Result<(), ProviderError> {
+            Ok(())
+        }
+    }
 
     #[test]
     fn stale_direct_presence_is_requested_again_after_a_minute() {

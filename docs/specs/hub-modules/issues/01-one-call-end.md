@@ -6,10 +6,10 @@
 
 **Touches:** `crates/xbabel-app/src/controller/chats.rs`, `crates/xbabel-app/src/controller/call_history.rs`, `crates/xbabel-app/src/controller/stage.rs`, `crates/xbabel-app/src/controller/session_lifecycle.rs`, `crates/xbabel-app/src/controller/mod.rs`
 
-**Status:** claimed
+**Status:** done
 
-- [ ] The **Call** end sequence clears the same fields on hangup and on `CallEvent::State(Ended)`, including the flag a **MeetingStage** reads. **Session** use, the window after the **Call**, and the **Presence** saved around the banner move with that sequence.
-- [ ] The **Hub** **MeetingStage** only reads that flag. It does not become a **Call**.
-- [ ] History records one finished row for either end. The filter still separates open and finished rows. History does not clear **Call** fields.
-- [ ] The tray, the hotkeys, and the **Presence** picker still read the **Call**. They are not a new module.
-- [ ] Headless test on the **Call** module for the end sequence, and on `HubController` for the **MeetingStage** flag and the history row. No window.
+- [x] The **Call** end sequence clears the same fields on hangup and on `CallEvent::State(Ended)`, including the flag a **MeetingStage** reads. **Session** use, the window after the **Call**, and the **Presence** saved around the banner move with that sequence.
+- [x] The **Hub** **MeetingStage** only reads that flag. It does not become a **Call**.
+- [x] History records one finished row for either end. The filter still separates open and finished rows. History does not clear **Call** fields.
+- [x] The tray, the hotkeys, and the **Presence** picker still read the **Call**. They are not a new module.
+- [x] Headless test on the **Call** module for the end sequence, and on `HubController` for the **MeetingStage** flag and the history row. No window.

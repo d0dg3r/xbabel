@@ -385,6 +385,7 @@ pub struct HubController {
 }
 
 mod calendar;
+mod call;
 mod call_cockpit;
 mod call_history;
 mod catalog;
