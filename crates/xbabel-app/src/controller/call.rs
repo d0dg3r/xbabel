@@ -37,6 +37,54 @@ impl HubController {
             .insert(account_id.clone(), SessionUse::TeamsClient);
         self.restore_window_after_call(account_id);
     }
+
+    /// **Conversation** place check. A Teams Personal **Conversation** places only as a Direct whose audio path is ready.
+    pub(crate) fn conversation_place_ready(&self, conversation_id: &str) -> bool {
+        let Some(chat) = self
+            .cached_conversations
+            .iter()
+            .find(|chat| chat.id == conversation_id)
+        else {
+            return false;
+        };
+        match self.account_kind(&chat.account_id) {
+            Some(ProviderKind::TeamsPersonal) => {
+                chat.kind == ConversationKind::Direct
+                    && self.account_audio_call_ready(&chat.account_id)
+            }
+            _ => false,
+        }
+    }
+
+    /// **Person**-path place check for audio. Teams Personal still offers audio when the audio path is down.
+    pub(crate) fn person_path_offers_audio(&self, account_id: &AccountId) -> bool {
+        matches!(
+            self.account_kind(account_id),
+            Some(ProviderKind::TeamsPersonal)
+        )
+    }
+
+    /// Dial-field place check. Teams Personal places only when the audio path is ready.
+    pub(crate) fn dial_field_may_place(&self, account_id: &AccountId) -> bool {
+        match self.account_kind(account_id) {
+            Some(ProviderKind::TeamsPersonal) => self.account_audio_call_ready(account_id),
+            _ => false,
+        }
+    }
+
+    fn account_kind(&self, account_id: &AccountId) -> Option<&ProviderKind> {
+        self.config
+            .accounts
+            .iter()
+            .find(|account| &account.id == account_id)
+            .map(|account| &account.provider)
+    }
+
+    fn account_audio_call_ready(&self, account_id: &AccountId) -> bool {
+        self.call_providers.iter().any(|provider| {
+            provider.account_id() == account_id && provider.audio_call_ready()
+        })
+    }
 }
 
 #[cfg(test)]
@@ -84,6 +132,87 @@ mod tests {
         hub.end_call(&account_id);
 
         assert_eq!(hub.session_use(&account_id), SessionUse::BorrowedByMeeting);
+    }
+
+    #[test]
+    fn a_personal_account_whose_audio_path_is_down_still_offers_a_person_path_when_the_conversation_and_the_dial_field_refuse()
+     {
+        let account_id = AccountId("home".into());
+        let mut hub = boot_personal_hub(account_id.clone());
+        hub.mark_session_teams_client(&account_id);
+        hub.attach_call_provider(Box::new(ClosedAudioCall {
+            account_id: account_id.clone(),
+        }));
+        hub.cached_conversations
+            .push(direct_conversation("ada", &account_id));
+
+        assert!(hub.person_path_offers_audio(&account_id));
+        assert!(!hub.conversation_place_ready("ada"));
+        assert!(!hub.dial_field_may_place(&account_id));
+    }
+
+    fn boot_personal_hub(account_id: AccountId) -> HubController {
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let config = HubConfig {
+            accounts: vec![AccountConfig {
+                id: account_id,
+                display_name: "Privat".into(),
+                provider: ProviderKind::TeamsPersonal,
+                context: ContextKind::Personal,
+            }],
+            ..HubConfig::default()
+        };
+        HubController::boot(config, Box::new(store)).expect("boot")
+    }
+
+    fn direct_conversation(id: &str, account_id: &AccountId) -> ConversationSummary {
+        ConversationSummary {
+            id: id.into(),
+            account_id: account_id.clone(),
+            context: ContextKind::Personal,
+            kind: ConversationKind::Direct,
+            title: "Ada".into(),
+            unread_count: 0,
+            latest_line: String::new(),
+            latest_from_self: false,
+            presence: None,
+            direct_participant_email: Some("ada@example.com".into()),
+            direct_participant_id: Some("ada-id".into()),
+        }
+    }
+
+    struct ClosedAudioCall {
+        account_id: AccountId,
+    }
+
+    impl CallProvider for ClosedAudioCall {
+        fn account_id(&self) -> &AccountId {
+            &self.account_id
+        }
+
+        fn call_state(&self) -> Option<CallState> {
+            None
+        }
+
+        fn place_call(&mut self, _conversation_id: &str) -> Result<(), ProviderError> {
+            Ok(())
+        }
+
+        fn answer(&mut self) -> Result<(), ProviderError> {
+            Ok(())
+        }
+
+        fn reject(&mut self) -> Result<(), ProviderError> {
+            Ok(())
+        }
+
+        fn hangup(&mut self) -> Result<(), ProviderError> {
+            Ok(())
+        }
+
+        fn set_muted(&mut self, _muted: bool) -> Result<(), ProviderError> {
+            Ok(())
+        }
     }
 
     fn boot_work_hub(account_id: AccountId) -> HubController {
