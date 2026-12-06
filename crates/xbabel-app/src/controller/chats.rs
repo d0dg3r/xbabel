@@ -1236,18 +1236,9 @@ impl HubController {
         let state = self.call_banner.as_ref().map(|banner| banner.state);
         let attention = state == Some(CallState::RingingIncoming);
         let call_emblem = matches!(state, Some(CallState::Dialing | CallState::Connected));
-        let unread_rows = u32::try_from(
-            self.cached_conversations
-                .iter()
-                .filter(|chat| chat.unread_count > 0)
-                .count()
-                + self
-                    .cached_channels
-                    .iter()
-                    .filter(|channel| channel.unread_count > 0)
-                    .count(),
-        )
-        .unwrap_or(u32::MAX);
+        let unread_rows = self
+            .stream
+            .tray_unread_rows(&self.cached_conversations, &self.cached_channels);
         let mut menu = Vec::new();
         if let TodaySlot::Event {
             event_id, title, ..

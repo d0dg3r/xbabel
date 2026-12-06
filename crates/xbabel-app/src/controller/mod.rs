@@ -1164,6 +1164,62 @@ mod tests {
     }
 
     #[test]
+    fn tray_unread_rows_add_conversations_and_channels_across_every_context() {
+        use xbabel_core::ChannelSummary;
+
+        let store = SqliteHubStore::open_in_memory().expect("open store");
+        let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+        hub.set_context_filter(ContextFilter::Work);
+        hub.cached_conversations.push(chat_summary(
+            "ada",
+            "work",
+            ContextKind::Work,
+            ConversationKind::Direct,
+            "Ada",
+            4,
+            "",
+        ));
+        hub.cached_conversations.push(chat_summary(
+            "mia",
+            "personal",
+            ContextKind::Personal,
+            ConversationKind::Direct,
+            "Mia",
+            100,
+            "",
+        ));
+        hub.cached_conversations.push(chat_summary(
+            "bob",
+            "work",
+            ContextKind::Work,
+            ConversationKind::Direct,
+            "Bob",
+            0,
+            "",
+        ));
+        hub.cached_channels.push(ChannelSummary {
+            id: "ops".into(),
+            account_id: AccountId("work".into()),
+            title: "ops".into(),
+            unread_count: 2,
+            latest_line: String::new(),
+        });
+        hub.cached_channels.push(ChannelSummary {
+            id: "family".into(),
+            account_id: AccountId("personal".into()),
+            title: "family".into(),
+            unread_count: 0,
+            latest_line: String::new(),
+        });
+
+        assert_eq!(
+            hub.stream
+                .tray_unread_rows(&hub.cached_conversations, &hub.cached_channels),
+            3
+        );
+    }
+
+    #[test]
     fn channels_badge_sums_unread_in_the_active_context() {
         use xbabel_core::ChannelSummary;
 

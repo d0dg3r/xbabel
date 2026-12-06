@@ -1,5 +1,6 @@
 use xbabel_core::{
-    ChatLine, ContextFilter, ContextKind, ConversationKind, ConversationSummary, MessagePart,
+    ChannelSummary, ChatLine, ContextFilter, ContextKind, ConversationKind, ConversationSummary,
+    MessagePart,
 };
 
 use super::HubSection;
@@ -177,6 +178,23 @@ impl Stream {
                     && chat.kind != ConversationKind::Channel
             })
             .collect()
+    }
+
+    /// Unread **Conversation** rows plus unread **Channel** rows, in every **Context**.
+    pub(crate) fn tray_unread_rows(
+        &self,
+        conversations: &[ConversationSummary],
+        channels: &[ChannelSummary],
+    ) -> u32 {
+        let rows = conversations
+            .iter()
+            .filter(|chat| chat.unread_count > 0)
+            .count()
+            + channels
+                .iter()
+                .filter(|channel| channel.unread_count > 0)
+                .count();
+        u32::try_from(rows).unwrap_or(u32::MAX)
     }
 
     pub(crate) fn remember_on(
