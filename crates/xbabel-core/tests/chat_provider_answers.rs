@@ -50,6 +50,14 @@ impl ChatProvider for PagedChat {
         Ok(self.pages.first().cloned().unwrap_or_default())
     }
 
+    fn conversation_list(&self) -> Result<Vec<ConversationSummary>, ProviderError> {
+        let mut listed = self.list_conversations()?;
+        for page in self.pages.iter().skip(1) {
+            listed.extend(page.iter().cloned());
+        }
+        Ok(listed)
+    }
+
     fn has_conversation_page(&self, page: u32) -> bool {
         page >= 1 && (page as usize) <= self.pages.len()
     }
@@ -210,6 +218,75 @@ fn chat_provider_loads_the_older_conversations_without_a_page_number() {
     assert_eq!(more.len(), 1);
     assert_eq!(more[0].id, "19:grace_me@unq.gbl.spaces");
     assert_eq!(more[0].title, "Grace Hopper");
+}
+
+struct PagedDefault {
+    pages: Vec<Vec<ConversationSummary>>,
+}
+
+impl PagedDefault {
+    fn two_pages() -> Self {
+        Self {
+            pages: vec![
+                vec![summary("19:ada_me@unq.gbl.spaces", "Ada Lovelace")],
+                vec![summary("19:grace_me@unq.gbl.spaces", "Grace Hopper")],
+            ],
+        }
+    }
+}
+
+impl ChatProvider for PagedDefault {
+    fn account_id(&self) -> &AccountId {
+        &self.pages[0][0].account_id
+    }
+
+    fn session_health(&self) -> SessionHealth {
+        SessionHealth::Connected
+    }
+
+    fn list_conversations(&self) -> Result<Vec<ConversationSummary>, ProviderError> {
+        Ok(self.pages.first().cloned().unwrap_or_default())
+    }
+
+    fn has_conversation_page(&self, page: u32) -> bool {
+        page >= 1 && (page as usize) <= self.pages.len()
+    }
+
+    fn list_conversation_page(&self, page: u32) -> Result<Vec<ConversationSummary>, ProviderError> {
+        self.pages
+            .get((page as usize).saturating_sub(1))
+            .cloned()
+            .ok_or_else(|| ProviderError::new("keine weitere Conversation-Seite"))
+    }
+
+    fn latest_messages(&self, _conversation_id: &str) -> Result<Vec<ChatLine>, ProviderError> {
+        Ok(Vec::new())
+    }
+
+    fn send_text(&mut self, _conversation_id: &str, _text: &str) -> Result<(), ProviderError> {
+        Ok(())
+    }
+
+    fn mark_read(&mut self, _conversation_id: &str) -> Result<(), ProviderError> {
+        Ok(())
+    }
+}
+
+#[test]
+fn chat_provider_conversation_list_does_not_read_a_page_number() {
+    let chat = PagedDefault::two_pages();
+
+    let listed = chat
+        .conversation_list()
+        .expect("conversation list without reading a page number");
+
+    assert_eq!(
+        listed
+            .iter()
+            .map(|row| row.title.as_str())
+            .collect::<Vec<_>>(),
+        vec!["Ada Lovelace"]
+    );
 }
 
 #[test]

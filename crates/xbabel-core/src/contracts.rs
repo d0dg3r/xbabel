@@ -109,15 +109,9 @@ pub trait ChatProvider {
     }
 
     /// Conversation list without a page number.
-    /// Pages this provider already holds are included, up to the archive cap.
+    /// A provider that already holds older conversations overrides this.
     fn conversation_list(&self) -> Result<Vec<ConversationSummary>, ProviderError> {
-        let mut listed = self.list_conversations()?;
-        let mut page = 2u32;
-        while page <= CONVERSATION_ARCHIVE_PAGE_CAP && self.has_conversation_page(page) {
-            listed.extend(self.list_conversation_page(page)?);
-            page += 1;
-        }
-        Ok(listed)
+        self.list_conversations()
     }
 
     /// Next older conversations, without a page number.
