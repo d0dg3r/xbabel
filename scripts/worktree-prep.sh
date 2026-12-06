@@ -24,6 +24,53 @@ safe_name() {
   printf '%s' "$1" | tr '/ ' '--'
 }
 
+# Directories under target-shared/ whose branch is merged into main, or whose
+# branch is already gone, and that no live worktree is compiling into.
+# Cargo profile dirs (debug, release, cxxbridge) are not branch dirs.
+name_disposable_target_dirs() {
+  [[ -d "${BARE}" ]] || return 0
+  local live="" wt_branch name b matched ancestor found dir
+  while IFS= read -r wt_branch; do
+    [[ -z "${wt_branch}" ]] && continue
+    live+="$(safe_name "${wt_branch}")"$'\n'
+  done < <(git -C "${PRIMARY}" worktree list --porcelain | awk '/^branch /{sub(/^branch refs\/heads\//,""); print}')
+
+  local -a branches=()
+  while IFS= read -r b; do
+    [[ -n "${b}" ]] && branches+=("${b}")
+  done < <(git -C "${PRIMARY}" for-each-ref --format='%(refname:short)' refs/heads)
+
+  found=0
+  shopt -s nullglob
+  for dir in "${BARE}"/*/; do
+    name="$(basename "${dir}")"
+    case "${name}" in
+      debug|release|cxxbridge) continue ;;
+    esac
+    if printf '%s\n' "${live}" | grep -qx "${name}"; then
+      continue
+    fi
+    matched=0
+    ancestor=0
+    for b in "${branches[@]+"${branches[@]}"}"; do
+      [[ "$(safe_name "${b}")" == "${name}" ]] || continue
+      matched=1
+      if git -C "${PRIMARY}" rev-parse --verify --quiet main >/dev/null \
+        && git -C "${PRIMARY}" merge-base --is-ancestor "${b}" main; then
+        ancestor=1
+      fi
+    done
+    if [[ "${matched}" -eq 0 || "${ancestor}" -eq 1 ]]; then
+      if [[ "${found}" -eq 0 ]]; then
+        echo "worktree-prep: these target-shared directories have no worktree, and their branch is merged into main or already deleted. Removing one frees the 20 GB this compile needs:" >&2
+        found=1
+      fi
+      echo "worktree-prep:   ${BARE}/${name}" >&2
+    fi
+  done
+  shopt -u nullglob
+}
+
 SAFE="$(safe_name "${BRANCH}")"
 while IFS= read -r other; do
   [[ -z "${other}" || "${other}" == "${BRANCH}" ]] && continue
@@ -44,6 +91,7 @@ avail_kb="$(df -Pk "${PRIMARY}" | awk 'NR==2 {print $4}')"
 need_kb=$((20 * 1024 * 1024))
 if [[ "${avail_kb}" -lt "${need_kb}" ]]; then
   echo "worktree-prep: refusing to compile; less than 20 GB free. Cargo dir would be ${TARGET}" >&2
+  name_disposable_target_dirs
   exit 1
 fi
 

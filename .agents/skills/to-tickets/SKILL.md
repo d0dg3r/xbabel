@@ -43,6 +43,8 @@ Break the work into **tracer bullet** tickets.
 - Each slice is sized to fit in a single fresh context window
 - Any prefactoring should be done first
 - When the spec limits a change with «only» (only this secret, only this card), the checkbox names the neighbouring value that stays unchanged
+- Rail membership is the sections `HubController::area_rail` returns on the integration tip. A ticket that states a rail order quotes every one of those sections. A shipped section absent from the order stops the ticket
+- When a ticket splits a section, every control that section shows today is named in a checkbox: it stays, or it moves
 
 </vertical-slice-rules>
 
@@ -97,6 +99,8 @@ Do NOT close or modify any parent issue.
 - [ ] Provider-only criterion (if any): name the Provider explicitly, not the Hub
 - [ ] Headless test at the seam each checkbox names
 - [ ] If the slice names content max-measure: assert **cap** semantics (fill width capped by the measure token), not only the literal pixel constant
+- [ ] Rail order, when the slice states one: quote every section `HubController::area_rail` already returns on the integration tip
+- [ ] Split section, when the slice divides one: name every control that section shows today, and whether it stays or moves
 
 Use `GLOSSARY.md` terms (`Conversation`, `Channel`, …). Do not write casual «thread» when you mean Conversation or Channel.
 
@@ -121,6 +125,8 @@ The end-to-end behaviour this ticket makes work, from the user's perspective, no
 - [ ] Session-attach criterion, when the slice wires a live **Session**: name the attach call. The headless test drives that attach, not only the fetch helper
 - [ ] Provider-only criterion names the Provider explicitly (when applicable)
 - [ ] Headless test at the seam each checkbox names
+- [ ] Rail order, when the slice states one: quote every section `HubController::area_rail` already returns on the integration tip
+- [ ] Split section, when the slice divides one: name every control that section shows today, and whether it stays or moves
 
 Use glossary terms; do not write casual «thread» for Conversation/Channel.
 
