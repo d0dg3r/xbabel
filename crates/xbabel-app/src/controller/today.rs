@@ -27,12 +27,13 @@ pub struct TodayUnreadColumn {
     pub show_all_chats: bool,
 }
 
-/// A **MeetingStage** line: title, that it is running, and Leave.
+/// A **MeetingStage** line: title, that it is running, platform, and Leave.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct TodayStageLine {
     pub title: String,
     pub running: String,
     pub leave_label: String,
+    pub platform_label: &'static str,
 }
 
 /// The next-event slot above the **Today** agenda.
@@ -43,6 +44,9 @@ pub enum TodaySlot {
         event_id: String,
         title: String,
         time_label: String,
+        relative_time_label: String,
+        is_running: bool,
+        platform_label: Option<&'static str>,
     },
     /// An active **Call**, with the same actions as the call banner.
     /// `stage_line` is set when a **MeetingStage** stays beside the **Call**.
@@ -229,10 +233,19 @@ impl HubController {
         let Some(ev) = events.into_iter().next() else {
             return TodaySlot::Empty;
         };
+        let is_running = now_secs >= ev.start_epoch_secs;
+        let relative_time_label = self.today_slot_relative_time(ev, now_secs);
+        let platform_label = ev
+            .meeting_links
+            .first()
+            .map(|link| meeting_platform_label(link.platform));
         TodaySlot::Event {
             event_id: ev.id.clone(),
             title: ev.title.clone(),
             time_label: self.agenda_time_label(ev),
+            relative_time_label,
+            is_running,
+            platform_label,
         }
     }
 
@@ -411,6 +424,53 @@ impl HubController {
         })
     }
 
+    fn today_slot_relative_time(&self, ev: &UnifiedEvent, now_secs: i64) -> String {
+        let is_running = now_secs >= ev.start_epoch_secs;
+        let secs = if is_running {
+            (ev.end_epoch_secs - now_secs).max(0)
+        } else {
+            (ev.start_epoch_secs - now_secs).max(0)
+        };
+        let duration = match self.interface_language {
+            InterfaceLanguage::German => {
+                if secs < 60 {
+                    "< 1 Min.".to_string()
+                } else if secs < 3600 {
+                    format!("{} Min.", secs / 60)
+                } else {
+                    let hours = secs / 3600;
+                    let mins = (secs % 3600) / 60;
+                    if mins == 0 {
+                        format!("{hours} Std.")
+                    } else {
+                        format!("{hours} Std. {mins} Min.")
+                    }
+                }
+            }
+            InterfaceLanguage::English => {
+                if secs < 60 {
+                    "< 1 min".to_string()
+                } else if secs < 3600 {
+                    format!("{} min", secs / 60)
+                } else {
+                    let hours = secs / 3600;
+                    let mins = (secs % 3600) / 60;
+                    if mins == 0 {
+                        format!("{hours} h")
+                    } else {
+                        format!("{hours} h {mins} min")
+                    }
+                }
+            }
+        };
+        match (self.interface_language, is_running) {
+            (InterfaceLanguage::German, true) => format!("Läuft · noch {duration}"),
+            (InterfaceLanguage::German, false) => format!("in {duration}"),
+            (InterfaceLanguage::English, true) => format!("Running · {duration} left"),
+            (InterfaceLanguage::English, false) => format!("in {duration}"),
+        }
+    }
+
     fn agenda_time_label(&self, ev: &UnifiedEvent) -> String {
         if let Some(day) = &ev.all_day_date {
             return format!("{} {}", self.today_all_day(), self.visible_iso_date(day));
@@ -430,6 +490,19 @@ fn today_stage_line(stage: &ActiveStageInfo, running: &str, leave: &str) -> Toda
         title: stage.title.clone(),
         running: running.into(),
         leave_label: leave.into(),
+        platform_label: meeting_platform_label(stage.link.platform),
+    }
+}
+
+pub(crate) fn meeting_platform_label(platform: MeetingPlatform) -> &'static str {
+    match platform {
+        MeetingPlatform::Teams => "Teams",
+        MeetingPlatform::Jitsi => "Jitsi",
+        MeetingPlatform::GoogleMeet => "Google Meet",
+        MeetingPlatform::Zoom => "Zoom",
+        MeetingPlatform::NextcloudTalk => "Nextcloud Talk",
+        MeetingPlatform::BigBlueButton => "BigBlueButton",
+        MeetingPlatform::Sip => "SIP",
     }
 }
 
@@ -1238,6 +1311,9 @@ mod tests {
                 event_id: "standup".into(),
                 title: "Standup".into(),
                 time_label: "09:00–11:00".into(),
+                relative_time_label: "Läuft · noch 1 Std.".into(),
+                is_running: true,
+                platform_label: Some("Jitsi"),
             }
         );
     }
@@ -1266,6 +1342,9 @@ mod tests {
                 event_id: "planung".into(),
                 title: "Planung".into(),
                 time_label: "14:00–15:00".into(),
+                relative_time_label: "in 2 Std.".into(),
+                is_running: false,
+                platform_label: Some("Jitsi"),
             }
         );
     }
@@ -1291,6 +1370,9 @@ mod tests {
                 event_id: "call".into(),
                 title: "Call".into(),
                 time_label: "14:00–15:00".into(),
+                relative_time_label: "in 4 Std.".into(),
+                is_running: false,
+                platform_label: Some("Jitsi"),
             }
         );
     }
@@ -1327,6 +1409,9 @@ mod tests {
                 event_id: "sync".into(),
                 title: "Sync".into(),
                 time_label: "15:00–16:00".into(),
+                relative_time_label: "in 3 Std.".into(),
+                is_running: false,
+                platform_label: Some("Jitsi"),
             }
         );
     }
@@ -1372,6 +1457,9 @@ mod tests {
                 event_id: "arbeit".into(),
                 title: "Arbeit".into(),
                 time_label: "15:00–16:00".into(),
+                relative_time_label: "in 5 Std.".into(),
+                is_running: false,
+                platform_label: Some("Jitsi"),
             }
         );
     }
@@ -1602,6 +1690,7 @@ mod tests {
                 title: "Zahnarzt".into(),
                 running: "läuft".into(),
                 leave_label: "Verlassen".into(),
+                platform_label: "Jitsi",
             })
         );
     }
@@ -1660,6 +1749,7 @@ mod tests {
                     title: "Zahnarzt".into(),
                     running: "läuft".into(),
                     leave_label: "Verlassen".into(),
+                    platform_label: "Jitsi",
                 }),
             }
         );
@@ -1715,6 +1805,7 @@ mod tests {
                 title: "Zahnarzt".into(),
                 running: "läuft".into(),
                 leave_label: "Verlassen".into(),
+                platform_label: "Jitsi",
             })
         );
     }
@@ -1754,6 +1845,9 @@ mod tests {
                 event_id: "spaeter".into(),
                 title: "Später".into(),
                 time_label: "15:00–16:00".into(),
+                relative_time_label: "in 5 Std.".into(),
+                is_running: false,
+                platform_label: Some("Jitsi"),
             }
         );
     }
@@ -2443,5 +2537,131 @@ mod tests {
         assert_eq!(header.agenda_summary, "1 event");
         assert_eq!(header.unread_summary, "1 unread");
         assert_eq!(header.new_event_label, "+ Event");
+    }
+
+    #[test]
+    fn today_slot_formats_upcoming_event_countdown_in_german() {
+        let store = SqliteHubStore::open_in_memory().expect("open store");
+        let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+        let now = Local
+            .with_ymd_and_hms(2026, 6, 15, 10, 5, 0)
+            .single()
+            .expect("now");
+        let mut standup = timed_event("standup", "Standup", 10, 30);
+        standup.meeting_links = vec![join_link("https://meet.jit.si/standup")];
+        hub.cached_events.push(standup);
+
+        match hub.today_slot(now) {
+            super::TodaySlot::Event {
+                relative_time_label,
+                is_running,
+                platform_label,
+                ..
+            } => {
+                assert_eq!(relative_time_label, "in 25 Min.");
+                assert!(!is_running);
+                assert_eq!(platform_label, Some("Jitsi"));
+            }
+            other => panic!("expected event slot, got {other:?}"),
+        }
+    }
+
+    #[test]
+    fn today_slot_formats_running_event_remaining_time_in_german() {
+        let store = SqliteHubStore::open_in_memory().expect("open store");
+        let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+        let now = Local
+            .with_ymd_and_hms(2026, 6, 15, 10, 15, 0)
+            .single()
+            .expect("now");
+        let mut standup = timed_event("standup", "Standup", 10, 0);
+        standup.meeting_links = vec![join_link("https://meet.jit.si/standup")];
+        hub.cached_events.push(standup);
+
+        match hub.today_slot(now) {
+            super::TodaySlot::Event {
+                relative_time_label,
+                is_running,
+                ..
+            } => {
+                assert_eq!(relative_time_label, "Läuft · noch 45 Min.");
+                assert!(is_running);
+            }
+            other => panic!("expected running event slot, got {other:?}"),
+        }
+    }
+
+    #[test]
+    fn today_slot_formats_upcoming_event_in_hours_and_minutes_in_english() {
+        let store = SqliteHubStore::open_in_memory().expect("open store");
+        let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+        hub.resolve_interface_language("en");
+        let now = Local
+            .with_ymd_and_hms(2026, 6, 15, 9, 10, 0)
+            .single()
+            .expect("now");
+        let mut review = timed_event("review", "Review", 10, 30);
+        review.meeting_links = vec![join_link("https://meet.jit.si/review")];
+        hub.cached_events.push(review);
+
+        match hub.today_slot(now) {
+            super::TodaySlot::Event {
+                relative_time_label,
+                is_running,
+                ..
+            } => {
+                assert_eq!(relative_time_label, "in 1 h 20 min");
+                assert!(!is_running);
+            }
+            other => panic!("expected upcoming event slot, got {other:?}"),
+        }
+    }
+
+    #[test]
+    fn today_slot_formats_running_event_under_one_minute_in_english() {
+        let store = SqliteHubStore::open_in_memory().expect("open store");
+        let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+        hub.resolve_interface_language("en");
+        let now = Local
+            .with_ymd_and_hms(2026, 6, 15, 10, 59, 30)
+            .single()
+            .expect("now");
+        let mut standup = timed_event("standup", "Standup", 10, 0);
+        standup.meeting_links = vec![join_link("https://meet.jit.si/standup")];
+        hub.cached_events.push(standup);
+
+        match hub.today_slot(now) {
+            super::TodaySlot::Event {
+                relative_time_label,
+                is_running,
+                ..
+            } => {
+                assert_eq!(relative_time_label, "Running · < 1 min left");
+                assert!(is_running);
+            }
+            other => panic!("expected running event slot, got {other:?}"),
+        }
+    }
+
+    #[test]
+    fn today_slot_stage_carries_meeting_platform_label() {
+        let store = SqliteHubStore::open_in_memory().expect("open store");
+        let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+        let now = Local
+            .with_ymd_and_hms(2026, 6, 15, 10, 0, 0)
+            .single()
+            .expect("now");
+        let mut event = timed_event("meet", "Standup", 9, 0);
+        event.meeting_links = vec![join_link("https://meet.jit.si/standup")];
+        hub.cached_events.push(event);
+        hub.join_event_meeting("meet", now.timestamp())
+            .expect("join stage");
+
+        match hub.today_slot(now) {
+            super::TodaySlot::Stage(line) => {
+                assert_eq!(line.platform_label, "Jitsi");
+            }
+            other => panic!("expected stage slot, got {other:?}"),
+        }
     }
 }

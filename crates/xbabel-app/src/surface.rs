@@ -1100,6 +1100,45 @@ pub fn today_obsidian_surface() -> TodayObsidianSurface {
     }
 }
 
+/// Obsidian Craft four-state **Today** Hero Slot surface tokens and compact empty height (ADR-0025).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct TodayHeroSlotSurface {
+    pub empty_height_px: u16,
+    pub empty_bg: SurfaceColor,
+    pub empty_border: SurfaceColor,
+    pub empty_check_color: SurfaceColor,
+    pub event_bg: SurfaceColor,
+    pub event_border: SurfaceColor,
+    pub event_badge_bg: SurfaceColor,
+    pub event_badge_text: SurfaceColor,
+    pub live_bg: SurfaceColor,
+    pub live_border: SurfaceColor,
+    pub live_dot: SurfaceColor,
+    pub muted_bg: SurfaceColor,
+    pub danger_bg: SurfaceColor,
+    pub danger_text: SurfaceColor,
+}
+
+pub fn today_hero_slot_surface() -> TodayHeroSlotSurface {
+    let live = topbar_live_pill_surface();
+    TodayHeroSlotSurface {
+        empty_height_px: 44,
+        empty_bg: ObsidianElevation::Panel.color(),
+        empty_border: ObsidianBorder::Subtle.color(),
+        empty_check_color: PresenceStatusRole::Online.color(),
+        event_bg: ObsidianElevation::Elevated.color(),
+        event_border: ObsidianAccent::Border.color(),
+        event_badge_bg: ObsidianAccent::Tint.color(),
+        event_badge_text: ObsidianAccent::Champagne.color(),
+        live_bg: live.active_bg,
+        live_border: live.active_border,
+        live_dot: PresenceStatusRole::Online.color(),
+        muted_bg: live.muted_bg,
+        danger_bg: live.danger_bg,
+        danger_text: live.danger_text,
+    }
+}
+
 /// An action on Today. Only a commit or enter may take the filled gold role.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum TodayAction {
@@ -4111,6 +4150,24 @@ mod tests {
         assert_eq!(today.hero_border, ObsidianBorder::Default.color());
         assert_eq!(today.agenda_bar_width_px, 3);
         assert_eq!(today.time_font_family, "JetBrains Mono");
+    }
+
+    #[test]
+    fn today_hero_slot_surface_uses_compact_empty_height_and_obsidian_state_roles() {
+        let slot = today_hero_slot_surface();
+        assert_eq!(slot.empty_height_px, 44);
+        assert_eq!(slot.empty_bg, ObsidianElevation::Panel.color());
+        assert_eq!(slot.empty_border, ObsidianBorder::Subtle.color());
+        assert_eq!(slot.empty_check_color, PresenceStatusRole::Online.color());
+        assert_eq!(slot.event_bg, ObsidianElevation::Elevated.color());
+        assert_eq!(slot.event_border, ObsidianAccent::Border.color());
+        assert_eq!(slot.event_badge_bg, ObsidianAccent::Tint.color());
+        assert_eq!(slot.event_badge_text, ObsidianAccent::Champagne.color());
+        assert_eq!(slot.live_bg, topbar_live_pill_surface().active_bg);
+        assert_eq!(slot.live_border, topbar_live_pill_surface().active_border);
+        assert_eq!(slot.live_dot, PresenceStatusRole::Online.color());
+        assert_eq!(slot.danger_bg, topbar_live_pill_surface().danger_bg);
+        assert_eq!(slot.danger_text, topbar_live_pill_surface().danger_text);
     }
 
     #[test]

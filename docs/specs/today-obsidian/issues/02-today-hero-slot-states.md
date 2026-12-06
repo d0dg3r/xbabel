@@ -8,10 +8,10 @@
 
 **Blocked by:** 01
 
-**Status:** ready-for-agent
+**Status:** done
 
 **Touches:** `crates/xbabel-app/src/controller/today.rs`, `crates/xbabel-app/src/ui_calendar.rs`, `crates/xbabel-app/src/surface.rs`
 
-- [ ] Hub-seam tests verify the hero slot countdown/running relative time formatting and empty/live-call/stage state selection on `HubController`.
-- [ ] `crates/xbabel-app/src/ui_calendar.rs` renders all four Obsidian hero slot states with Lucide icons (`Video`, `Clock`, `Mic`, `MicOff`, `PhoneOff`, `Check`) and a compact empty row height.
-- [ ] `./scripts/check-agent-guardrails.sh` and `./scripts/quality-gate.sh` are green.
+- [x] Hub-seam tests verify the hero slot countdown/running relative time formatting and empty/live-call/stage state selection on `HubController`.
+- [x] `crates/xbabel-app/src/ui_calendar.rs` renders all four Obsidian hero slot states with Lucide icons (`Video`, `Clock`, `Mic`, `MicOff`, `PhoneOff`, `Check`) and a compact empty row height.
+- [x] `./scripts/check-agent-guardrails.sh` and `./scripts/quality-gate.sh` are green.

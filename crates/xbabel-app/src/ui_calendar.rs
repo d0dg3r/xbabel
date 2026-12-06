@@ -3872,21 +3872,47 @@ impl XbabelHubView {
         cx: &mut Context<Self>,
     ) -> impl IntoElement + use<> {
         let today_surface = surface::today_obsidian_surface();
+        let hero_surface = surface::today_hero_slot_surface();
+        let panel_bg = surface_rgba(today_surface.card_bg);
+        let elevated_bg = surface_rgba(today_surface.elevated_bg);
+        let hover_bg = surface_rgba(surface::ObsidianElevation::Hover.color());
+        let border_subtle = surface_rgba(surface::ObsidianBorder::Subtle.color());
+        let border_default = surface_rgba(surface::ObsidianBorder::Default.color());
+        let text_primary = surface_rgba(surface::ObsidianText::Primary.color());
+        let text_secondary = surface_rgba(surface::ObsidianText::Secondary.color());
+        let champagne_hover = surface_rgba(surface::ObsidianAccent::ChampagneHover.color());
+        let live_bg = surface_rgba(hero_surface.live_bg);
+        let live_border = surface_rgba(hero_surface.live_border);
+        let live_dot = surface_rgba(hero_surface.live_dot);
+        let muted_bg = surface_rgba(hero_surface.muted_bg);
+        let danger_bg = surface_rgba(hero_surface.danger_bg);
+        let danger_text = surface_rgba(hero_surface.danger_text);
+
         match self.hub.today_slot(Local::now()) {
-            controller::TodaySlot::Empty => div()
+            controller::TodaySlot::Empty => h_flex()
                 .id("today-slot")
                 .w_full()
-                .h(px(88.))
-                .p_4()
+                .h(px(f32::from(hero_surface.empty_height_px)))
+                .px(px(14.))
+                .items_center()
+                .gap(px(10.))
                 .rounded_lg()
-                .bg(surface_rgba(today_surface.hero_bg))
+                .bg(surface_rgba(hero_surface.empty_bg))
                 .border_1()
-                .border_color(surface_rgba(today_surface.hero_border))
-                .child(inter_line(
-                    surface::TypeStep::Body,
-                    self.step_size(surface::ShellStep::Body),
-                    self.hub.today_nothing_to_join(),
-                ))
+                .border_color(surface_rgba(hero_surface.empty_border))
+                .child(
+                    svg()
+                        .path(surface::LucideIcon::Check.asset_path())
+                        .size(px(15.))
+                        .text_color(surface_rgba(hero_surface.empty_check_color)),
+                )
+                .child(
+                    div()
+                        .font_family("Inter")
+                        .text_size(px(13.))
+                        .text_color(text_secondary)
+                        .child(self.hub.today_nothing_to_join()),
+                )
                 .into_any_element(),
             controller::TodaySlot::Call {
                 account_id,
@@ -3896,6 +3922,7 @@ impl XbabelHubView {
                 ..
             } => {
                 let incoming = self.hub.incoming_call_banner();
+                let is_muted = self.hub.is_call_muted();
                 let answer_audio_id = account_id.clone();
                 let answer_video_id = account_id.clone();
                 let reject_id = account_id.clone();
@@ -3918,193 +3945,456 @@ impl XbabelHubView {
                 let reject_label = self.hub.calls_reject_label().to_string();
                 let mute_label = self.hub.call_mute_toggle_label().to_string();
                 let hangup_label = self.hub.calls_hangup_label().to_string();
-                let slot_h = if stage_line.is_some() { 128. } else { 88. };
-                let mut action_row = h_flex().gap_2();
+                let mut action_row = h_flex().items_center().gap(px(8.));
                 if actions.answer {
                     let paint = paints.take();
                     let answer_audio_id = answer_audio_id.clone();
-                    action_row = action_row.child(self.today_role_button(
-                        "today-call-answer-audio",
-                        answer_audio_label,
-                        paint,
-                        move |this, _, cx| {
-                            let _ = this.hub.answer_call_with_media(
-                                &answer_audio_id,
-                                xbabel_core::CallStartMedia::Audio,
-                            );
-                            cx.notify();
-                        },
-                        cx,
-                    ));
-                    let video_paint = paints.take();
+                    let fill = paint.fill.map(surface_rgba).unwrap_or(elevated_bg);
+                    let ink = surface_rgba(paint.text);
+                    action_row = action_row.child(
+                        h_flex()
+                            .id("today-call-answer-audio")
+                            .items_center()
+                            .gap(px(6.))
+                            .px(px(12.))
+                            .py(px(6.))
+                            .rounded_md()
+                            .bg(fill)
+                            .text_color(ink)
+                            .text_size(px(12.5))
+                            .font_weight(FontWeight::MEDIUM)
+                            .cursor_pointer()
+                            .on_click(cx.listener(move |this, _, _, cx| {
+                                cx.stop_propagation();
+                                let _ = this.hub.answer_call_with_media(
+                                    &answer_audio_id,
+                                    xbabel_core::CallStartMedia::Audio,
+                                );
+                                cx.notify();
+                            }))
+                            .child(
+                                svg()
+                                    .path(surface::LucideIcon::Phone.asset_path())
+                                    .size(px(13.))
+                                    .text_color(ink),
+                            )
+                            .child(div().child(answer_audio_label)),
+                    );
+                    let _video_paint = paints.take();
                     let answer_video_id = answer_video_id.clone();
-                    action_row = action_row.child(self.today_role_button(
-                        "today-call-answer-video",
-                        answer_video_label,
-                        video_paint,
-                        move |this, _, cx| {
-                            let _ = this.hub.answer_call_with_media(
-                                &answer_video_id,
-                                xbabel_core::CallStartMedia::Video,
-                            );
-                            cx.notify();
-                        },
-                        cx,
-                    ));
+                    action_row = action_row.child(
+                        h_flex()
+                            .id("today-call-answer-video")
+                            .items_center()
+                            .gap(px(6.))
+                            .px(px(10.))
+                            .py(px(6.))
+                            .rounded_md()
+                            .bg(elevated_bg)
+                            .border_1()
+                            .border_color(border_default)
+                            .text_color(text_primary)
+                            .text_size(px(12.5))
+                            .font_weight(FontWeight::MEDIUM)
+                            .cursor_pointer()
+                            .hover(move |s| s.bg(hover_bg))
+                            .on_click(cx.listener(move |this, _, _, cx| {
+                                cx.stop_propagation();
+                                let _ = this.hub.answer_call_with_media(
+                                    &answer_video_id,
+                                    xbabel_core::CallStartMedia::Video,
+                                );
+                                cx.notify();
+                            }))
+                            .child(
+                                svg()
+                                    .path(surface::LucideIcon::Video.asset_path())
+                                    .size(px(13.))
+                                    .text_color(text_primary),
+                            )
+                            .child(div().child(answer_video_label)),
+                    );
                 }
                 if actions.reject {
-                    let paint = paints.take();
+                    let _paint = paints.take();
                     let reject_id = reject_id.clone();
-                    action_row = action_row.child(self.today_role_button(
-                        "today-call-reject",
-                        reject_label,
-                        paint,
-                        move |this, _, cx| {
-                            let _ = this.hub.reject_call(&reject_id);
-                            cx.notify();
-                        },
-                        cx,
-                    ));
+                    action_row = action_row.child(
+                        h_flex()
+                            .id("today-call-reject")
+                            .items_center()
+                            .gap(px(6.))
+                            .px(px(10.))
+                            .py(px(6.))
+                            .rounded_md()
+                            .bg(danger_bg)
+                            .text_color(danger_text)
+                            .text_size(px(12.5))
+                            .font_weight(FontWeight::MEDIUM)
+                            .cursor_pointer()
+                            .on_click(cx.listener(move |this, _, _, cx| {
+                                cx.stop_propagation();
+                                let _ = this.hub.reject_call(&reject_id);
+                                cx.notify();
+                            }))
+                            .child(
+                                svg()
+                                    .path(surface::LucideIcon::PhoneOff.asset_path())
+                                    .size(px(13.))
+                                    .text_color(danger_text),
+                            )
+                            .child(div().child(reject_label)),
+                    );
                 }
                 if actions.mute {
-                    let paint = paints.take();
+                    let _paint = paints.take();
                     let mute_id = mute_id.clone();
-                    action_row = action_row.child(self.today_role_button(
-                        "today-call-mute",
-                        mute_label,
-                        paint,
-                        move |this, _, cx| {
-                            let _ = this.hub.toggle_mute(&mute_id);
-                            cx.notify();
-                        },
-                        cx,
-                    ));
+                    let mic_icon = if is_muted {
+                        surface::LucideIcon::MicOff
+                    } else {
+                        surface::LucideIcon::Mic
+                    };
+                    let mute_btn_bg = if is_muted { muted_bg } else { elevated_bg };
+                    let mute_btn_text = if is_muted { danger_text } else { text_primary };
+                    action_row = action_row.child(
+                        h_flex()
+                            .id("today-call-mute")
+                            .items_center()
+                            .gap(px(6.))
+                            .px(px(10.))
+                            .py(px(6.))
+                            .rounded_md()
+                            .bg(mute_btn_bg)
+                            .border_1()
+                            .border_color(border_default)
+                            .text_color(mute_btn_text)
+                            .text_size(px(12.5))
+                            .font_weight(FontWeight::MEDIUM)
+                            .cursor_pointer()
+                            .hover(move |s| s.bg(hover_bg))
+                            .on_click(cx.listener(move |this, _, _, cx| {
+                                cx.stop_propagation();
+                                let _ = this.hub.toggle_mute(&mute_id);
+                                cx.notify();
+                            }))
+                            .child(
+                                svg()
+                                    .path(mic_icon.asset_path())
+                                    .size(px(13.))
+                                    .text_color(mute_btn_text),
+                            )
+                            .child(div().child(mute_label)),
+                    );
                 }
                 if let Some(bar) = self.hub.compact_active_call_bar() {
-                    let paint = paints.take();
-                    action_row = action_row.child(self.today_role_button(
-                        "today-call-back-to-call",
-                        bar.back_to_call_label,
-                        paint,
-                        |this, _, cx| {
-                            this.hub.return_to_active_call();
-                            cx.notify();
-                        },
-                        cx,
-                    ));
+                    let _paint = paints.take();
+                    action_row = action_row.child(
+                        h_flex()
+                            .id("today-call-back-to-call")
+                            .items_center()
+                            .gap(px(6.))
+                            .px(px(10.))
+                            .py(px(6.))
+                            .rounded_md()
+                            .bg(elevated_bg)
+                            .border_1()
+                            .border_color(border_default)
+                            .text_color(text_primary)
+                            .text_size(px(12.5))
+                            .font_weight(FontWeight::MEDIUM)
+                            .cursor_pointer()
+                            .hover(move |s| s.bg(hover_bg))
+                            .on_click(cx.listener(|this, _, _, cx| {
+                                cx.stop_propagation();
+                                this.hub.return_to_active_call();
+                                cx.notify();
+                            }))
+                            .child(
+                                svg()
+                                    .path(surface::LucideIcon::Phone.asset_path())
+                                    .size(px(13.))
+                                    .text_color(live_dot),
+                            )
+                            .child(div().child(bar.back_to_call_label)),
+                    );
                 }
                 if actions.hangup {
-                    let paint = paints.take();
+                    let _paint = paints.take();
                     let hangup_id = hangup_id.clone();
-                    action_row = action_row.child(self.today_role_button(
-                        "today-call-hangup",
-                        hangup_label,
-                        paint,
-                        move |this, _, cx| {
-                            let _ = this.hub.hangup_call(&hangup_id);
-                            this.camera_picker_open = false;
-                            this.share_picker_open = false;
-                            this.audio_popover_open = false;
-                            this.call_people_popover_open = false;
-                            this.sync_call_pictures(cx);
-                            cx.notify();
-                        },
-                        cx,
-                    ));
+                    action_row = action_row.child(
+                        h_flex()
+                            .id("today-call-hangup")
+                            .items_center()
+                            .gap(px(6.))
+                            .px(px(10.))
+                            .py(px(6.))
+                            .rounded_md()
+                            .bg(danger_bg)
+                            .text_color(danger_text)
+                            .text_size(px(12.5))
+                            .font_weight(FontWeight::MEDIUM)
+                            .cursor_pointer()
+                            .on_click(cx.listener(move |this, _, _, cx| {
+                                cx.stop_propagation();
+                                let _ = this.hub.hangup_call(&hangup_id);
+                                this.camera_picker_open = false;
+                                this.share_picker_open = false;
+                                this.audio_popover_open = false;
+                                this.call_people_popover_open = false;
+                                this.sync_call_pictures(cx);
+                                cx.notify();
+                            }))
+                            .child(
+                                svg()
+                                    .path(surface::LucideIcon::PhoneOff.asset_path())
+                                    .size(px(13.))
+                                    .text_color(danger_text),
+                            )
+                            .child(div().child(hangup_label)),
+                    );
                 }
-                let leave_paint = stage_line.is_some().then(|| paints.take());
+                let _leave_paint = stage_line.is_some().then(|| paints.take());
                 v_flex()
                     .id("today-slot")
                     .w_full()
-                    .h(px(slot_h))
-                    .p_4()
+                    .px(px(16.))
+                    .py(px(12.))
                     .rounded_lg()
-                    .bg(surface_rgba(today_surface.hero_bg))
+                    .bg(live_bg)
                     .border_1()
-                    .border_color(surface_rgba(today_surface.hero_border))
-                    .justify_between()
-                    .gap_2()
+                    .border_color(live_border)
+                    .gap(px(10.))
                     .child(
                         h_flex()
                             .items_center()
                             .justify_between()
                             .gap_3()
-                            .child(inter_line(
-                                surface::TypeStep::Body,
-                                self.step_size(surface::ShellStep::Body),
-                                slot_label,
-                            ))
+                            .child(
+                                h_flex()
+                                    .items_center()
+                                    .gap(px(8.))
+                                    .min_w_0()
+                                    .child(div().size(px(8.)).rounded_full().bg(live_dot).flex_none())
+                                    .child(
+                                        div()
+                                            .font_family("Inter")
+                                            .font_weight(FontWeight::SEMIBOLD)
+                                            .text_size(px(14.))
+                                            .text_color(text_primary)
+                                            .child(slot_label),
+                                    ),
+                            )
                             .child(action_row),
                     )
                     .when_some(stage_line, |slot, line: controller::TodayStageLine| {
                         slot.child(
                             h_flex()
+                                .pt(px(8.))
+                                .border_t_1()
+                                .border_color(border_subtle)
                                 .items_center()
                                 .justify_between()
                                 .gap_3()
-                                .child(inter_line(
-                                    surface::TypeStep::Meta,
-                                    self.step_size(surface::ShellStep::Meta),
-                                    format!("{} · {}", line.title, line.running),
-                                ))
-                                .child(self.today_role_button(
-                                    "today-slot-stage-leave",
-                                    line.leave_label,
-                                    leave_paint.expect("leave paint"),
-                                    |this, _, cx| this.leave_stage(cx),
-                                    cx,
-                                )),
+                                .child(
+                                    h_flex()
+                                        .items_center()
+                                        .gap(px(8.))
+                                        .min_w_0()
+                                        .child(
+                                            h_flex()
+                                                .items_center()
+                                                .gap(px(4.))
+                                                .px(px(7.))
+                                                .py(px(2.))
+                                                .rounded_full()
+                                                .bg(panel_bg)
+                                                .border_1()
+                                                .border_color(border_subtle)
+                                                .child(
+                                                    svg()
+                                                        .path(surface::LucideIcon::Video.asset_path())
+                                                        .size(px(11.))
+                                                        .text_color(text_secondary),
+                                                )
+                                                .child(
+                                                    div()
+                                                        .text_size(px(11.5))
+                                                        .text_color(text_secondary)
+                                                        .child(line.platform_label),
+                                                ),
+                                        )
+                                        .child(inter_line(
+                                            surface::TypeStep::Meta,
+                                            self.step_size(surface::ShellStep::Meta),
+                                            format!("{} · {}", line.title, line.running),
+                                        )),
+                                )
+                                .child(
+                                    h_flex()
+                                        .id("today-slot-stage-leave")
+                                        .items_center()
+                                        .gap(px(6.))
+                                        .px(px(10.))
+                                        .py(px(5.))
+                                        .rounded_md()
+                                        .bg(danger_bg)
+                                        .text_color(danger_text)
+                                        .text_size(px(12.))
+                                        .font_weight(FontWeight::MEDIUM)
+                                        .cursor_pointer()
+                                        .on_click(cx.listener(|this, _, _, cx| {
+                                            cx.stop_propagation();
+                                            this.leave_stage(cx);
+                                            cx.notify();
+                                        }))
+                                        .child(
+                                            svg()
+                                                .path(surface::LucideIcon::PhoneOff.asset_path())
+                                                .size(px(12.))
+                                                .text_color(danger_text),
+                                        )
+                                        .child(div().child(line.leave_label)),
+                                ),
                         )
                     })
                     .into_any_element()
             }
             controller::TodaySlot::Stage(line) => {
-                let leave_paint = paints.take();
-                div()
+                let _leave_paint = paints.take();
+                h_flex()
                     .id("today-slot")
                     .w_full()
-                    .h(px(88.))
-                    .p_4()
+                    .px(px(16.))
+                    .py(px(14.))
                     .rounded_lg()
-                    .bg(surface_rgba(today_surface.hero_bg))
+                    .bg(live_bg)
                     .border_1()
-                    .border_color(surface_rgba(today_surface.hero_border))
-                    .flex()
+                    .border_color(live_border)
                     .items_center()
                     .justify_between()
                     .gap_3()
-                    .child(inter_line(
-                        surface::TypeStep::Body,
-                        self.step_size(surface::ShellStep::Body),
-                        format!("{} · {}", line.title, line.running),
-                    ))
-                    .child(self.today_role_button(
-                        "today-stage-leave",
-                        line.leave_label,
-                        leave_paint,
-                        |this, _, cx| this.leave_stage(cx),
-                        cx,
-                    ))
+                    .child(
+                        v_flex()
+                            .gap(px(6.))
+                            .min_w_0()
+                            .child(
+                                h_flex()
+                                    .items_center()
+                                    .gap(px(8.))
+                                    .child(
+                                        h_flex()
+                                            .items_center()
+                                            .gap(px(5.))
+                                            .px(px(8.))
+                                            .py(px(2.))
+                                            .rounded_full()
+                                            .bg(live_bg)
+                                            .border_1()
+                                            .border_color(live_border)
+                                            .child(
+                                                div()
+                                                    .size(px(6.))
+                                                    .rounded_full()
+                                                    .bg(live_dot)
+                                                    .flex_none(),
+                                            )
+                                            .child(
+                                                div()
+                                                    .text_size(px(11.5))
+                                                    .font_weight(FontWeight::MEDIUM)
+                                                    .text_color(live_dot)
+                                                    .child(line.running),
+                                            ),
+                                    )
+                                    .child(
+                                        h_flex()
+                                            .items_center()
+                                            .gap(px(4.))
+                                            .px(px(8.))
+                                            .py(px(2.))
+                                            .rounded_full()
+                                            .bg(panel_bg)
+                                            .border_1()
+                                            .border_color(border_subtle)
+                                            .child(
+                                                svg()
+                                                    .path(surface::LucideIcon::Video.asset_path())
+                                                    .size(px(11.))
+                                                    .text_color(text_secondary),
+                                            )
+                                            .child(
+                                                div()
+                                                    .text_size(px(11.5))
+                                                    .text_color(text_secondary)
+                                                    .child(line.platform_label),
+                                            ),
+                                    ),
+                            )
+                            .child(
+                                div()
+                                    .font_family("Inter")
+                                    .font_weight(FontWeight::SEMIBOLD)
+                                    .text_size(px(15.))
+                                    .text_color(text_primary)
+                                    .child(line.title),
+                            ),
+                    )
+                    .child(
+                        h_flex()
+                            .id("today-stage-leave")
+                            .items_center()
+                            .gap(px(6.))
+                            .px(px(12.))
+                            .py(px(7.))
+                            .rounded_md()
+                            .bg(danger_bg)
+                            .text_color(danger_text)
+                            .text_size(px(12.5))
+                            .font_weight(FontWeight::MEDIUM)
+                            .cursor_pointer()
+                            .on_click(cx.listener(|this, _, _, cx| {
+                                cx.stop_propagation();
+                                this.leave_stage(cx);
+                                cx.notify();
+                            }))
+                            .child(
+                                svg()
+                                    .path(surface::LucideIcon::PhoneOff.asset_path())
+                                    .size(px(13.))
+                                    .text_color(danger_text),
+                            )
+                            .child(div().child(line.leave_label)),
+                    )
                     .into_any_element()
             }
             controller::TodaySlot::Event {
-                title, time_label, ..
+                title,
+                time_label,
+                relative_time_label,
+                is_running,
+                platform_label,
+                ..
             } => {
                 let join_paint = paints.take();
-                div()
+                let join_bg = join_paint.fill.map(surface_rgba).unwrap_or(elevated_bg);
+                let join_text = surface_rgba(join_paint.text);
+                let join_is_filled = join_paint.fill.is_some();
+                let badge_bg = surface_rgba(hero_surface.event_badge_bg);
+                let badge_text = surface_rgba(hero_surface.event_badge_text);
+                let event_border = surface_rgba(hero_surface.event_border);
+                h_flex()
                     .id("today-slot")
                     .w_full()
-                    .h(px(88.))
-                    .p_4()
+                    .px(px(16.))
+                    .py(px(14.))
                     .rounded_lg()
-                    .bg(surface_rgba(today_surface.hero_bg))
+                    .bg(surface_rgba(hero_surface.event_bg))
                     .border_1()
-                    .border_color(surface_rgba(today_surface.hero_border))
-                    .flex()
+                    .border_color(event_border)
                     .items_center()
                     .justify_between()
                     .gap_3()
                     .cursor_pointer()
+                    .hover(move |s| s.bg(hover_bg))
                     .on_click(cx.listener(|this, _, _, cx| {
                         match this.hub.join_today_slot(Local::now()) {
                             Ok(()) => this.stage_status = None,
@@ -4117,31 +4407,126 @@ impl XbabelHubView {
                     }))
                     .child(
                         v_flex()
-                            .gap_1()
-                            .child(inter_line(
-                                surface::TypeStep::Meta,
-                                self.step_size(surface::ShellStep::Meta),
-                                time_label,
-                            ))
-                            .child(inter_line(
-                                surface::TypeStep::Body,
-                                self.step_size(surface::ShellStep::Body),
-                                title,
-                            )),
+                            .gap(px(6.))
+                            .min_w_0()
+                            .child(
+                                h_flex()
+                                    .items_center()
+                                    .gap(px(8.))
+                                    .flex_wrap()
+                                    .child(
+                                        h_flex()
+                                            .items_center()
+                                            .gap(px(5.))
+                                            .px(px(8.))
+                                            .py(px(2.))
+                                            .rounded_full()
+                                            .bg(badge_bg)
+                                            .border_1()
+                                            .border_color(event_border)
+                                            .when(is_running, |pill| {
+                                                pill.child(
+                                                    div()
+                                                        .size(px(6.))
+                                                        .rounded_full()
+                                                        .bg(live_dot)
+                                                        .flex_none(),
+                                                )
+                                            })
+                                            .child(
+                                                svg()
+                                                    .path(surface::LucideIcon::Clock.asset_path())
+                                                    .size(px(11.))
+                                                    .text_color(badge_text),
+                                            )
+                                            .child(
+                                                div()
+                                                    .text_size(px(11.5))
+                                                    .font_weight(FontWeight::MEDIUM)
+                                                    .text_color(badge_text)
+                                                    .child(relative_time_label),
+                                            ),
+                                    )
+                                    .child(
+                                        div()
+                                            .font_family(today_surface.time_font_family)
+                                            .text_size(px(12.))
+                                            .text_color(text_secondary)
+                                            .child(time_label),
+                                    )
+                                    .when_some(platform_label, |row, platform| {
+                                        row.child(
+                                            h_flex()
+                                                .items_center()
+                                                .gap(px(4.))
+                                                .px(px(8.))
+                                                .py(px(2.))
+                                                .rounded_full()
+                                                .bg(panel_bg)
+                                                .border_1()
+                                                .border_color(border_subtle)
+                                                .child(
+                                                    svg()
+                                                        .path(
+                                                            surface::LucideIcon::Video.asset_path(),
+                                                        )
+                                                        .size(px(11.))
+                                                        .text_color(text_secondary),
+                                                )
+                                                .child(
+                                                    div()
+                                                        .text_size(px(11.5))
+                                                        .text_color(text_secondary)
+                                                        .child(platform),
+                                                ),
+                                        )
+                                    }),
+                            )
+                            .child(
+                                div()
+                                    .font_family("Inter")
+                                    .font_weight(FontWeight::SEMIBOLD)
+                                    .text_size(px(15.))
+                                    .text_color(text_primary)
+                                    .child(title),
+                            ),
                     )
-                    .child(self.today_role_button(
-                        "today-slot-join",
-                        self.hub.calendar_join_now(),
-                        join_paint,
-                        |this, _, _| match this.hub.join_today_slot(Local::now()) {
-                            Ok(()) => this.stage_status = None,
-                            Err(err) => {
-                                this.stage_status =
-                                    Some(this.hub.settings_shown_message(&err.to_string()))
-                            }
-                        },
-                        cx,
-                    ))
+                    .child(
+                        h_flex()
+                            .id("today-slot-join")
+                            .items_center()
+                            .gap(px(6.))
+                            .px(px(14.))
+                            .py(px(8.))
+                            .rounded_md()
+                            .bg(join_bg)
+                            .text_color(join_text)
+                            .text_size(px(13.))
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .cursor_pointer()
+                            .when(join_is_filled, |btn| {
+                                btn.hover(move |s| s.bg(champagne_hover))
+                            })
+                            .on_click(cx.listener(|this, _, _, cx| {
+                                cx.stop_propagation();
+                                match this.hub.join_today_slot(Local::now()) {
+                                    Ok(()) => this.stage_status = None,
+                                    Err(err) => {
+                                        this.stage_status = Some(
+                                            this.hub.settings_shown_message(&err.to_string()),
+                                        )
+                                    }
+                                }
+                                cx.notify();
+                            }))
+                            .child(
+                                svg()
+                                    .path(surface::LucideIcon::Video.asset_path())
+                                    .size(px(14.))
+                                    .text_color(join_text),
+                            )
+                            .child(div().child(self.hub.calendar_join_now())),
+                    )
                     .into_any_element()
             }
         }
