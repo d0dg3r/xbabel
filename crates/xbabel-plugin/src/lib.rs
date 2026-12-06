@@ -255,6 +255,7 @@ fn parse_conversations(
             title: row.title,
             unread_count: row.unread_count,
             latest_line: row.latest_line,
+            latest_from_self: false,
             presence: None,
             direct_participant_email: None,
             direct_participant_id: None,

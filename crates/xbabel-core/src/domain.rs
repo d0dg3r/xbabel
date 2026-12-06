@@ -724,6 +724,8 @@ pub struct ConversationSummary {
     pub title: String,
     pub unread_count: u32,
     pub latest_line: String,
+    /// True when the signed-in user sent the latest line.
+    pub latest_from_self: bool,
     pub presence: Option<PresenceStatus>,
     /// Email of the other **Participant** on a Direct, when known.
     /// Groups and unresolved Directs leave this empty.
@@ -779,6 +781,10 @@ pub enum MessagePart {
     Gif {
         url: String,
         title: String,
+    },
+    Image {
+        url: String,
+        alt: String,
     },
     CodeBlock {
         source: String,

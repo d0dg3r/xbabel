@@ -1050,6 +1050,48 @@ async fn org_untitled_direct_takes_the_other_members_profile_name() {
 }
 
 #[tokio::test]
+async fn org_direct_keeps_the_other_name_when_i_sent_last() {
+    let mut row = direct("19:me_ada@unq.gbl.spaces", "");
+    row["lastMessage"] = json!({
+        "imdisplayname": "Jo Example",
+        "from": "8:orgid:me",
+        "content": "hi"
+    });
+    let transport = SharedScript::new(vec![
+        (200, json!({ "conversations": [row], "_metadata": {} })),
+        (
+            200,
+            json!({
+                "members": [
+                    {"id": "8:orgid:me", "role": "Admin"},
+                    {"id": "8:orgid:ada", "role": "Admin"}
+                ]
+            }),
+        ),
+        (
+            200,
+            json!({"value": [
+                {"mri": "8:orgid:ada", "objectId": "ada", "displayName": "Ada Lovelace"}
+            ]}),
+        ),
+    ]);
+
+    let provider = TeamsOrgLibraryChat::fetch_with_transport(
+        transport,
+        AccountId("teams-org".into()),
+        "emea",
+        "8:orgid:me",
+    )
+    .await
+    .expect("first Org page");
+
+    assert_eq!(
+        provider.list_conversations().expect("page 1")[0].title,
+        "Ada Lovelace"
+    );
+}
+
+#[tokio::test]
 async fn org_untitled_group_names_every_other_member() {
     let row = json!({
         "id": "19:group@thread.v2",

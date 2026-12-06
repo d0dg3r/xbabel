@@ -317,6 +317,7 @@ async fn fetch_org_message_maps_and_appends_to_library_chat_without_duplicates()
             title: "Ada".into(),
             unread_count: 0,
             latest_line: "old".into(),
+            latest_from_self: false,
             presence: None,
             direct_participant_email: None,
             direct_participant_id: None,

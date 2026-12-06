@@ -271,6 +271,7 @@ pub fn open_personal_directory_person(
         title: person.display_name.clone(),
         unread_count: 0,
         latest_line: String::new(),
+        latest_from_self: false,
         presence: None,
         direct_participant_email: None,
         direct_participant_id: None,
@@ -464,20 +465,19 @@ fn summary_from_csa_chat(
                 .map(str::to_owned)
         })
         .or_else(|| {
-            row["members"]
-                .as_array()
-                .into_iter()
-                .flatten()
-                .find_map(|member| {
-                    member["friendlyName"]
-                        .as_str()
-                        .or_else(|| member["displayName"].as_str())
-                        .map(str::trim)
-                        .filter(|name| !name.is_empty())
-                        .map(str::to_owned)
-                })
+            let names = other_member_names(row, signed_in_mri);
+            if names.is_empty() {
+                None
+            } else if kind == ConversationKind::Direct {
+                names.into_iter().next()
+            } else {
+                Some(names.join(", "))
+            }
         })
         .or_else(|| {
+            if row["isLastMessageFromMe"].as_bool() == Some(true) {
+                return None;
+            }
             row.pointer("/lastMessage/imdisplayname")
                 .or_else(|| row.pointer("/lastMessage/imDisplayName"))
                 .and_then(Value::as_str)
@@ -503,10 +503,33 @@ fn summary_from_csa_chat(
         title,
         unread_count,
         latest_line,
+        latest_from_self: row["isLastMessageFromMe"].as_bool() == Some(true),
         presence: None,
         direct_participant_email: direct_participant_email(row, signed_in_mri),
         direct_participant_id: direct_participant_object_id(row, signed_in_mri),
     })
+}
+
+fn other_member_names(row: &Value, signed_in_mri: &str) -> Vec<String> {
+    row["members"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter(|member| {
+            member
+                .get("mri")
+                .and_then(Value::as_str)
+                .is_none_or(|mri| !same_account_mri(mri, signed_in_mri))
+        })
+        .filter_map(|member| {
+            member["friendlyName"]
+                .as_str()
+                .or_else(|| member["displayName"].as_str())
+                .map(str::trim)
+                .filter(|name| !name.is_empty())
+                .map(str::to_owned)
+        })
+        .collect()
 }
 
 /// Email of the other Direct **Participant** from CSA `members[].email`.
@@ -774,6 +797,12 @@ impl TeamsPersonalLibraryChat {
         let conversations =
             list_personal_conversations(transport, &account_id, signed_in_mri).await?;
         Ok(Self::connected(account_id, conversations).with_my_user_id(signed_in_mri))
+    }
+
+    /// Place a finished background listing for the next Hub apply. Shares the inbox slot across clones.
+    pub fn stage_background_listing(&self, conversations: Vec<ConversationSummary>) {
+        *self.background_inbox.result.lock().expect("Personal-Inbox") =
+            Some(Ok(conversations));
     }
 
     pub fn with_messages(mut self, conversation_id: &str, lines: Vec<ChatLine>) -> Self {
@@ -1179,11 +1208,23 @@ impl ChatProvider for TeamsPersonalLibraryChat {
 #[derive(Debug, Clone)]
 pub struct TeamsPersonalLibraryPresence {
     account_id: AccountId,
+    account_presence: Option<PresenceStatus>,
 }
 
 impl TeamsPersonalLibraryPresence {
     pub fn new(account_id: AccountId) -> Self {
-        Self { account_id }
+        Self {
+            account_id,
+            account_presence: None,
+        }
+    }
+
+    /// Personal Account Presence already mapped from chatsvc.
+    pub fn connected(account_id: AccountId, status: PresenceStatus) -> Self {
+        Self {
+            account_id,
+            account_presence: Some(status),
+        }
     }
 }
 
@@ -1193,7 +1234,8 @@ impl PresenceProvider for TeamsPersonalLibraryPresence {
     }
 
     fn current_presence(&self) -> Result<PresenceStatus, ProviderError> {
-        Err(personal_not_researched(PersonalOperation::Presence))
+        self.account_presence
+            .ok_or_else(|| personal_not_researched(PersonalOperation::Presence))
     }
 
     fn presence_for_participant(

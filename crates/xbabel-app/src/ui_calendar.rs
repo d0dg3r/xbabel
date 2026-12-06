@@ -1398,6 +1398,13 @@ impl XbabelHubView {
                             xbabel_core::MessagePart::Gif { title, .. } => {
                                 Some(format!("GIF: {title}"))
                             }
+                            xbabel_core::MessagePart::Image { alt, .. } => {
+                                Some(if alt.is_empty() {
+                                    "Bild".to_string()
+                                } else {
+                                    format!("Bild: {alt}")
+                                })
+                            }
                             xbabel_core::MessagePart::CodeBlock { .. } => None,
                         })
                         .collect::<Vec<_>>()

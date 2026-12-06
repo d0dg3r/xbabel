@@ -188,3 +188,66 @@ async fn opening_a_direct_looks_up_presence_for_the_participant_id_not_the_mail(
             .is_err()
     );
 }
+
+#[tokio::test]
+async fn subscribe_visible_posts_the_presence_subscription() {
+    use std::sync::Mutex;
+
+    struct Recording {
+        seen: Mutex<Vec<Request>>,
+    }
+
+    impl CardTransport for &Recording {
+        async fn send(&self, request: Request, _scope: Scope) -> ChatResult<ApiResponse> {
+            self.seen.lock().expect("seen").push(request);
+            Ok(ApiResponse {
+                status: 200,
+                body: json!({}),
+                retry_after: None,
+            })
+        }
+    }
+
+    let transport = Recording {
+        seen: Mutex::new(Vec::new()),
+    };
+    TeamsOrgLibraryPresence::subscribe_visible(
+        &transport,
+        "endpoint-1",
+        "https://trouter.example/unifiedPresenceService",
+        &["ada-guid".into()],
+    )
+    .await
+    .expect("subscribe");
+
+    let request = transport.seen.lock().expect("seen").remove(0);
+    assert!(request.url.contains("/pubsub/subscriptions/endpoint-1"));
+    let body = request.body.expect("body");
+    assert_eq!(
+        body["subscriptionsToAdd"][0]["mri"],
+        "8:orgid:ada-guid"
+    );
+    assert_eq!(
+        body["trouterUri"],
+        "https://trouter.example/unifiedPresenceService"
+    );
+}
+
+#[tokio::test]
+async fn out_of_office_activity_is_away() {
+    let transport = Canned {
+        body: json!([{
+            "mri": "8:orgid:ada-guid",
+            "presence": {"availability": "Available", "activity": "OutOfOffice"}
+        }]),
+    };
+    let mut provider = TeamsOrgLibraryPresence::connected(
+        AccountId("teams-org".into()),
+        PresenceStatus::Available,
+    );
+    let status = provider
+        .fetch_participant_with_transport(&transport, "ada-guid")
+        .await
+        .expect("ooo");
+    assert_eq!(status, PresenceStatus::Away);
+}

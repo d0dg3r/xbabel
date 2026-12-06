@@ -23,6 +23,7 @@ fn fake_talk_mark_read_clears_unread_count() {
         title: "Ada".into(),
         unread_count: 4,
         latest_line: "hi".into(),
+        latest_from_self: false,
         presence: None,
         direct_participant_email: None,
         direct_participant_id: None,

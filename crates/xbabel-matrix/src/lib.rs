@@ -336,6 +336,7 @@ impl ChatProvider for MatrixLiveChatProvider {
                 title: room.title,
                 unread_count: room.unread_count,
                 latest_line: String::new(),
+                latest_from_self: false,
                 presence: None,
                 direct_participant_email: None,
                 direct_participant_id: None,

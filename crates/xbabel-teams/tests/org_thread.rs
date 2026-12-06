@@ -170,6 +170,7 @@ async fn org_library_chat_provider_opens_thread_send_and_mark_read() {
             title: "Ada Lovelace".into(),
             unread_count: 2,
             latest_line: "Ship the hub".into(),
+            latest_from_self: false,
             presence: None,
             direct_participant_email: None,
             direct_participant_id: None,
@@ -232,6 +233,7 @@ async fn org_library_chat_send_and_mark_read_with_transport_use_chatsvc() {
             title: "Ada".into(),
             unread_count: 1,
             latest_line: "hi".into(),
+            latest_from_self: false,
             presence: None,
             direct_participant_email: None,
             direct_participant_id: None,
@@ -292,6 +294,7 @@ fn org_library_reports_the_stored_latest_arrival_as_epoch_seconds() {
             title: "Ada Lovelace".into(),
             unread_count: 2,
             latest_line: "Ship the hub".into(),
+            latest_from_self: false,
             presence: None,
             direct_participant_email: None,
             direct_participant_id: None,
@@ -380,5 +383,604 @@ async fn org_live_send_posts_the_message() {
     assert!(
         urls.iter().any(|url| url.contains("/messages")),
         "live send must post the message, got {urls:?}"
+    );
+}
+
+#[tokio::test]
+async fn org_live_mark_read_posts_the_horizon() {
+    use std::sync::Arc;
+
+    use xbabel_core::{AccountId, ChatProvider};
+    use xbabel_teams::org_chat::TeamsOrgLibraryChat;
+
+    #[derive(Clone)]
+    struct Shared(Arc<Canned>);
+
+    impl MessageTransport for Shared {
+        async fn send(&self, request: Request) -> ChatResult<ApiResponse> {
+            self.0.requests.lock().unwrap().push(request.clone());
+            Ok(ApiResponse {
+                status: 200,
+                body: self
+                    .0
+                    .answers
+                    .lock()
+                    .unwrap()
+                    .pop_front()
+                    .unwrap_or(json!({})),
+                retry_after: None,
+            })
+        }
+    }
+
+    let transport = Shared(Arc::new(Canned {
+        answers: Mutex::new(
+            vec![json!({
+                "conversations": [{
+                    "id": "19:ada_me@unq.gbl.spaces",
+                    "threadProperties": { "productThreadType": "OneToOneChat", "topic": "Ada" },
+                    "properties": { "alerts": "0" },
+                    "lastMessage": { "content": "hi", "imdisplayname": "Ada" }
+                }]
+            })]
+            .into(),
+        ),
+        requests: Mutex::new(Vec::new()),
+    }));
+
+    let mut provider = TeamsOrgLibraryChat::fetch_with_transport(
+        transport.clone(),
+        AccountId("teams-org".into()),
+        "emea",
+        "8:orgid:me",
+    )
+    .await
+    .expect("live org page");
+
+    provider
+        .mark_read("19:ada_me@unq.gbl.spaces")
+        .expect("mark read");
+
+    let urls: Vec<String> = transport
+        .0
+        .requests
+        .lock()
+        .unwrap()
+        .iter()
+        .map(|request| request.url.clone())
+        .collect();
+    assert!(
+        urls.iter().any(|url| url.contains("consumptionhorizon")),
+        "live mark-read must write the horizon, got {urls:?}"
+    );
+}
+
+#[tokio::test]
+async fn org_live_edit_posts_the_change() {
+    use std::sync::Arc;
+
+    use xbabel_core::{AccountId, ChatProvider};
+    use xbabel_teams::org_chat::TeamsOrgLibraryChat;
+
+    #[derive(Clone)]
+    struct Shared(Arc<Canned>);
+
+    impl MessageTransport for Shared {
+        async fn send(&self, request: Request) -> ChatResult<ApiResponse> {
+            self.0.requests.lock().unwrap().push(request.clone());
+            Ok(ApiResponse {
+                status: 200,
+                body: self.0.answers.lock().unwrap().pop_front().unwrap_or(json!({})),
+                retry_after: None,
+            })
+        }
+    }
+
+    let transport = Shared(Arc::new(Canned {
+        answers: Mutex::new(
+            vec![json!({
+                "conversations": [{
+                    "id": "19:ada_me@unq.gbl.spaces",
+                    "threadProperties": { "productThreadType": "OneToOneChat", "topic": "Ada" },
+                    "lastMessage": { "content": "hi", "imdisplayname": "Ada" }
+                }]
+            })]
+            .into(),
+        ),
+        requests: Mutex::new(Vec::new()),
+    }));
+    let mut provider = TeamsOrgLibraryChat::fetch_with_transport(
+        transport.clone(),
+        AccountId("teams-org".into()),
+        "emea",
+        "8:orgid:me",
+    )
+    .await
+    .expect("page");
+    provider
+        .edit_message("19:ada_me@unq.gbl.spaces", "9", "changed")
+        .expect("edit");
+    let urls: Vec<String> = transport
+        .0
+        .requests
+        .lock()
+        .unwrap()
+        .iter()
+        .map(|request| request.url.clone())
+        .collect();
+    assert!(
+        urls.iter().any(|url| url.contains("/messages/9")),
+        "live edit must put the message, got {urls:?}"
+    );
+}
+
+#[tokio::test]
+async fn org_live_send_with_mention_posts_the_mention_property() {
+    use std::sync::Arc;
+
+    use xbabel_core::{AccountId, ChatProvider};
+    use xbabel_teams::org_chat::TeamsOrgLibraryChat;
+
+    #[derive(Clone)]
+    struct Shared(Arc<Canned>);
+
+    impl MessageTransport for Shared {
+        async fn send(&self, request: Request) -> ChatResult<ApiResponse> {
+            self.0.requests.lock().unwrap().push(request.clone());
+            Ok(ApiResponse {
+                status: 200,
+                body: self.0.answers.lock().unwrap().pop_front().unwrap_or(json!({})),
+                retry_after: None,
+            })
+        }
+    }
+
+    let transport = Shared(Arc::new(Canned {
+        answers: Mutex::new(
+            vec![
+                json!({
+                    "conversations": [{
+                        "id": "19:ada_me@unq.gbl.spaces",
+                        "threadProperties": { "productThreadType": "OneToOneChat", "topic": "Ada" },
+                        "lastMessage": { "content": "hi", "imdisplayname": "Ada" }
+                    }]
+                }),
+                json!({ "OriginalArrivalTime": "1000" }),
+            ]
+            .into(),
+        ),
+        requests: Mutex::new(Vec::new()),
+    }));
+    let mut provider = TeamsOrgLibraryChat::fetch_with_transport(
+        transport.clone(),
+        AccountId("teams-org".into()),
+        "emea",
+        "8:orgid:me",
+    )
+    .await
+    .expect("page");
+    provider
+        .send_mention(
+            "19:ada_me@unq.gbl.spaces",
+            "hi Ada",
+            "8:orgid:ada",
+            "Ada",
+        )
+        .expect("mention");
+    let bodies: Vec<Value> = transport
+        .0
+        .requests
+        .lock()
+        .unwrap()
+        .iter()
+        .filter_map(|request| request.body.clone())
+        .collect();
+    let mentions = bodies
+        .iter()
+        .find_map(|body| body.pointer("/properties/mentions").and_then(Value::as_str))
+        .unwrap_or("");
+    assert!(
+        mentions.contains("8:orgid:ada") && mentions.contains("Ada"),
+        "mention post must carry the mention property, got {bodies:?}"
+    );
+}
+
+#[tokio::test]
+async fn org_live_send_gif_posts_the_gif_body() {
+    use std::sync::Arc;
+
+    use xbabel_core::{AccountId, ChatProvider};
+    use xbabel_teams::org_chat::TeamsOrgLibraryChat;
+
+    #[derive(Clone)]
+    struct Shared(Arc<Canned>);
+
+    impl MessageTransport for Shared {
+        async fn send(&self, request: Request) -> ChatResult<ApiResponse> {
+            self.0.requests.lock().unwrap().push(request.clone());
+            Ok(ApiResponse {
+                status: 200,
+                body: self.0.answers.lock().unwrap().pop_front().unwrap_or(json!({})),
+                retry_after: None,
+            })
+        }
+    }
+
+    let transport = Shared(Arc::new(Canned {
+        answers: Mutex::new(
+            vec![
+                json!({
+                    "conversations": [{
+                        "id": "19:ada_me@unq.gbl.spaces",
+                        "threadProperties": { "productThreadType": "OneToOneChat", "topic": "Ada" },
+                        "lastMessage": { "content": "hi", "imdisplayname": "Ada" }
+                    }]
+                }),
+                json!({ "OriginalArrivalTime": "1000" }),
+            ]
+            .into(),
+        ),
+        requests: Mutex::new(Vec::new()),
+    }));
+    let mut provider = TeamsOrgLibraryChat::fetch_with_transport(
+        transport.clone(),
+        AccountId("teams-org".into()),
+        "emea",
+        "8:orgid:me",
+    )
+    .await
+    .expect("page");
+    provider
+        .send_gif(
+            "19:ada_me@unq.gbl.spaces",
+            "https://media0.giphy.com/media/a/giphy.gif",
+            "Wave",
+        )
+        .expect("gif");
+    let bodies: Vec<Value> = transport
+        .0
+        .requests
+        .lock()
+        .unwrap()
+        .iter()
+        .filter_map(|request| request.body.clone())
+        .collect();
+    let posted = bodies
+        .iter()
+        .any(|body| body["content"].as_str().unwrap_or("").contains("schema.skype.com/Giphy"));
+    assert!(posted, "live GIF send must post the GIF body, got {bodies:?}");
+}
+
+#[tokio::test]
+async fn org_profile_photo_fetch_is_the_conversation_image() {
+    use std::sync::Arc;
+
+    use xbabel_core::{AccountId, ChatProvider};
+    use xbabel_teams::org_chat::TeamsOrgLibraryChat;
+
+    #[derive(Clone)]
+    struct Shared(Arc<Canned>);
+
+    impl MessageTransport for Shared {
+        async fn send(&self, request: Request) -> ChatResult<ApiResponse> {
+            self.0.requests.lock().unwrap().push(request.clone());
+            Ok(ApiResponse {
+                status: 200,
+                body: self.0.answers.lock().unwrap().pop_front().unwrap_or(json!({})),
+                retry_after: None,
+            })
+        }
+    }
+
+    let transport = Shared(Arc::new(Canned {
+        answers: Mutex::new(
+            vec![
+                json!({
+                    "conversations": [{
+                        "id": "19:ada_me@unq.gbl.spaces",
+                        "threadProperties": { "productThreadType": "OneToOneChat", "topic": "Ada" },
+                        "lastMessage": { "content": "hi", "imdisplayname": "Ada" }
+                    }]
+                }),
+                json!({ "contentBase64": "abc" }),
+            ]
+            .into(),
+        ),
+        requests: Mutex::new(Vec::new()),
+    }));
+    let mut provider = TeamsOrgLibraryChat::fetch_with_transport(
+        transport.clone(),
+        AccountId("teams-org".into()),
+        "emea",
+        "8:orgid:me",
+    )
+    .await
+    .expect("page");
+    provider
+        .load_profile_photo("19:ada_me@unq.gbl.spaces", "ada-guid")
+        .expect("photo");
+    assert_eq!(
+        provider.supplied_conversation_image("19:ada_me@unq.gbl.spaces"),
+        Some("data:image/jpeg;base64,abc".to_string())
+    );
+    let urls: Vec<String> = transport
+        .0
+        .requests
+        .lock()
+        .unwrap()
+        .iter()
+        .map(|request| request.url.clone())
+        .collect();
+    assert!(
+        urls.iter().any(|url| url.contains("/users/ada-guid/photos/240x240/$value")),
+        "profile photo must fetch the Graph photo, got {urls:?}"
+    );
+}
+
+#[tokio::test]
+async fn org_listing_marks_pinned_muted_and_hidden() {
+    use std::sync::Arc;
+
+    use xbabel_core::{AccountId, ChatProvider};
+    use xbabel_teams::org_chat::TeamsOrgLibraryChat;
+
+    #[derive(Clone)]
+    struct Shared(Arc<Canned>);
+
+    impl MessageTransport for Shared {
+        async fn send(&self, request: Request) -> ChatResult<ApiResponse> {
+            self.0.requests.lock().unwrap().push(request.clone());
+            Ok(ApiResponse {
+                status: 200,
+                body: self.0.answers.lock().unwrap().pop_front().unwrap_or(json!({})),
+                retry_after: None,
+            })
+        }
+    }
+
+    let row = |id: &str, extra: Value| {
+        let mut conversation = json!({
+            "id": id,
+            "threadProperties": { "productThreadType": "OneToOneChat", "topic": id },
+            "lastMessage": { "content": "hi", "imdisplayname": "Ada" }
+        });
+        if let (Some(map), Some(Value::Object(extra))) =
+            (conversation.as_object_mut(), Some(extra))
+        {
+            for (key, value) in extra {
+                map.insert(key, value);
+            }
+        }
+        conversation
+    };
+    let transport = Shared(Arc::new(Canned {
+        answers: Mutex::new(
+            vec![json!({
+                "conversations": [
+                    row("19:pin_me@unq.gbl.spaces", json!({"properties": {"favorite": "true"}})),
+                    row("19:mute_me@unq.gbl.spaces", json!({"properties": {"alerts": "off"}})),
+                    row("19:hide_me@unq.gbl.spaces", json!({"isHidden": true}))
+                ]
+            })]
+            .into(),
+        ),
+        requests: Mutex::new(Vec::new()),
+    }));
+    let provider = TeamsOrgLibraryChat::fetch_with_transport(
+        transport,
+        AccountId("teams-org".into()),
+        "emea",
+        "8:orgid:me",
+    )
+    .await
+    .expect("page");
+    assert!(provider.conversation_pinned("19:pin_me@unq.gbl.spaces"));
+    assert!(provider.conversation_muted("19:mute_me@unq.gbl.spaces"));
+    assert!(provider.conversation_hidden("19:hide_me@unq.gbl.spaces"));
+    assert!(!provider.conversation_pinned("19:mute_me@unq.gbl.spaces"));
+}
+
+#[tokio::test]
+async fn org_live_read_receipts_read_the_horizons() {
+    use std::sync::Arc;
+
+    use xbabel_core::{AccountId, ChatProvider};
+    use xbabel_teams::org_chat::TeamsOrgLibraryChat;
+
+    #[derive(Clone)]
+    struct Shared(Arc<Canned>);
+
+    impl MessageTransport for Shared {
+        async fn send(&self, request: Request) -> ChatResult<ApiResponse> {
+            self.0.requests.lock().unwrap().push(request.clone());
+            Ok(ApiResponse {
+                status: 200,
+                body: self.0.answers.lock().unwrap().pop_front().unwrap_or(json!({})),
+                retry_after: None,
+            })
+        }
+    }
+
+    let transport = Shared(Arc::new(Canned {
+        answers: Mutex::new(
+            vec![
+                json!({
+                    "conversations": [{
+                        "id": "19:ada_me@unq.gbl.spaces",
+                        "threadProperties": { "productThreadType": "OneToOneChat", "topic": "Ada" },
+                        "lastMessage": { "content": "hi", "imdisplayname": "Ada" }
+                    }]
+                }),
+                json!({
+                    "consumptionhorizons": [{
+                        "id": "8:orgid:ada",
+                        "consumptionhorizon": "1000;2000;9"
+                    }]
+                }),
+            ]
+            .into(),
+        ),
+        requests: Mutex::new(Vec::new()),
+    }));
+    let provider = TeamsOrgLibraryChat::fetch_with_transport(
+        transport.clone(),
+        AccountId("teams-org".into()),
+        "emea",
+        "8:orgid:me",
+    )
+    .await
+    .expect("page");
+    let receipts = provider
+        .read_receipts("19:ada_me@unq.gbl.spaces")
+        .expect("receipts");
+    assert_eq!(receipts.len(), 1);
+    assert_eq!(receipts[0].reader_id, "ada");
+    assert_eq!(receipts[0].message_id, "9");
+    let urls: Vec<String> = transport
+        .0
+        .requests
+        .lock()
+        .unwrap()
+        .iter()
+        .map(|request| request.url.clone())
+        .collect();
+    assert!(
+        urls.iter().any(|url| url.contains("consumptionhorizons")),
+        "live receipts must read the horizons, got {urls:?}"
+    );
+}
+
+#[tokio::test]
+async fn org_live_reply_posts_the_message_reference() {
+    use std::sync::Arc;
+
+    use xbabel_core::{AccountId, ChatProvider};
+    use xbabel_teams::org_chat::TeamsOrgLibraryChat;
+
+    #[derive(Clone)]
+    struct Shared(Arc<Canned>);
+
+    impl MessageTransport for Shared {
+        async fn send(&self, request: Request) -> ChatResult<ApiResponse> {
+            self.0.requests.lock().unwrap().push(request.clone());
+            Ok(ApiResponse {
+                status: 200,
+                body: self.0.answers.lock().unwrap().pop_front().unwrap_or(json!({})),
+                retry_after: None,
+            })
+        }
+    }
+
+    let transport = Shared(Arc::new(Canned {
+        answers: Mutex::new(
+            vec![
+                json!({
+                    "conversations": [{
+                        "id": "19:ada_me@unq.gbl.spaces",
+                        "threadProperties": { "productThreadType": "OneToOneChat", "topic": "Ada" },
+                        "lastMessage": { "content": "hi", "imdisplayname": "Ada" }
+                    }]
+                }),
+                json!({ "OriginalArrivalTime": "1000" }),
+            ]
+            .into(),
+        ),
+        requests: Mutex::new(Vec::new()),
+    }));
+    let mut provider = TeamsOrgLibraryChat::fetch_with_transport(
+        transport.clone(),
+        AccountId("teams-org".into()),
+        "emea",
+        "8:orgid:me",
+    )
+    .await
+    .expect("page");
+    provider
+        .send_reply("19:ada_me@unq.gbl.spaces", "yes", "9", "earlier")
+        .expect("reply");
+    let bodies: Vec<Value> = transport
+        .0
+        .requests
+        .lock()
+        .unwrap()
+        .iter()
+        .filter_map(|request| request.body.clone())
+        .collect();
+    let quoted = bodies.iter().any(|body| {
+        body["attachments"]
+            .as_array()
+            .is_some_and(|items| {
+                items.iter().any(|item| {
+                    item["contentType"].as_str() == Some("messageReference")
+                        && item["id"].as_str() == Some("9")
+                })
+            })
+    });
+    assert!(quoted, "reply must post a messageReference, got {bodies:?}");
+}
+
+#[tokio::test]
+async fn org_live_link_preview_reads_the_title() {
+    use std::sync::Arc;
+
+    use xbabel_core::{AccountId, ChatProvider};
+    use xbabel_teams::org_chat::TeamsOrgLibraryChat;
+
+    #[derive(Clone)]
+    struct Shared(Arc<Canned>);
+
+    impl MessageTransport for Shared {
+        async fn send(&self, request: Request) -> ChatResult<ApiResponse> {
+            self.0.requests.lock().unwrap().push(request.clone());
+            Ok(ApiResponse {
+                status: 200,
+                body: self.0.answers.lock().unwrap().pop_front().unwrap_or(json!({})),
+                retry_after: None,
+            })
+        }
+    }
+
+    let transport = Shared(Arc::new(Canned {
+        answers: Mutex::new(
+            vec![
+                json!({
+                    "conversations": [{
+                        "id": "19:ada_me@unq.gbl.spaces",
+                        "threadProperties": { "productThreadType": "OneToOneChat", "topic": "Ada" },
+                        "lastMessage": { "content": "hi", "imdisplayname": "Ada" }
+                    }]
+                }),
+                json!({
+                    "target_url": "https://example.test/a",
+                    "title": "Example"
+                }),
+            ]
+            .into(),
+        ),
+        requests: Mutex::new(Vec::new()),
+    }));
+    let provider = TeamsOrgLibraryChat::fetch_with_transport(
+        transport.clone(),
+        AccountId("teams-org".into()),
+        "emea",
+        "8:orgid:me",
+    )
+    .await
+    .expect("page");
+    let title = provider
+        .preview_link("https://example.test/a")
+        .expect("preview");
+    assert_eq!(title, "Example");
+    let urls: Vec<String> = transport
+        .0
+        .requests
+        .lock()
+        .unwrap()
+        .iter()
+        .map(|request| request.url.clone())
+        .collect();
+    assert!(
+        urls.iter().any(|url| url.contains("/urlp/v1/url/info")),
+        "link preview must call urlp, got {urls:?}"
     );
 }

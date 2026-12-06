@@ -34,6 +34,7 @@ fn get_thread_messages_returns_latest_line_from_conversation_cache() {
             title: "Ada".into(),
             unread_count: 1,
             latest_line: "Ship on Friday".into(),
+            latest_from_self: false,
             presence: None,
             direct_participant_email: None,
             direct_participant_id: None,

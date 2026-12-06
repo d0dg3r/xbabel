@@ -954,6 +954,7 @@ fn row_to_conversation(row: &rusqlite::Row<'_>) -> rusqlite::Result<Conversation
         title: row.get(4)?,
         unread_count: row.get(5)?,
         latest_line: row.get(6)?,
+        latest_from_self: false,
         presence: row
             .get::<_, Option<String>>(7)?
             .as_deref()

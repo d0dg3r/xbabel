@@ -224,6 +224,37 @@ async fn gif_on_org_conversation_message_appears_as_part() {
 }
 
 #[tokio::test]
+async fn inline_image_on_org_message_becomes_an_image_part() {
+    let transport = Canned {
+        answers: Mutex::new(
+            vec![json!({
+                "messages": [{
+                    "id": "6001",
+                    "content": "<img src=\"https://eu-prod.asyncgw.teams.microsoft.com/v1/objects/abc/views/imgo\" alt=\"photo\">",
+                    "messagetype": "RichText/Html",
+                    "properties": {}
+                }],
+                "_metadata": {}
+            })]
+            .into(),
+        ),
+        requests: Mutex::new(Vec::new()),
+    };
+
+    let lines = latest_org_messages(&transport, "19:ada_me@unq.gbl.spaces", "emea")
+        .await
+        .expect("latest Org messages");
+
+    assert_eq!(
+        lines[0].parts,
+        vec![MessagePart::Image {
+            url: "https://eu-prod.asyncgw.teams.microsoft.com/v1/objects/abc/views/imgo".into(),
+            alt: "photo".into(),
+        }]
+    );
+}
+
+#[tokio::test]
 async fn adds_reaction_on_org_conversation_via_chatsvc() {
     let transport = Canned {
         answers: Mutex::new(vec![json!({})].into()),
@@ -502,6 +533,7 @@ fn org_library_chat_provider_sends_gif_into_open_conversation() {
             title: "Ada".into(),
             unread_count: 0,
             latest_line: String::new(),
+            latest_from_self: false,
             presence: None,
             direct_participant_email: None,
             direct_participant_id: None,

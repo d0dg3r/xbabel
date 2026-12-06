@@ -312,6 +312,7 @@ impl ChatProvider for TalkHttpChatProvider {
                 title,
                 unread_count: room.unread.max(0) as u32,
                 latest_line,
+                latest_from_self: false,
                 presence: None,
                 direct_participant_email: None,
                 direct_participant_id: None,

@@ -40,5 +40,6 @@ Current specs:
 - [Tray Window](tray-window/spec.md)
 - [Personen](people/spec.md)
 - [Chats, Groups, and Channels](chats-groups-channels/spec.md)
+- [Teams-Parität](teams-parity/spec.md)
 
 See [docs/agents/issue-tracker.md](../agents/issue-tracker.md) for status conventions.

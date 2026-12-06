@@ -1324,6 +1324,7 @@ mod tests {
                 title: "C".repeat(len),
                 unread_count: 0,
                 latest_line: String::new(),
+                latest_from_self: false,
                 presence: None,
                 direct_participant_email: None,
                 direct_participant_id: None,

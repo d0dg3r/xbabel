@@ -505,14 +505,41 @@ impl HubController {
         let mut visible: Vec<&ConversationSummary> = self
             .cached_conversations
             .iter()
-            .filter(|chat| self.context_filter.matches(chat.context))
+            .filter(|chat| {
+                self.context_filter.matches(chat.context) && !self.conversation_is_hidden(chat)
+            })
             .collect();
         visible.sort_by(|left, right| {
-            self.conversation_activity(right)
-                .cmp(&self.conversation_activity(left))
+            self.conversation_is_pinned(right)
+                .cmp(&self.conversation_is_pinned(left))
+                .then_with(|| {
+                    self.conversation_activity(right)
+                        .cmp(&self.conversation_activity(left))
+                })
                 .then_with(|| left.title.cmp(&right.title))
         });
         visible
+    }
+
+    fn conversation_is_pinned(&self, chat: &ConversationSummary) -> bool {
+        self.chat_providers
+            .iter()
+            .find(|provider| provider.account_id() == &chat.account_id)
+            .is_some_and(|provider| provider.conversation_pinned(&chat.id))
+    }
+
+    fn conversation_is_muted(&self, chat: &ConversationSummary) -> bool {
+        self.chat_providers
+            .iter()
+            .find(|provider| provider.account_id() == &chat.account_id)
+            .is_some_and(|provider| provider.conversation_muted(&chat.id))
+    }
+
+    fn conversation_is_hidden(&self, chat: &ConversationSummary) -> bool {
+        self.chat_providers
+            .iter()
+            .find(|provider| provider.account_id() == &chat.account_id)
+            .is_some_and(|provider| provider.conversation_hidden(&chat.id))
     }
 
     fn conversation_activity(&self, chat: &ConversationSummary) -> Option<i64> {
@@ -520,6 +547,18 @@ impl HubController {
             .iter()
             .find(|provider| provider.account_id() == &chat.account_id)
             .and_then(|provider| provider.latest_message_epoch_secs(&chat.id))
+    }
+
+    fn chat_preview(&self, chat: &xbabel_core::ConversationSummary) -> String {
+        let body = chat_list_preview(&chat.latest_line, self.chats_code_block_label());
+        if !chat.latest_from_self || body.is_empty() {
+            return body;
+        }
+        let prefix = match self.interface_language {
+            InterfaceLanguage::German => "Du",
+            InterfaceLanguage::English => "You",
+        };
+        format!("{prefix}: {body}")
     }
 
     /// Chats rows for the active **Context** and triage filter, keeping **Provider** micro-badge and Direct email beside the preview.
@@ -623,7 +662,10 @@ impl HubController {
                     .as_ref()
                     .and_then(|id| {
                         self.live_participant_presence
-                            .get(&(chat.account_id.clone(), id.clone()))
+                            .get(&(
+                                chat.account_id.clone(),
+                                Self::presence_participant_key(id),
+                            ))
                             .copied()
                     })
                     .or(chat.presence);
@@ -644,7 +686,7 @@ impl HubController {
                         .iter()
                         .find(|provider| provider.account_id() == &chat.account_id)
                         .and_then(|provider| provider.supplied_conversation_image(&chat.id)),
-                    preview: chat_list_preview(&chat.latest_line, self.chats_code_block_label()),
+                    preview: self.chat_preview(chat),
                     time: chat_list_time(
                         self.chat_providers
                             .iter()
@@ -1937,8 +1979,12 @@ impl HubController {
                 .and_then(|provider| provider.take_direct_presence())
             {
                 let (participant_id, status) = found;
-                self.live_participant_presence
-                    .insert((account_id.clone(), participant_id), status);
+                let key = (
+                    account_id.clone(),
+                    Self::presence_participant_key(&participant_id),
+                );
+                self.live_participant_presence.insert(key.clone(), status);
+                self.presence_seen.insert(key, (self.presence_clock, false));
                 changed = true;
             }
         }
@@ -1952,9 +1998,15 @@ impl HubController {
             .iter()
             .filter(|chat| chat.kind == ConversationKind::Direct)
             .filter_map(|chat| {
-                let participant_id = chat.direct_participant_id.clone()?;
+                let participant_id =
+                    Self::presence_participant_key(chat.direct_participant_id.as_deref()?);
                 let key = (chat.account_id.clone(), participant_id);
-                (!self.live_participant_presence.contains_key(&key)).then_some(key)
+                let due = match self.presence_seen.get(&key) {
+                    None => true,
+                    Some((seen, false)) => self.presence_clock.saturating_sub(*seen) >= 60,
+                    Some((seen, true)) => self.presence_clock.saturating_sub(*seen) >= 300,
+                };
+                due.then_some(key)
             })
             .collect();
         for (account_id, participant_id) in asks {
@@ -2431,7 +2483,10 @@ impl HubController {
                     .as_ref()
                     .and_then(|id| {
                         self.live_participant_presence
-                            .get(&(chat.account_id.clone(), id.clone()))
+                            .get(&(
+                                chat.account_id.clone(),
+                                Self::presence_participant_key(id),
+                            ))
                             .copied()
                     })
                     .or_else(|| {
@@ -2700,6 +2755,31 @@ impl HubController {
         std::mem::take(&mut self.message_alerts)
     }
 
+    /// Personal listings are polled; there is no push channel.
+    pub fn personal_listing_poll_due(ticks: u64) -> bool {
+        ticks > 0 && ticks.is_multiple_of(8)
+    }
+
+    /// Start a background refresh for Personal Chat providers.
+    pub fn refresh_personal_conversations(&mut self) {
+        let personal: Vec<AccountId> = self
+            .config
+            .accounts
+            .iter()
+            .filter(|account| account.context == ContextKind::Personal)
+            .map(|account| account.id.clone())
+            .collect();
+        for account_id in personal {
+            if let Some(provider) = self
+                .chat_providers
+                .iter()
+                .find(|provider| provider.account_id() == &account_id)
+            {
+                let _ = provider.begin_background_inbox_refresh();
+            }
+        }
+    }
+
     pub fn refresh_live_inbox(&mut self) {
         self.refresh_live_inbox_at(12);
         self.finish_background_inbox_refresh(12);
@@ -2893,6 +2973,35 @@ impl HubController {
 
     pub fn open_conversation(&mut self, conversation_id: &str) -> Result<(), ProviderError> {
         self.open_conversation_of(None, conversation_id)
+    }
+
+    /// Prepend the previous message page on the open Conversation.
+    #[cfg_attr(not(test), allow(dead_code))]
+    pub fn load_older_open_lines(&mut self) -> Result<(), ProviderError> {
+        let Some(conversation_id) = self
+            .open_thread
+            .as_ref()
+            .map(|thread| thread.conversation_id.clone())
+        else {
+            return Err(ProviderError::new("keine offene Conversation"));
+        };
+        let Some(chat) = self.conversation_for(&conversation_id).cloned() else {
+            return Err(ProviderError::new("Conversation nicht gefunden"));
+        };
+        let Some(provider) = self
+            .chat_providers
+            .iter()
+            .find(|provider| provider.account_id() == &chat.account_id)
+        else {
+            return Err(ProviderError::new("Kein Chat-Provider für dieses Konto"));
+        };
+        let older = provider.older_messages(&conversation_id)?;
+        if let Some(thread) = self.open_thread.as_mut() {
+            let mut lines = older;
+            lines.append(&mut thread.lines);
+            thread.lines = lines;
+        }
+        Ok(())
     }
 
     /// Open the **Conversation** `conversation_id` of `account_id` (ids can repeat across Accounts).
@@ -3212,9 +3321,29 @@ impl HubController {
         updates: Vec<xbabel_teams::org_realtime::OrgPresenceUpdate>,
     ) {
         for update in updates {
+            let participant_id = Self::presence_participant_key(&update.participant_id);
+            let key = (account_id.clone(), participant_id);
             self.live_participant_presence
-                .insert((account_id.clone(), update.participant_id), update.status);
+                .insert(key.clone(), update.status);
+            self.presence_seen.insert(key, (self.presence_clock, true));
         }
+    }
+
+    #[cfg_attr(not(test), allow(dead_code))]
+    fn presence_participant_key(participant_id: &str) -> String {
+        if participant_id.starts_with("8:live:") {
+            participant_id.to_string()
+        } else {
+            participant_id
+                .strip_prefix("8:orgid:")
+                .unwrap_or(participant_id)
+                .to_string()
+        }
+    }
+
+    #[cfg(test)]
+    pub fn set_presence_clock(&mut self, now_epoch_secs: i64) {
+        self.presence_clock = now_epoch_secs;
     }
 
     #[cfg_attr(not(test), allow(dead_code))]
@@ -3225,7 +3354,10 @@ impl HubController {
     ) -> Option<PresenceStatus> {
         if let Some(status) = self
             .live_participant_presence
-            .get(&(account_id.clone(), participant_id.to_string()))
+            .get(&(
+                account_id.clone(),
+                Self::presence_participant_key(participant_id),
+            ))
         {
             return Some(*status);
         }
@@ -5151,9 +5283,10 @@ impl HubController {
                 .unwrap_or(0);
             if chat.unread_count > prior_unread {
                 let allowed = self.quiet_allows(chat.context, local_hour);
+                let muted = self.conversation_is_muted(&chat);
                 self.message_alerts.push(HubAlert {
                     badge: true,
-                    sound: self.hub_notification_sound() && allowed,
+                    sound: self.hub_notification_sound() && allowed && !muted,
                     desktop: allowed,
                 });
             }
@@ -5200,9 +5333,10 @@ impl HubController {
                 .unwrap_or(0);
             if chat.unread_count > prior_unread {
                 let allowed = self.quiet_allows(chat.context, local_hour);
+                let muted = self.conversation_is_muted(&chat);
                 self.message_alerts.push(HubAlert {
                     badge: true,
-                    sound: self.hub_notification_sound() && allowed,
+                    sound: self.hub_notification_sound() && allowed && !muted,
                     desktop: allowed,
                 });
             }
@@ -5412,6 +5546,297 @@ mod tests {
 
     use super::*;
 
+    #[test]
+    fn stale_direct_presence_is_requested_again_after_a_minute() {
+        let (mut hub, org) = hub_with_org_call_and_chats();
+        hub.attach_org_library_chat(
+            TeamsOrgLibraryChat::connected(
+                org.clone(),
+                vec![ConversationSummary {
+                    id: "19:ada_me@unq.gbl.spaces".into(),
+                    account_id: org.clone(),
+                    context: ContextKind::Work,
+                    kind: ConversationKind::Direct,
+                    title: "Ada".into(),
+                    unread_count: 0,
+                    latest_line: "hi".into(),
+                    latest_from_self: false,
+                    presence: None,
+                    direct_participant_email: None,
+                    direct_participant_id: Some("ada-guid".into()),
+                }],
+            )
+            .with_canned_direct_presence("ada-guid", PresenceStatus::Available),
+        );
+        hub.refresh_live_inbox();
+        hub.set_presence_clock(1_000);
+        hub.request_missing_direct_presence();
+        assert!(hub.apply_background_direct_presence());
+        hub.set_presence_clock(1_030);
+        hub.request_missing_direct_presence();
+        assert!(
+            !hub.apply_background_direct_presence(),
+            "thirty seconds is still fresh"
+        );
+        hub.set_presence_clock(1_061);
+        hub.request_missing_direct_presence();
+        assert!(hub.apply_background_direct_presence());
+    }
+
+    #[test]
+    fn realtime_org_prefix_paints_the_bare_participant_row() {
+        let (mut hub, org) = hub_with_org_call_and_chats();
+        hub.attach_org_library_chat(TeamsOrgLibraryChat::connected(
+            org.clone(),
+            vec![ConversationSummary {
+                id: "19:ada_me@unq.gbl.spaces".into(),
+                account_id: org.clone(),
+                context: ContextKind::Work,
+                kind: ConversationKind::Direct,
+                title: "Ada".into(),
+                unread_count: 0,
+                latest_line: "hi".into(),
+                latest_from_self: false,
+                presence: None,
+                direct_participant_email: None,
+                direct_participant_id: Some("ada-guid".into()),
+            }],
+        ));
+        hub.refresh_live_inbox();
+        hub.set_context_filter(ContextFilter::Work);
+        hub.apply_org_presence(
+            &org,
+            vec![xbabel_teams::org_realtime::OrgPresenceUpdate {
+                participant_id: "8:orgid:ada-guid".into(),
+                status: PresenceStatus::InCall,
+            }],
+        );
+        let row = hub
+            .chat_list_rows()
+            .into_iter()
+            .find(|row| row.title == "Ada")
+            .expect("ada");
+        assert_eq!(row.presence, Some(PresenceStatus::InCall));
+    }
+
+    #[test]
+    fn loading_older_lines_prepends_them() {
+        let (mut hub, org) = hub_with_org_call_and_chats();
+        hub.attach_org_library_chat(
+            TeamsOrgLibraryChat::connected(
+                org,
+                vec![ConversationSummary {
+                    id: "19:ada_me@unq.gbl.spaces".into(),
+                    account_id: AccountId("teams-org".into()),
+                    context: ContextKind::Work,
+                    kind: ConversationKind::Direct,
+                    title: "Ada".into(),
+                    unread_count: 0,
+                    latest_line: "hi".into(),
+                    latest_from_self: false,
+                    presence: None,
+                    direct_participant_email: None,
+                    direct_participant_id: None,
+                }],
+            )
+            .with_conversation_messages(
+                "19:ada_me@unq.gbl.spaces",
+                vec![ChatLine::plain("2", "new")],
+                2000,
+            )
+            .with_older_page(
+                "19:ada_me@unq.gbl.spaces",
+                vec![ChatLine::plain("1", "old")],
+            ),
+        );
+        hub.refresh_live_inbox();
+        hub.open_conversation("19:ada_me@unq.gbl.spaces")
+            .expect("open");
+        hub.load_older_open_lines().expect("older");
+        let bodies: Vec<_> = hub
+            .open_thread()
+            .expect("open")
+            .lines
+            .iter()
+            .map(|line| line.body.as_str())
+            .collect();
+        assert_eq!(bodies, ["old", "new"]);
+    }
+
+    #[test]
+    fn personal_listing_polls_every_eight_seconds() {
+        assert!(!HubController::personal_listing_poll_due(0));
+        assert!(!HubController::personal_listing_poll_due(7));
+        assert!(HubController::personal_listing_poll_due(8));
+        assert!(HubController::personal_listing_poll_due(16));
+    }
+
+    #[test]
+    fn personal_unread_growth_raises_a_desktop_alert() {
+        use xbabel_core::{ConversationKind, ConversationSummary};
+        use xbabel_teams::personal_chat::TeamsPersonalLibraryChat;
+
+        let (mut hub, _org, personal) = hub_with_org_and_personal_directory();
+        let conversation_id = "19:me-personal_mia-personal@unq.gbl.spaces";
+        let row = |unread: u32| ConversationSummary {
+            id: conversation_id.into(),
+            account_id: personal.clone(),
+            context: ContextKind::Personal,
+            kind: ConversationKind::Direct,
+            title: "Mia Keller".into(),
+            unread_count: unread,
+            latest_line: "hi".into(),
+            latest_from_self: false,
+            presence: None,
+            direct_participant_email: None,
+            direct_participant_id: None,
+        };
+        let chat = TeamsPersonalLibraryChat::connected(personal.clone(), vec![row(0)]);
+        hub.attach_personal_library_chat(chat.clone());
+        hub.refresh_live_inbox();
+        let _ = hub.take_message_alerts();
+        chat.stage_background_listing(vec![row(1)]);
+        hub.apply_background_inbox_refresh(12);
+        assert!(
+            hub.take_message_alerts()
+                .iter()
+                .any(|alert| alert.desktop),
+            "a Personal unread increase raises a desktop notice"
+        );
+    }
+
+    #[test]
+    fn list_preview_prefixes_my_last_line() {
+        let org = AccountId("teams-org".into());
+        let config = HubConfig {
+            accounts: vec![AccountConfig {
+                id: org.clone(),
+                display_name: "Arbeit".into(),
+                provider: ProviderKind::TeamsOrg,
+                context: ContextKind::Work,
+            }],
+            ..HubConfig::default()
+        };
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(config, Box::new(store)).expect("boot");
+        hub.set_context_filter(ContextFilter::Work);
+        hub.attach_org_library_chat(TeamsOrgLibraryChat::connected(
+            org.clone(),
+            vec![ConversationSummary {
+                id: "19:ada_me@unq.gbl.spaces".into(),
+                account_id: org,
+                context: ContextKind::Work,
+                kind: ConversationKind::Direct,
+                title: "Ada".into(),
+                unread_count: 0,
+                latest_line: "hi".into(),
+                latest_from_self: true,
+                presence: None,
+                direct_participant_email: None,
+                direct_participant_id: None,
+            }],
+        ));
+        hub.refresh_live_inbox();
+        let row = hub
+            .chat_list_rows()
+            .into_iter()
+            .find(|row| row.title == "Ada")
+            .expect("ada");
+        assert_eq!(row.preview, "Du: hi");
+    }
+
+    #[test]
+    fn hidden_conversation_leaves_the_list_and_pinned_sorts_first() {
+        let org = AccountId("teams-org".into());
+        let row = |id: &str, title: &str| ConversationSummary {
+            id: id.into(),
+            account_id: org.clone(),
+            context: ContextKind::Work,
+            kind: ConversationKind::Direct,
+            title: title.into(),
+            unread_count: 0,
+            latest_line: String::new(),
+            latest_from_self: false,
+            presence: None,
+            direct_participant_email: None,
+            direct_participant_id: None,
+        };
+        let config = HubConfig {
+            accounts: vec![AccountConfig {
+                id: org.clone(),
+                display_name: "Arbeit".into(),
+                provider: ProviderKind::TeamsOrg,
+                context: ContextKind::Work,
+            }],
+            ..HubConfig::default()
+        };
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(config, Box::new(store)).expect("boot");
+        hub.set_context_filter(ContextFilter::Work);
+        hub.attach_org_library_chat(
+            TeamsOrgLibraryChat::connected(
+                org.clone(),
+                vec![
+                    row("19:zed_me@unq.gbl.spaces", "Zed"),
+                    row("19:ada_me@unq.gbl.spaces", "Ada"),
+                    row("19:hide_me@unq.gbl.spaces", "Hidden"),
+                ],
+            )
+            .with_list_flags(vec![
+                ("19:zed_me@unq.gbl.spaces".into(), true, false, false),
+                ("19:hide_me@unq.gbl.spaces".into(), false, false, true),
+            ]),
+        );
+        hub.refresh_live_inbox();
+        let titles: Vec<_> = hub
+            .visible_conversations()
+            .into_iter()
+            .map(|chat| chat.title.as_str())
+            .collect();
+        assert_eq!(titles, ["Zed", "Ada"]);
+    }
+
+    #[test]
+    fn muted_conversation_growth_raises_no_sound() {
+        let org = AccountId("teams-org".into());
+        let row = |unread: u32| ConversationSummary {
+            id: "19:ada_me@unq.gbl.spaces".into(),
+            account_id: org.clone(),
+            context: ContextKind::Work,
+            kind: ConversationKind::Direct,
+            title: "Ada".into(),
+            unread_count: unread,
+            latest_line: "hi".into(),
+            latest_from_self: false,
+            presence: None,
+            direct_participant_email: None,
+            direct_participant_id: None,
+        };
+        let config = HubConfig {
+            accounts: vec![AccountConfig {
+                id: org.clone(),
+                display_name: "Arbeit".into(),
+                provider: ProviderKind::TeamsOrg,
+                context: ContextKind::Work,
+            }],
+            ..HubConfig::default()
+        };
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(config, Box::new(store)).expect("boot");
+        let flags = vec![("19:ada_me@unq.gbl.spaces".into(), false, true, false)];
+        hub.attach_org_library_chat(
+            TeamsOrgLibraryChat::connected(org.clone(), vec![row(0)]).with_list_flags(flags.clone()),
+        );
+        hub.refresh_live_inbox();
+        let _ = hub.take_message_alerts();
+        hub.attach_org_library_chat(
+            TeamsOrgLibraryChat::connected(org.clone(), vec![row(1)]).with_list_flags(flags),
+        );
+        hub.refresh_live_inbox();
+        let alerts = hub.take_message_alerts();
+        assert!(alerts.iter().any(|alert| alert.desktop && !alert.sound));
+    }
+
     fn hub_with_org_call_and_chats() -> (HubController, AccountId) {
         let org = AccountId("teams-org".into());
         let config = HubConfig {
@@ -5437,6 +5862,7 @@ mod tests {
                         title: "Ada".into(),
                         unread_count: 0,
                         latest_line: "hi".into(),
+                        latest_from_self: false,
                         presence: None,
                         direct_participant_email: None,
                         direct_participant_id: None,
@@ -5449,6 +5875,7 @@ mod tests {
                         title: "Bob".into(),
                         unread_count: 0,
                         latest_line: "hey".into(),
+                        latest_from_self: false,
                         presence: None,
                         direct_participant_email: None,
                         direct_participant_id: None,
@@ -5467,6 +5894,43 @@ mod tests {
         ));
         hub.refresh_live_inbox();
         (hub, org)
+    }
+
+    #[test]
+    fn rejected_send_sets_the_chat_error_and_keeps_the_line_unsent() {
+        let (mut hub, org) = hub_with_org_call_and_chats();
+        hub.attach_org_library_chat(
+            TeamsOrgLibraryChat::connected(
+                org.clone(),
+                vec![ConversationSummary {
+                    id: "19:ada_me@unq.gbl.spaces".into(),
+                    account_id: org.clone(),
+                    context: ContextKind::Work,
+                    kind: ConversationKind::Direct,
+                    title: "Ada".into(),
+                    unread_count: 0,
+                    latest_line: "hi".into(),
+                    latest_from_self: false,
+                    presence: None,
+                    direct_participant_email: None,
+                    direct_participant_id: None,
+                }],
+            )
+            .with_send_error("post failed"),
+        );
+        hub.refresh_live_inbox();
+        hub.note_live_session(org, 9222);
+        let draft = "ping an gb";
+        let err = hub
+            .send_conversation_text("19:ada_me@unq.gbl.spaces", draft)
+            .expect_err("rejected send");
+        assert_eq!(err.message, "post failed");
+        assert_eq!(hub.chat_error(), Some("post failed"));
+        assert!(
+            hub.open_thread()
+                .is_none_or(|thread| thread.lines.iter().all(|line| line.body != draft)),
+            "a rejected send must leave {draft:?} out of the transcript"
+        );
     }
 
     #[test]
@@ -5691,6 +6155,7 @@ mod tests {
                 title: "Ada".into(),
                 unread_count: 0,
                 latest_line: "hi".into(),
+                latest_from_self: false,
                 presence: None,
                 direct_participant_email: Some("ada@contoso.example".into()),
                 direct_participant_id: Some("ada-guid".into()),
@@ -5722,6 +6187,7 @@ mod tests {
             title: "Ada".into(),
             unread_count: 0,
             latest_line: "hi".into(),
+            latest_from_self: false,
             presence: None,
             direct_participant_email: Some("ada@contoso.example".into()),
             direct_participant_id: Some("ada-guid".into()),
@@ -5734,6 +6200,7 @@ mod tests {
             title: "Ben".into(),
             unread_count: 0,
             latest_line: "hi".into(),
+            latest_from_self: false,
             presence: None,
             direct_participant_email: Some("ben@contoso.example".into()),
             direct_participant_id: Some("ben-guid".into()),
@@ -6638,6 +7105,7 @@ mod tests {
                     title: "Mia Keller".into(),
                     unread_count: 0,
                     latest_line: "hi".into(),
+                    latest_from_self: false,
                     presence: None,
                     direct_participant_email: None,
                     direct_participant_id: None,
@@ -6688,6 +7156,7 @@ mod tests {
             title: "Notizen".into(),
             unread_count: 0,
             latest_line: String::new(),
+            latest_from_self: false,
             presence: None,
             direct_participant_email: None,
             direct_participant_id: None,
@@ -6740,6 +7209,7 @@ mod tests {
             title: "Notizen".into(),
             unread_count: 0,
             latest_line: String::new(),
+            latest_from_self: false,
             presence: None,
             direct_participant_email: None,
             direct_participant_id: None,
@@ -6780,6 +7250,7 @@ mod tests {
             title: "Notizen".into(),
             unread_count: 0,
             latest_line: String::new(),
+            latest_from_self: false,
             presence: None,
             direct_participant_email: None,
             direct_participant_id: None,
@@ -6825,6 +7296,7 @@ mod tests {
                 title: "Mia Keller".into(),
                 unread_count: 0,
                 latest_line: "hi".into(),
+                latest_from_self: false,
                 presence: None,
                 direct_participant_email: None,
                 direct_participant_id: None,
@@ -6856,6 +7328,7 @@ mod tests {
                     title: "Mia Keller".into(),
                     unread_count: 0,
                     latest_line: "hi".into(),
+                    latest_from_self: false,
                     presence: None,
                     direct_participant_email: None,
                     direct_participant_id: None,
@@ -6903,6 +7376,7 @@ mod tests {
                     title: "Familie".into(),
                     unread_count: 0,
                     latest_line: "hi".into(),
+                    latest_from_self: false,
                     presence: None,
                     direct_participant_email: None,
                     direct_participant_id: None,
@@ -8261,6 +8735,7 @@ mod tests {
                         title: "Ada".into(),
                         unread_count: 0,
                         latest_line: "theirs".into(),
+                        latest_from_self: false,
                         presence: None,
                         direct_participant_email: None,
                         direct_participant_id: None,
@@ -8273,6 +8748,7 @@ mod tests {
                         title: "Familie".into(),
                         unread_count: 0,
                         latest_line: "mine".into(),
+                        latest_from_self: false,
                         presence: None,
                         direct_participant_email: None,
                         direct_participant_id: None,
@@ -8358,6 +8834,7 @@ mod tests {
                     title: "Ada".into(),
                     unread_count: 0,
                     latest_line: "See this".into(),
+                    latest_from_self: false,
                     presence: None,
                     direct_participant_email: None,
                     direct_participant_id: None,
@@ -8557,6 +9034,7 @@ mod tests {
             title: "Ada Lovelace".into(),
             unread_count: 1,
             latest_line: "Ship the hub".into(),
+            latest_from_self: false,
             presence: None,
             direct_participant_email: Some("ada@example.com".into()),
             direct_participant_id: None,
@@ -8610,6 +9088,7 @@ mod tests {
                 title: title.into(),
                 unread_count: 0,
                 latest_line: String::new(),
+                latest_from_self: false,
                 presence: None,
                 direct_participant_email: None,
                 direct_participant_id: None,
@@ -9164,6 +9643,7 @@ mod tests {
                 title: "Sprint".into(),
                 unread_count: 0,
                 latest_line: String::new(),
+                latest_from_self: false,
                 presence: None,
                 direct_participant_email: None,
                 direct_participant_id: None,
@@ -9201,6 +9681,7 @@ mod tests {
                 title: "Ada Lovelace".into(),
                 unread_count: 0,
                 latest_line: "Ship the hub".into(),
+                latest_from_self: false,
                 presence: None,
                 direct_participant_email: None,
                 direct_participant_id: None,
@@ -9238,6 +9719,7 @@ mod tests {
                 title: "Ada Lovelace".into(),
                 unread_count: 0,
                 latest_line: "Ship the hub".into(),
+                latest_from_self: false,
                 presence: None,
                 direct_participant_email: None,
                 direct_participant_id: None,
@@ -9275,6 +9757,7 @@ mod tests {
                 title: "Ada Lovelace".into(),
                 unread_count: 0,
                 latest_line: "Ship the hub".into(),
+                latest_from_self: false,
                 presence: None,
                 direct_participant_email: None,
                 direct_participant_id: None,
@@ -9313,6 +9796,7 @@ mod tests {
                 title: "Ada Lovelace".into(),
                 unread_count: 0,
                 latest_line: raw.into(),
+                latest_from_self: false,
                 presence: None,
                 direct_participant_email: Some("ada@example.com".into()),
                 direct_participant_id: None,
@@ -9351,6 +9835,7 @@ mod tests {
                 title: "Ada Lovelace".into(),
                 unread_count: 0,
                 latest_line: raw.into(),
+                latest_from_self: false,
                 presence: None,
                 direct_participant_email: None,
                 direct_participant_id: None,
@@ -9394,6 +9879,7 @@ mod tests {
                 title: "Ada Lovelace".into(),
                 unread_count: 0,
                 latest_line: "Ship the hub".into(),
+                latest_from_self: false,
                 presence: None,
                 direct_participant_email: Some("ada@example.com".into()),
                 direct_participant_id: None,
@@ -9435,6 +9921,7 @@ mod tests {
                 title: "Ada Lovelace".into(),
                 unread_count: 0,
                 latest_line: "```\nprint(1)\n```\n".into(),
+                latest_from_self: false,
                 presence: None,
                 direct_participant_email: Some("ada@example.com".into()),
                 direct_participant_id: None,
@@ -9672,6 +10159,7 @@ mod tests {
                 title: "Anna Berg".into(),
                 unread_count: 2,
                 latest_line: "@joe bitte prüfen".into(),
+                latest_from_self: false,
                 presence: Some(PresenceStatus::Available),
                 direct_participant_email: Some("anna@acme.test".into()),
                 direct_participant_id: None,
@@ -9684,6 +10172,7 @@ mod tests {
                 title: "Ben Klein".into(),
                 unread_count: 1,
                 latest_line: "Mail an ben@acme.test raus".into(),
+                latest_from_self: false,
                 presence: Some(PresenceStatus::Busy),
                 direct_participant_email: Some("ben@acme.test".into()),
                 direct_participant_id: None,
@@ -9696,6 +10185,7 @@ mod tests {
                 title: "Clara Privat".into(),
                 unread_count: 0,
                 latest_line: "Bis heute Abend".into(),
+                latest_from_self: false,
                 presence: None,
                 direct_participant_email: None,
                 direct_participant_id: None,
@@ -9762,6 +10252,7 @@ mod tests {
                 title: "Anna Berg".into(),
                 unread_count: 2,
                 latest_line: "@joe Release-Checklist fertig".into(),
+                latest_from_self: false,
                 presence: None,
                 direct_participant_email: Some("anna@acme.test".into()),
                 direct_participant_id: None,
@@ -9774,6 +10265,7 @@ mod tests {
                 title: "Ben Klein".into(),
                 unread_count: 1,
                 latest_line: "Kaffee um 14 Uhr?".into(),
+                latest_from_self: false,
                 presence: None,
                 direct_participant_email: Some("ben@acme.test".into()),
                 direct_participant_id: None,
@@ -9830,6 +10322,7 @@ mod tests {
                 title: "Anna".into(),
                 unread_count: 1,
                 latest_line: "Hallo".into(),
+                latest_from_self: false,
                 presence: None,
                 direct_participant_email: None,
                 direct_participant_id: None,
@@ -9842,6 +10335,7 @@ mod tests {
                 title: "Ben".into(),
                 unread_count: 0,
                 latest_line: "Read".into(),
+                latest_from_self: false,
                 presence: None,
                 direct_participant_email: None,
                 direct_participant_id: None,
@@ -9854,6 +10348,7 @@ mod tests {
                 title: "Clara".into(),
                 unread_count: 2,
                 latest_line: "Neu".into(),
+                latest_from_self: false,
                 presence: None,
                 direct_participant_email: None,
                 direct_participant_id: None,
@@ -9897,6 +10392,7 @@ mod tests {
             title: "Anna".into(),
             unread_count: 0,
             latest_line: "Hi".into(),
+            latest_from_self: false,
             presence: None,
             direct_participant_email: None,
             direct_participant_id: None,
@@ -10089,6 +10585,7 @@ mod tests {
             title: "Mara Vance".into(),
             unread_count: 3,
             latest_line: "@joe Deploy läuft".into(),
+            latest_from_self: false,
             presence: Some(PresenceStatus::Available),
             direct_participant_email: Some("mara@acme.test".into()),
             direct_participant_id: None,
@@ -10130,6 +10627,7 @@ mod tests {
             title: "Mara Vance".into(),
             unread_count: 0,
             latest_line: "ok".into(),
+            latest_from_self: false,
             presence: None,
             direct_participant_email: None,
             direct_participant_id: None,
@@ -10187,6 +10685,7 @@ mod tests {
             title: "Mara Vance".into(),
             unread_count: 0,
             latest_line: "ok".into(),
+            latest_from_self: false,
             presence: None,
             direct_participant_email: None,
             direct_participant_id: None,
@@ -10235,6 +10734,7 @@ mod tests {
             title: "Mara Vance".into(),
             unread_count: 0,
             latest_line: "hi".into(),
+            latest_from_self: false,
             presence: Some(PresenceStatus::InCall),
             direct_participant_email: None,
             direct_participant_id: None,
@@ -10267,6 +10767,7 @@ mod tests {
             title: "Mara Lindner".into(),
             unread_count: 0,
             latest_line: "hi".into(),
+            latest_from_self: false,
             presence: Some(PresenceStatus::InCall),
             direct_participant_email: None,
             direct_participant_id: None,
@@ -10730,6 +11231,7 @@ mod tests {
             title: "Mara Lindner".into(),
             unread_count: 0,
             latest_line: "Bis gleich".into(),
+            latest_from_self: false,
             presence: Some(PresenceStatus::Available),
             direct_participant_email: Some("mara@acme.example".into()),
             direct_participant_id: None,
@@ -10854,6 +11356,7 @@ mod tests {
                     title: "Mia Keller".into(),
                     unread_count: 0,
                     latest_line: "hi".into(),
+                    latest_from_self: false,
                     presence: None,
                     direct_participant_email: Some("mia@example.test".into()),
                     direct_participant_id: None,
@@ -10907,6 +11410,7 @@ mod tests {
             title: "Mara Lindner".into(),
             unread_count: 0,
             latest_line: "Hallo".into(),
+            latest_from_self: false,
             presence: None,
             direct_participant_email: Some("mara@acme.example".into()),
             direct_participant_id: None,
@@ -12438,6 +12942,7 @@ mod tests {
             title: id.into(),
             unread_count,
             latest_line: String::new(),
+            latest_from_self: false,
             presence: None,
             direct_participant_email: None,
             direct_participant_id: None,

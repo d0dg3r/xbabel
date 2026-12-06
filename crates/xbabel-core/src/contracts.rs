@@ -131,13 +131,59 @@ pub trait ChatProvider {
         None
     }
 
+    /// Listing flags from the Provider. Defaults leave every Conversation visible and unmuted.
+    fn conversation_pinned(&self, _conversation_id: &str) -> bool {
+        false
+    }
+
+    fn conversation_muted(&self, _conversation_id: &str) -> bool {
+        false
+    }
+
+    fn conversation_hidden(&self, _conversation_id: &str) -> bool {
+        false
+    }
+
     /// Epoch seconds of the latest message, when the Provider already has that time.
     fn latest_message_epoch_secs(&self, _conversation_id: &str) -> Option<i64> {
         None
     }
 
     fn latest_messages(&self, conversation_id: &str) -> Result<Vec<ChatLine>, ProviderError>;
+
+    /// Lines older than the current page. Defaults to unsupported.
+    fn older_messages(&self, _conversation_id: &str) -> Result<Vec<ChatLine>, ProviderError> {
+        Err(ProviderError::unsupported("older_messages"))
+    }
     fn send_text(&mut self, conversation_id: &str, text: &str) -> Result<(), ProviderError>;
+
+    /// Post text that names one person. Defaults to unsupported.
+    fn send_mention(
+        &mut self,
+        _conversation_id: &str,
+        _text: &str,
+        _mention_mri: &str,
+        _mention_name: &str,
+    ) -> Result<(), ProviderError> {
+        Err(ProviderError::unsupported("send_mention"))
+    }
+
+    /// Post a reply that quotes one earlier message. Defaults to unsupported.
+    fn send_reply(
+        &mut self,
+        _conversation_id: &str,
+        _text: &str,
+        _quoted_message_id: &str,
+        _quoted_preview: &str,
+    ) -> Result<(), ProviderError> {
+        Err(ProviderError::unsupported("send_reply"))
+    }
+
+    /// Title of a link preview. Defaults to unsupported.
+    fn preview_link(&self, _url: &str) -> Result<String, ProviderError> {
+        Err(ProviderError::unsupported("preview_link"))
+    }
+
     fn mark_read(&mut self, conversation_id: &str) -> Result<(), ProviderError>;
 
     /// Org **Channel** list beside **Conversation**s. Defaults to Unsupported.

@@ -626,6 +626,9 @@ impl XbabelHubView {
                         let inbox_changed =
                             view.hub.apply_background_inbox_refresh(now.hour() as u8);
                         let directory_changed = view.hub.apply_background_directory_search();
+                        if HubController::personal_listing_poll_due(ticks) {
+                            view.hub.refresh_personal_conversations();
+                        }
                         view.hub.request_missing_direct_presence();
                         let presence_changed = view.hub.apply_background_direct_presence();
                         if inbox_changed || directory_changed || presence_changed {

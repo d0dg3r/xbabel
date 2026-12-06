@@ -31,6 +31,7 @@ fn summary(id: &str, kind: ConversationKind, title: &str) -> ConversationSummary
         title: title.into(),
         unread_count: 0,
         latest_line: String::new(),
+        latest_from_self: false,
         presence: None::<PresenceStatus>,
         direct_participant_email: None,
         direct_participant_id: None,

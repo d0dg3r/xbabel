@@ -77,6 +77,52 @@ impl TeamsOrgLibraryPresence {
         self.health = SessionHealth::Offline;
     }
 
+    /// Subscribe visible Direct participants on the presence pubsub endpoint.
+    pub async fn subscribe_visible<T: CardTransport>(
+        transport: T,
+        endpoint_id: &str,
+        trouter_uri: &str,
+        user_ids: &[String],
+    ) -> Result<(), ProviderError> {
+        let additions: Vec<serde_json::Value> = user_ids
+            .iter()
+            .map(|user_id| {
+                let mri = if user_id.contains(':') {
+                    user_id.clone()
+                } else {
+                    format!("8:orgid:{user_id}")
+                };
+                serde_json::json!({"mri": mri, "source": "ups"})
+            })
+            .collect();
+        let body = serde_json::json!({
+            "trouterUri": trouter_uri,
+            "shouldPurgePreviousSubscriptions": true,
+            "subscriptionsToAdd": additions,
+            "subscriptionsToRemove": [],
+        });
+        let url = format!(
+            "https://presence.teams.microsoft.com/v1/pubsub/subscriptions/{endpoint_id}"
+        );
+        let request = session::Request {
+            method: session::Method::Post,
+            headers: Vec::new(),
+            body: Some(body),
+            ..session::Request::get(url)
+        };
+        let answer = transport
+            .send(request, session::Scope::new(session::PRESENCE, "user_impersonation"))
+            .await
+            .map_err(|err| ProviderError::new(err.to_string()))?;
+        if !(200..300).contains(&answer.status) {
+            return Err(ProviderError::new(format!(
+                "presence subscribe HTTP {}",
+                answer.status
+            )));
+        }
+        Ok(())
+    }
+
     /// Apply a live `PresenceUpdate` pushed from Org realtime.
     pub fn apply_presence_update(&mut self, participant_id: &str, status: PresenceStatus) {
         self.participant_presence
@@ -111,6 +157,9 @@ pub(crate) fn map_service_presence(
 ) -> Option<PresenceStatus> {
     if activity.is_some_and(|a| matches!(a, "InACall" | "InAConferenceCall")) {
         return Some(PresenceStatus::InCall);
+    }
+    if activity.is_some_and(|a| a == "OutOfOffice") {
+        return Some(PresenceStatus::Away);
     }
     match availability {
         "Available" => Some(PresenceStatus::Available),

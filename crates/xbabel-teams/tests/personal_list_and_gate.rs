@@ -10,7 +10,7 @@ use serde_json::{Value, json};
 use session::{ApiResponse, Request};
 use xbabel_core::{
     AccountId, CallProvider, CallStartMedia, ChatProvider, ContextKind, ConversationKind,
-    MessagePart, PresenceProvider, SessionHealth,
+    MessagePart, PresenceProvider, PresenceStatus, SessionHealth,
 };
 use xbabel_teams::personal_chat::{
     PersonalChatsvcPageFetchTransport, TeamsPersonalLibraryCall, TeamsPersonalLibraryChat,
@@ -583,6 +583,18 @@ fn personal_presence_fails_with_visible_gate_error() {
 }
 
 #[test]
+fn personal_account_presence_returns_the_mapped_status() {
+    let presence = TeamsPersonalLibraryPresence::connected(
+        AccountId("teams-personal".into()),
+        PresenceStatus::Away,
+    );
+    assert_eq!(
+        presence.current_presence().expect("mapped"),
+        PresenceStatus::Away
+    );
+}
+
+#[test]
 fn personal_channel_list_fails_with_visible_gate_error() {
     let chat = TeamsPersonalLibraryChat::connected(AccountId("teams-personal".into()), Vec::new());
     let channel_err = chat
@@ -713,6 +725,34 @@ fn personal_library_chat_searches_directory_live_on_teams_live() {
 }
 
 #[test]
+fn personal_live_edit_stays_the_visible_gate() {
+    let runtime = tokio::runtime::Builder::new_multi_thread()
+        .enable_all()
+        .build()
+        .expect("tokio runtime");
+    let transport = SharedCanned::ok(Vec::new());
+    let requests = Arc::clone(&transport.requests);
+    let live = PersonalChatsvcPageFetchTransport::new(transport);
+    let mut provider =
+        TeamsPersonalLibraryChat::connected(AccountId("teams-personal".into()), Vec::new())
+            .with_live_page_fetch(runtime.handle().clone(), Arc::new(live));
+
+    let error = provider
+        .edit_message("19:ada_me@unq.gbl.spaces", "9", "changed")
+        .expect_err("unresearched edit stays gated");
+
+    assert!(
+        error.message.contains("not researched"),
+        "live Personal edit must stay the visible gate, got {}",
+        error.message
+    );
+    assert!(
+        requests.lock().unwrap().is_empty(),
+        "a gated edit must not post"
+    );
+}
+
+#[test]
 fn personal_library_chat_lists_conversations_live_on_teams_live() {
     let runtime = tokio::runtime::Builder::new_multi_thread()
         .enable_all()
@@ -815,6 +855,74 @@ async fn personal_list_uses_the_short_title_when_the_topic_is_empty() {
     .expect("list");
 
     assert_eq!(summaries[0].title, "Mia Keller");
+}
+
+#[tokio::test]
+async fn personal_direct_title_skips_me_when_i_sent_last() {
+    let transport = Canned {
+        answers: Mutex::new(
+            vec![json!({
+                "chats": [{
+                    "id": "19:ada_me@unq.gbl.spaces",
+                    "isOneOnOne": true,
+                    "title": "",
+                    "isLastMessageFromMe": true,
+                    "members": [
+                        {"mri": "8:live:me", "friendlyName": "Jo Example"},
+                        {"mri": "8:live:ada", "friendlyName": "Ada Lovelace"}
+                    ],
+                    "lastMessage": { "content": "hi", "imdisplayname": "Jo Example" }
+                }],
+                "metadata": { "syncToken": "x" }
+            })]
+            .into(),
+        ),
+        requests: Mutex::new(Vec::new()),
+    };
+
+    let summaries = list_personal_conversations(
+        &transport,
+        &AccountId("teams-personal".into()),
+        "8:live:me",
+    )
+    .await
+    .expect("list");
+
+    assert_eq!(summaries[0].title, "Ada Lovelace");
+}
+
+#[tokio::test]
+async fn personal_group_title_joins_the_other_members() {
+    let transport = Canned {
+        answers: Mutex::new(
+            vec![json!({
+                "chats": [{
+                    "id": "19:group@thread.v2",
+                    "chatType": "group",
+                    "title": "",
+                    "members": [
+                        {"mri": "8:live:me", "friendlyName": "Jo Example"},
+                        {"mri": "8:live:ada", "friendlyName": "Ada Lovelace"},
+                        {"mri": "8:live:grace", "friendlyName": "Grace Hopper"}
+                    ],
+                    "lastMessage": { "content": "hi", "imdisplayname": "Jo Example" }
+                }],
+                "metadata": { "syncToken": "x" }
+            })]
+            .into(),
+        ),
+        requests: Mutex::new(Vec::new()),
+    };
+
+    let summaries = list_personal_conversations(
+        &transport,
+        &AccountId("teams-personal".into()),
+        "8:live:me",
+    )
+    .await
+    .expect("list");
+
+    assert_eq!(summaries[0].title, "Ada Lovelace, Grace Hopper");
 }
 
 #[test]
