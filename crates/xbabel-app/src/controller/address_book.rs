@@ -1,4 +1,6 @@
-use xbabel_core::{AddressBookEntry, AddressBookProvider, AddressBookWrite, Person, PersonId};
+use xbabel_core::{
+    AddressBookEntry, AddressBookProvider, AddressBookWrite, Person, PersonId, ProviderError,
+};
 
 /// Explicit **AddressBookSource** writes. The module reads the **Person** it already holds.
 pub(crate) struct AddressBook {
@@ -153,6 +155,54 @@ impl AddressBook {
             return false;
         };
         provider.remove_entry(source_id, &email).is_ok()
+    }
+
+    /// Copy the **Person** onto each selected **AddressBookSource**.
+    pub(crate) fn reconcile_person(
+        &mut self,
+        person_id: &PersonId,
+        source_ids: &[String],
+    ) -> Result<(), ProviderError> {
+        let Some(person) = self
+            .people
+            .iter()
+            .find(|person| &person.id == person_id)
+            .cloned()
+        else {
+            return Err(ProviderError::new("Person nicht gefunden"));
+        };
+        for source_id in source_ids {
+            let on_source = self.entries.iter().any(|entry| {
+                entry.source_id == *source_id
+                    && entry
+                        .emails
+                        .iter()
+                        .any(|email| person.emails.iter().any(|own| own == email))
+            });
+            if !on_source {
+                continue;
+            }
+            let Some(provider) = self
+                .providers
+                .iter_mut()
+                .find(|(id, _)| id == source_id)
+                .map(|(_, provider)| provider)
+            else {
+                return Err(ProviderError::new("AddressBookSource fehlt"));
+            };
+            if provider
+                .replace_entry(AddressBookWrite {
+                    source_id: source_id.clone(),
+                    display_name: person.display_name.clone(),
+                    emails: person.emails.clone(),
+                    phones: person.phones.clone(),
+                })
+                .is_err()
+            {
+                return Err(ProviderError::new(source_id.clone()));
+            }
+        }
+        Ok(())
     }
 }
 
@@ -342,6 +392,51 @@ mod tests {
                 display_name: String::new(),
                 emails: vec!["ada@work.example".into()],
                 phones: Vec::new(),
+            }]
+        );
+    }
+
+    #[test]
+    fn reconciling_a_selected_source_writes_the_person_she_already_is() {
+        let person_id = PersonId("person:ada@shared.example".into());
+        let mut book = AddressBook::holding(vec![Person {
+            id: person_id.clone(),
+            display_name: "Ada".into(),
+            emails: vec![
+                "ada@shared.example".into(),
+                "ada@work.example".into(),
+            ],
+            phones: vec!["+41791111111".into(), "+41792222222".into()],
+        }]);
+        book.remember_entry(AddressBookEntry {
+            source_id: "work-book".into(),
+            display_name: "Ada Work".into(),
+            emails: vec!["ada@shared.example".into()],
+            phones: vec!["+41791111111".into()],
+            context: ContextKind::Work,
+        });
+        let writes = Arc::new(Mutex::new(Vec::new()));
+        book.attach_provider(
+            "work-book",
+            Box::new(RecordingAddressBook {
+                account_id: AccountId("work-account".into()),
+                writes: Arc::clone(&writes),
+            }),
+        );
+
+        book.reconcile_person(&person_id, &["work-book".to_string()])
+            .expect("selected source");
+
+        assert_eq!(
+            writes.lock().expect("writes").as_slice(),
+            &[AddressBookWrite {
+                source_id: "work-book".into(),
+                display_name: "Ada".into(),
+                emails: vec![
+                    "ada@shared.example".into(),
+                    "ada@work.example".into(),
+                ],
+                phones: vec!["+41791111111".into(), "+41792222222".into()],
             }]
         );
     }
