@@ -384,6 +384,7 @@ pub struct HubController {
     dial_notice: Option<String>,
 }
 
+mod address_book;
 mod calendar;
 mod call;
 mod call_cockpit;
