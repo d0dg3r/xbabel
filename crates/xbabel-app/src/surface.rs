@@ -1937,6 +1937,7 @@ pub struct CallsObsidianSurface {
     pub border_subtle: SurfaceColor,
     pub border_default: SurfaceColor,
     pub active_border: SurfaceColor,
+    pub header_height_px: u16,
     pub timer_font_family: &'static str,
 }
 
@@ -1952,7 +1953,26 @@ pub fn calls_obsidian_surface() -> CallsObsidianSurface {
         border_subtle: ObsidianBorder::Subtle.color(),
         border_default: ObsidianBorder::Default.color(),
         active_border: ObsidianAccent::Champagne.color(),
+        header_height_px: 36,
         timer_font_family: "JetBrains Mono",
+    }
+}
+
+/// Map **NetworkLevel** to its Obsidian Craft signal icon color (Good=emerald, Poor=amber, Bad=red).
+pub fn call_signal_icon_color(level: xbabel_core::NetworkLevel) -> SurfaceColor {
+    match level {
+        xbabel_core::NetworkLevel::Good => PresenceStatusRole::Online.color(),
+        xbabel_core::NetworkLevel::Poor => PresenceStatusRole::Away.color(),
+        xbabel_core::NetworkLevel::Bad => PresenceStatusRole::Busy.color(),
+    }
+}
+
+/// Map a **CompanionWidget** to its Lucide icon in the Call cockpit header and panel chrome.
+pub fn call_cockpit_widget_icon(widget: xbabel_core::CompanionWidget) -> LucideIcon {
+    match widget {
+        xbabel_core::CompanionWidget::Chat => LucideIcon::MessageSquare,
+        xbabel_core::CompanionWidget::Kalender => LucideIcon::Calendar,
+        xbabel_core::CompanionWidget::Mails => LucideIcon::Mail,
     }
 }
 
@@ -3711,7 +3731,10 @@ mod tests {
         ];
         let all = LucideIcon::all();
         for icon in required {
-            assert!(all.contains(&icon), "{icon:?} missing from LucideIcon::all()");
+            assert!(
+                all.contains(&icon),
+                "{icon:?} missing from LucideIcon::all()"
+            );
             let svg = icon.svg_str();
             assert!(svg.contains("<svg"), "{icon:?} missing <svg>");
             assert!(
@@ -3747,7 +3770,10 @@ mod tests {
         ];
         let all = LucideIcon::all();
         for (icon, expected_path) in call_lucide {
-            assert!(all.contains(&icon), "{icon:?} missing from LucideIcon::all()");
+            assert!(
+                all.contains(&icon),
+                "{icon:?} missing from LucideIcon::all()"
+            );
             assert_eq!(icon.asset_path(), expected_path);
             let svg = icon.svg_str();
             assert!(!svg.trim().is_empty(), "{icon:?} svg must be non-empty");
@@ -3775,7 +3801,10 @@ mod tests {
             ),
         ];
         for (icon, expected_path) in mini_dock {
-            assert!(all.contains(&icon), "{icon:?} missing from LucideIcon::all()");
+            assert!(
+                all.contains(&icon),
+                "{icon:?} missing from LucideIcon::all()"
+            );
             assert_eq!(icon.asset_path(), expected_path);
             let svg = icon.svg_str();
             assert!(!svg.trim().is_empty(), "{icon:?} svg must be non-empty");
@@ -4125,5 +4154,38 @@ mod tests {
         );
         assert!(allowed.contains(&warn.border));
         assert!(allowed.contains(&warn.text));
+    }
+
+    #[test]
+    fn call_signal_icon_color_maps_network_level_to_obsidian_status_colors() {
+        assert_eq!(
+            call_signal_icon_color(xbabel_core::NetworkLevel::Good),
+            PresenceStatusRole::Online.color()
+        );
+        assert_eq!(
+            call_signal_icon_color(xbabel_core::NetworkLevel::Poor),
+            PresenceStatusRole::Away.color()
+        );
+        assert_eq!(
+            call_signal_icon_color(xbabel_core::NetworkLevel::Bad),
+            PresenceStatusRole::Busy.color()
+        );
+    }
+
+    #[test]
+    fn call_cockpit_header_uses_36px_height_and_lucide_widget_icons() {
+        assert_eq!(calls_obsidian_surface().header_height_px, 36);
+        assert_eq!(
+            call_cockpit_widget_icon(xbabel_core::CompanionWidget::Chat),
+            LucideIcon::MessageSquare
+        );
+        assert_eq!(
+            call_cockpit_widget_icon(xbabel_core::CompanionWidget::Kalender),
+            LucideIcon::Calendar
+        );
+        assert_eq!(
+            call_cockpit_widget_icon(xbabel_core::CompanionWidget::Mails),
+            LucideIcon::Mail
+        );
     }
 }

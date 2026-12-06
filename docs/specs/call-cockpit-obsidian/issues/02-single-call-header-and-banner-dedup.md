@@ -8,10 +8,10 @@
 
 **Blocked by:** 01
 
-**Status:** ready-for-agent
+**Status:** done
 
-**Touches:** `crates/xbabel-app/src/main.rs`, `crates/xbabel-app/src/ui_call_cockpit.rs`, `crates/xbabel-app/src/controller/catalog.rs`, `crates/xbabel-app/src/surface.rs`
+**Touches:** `crates/xbabel-app/src/main.rs`, `crates/xbabel-app/src/ui_calendar.rs`, `crates/xbabel-app/src/ui_call_cockpit.rs`, `crates/xbabel-app/src/controller/today.rs`, `crates/xbabel-app/src/controller/catalog.rs`, `crates/xbabel-app/src/surface.rs`
 
-- [ ] A Hub-seam test verifies that the global call banner visibility helper returns hidden when on the **Calls** section and visible on other sections, and `crates/xbabel-app/src/main.rs` wires that helper.
-- [ ] A Hub-seam test verifies that the person-search placeholder/label in `catalog.rs` contains no raw `DirectoryPerson` token, and `crates/xbabel-app/src/ui_call_cockpit.rs` renders the single 36px header with signal icon, person-search popover toggle, widget icon toggles, and reset icon.
-- [ ] `./scripts/check-agent-guardrails.sh` and `./scripts/quality-gate.sh` are green.
+- [x] A Hub-seam test verifies that the global call banner visibility helper returns hidden when on the **Calls** section and visible on other sections, and `crates/xbabel-app/src/main.rs` wires that helper.
+- [x] A Hub-seam test verifies that the person-search placeholder/label in `catalog.rs` contains no raw `DirectoryPerson` token, and `crates/xbabel-app/src/ui_call_cockpit.rs` renders the single 36px header with signal icon, person-search popover toggle, widget icon toggles, and reset icon.
+- [x] `./scripts/check-agent-guardrails.sh` and `./scripts/quality-gate.sh` are green.

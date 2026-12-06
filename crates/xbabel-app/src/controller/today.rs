@@ -189,8 +189,16 @@ impl HubController {
     }
 
     /// The call banner. **Today** omits it so the slot is the only Call control set.
+    /// **Calls** omits it during an active Call so the cockpit is the only Call control set.
     pub fn call_bar(&self) -> Option<&CallBanner> {
-        if self.section == HubSection::Today {
+        let suppressed_on_calls = self.section == HubSection::Calls
+            && self.call_banner.as_ref().is_some_and(|banner| {
+                matches!(
+                    banner.state,
+                    xbabel_core::CallState::Dialing | xbabel_core::CallState::Connected
+                )
+            });
+        if self.section == HubSection::Today || suppressed_on_calls {
             None
         } else {
             self.call_banner.as_ref()
@@ -1784,6 +1792,24 @@ mod tests {
         hub.set_section(HubSection::Calendar);
 
         assert!(hub.call_bar().is_some());
+    }
+
+    #[test]
+    fn calls_section_omits_active_call_banner_while_other_sections_show_it() {
+        let store = SqliteHubStore::open_in_memory().expect("open store");
+        let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+        let account = AccountId("personal".into());
+        hub.apply_call_event(
+            account.clone(),
+            xbabel_core::CallEvent::State(xbabel_core::CallState::Connected),
+        );
+
+        hub.set_section(HubSection::Chats);
+        assert!(hub.call_bar().is_some());
+
+        hub.set_section(HubSection::Calls);
+        assert!(hub.call_banner().is_some());
+        assert!(hub.call_bar().is_none());
     }
 
     #[test]

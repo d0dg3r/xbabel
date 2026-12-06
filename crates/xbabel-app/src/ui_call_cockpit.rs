@@ -305,7 +305,7 @@ impl XbabelHubView {
             .flex_1()
             .min_h_0()
             .gap_2()
-            .child(self.render_cockpit_toolbar(&view.pills, view.reset_label, cx))
+            .child(self.render_cockpit_toolbar(&account_id, &view.pills, view.reset_label, cx))
             .child(
                 h_flex()
                     .id("call-cockpit-workspace")
@@ -381,6 +381,7 @@ impl XbabelHubView {
 
     fn render_cockpit_toolbar(
         &self,
+        account_id: &AccountId,
         pills: &[CockpitWidgetPill; 3],
         reset_label: &'static str,
         cx: &mut Context<Self>,
@@ -388,39 +389,220 @@ impl XbabelHubView {
         let paints = self.chats_and_calls_paints();
         let meta = self.shell_face(surface::ShellPage::Calls, surface::ShellStep::Meta);
         let calls_surface = surface::calls_obsidian_surface();
+        let name = self.hub.account_display_name(account_id);
+        let title = self
+            .hub
+            .call_banner()
+            .map(|banner| self.hub.call_banner_label(banner.state, &name))
+            .unwrap_or_else(|| self.hub.calls_session_window_label(&name));
+        let call_health = self.hub.call_health_indicator();
+        let people_tooltip = self.hub.directory_search_placeholder();
+        let people_open = self.call_people_popover_open;
+        let champagne = surface_rgba(surface::ObsidianAccent::Champagne.color());
+        let champagne_tint = surface_rgba(surface::ObsidianAccent::Tint.color());
+        let champagne_border = surface_rgba(surface::ObsidianAccent::Border.color());
+        let icon_inactive = surface_rgba(surface::ObsidianText::Secondary.color());
+        let hover_bg = surface_rgba(surface::ObsidianElevation::SubtleHover.color());
+
         h_flex()
             .id("call-cockpit-toolbar")
+            .relative()
+            .h(surface::shell_geometry_px(calls_surface.header_height_px))
+            .flex_none()
             .items_center()
+            .justify_between()
             .gap_2()
-            .p_2()
+            .px_3()
             .rounded_md()
             .bg(surface_rgba(calls_surface.side_panel_bg))
             .border_1()
             .border_color(surface_rgba(calls_surface.border_default))
-            .child(self.render_compact_directory_search("call-cockpit", meta, &paints, cx))
-            .children(pills.iter().map(|pill| {
-                let widget = pill.widget;
-                Self::pill_button(
-                    format!("cockpit-pill-{}", widget_element_tag(widget)),
-                    pill.label.clone(),
-                    pill.open,
-                    move |this, _, cx| {
-                        let _ = this.hub.toggle_cockpit_widget(widget);
-                        cx.notify();
-                    },
-                    cx,
-                )
-            }))
-            .child(Self::pill_button(
-                "cockpit-reset",
-                reset_label,
-                false,
-                |this, _, cx| {
-                    let _ = this.hub.reset_cockpit_layout();
-                    cx.notify();
-                },
-                cx,
-            ))
+            .child(
+                h_flex()
+                    .items_center()
+                    .gap_2()
+                    .min_w_0()
+                    .child(
+                        div()
+                            .id("call-header-title")
+                            .text_size(px(13.))
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .text_color(surface_rgba(surface::ObsidianText::Primary.color()))
+                            .truncate()
+                            .child(title),
+                    )
+                    .when_some(call_health, |row, health| {
+                        let summary = health.summary;
+                        let signal_color =
+                            surface_rgba(surface::call_signal_icon_color(health.level));
+                        row.child(
+                            div()
+                                .id("call-header-signal-icon")
+                                .flex()
+                                .items_center()
+                                .justify_center()
+                                .size(px(24.))
+                                .rounded(px(6.))
+                                .tooltip(move |window, cx| {
+                                    gpui_kit::component::tooltip::Tooltip::new(summary.clone())
+                                        .build(window, cx)
+                                })
+                                .child(
+                                    svg()
+                                        .path(surface::LucideIcon::Signal.asset_path())
+                                        .size(px(15.))
+                                        .text_color(signal_color),
+                                ),
+                        )
+                    }),
+            )
+            .child(
+                h_flex()
+                    .items_center()
+                    .gap_1()
+                    .child(
+                        div()
+                            .id("cockpit-people-toggle")
+                            .flex()
+                            .items_center()
+                            .justify_center()
+                            .size(px(26.))
+                            .rounded(px(6.))
+                            .cursor_pointer()
+                            .border_1()
+                            .when(people_open, |el| {
+                                el.bg(champagne_tint).border_color(champagne_border)
+                            })
+                            .when(!people_open, |el| {
+                                el.border_color(gpui::transparent_black())
+                                    .hover(move |s| s.bg(hover_bg))
+                            })
+                            .tooltip(move |window, cx| {
+                                gpui_kit::component::tooltip::Tooltip::new(people_tooltip)
+                                    .build(window, cx)
+                            })
+                            .on_click(cx.listener(|this, _, _, cx| {
+                                this.call_people_popover_open = !this.call_people_popover_open;
+                                if this.call_people_popover_open {
+                                    this.camera_picker_open = false;
+                                    this.share_picker_open = false;
+                                    this.audio_popover_open = false;
+                                } else {
+                                    this.hub.close_directory_dropdown();
+                                }
+                                cx.notify();
+                            }))
+                            .child(
+                                svg()
+                                    .path(surface::LucideIcon::UserPlus.asset_path())
+                                    .size(px(15.))
+                                    .text_color(if people_open {
+                                        champagne
+                                    } else {
+                                        icon_inactive
+                                    }),
+                            ),
+                    )
+                    .children(pills.iter().map(|pill| {
+                        let widget = pill.widget;
+                        let active = pill.open;
+                        let tooltip_label = pill.label.clone();
+                        let unread = pill.unread_count;
+                        let icon = surface::call_cockpit_widget_icon(widget);
+                        h_flex()
+                            .id(SharedString::from(format!(
+                                "cockpit-pill-{}",
+                                widget_element_tag(widget)
+                            )))
+                            .items_center()
+                            .justify_center()
+                            .gap_1()
+                            .h(px(26.))
+                            .px(px(6.))
+                            .rounded(px(6.))
+                            .cursor_pointer()
+                            .border_1()
+                            .when(active, |el| {
+                                el.bg(champagne_tint).border_color(champagne_border)
+                            })
+                            .when(!active, |el| {
+                                el.border_color(gpui::transparent_black())
+                                    .hover(move |s| s.bg(hover_bg))
+                            })
+                            .tooltip(move |window, cx| {
+                                gpui_kit::component::tooltip::Tooltip::new(tooltip_label.clone())
+                                    .build(window, cx)
+                            })
+                            .on_click(cx.listener(move |this, _, _, cx| {
+                                let _ = this.hub.toggle_cockpit_widget(widget);
+                                cx.notify();
+                            }))
+                            .child(
+                                svg()
+                                    .path(icon.asset_path())
+                                    .size(px(15.))
+                                    .text_color(if active { champagne } else { icon_inactive }),
+                            )
+                            .when(unread > 0, |el| {
+                                el.child(
+                                    div()
+                                        .text_size(px(10.))
+                                        .font_weight(FontWeight::SEMIBOLD)
+                                        .text_color(champagne)
+                                        .child(unread.to_string()),
+                                )
+                            })
+                    }))
+                    .child(
+                        div()
+                            .id("cockpit-reset")
+                            .flex()
+                            .items_center()
+                            .justify_center()
+                            .size(px(26.))
+                            .rounded(px(6.))
+                            .cursor_pointer()
+                            .border_1()
+                            .border_color(gpui::transparent_black())
+                            .hover(move |s| s.bg(hover_bg))
+                            .tooltip(move |window, cx| {
+                                gpui_kit::component::tooltip::Tooltip::new(reset_label)
+                                    .build(window, cx)
+                            })
+                            .on_click(cx.listener(|this, _, _, cx| {
+                                let _ = this.hub.reset_cockpit_layout();
+                                cx.notify();
+                            }))
+                            .child(
+                                svg()
+                                    .path(surface::LucideIcon::RotateCcw.asset_path())
+                                    .size(px(15.))
+                                    .text_color(icon_inactive),
+                            ),
+                    ),
+            )
+            .when(people_open, |header| {
+                header.child(deferred(
+                    div()
+                        .id("call-cockpit-people-popover")
+                        .occlude()
+                        .absolute()
+                        .top_full()
+                        .right_0()
+                        .mt_1()
+                        .p_2()
+                        .rounded_md()
+                        .bg(surface_rgba(calls_surface.floating_dock_bg))
+                        .border_1()
+                        .border_color(surface_rgba(calls_surface.border_default))
+                        .child(self.render_compact_directory_search(
+                            "call-cockpit",
+                            meta,
+                            &paints,
+                            cx,
+                        )),
+                ))
+            })
     }
 
     fn render_call_media_stage(
@@ -431,7 +613,6 @@ impl XbabelHubView {
     ) -> impl IntoElement {
         let now = std::time::Instant::now();
         let stage_vm = self.hub.call_stage_view_model();
-        let name = self.hub.account_display_name(account_id);
         let toggle_cam_id = account_id.clone();
         let picker_id = account_id.clone();
         let select_cam_id = account_id.clone();
@@ -450,7 +631,6 @@ impl XbabelHubView {
         let camera_options = self.hub.call_camera_picker_options();
         let audio_popover_state = self.hub.call_audio_popover_state();
         let audio_btn_label = audio_button_caption(&audio_popover_state);
-        let call_health = self.hub.call_health_indicator();
         let share_state = self.hub.call_share_toolbar_state();
         let is_sharing = share_state.sharing;
         let share_toggle_label = match (&share_state.local_share_label, is_sharing) {
@@ -468,120 +648,86 @@ impl XbabelHubView {
         let calls_surface = surface::calls_obsidian_surface();
         let controls = h_flex()
             .items_center()
-            .justify_between()
+            .justify_center()
             .gap_2()
             .p_2()
             .rounded_md()
             .bg(surface_rgba(calls_surface.floating_dock_bg))
             .border_1()
             .border_color(surface_rgba(calls_surface.border_default))
-            .child(
-                h_flex()
-                    .items_center()
-                    .gap_2()
-                    .child(Self::shell_text(
-                        body,
-                        self.hub.calls_session_window_label(&name),
-                    ))
-                    .when_some(call_health, |row, health| {
-                        let color = call_health_status_role(health.level)
-                            .map(|role| surface_rgba(surface::status(role).color));
-                        row.child(
-                            div()
-                                .id("call-stage-health-badge")
-                                .px_2()
-                                .py_0p5()
-                                .rounded_sm()
-                                .bg(surface_rgba(calls_surface.side_panel_bg))
-                                .border_1()
-                                .border_color(
-                                    color.unwrap_or_else(|| {
-                                        surface_rgba(calls_surface.border_default)
-                                    }),
-                                )
-                                .text_xs()
-                                .text_color(color.unwrap_or_else(|| {
-                                    surface_rgba(surface::ObsidianText::Primary.color())
-                                }))
-                                .child(health.summary),
-                        )
-                    }),
-            )
-            .child(
-                h_flex()
-                    .items_center()
-                    .gap_2()
-                    .child(Self::shell_action(
-                        "call-audio-popover-toggle",
-                        audio_btn_label,
-                        surface::ShellAction::Refresh,
-                        paints,
-                        move |this, _, cx| {
-                            this.audio_popover_open = !this.audio_popover_open;
-                            if this.audio_popover_open {
-                                this.camera_picker_open = false;
-                                this.share_picker_open = false;
-                                let _ = this.hub.open_call_audio_menu(&audio_menu_id);
-                            }
-                            cx.notify();
-                        },
-                        cx,
-                    ))
-                    .child(Self::shell_action(
-                        "call-camera-toggle",
-                        camera_toggle_label,
-                        surface::ShellAction::PlaceCall,
-                        paints,
-                        move |this, _, cx| {
-                            let _ = this.hub.toggle_camera(&toggle_cam_id);
-                            this.sync_call_pictures(cx);
-                            cx.notify();
-                        },
-                        cx,
-                    ))
-                    .child(Self::shell_action(
-                        "call-camera-picker",
-                        selected_camera_label,
-                        surface::ShellAction::Refresh,
-                        paints,
-                        move |this, _, cx| {
-                            this.camera_picker_open = !this.camera_picker_open;
-                            if this.camera_picker_open {
-                                this.share_picker_open = false;
-                                this.audio_popover_open = false;
-                                let _ = this.hub.refresh_call_cameras(&picker_id);
-                            }
-                            cx.notify();
-                        },
-                        cx,
-                    ))
-                    .child(Self::shell_action(
-                        "call-share-toggle",
-                        share_toggle_label,
-                        if is_sharing {
-                            surface::ShellAction::Hangup
-                        } else {
-                            surface::ShellAction::PlaceCall
-                        },
-                        paints,
-                        move |this, _, cx| {
-                            if is_sharing {
-                                let _ = this.hub.stop_screen_share(&share_toggle_id);
-                                this.share_picker_open = false;
-                                this.sync_call_pictures(cx);
-                            } else {
-                                this.share_picker_open = !this.share_picker_open;
-                                if this.share_picker_open {
-                                    this.camera_picker_open = false;
-                                    this.audio_popover_open = false;
-                                    let _ = this.hub.refresh_call_share_sources(&share_toggle_id);
-                                }
-                            }
-                            cx.notify();
-                        },
-                        cx,
-                    )),
-            );
+            .child(Self::shell_action(
+                "call-audio-popover-toggle",
+                audio_btn_label,
+                surface::ShellAction::Refresh,
+                paints,
+                move |this, _, cx| {
+                    this.audio_popover_open = !this.audio_popover_open;
+                    if this.audio_popover_open {
+                        this.camera_picker_open = false;
+                        this.share_picker_open = false;
+                        this.call_people_popover_open = false;
+                        let _ = this.hub.open_call_audio_menu(&audio_menu_id);
+                    }
+                    cx.notify();
+                },
+                cx,
+            ))
+            .child(Self::shell_action(
+                "call-camera-toggle",
+                camera_toggle_label,
+                surface::ShellAction::PlaceCall,
+                paints,
+                move |this, _, cx| {
+                    let _ = this.hub.toggle_camera(&toggle_cam_id);
+                    this.sync_call_pictures(cx);
+                    cx.notify();
+                },
+                cx,
+            ))
+            .child(Self::shell_action(
+                "call-camera-picker",
+                selected_camera_label,
+                surface::ShellAction::Refresh,
+                paints,
+                move |this, _, cx| {
+                    this.camera_picker_open = !this.camera_picker_open;
+                    if this.camera_picker_open {
+                        this.share_picker_open = false;
+                        this.audio_popover_open = false;
+                        this.call_people_popover_open = false;
+                        let _ = this.hub.refresh_call_cameras(&picker_id);
+                    }
+                    cx.notify();
+                },
+                cx,
+            ))
+            .child(Self::shell_action(
+                "call-share-toggle",
+                share_toggle_label,
+                if is_sharing {
+                    surface::ShellAction::Hangup
+                } else {
+                    surface::ShellAction::PlaceCall
+                },
+                paints,
+                move |this, _, cx| {
+                    if is_sharing {
+                        let _ = this.hub.stop_screen_share(&share_toggle_id);
+                        this.share_picker_open = false;
+                        this.sync_call_pictures(cx);
+                    } else {
+                        this.share_picker_open = !this.share_picker_open;
+                        if this.share_picker_open {
+                            this.camera_picker_open = false;
+                            this.audio_popover_open = false;
+                            this.call_people_popover_open = false;
+                            let _ = this.hub.refresh_call_share_sources(&share_toggle_id);
+                        }
+                    }
+                    cx.notify();
+                },
+                cx,
+            ));
 
         let audio_popover_menu = self.audio_popover_open.then(|| {
             let noise_row = h_flex().items_center().flex_wrap().gap_1().children(
@@ -990,11 +1136,11 @@ impl XbabelHubView {
             .min_h_0()
             .min_w_0()
             .gap_2()
-            .child(controls)
+            .child(stage)
             .when_some(audio_popover_menu, |col, menu| col.child(menu))
             .when_some(picker_menu, |col, menu| col.child(menu))
             .when_some(share_picker_menu, |col, menu| col.child(menu))
-            .child(stage)
+            .child(controls)
     }
 
     fn render_cockpit_widget_panel(

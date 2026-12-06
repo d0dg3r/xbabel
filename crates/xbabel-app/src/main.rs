@@ -186,6 +186,7 @@ struct XbabelHubView {
     camera_picker_open: bool,
     share_picker_open: bool,
     audio_popover_open: bool,
+    call_people_popover_open: bool,
     copied_code_block_id: Option<String>,
     directory_search_generation: u64,
     chat_media: std::collections::HashMap<String, ChatMediaItem>,
@@ -579,6 +580,7 @@ impl XbabelHubView {
             camera_picker_open: false,
             share_picker_open: false,
             audio_popover_open: false,
+            call_people_popover_open: false,
             copied_code_block_id: None,
             directory_search_generation: 0,
             chat_media: std::collections::HashMap::new(),
@@ -745,9 +747,9 @@ impl XbabelHubView {
         for (url, result) in fetched {
             let item = match result {
                 Ok(bytes) => match detect_image_format(&bytes) {
-                    Some(format) => ChatMediaItem::Ready(std::sync::Arc::new(
-                        Image::from_bytes(format, bytes),
-                    )),
+                    Some(format) => {
+                        ChatMediaItem::Ready(std::sync::Arc::new(Image::from_bytes(format, bytes)))
+                    }
                     None => ChatMediaItem::Failed,
                 },
                 Err(_) => ChatMediaItem::Failed,
@@ -1391,11 +1393,7 @@ impl XbabelHubView {
         ]
         .into_iter()
         .any(|input| input.read(cx).focus_handle(cx).is_focused(window))
-            || self
-                .chat_draft
-                .read(cx)
-                .focus_handle(cx)
-                .is_focused(window)
+            || self.chat_draft.read(cx).focus_handle(cx).is_focused(window)
             || self
                 .call_chat_draft
                 .read(cx)
