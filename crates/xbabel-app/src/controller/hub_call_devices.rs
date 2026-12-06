@@ -51,6 +51,35 @@ pub struct SipCallDevices {
     pub speaker: xbabel_core::DeviceChoice,
 }
 
+/// Saved microphone playing through the saved speaker. No noise suppression and no music mode.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DeviceCheckPlayback {
+    pub microphone: xbabel_core::DeviceChoice,
+    pub speaker: xbabel_core::DeviceChoice,
+}
+
+/// The camera picture under the camera row. `mirrored` is the saved mirror.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DeviceCheckPicture {
+    pub camera: xbabel_core::DeviceChoice,
+    pub mirrored: bool,
+}
+
+/// A **DeviceCheck** on Geräte. It is not a **Call** and has no **Account** and no peer.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DeviceCheck {
+    pub running: bool,
+    /// Present while the saved microphone is playing through the saved speaker.
+    pub microphone_to_speaker: Option<DeviceCheckPlayback>,
+    pub camera_open: bool,
+    /// Shown under the camera row while the check is running.
+    pub picture: Option<DeviceCheckPicture>,
+    /// Present only while the microphone is playing to the speaker.
+    pub feedback: Option<String>,
+    /// «Geräteprüfung» / "Device check", or «Prüfung beenden» / "Stop check" while running.
+    pub button_label: String,
+}
+
 /// Card model for the saved **HubCallDevices**. It reports the saved choices, not the live in-call selection.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct HubCallDevicesCard {
@@ -549,6 +578,60 @@ impl HubController {
         }
         self.config.mirror_self_view = enabled;
         self.persist_config()
+    }
+
+    /// The **DeviceCheck** on Geräte. Idle until [`Self::start_device_check`].
+    pub fn device_check(&self) -> DeviceCheck {
+        let button_label = self.device_check_button_label();
+        if !self.device_check_running {
+            return DeviceCheck {
+                running: false,
+                microphone_to_speaker: None,
+                camera_open: false,
+                picture: None,
+                feedback: None,
+                button_label,
+            };
+        }
+        let saved = self.hub_call_devices();
+        let feedback = match self.interface_language {
+            InterfaceLanguage::German => "Das Mikrofon kann den Lautsprecher aufnehmen",
+            InterfaceLanguage::English => "The microphone can pick up the speaker",
+        };
+        DeviceCheck {
+            running: true,
+            microphone_to_speaker: Some(DeviceCheckPlayback {
+                microphone: saved.microphone,
+                speaker: saved.speaker,
+            }),
+            camera_open: true,
+            picture: Some(DeviceCheckPicture {
+                camera: saved.camera,
+                mirrored: self.hub_mirror_self_view(),
+            }),
+            feedback: Some(feedback.to_owned()),
+            button_label,
+        }
+    }
+
+    fn device_check_button_label(&self) -> String {
+        match (self.interface_language, self.device_check_running) {
+            (InterfaceLanguage::German, false) => "Geräteprüfung",
+            (InterfaceLanguage::German, true) => "Prüfung beenden",
+            (InterfaceLanguage::English, false) => "Device check",
+            (InterfaceLanguage::English, true) => "Stop check",
+        }
+        .to_owned()
+    }
+
+    /// Starts a **DeviceCheck** on the saved devices. It does not take the **Call**.
+    pub fn start_device_check(&mut self) {
+        self.device_check_running = true;
+    }
+
+    /// Ends the **DeviceCheck** and releases the devices. **HubCallDevices** stay as saved.
+    pub fn stop_device_check(&mut self) {
+        self.device_check_running = false;
     }
 }
 
@@ -4541,5 +4624,304 @@ camera = "system"
         hub.apply_call_event(work, xbabel_core::CallEvent::State(CallState::Connected));
         assert!(hub.call_self_view_mirrored());
         assert!(!hub.hub_mirror_self_view());
+    }
+
+    #[test]
+    fn device_check_starts_with_no_account_and_leaves_the_call_free() {
+        use xbabel_core::{AudioDevice, CameraDevice};
+
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+        assert!(hub.config().accounts.is_empty());
+        hub.resolve_interface_language("de");
+        hub.install_computer_call_devices(Box::new(FixedComputerCallDevices {
+            microphones: vec![AudioDevice {
+                index: 1,
+                key: "mic-desk".into(),
+                name: "Desk Mic".into(),
+            }],
+            monitors_of_outputs: Vec::new(),
+            speakers: vec![AudioDevice {
+                index: 2,
+                key: "spk-desk".into(),
+                name: "Desk Speaker".into(),
+            }],
+            cameras: vec![CameraDevice {
+                key: "cam-desk".into(),
+                name: "Desk Cam".into(),
+            }],
+        }));
+        hub.refresh_hub_call_devices().expect("list");
+        hub.set_hub_call_device(
+            HubCallDeviceRole::Microphone,
+            DeviceChoice::Device("mic-desk".into()),
+        )
+        .expect("save microphone");
+        hub.set_hub_call_device(
+            HubCallDeviceRole::Speaker,
+            DeviceChoice::Device("spk-desk".into()),
+        )
+        .expect("save speaker");
+        hub.set_hub_call_device(
+            HubCallDeviceRole::Camera,
+            DeviceChoice::Device("cam-desk".into()),
+        )
+        .expect("save camera");
+        let idle = hub.device_check();
+        assert!(!idle.running);
+        assert!(idle.microphone_to_speaker.is_none());
+        assert!(!idle.camera_open);
+        hub.start_device_check();
+        let check = hub.device_check();
+        assert!(check.running);
+        assert_eq!(
+            check.microphone_to_speaker,
+            Some(DeviceCheckPlayback {
+                microphone: DeviceChoice::Device("mic-desk".into()),
+                speaker: DeviceChoice::Device("spk-desk".into()),
+            })
+        );
+        assert!(check.camera_open);
+        assert!(hub.config().accounts.is_empty());
+        assert!(hub.active_call_account().is_none());
+        assert!(hub.call_bar().is_none());
+        assert!(hub.active_call_conversation_id().is_none());
+    }
+
+    #[test]
+    fn device_check_picture_follows_the_saved_mirror_and_leaves_processing_on_the_call() {
+        use xbabel_core::{AudioDevice, CameraDevice, MicSettings, NoiseSuppression};
+
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+        hub.install_computer_call_devices(Box::new(FixedComputerCallDevices {
+            microphones: vec![AudioDevice {
+                index: 1,
+                key: "mic-desk".into(),
+                name: "Desk Mic".into(),
+            }],
+            monitors_of_outputs: Vec::new(),
+            speakers: vec![AudioDevice {
+                index: 2,
+                key: "spk-desk".into(),
+                name: "Desk Speaker".into(),
+            }],
+            cameras: vec![CameraDevice {
+                key: "cam-desk".into(),
+                name: "Desk Cam".into(),
+            }],
+        }));
+        hub.refresh_hub_call_devices().expect("list");
+        hub.set_hub_call_device(
+            HubCallDeviceRole::Camera,
+            DeviceChoice::Device("cam-desk".into()),
+        )
+        .expect("save camera");
+        hub.set_hub_mirror_self_view(false).expect("save mirror");
+        hub.set_hub_noise_suppression(NoiseSuppression::Low)
+            .expect("save noise");
+        hub.set_hub_music_mode(true).expect("save music");
+        let call_processing = hub.call_mic_settings();
+        hub.start_device_check();
+        assert_eq!(
+            hub.device_check().picture,
+            Some(DeviceCheckPicture {
+                camera: DeviceChoice::Device("cam-desk".into()),
+                mirrored: false,
+            })
+        );
+        assert_eq!(hub.hub_noise_suppression(), NoiseSuppression::Low);
+        assert!(hub.hub_music_mode());
+        assert_eq!(
+            hub.call_mic_settings(),
+            MicSettings {
+                noise_suppression: NoiseSuppression::Auto,
+                music_mode: false,
+            }
+        );
+        assert_eq!(hub.call_mic_settings(), call_processing);
+    }
+
+    #[test]
+    fn device_check_says_the_microphone_can_pick_up_the_speaker() {
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+        hub.resolve_interface_language("de");
+        assert!(hub.device_check().feedback.is_none());
+        hub.start_device_check();
+        assert!(hub.device_check().microphone_to_speaker.is_some());
+        assert_eq!(
+            hub.device_check().feedback.as_deref(),
+            Some("Das Mikrofon kann den Lautsprecher aufnehmen")
+        );
+        hub.resolve_interface_language("en");
+        assert_eq!(
+            hub.device_check().feedback.as_deref(),
+            Some("The microphone can pick up the speaker")
+        );
+    }
+
+    #[test]
+    fn stop_check_ends_the_device_check_and_leaves_hub_call_devices() {
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+        hub.resolve_interface_language("de");
+        hub.set_hub_call_microphone(DeviceChoice::Device("mic-desk".into()))
+            .expect("save microphone");
+        hub.set_hub_call_speaker(DeviceChoice::Device("spk-desk".into()))
+            .expect("save speaker");
+        hub.set_hub_call_camera(DeviceChoice::Device("cam-desk".into()))
+            .expect("save camera");
+        hub.start_device_check();
+        assert_eq!(hub.device_check().button_label, "Prüfung beenden");
+        assert!(hub.device_check().picture.is_some());
+        hub.stop_device_check();
+        let check = hub.device_check();
+        assert!(!check.running);
+        assert!(check.microphone_to_speaker.is_none());
+        assert!(!check.camera_open);
+        assert!(check.picture.is_none());
+        assert!(check.feedback.is_none());
+        assert_eq!(check.button_label, "Geräteprüfung");
+        assert_eq!(
+            hub.hub_call_devices().microphone,
+            DeviceChoice::Device("mic-desk".into())
+        );
+        assert_eq!(
+            hub.hub_call_devices().speaker,
+            DeviceChoice::Device("spk-desk".into())
+        );
+        assert_eq!(
+            hub.hub_call_devices().camera,
+            DeviceChoice::Device("cam-desk".into())
+        );
+        hub.resolve_interface_language("en");
+        hub.start_device_check();
+        assert_eq!(hub.device_check().button_label, "Stop check");
+        hub.stop_device_check();
+        assert_eq!(hub.device_check().button_label, "Device check");
+        assert!(hub.device_check().picture.is_none());
+    }
+
+    #[test]
+    fn leaving_gerate_ends_the_device_check() {
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+        hub.resolve_interface_language("de");
+        hub.select_settings_area(SettingsArea::Devices);
+        hub.start_device_check();
+        hub.select_settings_area(SettingsArea::Devices);
+        assert!(hub.device_check().running);
+        hub.select_settings_area(SettingsArea::Hub);
+        assert_eq!(hub.selected_settings_area(), SettingsArea::Hub);
+        let check = hub.device_check();
+        assert!(!check.running);
+        assert!(check.microphone_to_speaker.is_none());
+        assert!(!check.camera_open);
+        assert!(check.picture.is_none());
+        hub.select_settings_area(SettingsArea::Devices);
+        hub.start_device_check();
+        hub.set_settings_search_query("Sprache");
+        hub.choose_settings_search_hit(SettingsArea::Hub, Some(SettingsField::InterfaceLanguage));
+        assert_eq!(hub.selected_settings_area(), SettingsArea::Hub);
+        assert!(!hub.device_check().running);
+        assert!(hub.device_check().microphone_to_speaker.is_none());
+    }
+
+    #[test]
+    fn search_for_the_device_check_button_misses_and_mikrofon_still_opens_gerate() {
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+        hub.resolve_interface_language("de");
+        assert_eq!(hub.device_check().button_label, "Geräteprüfung");
+        hub.set_settings_search_query("Geräteprüfung");
+        assert!(hub.settings_search_hits().is_empty());
+        hub.set_settings_search_query("Device check");
+        assert!(hub.settings_search_hits().is_empty());
+        hub.select_settings_area(SettingsArea::Accounts);
+        hub.set_settings_search_query("Mikrofon");
+        let hits = hub.settings_search_hits();
+        assert_eq!(hits.len(), 1);
+        assert_eq!(hits[0].area, SettingsArea::Devices);
+        assert_eq!(hits[0].field, Some(SettingsField::HubCallMicrophone));
+        assert_eq!(hits[0].label, "Mikrofon");
+        hub.choose_settings_search_hit(
+            SettingsArea::Devices,
+            Some(SettingsField::HubCallMicrophone),
+        );
+        assert_eq!(hub.selected_settings_area(), SettingsArea::Devices);
+        assert_eq!(
+            hub.selected_settings_field(),
+            Some(SettingsField::HubCallMicrophone)
+        );
+        hub.resolve_interface_language("en");
+        assert_eq!(hub.device_check().button_label, "Device check");
+        hub.set_settings_search_query("Device check");
+        assert!(hub.settings_search_hits().is_empty());
+        hub.set_settings_search_query("Geräteprüfung");
+        assert!(hub.settings_search_hits().is_empty());
+    }
+
+    #[test]
+    fn device_check_keeps_the_microphone_speaker_camera_and_call_controls() {
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+        hub.resolve_interface_language("de");
+        hub.start_device_check();
+        assert!(hub.device_check().running);
+        let card = hub.hub_call_devices_card();
+        let labels: Vec<&str> = card.rows.iter().map(|row| row.label.as_str()).collect();
+        assert_eq!(labels, vec!["Mikrofon", "Lautsprecher", "Kamera"]);
+        assert_eq!(card.refresh_label, "Geräte aktualisieren");
+        assert_eq!(
+            hub.settings_field_label(SettingsField::NoiseSuppression),
+            "Rauschunterdrückung"
+        );
+        assert_eq!(
+            hub.settings_field_label(SettingsField::MusicMode),
+            "Music Mode"
+        );
+        assert_eq!(
+            hub.settings_field_label(SettingsField::MirrorSelfView),
+            "Spiegel"
+        );
+        let fields = hub.settings_fields(SettingsArea::Devices);
+        assert!(fields.contains(&SettingsField::HubCallMicrophone));
+        assert!(fields.contains(&SettingsField::HubCallSpeaker));
+        assert!(fields.contains(&SettingsField::HubCallCamera));
+        assert!(fields.contains(&SettingsField::NoiseSuppression));
+        assert!(fields.contains(&SettingsField::MusicMode));
+        assert!(fields.contains(&SettingsField::MirrorSelfView));
+    }
+
+    #[test]
+    fn ui_settings_draws_the_device_check_and_main_starts_and_stops_it() {
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+        hub.resolve_interface_language("de");
+        hub.start_device_check();
+        assert_eq!(hub.device_check().button_label, "Prüfung beenden");
+        assert!(hub.device_check().picture.is_some());
+        hub.stop_device_check();
+        assert!(hub.device_check().picture.is_none());
+        assert_eq!(hub.device_check().button_label, "Geräteprüfung");
+        let ui_settings = include_str!("../ui_settings.rs");
+        let main = include_str!("../main.rs");
+        assert!(
+            ui_settings.contains("device_check()"),
+            "ui_settings.rs does not draw the DeviceCheck from the Hub"
+        );
+        assert!(
+            ui_settings.contains("picture.mirrored"),
+            "ui_settings.rs does not draw the picture from the Hub model"
+        );
+        assert!(
+            main.contains("start_device_check()"),
+            "main.rs does not start the DeviceCheck"
+        );
+        assert!(
+            main.contains("stop_device_check()"),
+            "main.rs does not stop the DeviceCheck"
+        );
     }
 }

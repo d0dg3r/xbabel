@@ -4413,8 +4413,13 @@ impl XbabelHubView {
         cx: &mut Context<Self>,
     ) -> impl IntoElement + use<> {
         let card = self.hub.hub_call_devices_card();
+        let check = self.hub.device_check();
         let hint = card.empty_hint.clone();
         let refresh = card.refresh_label.clone();
+        let button_label = check.button_label.clone();
+        let feedback = check.feedback.clone();
+        let picture = check.picture.clone();
+        let running = check.running;
         v_flex()
             .p_4()
             .rounded_lg()
@@ -4473,7 +4478,56 @@ impl XbabelHubView {
                                 },
                             )),
                     )
+                    .when(
+                        row.role.settings_field() == SettingsField::HubCallCamera,
+                        |column| {
+                            column.when_some(picture.clone(), |column, picture| {
+                                column.child(
+                                    div()
+                                        .id("device-check-picture")
+                                        .w(px(192.))
+                                        .h(px(108.))
+                                        .rounded_lg()
+                                        .overflow_hidden()
+                                        .border_1()
+                                        .border_color(Self::settings_rgba(
+                                            surface::settings_obsidian_surface().border_default,
+                                        ))
+                                        .bg(Self::settings_rgba(
+                                            surface::settings_obsidian_surface().nav_panel_bg,
+                                        ))
+                                        .flex()
+                                        .items_center()
+                                        .px_3()
+                                        .when(picture.mirrored, |frame| frame.justify_end())
+                                        .when(!picture.mirrored, |frame| frame.justify_start())
+                                        .child(div().w(px(36.)).h(px(36.)).rounded_full().bg(
+                                            Self::settings_rgba(surface::settings_body().color),
+                                        )),
+                                )
+                            })
+                        },
+                    )
             }))
+            .child(self.settings_choice_button(
+                "hub-device-check",
+                button_label,
+                running,
+                |this, _, _| {
+                    this.press_device_check();
+                },
+                cx,
+            ))
+            .when_some(feedback, |column, feedback| {
+                column.child(
+                    div()
+                        .font_family(surface::settings_meta().family)
+                        .font_weight(FontWeight(f32::from(surface::settings_meta().weight)))
+                        .text_size(px(f32::from(self.step_size(surface::ShellStep::Meta))))
+                        .text_color(Self::settings_rgba(surface::settings_meta().color))
+                        .child(feedback),
+                )
+            })
             .when_some(hint, |column, hint| {
                 column.child(
                     div()

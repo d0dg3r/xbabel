@@ -1074,6 +1074,14 @@ impl XbabelHubView {
         }
     }
 
+    fn press_device_check(&mut self) {
+        if self.hub.device_check().running {
+            self.hub.stop_device_check();
+        } else {
+            self.hub.start_device_check();
+        }
+    }
+
     fn settings_choice_button<
         T: Into<ElementId>,
         U: Into<SharedString>,

@@ -279,6 +279,8 @@ pub struct HubController {
     call_cameras_refreshed: bool,
     /// Saved **HubCallDevices** were already applied for the **Call** that is up.
     hub_call_devices_applied: bool,
+    /// **DeviceCheck** is playing the saved devices. It does not occupy the **Call**.
+    device_check_running: bool,
     /// Live self-view mirror for the **Call** that is up. The saved mirror is separate.
     call_self_view_mirrored: bool,
     hub_listed_outputs: Vec<xbabel_core::AudioDevice>,
@@ -565,6 +567,7 @@ impl HubController {
             call_audio_refreshed: false,
             call_cameras_refreshed: false,
             hub_call_devices_applied: false,
+            device_check_running: false,
             call_self_view_mirrored: true,
             hub_listed_outputs: Vec::new(),
             hub_listed_cameras: Vec::new(),
