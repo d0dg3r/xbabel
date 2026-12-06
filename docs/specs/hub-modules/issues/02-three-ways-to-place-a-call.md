@@ -6,8 +6,8 @@
 
 **Touches:** `crates/xbabel-app/src/controller/chats.rs`, `crates/xbabel-app/src/controller/dial.rs`, `crates/xbabel-app/src/controller/people.rs`, `crates/xbabel-app/src/controller/call_cockpit.rs`, `crates/xbabel-app/src/controller/mod.rs`
 
-**Status:** claimed
+**Status:** done
 
-- [ ] The **Call** keeps three place checks. The **Conversation** check, the **Person**-path check, and the dial-field check do not collapse into one.
-- [ ] The **Hub** person card, dial field, cockpit, and people search place, answer, reject, and hang up through the **Call** module.
-- [ ] Headless test on the **Call** module for the three checks, and on `HubController` for the four callers. No window.
+- [x] The **Call** keeps three place checks. The **Conversation** check, the **Person**-path check, and the dial-field check do not collapse into one.
+- [x] The **Hub** person card, dial field, cockpit, and people search place, answer, reject, and hang up through the **Call** module.
+- [x] Headless test on the **Call** module for the three checks, and on `HubController` for the four callers. No window.
