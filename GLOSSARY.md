@@ -133,8 +133,12 @@ The single text size of the **Hub**, either the standard size or one step larger
 _Avoid_: Theme, zoom, density, font, display scaling
 
 **HubCallDevices**:
-The **Hub**'s saved microphone, speaker, and camera, each the system default or one device. A **Call** starts from them. A choice made during the **Call** does not replace them, and they do not apply to a **MeetingStage**.
+The **Hub**'s saved microphone, speaker, and camera, each the system default or one device the computer offers, listed without an **Account**. A **Call** starts from them; a choice during the **Call** does not replace them, and they do not apply to a **MeetingStage**.
 _Avoid_: Audio settings, sound devices, input device
+
+**DeviceCheck**:
+A check of the saved **HubCallDevices** in **Settings**. It plays and shows those devices on this computer and is not a **Call**.
+_Avoid_: Test call, Testanruf, sound test
 
 **HubBackup**:
 A named, passphrase-sealed copy of the **Hub** configuration, its secrets, and each Teams **Account**'s **Session** profile. Calendar, mail, chat, and **DraftProposal** history sit outside it. The live **Session** still keeps secrets in the OS keyring.
