@@ -40,6 +40,16 @@ pub(crate) struct SearchAccount {
     pub in_context: bool,
 }
 
+/// One path from a shared-field row. Never opens a person card and never adds a **Person**.
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[cfg_attr(not(test), allow(dead_code))]
+pub(crate) enum SharedChoice {
+    Person {
+        person_id: PersonId,
+        path: CallsPeoplePath,
+    },
+}
+
 #[cfg_attr(not(test), allow(dead_code))]
 pub(crate) struct SearchDirect {
     pub account_id: AccountId,
@@ -108,6 +118,23 @@ impl PeopleSearch {
             });
         }
         rows
+    }
+
+    /// Run the row only when it has one path.
+    pub(crate) fn choose_shared_row(
+        &self,
+        roster: &SearchRoster,
+        index: usize,
+    ) -> Option<SharedChoice> {
+        match self.shared_rows(roster).get(index) {
+            Some(CallsPeopleRow::Person { person_id, paths, .. }) if paths.len() == 1 => {
+                Some(SharedChoice::Person {
+                    person_id: person_id.clone(),
+                    path: paths[0].path.clone(),
+                })
+            }
+            _ => None,
+        }
     }
 
     pub(crate) fn personen_text(&self) -> &str {
@@ -439,6 +466,63 @@ mod tests {
             vec![CallsPeoplePath::SipAudio {
                 phone: "+41791234567".into(),
             }]
+        );
+    }
+
+    #[test]
+    fn a_shared_row_click_runs_only_when_the_row_has_one_path() {
+        use xbabel_core::{AccountId, PersonId};
+
+        use super::super::people::CallsPeoplePath;
+        use super::SharedChoice;
+
+        let org = AccountId("teams-org".into());
+        let mut search = PeopleSearch::new();
+        assert_eq!(search.set_shared_text("a"), Some("a".to_string()));
+        let roster = SearchRoster {
+            people: vec![
+                SearchPerson {
+                    person_id: PersonId("person:ada@work.example".into()),
+                    display_name: "Ada".into(),
+                    emails: vec!["ada@work.example".into()],
+                    phones: Vec::new(),
+                    visible: true,
+                },
+                SearchPerson {
+                    person_id: PersonId("person:cam".into()),
+                    display_name: "Cam".into(),
+                    emails: Vec::new(),
+                    phones: vec!["+41791234567".into()],
+                    visible: true,
+                },
+            ],
+            accounts: vec![SearchAccount {
+                account_id: org.clone(),
+                label: "Arbeit".into(),
+                offers_audio: true,
+                offers_video: true,
+                in_context: true,
+            }],
+            directs: vec![SearchDirect {
+                account_id: org,
+                conversation_id: "19:ada".into(),
+                email: "ada@work.example".into(),
+                in_context: true,
+            }],
+            sip_audio: true,
+            audio_label: "Anrufen".into(),
+            video_label: "Video".into(),
+        };
+
+        assert!(search.choose_shared_row(&roster, 0).is_none());
+        assert_eq!(
+            search.choose_shared_row(&roster, 1),
+            Some(SharedChoice::Person {
+                person_id: PersonId("person:cam".into()),
+                path: CallsPeoplePath::SipAudio {
+                    phone: "+41791234567".into(),
+                },
+            })
         );
     }
 }
