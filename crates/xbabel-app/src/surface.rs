@@ -337,11 +337,15 @@ pub enum LucideIcon {
     DockBottom,
     DockRightTop,
     DockRightBottom,
+    Check,
+    ArrowLeft,
+    ExternalLink,
+    Plus,
 }
 
 #[allow(dead_code)]
 impl LucideIcon {
-    pub fn all() -> [Self; 33] {
+    pub fn all() -> [Self; 37] {
         [
             Self::Sun,
             Self::Calendar,
@@ -376,6 +380,10 @@ impl LucideIcon {
             Self::DockBottom,
             Self::DockRightTop,
             Self::DockRightBottom,
+            Self::Check,
+            Self::ArrowLeft,
+            Self::ExternalLink,
+            Self::Plus,
         ]
     }
 
@@ -414,6 +422,10 @@ impl LucideIcon {
             Self::DockBottom => "icons/lucide/dock-bottom.svg",
             Self::DockRightTop => "icons/lucide/dock-right-top.svg",
             Self::DockRightBottom => "icons/lucide/dock-right-bottom.svg",
+            Self::Check => "icons/lucide/check.svg",
+            Self::ArrowLeft => "icons/lucide/arrow-left.svg",
+            Self::ExternalLink => "icons/lucide/external-link.svg",
+            Self::Plus => "icons/lucide/plus.svg",
         }
     }
 
@@ -454,6 +466,10 @@ impl LucideIcon {
             Self::DockRightBottom => {
                 include_str!("../../../assets/icons/lucide/dock-right-bottom.svg")
             }
+            Self::Check => include_str!("../../../assets/icons/lucide/check.svg"),
+            Self::ArrowLeft => include_str!("../../../assets/icons/lucide/arrow-left.svg"),
+            Self::ExternalLink => include_str!("../../../assets/icons/lucide/external-link.svg"),
+            Self::Plus => include_str!("../../../assets/icons/lucide/plus.svg"),
         }
     }
 
@@ -3869,6 +3885,39 @@ mod tests {
             assert!(
                 svg.contains("currentColor"),
                 "{icon:?} must use currentColor"
+            );
+        }
+    }
+
+    #[test]
+    fn today_lucide_icons_expose_valid_svgs_and_paths() {
+        let today_icons = [
+            (LucideIcon::Check, "icons/lucide/check.svg"),
+            (LucideIcon::ArrowLeft, "icons/lucide/arrow-left.svg"),
+            (LucideIcon::ExternalLink, "icons/lucide/external-link.svg"),
+            (LucideIcon::Plus, "icons/lucide/plus.svg"),
+        ];
+        let all = LucideIcon::all();
+        for (icon, expected_path) in today_icons {
+            assert!(
+                all.contains(&icon),
+                "{icon:?} missing from LucideIcon::all()"
+            );
+            assert_eq!(icon.asset_path(), expected_path);
+            let svg = icon.svg_str();
+            assert!(!svg.trim().is_empty(), "{icon:?} svg must be non-empty");
+            assert!(svg.contains("<svg"), "{icon:?} missing <svg>");
+            assert!(
+                svg.contains("viewBox=\"0 0 24 24\""),
+                "{icon:?} must use 24x24 viewBox"
+            );
+            assert!(
+                svg.contains("stroke=\"currentColor\""),
+                "{icon:?} must use currentColor stroke"
+            );
+            assert!(
+                svg.contains("stroke-width=\"1.5\""),
+                "{icon:?} must use 1.5px stroke"
             );
         }
     }

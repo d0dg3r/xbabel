@@ -7,10 +7,10 @@
 
 **Blocked by:** none
 
-**Status:** ready-for-agent
+**Status:** done
 
 **Touches:** `assets/icons/lucide/`, `crates/xbabel-app/src/surface.rs`, `crates/xbabel-app/src/controller/today.rs`, `crates/xbabel-app/src/ui_calendar.rs`
 
-- [ ] `LucideIcon::Check`, `LucideIcon::ArrowLeft`, `LucideIcon::ExternalLink`, and `LucideIcon::Plus` exist in `crates/xbabel-app/src/surface.rs` backed by valid SVGs in `assets/icons/lucide/`, verified by a unit test.
-- [ ] A Hub-seam test verifies the formatted Today header summary (localized date, meeting count, total unread count) on `HubController`, and `crates/xbabel-app/src/ui_calendar.rs` wires the header and `+ Termin` / `+ Event` quick action to the existing **Calendar** editor.
-- [ ] `./scripts/check-agent-guardrails.sh` and `./scripts/quality-gate.sh` are green.
+- [x] `LucideIcon::Check`, `LucideIcon::ArrowLeft`, `LucideIcon::ExternalLink`, and `LucideIcon::Plus` exist in `crates/xbabel-app/src/surface.rs` backed by valid SVGs in `assets/icons/lucide/`, verified by a unit test.
+- [x] A Hub-seam test verifies the formatted Today header summary (localized date, meeting count, total unread count) on `HubController`, and `crates/xbabel-app/src/ui_calendar.rs` wires the header and `+ Termin` / `+ Event` quick action to the existing **Calendar** editor.
+- [x] `./scripts/check-agent-guardrails.sh` and `./scripts/quality-gate.sh` are green.

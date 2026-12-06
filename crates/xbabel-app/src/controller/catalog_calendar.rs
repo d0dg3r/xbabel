@@ -347,7 +347,7 @@ impl HubController {
         format!("{month} {} ({})", date.year(), self.visible_date(date))
     }
 
-    fn calendar_month_name(&self, month: u32) -> &'static str {
+    pub(super) fn calendar_month_name(&self, month: u32) -> &'static str {
         let names = match self.interface_language {
             InterfaceLanguage::German => [
                 "Januar",

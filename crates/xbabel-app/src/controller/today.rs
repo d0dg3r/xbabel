@@ -1,5 +1,17 @@
 use super::*;
 
+/// Localized Executive Day Header view data for the **Today** section (ADR-0025).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TodayHeaderSummary {
+    pub title: &'static str,
+    pub date_label: String,
+    pub agenda_count: usize,
+    pub unread_total: u32,
+    pub agenda_summary: String,
+    pub unread_summary: String,
+    pub new_event_label: &'static str,
+}
+
 /// One row of the **Today** local-day agenda.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct TodayAgendaRow {
@@ -73,6 +85,69 @@ pub struct TodayDraftsPreview {
 }
 
 impl HubController {
+    /// Localized Executive Day Header summary for the local day of `now` in the active **Context**.
+    pub fn today_header(&self, now: DateTime<Local>) -> TodayHeaderSummary {
+        let day = now.date_naive();
+        let agenda_count = self.today_agenda(now).len();
+        let unread_total: u32 = self
+            .visible_conversations()
+            .into_iter()
+            .map(|chat| chat.unread_count)
+            .sum();
+        let weekday_index = day.weekday().num_days_from_monday() as usize;
+        let month = self.calendar_month_name(day.month());
+        let (date_label, agenda_summary, unread_summary, new_event_label) =
+            match self.interface_language {
+                InterfaceLanguage::German => {
+                    let weekday = [
+                        "Montag",
+                        "Dienstag",
+                        "Mittwoch",
+                        "Donnerstag",
+                        "Freitag",
+                        "Samstag",
+                        "Sonntag",
+                    ][weekday_index];
+                    let date_label = format!("{weekday}, {}. {month}", day.day());
+                    let agenda_summary = if agenda_count == 1 {
+                        "1 Termin".to_string()
+                    } else {
+                        format!("{agenda_count} Termine")
+                    };
+                    let unread_summary = format!("{unread_total} ungelesen");
+                    (date_label, agenda_summary, unread_summary, "+ Termin")
+                }
+                InterfaceLanguage::English => {
+                    let weekday = [
+                        "Monday",
+                        "Tuesday",
+                        "Wednesday",
+                        "Thursday",
+                        "Friday",
+                        "Saturday",
+                        "Sunday",
+                    ][weekday_index];
+                    let date_label = format!("{weekday}, {month} {}", day.day());
+                    let agenda_summary = if agenda_count == 1 {
+                        "1 event".to_string()
+                    } else {
+                        format!("{agenda_count} events")
+                    };
+                    let unread_summary = format!("{unread_total} unread");
+                    (date_label, agenda_summary, unread_summary, "+ Event")
+                }
+            };
+        TodayHeaderSummary {
+            title: self.today_heading(),
+            date_label,
+            agenda_count,
+            unread_total,
+            agenda_summary,
+            unread_summary,
+            new_event_label,
+        }
+    }
+
     /// UnifiedEvents on the local calendar day of `now`, in the active Context.
     pub fn today_agenda(&self, now: DateTime<Local>) -> Vec<TodayAgendaRow> {
         let day = now.date_naive();
@@ -2282,5 +2357,91 @@ mod tests {
         hub.set_context_filter(ContextFilter::Work);
         hub.open_today_drafts();
         assert_eq!(hub.section(), HubSection::Drafts);
+    }
+
+    #[test]
+    fn german_today_header_formats_date_counts_and_quick_action() {
+        let store = SqliteHubStore::open_in_memory().expect("open store");
+        let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+        let now = Local
+            .with_ymd_and_hms(2026, 12, 6, 9, 0, 0)
+            .single()
+            .expect("now");
+        hub.cached_events
+            .push(timed_on("standup", "Standup", 2026, 12, 6, 9, 30));
+        hub.cached_events
+            .push(timed_on("review", "Review", 2026, 12, 6, 14, 0));
+        hub.cached_events
+            .push(timed_on("tomorrow", "Morgen", 2026, 12, 7, 10, 0));
+        hub.cached_conversations.push(ConversationSummary {
+            id: "chat-1".into(),
+            account_id: AccountId("work".into()),
+            context: ContextKind::Work,
+            kind: ConversationKind::Direct,
+            title: "Mara".into(),
+            unread_count: 2,
+            latest_line: "Hallo".into(),
+            latest_from_self: false,
+            presence: None,
+            direct_participant_email: None,
+            direct_participant_id: None,
+        });
+        hub.cached_conversations.push(ConversationSummary {
+            id: "chat-2".into(),
+            account_id: AccountId("work".into()),
+            context: ContextKind::Work,
+            kind: ConversationKind::Group,
+            title: "Team".into(),
+            unread_count: 3,
+            latest_line: "Update".into(),
+            latest_from_self: false,
+            presence: None,
+            direct_participant_email: None,
+            direct_participant_id: None,
+        });
+
+        let header = hub.today_header(now);
+        assert_eq!(header.title, "Heute");
+        assert_eq!(header.date_label, "Sonntag, 6. Dezember");
+        assert_eq!(header.agenda_count, 2);
+        assert_eq!(header.unread_total, 5);
+        assert_eq!(header.agenda_summary, "2 Termine");
+        assert_eq!(header.unread_summary, "5 ungelesen");
+        assert_eq!(header.new_event_label, "+ Termin");
+    }
+
+    #[test]
+    fn english_today_header_formats_date_counts_and_quick_action() {
+        let store = SqliteHubStore::open_in_memory().expect("open store");
+        let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+        hub.resolve_interface_language("en");
+        let now = Local
+            .with_ymd_and_hms(2026, 12, 6, 9, 0, 0)
+            .single()
+            .expect("now");
+        hub.cached_events
+            .push(timed_on("standup", "Standup", 2026, 12, 6, 9, 30));
+        hub.cached_conversations.push(ConversationSummary {
+            id: "chat-1".into(),
+            account_id: AccountId("work".into()),
+            context: ContextKind::Work,
+            kind: ConversationKind::Direct,
+            title: "Mara".into(),
+            unread_count: 1,
+            latest_line: "Hello".into(),
+            latest_from_self: false,
+            presence: None,
+            direct_participant_email: None,
+            direct_participant_id: None,
+        });
+
+        let header = hub.today_header(now);
+        assert_eq!(header.title, "Today");
+        assert_eq!(header.date_label, "Sunday, December 6");
+        assert_eq!(header.agenda_count, 1);
+        assert_eq!(header.unread_total, 1);
+        assert_eq!(header.agenda_summary, "1 event");
+        assert_eq!(header.unread_summary, "1 unread");
+        assert_eq!(header.new_event_label, "+ Event");
     }
 }

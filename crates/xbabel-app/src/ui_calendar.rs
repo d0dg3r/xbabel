@@ -4528,11 +4528,150 @@ impl XbabelHubView {
         )
     }
 
+    fn render_today_header(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
+        let header = self.hub.today_header(Local::now());
+        let mut page_header = surface::today_page_header();
+        page_header.size_px = self.step_size(surface::ShellStep::Title);
+        let panel_bg = surface_rgba(surface::ObsidianElevation::Panel.color());
+        let border_subtle = surface_rgba(surface::ObsidianBorder::Subtle.color());
+        let text_primary = surface_rgba(surface::ObsidianText::Primary.color());
+        let text_secondary = surface_rgba(surface::ObsidianText::Secondary.color());
+        let accent = surface_rgba(surface::ObsidianAccent::Champagne.color());
+        let accent_tint = surface_rgba(surface::ObsidianAccent::Tint.color());
+        let accent_border = surface_rgba(surface::ObsidianAccent::Border.color());
+        let agenda_icon_color = if header.agenda_count > 0 {
+            accent
+        } else {
+            text_secondary
+        };
+        let unread_icon_color = if header.unread_total > 0 {
+            accent
+        } else {
+            text_secondary
+        };
+        let unread_text_color = if header.unread_total > 0 {
+            text_primary
+        } else {
+            text_secondary
+        };
+
+        h_flex()
+            .id("today-executive-header")
+            .w_full()
+            .items_center()
+            .justify_between()
+            .gap_4()
+            .pb(px(16.))
+            .border_b_1()
+            .border_color(border_subtle)
+            .child(
+                v_flex()
+                    .gap(px(2.))
+                    .child(
+                        div()
+                            .font_family(page_header.family)
+                            .font_weight(FontWeight(f32::from(page_header.weight)))
+                            .text_size(px(f32::from(page_header.size_px)))
+                            .text_color(surface_rgba(page_header.color))
+                            .child(header.title),
+                    )
+                    .child(
+                        div()
+                            .font_family(page_header.family)
+                            .text_size(px(13.))
+                            .text_color(text_secondary)
+                            .child(header.date_label),
+                    ),
+            )
+            .child(
+                h_flex()
+                    .items_center()
+                    .gap(px(8.))
+                    .child(
+                        h_flex()
+                            .items_center()
+                            .gap(px(6.))
+                            .px(px(10.))
+                            .py(px(5.))
+                            .rounded_full()
+                            .bg(panel_bg)
+                            .border_1()
+                            .border_color(border_subtle)
+                            .child(
+                                svg()
+                                    .path(surface::LucideIcon::Calendar.asset_path())
+                                    .size(px(13.))
+                                    .text_color(agenda_icon_color),
+                            )
+                            .child(
+                                div()
+                                    .text_size(px(12.))
+                                    .text_color(text_secondary)
+                                    .child(header.agenda_summary),
+                            ),
+                    )
+                    .child(
+                        h_flex()
+                            .items_center()
+                            .gap(px(6.))
+                            .px(px(10.))
+                            .py(px(5.))
+                            .rounded_full()
+                            .bg(panel_bg)
+                            .border_1()
+                            .border_color(border_subtle)
+                            .child(
+                                svg()
+                                    .path(surface::LucideIcon::MessageSquare.asset_path())
+                                    .size(px(13.))
+                                    .text_color(unread_icon_color),
+                            )
+                            .child(
+                                div()
+                                    .text_size(px(12.))
+                                    .text_color(unread_text_color)
+                                    .child(header.unread_summary),
+                            ),
+                    )
+                    .child(
+                        div()
+                            .id("today-header-new-event")
+                            .flex()
+                            .items_center()
+                            .gap(px(6.))
+                            .px(px(12.))
+                            .py(px(6.))
+                            .rounded_md()
+                            .bg(accent_tint)
+                            .border_1()
+                            .border_color(accent_border)
+                            .text_color(accent)
+                            .text_size(px(12.5))
+                            .font_weight(FontWeight::MEDIUM)
+                            .cursor_pointer()
+                            .hover(move |s| s.bg(accent_border))
+                            .on_click(cx.listener(|this, _, window, cx| {
+                                this.hub.set_section(HubSection::Calendar);
+                                this.open_new_event_editor(window, cx);
+                                cx.notify();
+                            }))
+                            .child(
+                                svg()
+                                    .path(surface::LucideIcon::CalendarPlus.asset_path())
+                                    .size(px(13.))
+                                    .text_color(accent),
+                            )
+                            .child(div().child(header.new_event_label)),
+                    ),
+            )
+    }
+
     pub(crate) fn render_today(
         &mut self,
         paints: &mut TodayPaints,
         cx: &mut Context<Self>,
     ) -> impl IntoElement + use<> {
+        let day_header = self.render_today_header(cx);
         let arrangement = surface::today_arrangement();
         let mut main = v_flex().flex_1().min_h_0().gap_3();
         for region in arrangement.main {
@@ -4563,15 +4702,26 @@ impl XbabelHubView {
             .min_h_0()
             .overflow_y_scroll()
             .child(
-                h_flex().w_full().justify_center().child(
-                    h_flex()
-                        .w_full()
-                        .max_w(px(1080.))
-                        .items_start()
-                        .gap(px(20.))
-                        .child(main)
-                        .child(beside_column),
-                ),
+                h_flex()
+                    .w_full()
+                    .justify_center()
+                    .px(px(24.))
+                    .py(px(20.))
+                    .child(
+                        v_flex()
+                            .w_full()
+                            .max_w(px(1080.))
+                            .gap(px(20.))
+                            .child(day_header)
+                            .child(
+                                h_flex()
+                                    .w_full()
+                                    .items_start()
+                                    .gap(px(20.))
+                                    .child(main)
+                                    .child(beside_column),
+                            ),
+                    ),
             )
     }
 
@@ -4985,7 +5135,8 @@ impl XbabelHubView {
 
         let flush_section = matches!(
             self.hub.section(),
-            HubSection::Chats
+            HubSection::Today
+                | HubSection::Chats
                 | HubSection::Groups
                 | HubSection::Channels
                 | HubSection::Personen
