@@ -1,0 +1,425 @@
+use xbabel_core::{ChatLine, ContextFilter, ContextKind, MessagePart};
+
+use super::HubSection;
+
+struct RememberedOpen {
+    id: String,
+    title: String,
+    context: ContextKind,
+    lines: Vec<ChatLine>,
+}
+
+/// One open **Conversation** or **Channel** ready to paint: title, messages, and each **CodeBlock** on its message.
+pub(crate) struct PreparedStream {
+    pub id: String,
+    pub title: String,
+    pub messages: Vec<PreparedMessage>,
+}
+
+pub(crate) struct PreparedMessage {
+    pub body: String,
+    pub from_self: bool,
+    pub grouped: bool,
+    pub author_label: String,
+    pub initials: String,
+    pub edited: bool,
+    pub deleted: bool,
+    pub parts: Vec<MessagePart>,
+}
+
+/// The three remembered opens and the three filters.
+/// The Hub passes the active rail icon and the active **Context**.
+pub(crate) struct Stream {
+    icon: HubSection,
+    context: ContextFilter,
+    chats_filter: String,
+    groups_filter: String,
+    channels_filter: String,
+    chats_open: Option<RememberedOpen>,
+    groups_open: Option<RememberedOpen>,
+    channels_open: Option<RememberedOpen>,
+}
+
+impl Stream {
+    pub(crate) fn new() -> Self {
+        Self {
+            icon: HubSection::Chats,
+            context: ContextFilter::All,
+            chats_filter: String::new(),
+            groups_filter: String::new(),
+            channels_filter: String::new(),
+            chats_open: None,
+            groups_open: None,
+            channels_open: None,
+        }
+    }
+
+    pub(crate) fn set_icon(&mut self, icon: HubSection) {
+        self.icon = icon;
+    }
+
+    pub(crate) fn set_context(&mut self, context: ContextFilter) {
+        self.context = context;
+    }
+
+    pub(crate) fn assemble(
+        id: &str,
+        title: &str,
+        lines: &[ChatLine],
+        peer: &str,
+        own: &str,
+    ) -> PreparedStream {
+        let peer_initials = super::frame::initials_from_name(peer);
+        let own_initials = super::frame::initials_from_name(own);
+        PreparedStream {
+            id: id.to_string(),
+            title: title.to_string(),
+            messages: lines
+                .iter()
+                .enumerate()
+                .map(|(idx, line)| {
+                    let grouped = idx > 0 && lines[idx - 1].from_self == line.from_self;
+                    let (author_label, initials) = if line.from_self {
+                        (own.to_string(), own_initials.clone())
+                    } else {
+                        (peer.to_string(), peer_initials.clone())
+                    };
+                    PreparedMessage {
+                        body: line.body.clone(),
+                        from_self: line.from_self,
+                        grouped,
+                        author_label,
+                        initials,
+                        edited: line.edited,
+                        deleted: line.deleted,
+                        parts: line.parts.clone(),
+                    }
+                })
+                .collect(),
+        }
+    }
+
+    pub(crate) fn set_filter(&mut self, query: &str) {
+        match self.icon {
+            HubSection::Groups => self.groups_filter = query.to_string(),
+            HubSection::Channels => self.channels_filter = query.to_string(),
+            HubSection::Chats => self.chats_filter = query.to_string(),
+            _ => self.chats_filter = query.to_string(),
+        }
+    }
+
+    pub(crate) fn filter(&self) -> &str {
+        self.filter_of(self.icon)
+    }
+
+    pub(crate) fn filter_of(&self, icon: HubSection) -> &str {
+        match icon {
+            HubSection::Groups => self.groups_filter.as_str(),
+            HubSection::Channels => self.channels_filter.as_str(),
+            _ => self.chats_filter.as_str(),
+        }
+    }
+
+    pub(crate) fn context(&self) -> ContextFilter {
+        self.context
+    }
+
+    pub(crate) fn remember_on(
+        &mut self,
+        icon: HubSection,
+        id: &str,
+        title: &str,
+        context: ContextKind,
+        lines: Vec<ChatLine>,
+    ) {
+        let stored = RememberedOpen {
+            id: id.to_string(),
+            title: title.to_string(),
+            context,
+            lines,
+        };
+        match icon {
+            HubSection::Chats => self.chats_open = Some(stored),
+            HubSection::Groups => self.groups_open = Some(stored),
+            HubSection::Channels => self.channels_open = Some(stored),
+            _ => {}
+        }
+    }
+
+    pub(crate) fn remembered_on(&self, icon: HubSection) -> Option<(String, Vec<ChatLine>)> {
+        let slot = match icon {
+            HubSection::Chats => &self.chats_open,
+            HubSection::Groups => &self.groups_open,
+            HubSection::Channels => &self.channels_open,
+            _ => return None,
+        };
+        slot.as_ref()
+            .map(|open| (open.id.clone(), open.lines.clone()))
+    }
+
+    pub(crate) fn remembered_title(&self, icon: HubSection, id: &str) -> Option<String> {
+        let slot = match icon {
+            HubSection::Chats => &self.chats_open,
+            HubSection::Groups => &self.groups_open,
+            HubSection::Channels => &self.channels_open,
+            _ => return None,
+        };
+        slot.as_ref()
+            .filter(|open| {
+                open.id == id && !open.title.is_empty() && self.context.matches(open.context)
+            })
+            .map(|open| open.title.clone())
+    }
+}
+
+#[cfg(test)]
+impl Stream {
+    pub(crate) fn remember_open(&mut self, id: &str) {
+        self.remember_open_in(id, ContextKind::Work);
+    }
+
+    pub(crate) fn remember_open_in(&mut self, id: &str, context: ContextKind) {
+        let Some(slot) = self.open_slot_mut() else {
+            return;
+        };
+        *slot = Some(RememberedOpen {
+            id: id.to_string(),
+            title: String::new(),
+            context,
+            lines: Vec::new(),
+        });
+    }
+
+    pub(crate) fn remember_lines(
+        &mut self,
+        id: &str,
+        title: &str,
+        context: ContextKind,
+        lines: Vec<ChatLine>,
+    ) {
+        let Some(slot) = self.open_slot_mut() else {
+            return;
+        };
+        *slot = Some(RememberedOpen {
+            id: id.to_string(),
+            title: title.to_string(),
+            context,
+            lines,
+        });
+    }
+
+    pub(crate) fn prepared(&self) -> Option<PreparedStream> {
+        let open = self.visible()?;
+        Some(Self::assemble(
+            &open.id,
+            &open.title,
+            &open.lines,
+            &open.title,
+            &open.title,
+        ))
+    }
+
+    /// One send on the open **Conversation** or **Channel**. Absent when that row is hidden.
+    pub(crate) fn send(&mut self, text: &str) -> Option<String> {
+        let open = self.visible_mut()?;
+        let split = xbabel_core::split_message_code_blocks(text);
+        let id = open.id.clone();
+        open.lines.push(ChatLine {
+            id: format!("local-{}", open.lines.len()),
+            body: split.text.trim().to_string(),
+            parts: split.code_blocks,
+            edited: false,
+            deleted: false,
+            from_self: true,
+        });
+        Some(id)
+    }
+
+    pub(crate) fn open_id(&self) -> Option<&str> {
+        self.visible().map(|open| open.id.as_str())
+    }
+
+    fn visible(&self) -> Option<&RememberedOpen> {
+        let open = self.open_slot()?.as_ref()?;
+        self.context.matches(open.context).then_some(open)
+    }
+
+    fn visible_mut(&mut self) -> Option<&mut RememberedOpen> {
+        let context = self.context;
+        let open = self.open_slot_mut()?.as_mut()?;
+        context.matches(open.context).then_some(open)
+    }
+
+    fn open_slot(&self) -> Option<&Option<RememberedOpen>> {
+        match self.icon {
+            HubSection::Chats => Some(&self.chats_open),
+            HubSection::Groups => Some(&self.groups_open),
+            HubSection::Channels => Some(&self.channels_open),
+            _ => None,
+        }
+    }
+
+    fn open_slot_mut(&mut self) -> Option<&mut Option<RememberedOpen>> {
+        match self.icon {
+            HubSection::Chats => Some(&mut self.chats_open),
+            HubSection::Groups => Some(&mut self.groups_open),
+            HubSection::Channels => Some(&mut self.channels_open),
+            _ => None,
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::super::HubSection;
+    use super::Stream;
+
+    #[test]
+    fn each_rail_icon_keeps_its_own_filter() {
+        let mut stream = Stream::new();
+        stream.set_icon(HubSection::Chats);
+        stream.set_filter("ada");
+        stream.set_icon(HubSection::Groups);
+        stream.set_filter("fam");
+        stream.set_icon(HubSection::Channels);
+        stream.set_filter("ops");
+
+        stream.set_icon(HubSection::Chats);
+        assert_eq!(stream.filter(), "ada");
+        stream.set_icon(HubSection::Groups);
+        assert_eq!(stream.filter(), "fam");
+        stream.set_icon(HubSection::Channels);
+        assert_eq!(stream.filter(), "ops");
+    }
+
+    #[test]
+    fn each_rail_icon_keeps_its_own_open() {
+        let mut stream = Stream::new();
+        stream.set_icon(HubSection::Chats);
+        stream.remember_open("ada");
+        stream.set_icon(HubSection::Groups);
+        stream.remember_open("fam");
+        stream.set_icon(HubSection::Channels);
+        stream.remember_open("ops");
+
+        stream.set_icon(HubSection::Chats);
+        assert_eq!(stream.open_id(), Some("ada"));
+        stream.set_icon(HubSection::Groups);
+        assert_eq!(stream.open_id(), Some("fam"));
+        stream.set_icon(HubSection::Channels);
+        assert_eq!(stream.open_id(), Some("ops"));
+    }
+
+    #[test]
+    fn a_context_change_hides_the_open_and_keeps_it() {
+        use xbabel_core::{ContextFilter, ContextKind};
+
+        let mut stream = Stream::new();
+        stream.set_icon(HubSection::Chats);
+        stream.set_context(ContextFilter::Work);
+        stream.remember_open_in("ada", ContextKind::Work);
+        assert_eq!(stream.open_id(), Some("ada"));
+
+        stream.set_context(ContextFilter::Personal);
+        assert_eq!(stream.open_id(), None);
+
+        stream.set_context(ContextFilter::Work);
+        assert_eq!(stream.open_id(), Some("ada"));
+        stream.set_context(ContextFilter::All);
+        assert_eq!(stream.open_id(), Some("ada"));
+    }
+
+    #[test]
+    fn the_prepared_stream_places_the_title_and_the_code_block_on_the_message() {
+        use xbabel_core::{ChatLine, ContextKind, MessagePart};
+
+        let mut line = ChatLine::plain("m1", "see");
+        line.parts.push(MessagePart::CodeBlock {
+            source: "fn main() {}".into(),
+            language: Some("rust".into()),
+        });
+
+        let mut stream = Stream::new();
+        stream.set_icon(HubSection::Chats);
+        stream.remember_lines("ada", "Ada", ContextKind::Work, vec![line]);
+
+        let prepared = stream.prepared().expect("open stream");
+        assert_eq!(prepared.title, "Ada");
+        assert_eq!(prepared.messages.len(), 1);
+        assert_eq!(prepared.messages[0].body, "see");
+        match &prepared.messages[0].parts[..] {
+            [MessagePart::CodeBlock { source, language }] => {
+                assert_eq!(source, "fn main() {}");
+                assert_eq!(language.as_deref(), Some("rust"));
+            }
+            other => panic!("code block was not on the message: {other:?}"),
+        }
+    }
+
+    #[test]
+    fn one_send_reaches_the_open_channel() {
+        use xbabel_core::ContextKind;
+
+        let mut stream = Stream::new();
+        stream.set_icon(HubSection::Channels);
+        stream.remember_lines("ops", "Ops", ContextKind::Work, Vec::new());
+
+        assert_eq!(stream.send("hello"), Some("ops".to_string()));
+        let prepared = stream.prepared().expect("channel stays open");
+        assert_eq!(prepared.title, "Ops");
+        assert_eq!(prepared.messages.len(), 1);
+        assert_eq!(prepared.messages[0].body, "hello");
+    }
+
+    #[test]
+    fn the_chat_stage_paints_one_prepared_stream() {
+        let calendar = include_str!("../ui_calendar.rs");
+        let stage = calendar
+            .split("let stage_pane")
+            .nth(1)
+            .expect("stage")
+            .split("fn render_chat_context_inspector")
+            .next()
+            .expect("stage body");
+        assert!(stage.contains("prepared_stream()"));
+        assert!(stage.contains(".title"));
+        assert!(!stage.contains("open_code_blocks()"));
+        assert!(!stage.contains("open_pro_stream_messages()"));
+        assert!(stage.contains("MessagePart::Image"));
+        assert!(stage.contains("MessagePart::Gif"));
+        assert!(stage.contains("MessagePart::Reaction"));
+        assert!(stage.contains("open_typing_hints"));
+        assert!(stage.contains("open_read_receipts"));
+        assert!(stage.contains("scheduled_messages()"));
+    }
+
+    #[test]
+    fn the_composer_sends_once_through_the_stream() {
+        let main = include_str!("../main.rs");
+        let composer = main
+            .split("let _chat_draft_sub")
+            .nth(1)
+            .expect("composer")
+            .split("let _call_chat_draft_sub")
+            .next()
+            .expect("composer body");
+        assert!(composer.contains("send_open_text"));
+        assert!(!composer.contains("send_conversation_text"));
+        assert!(!composer.contains("send_channel_text"));
+    }
+
+    #[test]
+    fn the_chat_send_control_sends_once() {
+        let calendar = include_str!("../ui_calendar.rs");
+        let send = calendar
+            .split(".id(\"chat-send\")")
+            .nth(1)
+            .expect("chat send")
+            .split("fn render_")
+            .next()
+            .expect("send body");
+        assert!(send.contains("send_open_text"));
+        assert!(!send.contains("send_conversation_text"));
+        assert!(!send.contains("send_channel_text"));
+    }
+}

@@ -26,6 +26,7 @@ pub enum MessagePlacement {
 }
 
 /// One left-aligned **Pro-Stream** row in an open **Conversation** or **Channel** (ADR-0025).
+#[cfg(test)]
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ProStreamMessage {
     pub line_index: usize,
@@ -95,6 +96,7 @@ pub struct ContextInspectorView {
 }
 
 /// A **CodeBlock** on the open **Conversation** or **Channel**.
+#[cfg(test)]
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct OpenCodeBlock {
     pub source: String,
@@ -390,19 +392,17 @@ impl HubController {
     }
 
     pub fn chat_filter_query(&self) -> &str {
-        match self.section {
-            HubSection::Groups => self.groups_filter_query.as_str(),
-            HubSection::Channels => self.channels_filter_query.as_str(),
-            _ => self.chat_filter_query.as_str(),
-        }
+        self.stream.filter()
     }
 
     pub fn set_chat_filter_query(&mut self, query: &str) {
-        match self.section {
-            HubSection::Groups => self.groups_filter_query = query.to_string(),
-            HubSection::Channels => self.channels_filter_query = query.to_string(),
-            _ => self.chat_filter_query = query.to_string(),
-        }
+        self.stream.set_icon(self.section);
+        self.stream.set_filter(query);
+    }
+
+    #[cfg(test)]
+    pub(crate) fn conversation_stream(&self) -> &stream::Stream {
+        &self.stream
     }
 
     pub fn selected_conversation_id(&self) -> Option<&str> {
@@ -580,7 +580,11 @@ impl HubController {
 
     /// Channels rows in the active **Context**: title, **Account** badge, latest line, unread.
     pub fn channel_list_rows(&self) -> Vec<ChannelListRow> {
-        let needle = self.channels_filter_query.trim().to_lowercase();
+        let needle = self
+            .stream
+            .filter_of(HubSection::Channels)
+            .trim()
+            .to_lowercase();
         self.visible_channels()
             .into_iter()
             .filter(|channel| {
@@ -604,10 +608,7 @@ impl HubController {
     }
 
     fn icon_query_matches(&self, icon: HubSection) -> Vec<&ConversationSummary> {
-        let needle = match icon {
-            HubSection::Groups => self.groups_filter_query.trim().to_lowercase(),
-            _ => self.chat_filter_query.trim().to_lowercase(),
-        };
+        let needle = self.stream.filter_of(icon).trim().to_lowercase();
         self.visible_conversations()
             .into_iter()
             .filter(|chat| {
@@ -2158,6 +2159,7 @@ impl HubController {
     }
 
     /// Left-aligned **Pro-Stream** grouping and author metadata for the open **Conversation** or **Channel**.
+    #[cfg(test)]
     pub fn open_pro_stream_messages(&self) -> Vec<ProStreamMessage> {
         let Some(open) = self.open_thread.as_ref() else {
             return Vec::new();
@@ -2298,6 +2300,7 @@ impl HubController {
 
     /// Source text, optional language, and the copyable source for each **CodeBlock**
     /// on the open **Conversation** or **Channel**.
+    #[cfg(test)]
     pub fn open_code_blocks(&self) -> Vec<OpenCodeBlock> {
         self.open_thread
             .as_ref()
@@ -2321,6 +2324,7 @@ impl HubController {
     }
 
     /// Text the CodeBlock copy control places on the clipboard.
+    #[cfg(test)]
     pub fn code_block_clipboard_text<'a>(&self, block: &'a OpenCodeBlock) -> &'a str {
         let _ = self;
         block.copy_source.as_str()
@@ -2380,6 +2384,27 @@ impl HubController {
         self.open_thread.as_ref()
     }
 
+    /// One stream for paint: title, messages, and each **CodeBlock** already on its message.
+    pub fn prepared_stream(&self) -> Option<stream::PreparedStream> {
+        let open = self.open_thread.as_ref()?;
+        let (peer, own) = self.resolve_open_stream_authors(&open.conversation_id);
+        let (_, row_context) = self.row_title_and_context(&open.conversation_id);
+        if !self.stream.context().matches(row_context) {
+            return None;
+        }
+        let title = self
+            .stream
+            .remembered_title(self.section, &open.conversation_id)
+            .unwrap_or(peer.clone());
+        Some(stream::Stream::assemble(
+            &open.conversation_id,
+            &title,
+            &open.lines,
+            &peer,
+            &own,
+        ))
+    }
+
     fn list_icon(section: HubSection) -> Option<HubSection> {
         match section {
             HubSection::Chats | HubSection::Groups | HubSection::Channels => Some(section),
@@ -2401,22 +2426,28 @@ impl HubController {
             .then_some(HubSection::Channels)
     }
 
-    fn remembered_open_mut(&mut self, section: HubSection) -> Option<&mut Option<OpenThread>> {
-        match section {
-            HubSection::Chats => Some(&mut self.chats_remembered_open),
-            HubSection::Groups => Some(&mut self.groups_remembered_open),
-            HubSection::Channels => Some(&mut self.channels_remembered_open),
-            _ => None,
+    fn row_title_and_context(&self, id: &str) -> (String, ContextKind) {
+        if let Some(chat) = self.conversation_for(id) {
+            return (chat.title.clone(), chat.context);
         }
+        if let Some(channel) = self.cached_channels.iter().find(|channel| channel.id == id) {
+            return (
+                channel.title.clone(),
+                self.context_of_account(&channel.account_id),
+            );
+        }
+        (id.to_string(), ContextKind::Work)
     }
 
-    fn remembered_open(&self, section: HubSection) -> Option<&OpenThread> {
-        match section {
-            HubSection::Chats => self.chats_remembered_open.as_ref(),
-            HubSection::Groups => self.groups_remembered_open.as_ref(),
-            HubSection::Channels => self.channels_remembered_open.as_ref(),
-            _ => None,
-        }
+    fn note_open_on(&mut self, icon: HubSection, open: &OpenThread) {
+        let (title, context) = self.row_title_and_context(&open.conversation_id);
+        self.stream.remember_on(
+            icon,
+            &open.conversation_id,
+            &title,
+            context,
+            open.lines.clone(),
+        );
     }
 
     /// Keep the live message stream on the icon that owns it before a section switch.
@@ -2427,10 +2458,8 @@ impl HubController {
         let Some(open) = self.open_thread.clone() else {
             return;
         };
-        if self.open_row_owner(&open.conversation_id) == Some(section)
-            && let Some(slot) = self.remembered_open_mut(section)
-        {
-            *slot = Some(open);
+        if self.open_row_owner(&open.conversation_id) == Some(section) {
+            self.note_open_on(section, &open);
         }
     }
 
@@ -2459,10 +2488,13 @@ impl HubController {
         let Some(section) = Self::list_icon(self.section) else {
             return;
         };
-        if let Some(remembered) = self.remembered_open(section).cloned() {
+        if let Some((id, lines)) = self.stream.remembered_on(section) {
             self.open_thread = self
-                .remembered_row_in_context(section, &remembered.conversation_id)
-                .then_some(remembered);
+                .remembered_row_in_context(section, &id)
+                .then_some(OpenThread {
+                    conversation_id: id,
+                    lines,
+                });
             return;
         }
         let foreign = self.open_thread.as_ref().is_some_and(|open| {
@@ -2481,9 +2513,7 @@ impl HubController {
         let Some(owner) = self.open_row_owner(&open.conversation_id) else {
             return;
         };
-        if let Some(slot) = self.remembered_open_mut(owner) {
-            *slot = Some(open);
-        }
+        self.note_open_on(owner, &open);
     }
 
     fn remember_open_row(&mut self) {
@@ -3214,6 +3244,15 @@ impl HubController {
             return Err(ProviderError::new("Channel nicht gefunden"));
         };
         self.send_text_on_account(&channel.account_id, channel_id, text)
+    }
+
+    /// One send on the open **Conversation** or **Channel**.
+    pub fn send_open_text(&mut self, id: &str, text: &str) -> Result<(), ProviderError> {
+        if self.conversation_for(id).is_some() {
+            self.send_conversation_text(id, text)
+        } else {
+            self.send_channel_text(id, text)
+        }
     }
 
     fn send_text_on_account(
@@ -5478,6 +5517,24 @@ mod tests {
     use xbabel_teams::org_chat::TeamsOrgLibraryChat;
 
     use super::*;
+
+    #[test]
+    fn the_hub_passes_the_rail_icon_and_the_context_to_the_stream() {
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+        hub.set_section(HubSection::Groups);
+        hub.set_chat_filter_query("fam");
+        hub.set_context_filter(ContextFilter::Personal);
+        assert_eq!(hub.conversation_stream().filter(), "fam");
+        assert_eq!(hub.conversation_stream().context(), ContextFilter::Personal);
+        hub.set_section(HubSection::Channels);
+        assert_eq!(hub.conversation_stream().filter(), "");
+        hub.set_chat_filter_query("ops");
+        hub.set_section(HubSection::Groups);
+        assert_eq!(hub.conversation_stream().filter(), "fam");
+        hub.set_section(HubSection::Channels);
+        assert_eq!(hub.conversation_stream().filter(), "ops");
+    }
 
     #[test]
     fn hangup_and_a_remote_end_clear_the_incoming_call_a_meeting_stage_reads() {
@@ -9592,6 +9649,60 @@ mod tests {
     }
 
     #[test]
+    fn the_hub_keeps_each_icons_open_on_the_stream() {
+        let org = AccountId("teams-org".into());
+        let config = HubConfig {
+            accounts: vec![AccountConfig {
+                id: org.clone(),
+                display_name: "Arbeit".into(),
+                provider: ProviderKind::TeamsOrg,
+                context: ContextKind::Work,
+            }],
+            ..HubConfig::default()
+        };
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(config, Box::new(store)).expect("boot");
+        let conversation = |id: &str, kind: ConversationKind, title: &str| ConversationSummary {
+            id: id.into(),
+            account_id: org.clone(),
+            context: ContextKind::Work,
+            kind,
+            title: title.into(),
+            unread_count: 0,
+            latest_line: String::new(),
+            latest_from_self: false,
+            presence: None,
+            direct_participant_email: None,
+            direct_participant_id: None,
+        };
+        hub.attach_org_library_chat(
+            TeamsOrgLibraryChat::connected(
+                org.clone(),
+                vec![
+                    conversation("ada", ConversationKind::Direct, "Ada"),
+                    conversation("fam", ConversationKind::Group, "Family"),
+                ],
+            )
+            .with_conversation_messages("ada", vec![ChatLine::plain("m-ada", "from ada")], 1)
+            .with_conversation_messages(
+                "fam",
+                vec![ChatLine::plain("m-fam", "from family")],
+                2,
+            ),
+        );
+        hub.refresh_live_inbox();
+        hub.set_section(HubSection::Chats);
+        hub.open_conversation("ada").expect("open Direct");
+        hub.set_section(HubSection::Groups);
+        hub.open_conversation("fam").expect("open Group");
+
+        hub.set_section(HubSection::Chats);
+        assert_eq!(hub.conversation_stream().open_id(), Some("ada"));
+        hub.set_section(HubSection::Groups);
+        assert_eq!(hub.conversation_stream().open_id(), Some("fam"));
+    }
+
+    #[test]
     fn chats_and_groups_keep_separate_triage_and_channels_keep_a_filter_without_triage() {
         let work = AccountId("teams:org:1".into());
         let config = HubConfig {
@@ -9752,6 +9863,61 @@ mod tests {
             .expect("english");
         assert_eq!(hub.list_pane_heading(), "Channels");
         assert_eq!(hub.list_filter_placeholder(), "Filter channels…");
+    }
+
+    #[test]
+    fn the_hub_prepares_the_open_stream_with_the_title_and_the_code_block() {
+        let work = AccountId("teams-org".into());
+        let config = HubConfig {
+            accounts: vec![AccountConfig {
+                id: work.clone(),
+                display_name: "Arbeit".into(),
+                provider: ProviderKind::TeamsOrg,
+                context: ContextKind::Work,
+            }],
+            ..HubConfig::default()
+        };
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(config, Box::new(store)).expect("boot");
+        let mut line = ChatLine::plain("m-ada", "see");
+        line.parts.push(xbabel_core::MessagePart::CodeBlock {
+            source: "fn main() {}".into(),
+            language: Some("rust".into()),
+        });
+        hub.attach_org_library_chat(
+            TeamsOrgLibraryChat::connected(
+                work.clone(),
+                vec![ConversationSummary {
+                    id: "ada".into(),
+                    account_id: work,
+                    context: ContextKind::Work,
+                    kind: ConversationKind::Direct,
+                    title: "Ada".into(),
+                    unread_count: 1,
+                    latest_line: "see".into(),
+                    latest_from_self: false,
+                    presence: None,
+                    direct_participant_email: None,
+                    direct_participant_id: None,
+                }],
+            )
+            .with_conversation_messages("ada", vec![line], 1),
+        );
+        hub.refresh_live_inbox();
+        hub.set_section(HubSection::Chats);
+        hub.open_conversation("ada").expect("open");
+
+        let prepared = hub.prepared_stream().expect("prepared stream");
+        assert_eq!(prepared.title, "Ada");
+        assert_eq!(prepared.messages.len(), 1);
+        assert_eq!(prepared.messages[0].body, "see");
+        match &prepared.messages[0].parts[..] {
+            [xbabel_core::MessagePart::CodeBlock { source, language }] => {
+                assert_eq!(source, "fn main() {}");
+                assert_eq!(language.as_deref(), Some("rust"));
+            }
+            other => panic!("code block was not on the message: {other:?}"),
+        }
     }
 
     #[test]
