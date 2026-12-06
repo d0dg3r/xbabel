@@ -7,7 +7,7 @@ use chatsvc::Result as ChatResult;
 use chatsvc::messages::MessageTransport;
 use serde_json::{Value, json};
 use session::{ApiResponse, Request};
-use xbabel_core::{AccountId, ChatProvider};
+use xbabel_core::{AccountId, ChatLine, ChatProvider};
 use xbabel_teams::org_chat::TeamsOrgLibraryChat;
 
 const FIRST_PAGE_URL: &str = "https://teams.cloud.microsoft/api/chatsvc/emea/v1/users/ME/conversations?view=msnp24Equivalent&pageSize=50";
@@ -91,6 +91,233 @@ fn direct(id: &str, title: &str) -> Value {
         "properties": { "alerts": "0" },
         "lastMessage": { "content": "hello", "imdisplayname": title }
     })
+}
+
+#[tokio::test]
+async fn org_conversation_list_is_the_newest_page_before_load_more() {
+    let transport = SharedScript::new(vec![
+        (
+            200,
+            json!({
+                "conversations": [direct("19:ada_me@unq.gbl.spaces", "Ada Lovelace")],
+                "_metadata": { "backwardLink": "https://chatsvc.test/older" }
+            }),
+        ),
+        empty_short_profile(),
+    ]);
+
+    let provider = TeamsOrgLibraryChat::fetch_with_transport(
+        transport,
+        AccountId("teams-org".into()),
+        "emea",
+        "account-mri",
+    )
+    .await
+    .expect("first Org page");
+
+    let listed = provider
+        .conversation_list()
+        .expect("conversation list without a page number");
+
+    assert_eq!(listed.len(), 1);
+    assert_eq!(listed[0].id, "19:ada_me@unq.gbl.spaces");
+    assert_eq!(listed[0].title, "Ada Lovelace");
+}
+
+#[test]
+fn org_load_more_returns_the_older_conversation_without_a_page_number() {
+    let runtime = tokio::runtime::Builder::new_multi_thread()
+        .enable_all()
+        .build()
+        .expect("tokio runtime");
+    let transport = SharedScript::new(vec![
+        (
+            200,
+            json!({
+                "conversations": [direct("19:ada_me@unq.gbl.spaces", "Ada Lovelace")],
+                "_metadata": { "backwardLink": "https://chatsvc.test/older" }
+            }),
+        ),
+        empty_short_profile(),
+        (
+            200,
+            json!({
+                "conversations": [direct("19:grace_me@unq.gbl.spaces", "Grace Hopper")],
+                "_metadata": {}
+            }),
+        ),
+        empty_short_profile(),
+    ]);
+
+    let provider = runtime
+        .block_on(TeamsOrgLibraryChat::fetch_with_transport(
+            transport,
+            AccountId("teams-org".into()),
+            "emea",
+            "account-mri",
+        ))
+        .expect("first Org page");
+
+    let older = provider
+        .load_more_conversations()
+        .expect("load-more without a page number");
+
+    assert_eq!(older.len(), 1);
+    assert_eq!(older[0].id, "19:grace_me@unq.gbl.spaces");
+    assert_eq!(older[0].title, "Grace Hopper");
+}
+
+#[test]
+fn org_conversation_list_includes_the_older_conversation_after_load_more() {
+    let runtime = tokio::runtime::Builder::new_multi_thread()
+        .enable_all()
+        .build()
+        .expect("tokio runtime");
+    let transport = SharedScript::new(vec![
+        (
+            200,
+            json!({
+                "conversations": [direct("19:ada_me@unq.gbl.spaces", "Ada Lovelace")],
+                "_metadata": { "backwardLink": "https://chatsvc.test/older" }
+            }),
+        ),
+        empty_short_profile(),
+        (
+            200,
+            json!({
+                "conversations": [direct("19:grace_me@unq.gbl.spaces", "Grace Hopper")],
+                "_metadata": {}
+            }),
+        ),
+        empty_short_profile(),
+    ]);
+
+    let provider = runtime
+        .block_on(TeamsOrgLibraryChat::fetch_with_transport(
+            transport,
+            AccountId("teams-org".into()),
+            "emea",
+            "account-mri",
+        ))
+        .expect("first Org page");
+    provider
+        .load_more_conversations()
+        .expect("load-more without a page number");
+
+    let listed = provider
+        .conversation_list()
+        .expect("conversation list after load-more");
+
+    assert_eq!(
+        listed
+            .iter()
+            .map(|row| row.title.as_str())
+            .collect::<Vec<_>>(),
+        vec!["Ada Lovelace", "Grace Hopper"]
+    );
+}
+
+#[test]
+fn org_load_more_again_returns_the_next_older_conversation() {
+    let runtime = tokio::runtime::Builder::new_multi_thread()
+        .enable_all()
+        .build()
+        .expect("tokio runtime");
+    let transport = SharedScript::new(vec![
+        linked_page(
+            "19:ada_me@unq.gbl.spaces",
+            "Ada Lovelace",
+            Some("https://chatsvc.test/older"),
+        ),
+        empty_short_profile(),
+        linked_page(
+            "19:grace_me@unq.gbl.spaces",
+            "Grace Hopper",
+            Some("https://chatsvc.test/oldest"),
+        ),
+        empty_short_profile(),
+        linked_page("19:katherine_me@unq.gbl.spaces", "Katherine Johnson", None),
+        empty_short_profile(),
+    ]);
+
+    let provider = runtime
+        .block_on(TeamsOrgLibraryChat::fetch_with_transport(
+            transport,
+            AccountId("teams-org".into()),
+            "emea",
+            "account-mri",
+        ))
+        .expect("first Org page");
+    provider.load_more_conversations().expect("first load-more");
+
+    let next = provider
+        .load_more_conversations()
+        .expect("next load-more without a page number");
+
+    assert_eq!(next.len(), 1);
+    assert_eq!(next[0].id, "19:katherine_me@unq.gbl.spaces");
+    assert_eq!(next[0].title, "Katherine Johnson");
+}
+
+#[test]
+fn org_load_more_still_returns_a_page_past_the_old_five_page_cap() {
+    let runtime = tokio::runtime::Builder::new_multi_thread()
+        .enable_all()
+        .build()
+        .expect("tokio runtime");
+    let transport = SharedScript::new(vec![
+        linked_page(
+            "19:p1_me@unq.gbl.spaces",
+            "Page One",
+            Some("https://chatsvc.test/page-2"),
+        ),
+        empty_short_profile(),
+        linked_page(
+            "19:p2_me@unq.gbl.spaces",
+            "Page Two",
+            Some("https://chatsvc.test/page-3"),
+        ),
+        empty_short_profile(),
+        linked_page(
+            "19:p3_me@unq.gbl.spaces",
+            "Page Three",
+            Some("https://chatsvc.test/page-4"),
+        ),
+        empty_short_profile(),
+        linked_page(
+            "19:p4_me@unq.gbl.spaces",
+            "Page Four",
+            Some("https://chatsvc.test/page-5"),
+        ),
+        empty_short_profile(),
+        linked_page(
+            "19:p5_me@unq.gbl.spaces",
+            "Page Five",
+            Some("https://chatsvc.test/page-6"),
+        ),
+        empty_short_profile(),
+        linked_page("19:p6_me@unq.gbl.spaces", "Page Six", None),
+        empty_short_profile(),
+    ]);
+    let provider = runtime
+        .block_on(TeamsOrgLibraryChat::fetch_with_transport(
+            transport,
+            AccountId("teams-org".into()),
+            "emea",
+            "account-mri",
+        ))
+        .expect("first Org page");
+
+    let mut sixth = Vec::new();
+    for _ in 0..5 {
+        sixth = provider
+            .load_more_conversations()
+            .expect("load-more without a page number");
+    }
+
+    assert_eq!(sixth.len(), 1);
+    assert_eq!(sixth[0].id, "19:p6_me@unq.gbl.spaces");
+    assert_eq!(sixth[0].title, "Page Six");
 }
 
 #[tokio::test]
@@ -884,6 +1111,80 @@ fn org_refresh_page_one_replaces_the_list_and_drops_a_stale_older_page() {
             SHORT_PROFILE_URL,
             FIRST_PAGE_URL,
         ]
+    );
+}
+
+#[test]
+fn org_open_stream_returns_the_newest_lines_without_a_page_number() {
+    let runtime = tokio::runtime::Builder::new_multi_thread()
+        .enable_all()
+        .build()
+        .expect("tokio runtime");
+    let transport = SharedScript::new(vec![
+        (
+            200,
+            json!({
+                "conversations": [direct("19:ada_me@unq.gbl.spaces", "Ada Lovelace")],
+                "_metadata": {}
+            }),
+        ),
+        empty_short_profile(),
+        (
+            200,
+            json!({
+                "messages": [
+                    { "id": "2000", "content": "newest line", "messagetype": "Text" },
+                    { "id": "1000", "content": "older line", "messagetype": "Text" }
+                ],
+                "_metadata": {}
+            }),
+        ),
+    ]);
+    let provider = runtime
+        .block_on(TeamsOrgLibraryChat::fetch_with_transport(
+            transport,
+            AccountId("teams-org".into()),
+            "emea",
+            "account-mri",
+        ))
+        .expect("first Org page");
+
+    let lines = provider
+        .open_stream("19:ada_me@unq.gbl.spaces")
+        .expect("open stream without a page number");
+
+    assert_eq!(
+        lines
+            .iter()
+            .map(|line| line.body.as_str())
+            .collect::<Vec<_>>(),
+        vec!["older line", "newest line"]
+    );
+}
+
+#[test]
+fn org_open_stream_includes_older_lines_already_held() {
+    let provider = TeamsOrgLibraryChat::connected(AccountId("teams-org".into()), Vec::new())
+        .with_conversation_messages(
+            "19:ada_me@unq.gbl.spaces",
+            vec![ChatLine::plain("2000", "newest line")],
+            2000,
+        )
+        .with_older_page(
+            "19:ada_me@unq.gbl.spaces",
+            vec![ChatLine::plain("1000", "earlier line")],
+        );
+
+    let lines = provider
+        .open_stream("19:ada_me@unq.gbl.spaces")
+        .expect("open stream with held older lines");
+
+    assert_eq!(
+        lines
+            .iter()
+            .map(|line| line.body.as_str())
+            .collect::<Vec<_>>(),
+        vec!["earlier line", "newest line"]
     );
 }
 

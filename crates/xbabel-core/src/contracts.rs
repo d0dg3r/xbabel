@@ -108,6 +108,27 @@ pub trait ChatProvider {
         Err(ProviderError::unsupported("list_conversation_page"))
     }
 
+    /// Conversation list without a page number.
+    /// Pages this provider already holds are included, up to the archive cap.
+    fn conversation_list(&self) -> Result<Vec<ConversationSummary>, ProviderError> {
+        let mut listed = self.list_conversations()?;
+        let mut page = 2u32;
+        while page <= CONVERSATION_ARCHIVE_PAGE_CAP && self.has_conversation_page(page) {
+            listed.extend(self.list_conversation_page(page)?);
+            page += 1;
+        }
+        Ok(listed)
+    }
+
+    /// Next older conversations, without a page number.
+    /// A provider with no older page stays one-shot.
+    fn load_more_conversations(&self) -> Result<Vec<ConversationSummary>, ProviderError> {
+        if !self.has_conversation_page(2) {
+            return Ok(Vec::new());
+        }
+        self.list_conversation_page(2)
+    }
+
     /// Start an inbox refresh that returns before the network finishes.
     /// `false` means the Hub fetches on the caller.
     fn begin_background_inbox_refresh(&self) -> bool {
@@ -154,6 +175,22 @@ pub trait ChatProvider {
     /// Lines older than the current page. Defaults to unsupported.
     fn older_messages(&self, _conversation_id: &str) -> Result<Vec<ChatLine>, ProviderError> {
         Err(ProviderError::unsupported("older_messages"))
+    }
+
+    /// Messages on the open Conversation or Channel, without a page number.
+    /// Older lines this provider already holds come first.
+    /// A provider with no older lines keeps the newest lines.
+    fn open_stream(&self, conversation_id: &str) -> Result<Vec<ChatLine>, ProviderError> {
+        let latest = self.latest_messages(conversation_id)?;
+        match self.older_messages(conversation_id) {
+            Ok(older) => {
+                let mut lines = older;
+                lines.extend(latest);
+                Ok(lines)
+            }
+            Err(err) if err.is_gated() => Ok(latest),
+            Err(err) => Err(err),
+        }
     }
     fn send_text(&mut self, conversation_id: &str, text: &str) -> Result<(), ProviderError>;
 

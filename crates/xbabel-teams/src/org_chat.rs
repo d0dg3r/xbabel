@@ -385,6 +385,8 @@ struct OrgPagingState {
     next_url: Option<String>,
     pages_loaded: u32,
     conversations: Vec<ConversationSummary>,
+    /// Older pages already walked. The newest page stays in `conversations`.
+    older: Vec<ConversationSummary>,
     activity: HashMap<String, i64>,
     list_flags: HashMap<String, ConversationListFlags>,
 }
@@ -850,6 +852,7 @@ impl TeamsOrgLibraryChat {
                 next_url: page.next_url,
                 pages_loaded: 1,
                 conversations: conversations.clone(),
+                older: Vec::new(),
                 activity: last_message_epochs(&page.conversations).collect(),
                 list_flags: list_flags_from_rows(&page.conversations),
             })),
@@ -1004,6 +1007,7 @@ fn store_org_first_page(paging: &OrgPaging, loaded: OrgFirstPage) -> Vec<Convers
     state.pages_loaded = 1;
     state.next_url = next_url;
     state.conversations = summaries.clone();
+    state.older.clear();
     state.activity.extend(activity);
     state.list_flags = list_flags;
     summaries
@@ -1080,6 +1084,30 @@ impl ChatProvider for TeamsOrgLibraryChat {
                 .clone());
         }
         Ok(self.conversations.clone())
+    }
+
+    fn conversation_list(&self) -> Result<Vec<ConversationSummary>, ProviderError> {
+        let Some(paging) = &self.paging else {
+            return self.list_conversations();
+        };
+        let state = paging.state.lock().expect("Org-Paging");
+        let mut listed = state.conversations.clone();
+        listed.extend(state.older.iter().cloned());
+        Ok(listed)
+    }
+
+    fn load_more_conversations(&self) -> Result<Vec<ConversationSummary>, ProviderError> {
+        let Some(paging) = &self.paging else {
+            return Ok(Vec::new());
+        };
+        let next = {
+            let state = paging.state.lock().expect("Org-Paging");
+            if state.next_url.is_none() {
+                return Ok(Vec::new());
+            }
+            state.pages_loaded + 1
+        };
+        self.list_conversation_page(next)
     }
 
     fn conversation_list_error(&self) -> Option<String> {
@@ -1208,6 +1236,7 @@ impl ChatProvider for TeamsOrgLibraryChat {
         let mut state = paging.state.lock().expect("Org-Paging");
         state.pages_loaded = page;
         state.next_url = next_url;
+        state.older.extend(summaries.iter().cloned());
         state.activity.extend(activity);
         Ok(summaries)
     }
@@ -1262,6 +1291,16 @@ impl ChatProvider for TeamsOrgLibraryChat {
                 .map_err(|err| ProviderError::new(err.to_string()))?;
             Ok(chat_lines_from_messages(&page.messages, &my_user_id))
         })
+    }
+
+    fn open_stream(&self, conversation_id: &str) -> Result<Vec<ChatLine>, ProviderError> {
+        let latest = self.latest_messages(conversation_id)?;
+        let Some(older) = self.older_pages.get(conversation_id) else {
+            return Ok(latest);
+        };
+        let mut lines = older.clone();
+        lines.extend(latest);
+        Ok(lines)
     }
 
     fn send_text(&mut self, conversation_id: &str, text: &str) -> Result<(), ProviderError> {
