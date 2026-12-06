@@ -230,7 +230,13 @@ impl AddressBook {
                 provider.create_entry(write)
             };
             if wrote.is_err() {
-                return Err(ProviderError::new(source_id.clone()));
+                let name = self
+                    .sources
+                    .iter()
+                    .find(|source| source.id == *source_id)
+                    .map(|source| source.name.clone())
+                    .unwrap_or_else(|| source_id.clone());
+                return Err(ProviderError::new(name));
             }
         }
         Ok(())
@@ -283,6 +289,20 @@ mod tests {
         }
     }
 
+    struct RefusingAddressBook {
+        account_id: AccountId,
+    }
+
+    impl AddressBookProvider for RefusingAddressBook {
+        fn account_id(&self) -> &AccountId {
+            &self.account_id
+        }
+
+        fn list_entries(&self) -> Result<Vec<xbabel_core::AddressBookEntry>, ProviderError> {
+            Ok(Vec::new())
+        }
+    }
+
     #[test]
     fn adding_an_existing_person_writes_her_name_emails_and_phones() {
         let person_id = PersonId("person:ada@work.example".into());
@@ -320,10 +340,7 @@ mod tests {
         let mut book = AddressBook::holding(vec![Person {
             id: person_id.clone(),
             display_name: "Ada".into(),
-            emails: vec![
-                "ada@shared.example".into(),
-                "ada@work.example".into(),
-            ],
+            emails: vec!["ada@shared.example".into(), "ada@work.example".into()],
             phones: vec!["+41791111111".into(), "+41792222222".into()],
         }]);
         book.remember_entry(AddressBookEntry {
@@ -349,10 +366,7 @@ mod tests {
             &[AddressBookWrite {
                 source_id: "work-book".into(),
                 display_name: "Ada".into(),
-                emails: vec![
-                    "ada@shared.example".into(),
-                    "ada@work.example".into(),
-                ],
+                emails: vec!["ada@shared.example".into(), "ada@work.example".into(),],
                 phones: vec!["+41791111111".into(), "+41792222222".into()],
             }]
         );
@@ -433,10 +447,7 @@ mod tests {
         let mut book = AddressBook::holding(vec![Person {
             id: person_id.clone(),
             display_name: "Ada".into(),
-            emails: vec![
-                "ada@shared.example".into(),
-                "ada@work.example".into(),
-            ],
+            emails: vec!["ada@shared.example".into(), "ada@work.example".into()],
             phones: vec!["+41791111111".into(), "+41792222222".into()],
         }]);
         book.remember_entry(AddressBookEntry {
@@ -463,10 +474,7 @@ mod tests {
             &[AddressBookWrite {
                 source_id: "work-book".into(),
                 display_name: "Ada".into(),
-                emails: vec![
-                    "ada@shared.example".into(),
-                    "ada@work.example".into(),
-                ],
+                emails: vec!["ada@shared.example".into(), "ada@work.example".into(),],
                 phones: vec!["+41791111111".into(), "+41792222222".into()],
             }]
         );
@@ -691,12 +699,13 @@ mod tests {
             }),
         );
 
-        assert!(book
-            .reconcile_person(
+        assert!(
+            book.reconcile_person(
                 &person_id,
                 &["work-book".to_string(), "home-book".to_string()],
             )
-            .is_ok());
+            .is_ok()
+        );
         assert_eq!(
             writes.lock().expect("writes").as_slice(),
             &[AddressBookWrite {
@@ -706,5 +715,93 @@ mod tests {
                 phones: vec!["+41791111111".into()],
             }]
         );
+    }
+
+    #[test]
+    fn a_failed_source_is_named_and_the_person_and_earlier_write_stay() {
+        let person_id = PersonId("person:ada@shared.example".into());
+        let person = Person {
+            id: person_id.clone(),
+            display_name: "Ada".into(),
+            emails: vec!["ada@shared.example".into(), "ada@work.example".into()],
+            phones: vec!["+41791111111".into(), "+41792222222".into()],
+        };
+        let mut book = AddressBook::holding(vec![person.clone()]);
+        book.remember_entry(AddressBookEntry {
+            source_id: "work-book".into(),
+            display_name: "Ada Work".into(),
+            emails: vec!["ada@shared.example".into()],
+            phones: vec!["+41791111111".into()],
+            context: ContextKind::Work,
+        });
+        book.remember_entry(AddressBookEntry {
+            source_id: "home-book".into(),
+            display_name: "Ada Home".into(),
+            emails: vec!["ada@shared.example".into()],
+            phones: vec!["+41792222222".into()],
+            context: ContextKind::Personal,
+        });
+        book.remember_source(AddressBookSourceConfig {
+            id: "work-book".into(),
+            account_id: AccountId("work-account".into()),
+            kind: AddressBookSourceKind::GraphContacts,
+            context: ContextKind::Work,
+            name: "Arbeit".into(),
+            enabled: true,
+            url: String::new(),
+            username: None,
+        });
+        book.remember_source(AddressBookSourceConfig {
+            id: "home-book".into(),
+            account_id: AccountId("home-account".into()),
+            kind: AddressBookSourceKind::CardDav,
+            context: ContextKind::Personal,
+            name: "Privat".into(),
+            enabled: true,
+            url: String::new(),
+            username: None,
+        });
+        let writes = Arc::new(Mutex::new(Vec::new()));
+        book.attach_provider(
+            "work-book",
+            Box::new(RecordingAddressBook {
+                account_id: AccountId("work-account".into()),
+                writes: Arc::clone(&writes),
+            }),
+        );
+        book.attach_provider(
+            "home-book",
+            Box::new(RefusingAddressBook {
+                account_id: AccountId("home-account".into()),
+            }),
+        );
+
+        let err = book
+            .reconcile_person(
+                &person_id,
+                &["work-book".to_string(), "home-book".to_string()],
+            )
+            .expect_err("home source fails");
+
+        assert_eq!(err.message, "Privat");
+        assert_eq!(
+            book.people.iter().find(|kept| kept.id == person_id),
+            Some(&person)
+        );
+        assert_eq!(
+            writes.lock().expect("writes").as_slice(),
+            &[AddressBookWrite {
+                source_id: "work-book".into(),
+                display_name: "Ada".into(),
+                emails: vec!["ada@shared.example".into(), "ada@work.example".into(),],
+                phones: vec!["+41791111111".into(), "+41792222222".into()],
+            }]
+        );
+        let home = book
+            .entries
+            .iter()
+            .find(|entry| entry.source_id == "home-book")
+            .expect("home entry");
+        assert_eq!(home.display_name, "Ada Home");
     }
 }
