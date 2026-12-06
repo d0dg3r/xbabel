@@ -136,6 +136,29 @@ impl Stream {
         }
     }
 
+    /// Unread sum for one rail icon in the active **Context**.
+    pub(crate) fn unread_sum<'a>(
+        &self,
+        icon: HubSection,
+        conversations: impl IntoIterator<Item = &'a ConversationSummary>,
+        _channels: &[(ContextKind, u32)],
+    ) -> u32 {
+        match icon {
+            HubSection::Chats => conversations
+                .into_iter()
+                .filter(|chat| {
+                    self.context.matches(chat.context)
+                        && matches!(
+                            chat.kind,
+                            ConversationKind::Direct | ConversationKind::Bot
+                        )
+                })
+                .map(|chat| chat.unread_count)
+                .sum(),
+            _ => 0,
+        }
+    }
+
     /// Unread **Conversation**s in the active **Context**. A **Channel** stays off.
     pub(crate) fn unread_conversations<'a>(
         &self,
