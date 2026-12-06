@@ -8,10 +8,10 @@
 
 **Blocked by:** 01
 
-**Status:** ready-for-agent
+**Status:** done
 
 **Touches:** `crates/xbabel-app/src/controller/today.rs`, `crates/xbabel-app/src/ui_calendar.rs`, `crates/xbabel-app/src/surface.rs`
 
-- [ ] Hub-seam tests verify unread total count and monogram/provider badge data for `TodayUnreadColumn` rows.
-- [ ] `crates/xbabel-app/src/ui_calendar.rs` renders the Unread panel header, elevated rows with monogram + provider micro-badge, centered icon empty state, and polished Babelfish drafts card.
-- [ ] `./scripts/check-agent-guardrails.sh` and `./scripts/quality-gate.sh` are green.
+- [x] Hub-seam tests verify unread total count and monogram/provider badge data for `TodayUnreadColumn` rows.
+- [x] `crates/xbabel-app/src/ui_calendar.rs` renders the Unread panel header, elevated rows with monogram + provider micro-badge, centered icon empty state, and polished Babelfish drafts card.
+- [x] `./scripts/check-agent-guardrails.sh` and `./scripts/quality-gate.sh` are green.

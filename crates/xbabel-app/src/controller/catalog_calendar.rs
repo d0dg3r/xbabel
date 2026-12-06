@@ -37,6 +37,10 @@ impl HubController {
         self.phrase("Nichts ungelesen", "Nothing unread")
     }
 
+    pub fn today_unread_heading(&self) -> &'static str {
+        self.phrase("Ungelesen", "Unread")
+    }
+
     pub fn today_all_chats(&self) -> &'static str {
         self.phrase("Alle Chats", "All Chats")
     }
@@ -1496,5 +1500,11 @@ mod tests {
     fn english_calendar_plain_badge_is_calendar() {
         let hub = hub_in("en");
         assert_eq!(hub.calendar_plain_badge(), "Calendar");
+    }
+
+    #[test]
+    fn today_unread_heading_localizes_german_and_english() {
+        assert_eq!(hub_in("de").today_unread_heading(), "Ungelesen");
+        assert_eq!(hub_in("en").today_unread_heading(), "Unread");
     }
 }

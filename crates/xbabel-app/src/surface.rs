@@ -1175,6 +1175,42 @@ pub fn today_agenda_surface() -> TodayAgendaSurface {
     }
 }
 
+/// Obsidian Craft **Today** unread column and drafts card surface tokens (ADR-0025).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct TodayUnreadSurface {
+    pub panel_bg: SurfaceColor,
+    pub panel_border: SurfaceColor,
+    pub row_bg: SurfaceColor,
+    pub row_hover_bg: SurfaceColor,
+    pub row_border: SurfaceColor,
+    pub avatar_bg: SurfaceColor,
+    pub avatar_border: SurfaceColor,
+    pub count_pill_bg: SurfaceColor,
+    pub count_pill_border: SurfaceColor,
+    pub count_pill_text: SurfaceColor,
+    pub muted_pill_bg: SurfaceColor,
+    pub muted_pill_border: SurfaceColor,
+    pub muted_pill_text: SurfaceColor,
+}
+
+pub fn today_unread_surface() -> TodayUnreadSurface {
+    TodayUnreadSurface {
+        panel_bg: ObsidianElevation::Panel.color(),
+        panel_border: ObsidianBorder::Subtle.color(),
+        row_bg: ObsidianElevation::Elevated.color(),
+        row_hover_bg: ObsidianElevation::Hover.color(),
+        row_border: ObsidianBorder::Subtle.color(),
+        avatar_bg: ObsidianElevation::Active.color(),
+        avatar_border: ObsidianBorder::Default.color(),
+        count_pill_bg: ObsidianAccent::Tint.color(),
+        count_pill_border: ObsidianAccent::Border.color(),
+        count_pill_text: ObsidianAccent::Champagne.color(),
+        muted_pill_bg: ObsidianElevation::Elevated.color(),
+        muted_pill_border: ObsidianBorder::Subtle.color(),
+        muted_pill_text: ObsidianText::Muted.color(),
+    }
+}
+
 /// An action on Today. Only a commit or enter may take the filled gold role.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum TodayAction {
@@ -4431,5 +4467,17 @@ mod tests {
             call_cockpit_slot_icon(xbabel_core::CockpitSlot::RightBottom),
             LucideIcon::DockRightBottom
         );
+    }
+
+    #[test]
+    fn today_unread_surface_separates_panel_elevated_hover_and_avatar_tokens() {
+        let unread = today_unread_surface();
+        assert_eq!(unread.panel_bg, SurfaceColor::Opaque(0x14_18_1F));
+        assert_eq!(unread.row_bg, SurfaceColor::Opaque(0x19_1E_27));
+        assert_eq!(unread.row_hover_bg, SurfaceColor::Opaque(0x1E_24_30));
+        assert_eq!(unread.avatar_bg, SurfaceColor::Opaque(0x24_2B_38));
+        assert_eq!(unread.avatar_border, ObsidianBorder::Default.color());
+        assert_eq!(unread.count_pill_text, SurfaceColor::Opaque(0xD4_A8_4B));
+        assert_eq!(unread.muted_pill_text, SurfaceColor::Opaque(0x63_6B_78));
     }
 }

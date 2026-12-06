@@ -34,6 +34,7 @@ pub struct TodayAgendaRow {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct TodayUnreadColumn {
     pub rows: Vec<TodayUnreadRow>,
+    pub total_unread: u32,
     pub show_all_chats: bool,
 }
 
@@ -75,6 +76,9 @@ pub enum TodaySlot {
 pub struct TodayUnreadRow {
     pub conversation_id: String,
     pub title: String,
+    pub initials: String,
+    pub provider_badge: &'static str,
+    pub provider_micro_icon: crate::surface::ProviderMicroIcon,
     pub account_badge: String,
     pub unread_count: u32,
     pub latest_line: String,
@@ -337,20 +341,29 @@ impl HubController {
             .into_iter()
             .filter(|chat| chat.unread_count > 0)
             .collect();
+        let total_unread = unread.iter().map(|chat| chat.unread_count).sum();
         let rows = unread
             .into_iter()
             .take(5)
-            .map(|chat| TodayUnreadRow {
-                conversation_id: chat.id.clone(),
-                title: chat.title.clone(),
-                account_badge: self.account_display_name(&chat.account_id),
-                unread_count: chat.unread_count,
-                latest_line: chat.latest_line.clone(),
-                direct_participant_email: Self::direct_participant_email_line(chat),
+            .map(|chat| {
+                let provider = self.provider_of_account(&chat.account_id);
+                let provider_micro_icon = crate::surface::provider_micro_icon(&provider);
+                TodayUnreadRow {
+                    conversation_id: chat.id.clone(),
+                    title: chat.title.clone(),
+                    initials: super::frame::initials_from_name(&chat.title),
+                    provider_badge: provider_micro_icon.code,
+                    provider_micro_icon,
+                    account_badge: self.account_display_name(&chat.account_id),
+                    unread_count: chat.unread_count,
+                    latest_line: chat.latest_line.clone(),
+                    direct_participant_email: Self::direct_participant_email_line(chat),
+                }
             })
             .collect();
         TodayUnreadColumn {
             rows,
+            total_unread,
             show_all_chats: false,
         }
     }
@@ -2746,6 +2759,151 @@ mod tests {
         assert_eq!(
             platforms,
             vec![("standup", Some("Jitsi")), ("lunch", None)]
+        );
+    }
+
+    #[test]
+    fn today_unread_column_sums_total_unread_across_all_visible_conversations() {
+        let store = SqliteHubStore::open_in_memory().expect("open store");
+        let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+        assert_eq!(hub.today_unread_column().total_unread, 0);
+
+        for (idx, count) in [2u32, 3, 1, 4, 2, 5].into_iter().enumerate() {
+            hub.cached_conversations.push(ConversationSummary {
+                id: format!("chat-{idx}"),
+                account_id: AccountId("work".into()),
+                context: ContextKind::Work,
+                kind: ConversationKind::Direct,
+                title: format!("Person {idx}"),
+                unread_count: count,
+                latest_line: "hi".into(),
+                latest_from_self: false,
+                presence: None,
+                direct_participant_email: None,
+                direct_participant_id: None,
+            });
+        }
+
+        let column = hub.today_unread_column();
+        assert_eq!(column.rows.len(), 5);
+        assert_eq!(column.total_unread, 17);
+    }
+
+    #[test]
+    fn today_unread_row_derives_monogram_initials_from_title() {
+        let store = SqliteHubStore::open_in_memory().expect("open store");
+        let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+        hub.cached_conversations.push(ConversationSummary {
+            id: "chat-ada".into(),
+            account_id: AccountId("work".into()),
+            context: ContextKind::Work,
+            kind: ConversationKind::Direct,
+            title: "Ada Lovelace".into(),
+            unread_count: 1,
+            latest_line: "Ready".into(),
+            latest_from_self: false,
+            presence: None,
+            direct_participant_email: None,
+            direct_participant_id: None,
+        });
+        hub.cached_conversations.push(ConversationSummary {
+            id: "chat-design".into(),
+            account_id: AccountId("work".into()),
+            context: ContextKind::Work,
+            kind: ConversationKind::Group,
+            title: "Design".into(),
+            unread_count: 2,
+            latest_line: "Mockup".into(),
+            latest_from_self: false,
+            presence: None,
+            direct_participant_email: None,
+            direct_participant_id: None,
+        });
+
+        let rows = hub.today_unread_column().rows;
+        let initials: Vec<(&str, &str)> = rows
+            .iter()
+            .map(|row| (row.title.as_str(), row.initials.as_str()))
+            .collect();
+        assert_eq!(
+            initials,
+            vec![("Ada Lovelace", "AL"), ("Design", "DE")]
+        );
+    }
+
+    #[test]
+    fn today_unread_row_exposes_provider_badge_and_micro_icon_from_account() {
+        let store = SqliteHubStore::open_in_memory().expect("open store");
+        let config = HubConfig {
+            accounts: vec![
+                AccountConfig {
+                    id: AccountId("teams".into()),
+                    display_name: "Teams".into(),
+                    provider: ProviderKind::TeamsOrg,
+                    context: ContextKind::Work,
+                },
+                AccountConfig {
+                    id: AccountId("slack".into()),
+                    display_name: "Slack".into(),
+                    provider: ProviderKind::Slack,
+                    context: ContextKind::Work,
+                },
+            ],
+            ..HubConfig::default()
+        };
+        let mut hub = HubController::boot(config, Box::new(store)).expect("boot");
+        hub.cached_conversations.push(ConversationSummary {
+            id: "chat-ada".into(),
+            account_id: AccountId("teams".into()),
+            context: ContextKind::Work,
+            kind: ConversationKind::Direct,
+            title: "Ada Lovelace".into(),
+            unread_count: 1,
+            latest_line: "Ping".into(),
+            latest_from_self: false,
+            presence: None,
+            direct_participant_email: None,
+            direct_participant_id: None,
+        });
+        hub.cached_conversations.push(ConversationSummary {
+            id: "chat-ops".into(),
+            account_id: AccountId("slack".into()),
+            context: ContextKind::Work,
+            kind: ConversationKind::Group,
+            title: "Ops".into(),
+            unread_count: 3,
+            latest_line: "Deploy".into(),
+            latest_from_self: false,
+            presence: None,
+            direct_participant_email: None,
+            direct_participant_id: None,
+        });
+
+        let rows = hub.today_unread_column().rows;
+        let badges: Vec<(&str, &str, crate::surface::SurfaceColor)> = rows
+            .iter()
+            .map(|row| {
+                (
+                    row.title.as_str(),
+                    row.provider_badge,
+                    row.provider_micro_icon.accent,
+                )
+            })
+            .collect();
+        assert_eq!(
+            badges,
+            vec![
+                (
+                    "Ada Lovelace",
+                    "T",
+                    crate::surface::SurfaceColor::Opaque(0x8C_9B_F0),
+                ),
+                (
+                    "Ops",
+                    "S",
+                    crate::surface::SurfaceColor::Opaque(0xD9_8A_A8),
+                ),
+            ]
         );
     }
 }

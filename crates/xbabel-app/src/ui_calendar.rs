@@ -4865,86 +4865,233 @@ impl XbabelHubView {
         cx: &mut Context<Self>,
     ) -> impl IntoElement + use<> {
         let today_surface = surface::today_obsidian_surface();
+        let unread_surface = surface::today_unread_surface();
         let column = self.hub.today_unread_column();
-        let rows = if column.rows.is_empty() {
-            inter_line(
-                surface::TypeStep::Meta,
-                self.step_size(surface::ShellStep::Meta),
-                self.hub.today_nothing_unread(),
-            )
-            .into_any_element()
+        let panel_bg = surface_rgba(unread_surface.panel_bg);
+        let panel_border = surface_rgba(unread_surface.panel_border);
+        let row_bg = surface_rgba(unread_surface.row_bg);
+        let row_hover_bg = surface_rgba(unread_surface.row_hover_bg);
+        let row_border = surface_rgba(unread_surface.row_border);
+        let avatar_bg = surface_rgba(unread_surface.avatar_bg);
+        let avatar_border = surface_rgba(unread_surface.avatar_border);
+        let count_pill_bg = surface_rgba(unread_surface.count_pill_bg);
+        let count_pill_border = surface_rgba(unread_surface.count_pill_border);
+        let count_pill_text = surface_rgba(unread_surface.count_pill_text);
+        let muted_pill_bg = surface_rgba(unread_surface.muted_pill_bg);
+        let muted_pill_border = surface_rgba(unread_surface.muted_pill_border);
+        let muted_pill_text = surface_rgba(unread_surface.muted_pill_text);
+        let text_primary = surface_rgba(surface::ObsidianText::Primary.color());
+        let text_secondary = surface_rgba(surface::ObsidianText::Secondary.color());
+        let text_muted = surface_rgba(surface::ObsidianText::Muted.color());
+
+        let has_unread = column.total_unread > 0;
+        let header_icon_color = if has_unread {
+            count_pill_text
         } else {
+            text_secondary
+        };
+        let (total_bg, total_border, total_text) = if has_unread {
+            (count_pill_bg, count_pill_border, count_pill_text)
+        } else {
+            (muted_pill_bg, muted_pill_border, muted_pill_text)
+        };
+
+        let header = h_flex()
+            .id("today-unread-header")
+            .items_center()
+            .justify_between()
+            .gap_2()
+            .child(
+                h_flex()
+                    .items_center()
+                    .gap_2()
+                    .child(
+                        svg()
+                            .path(surface::LucideIcon::MessageSquare.asset_path())
+                            .size(px(14.))
+                            .text_color(header_icon_color),
+                    )
+                    .child(
+                        div()
+                            .font_family("Inter")
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .text_size(px(13.))
+                            .text_color(text_primary)
+                            .child(self.hub.today_unread_heading()),
+                    ),
+            )
+            .child(
+                div()
+                    .px(px(8.))
+                    .py(px(2.))
+                    .rounded_full()
+                    .bg(total_bg)
+                    .border_1()
+                    .border_color(total_border)
+                    .font_family(today_surface.time_font_family)
+                    .text_size(px(11.))
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .text_color(total_text)
+                    .child(column.total_unread.to_string()),
+            );
+
+        let rows = if column.rows.is_empty() {
+            v_flex()
+                .id("today-unread-empty")
+                .items_center()
+                .justify_center()
+                .gap_3()
+                .py_8()
+                .child(
+                    div()
+                        .size(px(44.))
+                        .rounded_full()
+                        .bg(row_bg)
+                        .border_1()
+                        .border_color(row_border)
+                        .flex()
+                        .items_center()
+                        .justify_center()
+                        .child(
+                            svg()
+                                .path(surface::LucideIcon::MessageSquare.asset_path())
+                                .size(px(20.))
+                                .text_color(text_muted),
+                        ),
+                )
+                .child(
+                    div()
+                        .font_family("Inter")
+                        .text_size(px(12.5))
+                        .text_color(text_secondary)
+                        .child(self.hub.today_nothing_unread()),
+                )
+                .into_any_element()
+        } else {
+            let avatar_px = px(34.);
+            let badge_px = px(15.);
             v_flex()
                 .gap_2()
                 .children(column.rows.iter().cloned().enumerate().map(|(idx, row)| {
                     let conversation_id = row.conversation_id.clone();
-                    div()
+                    let badge_accent = surface_rgba(row.provider_micro_icon.accent);
+                    let avatar = div()
+                        .relative()
+                        .w(avatar_px)
+                        .h(avatar_px)
+                        .flex_none()
+                        .child(
+                            div()
+                                .w(avatar_px)
+                                .h(avatar_px)
+                                .rounded_full()
+                                .flex()
+                                .items_center()
+                                .justify_center()
+                                .bg(avatar_bg)
+                                .border_1()
+                                .border_color(avatar_border)
+                                .font_family("Inter")
+                                .text_size(px(11.5))
+                                .font_weight(FontWeight::SEMIBOLD)
+                                .text_color(text_primary)
+                                .child(row.initials.clone()),
+                        )
+                        .child(
+                            div()
+                                .absolute()
+                                .bottom(px(-2.))
+                                .right(px(-2.))
+                                .w(badge_px)
+                                .h(badge_px)
+                                .rounded(px(4.))
+                                .bg(row_bg)
+                                .border(px(1.5))
+                                .border_color(panel_bg)
+                                .flex()
+                                .items_center()
+                                .justify_center()
+                                .text_size(px(8.5))
+                                .font_weight(FontWeight::BOLD)
+                                .text_color(badge_accent)
+                                .child(row.provider_badge),
+                        );
+
+                    h_flex()
                         .id(("today-unread", idx))
-                        .p_3()
-                        .rounded_md()
-                        .bg(surface_rgba(today_surface.card_bg))
+                        .items_center()
+                        .gap(px(10.))
+                        .p(px(10.))
+                        .rounded(px(7.))
+                        .bg(row_bg)
                         .border_1()
-                        .border_color(surface_rgba(today_surface.card_border))
+                        .border_color(row_border)
                         .cursor_pointer()
+                        .hover(move |s| s.bg(row_hover_bg))
                         .on_click(cx.listener(move |this, _, _, cx| {
                             let _ = this.hub.open_today_unread(&conversation_id);
                             cx.notify();
                         }))
+                        .child(avatar)
                         .child(
-                            h_flex()
-                                .items_center()
-                                .justify_between()
-                                .gap_2()
-                                .child(
-                                    v_flex()
-                                        .gap_1()
-                                        .child(inter_line(
-                                            surface::TypeStep::Body,
-                                            self.step_size(surface::ShellStep::Body),
-                                            row.title.clone(),
-                                        ))
-                                        .when_some(
-                                            row.direct_participant_email.clone(),
-                                            |title, email| {
-                                                title.child(inter_line(
-                                                    surface::TypeStep::Meta,
-                                                    self.step_size(surface::ShellStep::Meta),
-                                                    email,
-                                                ))
-                                            },
-                                        ),
-                                )
+                            v_flex()
+                                .flex_1()
+                                .min_w_0()
+                                .gap(px(2.))
                                 .child(
                                     h_flex()
-                                        .gap_2()
                                         .items_center()
+                                        .justify_between()
+                                        .gap_2()
                                         .child(
                                             div()
-                                                .px_2()
-                                                .rounded_full()
-                                                .bg(surface_rgba(today_surface.elevated_bg))
-                                                .border_1()
-                                                .border_color(surface_rgba(
-                                                    today_surface.card_border,
-                                                ))
-                                                .child(inter_line(
-                                                    surface::TypeStep::Meta,
-                                                    self.step_size(surface::ShellStep::Meta),
-                                                    row.account_badge.clone(),
-                                                )),
+                                                .flex_1()
+                                                .min_w_0()
+                                                .font_family("Inter")
+                                                .text_size(px(13.))
+                                                .font_weight(FontWeight::MEDIUM)
+                                                .text_color(text_primary)
+                                                .truncate()
+                                                .child(row.title.clone()),
                                         )
-                                        .child(inter_line(
-                                            surface::TypeStep::Meta,
-                                            self.step_size(surface::ShellStep::Meta),
-                                            row.unread_count.to_string(),
-                                        )),
+                                        .child(
+                                            div()
+                                                .flex_none()
+                                                .px(px(7.))
+                                                .py(px(1.))
+                                                .rounded_full()
+                                                .bg(count_pill_bg)
+                                                .border_1()
+                                                .border_color(count_pill_border)
+                                                .font_family(today_surface.time_font_family)
+                                                .text_size(px(11.))
+                                                .font_weight(FontWeight::SEMIBOLD)
+                                                .text_color(count_pill_text)
+                                                .child(row.unread_count.to_string()),
+                                        ),
+                                )
+                                .when_some(
+                                    row.direct_participant_email.clone(),
+                                    |body, email| {
+                                        body.child(
+                                            div()
+                                                .font_family("Inter")
+                                                .text_size(px(11.))
+                                                .text_color(text_muted)
+                                                .truncate()
+                                                .child(email),
+                                        )
+                                    },
+                                )
+                                .child(
+                                    div()
+                                        .font_family("Inter")
+                                        .text_size(px(12.))
+                                        .text_color(text_secondary)
+                                        .truncate()
+                                        .child(row.latest_line.clone()),
                                 ),
                         )
-                        .child(inter_line(
-                            surface::TypeStep::Meta,
-                            self.step_size(surface::ShellStep::Meta),
-                            row.latest_line.clone(),
-                        ))
                 }))
                 .into_any_element()
         };
@@ -4953,10 +5100,11 @@ impl XbabelHubView {
             .w(px(380.))
             .p_4()
             .rounded(px(9.))
-            .bg(surface_rgba(today_surface.card_bg))
+            .bg(panel_bg)
             .border_1()
-            .border_color(surface_rgba(today_surface.card_border))
-            .gap_2()
+            .border_color(panel_border)
+            .gap_3()
+            .child(header)
             .child(rows)
             .when_some(all_chats, |column, paint| {
                 column.child(self.today_role_button(
@@ -4972,9 +5120,15 @@ impl XbabelHubView {
     fn render_today_drafts_preview(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
         let preview = self.hub.today_drafts_preview()?;
         let today_surface = surface::today_obsidian_surface();
+        let unread_surface = surface::today_unread_surface();
+        let panel_bg = surface_rgba(unread_surface.panel_bg);
+        let panel_border = surface_rgba(unread_surface.panel_border);
+        let row_bg = surface_rgba(unread_surface.row_bg);
+        let row_hover_bg = surface_rgba(unread_surface.row_hover_bg);
+        let row_border = surface_rgba(unread_surface.row_border);
         let accent = surface_rgba(surface::ObsidianAccent::Champagne.color());
-        let accent_tint = surface_rgba(surface::ObsidianAccent::Tint.color());
-        let accent_border = surface_rgba(surface::ObsidianAccent::Border.color());
+        let accent_tint = surface_rgba(unread_surface.count_pill_bg);
+        let accent_border = surface_rgba(unread_surface.count_pill_border);
         let on_accent = surface_rgba(surface::ObsidianAccent::OnChampagne.color());
         let text_primary = surface_rgba(surface::ObsidianText::Primary.color());
         let text_secondary = surface_rgba(surface::ObsidianText::Secondary.color());
@@ -4983,12 +5137,12 @@ impl XbabelHubView {
             v_flex()
                 .id("today-drafts-preview")
                 .w(px(380.))
-                .p_3()
-                .gap_2()
-                .rounded_md()
-                .bg(surface_rgba(today_surface.card_bg))
+                .p_4()
+                .gap_3()
+                .rounded(px(9.))
+                .bg(panel_bg)
                 .border_1()
-                .border_color(surface_rgba(today_surface.card_border))
+                .border_color(panel_border)
                 .child(
                     h_flex()
                         .items_center()
@@ -4997,7 +5151,7 @@ impl XbabelHubView {
                         .child(
                             h_flex()
                                 .items_center()
-                                .gap(px(6.))
+                                .gap_2()
                                 .child(
                                     svg()
                                         .path(surface::LucideIcon::Sparkles.asset_path())
@@ -5006,7 +5160,8 @@ impl XbabelHubView {
                                 )
                                 .child(
                                     div()
-                                        .text_size(px(12.5))
+                                        .font_family("Inter")
+                                        .text_size(px(13.))
                                         .font_weight(FontWeight::SEMIBOLD)
                                         .text_color(text_primary)
                                         .child(preview.heading),
@@ -5014,31 +5169,44 @@ impl XbabelHubView {
                         )
                         .child(
                             div()
-                                .px_2()
+                                .px(px(8.))
+                                .py(px(2.))
                                 .rounded_full()
                                 .bg(accent_tint)
                                 .border_1()
                                 .border_color(accent_border)
                                 .font_family(today_surface.time_font_family)
                                 .text_size(px(11.))
+                                .font_weight(FontWeight::SEMIBOLD)
                                 .text_color(accent)
                                 .child(preview.total_count.to_string()),
                         ),
                 )
-                .children(preview.items.into_iter().enumerate().map(|(idx, item)| {
-                    div()
-                        .id(("today-draft-item", idx))
-                        .px(px(8.))
-                        .py(px(6.))
-                        .rounded(px(6.))
-                        .bg(surface_rgba(today_surface.elevated_bg))
-                        .border_1()
-                        .border_color(surface_rgba(today_surface.card_border))
-                        .text_size(px(12.))
-                        .text_color(text_secondary)
-                        .truncate()
-                        .child(item.summary)
-                }))
+                .child(
+                    v_flex()
+                        .gap_2()
+                        .children(preview.items.into_iter().enumerate().map(|(idx, item)| {
+                            div()
+                                .id(("today-draft-item", idx))
+                                .px(px(10.))
+                                .py(px(8.))
+                                .rounded(px(7.))
+                                .bg(row_bg)
+                                .border_1()
+                                .border_color(row_border)
+                                .hover(move |s| s.bg(row_hover_bg))
+                                .cursor_pointer()
+                                .on_click(cx.listener(|this, _, _, cx| {
+                                    this.hub.open_today_drafts();
+                                    cx.notify();
+                                }))
+                                .font_family("Inter")
+                                .text_size(px(12.))
+                                .text_color(text_secondary)
+                                .truncate()
+                                .child(item.summary)
+                        })),
+                )
                 .child(
                     div()
                         .id("today-open-drafts")
@@ -5049,6 +5217,7 @@ impl XbabelHubView {
                         .bg(accent_tint)
                         .border_1()
                         .border_color(accent_border)
+                        .font_family("Inter")
                         .text_size(px(11.5))
                         .font_weight(FontWeight::MEDIUM)
                         .text_color(accent)
