@@ -80,6 +80,10 @@ impl PeopleSearch {
         self.personen_error = error;
     }
 
+    pub(crate) fn personen_error(&self) -> Option<&str> {
+        self.personen_error.as_deref()
+    }
+
     /// **Personen** rows. «Hinzufügen» only when the email is not already a **Person**.
     pub(crate) fn personen_rows(&self, roster: &SearchRoster) -> Vec<PersonenListEntry> {
         let needle = self.personen_text.trim().to_lowercase();
@@ -669,6 +673,52 @@ mod tests {
         assert_eq!(
             offers,
             vec![("Nia".to_string(), true), ("Bea Hidden".to_string(), false)]
+        );
+    }
+
+    #[test]
+    fn a_directory_failure_leaves_the_person_list_and_shows_the_error() {
+        use xbabel_core::{AccountId, PersonId};
+
+        use super::super::people::PersonenListEntry;
+
+        let mut search = PeopleSearch::new();
+        assert_eq!(search.set_personen_text("Ada"), Some("Ada".to_string()));
+        search.store_personen(Vec::new(), Some("substrate people down".into()));
+        let names: Vec<String> = search
+            .personen_rows(&SearchRoster {
+                people: vec![SearchPerson {
+                    person_id: PersonId("person:ada@work.example".into()),
+                    display_name: "Ada".into(),
+                    emails: vec!["ada@work.example".into()],
+                    phones: Vec::new(),
+                    visible: true,
+                }],
+                accounts: vec![SearchAccount {
+                    account_id: AccountId("teams-org".into()),
+                    label: "Arbeit".into(),
+                    offers_audio: false,
+                    offers_video: false,
+                    in_context: true,
+                }],
+                directs: Vec::new(),
+                sip_audio: false,
+                audio_label: "Anrufen".into(),
+                video_label: "Video".into(),
+            })
+            .into_iter()
+            .map(|row| match row {
+                PersonenListEntry::Person(person) => person.display_name,
+                PersonenListEntry::Directory {
+                    directory_person, ..
+                } => directory_person.display_name,
+            })
+            .collect();
+
+        assert_eq!(names, vec!["Ada".to_string()]);
+        assert_eq!(
+            search.personen_error(),
+            Some("substrate people down")
         );
     }
 }
