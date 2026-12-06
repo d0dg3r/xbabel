@@ -4418,6 +4418,7 @@ impl XbabelHubView {
         let refresh = card.refresh_label.clone();
         let button_label = check.button_label.clone();
         let feedback = check.feedback.clone();
+        let sentence = check.sentence.clone();
         let picture = check.picture.clone();
         let running = check.running;
         v_flex()
@@ -4526,6 +4527,16 @@ impl XbabelHubView {
                         .text_size(px(f32::from(self.step_size(surface::ShellStep::Meta))))
                         .text_color(Self::settings_rgba(surface::settings_meta().color))
                         .child(feedback),
+                )
+            })
+            .when_some(sentence, |column, sentence| {
+                column.child(
+                    div()
+                        .font_family(surface::settings_meta().family)
+                        .font_weight(FontWeight(f32::from(surface::settings_meta().weight)))
+                        .text_size(px(f32::from(self.step_size(surface::ShellStep::Meta))))
+                        .text_color(Self::settings_rgba(surface::settings_meta().color))
+                        .child(sentence),
                 )
             })
             .when_some(hint, |column, hint| {

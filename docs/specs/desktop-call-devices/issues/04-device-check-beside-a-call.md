@@ -6,16 +6,16 @@
 
 **Touches:** `crates/xbabel-app/src/controller/hub_call_devices.rs`, `crates/xbabel-app/src/ui_settings.rs`
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] A running **Call** refuses the **DeviceCheck**. The sentence is «Die Geräte sind im Anruf» / "The devices are in the call". The check stays idle.
-- [ ] A **Call** that becomes active while the check runs ends the check and releases the roles before the **Call** applies **HubCallDevices**.
-- [ ] With no camera, the check opens the microphone and the speaker and leaves the camera closed.
-- [ ] With no microphone and no speaker, the check opens the camera and leaves the audio closed.
-- [ ] With no openable role, the check does not start.
-- [ ] A refused permission leaves that role on the system default, keeps the stored key, shows «Die Freigabe für Mikrofon oder Kamera fehlt» / "Microphone or camera permission is missing", and does not open that role. The other roles run.
-- [ ] A busy role keeps the saved device on the row, shows «Das Gerät wird bereits verwendet» / "The device is in use", and does not open that role. The other roles run.
-- [ ] Unplugging the chosen device during the check keeps the check running, shows the saved name with «Nicht verbunden» / "Not connected", uses the system default for that role, and keeps the stored key.
-- [ ] Choosing another microphone during the check saves it, and the check reports that microphone.
-- [ ] `ui_settings.rs` shows the **Hub**'s **DeviceCheck** sentence on Geräte.
-- [ ] Headless test on `HubController` for each checkbox above. The test does not open a sound card or a camera.
+- [x] A running **Call** refuses the **DeviceCheck**. The sentence is «Die Geräte sind im Anruf» / "The devices are in the call". The check stays idle.
+- [x] A **Call** that becomes active while the check runs ends the check and releases the roles before the **Call** applies **HubCallDevices**.
+- [x] With no camera, the check opens the microphone and the speaker and leaves the camera closed.
+- [x] With no microphone and no speaker, the check opens the camera and leaves the audio closed.
+- [x] With no openable role, the check does not start.
+- [x] A refused permission leaves that role on the system default, keeps the stored key, shows «Die Freigabe für Mikrofon oder Kamera fehlt» / "Microphone or camera permission is missing", and does not open that role. The other roles run.
+- [x] A busy role keeps the saved device on the row, shows «Das Gerät wird bereits verwendet» / "The device is in use", and does not open that role. The other roles run.
+- [x] Unplugging the chosen device during the check keeps the check running, shows the saved name with «Nicht verbunden» / "Not connected", uses the system default for that role, and keeps the stored key.
+- [x] Choosing another microphone during the check saves it, and the check reports that microphone.
+- [x] `ui_settings.rs` shows the **Hub**'s **DeviceCheck** sentence on Geräte.
+- [x] Headless test on `HubController` for each checkbox above. The test does not open a sound card or a camera.

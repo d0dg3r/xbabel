@@ -5206,6 +5206,7 @@ impl HubController {
         if !hub_media {
             self.show_teams_client_call_window(&account_id);
         }
+        self.stop_device_check();
         if self.computer_call_devices.is_some() {
             let _ = self.refresh_hub_call_devices();
         }
