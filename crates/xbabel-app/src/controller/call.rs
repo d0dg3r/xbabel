@@ -38,6 +38,16 @@ impl HubController {
         self.restore_window_after_call(account_id);
     }
 
+    /// Microphone, speaker, and camera this **Call** is using.
+    /// The saved **HubCallDevices** stay outside this choice.
+    pub fn in_call_devices(&self) -> super::hub_call_devices::HubCallDeviceChoices {
+        super::hub_call_devices::HubCallDeviceChoices {
+            microphone: self.selected_audio_input.clone(),
+            speaker: self.selected_audio_output.clone(),
+            camera: self.selected_camera.clone(),
+        }
+    }
+
     /// **Conversation** place check. A Teams Personal **Conversation** places only as a Direct whose audio path is ready.
     pub(crate) fn conversation_place_ready(&self, conversation_id: &str) -> bool {
         let account = self.selected_conversation_account.as_ref();
@@ -835,6 +845,125 @@ mod tests {
 
         fn set_muted(&mut self, _muted: bool) -> Result<(), ProviderError> {
             Ok(())
+        }
+    }
+
+    #[test]
+    fn a_call_starts_on_the_saved_hub_call_devices() {
+        use xbabel_core::{AudioDevice, CameraDevice, DeviceChoice, DeviceLists};
+
+        let account_id = AccountId("work".into());
+        let mut hub = boot_work_hub(account_id.clone());
+        hub.mark_session_teams_client(&account_id);
+        hub.cached_conversations.push(work_conversation(
+            "ada",
+            &account_id,
+            ConversationKind::Direct,
+        ));
+        hub.attach_call_provider(Box::new(RecordingDevices {
+            account_id: account_id.clone(),
+            state: None,
+            events: Vec::new(),
+            lists: DeviceLists {
+                inputs: vec![AudioDevice {
+                    index: 1,
+                    key: "mic-usb".into(),
+                    name: "Shure MV7".into(),
+                }],
+                outputs: vec![AudioDevice {
+                    index: 1,
+                    key: "spk-usb".into(),
+                    name: "Jabra Speaker".into(),
+                }],
+            },
+            cameras: vec![CameraDevice {
+                key: "cam-usb".into(),
+                name: "USB Camera".into(),
+            }],
+        }));
+        hub.set_hub_call_microphone(DeviceChoice::Device("mic-usb".into()))
+            .expect("save microphone");
+        hub.set_hub_call_speaker(DeviceChoice::Device("spk-usb".into()))
+            .expect("save speaker");
+        hub.set_hub_call_camera(DeviceChoice::Device("cam-usb".into()))
+            .expect("save camera");
+
+        hub.place_call("ada").expect("call");
+
+        let choice = hub.in_call_devices();
+        assert_eq!(choice.microphone, DeviceChoice::Device("mic-usb".into()));
+        assert_eq!(choice.speaker, DeviceChoice::Device("spk-usb".into()));
+        assert_eq!(choice.camera, DeviceChoice::Device("cam-usb".into()));
+    }
+
+    struct RecordingDevices {
+        account_id: AccountId,
+        state: Option<CallState>,
+        events: Vec<xbabel_core::CallEvent>,
+        lists: xbabel_core::DeviceLists,
+        cameras: Vec<xbabel_core::CameraDevice>,
+    }
+
+    impl CallProvider for RecordingDevices {
+        fn account_id(&self) -> &AccountId {
+            &self.account_id
+        }
+
+        fn call_state(&self) -> Option<CallState> {
+            self.state
+        }
+
+        fn audio_call_ready(&self) -> bool {
+            true
+        }
+
+        fn place_call(&mut self, _conversation_id: &str) -> Result<(), ProviderError> {
+            self.state = Some(CallState::Connected);
+            Ok(())
+        }
+
+        fn answer(&mut self) -> Result<(), ProviderError> {
+            Ok(())
+        }
+
+        fn reject(&mut self) -> Result<(), ProviderError> {
+            Ok(())
+        }
+
+        fn hangup(&mut self) -> Result<(), ProviderError> {
+            Ok(())
+        }
+
+        fn set_muted(&mut self, _muted: bool) -> Result<(), ProviderError> {
+            Ok(())
+        }
+
+        fn dispatch_call_command(
+            &mut self,
+            command: xbabel_core::CallCommand,
+        ) -> Result<(), ProviderError> {
+            use xbabel_core::CallCommand;
+            match command {
+                CallCommand::RefreshDevices => {
+                    self.events
+                        .push(xbabel_core::CallEvent::Devices(self.lists.clone()));
+                    Ok(())
+                }
+                CallCommand::ListCameras => {
+                    self.events
+                        .push(xbabel_core::CallEvent::Cameras(self.cameras.clone()));
+                    Ok(())
+                }
+                CallCommand::SelectInput(_)
+                | CallCommand::SelectOutput(_)
+                | CallCommand::SelectCamera(_)
+                | CallCommand::SetMicSettings(_) => Ok(()),
+                _ => Err(ProviderError::unsupported("dispatch_call_command")),
+            }
+        }
+
+        fn drain_call_events(&mut self) -> Vec<xbabel_core::CallEvent> {
+            std::mem::take(&mut self.events)
         }
     }
 

@@ -4396,20 +4396,17 @@ impl HubController {
             label: self.calls_noise_suppression_label(mode),
             selected: active_mode == mode,
         });
+        let choice = self.in_call_devices();
         CallAudioPopoverState {
             button_label: self.calls_audio_button_label(),
             noise_heading: self.calls_noise_suppression_heading(),
             noise_options,
             microphone_heading: self.calls_microphone_heading(),
-            inputs: self.audio_device_picker_options(
-                &self.call_audio_devices.inputs,
-                &self.selected_audio_input,
-            ),
+            inputs: self
+                .audio_device_picker_options(&self.call_audio_devices.inputs, &choice.microphone),
             speaker_heading: self.calls_speaker_heading(),
-            outputs: self.audio_device_picker_options(
-                &self.call_audio_devices.outputs,
-                &self.selected_audio_output,
-            ),
+            outputs: self
+                .audio_device_picker_options(&self.call_audio_devices.outputs, &choice.speaker),
             refresh_label: self.calls_refresh_devices_label(),
         }
     }
@@ -4505,15 +4502,16 @@ impl HubController {
 
     /// Camera picker entries for the Call controls (`SystemDefault` plus discovered cameras).
     pub fn call_camera_picker_options(&self) -> Vec<CallCameraOption> {
+        let selected = self.in_call_devices().camera;
         let mut options = vec![CallCameraOption {
             choice: xbabel_core::DeviceChoice::SystemDefault,
             label: self.calls_default_camera_label().to_owned(),
-            selected: self.selected_camera == xbabel_core::DeviceChoice::SystemDefault,
+            selected: selected == xbabel_core::DeviceChoice::SystemDefault,
         }];
         for camera in &self.call_cameras {
             let choice = xbabel_core::DeviceChoice::Device(camera.key.clone());
             options.push(CallCameraOption {
-                selected: self.selected_camera == choice,
+                selected: selected == choice,
                 choice,
                 label: camera.name.clone(),
             });
