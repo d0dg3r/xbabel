@@ -653,6 +653,11 @@ impl HubController {
         query
     }
 
+    /// Focus keeps the shared text and does not search again.
+    pub fn focus_shared(&mut self) {
+        self.search.focus_shared();
+    }
+
     fn refresh_calls_people_directory(&mut self) {
         let trimmed = self.search.shared_text().trim().to_string();
         if trimmed.is_empty() {
@@ -3169,7 +3174,7 @@ mod tests {
 
         assert_eq!(hub.personen_search_text(), "");
         assert_eq!(hub.chat_filter_query(), "Chats needle");
-        assert_eq!(hub.directory_search_query(), "Calls needle");
+        assert_eq!(hub.calls_people_search_text(), "Calls needle");
         let names: Vec<String> = hub
             .personen_search_rows()
             .iter()
@@ -3324,7 +3329,7 @@ mod tests {
             ]
         );
         assert_eq!(hub.chat_filter_query(), "Chats needle");
-        assert_eq!(hub.directory_search_query(), "Calls needle");
+        assert_eq!(hub.calls_people_search_text(), "Calls needle");
     }
 
     #[test]
@@ -3457,7 +3462,7 @@ mod tests {
         assert_eq!(hub.personen_search_error(), Some("substrate people down"));
         assert_eq!(hub.chat_error(), None);
         assert_eq!(hub.chat_filter_query(), "Chats needle");
-        assert_eq!(hub.directory_search_query(), "Calls needle");
+        assert_eq!(hub.calls_people_search_text(), "Calls needle");
     }
 
     #[test]
@@ -4268,7 +4273,7 @@ mod tests {
             .expect("Calls search");
         assert_eq!(calls.len(), 1);
         assert_eq!(calls[0].directory_person.display_name, "Ada Lovelace");
-        assert_eq!(hub.directory_search_query(), "Ada");
+        assert_eq!(hub.calls_people_search_text(), "Ada");
         assert!(hub.directory_dropdown_open());
         assert!(!hub.conversation_list_shows_people_search());
         assert_eq!(hub.visible_conversations()[0].title, "Existing");
@@ -4600,7 +4605,7 @@ mod tests {
         assert!(hub.neuer_chat_replaces_conversation_list());
         assert_eq!(hub.neuer_chat_text(), "Ada");
         assert_eq!(hub.personen_search_text(), "Personen needle");
-        assert_eq!(hub.directory_search_query(), "Calls needle");
+        assert_eq!(hub.calls_people_search_text(), "Calls needle");
         assert_eq!(hub.visible_conversations()[0].title, "Existing");
         let shown: Vec<(String, Option<String>)> = hub
             .neuer_chat_rows()
@@ -4856,7 +4861,7 @@ mod tests {
         assert!(hub.person_sheet().is_none());
         assert!(hub.call_banner().is_none());
         assert_eq!(hub.personen_search_text(), "Personen needle");
-        assert_eq!(hub.directory_search_query(), "Calls needle");
+        assert_eq!(hub.calls_people_search_text(), "Calls needle");
         assert_eq!(hub.person_mail_index().people().len(), people_before);
         assert_eq!(hub.config.address_book_sources.len(), sources_before);
         assert!(

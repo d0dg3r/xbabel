@@ -1749,11 +1749,6 @@ impl HubController {
         &self.directory_hits
     }
 
-    #[cfg_attr(not(test), allow(dead_code))]
-    pub fn directory_search_query(&self) -> &str {
-        &self.directory_search_query
-    }
-
     pub fn directory_dropdown_open(&self) -> bool {
         self.directory_dropdown_open
     }
@@ -1802,7 +1797,7 @@ impl HubController {
         &mut self,
         query: &str,
     ) -> Result<Vec<DirectoryDropdownRow>, ProviderError> {
-        self.directory_search_query = query.to_owned();
+        self.search.set_shared_text(query);
         self.directory_dropdown_open = true;
         let trimmed = query.trim();
         if trimmed.is_empty() {
@@ -1860,8 +1855,9 @@ impl HubController {
     }
 
     /// Remember the typed query and open the dropdown. An empty query clears hits and does not search.
+    #[cfg_attr(not(test), allow(dead_code))]
     pub fn note_directory_query(&mut self, query: &str) {
-        self.directory_search_query = query.to_owned();
+        self.search.set_shared_text(query);
         self.directory_dropdown_open = true;
         if query.trim().is_empty() {
             self.directory_hits.clear();
@@ -1870,8 +1866,9 @@ impl HubController {
     }
 
     /// Start people search on providers that can run it off the caller. `false` means none did.
+    #[cfg_attr(not(test), allow(dead_code))]
     pub fn begin_background_directory_search(&mut self) -> bool {
-        let trimmed = self.directory_search_query.trim().to_owned();
+        let trimmed = self.search.shared_text().trim().to_owned();
         if trimmed.is_empty() {
             self.directory_hits.clear();
             self.directory_search_error = None;
@@ -1904,16 +1901,9 @@ impl HubController {
         started
     }
 
-    /// A background people search is still running or waiting to be applied.
-    pub fn directory_search_pending(&self) -> bool {
-        self.chat_providers
-            .iter()
-            .any(|provider| provider.directory_search_pending())
-    }
-
     /// Take finished background searches. A result for an older query is dropped.
     pub fn apply_background_directory_search(&mut self) -> bool {
-        let current = self.directory_search_query.trim().to_owned();
+        let current = self.search.shared_text().trim().to_owned();
         let mut changed = false;
         let account_ids: Vec<AccountId> = self
             .chat_providers

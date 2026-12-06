@@ -885,4 +885,13 @@ mod tests {
         }
         assert_eq!(rows.len(), 2);
     }
+
+    #[test]
+    fn the_shell_writes_the_shared_field_once_and_focus_does_not_search_again() {
+        let main = include_str!("../main.rs");
+        assert!(main.contains("focus_shared"));
+        assert!(!main.contains("directory_search_query"));
+        assert!(!main.contains("schedule_directory_search"));
+        assert!(main.contains("set_calls_people_search_text"));
+    }
 }

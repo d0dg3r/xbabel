@@ -187,7 +187,6 @@ struct XbabelHubView {
     share_picker_open: bool,
     audio_popover_open: bool,
     copied_code_block_id: Option<String>,
-    directory_search_generation: u64,
     chat_media: std::collections::HashMap<String, ChatMediaItem>,
 }
 
@@ -327,11 +326,7 @@ impl XbabelHubView {
             |this: &mut Self, input, event: &InputEvent, cx| match event {
                 InputEvent::Focus => {
                     this.hub.open_directory_dropdown();
-                    if this.hub.directory_search_pending() {
-                        let query = this.hub.directory_search_query().to_owned();
-                        this.hub.note_directory_query(&query);
-                        this.schedule_directory_search(cx, true);
-                    }
+                    this.hub.focus_shared();
                     cx.notify();
                 }
                 InputEvent::Change | InputEvent::PressEnter { .. } => {
@@ -580,7 +575,6 @@ impl XbabelHubView {
             share_picker_open: false,
             audio_popover_open: false,
             copied_code_block_id: None,
-            directory_search_generation: 0,
             chat_media: std::collections::HashMap::new(),
         };
 
@@ -756,61 +750,6 @@ impl XbabelHubView {
             changed = true;
         }
         changed
-    }
-
-    fn schedule_directory_search(&mut self, cx: &mut Context<Self>, immediate: bool) {
-        self.directory_search_generation = self.directory_search_generation.wrapping_add(1);
-        let generation = self.directory_search_generation;
-        let query = self.hub.directory_search_query().to_owned();
-        if query.trim().is_empty() {
-            return;
-        }
-        cx.spawn(async move |this, cx| {
-            if !immediate {
-                cx.background_executor()
-                    .timer(StdDuration::from_millis(300))
-                    .await;
-            }
-            let started = this
-                .update(cx, |view, inner| {
-                    if view.directory_search_generation != generation
-                        || view.hub.directory_search_query() != query
-                    {
-                        return false;
-                    }
-                    if !view.hub.begin_background_directory_search() {
-                        let _ = view.hub.search_directory_in_context(&query);
-                        inner.notify();
-                    }
-                    true
-                })
-                .unwrap_or(false);
-            if !started {
-                return;
-            }
-            loop {
-                cx.background_executor()
-                    .timer(StdDuration::from_millis(40))
-                    .await;
-                let keep_waiting = this
-                    .update(cx, |view, inner| {
-                        if view.directory_search_generation != generation {
-                            return false;
-                        }
-                        if view.hub.apply_background_directory_search()
-                            || view.hub.apply_background_direct_presence()
-                        {
-                            inner.notify();
-                        }
-                        view.hub.directory_search_pending()
-                    })
-                    .unwrap_or(false);
-                if !keep_waiting {
-                    break;
-                }
-            }
-        })
-        .detach();
     }
 
     pub(crate) fn sync_call_pictures(&mut self, cx: &mut Context<Self>) {

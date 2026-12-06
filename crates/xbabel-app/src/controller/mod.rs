@@ -342,9 +342,6 @@ pub struct HubController {
     library_call_accounts: HashSet<AccountId>,
     /// Latest **DirectoryPerson** search hits (linked **Person** ids are Hub-side only).
     directory_hits: Vec<chats::DirectorySearchHit>,
-    /// Compact toolbar **DirectoryPerson** search state (Call toolbar & Chats).
-    #[cfg_attr(not(test), allow(dead_code))]
-    directory_search_query: String,
     /// **Personen**, **Neuer Chat**, and the text Chats, Calls, and the cockpit share.
     search: search::PeopleSearch,
     /// **DirectoryPerson** hits for the current **Personen** search.
@@ -609,7 +606,6 @@ impl HubController {
             library_presence_accounts: HashSet::new(),
             library_call_accounts: HashSet::new(),
             directory_hits: Vec::new(),
-            directory_search_query: String::new(),
             search: search::PeopleSearch::new(),
             personen_directory_hits: Vec::new(),
             personen_search_error: None,
