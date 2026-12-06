@@ -6,7 +6,7 @@
 
 **Touches:** `crates/xbabel-app/src/controller/people.rs`, `crates/xbabel-app/src/ui_people.rs`, `crates/xbabel-app/src/controller/mod.rs`
 
-**Status:** ready-for-agent
+**Status:** claimed
 
 - [ ] The **Hub** address-book module reads the **Person** for create, replace, add, remove, and reconcile. `ui_people.rs` does not copy her name, emails, and phones back into the write.
 - [ ] A switched-off **AddressBookSource** is refused. A failed source is named, the local **Person** stays, and successful writes stay. Mail on the card stays read-only.
