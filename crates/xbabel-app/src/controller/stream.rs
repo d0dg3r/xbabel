@@ -129,11 +129,9 @@ impl Stream {
     /// The rail icon that owns a **Conversation**. A Direct opens Chats.
     pub(crate) fn icon_for(kind: ConversationKind) -> HubSection {
         match kind {
-            ConversationKind::Direct => HubSection::Chats,
-            ConversationKind::Group
-            | ConversationKind::MeetingChat
-            | ConversationKind::Bot
-            | ConversationKind::Channel => HubSection::Chats,
+            ConversationKind::Direct | ConversationKind::Bot => HubSection::Chats,
+            ConversationKind::Group => HubSection::Groups,
+            ConversationKind::MeetingChat | ConversationKind::Channel => HubSection::Chats,
         }
     }
 
