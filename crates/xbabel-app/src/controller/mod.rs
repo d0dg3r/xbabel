@@ -405,6 +405,7 @@ mod notification_sound;
 mod palette;
 mod people;
 pub(crate) use people::{CallsPeoplePath, CallsPeopleRow, NeuerChatRow, PersonenListEntry};
+mod search;
 mod session_lifecycle;
 mod settings;
 mod settings_accounts;
