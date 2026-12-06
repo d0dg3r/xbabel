@@ -48,7 +48,10 @@ impl HubController {
             return false;
         };
         match self.account_kind(&chat.account_id) {
-            Some(ProviderKind::TeamsOrg) => chat.kind == ConversationKind::Direct,
+            Some(ProviderKind::TeamsOrg) => matches!(
+                chat.kind,
+                ConversationKind::Direct | ConversationKind::Group
+            ),
             Some(ProviderKind::TeamsPersonal) => {
                 chat.kind == ConversationKind::Direct
                     && self.account_audio_call_ready(&chat.account_id)
@@ -161,6 +164,20 @@ mod tests {
             .push(work_conversation("ada", &account_id, ConversationKind::Direct));
 
         assert!(hub.conversation_place_ready("ada"));
+    }
+
+    #[test]
+    fn an_org_group_conversation_can_be_placed_when_the_session_is_the_teams_client() {
+        let account_id = AccountId("work".into());
+        let mut hub = boot_work_hub(account_id.clone());
+        hub.mark_session_teams_client(&account_id);
+        hub.cached_conversations.push(work_conversation(
+            "fam",
+            &account_id,
+            ConversationKind::Group,
+        ));
+
+        assert!(hub.conversation_place_ready("fam"));
     }
 
     fn boot_personal_hub(account_id: AccountId) -> HubController {
